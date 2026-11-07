@@ -84,6 +84,11 @@ final readonly class ApprovalType implements ProposalType
         return [];
     }
 
+    public function customerInputId(Proposal $proposal): null
+    {
+        return null;
+    }
+
     /** @throws Rejection */
     public function settle(Proposal $proposal): Settlement
     {

@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -34,7 +35,7 @@ final readonly class WeekScheduleTool implements Free, TurnTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{"date":'.TradesmanCalendar::DATE_SCHEMA.'},"required":["date"]}');
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{"date":'.InputDays::DATE_SCHEMA.'},"required":["date"]}');
     }
 
     public function riskType(): string
@@ -59,9 +60,9 @@ final readonly class WeekScheduleTool implements Free, TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $date = TradesmanCalendar::date($call, 'date');
+        $date = InputDays::date($call, 'date');
 
-        return $date === null ? ToolOutcome::error(TradesmanCalendar::INVALID_DATE)
+        return $date === null ? ToolOutcome::error(InputDays::INVALID_DATE)
             : self::week($run, $date);
     }
 

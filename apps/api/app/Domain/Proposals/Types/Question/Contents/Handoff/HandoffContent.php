@@ -62,4 +62,14 @@ final readonly class HandoffContent extends QuestionContentModule
     {
         return null;
     }
+
+    /**
+     * Konec rozsahu vstupů: `last_input_id` je včetně a poslední vstup tahu, takže je to poslední
+     * zpráva z rozsahu; `after_input_id` je jen jeho začátek.
+     */
+    public function customerInputId(array $payload): string
+    {
+        /** @var string validate() hlídá UUID */
+        return $payload['last_input_id'];
+    }
 }

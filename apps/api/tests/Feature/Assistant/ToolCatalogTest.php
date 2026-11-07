@@ -4,6 +4,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
@@ -53,16 +54,16 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
  * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `open_enquiry` (#445), poznámka od zákazníka `note_from_customer`
- * (G3) a čtecí nástroje subjektu `open_jobs` a `job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
- * customer a phone“) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
+ * (G3) a čtecí nástroje subjektu `open_jobs`, `job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
+ * customer a phone“) a `free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632,
  * řemeslníka #631.
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'visits', 'week_schedule'],
-    'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs', 'reply_customer'],
-    'phone' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
+    'customer' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs', 'reply_customer'],
+    'phone' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],
 ];
@@ -101,11 +102,12 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
         ->and($writeInternal(AssistantMode::Phone))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
 });
 
-it('čtecí nástroje subjektu open_jobs a job_status mají třídu čtení (část 4c #345)', function () {
+it('čtecí nástroje subjektu open_jobs, job_status a free_slots mají třídu čtení (část 4c #345, #435)', function () {
     $tools = app(TurnTools::class);
 
     expect(ToolClasses::of($tools->get(OpenJobsTool::NAME)))->toBe('read')
-        ->and(ToolClasses::of($tools->get(JobStatusTool::NAME)))->toBe('read');
+        ->and(ToolClasses::of($tools->get(JobStatusTool::NAME)))->toBe('read')
+        ->and(ToolClasses::of($tools->get(FreeSlotsTool::NAME)))->toBe('read');
 });
 
 it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {

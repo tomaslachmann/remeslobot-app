@@ -270,6 +270,13 @@ it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je c
     'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01']],
 ]);
 
+it('free_time: dlouhý rozsah i den mimo kalendář mají pro model stejný text jako dřív', function (array $input, string $text) {
+    expect(readTool(Appointments::scene(), FreeTimeTool::NAME, $input)['text'])->toStartWith($text);
+})->with([
+    'víc než 31 dní' => [['from' => '2026-11-09', 'to' => '2026-12-10'], 'Volno hledám ve dnech od–do, nejvýš 31 dní. Zkus kratší rozsah.'],
+    'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01'], 'Takový den v kalendáři není. Pošli den jako YYYY-MM-DD.'],
+]);
+
 it('free_time: firma bez pracovní doby je chyba pro model, ne blok', function () {
     $company = Companies::create('Hájek podlahy');
     $worker = Companies::user();

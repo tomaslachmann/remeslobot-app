@@ -30,6 +30,8 @@ export type StreamContext = {
   setDraft: (update: (current: Draft | null) => Draft | null) => void;
   /** Tah skončil: karta bez věty už na nic nečeká. */
   endTurn: (turnId: string) => void;
+  /** Vznikl návrh: událost data nenese, přijdou z výpisu návrhů. */
+  refreshProposals: () => void;
 };
 
 const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: string }> = {
@@ -54,6 +56,7 @@ const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: st
 const streamHandlers: Handlers<ConversationStreamMessage, StreamContext> = {
   entry_added: (_, { catchUp }) => catchUp(),
   turn_event: ({ turn_id: turnId, event }, context) => dispatch(turnHandlers, event, { ...context, turnId }),
+  proposal_raised: (_, { refreshProposals }) => refreshProposals(),
 };
 
 export const handleStreamMessage = (message: ConversationStreamMessage, context: StreamContext) => dispatch(streamHandlers, message, context);

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Watcher\Cues\Events;
 
+use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventType;
@@ -20,7 +21,7 @@ final class CueUpdated implements EventType
 
     public function version(): int
     {
-        return 1;
+        return 2;
     }
 
     public function aggregate(): string
@@ -35,6 +36,8 @@ final class CueUpdated implements EventType
             'target_id' => Field::id(),
             'status' => Field::oneOf(...CueStatus::cases()),
             'turn_id' => Field::id()->nullable(),
+            'drop_reason' => Field::oneOf(...CueDropReason::cases())->nullable(),
+            'merged_into' => Field::id()->nullable(),
             'guard' => Field::code()->nullable(),
         ];
     }

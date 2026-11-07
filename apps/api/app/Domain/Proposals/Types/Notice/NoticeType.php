@@ -67,6 +67,11 @@ final readonly class NoticeType implements ProposalType
         return $proposal->subject_type === AppointmentSubject::NAME ? [$proposal->subject_id] : [];
     }
 
+    public function customerInputId(Proposal $proposal): null
+    {
+        return null;
+    }
+
     public function settle(Proposal $proposal): Settlement
     {
         return new Settlement(SettlementOutcome::Answered);

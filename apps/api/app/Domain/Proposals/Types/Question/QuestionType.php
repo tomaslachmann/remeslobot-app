@@ -83,6 +83,12 @@ final readonly class QuestionType implements SupersedableType
         return $this->contents->of($proposal->payload, 'invalid_payload')->appointmentIds($proposal->payload);
     }
 
+    /** @throws Rejection */
+    public function customerInputId(Proposal $proposal): ?string
+    {
+        return $this->contents->of($proposal->payload, 'invalid_payload')->customerInputId($proposal->payload);
+    }
+
     /**
      * Možnosti, které obsah otázky nabízí; neznámý obsah je odmítnutí `$code`.
      *

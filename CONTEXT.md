@@ -77,7 +77,7 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období nebo po neprošlé platbě předplatného. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi.
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi.
 _Kód_: ReducedMode
 _Avoid_: jen pro čtení, zablokováno
 

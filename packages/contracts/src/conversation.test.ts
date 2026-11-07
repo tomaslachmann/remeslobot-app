@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ConversationRelayMessage, ConversationTurnEvent } from './conversation.ts';
+import type { ConversationStreamMessage, ConversationTurnEvent } from './conversation.ts';
 
 type Definition = {
   properties: Record<string, { const?: string; oneOf?: { $ref: string }[] }>;
@@ -16,7 +16,7 @@ const messages = [
   { type: 'turn_event', turn_id: 'tah-1', event: { type: 'text_delta', text: 'Zítra máš ' } },
   { type: 'entry_added', seq: 3 },
   { type: 'proposal_raised' },
-] as const satisfies readonly ConversationRelayMessage[];
+] as const satisfies readonly ConversationStreamMessage[];
 
 const turnEvents = [
   { type: 'text_delta', text: 'Zítra máš ' },

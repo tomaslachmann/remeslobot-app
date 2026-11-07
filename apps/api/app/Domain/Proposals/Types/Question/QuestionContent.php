@@ -65,4 +65,11 @@ interface QuestionContent extends Named
      * @return list<string>
      */
     public function appointmentIds(array $payload): array;
+
+    /**
+     * ID poslední zprávy zákazníka, na kterou obsah odkazuje; `null` = žádná. Výchozí `null`.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function customerInputId(array $payload): ?string;
 }

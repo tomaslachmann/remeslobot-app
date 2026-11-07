@@ -321,7 +321,7 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     expect($instructions)->toContain(
         'Slib parťáka, že se řemeslníka zeptá, předá mu to nebo se ozve, má oporu jen v tvrzení tradesman_question k téže věci.',
         'To tvrzení dokládá jen, že se řemeslníka ptá: cenu, termín, slevu ani dostupnost nepodpírá, ani když v něm jsou.',
-        'Prázdný obsah znamená, že otázka u řemeslníka je, jen její znění neznáš.',
+        'Obsah bez textu, i prázdný, znamená, že otázka u řemeslníka je, jen její znění neznáš.',
         'Nehodnoť tón, styl, pozdrav, představení ani doptávání',
     );
 });
@@ -414,4 +414,39 @@ it('odmítnutá volání pokus nespotřebují: po dvou odpovědích v jedné odp
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
         ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('chyba jiného nástroje pokus na odpověď nespotřebuje: po nálezu má Bára ještě další pokus', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => (string) Str::uuid7()], id: 'call_gone'),
+        ReplyTurns::call('Přijedeme zítra.', [], 'call_first'), ReplyTurns::checkFinds('Přijedeme zítra'),
+        ReplyTurns::call('Kde to je?', [], 'call_second'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(RecordingDecision::output('call_gone')->isError)->toBeTrue()
+        ->and(RecordingDecision::output('call_first')->endsTurn)->toBeFalse()
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
+});
+
+it('kontrola: krok s druhem otázky, který registr nezná, podklad nedá', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([
+        Reply::withToolCall('lookup', [], id: 'call_lookup'),
+        function () {
+            DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->update(['pending_question' => 'unknown_kind']);
+
+            return ReplyTurns::call('Kde to je?');
+        },
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain(ClaimCheck::TRADESMAN_QUESTION);
 });

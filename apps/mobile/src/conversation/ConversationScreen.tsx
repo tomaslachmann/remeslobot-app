@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '../room/messages/scroll/useStartAtNewest';
@@ -10,9 +10,10 @@ import { InfoStrip } from '../ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
-import { isSpeaking } from './rows/blockReveal';
-import { conversationRows, renderRow, type ConversationRow } from './rows/conversationRows';
-import { useBlockReveal } from './rows/useBlockReveal';
+import { useProposals } from './proposals/useProposals';
+import { isSpeaking } from './rows/cardReveal';
+import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
 import { useConversation } from './useConversation';
@@ -22,12 +23,17 @@ const noop = () => undefined;
 type Props = { userId: string; companyId: string };
 
 /**
- * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, průběžně psaná odpověď
- * a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
+ * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, karty návrhů, průběžně
+ * psaná odpověď a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
  * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
-  const { pages, draft, settledSeq, endedTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  // Jiný účet nebo firma je jiný rozhovor: stav prvního (vyřízené návrhy, věty, ohlášení) do něj nepatří.
+  return <Conversation key={`${userId}:${companyId}`} userId={userId} companyId={companyId} />;
+}
+
+function Conversation({ userId, companyId }: Props) {
+  const { pages, draft, settledSeq, newestSeq, endedTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -35,13 +41,16 @@ export function ConversationScreen({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
-  const { rows, seenLimit, unvoicedCard } = useBlockReveal(allRows, said, endedTurns);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq);
+  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew) : []), [pages, draft, settledSeq, proposals, isNew]);
+  const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
   const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
-  useSentenceAnnouncement(rows, unvoicedCard);
+  useSentenceAnnouncement(rows, announcedCards);
+  useEffect(() => noteShown(shownProposals(rows)), [noteShown, rows]);
 
   const previous = pages?.at(-1)?.previous_day;
+  const problem = error ?? proposalsError;
 
   return (
     <View style={styles.screen}>
@@ -66,7 +75,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
               style={[styles.fill, startAtNewest.style]}
               data={rows}
               keyExtractor={(row) => row.key}
-              renderItem={({ item }) => renderRow(item, speaking(item), onSpoken)}
+              renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards })}
               ListHeaderComponent={
                 previous ? (
                   <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
@@ -81,9 +90,9 @@ export function ConversationScreen({ userId, companyId }: Props) {
               onViewableItemsChanged={onViewableItemsChanged}
             />
           )}
-          {error ? (
+          {problem ? (
             <View style={styles.error}>
-              <InfoStrip kind="warning" message={error} />
+              <InfoStrip kind="warning" message={problem} />
             </View>
           ) : null}
           <View style={styles.bar}>

@@ -43,7 +43,7 @@ final readonly class OpenEnquiryTool implements TurnTool
     public const string NO_CUSTOMER = 'Zákazník v místnosti není známý, poptávku založit nejde. Nic se nezaložilo; poptávku založí řemeslník.';
 
     private const string DESCRIPTION = 'Založí novou poptávku, když zákazník chce novou práci a žádná jeho otevřená '
-        .'zakázka z open_jobs k ní nepatří, i bez termínu a i když se ptá na cenu. Řemeslník o ní dostane zprávu. Dotaz k otevřené '
+        .'zakázka z open_jobs k ní nepatří, i bez termínu. Řemeslník o ní dostane zprávu. Dotaz k otevřené '
         .'zakázce poptávku nezakládá. Termín k nové práci podržíš s job_id z výsledku.';
 
     /** Zpráva řemeslníkovi podle rodu persony: ženský, mužský tvar. */

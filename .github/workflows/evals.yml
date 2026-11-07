@@ -54,7 +54,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Instalace a testy soudce Sol bez klíčů, jen s `sol_judge` (ADR 0045, #566): selhání musí předběhnout
+  # útratu v jobu evals. Bez `sol_judge` se přeskočí a evals běží jako dřív.
+  sol-judge-preflight:
+    if: ${{ inputs.sol_judge }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/api/evals/judge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/api/evals/judge/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez sítě.
+      - run: pnpm test
+      - if: failure()
+        run: node src/notJudged.ts "instalace nebo test soudce selhaly před evaly"
+
   evals:
+    needs: sol-judge-preflight
+    # Přeskočený preflight (běh bez `sol_judge`) evals neblokuje, spadlý ano.
+    if: ${{ !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}
     # Self-hosted runner RunsOn v AWS zakladatele, stejně jako ci.yml.
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
@@ -135,9 +162,10 @@ jobs:
   # Soudce Sol přes promptfoo nad exportem posudků (ADR 0045, #566), jen na vyžádání a jen pro
   # srovnání: o výsledku běhu dál rozhoduje job evals. Vlastní instalace mimo workspace, klíč
   # OpenAI jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“ a skončí chybou.
+  # `!cancelled()`: po neúspěšném evalu běží (posoudí, co se stihlo, a hlásí neúplný běh), po zrušení ne.
   sol-judge:
-    needs: evals
-    if: ${{ always() && inputs.sol_judge }}
+    needs: [sol-judge-preflight, evals]
+    if: ${{ !cancelled() && inputs.sol_judge && needs.sol-judge-preflight.result == 'success' }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
     defaults:
@@ -153,30 +181,29 @@ jobs:
       PROMPTFOO_MAX_EVAL_TIME_MS: "1200000"
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: apps/api/evals/judge/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/api/evals/judge/package.json
       - run: pnpm install --frozen-lockfile
-      # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez sítě.
-      - run: pnpm test
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           name: eval-report
           path: apps/api/evals/judge/reports
       - name: Soudce Sol (promptfoo)
+        id: judge
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.
         run: |
           export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)
-          if [ -z "$export_file" ]; then
-            printf '\n## Soudce Sol (promptfoo, jen pro srovnání)\n\n**Neposouzeno:** export posudků chybí (eval neběžel nebo neuložil `*.judgments.json`).\n' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
           node src/run.ts "$export_file" sol-verdicts.json
+      # Soudce své selhání hlásí sám; tenhle krok je pro spadlou instalaci před ním.
+      - if: failure() && steps.judge.outcome != 'failure'
+        run: node src/notJudged.ts "instalace soudce selhala"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

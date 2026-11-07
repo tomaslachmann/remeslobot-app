@@ -31,13 +31,12 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - **Mezipaměť:** [nastavení mezipaměti](https://www.promptfoo.dev/docs/configuration/caching/).
 - **Data v promptfoo:** telemetrie podle dokumentace neobsahuje prompty, výstupy ani klíče, s lokálním účtem ale e-mail a ID ([telemetrie](https://www.promptfoo.dev/docs/configuration/telemetry/), [FAQ](https://www.promptfoo.dev/docs/faq/)).
 - **Data v OpenAI:** `/v1/responses` se netrénuje, logy zneužití až 30 dní, nulová retence jen po schválení ([data controls](https://developers.openai.com/api/docs/guides/your-data)).
-- **Připnutí:** `pnpm-workspace.yaml` má `minimumReleaseAge: 20160`, verze 0.125.1 tedy smí do lockfile od 8. 11. 2026. Promptfoo vyžaduje Node `>=22.22.0`, CI má Node 24. Mezi závislostmi je `@libsql/client`, `better-sqlite3` ne (`package.json` promptfoo).
+- **Připnutí:** `pnpm-workspace.yaml` má `minimumReleaseAge: 20160`, verze 0.125.1 tedy smí do lockfile od 8. 11. 2026. Šla do něj 7. 11. jedinou výjimkou `minimumReleaseAgeExclude: promptfoo@0.125.1` v `apps/api/evals/judge` (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“), ostatní balíčky i kořen pravidlo drží. Promptfoo vyžaduje Node `>=22.22.0`, CI má Node 24. Mezi závislostmi je `@libsql/client`, `better-sqlite3` ne (`package.json` promptfoo).
 
 **Neověřeno:**
 
-- Jestli se cena soudce promítá do `cost` na řádku výsledku. #566 to ověří bez klíče, jak to půjde, a jinak až prvním během zakladatele.
+- Jestli skutečné OpenAI hlásí `cache_write_tokens`. Do `cost` na řádku výsledku se cena soudce nepromítá, obal ji proto sčítá sám (#566). Bez toho pole promptfoo cenu `gpt-6-sol` nespočítá a shrnutí napíše „neznámá“; ukáže to až první běh zakladatele.
 - Jak rychle po překročení zabere tvrdý limit OpenAI. Běh ho proto může o něco přečerpat.
-- Které závislosti promptfoo potřebují instalační skripty. `allowBuilds` začíná prázdné a každou položku #566 zdůvodní.
 - Jak přenést `unsure` do tvaru `pass`, `score`, `reason`, a jestli promptfoo zachová pole navíc ve schématu. Ověří #566 testem s falešným poskytovatelem.
 - Jestli pnpm ve vnořené složce s vlastním `pnpm-workspace.yaml` opravdu ignoruje kořenový workspace. Ověří #566.
 - Budoucnost otevřeného promptfoo po koupi. Oficiální závazek jsem nenašel, proto pevná verze a tenká konfigurace.
@@ -58,4 +57,4 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - Vzniká druhý poskytovatel a druhý rozpočet: klíč `OPENAI_API_KEY` jen v kroku promptfoo a jen v CI. Útrata se nezapisuje do deníku Anthropic API. Volání soudce nejsou v `model_calls`.
 - Změna `gpt-6-sol` nebo úsilí znamená nové měření false-pass rate (#567), protože jiný soudce měří jinak.
 - Když by Bára přešla na model od OpenAI, soudce přestane být nezávislý a toto rozhodnutí se musí otevřít znovu.
-- Rizika: změny v promptfoo po koupi (pevná verze, tenká konfigurace), závislostní plocha přes sto balíčků (oddělená instalace, pravidlo dvou týdnů, bez `allowBuilds`), logy zneužití u OpenAI až 30 dní (jen vymyšlená data).
+- Rizika: změny v promptfoo po koupi (pevná verze, tenká konfigurace), závislostní plocha přes sto balíčků (oddělená instalace, pravidlo dvou týdnů s jedinou výjimkou, instalační skripty vypnuté v `allowBuilds`), logy zneužití u OpenAI až 30 dní (jen vymyšlená data).

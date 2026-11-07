@@ -10,7 +10,7 @@ import { InfoStrip } from '../ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
-import { conversationRows, rowViews, type ConversationRow } from './rows/conversationRows';
+import { conversationRows, renderRow, type ConversationRow } from './rows/conversationRows';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
 import { useConversation } from './useConversation';
@@ -63,7 +63,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
               style={[styles.fill, startAtNewest.style]}
               data={rows}
               keyExtractor={(row) => row.key}
-              renderItem={({ item }) => rowViews[item.author](item, speaking(item), onSpoken)}
+              renderItem={({ item }) => renderRow(item, speaking(item), onSpoken)}
               ListHeaderComponent={
                 previous ? (
                   <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

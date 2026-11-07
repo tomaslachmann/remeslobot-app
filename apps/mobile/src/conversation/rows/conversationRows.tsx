@@ -1,12 +1,14 @@
 import type { ReactElement } from 'react';
 import { AssistantSentence } from '../../ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '../../ui/conversation/bubble/Bubble';
+import type { ConversationBlock } from '../blocks/blockModule';
+import { BlockView } from '../blocks/conversationBlocks';
 import { conversationTexts } from '../conversationTexts';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
 import type { Draft } from '../stream/streamHandlers';
 
 /** Řádek rozhovoru na obrazovce; `seq` mají jen uložené záznamy. */
-export type ConversationRow = {
+type RowBase = {
   readonly key: string;
   readonly author: ConversationEntry['author'];
   readonly text: string;
@@ -19,8 +21,22 @@ export type ConversationRow = {
   readonly final: boolean;
 };
 
-/** Jak vypadá řádek podle autora. Nový autor je nový záznam tady, seznam se podle něj nevětví. */
-export const rowViews: Record<ConversationEntry['author'], (row: ConversationRow, speaking: boolean, onSpoken: (key: string, text: string) => void) => ReactElement> = {
+/**
+ * Řádek s textem se ukáže podle autora; blok (kalendář, návštěvy, #531) jako karta svého druhu.
+ * Blok nemá text: Bára ho nečte nahlas ani po slovech, věta o něm je vlastní záznam.
+ */
+export type ConversationRow =
+  | (RowBase & { readonly view: ConversationEntry['author'] })
+  | (RowBase & { readonly view: 'block'; readonly block: ConversationBlock; readonly today: string });
+
+type RowView<View extends ConversationRow['view']> = (
+  row: Extract<ConversationRow, { view: View }>,
+  speaking: boolean,
+  onSpoken: (key: string, text: string) => void,
+) => ReactElement;
+
+/** Jak vypadá řádek podle pohledu. Nový pohled je nový záznam tady, seznam se podle něj nevětví. */
+const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
   assistant: ({ key, text, complete }, speaking, onSpoken) => (
     <AssistantSentence
@@ -29,14 +45,27 @@ export const rowViews: Record<ConversationEntry['author'], (row: ConversationRow
       spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
     />
   ),
+  block: ({ block, today }) => <BlockView block={block} today={today} />,
 };
 
+/** Řádek pohledem z registru `rowViews`. */
+export function renderRow<View extends ConversationRow['view']>(
+  row: Extract<ConversationRow, { view: View }>,
+  speaking: boolean,
+  onSpoken: (key: string, text: string) => void,
+): ReactElement {
+  const view: RowView<View> = rowViews[row.view];
+
+  return view(row, speaking, onSpoken);
+}
+
 /**
- * Stránky dnů od nejstaršího po dnešek: věta o změnách nad dneškem, pak záznamy s textem a nakonec
- * rozepsaná odpověď. Rozepsaná odpověď a její hotový záznam mají stejný klíč (tah a pořadí v něm):
- * je to pořád tatáž věta, která doběhne, ne nový řádek. `settledSeq` je poslední záznam z otevření;
- * co je novější, Bára říká právě teď. TODO(#531): bloky kalendáře a návštěv. TODO(#171): karty
- * návrhů. Záznamy bez textu se do té doby přeskakují, obrazovku neshodí.
+ * Stránky dnů od nejstaršího po dnešek: věta o změnách nad dneškem, pak záznamy s textem a bloky
+ * a nakonec rozepsaná odpověď. Rozepsaná odpověď a její hotový záznam mají stejný klíč (tah
+ * a pořadí v něm): je to pořád tatáž věta, která doběhne, ne nový řádek. `settledSeq` je poslední
+ * záznam z otevření; co je novější, Bára říká právě teď. Blok dostane dnešek firmy (datum první
+ * stránky). TODO(#171): karty návrhů. Záznamy bez textu i bloku se do té doby přeskakují,
+ * obrazovku neshodí.
  */
 export function conversationRows(pages: readonly ConversationDay[], draft: Draft | null, settledSeq: number): readonly ConversationRow[] {
   const inTurn = new Map<string, number>();
@@ -46,8 +75,10 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
 
     return `${turnId}:${position}`;
   };
+  const companyToday = pages[0]?.date ?? '';
   const rowOf = (entry: ConversationEntry, text: string, today: boolean): ConversationRow => ({
     key: entry.turn_id === null ? entry.id : turnKey(entry.turn_id),
+    view: entry.author,
     author: entry.author,
     text,
     seq: entry.seq,
@@ -55,18 +86,37 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     complete: true,
     final: true,
   });
+  // Blok má klíč svého záznamu, ne pořadí v tahu: rozepsaná věta téhož tahu si klíč nechá, i když
+  // blok přijde uprostřed psaní.
+  const blockRowOf = (entry: ConversationEntry, block: ConversationBlock): ConversationRow => ({
+    key: entry.id,
+    view: 'block',
+    block,
+    today: companyToday,
+    author: entry.author,
+    text: '',
+    seq: entry.seq,
+    arriving: false,
+    complete: true,
+    final: true,
+  });
+  const entryRows = (entry: ConversationEntry, today: boolean): ConversationRow[] => {
+    if (entry.text !== null) return [rowOf(entry, entry.text, today)];
+
+    return entry.block === null ? [] : [blockRowOf(entry, entry.block)];
+  };
   const days = pages
     .map((day, index) => ({ day, today: index === 0 }))
     .toReversed()
     .flatMap(({ day, today }): ConversationRow[] => [
       ...(day.changes
-        ? [{ key: `changes-${day.date}`, author: 'assistant' as const, text: day.changes.sentence, arriving: today && day.entries.length === 0, complete: true, final: true }]
+        ? [{ key: `changes-${day.date}`, view: 'assistant' as const, author: 'assistant' as const, text: day.changes.sentence, arriving: today && day.entries.length === 0, complete: true, final: true }]
         : []),
-      ...day.entries.flatMap((entry) => (entry.text === null ? [] : [rowOf(entry, entry.text, today)])),
+      ...day.entries.flatMap((entry) => entryRows(entry, today)),
     ]);
 
   const rows: readonly ConversationRow[] = draft
-    ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: draft.closed, final: false }]
+    ? [...days, { key: turnKey(draft.turnId), view: 'assistant', author: 'assistant', text: draft.text, arriving: true, complete: draft.closed, final: false }]
     : days;
   const newest = rows.findLastIndex((row) => row.arriving);
 

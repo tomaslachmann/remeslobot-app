@@ -1,0 +1,33 @@
+import { Widget } from '../../ui/conversation/widget/Widget';
+import type { CardContent } from '../../ui/conversation/widget/kinds/card/cardContent';
+import type { BlockContext, BlockModule, BlockSlots, BlockType, ConversationBlock } from './blockModule';
+import { freeTimeBlock } from './kinds/freeTime/freeTimeBlock';
+import { scheduleDayBlock } from './kinds/scheduleDay/scheduleDayBlock';
+import { scheduleMonthBlock } from './kinds/scheduleMonth/scheduleMonthBlock';
+import { scheduleWeekBlock } from './kinds/scheduleWeek/scheduleWeekBlock';
+import { visitsBlock } from './kinds/visits/visitsBlock';
+
+/**
+ * Registr bloků v rozhovoru (#531): každý druh z kontraktu má modul, který z dat složí kartu.
+ * Typ vyžaduje modul pro každý druh `ConversationBlock`, takže nový druh v kontraktu bez modulu
+ * neprojde typovou kontrolou. Rozhovor se podle druhu nevětví.
+ */
+export const conversationBlocks: { readonly [Type in BlockType]: BlockModule<Type> } = {
+  schedule_day: scheduleDayBlock,
+  schedule_week: scheduleWeekBlock,
+  schedule_month: scheduleMonthBlock,
+  free_time: freeTimeBlock,
+  visits: visitsBlock,
+};
+
+/** Obsah karty bloku z modulu jeho druhu. */
+function contentOf<Type extends BlockType>(type: Type, slots: BlockSlots<Type>, context: BlockContext): CardContent {
+  const module: BlockModule<Type> = conversationBlocks[type];
+
+  return module(slots, context);
+}
+
+/** Blok, jak ho Bára podá v rozhovoru: karta widgetu s obsahem z modulu druhu. */
+export function BlockView({ block, today }: { readonly block: ConversationBlock; readonly today: string }) {
+  return <Widget kind="card" content={contentOf(block.type, block.slots, { today })} />;
+}

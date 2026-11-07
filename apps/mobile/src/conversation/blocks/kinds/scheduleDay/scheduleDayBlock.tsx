@@ -1,0 +1,26 @@
+import { TimeSlot } from '../../../../ui/calendar/timeSlot/TimeSlot';
+import type { BlockModule } from '../../blockModule';
+import { blockTexts } from '../../blockTexts';
+import { customerOf, lookOf, workOf } from '../../calendar/appointmentParts';
+import { calendarDay, clockOf, dayTitle } from '../../calendar/calendarDates';
+
+/** Den (návrh 7f, „Co mám zítra?“): nadpis dne a termíny v pořadí začátku; prázdný den to řekne. */
+export const scheduleDayBlock: BlockModule<'schedule_day'> = ({ date, appointments }) => {
+  const header = { icon: 'calendar', title: dayTitle(calendarDay(date)) } as const;
+
+  return appointments.length === 0
+    ? { header, text: { body: blockTexts.emptyDay } }
+    : {
+        header,
+        rows: appointments.map((part) => (
+          <TimeSlot
+            key={`${part.appointment_id}:${part.start}`}
+            start={clockOf(part.start)}
+            end={clockOf(part.end)}
+            title={customerOf(part)}
+            detail={workOf(part)}
+            look={lookOf(part)}
+          />
+        )),
+      };
+};

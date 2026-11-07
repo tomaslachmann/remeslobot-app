@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Collision;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\IsoTimeRange;
 
@@ -32,6 +33,20 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
      * @param  array<string, mixed>  $payload  ověřený obsah
      */
     abstract protected function accepted(array $payload): CommandCall;
+
+    public function payloadSchema(): string
+    {
+        $time = ['type' => 'string', 'format' => 'date-time'];
+
+        return PayloadSchema::json(PayloadSchema::object([
+            'kind' => PayloadSchema::names($this->name()),
+            'appointment_id' => PayloadSchema::ID,
+            'version' => PayloadSchema::COUNT,
+            'kept_appointment_id' => PayloadSchema::ID,
+            'kept_version' => PayloadSchema::COUNT,
+            'alternatives' => PayloadSchema::listOf(PayloadSchema::object(['starts_at' => $time, 'ends_at' => $time])),
+        ]));
+    }
 
     public function validate(array $payload, string $code): void
     {

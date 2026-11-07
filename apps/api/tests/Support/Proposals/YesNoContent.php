@@ -3,6 +3,7 @@
 namespace Tests\Support\Proposals;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -20,6 +21,11 @@ final readonly class YesNoContent extends QuestionContentModule
     {
         PayloadFields::only($payload, ['kind', 'text'], [], $code);
         PayloadFields::text($payload, 'text', $code);
+    }
+
+    public function payloadSchema(): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]));
     }
 
     public function options(array $payload): array

@@ -12,6 +12,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -47,6 +48,17 @@ final readonly class ApprovalType implements ProposalType
         }
         $call = $this->call($payload);
         $this->command($call)->validate($call->input, $subject);
+    }
+
+    /** Vstup příkazu je objekt; Eloquent čte prázdný vstup jako pole, API ho serializuje jako []. */
+    public function payloadSchema(string $object): string
+    {
+        $command = PayloadSchema::object([
+            'type' => PayloadSchema::TEXT,
+            'input' => ['anyOf' => [json_decode($object, true, flags: JSON_THROW_ON_ERROR), ['type' => 'array', 'const' => []]]],
+        ]);
+
+        return PayloadSchema::json(PayloadSchema::object(['command' => $command], ['text' => PayloadSchema::TEXT]));
     }
 
     public function signable(): bool

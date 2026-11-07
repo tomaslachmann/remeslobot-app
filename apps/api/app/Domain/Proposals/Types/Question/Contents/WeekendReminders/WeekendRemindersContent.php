@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\WeekendReminders;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -23,6 +24,11 @@ final readonly class WeekendRemindersContent extends QuestionContentModule
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function payloadSchema(): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name())]));
     }
 
     public function validate(array $payload, string $code): void

@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -21,6 +22,11 @@ final readonly class UnconfirmedContent extends QuestionContentModule
     public function name(): string
     {
         return 'appointment_unconfirmed';
+    }
+
+    public function payloadSchema(): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT]));
     }
 
     public function validate(array $payload, string $code): void

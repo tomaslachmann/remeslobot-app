@@ -10,6 +10,7 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -30,6 +31,11 @@ final readonly class NoticeType implements ProposalType
     {
         PayloadFields::only($payload, ['text'], [], 'invalid_payload');
         PayloadFields::text($payload, 'text', 'invalid_payload');
+    }
+
+    public function payloadSchema(string $object): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['text' => PayloadSchema::TEXT]));
     }
 
     public function signable(): bool

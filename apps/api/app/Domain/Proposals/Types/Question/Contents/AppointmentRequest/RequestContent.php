@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\AppointmentRequest;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -35,6 +36,11 @@ final readonly class RequestContent extends QuestionContentModule
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function payloadSchema(): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT]));
     }
 
     public function validate(array $payload, string $code): void

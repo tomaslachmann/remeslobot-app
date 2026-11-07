@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types\Question\Contents\CustomerNote;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -25,6 +26,11 @@ final readonly class CustomerNoteContent extends QuestionContentModule
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function payloadSchema(): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]));
     }
 
     public function validate(array $payload, string $code): void

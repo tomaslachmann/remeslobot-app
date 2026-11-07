@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Registry\Named;
 
@@ -26,6 +27,20 @@ final readonly class HandoffContent extends QuestionContentModule
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function payloadSchema(): string
+    {
+        $tool = PayloadSchema::object(['reply_seq' => PayloadSchema::COUNT, 'tool_index' => PayloadSchema::COUNT, 'tool_name' => PayloadSchema::TEXT]);
+
+        return PayloadSchema::json(PayloadSchema::object([
+            'kind' => PayloadSchema::names($this->name()),
+            'reason' => PayloadSchema::TEXT,
+            'after_input_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+            'last_input_id' => PayloadSchema::ID,
+            'pending_tools' => PayloadSchema::listOf($tool),
+            'customer_notified' => ['type' => 'boolean'],
+        ]));
     }
 
     /**

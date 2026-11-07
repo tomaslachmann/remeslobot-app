@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { byLabel, buttonNamed, renderNative, tap, textsOf, unmountAll } from '../../testSupport/renderNative';
+import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '../../testSupport/renderNative';
 import { conversationProposals, faceOf, isKnownProposal, ProposalCard, type ProposalState } from './conversationProposals';
 import { choicesFrom, type OpenProposal, type ProposalChoice, type ProposalFace } from './proposalModule';
 
@@ -61,17 +61,19 @@ it('předání bez možností je jen věta, nic se neťuká', async () => {
 it.each([
   ['appointment_collision', 'Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'],
   ['appointment_offer_collision', 'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.'],
-] as const)('srážka %s řekne svou větu, jiné časy ukáže očima i čtečce a přijetí je schválení', async (kind, sentence) => {
+] as const)('srážka %s řekne svou větu, jiné časy v UTC neukáže očima ani čtečce a přijetí je schválení', async (kind, sentence) => {
   const proposal = question(
-    { kind, appointment_id: 'a', version: 1, kept_appointment_id: 'b', kept_version: 1, alternatives: [{ starts_at: '2026-11-11T09:00:00+01:00', ends_at: '2026-11-11T10:00:00+01:00' }] },
+    { kind, appointment_id: 'a', version: 1, kept_appointment_id: 'b', kept_version: 1, alternatives: [{ starts_at: '2026-11-11T11:00:00+00:00', ends_at: '2026-11-11T12:00:00+00:00' }] },
     ['accept', 'decline'],
   );
   const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
 
   const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} />);
 
-  expect(textsOf(card)).toEqual(expect.arrayContaining([sentence, 'Stejný čas', '9:00–10:00']));
-  expect(byLabel(card, 'středa 11. listopadu, od 9:00 do 10:00')).toBeDefined();
+  expect(textsOf(card)).toEqual(expect.arrayContaining([sentence, 'Stejný čas']));
+  expect(textsOf(card).join(' ')).not.toMatch(/\d:\d\d/);
+  expect(labelledOf(card).map((node) => node.props.accessibilityLabel).join(' ')).not.toMatch(/listopadu|\d:\d\d/);
+  expect(buttonNamed(card, 'Rozhodnu sám.')).toBeDefined();
   await tap(buttonNamed(card, 'Souhlasím'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Souhlasím');
 });

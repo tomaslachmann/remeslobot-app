@@ -1,54 +1,60 @@
-import type { BlockRow, ConversationRow } from './conversationRows';
+import { isCard, type BlockRow, type CardRow, type ConversationRow } from './conversationRows';
 
 /**
- * Které karty jsou držené a které už jsou vidět. Jediné místo s touhle odpovědí: řádky seznamu,
+ * Které karty (bloky a návrhy) jsou držené a které už jsou vidět. Jediné místo s touhle odpovědí: řádky seznamu,
  * ohlášení čtečky i hlášení Minule ji jen čtou (`useBlockReveal`).
  */
 
 /** Bára větu právě říká: objevuje se po slovech a ještě nedoběhla. */
 export const isSpeaking = (row: ConversationRow, said: ReadonlyMap<string, string>) => row.arriving && said.get(row.key) !== row.text.trim();
 
-const sentenceOf = ({ turnId }: BlockRow, rows: readonly ConversationRow[]) => rows.findLast((row) => row.view === 'assistant' && row.turnId === turnId);
+const sentenceOf = ({ turnId }: CardRow, rows: readonly ConversationRow[]) => rows.findLast((row) => row.view === 'assistant' && row.turnId === turnId);
+
+const isFreshCard = (row: ConversationRow): row is CardRow => isCard(row) && row.fresh;
 
 const isFreshBlock = (row: ConversationRow): row is BlockRow => row.view === 'block' && row.fresh;
 
 /**
  * Karta až po větě (rozhodnutí zakladatele k #594): nová karta čeká, dokud Bára nedořekne větu
- * svého tahu, a když věta nepřijde vůbec, do konce tahu. Karta z otevření rozhovoru nečeká,
- * stejně jako blok mimo tah: ten nemá na co čekat.
+ * svého tahu, a když věta nepřijde vůbec, do konce tahu. Platí pro bloky i návrhy (rozhodnutí
+ * zakladatele k #613). Karta z otevření rozhovoru nečeká, stejně jako karta mimo tah: ta nemá na co čekat.
  */
-function isHeld(block: BlockRow, rows: readonly ConversationRow[], said: ReadonlyMap<string, string>, overTurns: ReadonlySet<string>): boolean {
-  if (!block.fresh || block.turnId === null) return false;
-  const sentence = sentenceOf(block, rows);
+function isHeld(card: CardRow, rows: readonly ConversationRow[], said: ReadonlyMap<string, string>, overTurns: ReadonlySet<string>): boolean {
+  if (!card.fresh || card.turnId === null) return false;
+  const sentence = sentenceOf(card, rows);
   if (sentence && isSpeaking(sentence, said)) return true;
 
-  return sentence?.final !== true && !overTurns.has(block.turnId);
+  return sentence?.final !== true && !overTurns.has(card.turnId);
 }
 
 /** Karty, které ještě nemají být vidět. Odhalení je jednosměrné: co jednou prošlo (`revealed`), se znovu neschová. */
-export const heldBlocks = (
+export const heldCards = (
   rows: readonly ConversationRow[],
   said: ReadonlyMap<string, string>,
   overTurns: ReadonlySet<string>,
   revealed: ReadonlySet<string> = new Set(),
-): readonly BlockRow[] => rows.filter((row): row is BlockRow => row.view === 'block' && !revealed.has(row.key) && isHeld(row, rows, said, overTurns));
+): readonly CardRow[] => rows.filter(isCard).filter((card) => !revealed.has(card.key) && isHeld(card, rows, said, overTurns));
 
-/** Nové karty, které právě prošly: nejsou držené a ještě nejsou mezi ukázanými. */
-export const justRevealed = (rows: readonly ConversationRow[], held: readonly BlockRow[], revealed: ReadonlySet<string>): readonly string[] =>
-  rows.filter(isFreshBlock).flatMap(({ key }) => (revealed.has(key) || held.some((block) => block.key === key) ? [] : [key]));
+/**
+ * Karty, které právě prošly: nejsou držené a ještě nejsou mezi ukázanými. I ty, které nečekaly:
+ * návrh se může ukázat dřív, než dorazí jeho záznam, a pozdější záznam ho nesmí schovat.
+ */
+export const justRevealed = (rows: readonly ConversationRow[], held: readonly CardRow[], revealed: ReadonlySet<string>): readonly string[] =>
+  rows.filter(isCard).flatMap(({ key }) => (revealed.has(key) || held.some((card) => card.key === key) ? [] : [key]));
 
 /** Věta tahu je zatím jen náhled ze streamu: záznam může přijít až po konci tahu. */
-const sentenceOnItsWay = (block: BlockRow, rows: readonly ConversationRow[]) => sentenceOf(block, rows)?.final === false;
+const sentenceOnItsWay = (card: CardRow, rows: readonly ConversationRow[]) => sentenceOf(card, rows)?.final === false;
 
 /** Tahy, na jejichž kartu nebo větu se čeká: bez nich by karta mohla zůstat skrytá nebo neohlášená navždy. */
-export const awaitedTurns = (rows: readonly ConversationRow[], held: readonly BlockRow[], silentTurns: ReadonlySet<string>): readonly string[] => {
-  const awaited = rows.filter(isFreshBlock).filter((block) => held.includes(block) || sentenceOnItsWay(block, rows));
+export const awaitedTurns = (rows: readonly ConversationRow[], held: readonly CardRow[], silentTurns: ReadonlySet<string>): readonly string[] => {
+  const awaited = rows.filter(isFreshCard).filter((card) => held.includes(card) || sentenceOnItsWay(card, rows));
 
   return [...new Set(awaited.flatMap(({ turnId }) => turnId ?? []))].filter((turnId) => !silentTurns.has(turnId));
 };
 
 /**
- * Nejnovější ukázaná karta, když ji žádná věta neuvede, takže ji čtečka musí ohlásit sama. Rozepsaná
+ * Nejnovější ukázaný blok, když ho žádná věta neuvede, takže ho čtečka musí ohlásit sama (návrh
+ * ohlašuje čtečka vždy, věta tahu neříká, že se čeká na odpověď: `useProposals`). Rozepsaná
  * věta ji uvést může, dokud tah nezmlkne: `done` chodí dřív než záznam. Starší karta se neohlašuje:
  * pozdě by přišla až po větě novější karty, a tu novější ohlášení pokrývá.
  */
@@ -62,4 +68,4 @@ export const unvoicedCard = (shown: readonly ConversationRow[], silentTurns: Rea
 };
 
 /** Nejnovější záznam, který se smí hlásit jako viděný: nic za drženou kartou, ta by se počítala jako Věc, kterou nikdo neviděl. */
-export const seenLimit = (held: readonly BlockRow[]) => Math.min(...held.map(({ seq }) => seq ?? Number.POSITIVE_INFINITY)) - 1;
+export const seenLimit = (held: readonly CardRow[]) => Math.min(...held.map(({ seq }) => seq ?? Number.POSITIVE_INFINITY)) - 1;

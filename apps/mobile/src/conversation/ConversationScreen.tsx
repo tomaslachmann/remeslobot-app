@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '../room/messages/scroll/useStartAtNewest';
@@ -12,7 +12,7 @@ import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/blockReveal';
-import { conversationRows, renderRow, type ConversationRow } from './rows/conversationRows';
+import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
 import { useBlockReveal } from './rows/useBlockReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
@@ -28,7 +28,12 @@ type Props = { userId: string; companyId: string };
  * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
-  const { pages, draft, settledSeq, endedTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  // Jiný účet nebo firma je jiný rozhovor: stav prvního (vyřízené návrhy, věty, ohlášení) do něj nepatří.
+  return <Conversation key={`${userId}:${companyId}`} userId={userId} companyId={companyId} />;
+}
+
+function Conversation({ userId, companyId }: Props) {
+  const { pages, draft, settledSeq, newestSeq, endedTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -36,13 +41,13 @@ export function ConversationScreen({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const newestSeq = pages ? (pages[0]?.entries.at(-1)?.seq ?? 0) : null;
-  const { proposals, cards, error: proposalsError } = useProposals(userId, companyId, newestSeq);
+  const { proposals, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq);
   const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq, proposals) : []), [pages, draft, settledSeq, proposals]);
   const { rows, seenLimit, unvoicedCard } = useBlockReveal(allRows, said, endedTurns);
   const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
   useSentenceAnnouncement(rows, unvoicedCard);
+  useEffect(() => noteShown(shownProposals(rows)), [noteShown, rows]);
 
   const previous = pages?.at(-1)?.previous_day;
   const problem = error ?? proposalsError;

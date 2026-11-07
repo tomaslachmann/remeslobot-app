@@ -29,14 +29,28 @@ type RowBase = {
 /**
  * Řádek s textem se ukáže podle autora; blok (kalendář, návštěvy, #531) jako karta svého druhu.
  * Blok nemá text: Bára ho nečte nahlas ani po slovech, věta o něm je vlastní záznam. `fresh`: blok
- * přišel až po otevření rozhovoru, takže počká na větu svého tahu (`heldBlocks`).
+ * přišel až po otevření rozhovoru, takže počká na větu svého tahu (`heldCards`).
  */
 export type BlockRow = RowBase & { readonly view: 'block'; readonly block: ConversationBlock; readonly today: string; readonly fresh: boolean };
 
-/** Otevřený návrh: karta s tlačítky. Text i stav nese návrh, záznam je jen jeho místo v rozhovoru. */
-type ProposalRow = RowBase & { readonly view: 'proposal'; readonly proposal: OpenProposal };
+/**
+ * Otevřený návrh: karta s tlačítky. Text i stav nese návrh, záznam je jen jeho místo v rozhovoru.
+ * `fresh`: záznam přišel až po otevření rozhovoru, karta počká na větu svého tahu jako blok.
+ */
+type ProposalRow = RowBase & { readonly view: 'proposal'; readonly proposal: OpenProposal; readonly fresh: boolean };
 
-export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | BlockRow | ProposalRow;
+/** Karta pod větou svého tahu: nová počká, až Bára větu dořekne (`heldCards`). */
+export type CardRow = BlockRow | ProposalRow;
+
+export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow;
+
+/** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
+const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
+
+export const isCard = (row: ConversationRow): row is CardRow => belowItsSentence.has(row.view);
+
+/** Návrhy, jejichž karta je na obrazovce. */
+export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenProposal[] => rows.flatMap((row) => (row.view === 'proposal' ? [row.proposal] : []));
 
 /** Co řádek potřebuje od obrazovky. */
 export type RowActions = { readonly onSpoken: (key: string, text: string) => void; readonly proposals: ProposalCards };
@@ -91,9 +105,6 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
     .map(({ entry }) => entry);
 }
 
-/** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
-const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
-
 /**
  * Stránky dnů od nejstaršího po dnešek: věta o změnách nad dneškem, pak záznamy s textem, bloky
  * a návrhy a nakonec rozepsaná odpověď, pod kterou jdou bloky a návrhy jejího tahu. Rozepsaná odpověď a její hotový
@@ -142,10 +153,11 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     final: true,
   });
   const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
-  const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry): ConversationRow => ({
+  const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry, today = false): ConversationRow => ({
     key: `proposal-${proposal.id}`,
     view: 'proposal',
     proposal,
+    fresh: entry !== undefined && today && entry.seq > settledSeq,
     author: 'assistant',
     text: '',
     ...(entry ? { seq: entry.seq } : {}),
@@ -160,7 +172,7 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     if (proposal) {
       shown.delete(proposal.id);
 
-      return [proposalRowOf(proposal, entry)];
+      return [proposalRowOf(proposal, entry, today)];
     }
 
     return entry.block !== null && isKnownBlock(entry.block) ? [blockRowOf(entry, entry.block, today)] : [];
@@ -176,7 +188,7 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     ]);
   const placeless = [...shown.values()].map((proposal) => proposalRowOf(proposal));
 
-  const belowDraft = (row: ConversationRow) => belowItsSentence.has(row.view) && row.turnId === draft?.turnId;
+  const belowDraft = (row: ConversationRow) => isCard(row) && row.turnId === draft?.turnId;
   const rows: readonly ConversationRow[] = draft
     ? [
         ...days.filter((row) => !belowDraft(row)),

@@ -116,7 +116,7 @@ export const Design: Story = {
       <StorySection title="Návrh termínu · 28a" layout="column">
         <Shown proposal={appointmentRequest} />
       </StorySection>
-      <StorySection title="Stejný čas · návrh řešení a jiné časy" layout="column">
+      <StorySection title="Stejný čas · návrh řešení" layout="column">
         <Shown proposal={collision} />
       </StorySection>
       <StorySection title="Otázka větou · 9a" layout="column">

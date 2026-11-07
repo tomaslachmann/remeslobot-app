@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DRAFT_SILENCE_MS } from '../useConversation';
-import { awaitedTurns, heldBlocks, justRevealed, seenLimit, unvoicedCard } from './blockReveal';
+import { awaitedTurns, heldCards, justRevealed, seenLimit, unvoicedCard } from './blockReveal';
 import type { BlockRow, ConversationRow } from './conversationRows';
 
 type BlockReveal = {
@@ -8,7 +8,7 @@ type BlockReveal = {
   readonly rows: readonly ConversationRow[];
   /** Nejnovější záznam, který se smí nahlásit jako viděný. */
   readonly seenLimit: number;
-  /** Karta, kterou má ohlásit čtečka, protože ji žádná věta neuvede. */
+  /** Blok, který má ohlásit čtečka, protože ho žádná věta neuvede. */
   readonly unvoicedCard: BlockRow | undefined;
 };
 
@@ -22,11 +22,11 @@ export function useBlockReveal(rows: readonly ConversationRow[], said: ReadonlyM
   const [silentTurns, setSilentTurns] = useState<ReadonlySet<string>>(new Set());
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const overTurns = useMemo(() => new Set([...endedTurns, ...silentTurns]), [endedTurns, silentTurns]);
-  const held = useMemo(() => heldBlocks(rows, said, overTurns, revealed), [overTurns, revealed, rows, said]);
+  const held = useMemo(() => heldCards(rows, said, overTurns, revealed), [overTurns, revealed, rows, said]);
   const passed = justRevealed(rows, held, revealed);
   // Stav odvozený z předchozího vykreslení: React vykreslí znovu hned, ještě před potomky.
   if (passed.length > 0) setRevealed(new Set([...revealed, ...passed]));
-  const shown = useMemo(() => (held.length === 0 ? rows : rows.filter((row) => !held.some((block) => block.key === row.key))), [held, rows]);
+  const shown = useMemo(() => (held.length === 0 ? rows : rows.filter((row) => !held.some((card) => card.key === row.key))), [held, rows]);
   const waiting = awaitedTurns(rows, held, silentTurns).join(' ');
   const writing = rows.findLast((row) => !row.final)?.text;
 

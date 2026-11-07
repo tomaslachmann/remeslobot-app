@@ -11,7 +11,8 @@ const labels = new Map([
 
 /**
  * Podržení čeká na řemeslníka (28a): věta, karta a Potvrdit, Jiný čas, Odmítnout.
- * TODO(#171): kdo a kdy; návrh nese jen ID a verzi termínu a API termín číst neumí.
+ * TODO(#614): kdo a kdy; návrh nese jen ID a verzi termínu a API termín číst neumí.
+ * TODO(#216): „Jiný čas“ návrh zavře, ale server `propose` zatím neprovede a nic na to nenavazuje.
  */
 export const appointmentRequestContent: QuestionContent<'appointment_request'> = () => ({
   sentence: texts.sentence,

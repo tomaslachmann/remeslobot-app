@@ -30,9 +30,10 @@ export type QuestionContent<Kind extends QuestionKind> = (payload: QuestionPaylo
 
 /**
  * TODO(#171): moduly pro `appointment_unconfirmed`, `customer_note`, `weekend_reminders`
- * a `initiated_limit`; do té doby se takové otázky přeskakují. Pak klíče z `QuestionKind`.
+ * a `initiated_limit`; do té doby se takové otázky přeskakují. Nový druh z kontraktu bez modulu
+ * typovou kontrolou neprojde.
  */
-type ImplementedKind = 'text' | 'handoff' | 'appointment_request' | 'appointment_collision' | 'appointment_offer_collision';
+type ImplementedKind = Exclude<QuestionKind, 'appointment_unconfirmed' | 'customer_note' | 'weekend_reminders' | 'initiated_limit'>;
 
 /**
  * Registr obsahů otázky: každý druh obsahu z kontraktu je modul, který složí větu a popisky

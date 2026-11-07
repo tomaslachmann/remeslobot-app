@@ -9,9 +9,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Calendar\Sources\BusyTimeSource;
@@ -238,10 +238,19 @@ it('neplatné období je instruktivní chyba pro model', function (array $input,
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toBe($text);
 })->with([
-    'víc než 31 dní' => [['from' => '2026-11-09', 'to' => '2026-12-10'], FreeSlotsTool::INVALID_RANGE],
-    'obrácené' => [['from' => '2026-11-12', 'to' => '2026-11-10'], FreeSlotsTool::INVALID_RANGE],
-    'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01'], TradesmanCalendar::INVALID_DATE],
+    'víc než 31 dní' => [['from' => '2026-11-09', 'to' => '2026-12-10'], InputDays::INVALID_RANGE],
+    'obrácené' => [['from' => '2026-11-12', 'to' => '2026-11-10'], InputDays::INVALID_RANGE],
+    'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01'], InputDays::INVALID_DATE],
 ]);
+
+it('období na hraně 31 dní se ještě čte', function () {
+    $scene = Appointments::scene();
+
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2026-11-09', 'to' => '2026-12-09']));
+
+    expect($body['to'])->toBe('2026-12-09')
+        ->and($body['windows'])->not->toBe([]);
+});
 
 it('neznámý druh termínu odmítne brána podle schématu', function () {
     $scene = Appointments::scene();

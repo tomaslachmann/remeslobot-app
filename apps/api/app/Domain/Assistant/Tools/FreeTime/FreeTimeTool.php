@@ -19,6 +19,7 @@ use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\FreeTime\FreeTimeBlock;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
@@ -97,9 +98,9 @@ final readonly class FreeTimeTool implements Free, TurnTool
         if ($known instanceof CalendarNotConfigured) {
             return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
-        $time = fn (CarbonImmutable $at) => $at->setTimezone($timezone->name)->format(DATE_ATOM);
+        // Blok volna má okno jako `{start, end}` (kontrakt bloku, mobil); převod času je v IsoTimeRange.
         $slots = ['from' => (string) $from, 'to' => (string) $to, 'windows' => array_map(
-            fn (TimeRange $window) => ['start' => $time(max($window->start, $now)), 'end' => $time($window->end)],
+            fn (TimeRange $free) => ['start' => IsoTimeRange::instantIn(max($free->start, $now), $timezone), 'end' => IsoTimeRange::instantIn($free->end, $timezone)],
             app(Availability::class)->slots($known->snapshot, $range),
         ), 'unknown' => $known->unknown];
 

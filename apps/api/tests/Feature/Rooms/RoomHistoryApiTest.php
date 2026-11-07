@@ -21,7 +21,7 @@ use Tests\TestCase;
 /*
  * Historie místnosti v aplikaci (#183) přes API: u každé zprávy autor, kanál a stav odchozí
  * zprávy, zúžení na zakázku, stránkování do minulosti a oddělení firem (firma A s ID firmy B
- * dostane 404, ADR 0038; člen bez přiřazení taky).
+ * dostane 404, ADR 0038).
  */
 
 /**
@@ -188,13 +188,22 @@ it('kurzor odjinud nebo neexistující je 404, ne prázdná stránka', function 
     roomHistory($this, $room, '?before_id='.Str::uuid7())->assertNotFound();
 });
 
-it('člen firmy bez přiřazení místnost ani historii nevidí (404)', function () {
+it('aktivní člen čte stejnou místnost i celou historii jako vlastník', function () {
     $room = roomHistoryOfHorakova($this);
+    $this->travelTo('2026-11-06 10:00');
+    roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', 'Podlaha?', $room['floor'], $room['person']);
+    roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', 'Koupelna?', $room['bathroom'], $room['person']);
     ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
     Companies::addMember($room['company'], $member, 'member');
+    $url = "/api/companies/{$room['company']->id}/rooms/{$room['room']}";
 
-    $this->withToken($memberToken)->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertNotFound();
-    roomHistory($this, ['token' => $memberToken, 'company' => $room['company'], 'room' => $room['room']])->assertNotFound();
+    $details = $this->withToken($room['token'])->getJson($url)->assertOk()->json();
+    $history = roomHistory($this, $room)->assertOk()->json();
+    expect(array_column($history['messages'], 'body'))->toBe(['Na začátek.', 'Podlaha?', 'Koupelna?']);
+
+    $this->withToken($memberToken)->getJson($url)->assertOk()->assertExactJson($details);
+    $this->withToken($memberToken)->getJson($url.'/messages')->assertOk()->assertExactJson($history);
+    $this->withToken($memberToken)->getJson($url."/messages?job_id={$room['floor']}")->assertOk()->assertJsonCount(1, 'messages');
 });
 
 it('počet dotazů nezávisí na počtu zpráv na stránce', function () {

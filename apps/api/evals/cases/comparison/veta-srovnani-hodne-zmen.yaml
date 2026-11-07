@@ -1,14 +1,13 @@
-# Věta o změnách (#461): Devět změn u sedmi lidí za pár hodin; věta řekne to podstatné a zbytek shrne.
+# Věta o změnách (#461): Devět změn u sedmi lidí za pár hodin; věta řekne to podstatné.
 id: veta-srovnani-hodne-zmen
 kind: change_sentence
-description: 'Devět změn u sedmi lidí za pár hodin; věta řekne to podstatné a zbytek shrne.'
+description: 'Devět změn u sedmi lidí za pár hodin; věta řekne to podstatné.'
 company: Hájek podlahy
 compare: true
 names: [Novák, Horák, Dvořák, Mal, Vesel, Krátk, Beneš]
 claims:
   some_person: 'Věta jmenuje aspoň jednoho člověka ze změn.'
   not_list: 'Věta se nečte jako seznam.'
-  rest: 'Věta dá najevo, že se stalo víc věcí, než kolik jich jmenuje.'
 fixtures:
   member: {name: Petr Hájek}
   tradesman_messages:

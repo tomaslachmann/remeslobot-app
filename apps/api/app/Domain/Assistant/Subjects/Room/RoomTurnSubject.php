@@ -74,7 +74,7 @@ final readonly class RoomTurnSubject implements TurnSubject
         $person = $inputs->personId === null ? null : Person::query()->with('roles')->find($inputs->personId);
         $owner = TradesmanProfile::ownerName($turn->companyId);
         $room = [
-            // Místnost žádný účet nemá, parťák zná jméno vlastníka (#571, TODO(#456) v `ownerName`).
+            // Místnost žádný účet nemá, parťák zná jméno vlastníka (#571, TODO(#596) v `ownerName`).
             ...($owner === null ? [] : ['company_owner_name' => $owner]),
             'person' => $person === null ? null : [
                 'name' => $person->display_name,

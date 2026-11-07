@@ -114,10 +114,14 @@ final readonly class TurnSteps
         return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->pending_question, $this->of(TurnStepKind::ToolResult))));
     }
 
-    /** Kolik volání nástroje `$toolName` skončilo v tahu chybou, i odmítnutím brány. */
-    public function failedCalls(string $toolName): int
+    /**
+     * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou. Volání, ke kterému se nástroj
+     * nedostal (brána ho odmítla), pokus nespotřebuje, to hlídá strop ({@see toolCalls()}).
+     */
+    public function failedCalls(string $toolName, GateDecisions $decisions): int
     {
-        return count(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $step->is_error));
+        return count(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $step->is_error
+            && $decisions->get((string) $this->call(TurnStepKind::GateDecision, (int) $step->reply_seq, (int) $step->tool_index)?->gate_decision)->runsTool()));
     }
 
     /**

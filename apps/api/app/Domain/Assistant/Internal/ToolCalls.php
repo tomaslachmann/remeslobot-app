@@ -29,7 +29,8 @@ use Illuminate\Support\Facades\Event;
  * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede. Nástroj na
  * odpověď ({@see TurnMode::answerTool()}) se po provedení do stropu nepočítá a strop ho nezastaví. V režimu
  * bez paralelních volání nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním
- * by se tiše ztratilo. Odmítnou se obě a model je zopakuje po jednom.
+ * by se tiše ztratilo. Odpověď na prvním místě se proto odmítne i s voláním za ní a model je zopakuje po
+ * jednom; za jiným voláním se odmítne jen ona.
  */
 final readonly class ToolCalls
 {

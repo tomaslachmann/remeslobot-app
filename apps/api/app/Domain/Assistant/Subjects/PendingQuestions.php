@@ -66,10 +66,12 @@ final readonly class PendingQuestions
     }
 
     /**
+     * Otázky v jediné podobě, jakou smí tah znát: `id`, čas a text, když ho smí číst. Bez možností a druhu.
+     *
      * @param  list<Proposal>  $questions
      * @return list<array{id: string, created_at: string, text?: string}>
      */
-    private function view(AssistantTurn $turn, array $questions): array
+    public function view(AssistantTurn $turn, array $questions): array
     {
         $readable = $this->readable($turn, $questions);
 

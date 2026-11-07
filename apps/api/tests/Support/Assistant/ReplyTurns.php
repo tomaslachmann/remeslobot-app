@@ -38,6 +38,14 @@ final class ReplyTurns
         return (string) Rooms::sms($company, '+420777123456', 'Potřebuju opravit baterii, co od vás potřebujete?')->roomId;
     }
 
+    /** Text první zprávy volání modelu. */
+    public static function firstMessage(Prompt $prompt): string
+    {
+        $block = $prompt->messages[0]->content[0];
+
+        return $block instanceof Text ? $block->text : '';
+    }
+
     /** @return list<Prompt> kontrolní volání modelu */
     public static function checkCalls(FakeModel $model): array
     {
@@ -51,8 +59,7 @@ final class ReplyTurns
      */
     public static function checkedClaims(Prompt $check): array
     {
-        $block = $check->messages[0]->content[0];
-        $text = $block instanceof Text ? $block->text : '';
+        $text = self::firstMessage($check);
 
         return json_decode(substr($text, (int) strpos($text, '{')), true, flags: JSON_THROW_ON_ERROR)['claims'];
     }

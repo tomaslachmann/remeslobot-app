@@ -9,6 +9,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Script\Script;
@@ -132,7 +133,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         if ($this->replied($turn) || $this->holds($turn, [TurnKey::final($turn->id)])) {
             return ToolOutcome::endingError(self::ALREADY_SENT);
         }
-        if ($this->journal->steps($turn)->failedCalls(self::NAME) >= self::MAX_FAILED_CALLS) {
+        if ($this->failedCalls($turn) >= self::MAX_FAILED_CALLS) {
             return ToolOutcome::endingError(self::NO_ATTEMPTS);
         }
 
@@ -150,13 +151,19 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(self::NOT_SENT) : null;
     }
 
+    /** Kolik pokusů tah spotřeboval. Registr se bere až tady: rozhodnutí brány závisí na nástrojích. */
+    private function failedCalls(AssistantTurn $turn): int
+    {
+        return $this->journal->steps($turn)->failedCalls(self::NAME, app(GateDecisions::class));
+    }
+
     /**
      * Neúspěšné volání: s dalším pokusem dostane model `$retry`. Bez něj tah končí a výsledek nese jen
      * `$reason`, bez výzvy, kterou by už nikdo neplnil.
      */
     private function failed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->journal->steps($turn)->failedCalls(self::NAME) + 1 >= self::MAX_FAILED_CALLS
+        return $this->failedCalls($turn) + 1 >= self::MAX_FAILED_CALLS
             ? ToolOutcome::endingError(trim(self::NO_ATTEMPTS.' '.$reason))
             : ToolOutcome::error($retry);
     }

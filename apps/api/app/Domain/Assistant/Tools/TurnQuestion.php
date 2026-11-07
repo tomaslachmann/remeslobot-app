@@ -115,11 +115,8 @@ final readonly class TurnQuestion
      */
     public function askedIn(AssistantTurn $turn): bool
     {
-        foreach ($this->askedPayloads($turn) as $payload) {
-            $kind = $payload['kind'] ?? null;
-            if (is_string($kind) && $this->contents->find($kind)?->replacesHandoff() === true) {
-                return true;
-            }
+        if ($this->askedQuestions($turn) !== []) {
+            return true;
         }
 
         foreach ($this->journal->steps($turn)->pendingQuestions() as $kind) {
@@ -133,20 +130,21 @@ final readonly class TurnQuestion
 
     /**
      * Co tah řemeslníkovi doopravdy položil, jako fakta pro kontrolu odpovědi (rozhodnutí manažera
-     * k #626): obsah otázek z volání tahu a otázky, na které tah odkázal. Krok nese jen druh odkazu,
-     * proto čekající otázky toho druhu v podobě, jakou smí tah znát ({@see PendingQuestions}). Každá je
-     * u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která ještě nevznikla (srážka
-     * z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
+     * k #626), se stejným kritériem jako {@see askedIn()}: poznámka zákazníka předání nenahrazuje, takže
+     * sem její věta nepatří. Všechno v podobě, jakou smí tah znát ({@see PendingQuestions::view()}), bez
+     * možností: ty by v kontrole mohly podepřít cenu nebo termín. Krok nese jen druh odkazu, proto
+     * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
+     * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
      *
      * @return list<array<string, mixed>>
      */
     public function askedContents(AssistantTurn $turn): array
     {
-        $known = fn (mixed $kind): bool => is_string($kind) && $this->contents->find($kind) !== null;
-        $asked = array_values(array_filter($this->askedPayloads($turn), fn (array $payload) => $known($payload['kind'] ?? null)));
+        $asked = CompanyContext::run($turn->companyId, fn () => $this->pending->view($turn, $this->askedQuestions($turn)));
         $subject = $this->subjects->proposalSubjectOf($turn);
+        $kinds = array_filter($this->journal->steps($turn)->pendingQuestions(), fn (string $kind) => $this->contents->find($kind) !== null);
 
-        foreach (array_unique(array_filter($this->journal->steps($turn)->pendingQuestions(), $known)) as $kind) {
+        foreach (array_unique($kinds) as $kind) {
             $waiting = CompanyContext::run($turn->companyId, fn () => $this->pending->ofKind($turn, $subject, $kind));
             $asked = [...$asked, ...($waiting === [] ? [[]] : $waiting)];
         }
@@ -155,14 +153,20 @@ final readonly class TurnQuestion
     }
 
     /**
-     * Obsah otázek, které tah položil z volání nástroje.
+     * Otázky, které tah položil z volání nástroje a které nahrazují předání (rozhoduje modul obsahu).
+     * Obsah, který registr nezná, se nepočítá (fail-closed).
      *
-     * @return list<array<string, mixed>>
+     * @return list<Proposal>
      */
-    private function askedPayloads(AssistantTurn $turn): array
+    private function askedQuestions(AssistantTurn $turn): array
     {
-        return array_values(CompanyContext::run($turn->companyId, fn () => Proposal::query()
-            ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->get(['payload'])
-            ->map(fn (Proposal $question) => $question->payload)->all()));
+        $questions = CompanyContext::run($turn->companyId, fn () => Proposal::query()
+            ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->orderBy('created_at')->orderBy('id')->get()->all());
+
+        return array_values(array_filter($questions, function (Proposal $question): bool {
+            $kind = $question->payload['kind'] ?? null;
+
+            return is_string($kind) && $this->contents->find($kind)?->replacesHandoff() === true;
+        }));
     }
 }

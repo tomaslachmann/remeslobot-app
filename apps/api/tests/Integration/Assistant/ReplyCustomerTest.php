@@ -1,9 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\Text;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Script\ScriptContent;
@@ -41,14 +39,6 @@ beforeEach(function () {
 });
 
 afterEach(fn () => Turns::repairInserts());
-
-/** Text první zprávy volání modelu. */
-function firstMessage(Prompt $prompt): string
-{
-    $block = $prompt->messages[0]->content[0];
-
-    return $block instanceof Text ? $block->text : '';
-}
 
 /** Přidá druh tvrzení s frází z kódu: druhy s frází přijdou s #625, kontrakt platí už teď. */
 function registerPhraseClaim(): void
@@ -100,7 +90,7 @@ it('kontrolní volání je samostatné: vlastní účel, strict schéma, bez ná
     expect($check->tools)->toBe([])
         ->and($check->outputSchema?->name)->toBe('claim_check')
         ->and($check->outputSchema?->schema)->toContain('"required":["unsupported_claims","found"]')
-        ->and(firstMessage($check))->toContain('Kde se to bude dělat?')
+        ->and(ReplyTurns::firstMessage($check))->toContain('Kde se to bude dělat?')
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result'])
         ->and(CompanyContext::run($a->id, fn () => DB::table('model_calls')->where('purpose', ClaimCheck::PURPOSE)->count()))->toBe(1);
 });
@@ -114,7 +104,7 @@ it('tvrzení info: téma ze scénáře dostane kontrola rozepsané a do textu se
     Turns::run($a, $room);
 
     expect(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => $text]])
-        ->and(firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('"kind":"info"', '"id":"company_profile"', '"company_name":"Hájek instalatérství"');
+        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('"kind":"info"', '"id":"company_profile"', '"company_name":"Hájek instalatérství"');
 });
 
 it('tvrzení mimo scénář: is_error bez kontrolního volání, opravený pokus odejde', function () {
@@ -212,7 +202,7 @@ it('tvrzení s frází: kód doplní jen frázi, kontrola vidí hotový text; be
     Turns::run($a, $room2);
 
     expect(array_column(Turns::outbound($a, $room2), 'body'))->toBe(['Vyjde to od 350 Kč za m².'])
-        ->and(firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('Vyjde to od 350 Kč za m².', '"phrase":"od 350 Kč za m²"');
+        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('Vyjde to od 350 Kč za m².', '"phrase":"od 350 Kč za m²"');
 });
 
 it('místo {claim:n} u tvrzení bez fráze (info) je is_error: Bára to řekne vlastními slovy', function () {

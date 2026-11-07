@@ -14,14 +14,37 @@ const base = {
   appointments: [] as OpenProposal['appointments'],
 } as const;
 
+/** Termín z výpisu: jako ze serveru, čas v pásmu firmy. */
+const appointment = (appointment_id: string, customer: string | null, customer_short: string | undefined, start: string, end: string, job: string): OpenProposal['appointments'][number] => ({
+  appointment_id,
+  start: `${start}:00+01:00`,
+  end: `${end}:00+01:00`,
+  kind: 'survey',
+  state: 'awaiting_tradesman',
+  customer,
+  job,
+  ...(customer_short ? { customer_short } : {}),
+});
+
 /** Návrh termínu z 28a: podržení čeká na řemeslníka. */
 const appointmentRequest: ProposalOf<'question'> = {
   ...base,
   id: 'p-request',
   type: 'question',
-  payload: { kind: 'appointment_request', appointment_id: 'a-1', version: 3 },
+  payload: { kind: 'appointment_request', appointment_id: 'a-3', version: 3 },
+  appointments: [appointment('a-3', 'Eva Kučerová', 'Kučerová', '2026-11-11T10:00', '2026-11-11T10:30', 'Kuchyně')],
   answer_options: [{ option: 'confirm' }, { option: 'propose' }, { option: 'decline' }],
   free_text_field: 'text',
+};
+
+/** Totéž, ale termín byl mezitím smazaný: výpis ho nepošle, karta zůstane použitelná. */
+const appointmentRequestGone: ProposalOf<'question'> = { ...appointmentRequest, id: 'p-request-gone', appointments: [] };
+
+/** Totéž u zákazníka, o kterém zatím nevíme jméno. */
+const appointmentRequestNameless: ProposalOf<'question'> = {
+  ...appointmentRequest,
+  id: 'p-request-nameless',
+  appointments: [appointment('a-3', null, undefined, '2026-11-11T10:00', '2026-11-11T10:30', 'Kuchyně')],
 };
 
 /** Srážka dvou podržení s jinými časy pro toho, kdo čas nedostane. */
@@ -40,6 +63,10 @@ const collision: ProposalOf<'question'> = {
       { starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T15:00:00+01:00' },
     ],
   },
+  appointments: [
+    appointment('a-2', 'Petr Dvořák', 'Dvořák', '2026-11-10T09:00', '2026-11-10T10:00', 'Koupelna'),
+    appointment('a-1', 'Jana Horáková', 'Horáková', '2026-11-10T09:00', '2026-11-10T10:00', 'Podlaha 2026'),
+  ],
   answer_options: [{ option: 'accept' }, { option: 'decline' }],
   free_text_field: 'text',
 };
@@ -119,6 +146,12 @@ export const Design: Story = {
       </StorySection>
       <StorySection title="Stejný čas · návrh řešení" layout="column">
         <Shown proposal={collision} />
+      </StorySection>
+      <StorySection title="Návrh termínu · zákazník bez jména" layout="column">
+        <Shown proposal={appointmentRequestNameless} />
+      </StorySection>
+      <StorySection title="Návrh termínu · termín mezitím smazaný" layout="column">
+        <Shown proposal={appointmentRequestGone} />
       </StorySection>
       <StorySection title="Otázka větou · 9a" layout="column">
         <Shown proposal={textQuestion} />

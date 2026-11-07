@@ -93,6 +93,10 @@ export const minuteOf = (instant: string) => Number(instant.slice(11, 13)) * 60 
 /** Rozmezí časů v jednom dni, jak ho návrh píše („8:00–10:30“). */
 export const clockRange = (start: string, end: string) => `${clockOf(start)}–${clockOf(end)}`;
 
+/** Rozmezí časů; přes půlnoc i se dnem konce („16:00 – út 8:00“). */
+export const clockSpan = (start: string, end: string) =>
+  dateOf(end) === dateOf(start) ? clockRange(start, end) : `${clockOf(start)} – ${weekdayShort(calendarDay(dateOf(end)))} ${clockOf(end)}`;
+
 /** Rozmezí, jak ho řekne čtečka; přes půlnoc i se dnem konce („od 16:00 do úterý 8:00“). */
 export function spokenRange(start: string, end: string): string {
   const endDay = dateOf(end) === dateOf(start) ? '' : `${weekdaysOf[calendarDay(dateOf(end)).weekday]} `;

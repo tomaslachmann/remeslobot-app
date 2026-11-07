@@ -58,24 +58,93 @@ it('předání bez možností je jen věta, nic se neťuká', async () => {
   expect(textsOf(card)).toEqual(['Tady si nevím rady a potřebuju tebe.']);
 });
 
+/** Termín z výpisu, jak ho posílá server: čas v pásmu firmy, krátké jméno jen když ho člověk má. */
+const appointment = (appointment_id: string, customer: string | null, customer_short?: string, start = '2026-11-11T10:00:00+01:00', end = '2026-11-11T10:30:00+01:00') =>
+  ({ appointment_id, start, end, kind: 'survey', state: 'awaiting_tradesman', customer, job: 'Kuchyně', ...(customer_short ? { customer_short } : {}) }) as OpenProposal['appointments'][number];
+
+const spokenOf = (card: Awaited<ReturnType<typeof renderNative>>) => labelledOf(card).map((node) => node.props.accessibilityLabel);
+
+const showCard = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined) =>
+  renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} />);
+
+const request = (appointments: OpenProposal['appointments']): OpenProposal => ({
+  ...question({ kind: 'appointment_request', appointment_id: 'a', version: 1 }, ['confirm', 'propose', 'decline']),
+  appointments,
+});
+
+it('žádost o termín řekne kdo a kdy a čtečka to přečte ve stejném pořadí', async () => {
+  const card = await showCard(request([appointment('a', 'Eva Kučerová', 'Kučerová')]));
+
+  expect(textsOf(card)).toEqual(expect.arrayContaining(['Kučerová · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30']));
+  expect(spokenOf(card)).toContain('Kučerová, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30');
+});
+
+it('bez krátkého jména ukáže celé a termín přes víc dnů i den konce', async () => {
+  const card = await showCard(request([appointment('a', 'Eva Kučerová', undefined, '2026-11-11T08:00:00+01:00', '2026-11-13T15:00:00+01:00')]));
+
+  expect(textsOf(card)).toEqual(expect.arrayContaining(['Eva Kučerová · Kuchyně · zaměření', 'st 11. 11. · 8:00 – pá 15:00']));
+  expect(spokenOf(card)).toContain('Eva Kučerová, Kuchyně, zaměření, středa 11. listopadu, od 8:00 do pátku 15:00');
+});
+
+it('zákazník bez jména nenechá prázdné místo a čas zůstane', async () => {
+  const card = await showCard(request([appointment('a', null)]));
+
+  expect(textsOf(card)).toEqual(expect.arrayContaining(['Bez jména · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30']));
+});
+
+it('žádost, jejíž termín ve výpisu chybí, kartu neshodí a jde dál potvrdit', async () => {
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+
+  const card = await showCard(request([appointment('jiny', 'Cizí Termín', 'Cizí')]), onChoose);
+
+  expect(textsOf(card)).toEqual(expect.arrayContaining(['Zákazník chce termín. Potvrdíš mu ho?', 'V kalendáři podrženo jako návrh.']));
+  expect(textsOf(card).join(' ')).not.toContain('Cizí');
+  await tap(buttonNamed(card, 'Potvrdit'));
+  expect(onChoose.mock.calls[0]?.[1].label).toBe('Potvrdit');
+});
+
+const collision = (kind: 'appointment_collision' | 'appointment_offer_collision', appointments: OpenProposal['appointments']): OpenProposal => ({
+  ...question(
+    {
+      kind,
+      appointment_id: 'later',
+      version: 1,
+      kept_appointment_id: 'kept',
+      kept_version: 1,
+      alternatives: [{ starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T15:00:00+01:00' }],
+    },
+    ['accept', 'decline'],
+  ),
+  appointments,
+});
+
 it.each([
   ['appointment_collision', 'Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'],
   ['appointment_offer_collision', 'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.'],
-] as const)('srážka %s řekne svou větu, jiné časy v UTC neukáže očima ani čtečce a přijetí je schválení', async (kind, sentence) => {
-  const proposal = question(
-    { kind, appointment_id: 'a', version: 1, kept_appointment_id: 'b', kept_version: 1, alternatives: [{ starts_at: '2026-11-11T11:00:00+00:00', ends_at: '2026-11-11T12:00:00+00:00' }] },
-    ['accept', 'decline'],
-  );
+] as const)('srážka %s řekne svou větu, oba termíny a jiný čas a přijetí je schválení', async (kind, sentence) => {
   const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
 
-  const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} />);
+  const card = await showCard(collision(kind, [appointment('later', 'Petr Dvořák', 'Dvořák'), appointment('kept', 'Jana Horáková', 'Horáková')]), onChoose);
 
-  expect(textsOf(card)).toEqual(expect.arrayContaining([sentence, 'Stejný čas']));
-  expect(textsOf(card).join(' ')).not.toMatch(/\d:\d\d/);
-  expect(labelledOf(card).map((node) => node.props.accessibilityLabel).join(' ')).not.toMatch(/listopadu|\d:\d\d/);
+  expect(textsOf(card)).toEqual(expect.arrayContaining([sentence, 'Stejný čas', '14:00–15:00']));
+  // Pořadí věty, ne pořadí výpisu: komu čas zůstane, komu se nabídne jiný, a jiný čas.
+  expect(spokenOf(card).filter((label) => /od \d/.test(label))).toEqual([
+    'Horáková, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30',
+    'Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30',
+    'čtvrtek 12. listopadu, od 14:00 do 15:00',
+  ]);
   expect(buttonNamed(card, 'Rozhodnu sám.')).toBeDefined();
   await tap(buttonNamed(card, 'Souhlasím'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Souhlasím');
+});
+
+it('srážka ukáže termín, který zbyl, a bez obou jen jiný čas; karta jde dál rozhodnout', async () => {
+  const one = await showCard(collision('appointment_collision', [appointment('later', 'Petr Dvořák', 'Dvořák')]));
+  const none = await showCard(collision('appointment_collision', []));
+
+  expect(textsOf(one)).toEqual(expect.arrayContaining(['Dvořák · Kuchyně · zaměření', '14:00–15:00']));
+  expect(textsOf(none)).toEqual(expect.arrayContaining(['Stejný čas', '14:00–15:00']));
+  expect(buttonNamed(none, 'Souhlasím')).toBeDefined();
 });
 
 it('příkaz bez věty složí větu aplikace; bez věty i známého příkazu se karta přeskočí', () => {

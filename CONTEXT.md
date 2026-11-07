@@ -640,7 +640,7 @@ _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře) je opora pro kontrolu a Bára to řekne vlastními slovy.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, nebo diktát řemeslníka. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
 

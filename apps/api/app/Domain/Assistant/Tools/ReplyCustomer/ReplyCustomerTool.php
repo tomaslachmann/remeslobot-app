@@ -31,7 +31,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Odpověď zákazníkovi `reply_customer(text, claims)` (návrh §2.2, #623): text píše Bára, kód ověří
- * tvrzení proti scénáři, doplní jen fráze z tvrzení a kontrolní volání ({@see ClaimCheck}) hledá,
+ * tvrzení (scénář, profil řemeslníka), doplní jen fráze z tvrzení a kontrolní volání ({@see ClaimCheck}) hledá,
  * co v textu nemá oporu. Nástroj jen ověřuje: odpověď po kontrole vrátí ve výsledku a pošle ji režim
  * ({@see TurnMode::handOver()}) s výslovným stropem ({@see VerdictCeiling::explicit()}), nástroj strop
  * nemění. Třída rizika je proto čtení (značka `Free` na nástroji, zakladatel 7. 11. 2026: „Bez ceny
@@ -171,7 +171,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         });
     }
 
-    /** Tvrzení proti scénáři, kontrakt zástupných míst a kontrolní volání; projde jen celé. */
+    /** Tvrzení, kontrakt zástupných míst a kontrolní volání; projde jen celé. */
     private function checked(ToolCall $call, AssistantTurn $turn): ToolOutcome
     {
         /** @var list<array<string, mixed>> $claims schéma nástroje */
@@ -183,10 +183,10 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         foreach ($claims as $index => $claim) {
             $kindName = $claim['kind'] ?? null;
             $kind = is_string($kindName) ? $this->kinds->find($kindName) : null;
-            $support = $kind?->support($claim, $script);
+            $support = $kind === null ? null : CompanyContext::run($turn->companyId, fn () => $kind->support($claim, $script));
 
             if ($kind === null || $support === null) {
-                return $this->failed($turn, 'Tvrzení '.($index + 1).' nemá oporu ve scénáři, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.', 'Tvrzení '.($index + 1).' nemá oporu.');
+                return $this->failed($turn, 'Tvrzení '.($index + 1).' nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.', 'Tvrzení '.($index + 1).' nemá oporu.');
             }
             $phrase = $kind->phrase($claim, $script);
             $phrases[] = $phrase;

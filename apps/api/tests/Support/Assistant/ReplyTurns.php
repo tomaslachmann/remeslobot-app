@@ -5,6 +5,7 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -41,6 +42,19 @@ final class ReplyTurns
     public static function checkCalls(FakeModel $model): array
     {
         return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ClaimCheck::PURPOSE));
+    }
+
+    /**
+     * Rozepsaná tvrzení, jak je dostalo kontrolní volání.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function checkedClaims(Prompt $check): array
+    {
+        $block = $check->messages[0]->content[0];
+        $text = $block instanceof Text ? $block->text : '';
+
+        return json_decode(substr($text, (int) strpos($text, '{')), true, flags: JSON_THROW_ON_ERROR)['claims'];
     }
 
     /**

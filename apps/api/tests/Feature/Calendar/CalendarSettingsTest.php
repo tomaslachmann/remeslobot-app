@@ -92,6 +92,9 @@ it('chybějící zdroj nelze tiše nahradit prázdným', function () {
     $worker = Companies::user();
     Companies::addMember($company, $worker);
     app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null));
+    // Aplikace zdroje obsazeno a nepřítomnost napojuje (#603); stav bez zdroje se zkouší bez nich.
+    app()->offsetUnset(BusyTimeSource::class);
+    app()->offsetUnset(AbsenceSource::class);
     expect(fn () => CompanyContext::run($company->id, fn () => app(CompanyCalendar::class)->snapshot($worker->id, calendarSettingsRange())))
         ->toThrow(BindingResolutionException::class);
 });

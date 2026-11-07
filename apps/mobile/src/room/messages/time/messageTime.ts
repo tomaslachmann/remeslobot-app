@@ -1,5 +1,4 @@
-/** Zkratky dnů v týdnu od neděle, jak je návrh píše nad bublinou („út 9:38“). */
-const weekdays = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'] as const;
+import { weekdaysShort } from '../../../time/weekdays';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -13,7 +12,7 @@ export function messageTime(at: Date, now: Date): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY);
 
   if (days === 0) return `dnes ${clock}`;
-  if (days > 0 && days < 7) return `${weekdays[at.getDay()]} ${clock}`;
+  if (days > 0 && days < 7) return `${weekdaysShort[at.getDay()]} ${clock}`;
   const year = at.getFullYear() === now.getFullYear() ? '' : ` ${at.getFullYear()}`;
 
   return `${at.getDate()}. ${at.getMonth() + 1}.${year} ${clock}`;

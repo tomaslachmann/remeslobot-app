@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  // Soudce běží v Node bez build kroku (type stripping), proto jen mazatelná syntaxe a importy s příponou .ts.
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  }
+}

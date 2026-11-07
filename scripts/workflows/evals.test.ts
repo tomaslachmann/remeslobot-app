@@ -12,14 +12,16 @@ import { parse } from 'yaml';
 // který vypíše své argumenty. Prostředí se nedědí, takže model ani klíč se ke kroku nedostanou.
 
 type Env = Record<string, string>;
-type Step = { run?: string; env?: Env };
+type Step = { name?: string; id?: string; if?: string; run?: string; uses?: string; env?: Env };
+type Job = { needs?: string | string[]; if?: string; env?: Env; steps: Step[] };
 type Workflow = {
-  on: { workflow_dispatch: { inputs: Record<string, { default?: string }> } };
-  jobs: { evals: { env?: Env; steps: Step[] } };
+  on: { workflow_dispatch: { inputs: Record<string, { type?: string; default?: string | boolean }> } } & Record<string, unknown>;
+  jobs: Record<string, Job> & { evals: Job };
 };
 
 const evalsYml = fileURLToPath(new URL('../../.github/workflows/evals.yml', import.meta.url));
-const workflow = parse(readFileSync(evalsYml, 'utf8')) as Workflow;
+const source = readFileSync(evalsYml, 'utf8');
+const workflow = parse(source) as Workflow;
 const job = workflow.jobs.evals;
 const EXPRESSION = /\$\{\{\s*(.*?)\s*\}\}/g;
 const INPUT = /^inputs\.(\w+)(?:\s*\|\|\s*'(.*)')?$/;
@@ -41,36 +43,41 @@ function resolved(env: Env | undefined, inputs: Env): Env {
   return Object.fromEntries(Object.entries(env ?? {}).map(([key, text]) => [key, String(text).replace(EXPRESSION, value)]));
 }
 
-// Argumenty `php` z kroku eval sady při ručním běhu se vstupem `cases`.
-function phpArguments(t: TestContext, cases: string): string[] {
+// Řádek `run` v `bash -e` jako v Actions, místo příkazu `command` je stub, který vypíše své argumenty.
+function stubArguments(t: TestContext, command: string, run: string, env: Env): string[] {
   const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const php = join(directory, 'php');
-  writeFileSync(php, `#!/bin/sh\nprintf '%s\\0' "$@"\n`);
-  chmodSync(php, 0o755);
-
-  const inputs = Object.fromEntries(
-    Object.entries(workflow.on.workflow_dispatch.inputs).map(([name, input]) => [name, name === 'cases' ? cases : (input.default ?? '')]),
-  );
-  const step = evalsStep();
-  const result = spawnSync('bash', ['-e', '-c', step.run], {
+  const stub = join(directory, command);
+  writeFileSync(stub, `#!/bin/sh\nprintf '%s\\0' "$@"\n`);
+  chmodSync(stub, 0o755);
+  const result = spawnSync('bash', ['-e', '-c', run], {
     cwd: directory,
     encoding: 'utf8',
-    env: {
-      ...resolved(job.env, inputs),
-      ...resolved(step.env, inputs),
-      GITHUB_STEP_SUMMARY: '/dev/null',
-      PATH: `${directory}${delimiter}${process.env.PATH ?? ''}`,
-    },
+    env: { ...env, GITHUB_STEP_SUMMARY: '/dev/null', PATH: `${directory}${delimiter}${process.env.PATH ?? ''}` },
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.split('\0').slice(0, -1);
+}
+
+// Argumenty `php` z kroku eval sady při ručním běhu se vstupem `cases`.
+function phpArguments(t: TestContext, cases: string, overrides: Env = {}): string[] {
+  const inputs = Object.fromEntries(
+    Object.entries(workflow.on.workflow_dispatch.inputs).map(([name, input]) => [name, name === 'cases' ? cases : String(overrides[name] ?? input.default ?? '')]),
+  );
+  const step = evalsStep();
+  return stubArguments(t, 'php', step.run, { ...resolved(job.env, inputs), ...resolved(step.env, inputs) });
 }
 
 // Co vstup přidal proti běhu s prázdným vstupem.
 function addedBy(t: TestContext, cases: string): string[] {
   const all = phpArguments(t, '');
   return phpArguments(t, cases).filter((argument) => !all.includes(argument));
+}
+
+// Co přidaly vstupy `overrides` proti běhu s výchozími vstupy.
+function addedByInputs(t: TestContext, overrides: Env): string[] {
+  const all = phpArguments(t, '');
+  return phpArguments(t, '', overrides).filter((argument) => !all.includes(argument));
 }
 
 test('vstup s jedním případem předá právě jeden argument --case', (t) => {
@@ -98,4 +105,76 @@ test('model věty ze vstupů dojde do prostředí kroku a prázdný vstup nechá
   assert.equal(env.AI_CHANGE_SENTENCE_THINKING, 'adaptive');
   assert.equal(env.AI_CHANGE_SENTENCE_EFFORT, 'low');
   assert.equal(resolved(evalsStep().env, {}).AI_CHANGE_SENTENCE_MODEL, '');
+});
+
+// Soudce Sol (#566): export posudků jen se vstupem `sol_judge`, ve výchozím stavu ne. Actions
+// předá vstup typu boolean jako text `true` nebo `false`.
+test('vstup sol_judge přidá export posudků a výchozí stav ho nepřidá', (t) => {
+  assert.deepEqual(addedByInputs(t, { sol_judge: 'true' }), ['--export-judgments']);
+  assert.equal(phpArguments(t, '', { sol_judge: 'false' }).includes('--export-judgments'), false);
+  assert.equal(phpArguments(t, '').includes('--export-judgments'), false);
+});
+
+
+const preflight = workflow.jobs['sol-judge-preflight']!;
+const solJudge = workflow.jobs['sol-judge']!;
+
+function judgeStep(): Step & { run: string } {
+  const steps = solJudge.steps.filter((step) => step.run?.includes('src/run.ts'));
+  assert.equal(steps.length, 1, 'soudce má pouštět právě jeden krok');
+  return steps[0] as Step & { run: string };
+}
+
+test('soudce Sol: vstup je ve výchozím stavu vypnutý a běh jen ručně, ne na PR ani v noci', () => {
+  const input = workflow.on.workflow_dispatch.inputs.sol_judge!;
+  assert.equal(input.type, 'boolean');
+  assert.equal(input.default, false);
+  assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
+  assert.equal(solJudge.if?.includes('inputs.sol_judge'), true);
+  assert.equal(preflight.if, '${{ inputs.sol_judge }}');
+});
+
+test('klíč OpenAI má jen krok soudce a nikdo vedle něj klíč k Anthropicu', () => {
+  assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 1);
+  assert.equal(judgeStep().env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
+  assert.equal(JSON.stringify(judgeStep()).includes('ANTHROPIC'), false);
+  assert.equal(JSON.stringify(solJudge.env).includes('secrets.'), false);
+  for (const step of solJudge.steps.filter((candidate) => candidate !== judgeStep())) {
+    assert.equal(JSON.stringify(step).includes('secrets.'), false, step.name ?? step.run ?? step.uses ?? '');
+  }
+});
+
+test('soudce posílá klíč jen přes ověřené TLS a text z exportu nevykresluje jako šablonu', () => {
+  assert.equal(solJudge.env?.PROMPTFOO_INSECURE_SSL, 'false');
+  assert.equal(solJudge.env?.PROMPTFOO_DISABLE_TEMPLATING, 'true');
+});
+
+test('preflight instaluje a testuje bez klíčů a jeho selhání předběhne placený eval', () => {
+  assert.equal(JSON.stringify(preflight).includes('secrets.'), false);
+  const runs = preflight.steps.map((step) => step.run);
+  assert.ok(runs.includes('pnpm install --frozen-lockfile'));
+  assert.ok(runs.includes('pnpm typecheck'));
+  assert.ok(runs.includes('pnpm test'));
+  assert.equal(job.needs, 'sol-judge-preflight');
+  assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
+  assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'skipped'/);
+  assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
+  assert.match(solJudge.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
+});
+
+test('soudce běží i po neúspěšném evalu, po zrušení ne', () => {
+  assert.match(solJudge.if ?? '', /^\$\{\{ !cancelled\(\) && /);
+  assert.equal(source.includes('always() && inputs.sol_judge'), false);
+});
+
+test('bez exportu předá krok soudce prázdnou cestu a „neposouzeno“ napíše run.ts, ne workflow', (t) => {
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, {}), ['src/run.ts', '', 'sol-verdicts.json']);
+  assert.equal(source.includes('**Neposouzeno'), false);
+});
+
+test('spadlá instalace nebo test napíše stejné „neposouzeno“ přes notJudged.ts', () => {
+  for (const candidate of [preflight, solJudge]) {
+    const step = candidate.steps.find((s) => s.run?.includes('src/notJudged.ts'));
+    assert.match(step?.if ?? '', /failure\(\)/);
+  }
 });

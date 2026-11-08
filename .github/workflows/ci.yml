@@ -220,6 +220,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Metody, které Hermes v aplikaci nemá (#679), v produkčním kódu mobilu shodí CI; testy
+      # běží na Node, kde metody jsou. Kontrola čte syntaxi přes balíček typescript, proto běží
+      # tady po instalaci, ne v jobu file-length, který závislosti neinstaluje.
+      - run: node scripts/check-hermes-methods.ts
       - run: pnpm typecheck
       - run: pnpm test
 

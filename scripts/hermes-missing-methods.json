@@ -1,0 +1,6 @@
+{
+  "toSorted": {
+    "instead": "[...pole].sort(…)",
+    "verified": "Hermes 260318099.0.4 (Expo 58, RN 0.88): sonda v simulátoru 7. 11. 2026, typeof [].toSorted je undefined. PR #613 tím shodil Rozhovor (oprava PR #638)."
+  }
+}

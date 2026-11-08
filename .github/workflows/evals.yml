@@ -141,6 +141,20 @@ jobs:
         working-directory: .
       - if: steps.key.outputs.skip != 'true'
         uses: actions/checkout@v4
+      # Stejný důvod jako v jobu api v ci.yml: setup-php přerušovaně padá na stahování
+      # z GitHub Releases. Když PHP 8.5 na stroji už je, stahování přeskočí.
+      - if: steps.key.outputs.skip != 'true'
+        name: PHP 8.5 z balíčků
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          for attempt in 1 2 3; do
+            # Image RunsOn nemá add-apt-repository.
+            sudo apt-get update && sudo apt-get install -y software-properties-common \
+              && sudo add-apt-repository -y ppa:ondrej/php \
+              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml && exit 0
+            sleep 20
+          done
+          exit 1
       - if: steps.key.outputs.skip != 'true'
         uses: shivammathur/setup-php@v2
         with:

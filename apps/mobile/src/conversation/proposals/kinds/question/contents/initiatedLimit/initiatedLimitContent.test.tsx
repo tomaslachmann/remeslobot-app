@@ -19,9 +19,9 @@ const ASKED = `${STATED} Poslat ji i tak?`;
 const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: 'r-1', turn_id: null } as const;
 
 /** Otázka, jak ji po #682 posílá server: odkaz na staženou zprávu a možnosti. */
-const asked = (options: readonly string[] = ['send_anyway', 'do_not_send']): OpenProposal => ({
+const asked = (options: readonly string[] = ['send_anyway', 'do_not_send'], limit = 3): OpenProposal => ({
   ...card,
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1 } },
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit, withdrawal: { message_id: 'm-1', attempt: 1 } },
   answer_options: options.map((option) => ({ option })),
 });
 
@@ -40,8 +40,7 @@ it('otázka ze serveru: věta se ptá a pod ní jsou jen „Poslat i tak“ a �
 });
 
 it('věta uvede výšku stropu, kterou poslal server', async () => {
-  const proposal = asked();
-  const shown = await showCard({ ...proposal, payload: { ...proposal.payload, limit: 5 } as OpenProposal['payload'] });
+  const shown = await showCard(asked(undefined, 5));
 
   expect(textsOf(shown)[0]).toBe(ASKED.replace('(3 za den)', '(5 za den)'));
 });

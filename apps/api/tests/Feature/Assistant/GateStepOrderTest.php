@@ -11,9 +11,11 @@ use App\Domain\Assistant\Gate\GateSteps;
  *   schématu (review #373 L4);
  * - `customer_scope` před třídou rizika: povolení oblasti se hledá jen v rozsahu zákazníka tahu,
  *   o cizím zákazníkovi se brána na povolení vůbec neptá (#344);
- * - `risk_class` poslední: rozhoduje o volání, které ostatní kroky pustily.
+ * - `risk_class` před tvrzeními: rozhoduje o volání, které ostatní kroky pustily;
+ * - `claims` poslední (#625): scénář se čte a tvrzení se ptají na povolení oblasti jen u odpovědi,
+ *   kterou brána už pustila v režimu, se vstupem podle schématu a v rozsahu zákazníka tahu.
  */
 
-it('kroky brány se ptají v pořadí allowlist režimu, vstup, rozsah zákazníka, třída rizika', function () {
-    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'tool_input', 'customer_scope', 'risk_class']);
+it('kroky brány se ptají v pořadí allowlist režimu, vstup, rozsah zákazníka, třída rizika, tvrzení', function () {
+    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'tool_input', 'customer_scope', 'risk_class', 'claims']);
 });

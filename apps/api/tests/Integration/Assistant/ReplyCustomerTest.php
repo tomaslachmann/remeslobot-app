@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantServiceProvider;
@@ -40,7 +41,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Přidá druh tvrzení s frází z kódu: druhy s frází přijdou s #625, kontrakt platí už teď. */
+/** Přidá druh tvrzení s frází z kódu: kontrakt zástupných míst nezávisle na ceníku (skutečná cena je `price`, #625). */
 function registerPhraseClaim(): void
 {
     app()->tag([PhraseClaim::class], AssistantServiceProvider::CLAIM_KINDS);
@@ -242,8 +243,8 @@ it('„mluvím jen já“: text modelu neodejde, bez kontrolního volání, mode
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 
-/** Druh tvrzení s frází jen pro test kontraktu; skutečné přidá #625. */
-final readonly class PhraseClaim implements ClaimKind
+/** Druh tvrzení s frází jen pro test kontraktu, volný a s dalším pokusem; skutečná cena je `PriceClaim` (#625). */
+final readonly class PhraseClaim implements ClaimKind, Free
 {
     public function name(): string
     {
@@ -263,5 +264,15 @@ final readonly class PhraseClaim implements ClaimKind
     public function phrase(array $claim, ScriptContent $script): string
     {
         return 'od 350 Kč za m²';
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    public function endsTurnWithoutSupport(): bool
+    {
+        return false;
     }
 }

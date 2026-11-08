@@ -9,6 +9,7 @@ use App\Domain\Actions\Risk\RiskClasses;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Decisions\GateDecisions;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Support\Tenancy\CompanyContext;
@@ -85,12 +86,17 @@ it('typ bez třídy rizika je chyba nasazení, ne tichá výchozí třída', fun
     expect(fn () => app(RiskPolicy::class)->decide(Actor::assistant(ApprovedRiskTable::COMPANY), $untyped::class))->toThrow(LogicException::class, 'nedeklaruje třídu rizika');
 });
 
-it('každý verdikt třídy rizika má modul rozhodnutí brány a každý nástroj parťáka odvozenou třídu', function () {
+it('každý verdikt třídy rizika má modul rozhodnutí brány a každý nástroj parťáka i druh tvrzení odvozenou třídu', function () {
     foreach (Verdict::cases() as $verdict) {
         expect(app(GateDecisions::class)->find($verdict->value))->not->toBeNull($verdict->value);
     }
     foreach (app(TurnTools::class)->all() as $tool) {
         expect(app(RiskClasses::class)->of($tool->riskType()))->not->toBe([], $tool->name());
+    }
+    // Druh bez třídy by brána (#625) odmítla výjimkou u každé odpovědi s tímto tvrzením.
+    expect(app(ClaimKinds::class)->names())->toContain('price', 'info', 'public_profile');
+    foreach (app(ClaimKinds::class)->all() as $kind) {
+        expect(app(RiskClasses::class)->of($kind->riskType()))->not->toBe([], $kind->name());
     }
 });
 

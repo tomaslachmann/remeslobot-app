@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '../../../../../../testSupport/nativeMock';
-import { buttonNamed, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../../../../../testSupport/renderNative';
+import { buttonNamed, labelledOf, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../../../../../testSupport/renderNative';
 import { ProposalCard, type ProposalState } from '../../../../conversationProposals';
 import type { CustomerMessage, OpenProposal } from '../../../../proposalModule';
 
@@ -66,25 +66,43 @@ it('prázdný text: karta ukáže jen jméno, žádné prázdné uvozovky', asyn
   expect(textsOf(card)).toEqual([SENTENCE, 'Dvořák', 'Čeká na tebe']);
 });
 
-it('bez pole `customer_message` je předání jen obecná věta jako dřív', async () => {
+it('bez pole `customer_message` je předání jen obecná věta jako dřív, nic se neťuká', async () => {
   const card = await showCard(handoff());
 
   expect(textsOf(card)).toEqual([SENTENCE]);
+  expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'button')).toBe(false);
 });
 
-it('zkrácená zpráva má na konci tři tečky a celých 500 znaků, text se v kartě dál nezkracuje', async () => {
-  const long = `${'Podlaha v chodbě se zvedá u dveří. '.repeat(14)}A taky`.slice(0, 500);
-  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: long, truncated: true }));
-  const quote = `„${long.trimEnd()}…“`;
+/** Zpráva uříznutá serverem na 500 znaků přesně za mezerou, jak ji pošle `customer_message`. */
+const CUT = `${'Podlaha v chodbě se zvedá u dveří. '.repeat(14)}A taky ji `;
+
+it('fixtura zkrácené zprávy má 500 znaků a řez končí mezerou', () => {
+  expect(CUT).toHaveLength(500);
+  expect(CUT.endsWith(' ')).toBe(true);
+});
+
+it('zkrácená zpráva: tři tečky hned za posledním slovem bez mezery z řezu, text se v kartě dál nezkracuje', async () => {
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: CUT, truncated: true }));
+  const quote = `„${'Podlaha v chodbě se zvedá u dveří. '.repeat(14)}A taky ji…“`;
 
   expect(textsOf(card)).toContain(quote);
+  expect(textNode(card, quote)).toBeDefined();
   expect(textNode(card, quote)?.props.numberOfLines).toBeUndefined();
 });
 
-it('nezkrácená zpráva tři tečky nedostane', async () => {
+it('zkrácená zpráva: čtečka za citátem bez teček řekne, že je zkrácená a celá je v historii', async () => {
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie a taky ', truncated: true }));
+
+  expect(textNode(card, '„Kape mi baterie a taky…“')?.props.accessibilityLabel).toBe('„Kape mi baterie a taky“ Zpráva je zkrácená, celá je v historii.');
+  expect(readableOf(card).map((node) => node.props.accessibilityLabel)).toContain('„Kape mi baterie a taky“ Zpráva je zkrácená, celá je v historii.');
+});
+
+it('nezkrácená zpráva tři tečky nedostane a čtečka přečte jen citát, nic navíc', async () => {
   const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Hotovo?', truncated: false }));
 
   expect(textsOf(card)).toContain('„Hotovo?“');
+  expect(readerTextsOf(card)).toContain('„Hotovo?“');
+  expect(labelledOf(card).some((node) => String(node.props.accessibilityLabel).includes('zkrácená'))).toBe(false);
 });
 
 it('slova zákazníka jsou jen text: hvězdičky ani adresa se nekreslí jako markdown ani odkaz', async () => {

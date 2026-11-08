@@ -9,7 +9,7 @@ import { customerMessageCard } from '../customerMessage/customerMessageCard';
  * TODO(#547): „Napíšu sám“ a přechod do místnosti zákazníka (`room_id`), tam i celá zkrácená zpráva.
  * TODO(#616): kartu předání zavře server, pole pro odpověď se nepřidává.
  */
-export const handoffContent: QuestionContent<'handoff'> = (_payload, _appointments, message) => ({
+export const handoffContent: QuestionContent<'handoff'> = (_payload, { customer_message: message }) => ({
   sentence: proposalTexts.handoff.sentence,
   ...(message ? { widget: customerMessageCard(message) } : {}),
   labelOf: () => undefined,

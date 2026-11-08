@@ -13,7 +13,7 @@ const labelOf = labelsFrom({ release: texts.release, wait: texts.wait });
  * Jméno je jen v kartě, ve větě by aplikace neznala rod („Kučerová nepotvrdila“). „Ještě počkat“
  * lhůtu jednou prodlouží a pak se termín uvolní sám, proto to karta říká dopředu.
  */
-export const appointmentUnconfirmedContent: QuestionContent<'appointment_unconfirmed'> = ({ appointment_id }, appointments) => ({
+export const appointmentUnconfirmedContent: QuestionContent<'appointment_unconfirmed'> = ({ appointment_id }, { appointments }) => ({
   sentence: texts.sentence,
   widget: heldAppointmentCard(texts, appointments, appointment_id),
   labelOf,

@@ -62,11 +62,13 @@ use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Job\NoOpenJobDocuments;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Subjects\Room\HandoffReplyTrigger;
 use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
@@ -139,7 +141,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class], self::SUBJECTS);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, CloseHandoffTool::class,
         ], self::TOOLS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class], self::CLAIM_KINDS);
         $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
@@ -171,7 +173,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, HandoffReplyTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class], EventsServiceProvider::TYPES);
     }
 

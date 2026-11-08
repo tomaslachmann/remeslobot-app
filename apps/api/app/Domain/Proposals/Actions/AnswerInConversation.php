@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Domain\Proposals\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Proposals\Internal\Decisions;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Question\QuestionContents;
+
+/**
+ * Bára zavře otevřenou otázku podle odpovědi řemeslníka v rozhovoru (#616, zakladatel 7. 11. 2026:
+ * „Bára ji zavře sama (Recommended)“): že je to odpověď, posoudil model, kód hlídá jen to, co je
+ * jeho. Návrh musí patřit firmě (404 pod RLS), být otevřený (`already_decided`) a jeho obsah to
+ * musí dovolovat ({@see QuestionContents}, ne větvení podle druhu): řemeslník jedná slovy,
+ * Bára je jen zapíše. Odpověď je totéž co odpověď vlastními slovy na kartě: `{"text": …}`.
+ */
+final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, FreeForUser
+{
+    public function __construct(
+        public string $proposalId,
+        public string $said,
+    ) {}
+
+    /** @throws Rejection */
+    public function handle(ActionContext $context): array
+    {
+        $proposal = AggregateLookup::find(Proposal::class, $this->proposalId);
+
+        if (app(QuestionContents::class)->tryOf($proposal->payload)?->closesInConversation() !== true) {
+            throw new Rejection('not_closable_in_conversation', 'Tenhle návrh se odpovědí v rozhovoru nezavírá.');
+        }
+
+        return Decisions::answerInConversation($context, $proposal->id, $this->said);
+    }
+}

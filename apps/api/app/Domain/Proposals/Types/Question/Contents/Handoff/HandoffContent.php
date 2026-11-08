@@ -126,6 +126,12 @@ final readonly class HandoffContent extends QuestionContentModule
         return null;
     }
 
+    /** Bára pozná odpověď v rozhovoru a předání sama zavře (zakladatel 7. 11. 2026, #616). */
+    public function closesInConversation(): bool
+    {
+        return true;
+    }
+
     /**
      * Konec rozsahu vstupů: `last_input_id` je včetně a poslední vstup tahu, takže je to poslední
      * zpráva z rozsahu; `after_input_id` je jen jeho začátek.

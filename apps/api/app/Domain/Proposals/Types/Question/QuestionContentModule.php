@@ -34,6 +34,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return null;
     }
 
+    /** Výchozí: Bára ji sama nezavře, řemeslník odpoví ťuknutím (fail-closed, #616). */
+    public function closesInConversation(): bool
+    {
+        return false;
+    }
+
     /** Výchozí: obsah na žádný termín neodkazuje. */
     public function appointmentIds(array $payload): array
     {

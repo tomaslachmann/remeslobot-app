@@ -29,4 +29,9 @@ final readonly class TradesmanOrigin implements MessageOrigin
     {
         return false;
     }
+
+    public function greets(): bool
+    {
+        return false;
+    }
 }

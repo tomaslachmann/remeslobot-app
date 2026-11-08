@@ -125,6 +125,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }
         $disclose = AiDisclosure::opens($message);
+        // Zpráva, kterou Bára zahajuje sama, má jeden pozdrav (#720): v představení, nebo tady. Text vzniká
+        // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
+        $greet = ! $disclose && $origin->greets() && $message->dispatched_room_id === null;
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             'initiated_limit_override' => false,
@@ -134,6 +137,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
                 'body' => AiDisclosure::text(app(AssistantPersonas::class)->of($message->company_id))." {$message->body}",
                 'ai_disclosure' => true,
             ] : []),
+            ...($greet ? ['body' => AiDisclosure::GREETING.". {$message->body}"] : []),
         ]);
 
         return ['outcome' => 'dispatching', 'attempt' => $message->attempt];

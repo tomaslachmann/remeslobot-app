@@ -59,7 +59,7 @@ final readonly class ReminderTemplate extends MessageTemplate
     {
         $at = SpokenTime::of($this->during->start, $this->timezone);
 
-        // Pozdrav nese představení, které první zprávu začne (#720); vlastní by zazněl dvakrát.
+        // Pozdrav přidá až převzetí (#720): text nevzniká s vědomím, jestli zprávu začne představení.
         return "Připomínám nabídnutý termín {$at}. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.";
     }
 }

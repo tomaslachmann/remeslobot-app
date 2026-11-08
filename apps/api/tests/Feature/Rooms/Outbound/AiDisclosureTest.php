@@ -55,3 +55,22 @@ it('první připomínka termínu pozdraví jen představením, ne ještě svým 
         ->body->toStartWith('Dobrý den, jsem Bára, AI asistentka řemeslníka. Připomínám nabídnutý termín ')
         ->and(substr_count(Outbound::message($a, $reminder->id)->body, 'Dobrý den'))->toBe(1);
 });
+
+it('připomínka bez představení začíná nové téma pozdravem, odpověď v rozhovoru ho nedostane', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $first = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::dispatch('2026-11-03 10:02');
+    $reply = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    $reminder = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::appointmentReminder('2026-11-05 12:00'), InitiatedBy::Assistant));
+
+    Outbound::dispatch('2026-11-03 10:04');
+
+    expect(Outbound::message($a, $first->id)->ai_disclosure)->toBeTrue()
+        ->and(Outbound::message($a, $reply->id)->body)->toBe(PLAIN_HANDOFF)
+        ->and(Outbound::message($a, $reminder->id))
+        ->status->toBe(OutboundStatus::Sent)
+        ->ai_disclosure->toBeFalse()
+        ->body->toBe('Dobrý den. Připomínám nabídnutý termín pondělí 9. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.');
+});

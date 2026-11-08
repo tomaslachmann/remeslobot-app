@@ -22,4 +22,7 @@ interface MessageOrigin extends Named
 
     /** Přeověří se zpráva těsně před odesláním (může mezitím přestat platit)? */
     public function rechecked(): bool;
+
+    /** Začíná zpráva nové téma, takže zákazníka pozdraví? Pozdrav přidá převzetí, jinak by ho s představením dostal dvakrát (#720). */
+    public function greets(): bool;
 }

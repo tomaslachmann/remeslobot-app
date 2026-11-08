@@ -66,7 +66,7 @@ describe('zákaznický tah', function () {
 
         expect($prompt->system)->toContain(OPENING_BRIEF)
             ->and((int) strpos($prompt->system, OPENING_MARK))->toBeLessThan((int) strpos($prompt->system, 'Místnost, ve které odpovídáš'))
-            ->and(Turns::sharedLayers($prompt))->not->toContain('nezdrav')
+            ->and(Turns::sharedLayers($prompt))->not->toContain('nepředstavuj')
             ->and($prompt->stablePrefix[2]->text)->not->toContain(OPENING_MARK);
     });
 
@@ -157,6 +157,18 @@ describe('zákaznický tah', function () {
         $call = Rooms::hiddenCall($company, 'call-1');
 
         expect(CompanyContext::run($company->id, fn () => app(CustomerOutbox::class)->openingDisclosure((string) $call->roomId, (string) $call->messageId)))->toBeNull();
+    });
+
+    it('po přesměrování místnosti se věta najde podle původní místnosti', function () {
+        $company = Companies::create('Hájek podlahy');
+        $source = openingSms($company);
+        $target = (string) Rooms::sms($company, '+420777654321', 'Druhý zákazník.')->roomId;
+        $owner = DB::connection(Connections::OWNER);
+        $owner->table('room_messages')->where('id', $source->messageId)->update(['origin_room_id' => $source->roomId, 'room_id' => $target, 'excluded_from_turn' => true]);
+        $owner->table('rooms')->where('id', $source->roomId)->update(['assigned_room_id' => $target]);
+
+        expect(CompanyContext::run($company->id, fn () => app(CustomerOutbox::class)->openingDisclosure((string) $source->roomId, (string) $source->messageId)))
+            ->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka.');
     });
 
     it('řemeslnický tah nad místností větu nedostane, i když zákazníkovi ještě nic neodešlo', function () {

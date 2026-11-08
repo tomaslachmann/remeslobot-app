@@ -16,11 +16,14 @@ use App\Domain\Rooms\RoomTimeline;
  */
 final class AiDisclosure
 {
+    /** Pozdrav zákazníkovi; představení ho nese a zpráva bez představení, která zahajuje téma, ho dostane při převzetí. */
+    public const string GREETING = 'Dobrý den';
+
     public static function text(AssistantPersona $persona): string
     {
         return $persona->gender->pick(
-            "Dobrý den, jsem {$persona->name}, AI asistentka řemeslníka.",
-            "Dobrý den, jsem {$persona->name}, AI asistent řemeslníka.",
+            self::GREETING.", jsem {$persona->name}, AI asistentka řemeslníka.",
+            self::GREETING.", jsem {$persona->name}, AI asistent řemeslníka.",
         );
     }
 

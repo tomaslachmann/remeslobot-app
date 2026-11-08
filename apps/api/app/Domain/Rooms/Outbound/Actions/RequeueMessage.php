@@ -9,6 +9,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -16,6 +17,7 @@ use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
+use Carbon\CarbonImmutable;
 
 /**
  * Zprávu znovu zařadí jako nový pokus jen po souhlasu řemeslníka (odložený příkaz
@@ -25,7 +27,7 @@ use App\Domain\Rooms\RoomTimeline;
  *   `ask = resend`): e-mail starší 24 h (rozhodnutí zakladatele 3. 11. 2026: „24 hodin, pak
  *   otázka“), nebo opakované odeslání, když přeověření neprošlo (zákazník mezitím napsal).
  *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
- *   pokus označí `confirmed_at` (hodiny databáze, jako `created_at` zpráv): stáří ho znovu
+ *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedAt()}): stáří ho znovu
  *   nezastaví a přeověření počítá jen to, co přišlo po souhlasu (#685).
  *
  * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
@@ -75,10 +77,23 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             'dispatch_after' => now(),
             'held_until' => null,
             'status_reason' => null,
-            'confirmed_at' => $reason === null ? $message->confirmed_at : app(RoomTimeline::class)->clock(),
+            'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt(),
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt];
+    }
+
+    /**
+     * Okamžik souhlasu: dřívější z odpovědi řemeslníka a hodin databáze teď. Provedení může přijít
+     * o minuty později (worker stojí) a co zákazník mezitím napsal, musí zprávu zastavit; dřívější
+     * hranice nejvýš přidá otázku, nikdy nepustí zprávu bez kontroly.
+     */
+    private function confirmedAt(): CarbonImmutable
+    {
+        $clock = app(RoomTimeline::class)->clock();
+        $answeredAt = app(Proposals::class)->answeredAt($this->proposalId);
+
+        return $answeredAt !== null && $answeredAt->lt($clock) ? $answeredAt : $clock;
     }
 
     /**

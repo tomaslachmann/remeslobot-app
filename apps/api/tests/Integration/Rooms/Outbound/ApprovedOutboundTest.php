@@ -200,6 +200,7 @@ it('e-mail starší 24 hodin sám neodejde: řemeslník dostane „Poslat i tak?
     Outbound::dispatch('2026-11-04 10:05');
     settleOutbound();
     $proposal = Outbound::proposals($a)[0];
+    Outbound::backdateCustomerMessages($message->room_id, '2026-11-03 09:59:00+01');
     Proposals::answer($a, Proposals::tradesman($a), $proposal->id, ['decision' => 'approve']);
     settleOutbound();
     Outbound::dispatch('2026-11-04 10:06');
@@ -222,6 +223,7 @@ it('„Pošli znovu“, ale zákazník mezitím napsal: kód zprávu tiše nezah
     Outbound::dispatch('2026-11-03 10:10');
     settleOutbound();
     $asked = Outbound::proposals($a)[1] ?? null;
+    Outbound::backdateCustomerMessages(Outbound::message($a, $message)->room_id, '2026-11-03 10:09:00+01');
     Proposals::answer($a, Proposals::tradesman($a), (string) $asked?->id, ['decision' => 'approve']);
     settleOutbound();
     Outbound::dispatch('2026-11-03 10:11');

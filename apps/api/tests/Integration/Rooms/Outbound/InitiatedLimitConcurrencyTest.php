@@ -127,6 +127,19 @@ it('řemeslník odpoví na včerejší kartu souběžně s jejím nahrazením: n
     expect(collect(Outbound::proposals($a))->firstWhere('id', $yesterday)->status)->toBe(ProposalStatus::Answered);
 });
 
+it('opožděné stažení ze 3. 11. kartu ze 4. 11. nenahradí a druhá karta nevznikne', function () {
+    [$a, , $withdrawn] = limitCardRoom();
+    $ask = fn (string $messageId, string $day) => CompanyContext::run($a->id, fn () => DB::transaction(fn () => app(LimitQuestion::class)->ask(RoomMessage::query()->findOrFail($messageId), 1, 'initiated_limit', $day)));
+    $card = $ask($withdrawn[0]->id, '2026-11-04')->data['proposal_id'];
+
+    expect($ask($withdrawn[1]->id, '2026-11-03'))->toBeNull();
+
+    $open = openLimitCards($a);
+    expect($open)->toHaveCount(1)
+        ->and($open[0]->id)->toBe($card)
+        ->and(Outbound::proposals($a))->toHaveCount(1);
+});
+
 /** Místnost po dni, kdy strop stáhl dvě zprávy; karty si test zakládá sám. */
 function limitCardRoom(): array
 {

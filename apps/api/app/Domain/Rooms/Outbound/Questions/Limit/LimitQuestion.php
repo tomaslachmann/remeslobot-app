@@ -64,6 +64,7 @@ final readonly class LimitQuestion implements WithdrawalQuestion
             return null;
         }
 
+        // TODO(#73): text zprávy v obsahu návrhu i ve vstupu `RaiseProposal` (`action_invocations.input`) smaže až redakce při výmazu člověka.
         return $this->proposals->raise($actor, new RaiseProposal(
             QuestionType::NAME,
             RoomSubject::NAME,

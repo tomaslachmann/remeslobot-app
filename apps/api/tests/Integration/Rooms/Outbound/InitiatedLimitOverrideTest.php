@@ -264,6 +264,7 @@ it('strop, přeověření, „Poslat i tak?“ a znovu strop: zpráva dostane no
     [, $resend] = Outbound::proposals($company);
     expect(Outbound::message($company, $message->id)->status_reason)->toBe('test_paid')
         ->and($resend->type)->toBe('approval');
+    Outbound::backdateCustomerMessages($message->room_id, '2026-11-03 09:59:00+01');
 
     expect(Proposals::answer($company, $user, $resend->id, ['decision' => 'approve'])->ok())->toBeTrue();
     settleLimitOverride();
@@ -301,6 +302,7 @@ function limitCardAfterConfirmation(): array
     settleLimitOverride();
     [, $resend] = Outbound::proposals($company);
     expect(Outbound::message($company, $message->id)->status_reason)->toBe('customer_wrote');
+    Outbound::backdateCustomerMessages($message->room_id, '2026-11-03 10:02:00+01');
     expect(Proposals::answer($company, $user, $resend->id, ['decision' => 'approve'])->ok())->toBeTrue();
     settleLimitOverride();
     Outbound::dispatch('2026-11-03 10:04');
@@ -338,6 +340,37 @@ it('zákazník napsal po souhlasu: potvrzená zpráva neodejde bez nové otázky
     expect($stopped->status)->toBe(OutboundStatus::Withdrawn)
         ->and($stopped->status_reason)->toBe('customer_wrote')
         ->and($stopped->attempt)->toBe(4)
+        ->and(Outbound::sms())->toHaveCount(3)
+        ->and($asked)->toHaveCount(1)
+        ->and($asked[0]->payload['command']['input'])->toMatchArray(['message_id' => $message->id, 'reason' => 'customer_wrote']);
+});
+
+it('zákazník napíše mezi klepnutím a provedením souhlasu: zpráva neodejde a přijde znovu karta', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    $customer = ['room' => $message->room_id, 'input' => '', 'person' => (string) Outbound::roomPerson($company, $message->room_id)];
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::write($company, $customer, 'sms');
+    Outbound::dispatch('2026-11-03 10:03');
+    settleLimitOverride();
+    [, $resend] = Outbound::proposals($company);
+    Outbound::backdateCustomerMessages($message->room_id, '2026-11-03 10:02:00+01');
+
+    // Klepnutí v 11:00, zákazník v 11:02, worker souhlas provede až v 11:05.
+    Outbound::at('2026-11-03 11:00');
+    expect(Proposals::answer($company, $user, $resend->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    $late = Outbound::write($company, $customer, 'sms');
+    rewriteLimitMessage($late, ['created_at' => '2026-11-03 11:02:00+01']);
+    Outbound::at('2026-11-03 11:05');
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 11:06');
+    settleLimitOverride();
+
+    $stopped = Outbound::message($company, $message->id);
+    $asked = array_values(array_filter(Outbound::proposals($company), fn ($proposal) => $proposal->status === ProposalStatus::Pending));
+    expect($stopped->status)->toBe(OutboundStatus::Withdrawn)
+        ->and($stopped->status_reason)->toBe('customer_wrote')
+        ->and($stopped->confirmed_at?->toIso8601ZuluString())->toBe('2026-11-03T10:00:00Z')
         ->and(Outbound::sms())->toHaveCount(3)
         ->and($asked)->toHaveCount(1)
         ->and($asked[0]->payload['command']['input'])->toMatchArray(['message_id' => $message->id, 'reason' => 'customer_wrote']);

@@ -16,6 +16,8 @@ export const nativeSystem = {
   transitions: new Set<object>(),
   /** Kolik přechodů se kdy spustilo. */
   timings: 0,
+  /** Kolikrát aplikace schovala splash screen (`routerMock`). */
+  splashHides: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
   navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'back'; href?: unknown }[],
   /** Obrazovka je nahoře zásobníku (`useIsFocused`). */
@@ -37,7 +39,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [], screenTop: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [], screenTop: 0 });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -259,6 +261,7 @@ export const iconMock = { Icon: (props: object) => createElement('Icon', props) 
 /** `react-native-safe-area-context` pro `vi.mock`: obrazovka bez výřezů displeje. */
 export const safeAreaMock = {
   SafeAreaView: 'SafeAreaView',
+  SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
   useSafeAreaFrame: () => ({ x: 0, y: nativeSystem.screenTop, width: 390, height: 844 }),
 };
@@ -279,5 +282,19 @@ const subscribeToFocus = (listener: () => void) => {
   return () => void nativeSystem.focusListeners.splice(nativeSystem.focusListeners.indexOf(listener), 1);
 };
 
-/** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`, fokus čte `setScreenFocused`. */
-export const routerMock = { useRouter: () => router, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused) };
+/** Zásobník jako hostitelské prvky: test kořenového rozvržení čte `guard` a `name` tras. */
+const Stack = Object.assign(({ children }: { children: ReactNode }) => createElement('Stack', null, children), {
+  Screen: (props: { name: string }) => createElement('StackScreen', props),
+  Protected: (props: { guard: boolean; children: ReactNode }) => createElement('StackProtected', props),
+});
+
+const SplashScreen = {
+  preventAutoHideAsync: async () => true,
+  hide: () => void nativeSystem.splashHides++,
+};
+
+/**
+ * `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`, fokus čte
+ * `setScreenFocused`, splash screen počítá `nativeSystem.splashHides`.
+ */
+export const routerMock = { useRouter: () => router, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused), Stack, SplashScreen };

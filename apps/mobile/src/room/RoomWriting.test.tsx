@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { expect, it, vi } from 'vitest';
-import { keyboardDidShow, listGeometry, nativeSystem } from '@/testSupport/nativeMock';
+import { keyboardDidHide, keyboardDidShow, listGeometry, nativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/renderNative';
 import { fullPage, heardMessages, later, layOut, openRoom as open, radio, room, roomRequests, scrollTo, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
 import { field, keyOf, listOf, queued, type Reply, sendButton as send, serveWriting as serve, type, typed, undoButton, writeAndSend, writes } from '@/testSupport/roomWriting';
@@ -328,11 +328,29 @@ it('během odesílání zpětná pilulka nikam nevede, aby se neúspěch neztrat
 
   await tap(buttonNamed(screen, 'Zpět k Báře'));
   expect(nativeSystem.navigations).toEqual([]);
+  expect(textsOf(screen)).toContain('Ještě to odesílám, chvilku počkej.');
 
   reply.release('network');
   await settle();
+  expect(textsOf(screen)).not.toContain('Ještě to odesílám, chvilku počkej.');
+  expect(textsOf(screen)).toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
   await tap(buttonNamed(screen, 'Zpět k Báře'));
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
+it('po úspěšném odeslání věta „ještě to odesílám“ zmizí', async () => {
+  const reply = later<Reply>();
+  serve({ write: () => reply.promise });
+  const screen = await open();
+  await type(screen, 'Budu tam v 8.');
+  await tap(send(screen));
+  await settle();
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+
+  reply.release({ status: 201, body: queued('Budu tam v 8.') });
+  await settle();
+
+  expect(textsOf(screen)).not.toContain('Ještě to odesílám, chvilku počkej.');
 });
 
 async function shrinkViewport(screen: Awaited<ReturnType<typeof open>>) {
@@ -360,6 +378,36 @@ it('kdo odjel nahoru, toho klávesnice dolů nestrhne', async () => {
   const before = nativeSystem.scrollsToEnd;
 
   await shrinkViewport(screen);
+  await act(async () => keyboardDidShow());
+
+  expect(nativeSystem.scrollsToEnd).toBe(before);
+});
+
+async function growViewport(screen: Awaited<ReturnType<typeof open>>) {
+  await act(async () => byType(screen, 'FlatList')[0]?.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: listGeometry.width, height: listGeometry.viewport } } }));
+}
+
+it('zmenšení z minulého otevření klávesnice (Android) při dalším otevření seznamem nehne', async () => {
+  serve();
+  const screen = await open();
+
+  await act(async () => keyboardDidShow());
+  await shrinkViewport(screen);
+  await act(async () => keyboardDidHide());
+  await growViewport(screen);
+  const before = nativeSystem.scrollsToEnd;
+  await act(async () => keyboardDidShow());
+
+  expect(nativeSystem.scrollsToEnd).toBe(before);
+});
+
+it('kdo odjel nahoru, než klávesnice dojela, toho to dolů nestrhne', async () => {
+  serve({ list: listOf(...fullPage) });
+  const screen = await open();
+
+  await shrinkViewport(screen);
+  await scrollTo(screen, 1500);
+  const before = nativeSystem.scrollsToEnd;
   await act(async () => keyboardDidShow());
 
   expect(nativeSystem.scrollsToEnd).toBe(before);

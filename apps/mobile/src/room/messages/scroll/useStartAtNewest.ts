@@ -36,12 +36,19 @@ export function useStartAtNewest<Item>(onReachTop: () => void, writing?: { reado
   }, [sent]);
   useEffect(() => {
     if (!followsKeyboard) return undefined;
-    const subscription = Keyboard.addListener('keyboardDidShow', () => {
-      if (shrankForKeyboard.current) scrollToNewest();
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      if (shrankForKeyboard.current && following.current) scrollToNewest();
+      shrankForKeyboard.current = false;
+    });
+    // Na Androidu zmenšení přijde až po `keyboardDidShow`: příznak nesmí přežít do dalšího otevření.
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
       shrankForKeyboard.current = false;
     });
 
-    return () => subscription.remove();
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
   }, [followsKeyboard]);
   const settleWhenFits = () => {
     const { viewport, content } = size.current;

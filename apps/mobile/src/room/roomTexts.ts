@@ -26,6 +26,7 @@ export const roomTexts = {
     channel: (label: string) => `Kanál: ${label}`,
     channelsTitle: 'Kudy to poslat',
     chooseHint: 'Vyber, kudy to má odejít.',
+    stillSending: 'Ještě to odesílám, chvilku počkej.',
     /** Mail a SMS odcházejí po minutě na vrácení, výloha hned (rozhodnutí manažera k #180). */
     channelHints: {
       sms: 'Odejde přesně takhle, pod tvým jménem, přes SMS. Minutu to půjde vrátit.',

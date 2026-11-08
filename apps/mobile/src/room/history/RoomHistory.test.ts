@@ -25,8 +25,9 @@ const fullPageEndingWith = (first: string) => [shown(first), ...Array.from({ len
 /** Historie nad zdrojem, jehož čtení zpráv test pouští ručně; zápis i vrácení odpoví hned. */
 function harness() {
   const reads: ((messages: readonly RoomMessage[]) => void)[] = [];
+  const offer = { channels: [] as string[] };
   const source: RoomSource = {
-    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: offer.channels, reply_channel: null }),
     messages: () => new Promise((resolve) => reads.push(resolve)),
     write: async ({ text }) => shown(text),
     undo: async (id) => ({ ...shown(id), status: 'undone' }),
@@ -39,7 +40,7 @@ function harness() {
     await new Promise((resolve) => setImmediate(resolve));
   };
 
-  return { history, ids, answer };
+  return { history, ids, answer, offer };
 }
 
 async function opened(first: readonly RoomMessage[]) {
@@ -121,4 +122,41 @@ it('když čerstvá stránka na známé zprávy nenavazuje, zůstane jen ona', a
   await load;
 
   expect(ids()).toEqual(['x', 'y']);
+});
+
+it('běžící načtení nepřepíše hlavičku, kterou mezitím obnovil refreshRoom', async () => {
+  const { history, answer, offer } = await opened(page('a'));
+
+  const load = history.load();
+  offer.channels = ['email'];
+  await history.refreshRoom();
+  await answer(page('a'));
+  await load;
+
+  expect(history.state().room?.channels).toEqual(['email']);
+});
+
+it('když je dočteno všechno, opakované načtení hasOlder nezapne', async () => {
+  const { history, answer } = await opened(fullPageEndingWith('a'));
+  const older = history.older();
+  await answer(page('stara'));
+  await older;
+  expect(history.state().hasOlder).toBe(false);
+
+  const load = history.load();
+  await answer(fullPageEndingWith('a'));
+  await load;
+
+  expect(history.state().hasOlder).toBe(false);
+});
+
+it('dávno zapsaná zpráva, která v další odpovědi není, se na konec nepřipojí', async () => {
+  const { history, ids, answer } = await opened(page('a', 'b'));
+  await history.write({ text: 'stara-zapsana', channel: 'sms' }, key);
+
+  const load = history.load();
+  await answer(page('b', 'c'));
+  await load;
+
+  expect(ids()).toEqual(['a', 'b', 'c']);
 });

@@ -30,7 +30,8 @@ export function RoomScreen({ companyId, roomId, jobId }: Props) {
       now={now}
       // Během požadavku se z místnosti neodchází, ať je neúspěch vidět a text se neztratí.
       onBack={() => {
-        if (!composer.busy) router.back();
+        if (composer.busy) composer.explainBusy();
+        else router.back();
       }}
       onNarrow={(job) => void history.narrow(job)}
       onOlder={() => void history.older()}

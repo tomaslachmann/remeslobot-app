@@ -58,7 +58,8 @@ export class RoomHistory {
       const [room, fresh] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
       if (attempt === this.attempt) {
         const kept = this.olderThan(fresh);
-        this.set({ room, messages: this.withChangesDuringRead([...kept, ...fresh]), hasOlder: kept.length > 0 ? this.current.hasOlder : fresh.length === ROOM_PAGE, loading: false });
+        // Hlavička, kterou mezitím obnovil `refreshRoom`, má přednost před tou z doby začátku čtení.
+        this.set({ room: this.current.room ?? room, messages: this.withChangesDuringRead([...kept, ...fresh]), hasOlder: kept.length > 0 ? this.current.hasOlder : fresh.length === ROOM_PAGE, loading: false });
       }
     } catch (failure) {
       if (attempt === this.attempt) this.fail(failure, this.load);

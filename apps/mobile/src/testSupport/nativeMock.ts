@@ -28,8 +28,8 @@ export const nativeSystem = {
   appStateListeners: [] as ((status: string) => void)[],
   /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
   scrollsToEnd: 0,
-  /** Kdo poslouchá, že klávesnice dojela (`Keyboard.addListener('keyboardDidShow')`). */
-  keyboardListeners: [] as (() => void)[],
+  /** Kdo poslouchá klávesnici (`Keyboard.addListener`). */
+  keyboardListeners: [] as { event: string; listener: () => void }[],
 };
 
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
@@ -40,7 +40,16 @@ export function resetNativeSystem() {
 
 /** Klávesnice dojela na své místo. */
 export function keyboardDidShow() {
-  nativeSystem.keyboardListeners.forEach((listener) => listener());
+  keyboardEvent('keyboardDidShow');
+}
+
+/** Klávesnice se zavřela. */
+export function keyboardDidHide() {
+  keyboardEvent('keyboardDidHide');
+}
+
+function keyboardEvent(name: string) {
+  nativeSystem.keyboardListeners.filter(({ event }) => event === name).forEach(({ listener }) => listener());
 }
 
 /** Aplikace přejde do popředí nebo pozadí, jako přepnutí aplikací v telefonu. */
@@ -168,10 +177,10 @@ export const reactNativeMock = {
     },
   },
   Keyboard: {
-    addListener: (_event: string, listener: () => void) => {
-      nativeSystem.keyboardListeners.push(listener);
+    addListener: (event: string, listener: () => void) => {
+      nativeSystem.keyboardListeners.push({ event, listener });
 
-      return { remove: () => (nativeSystem.keyboardListeners = nativeSystem.keyboardListeners.filter((each) => each !== listener)) };
+      return { remove: () => (nativeSystem.keyboardListeners = nativeSystem.keyboardListeners.filter((each) => each.listener !== listener)) };
     },
   },
   KeyboardAvoidingView: 'KeyboardAvoidingView',

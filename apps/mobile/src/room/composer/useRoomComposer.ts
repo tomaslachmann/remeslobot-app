@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
 import { isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
+import { roomTexts } from '@/room/roomTexts';
 import type { RoomHistory } from '@/room/history/RoomHistory';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
 import { hasText } from '@/ui/bar/field/hasText';
@@ -27,6 +28,8 @@ export type ComposerState = {
   readonly chooseChannel: (channel: WritableChannel) => void;
   readonly send: () => void;
   readonly undo: (message: RoomMessage) => void;
+  /** Řekne, proč teď nejde odejít: běží odeslání nebo vrácení. */
+  readonly explainBusy: () => void;
 };
 
 type Tried = { readonly text: string; readonly channel: string };
@@ -73,6 +76,9 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     return rejection;
   };
 
+  /** Hotový požadavek už nemá proč říkat „ještě to odesílám“; skutečné selhání zůstává. */
+  const dropBusyNotice = () => setFailure((current) => (current === roomTexts.composer.stillSending ? null : current));
+
   const publishUndos = () => setUndoPhases(new Map([...undoAttempts.current].map(([id, { running }]) => [id, running ? 'running' : 'unsure'])));
 
   const send = async () => {
@@ -101,6 +107,7 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     } finally {
       sendRunning.current = false;
       setSending(false);
+      dropBusyNotice();
     }
   };
 
@@ -135,6 +142,7 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     } finally {
       attempt.running = false;
       publishUndos();
+      dropBusyNotice();
     }
   };
 
@@ -152,5 +160,6 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     chooseChannel: setPicked,
     send: () => void send(),
     undo: (message) => void undo(message),
+    explainBusy: () => setFailure(roomTexts.composer.stillSending),
   };
 }

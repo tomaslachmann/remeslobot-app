@@ -2,7 +2,7 @@ import { act } from 'react';
 import { expect, it, vi } from 'vitest';
 import { nativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, tap, textsOf } from '@/testSupport/renderNative';
-import { heardMessages, later, message, openRoom as open, room, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
+import { heardMessages, later, message, openRoom as open, radio, room, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
 import { field, keyOf, listOf, queued, type Reply, sendButton, serveWriting as serve, type, typed, undoButton, undoneOf, undoPath, undos, writeAndSend, writes } from '@/testSupport/roomWriting';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -270,4 +270,87 @@ it('zpětná pilulka během vracení nikam nevede', async () => {
   expect(nativeSystem.navigations).toEqual([]);
   reply.release(undoneOf(shown));
   await settle();
+});
+
+it('vrácení jiné zprávy po nejistém odeslání klíč nechá', async () => {
+  const other = queued('Jiná zpráva.');
+  const replies: Reply[] = ['network', { status: 201, body: queued('Budu tam v 8.') }];
+  const server = serve({ write: () => replies.shift() ?? 'network', list: listOf(other), undo: () => undoneOf(other) });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+  await tap(undoButton(screen));
+  await settle();
+  await type(screen, 'Budu tam v 8.');
+  await tap(sendButton(screen));
+  await settle();
+
+  const [first, second] = writes(server);
+  expect(second).toBeDefined();
+  expect(keyOf(second)).toBe(keyOf(first));
+});
+
+it('vrácení zprávy se stejným textem jiným kanálem po nejistém odeslání klíč nechá', async () => {
+  const other = queued('Budu tam v 8.', 'email');
+  const replies: Reply[] = ['network', { status: 201, body: queued('Budu tam v 8.') }];
+  const server = serve({ write: () => replies.shift() ?? 'network', list: listOf(other), undo: () => undoneOf(other), shownRoom: { ...room, channels: ['sms', 'email'], reply_channel: 'sms' } });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+  await tap(undoButton(screen));
+  await settle();
+  await tap(buttonNamed(screen, 'Kanál: e-mail'));
+  await tap(radio(screen, 'SMS'));
+  await tap(sendButton(screen));
+  await settle();
+
+  const [first, second] = writes(server);
+  expect(second?.body).toEqual({ text: 'Budu tam v 8.', channel: 'sms' });
+  expect(keyOf(second)).toBe(keyOf(first));
+});
+
+it('když vrácení dopadlo nejistě a neběží, jde odeslat i odejít', async () => {
+  const shown = waiting();
+  const server = serve({ list: listOf(shown), undo: () => 'network' });
+  const screen = await open();
+
+  await tap(undoButton(screen));
+  await settle();
+  await writeAndSend(screen, 'Budu tam v 8.');
+
+  expect(writes(server)).toHaveLength(1);
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
+it('odmítnuté vrácení se zachovaným undo_until drží Vrátit jen do konce okna', async () => {
+  fakeClock();
+  const shown = waiting();
+  serve({ list: listOf(shown), undo: () => ({ status: 422, body: { code: 'not_allowed', message: 'Tohle vrátit nejde.' } }) });
+  const screen = await open();
+
+  await tap(undoButton(screen));
+  await settle();
+  expect(textsOf(screen)).toContain('Tohle vrátit nejde.');
+  expect(undoButton(screen)).toBeDefined();
+
+  await act(async () => vi.advanceTimersByTime(61_000));
+  expect(undoButton(screen)).toBeUndefined();
+});
+
+it('běžící vrácení přes undo_until tlačítko nechá a pořád ukazuje, že pracuje', async () => {
+  fakeClock();
+  const shown = waiting();
+  const reply = later<Reply>();
+  serve({ list: listOf(shown), undo: () => reply.promise });
+  const screen = await open();
+
+  await tap(undoButton(screen));
+  await settle();
+  await act(async () => vi.advanceTimersByTime(61_000));
+
+  expect(undoButton(screen)?.props.accessibilityState).toEqual({ disabled: true, busy: true });
+  reply.release(undoneOf(shown));
+  await settle();
+  expect(typed(screen)).toBe('Zítra se ozvu.');
 });

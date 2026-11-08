@@ -13,7 +13,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
-use App\Domain\Appointments\Limits\AssistantSurveysOnly\AssistantSurveysOnly;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
@@ -36,7 +35,7 @@ use LogicException;
 /**
  * Podržení termínu `hold_appointment(kind, parts, job_id, title)` v rozhovoru se zákazníkem
  * (#345, rozhodnutí manažera G1, G2 a G5): jeden nástroj pro každý druh termínu z registru druhů,
- * jádro se podle druhu nevětví (co parťák smí, říká modul druhu a pevná hranice).
+ * jádro se podle druhu nevětví. Zaměření i práci lze podržet podle kontextu a kalendáře (#444).
  *
  * - Bez povolení oblasti se čas podrží hned jako termín čekající na řemeslníka s lhůtou z #27
  *   a řemeslník dostane jedinou otázku (potvrdit / jiný čas / odmítnout, {@see RequestContent}),
@@ -63,11 +62,9 @@ use LogicException;
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
- * TODO(#444): kdy čas podržet a kdy předat řemeslníkovi, posoudí model podle kontextu, kalendáře
- * a dohod řemeslníka; instrukce zákaznického režimu zatím říká „Co není ve scénáři (cena, termín,
- * sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení). Eval případ
- * `termin-k-zakazce` proto o podržení žádá výslovně; přirozenou zprávu zákazníka přinese #444.
  * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
+ * TODO(#673): termín, který řemeslník potvrdí z karty, zákazníkovi zatím nikdo nepotvrdí; tam patří
+ * i délka práce, když ji zákazník neřekl (`minutes: null`).
  */
 final readonly class HoldAppointmentTool implements TurnTool
 {
@@ -96,7 +93,7 @@ final readonly class HoldAppointmentTool implements TurnTool
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
         ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi termín z kalendáře. Řemeslník ho potvrdí, nebo je rovnou domluvený, když to výsledek řekne.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z free_slots. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string
@@ -157,14 +154,10 @@ final readonly class HoldAppointmentTool implements TurnTool
 
     /**
      * Založí poptávku zákazníka tahu, nebo vrátí, proč se nepodrží (G5): dřív, než poptávka vznikne,
-     * stejnou pevnou hranicí a kontrolou času jako akce sama. Po založení rozhoduje už jen akce.
+     * stejnou kontrolou času jako akce sama. Po založení rozhoduje už jen akce.
      */
     private function openEnquiry(ToolRun $run, HoldScene $scene, HoldRequest $request): Result|ToolOutcome
     {
-        $limit = app(AssistantSurveysOnly::class)->refusal($run->actor(), $request->kind);
-        if ($limit !== null) {
-            return ToolOutcome::error("Termín se nepodržel: {$limit}");
-        }
         try {
             CompanyContext::run($run->turn->companyId, fn () => app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts));
         } catch (Rejection $rejection) {

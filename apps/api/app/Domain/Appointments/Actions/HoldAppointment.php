@@ -27,10 +27,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /**
  * Založí termín k otevřené zakázce: parťák nebo zákazník podrží čas (čeká na řemeslníka),
  * řemeslník nabídne čas (čeká na zákazníka). Lhůta na potvrzení je 12:00 dalšího pracovního
- * dne. Parťák a zákazník vybírají jen z kalendáře ({@see OfferedTimes}); práci parťák v rozhovoru
- * se zákazníkem podrží jen s povolením oblasti (pevná hranice `AssistantSurveysOnly`, strop brány
- * #344). Bez povolení oblasti podržení parťáka v rozhovoru se zákazníkem čeká na řemeslníka a brána
- * ho pustí rovnou, bez návrhu (třída rizika `RequestUntilGranted`, rozhodnutí manažera G1 k #345).
+ * dne. Parťák a zákazník vybírají jen z kalendáře ({@see OfferedTimes}). Bez povolení oblasti
+ * v rozhovoru se zákazníkem čeká zaměření i práce na potvrzení řemeslníka (#444). Brána pustí
+ * samotné podržení rovnou (třída rizika {@see RequestUntilGranted}).
  * S povolením oblasti je podržení parťáka rovnou domluvený termín (CONTEXT: Podržení),
  * pokud nepřekrývá jiný čekající termín (podržení i nabídku); to čeká a srážku rozhodne řemeslník
  * otázkou.

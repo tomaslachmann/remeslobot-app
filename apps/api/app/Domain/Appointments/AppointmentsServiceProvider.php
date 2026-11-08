@@ -23,7 +23,6 @@ use App\Domain\Appointments\Kinds\KindRule;
 use App\Domain\Appointments\Kinds\Survey\SurveyRule;
 use App\Domain\Appointments\Kinds\Work\WorkRule;
 use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms;
-use App\Domain\Appointments\Limits\AssistantSurveysOnly\AssistantSurveysOnly;
 use App\Domain\Appointments\Parties\Assistant\AssistantParty;
 use App\Domain\Appointments\Parties\Customer\CustomerLinkParty;
 use App\Domain\Appointments\Parties\Parties;
@@ -67,7 +66,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
         AppointmentTimers::bind($this->app, self::TIMERS);
 
         $this->app->bind(AppointmentSource::class, StoredAppointments::class);
-        $this->app->tag([AssistantSurveysOnly::class, AssistantNeverConfirms::class], ActionsServiceProvider::HARD_LIMITS);
+        $this->app->tag([AssistantNeverConfirms::class], ActionsServiceProvider::HARD_LIMITS);
 
         $this->app->tag([
             AppointmentRequested::class, AppointmentAgreed::class, AppointmentReleased::class,

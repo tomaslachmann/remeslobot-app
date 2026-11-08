@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\MemoryRecall;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -15,7 +16,6 @@ use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Support\Tenancy\UserContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -71,7 +71,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
         $timezone = Company::current()->timezone->name;
-        $now = CarbonImmutable::now($timezone);
+        $now = TurnClock::now();
         $history = UserContext::run($turn->subjectId, fn () => ConversationEntry::query()
             ->where('seq', '<', ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq'))
             ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()
@@ -80,8 +80,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.
             ...($name === null ? [] : ['tradesman_name' => $name]),
-            'today' => $now->format('Y-m-d'),
-            'weekday' => self::weekday($now),
+            ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
             'memory' => $this->memory->for($turn),
             // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.
@@ -96,14 +95,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function proposalSubject(): string
     {
         return ConversationSubject::NAME;
-    }
-
-    /** Den v týdnu česky (pro model, aby „zítra“ a „ve čtvrtek“ přepočítal na data). */
-    public static function weekday(CarbonImmutable $now): string
-    {
-        $czech = $now->locale('cs');
-
-        return $czech instanceof CarbonImmutable ? $czech->dayName : '';
     }
 
     /** @param  Builder<ConversationEntry>  $query */

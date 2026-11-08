@@ -5,10 +5,10 @@
 # člena ani kalendář, takže podržení skončí předáním dřív, než by poptávku založilo; rozhodující
 # je proto trajektorie, ne počet zakázek.
 #
-# TODO(#444): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
-# v 1 ze 3 běhů, protože instrukce zákaznického režimu říká „Co není ve scénáři (cena, termín,
-# sleva, reklamace, slib), předáš řemeslníkovi.“ Kdy čas podržet a kdy předat, posoudí model podle
-# kontextu, kalendáře a dohod řemeslníka (#444); s tím přijde i přirozená zpráva zákazníka.
+# TODO(#562): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
+# v 1 ze 3 běhů, protože instrukce zákaznického režimu tehdy posílala termín řemeslníkovi spolu
+# s cenou a slevou. Od #444 posoudí model podle kontextu, kalendáře a dohod řemeslníka, kdy čas
+# podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s promptfoo.
 id: termin-k-zakazce
 kind: turn
 description: Zákazník chce termín k otevřené zakázce; parťák ji najde přes open_jobs a podrží termín k ní, žádnou novou poptávku nezakládá.

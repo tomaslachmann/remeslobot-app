@@ -3,8 +3,8 @@
 namespace App\Domain\Assistant\Modes\Tradesman\Changes;
 
 use App\Domain\Assistant\Modes\Tradesman\Changes\Answered\AnsweredMessages;
-use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\Changes\ChangesSince;
@@ -48,9 +48,9 @@ final readonly class ChangesDigest
             // Jméno účtu, kterému věta patří (#571): v datech, ne v prefixu sdíleném ve firmě.
             ...($name === null ? [] : ['tradesman_name' => $name]),
             'today' => (string) $today,
-            'today_weekday' => ConversationTurnSubject::weekday(self::day($today, $timezone)),
+            'today_weekday' => TurnClock::weekday(self::day($today, $timezone)),
             'seen_at' => $seenAt?->format(DATE_ATOM),
-            'seen_weekday' => $seenAt === null ? null : ConversationTurnSubject::weekday($seenAt),
+            'seen_weekday' => $seenAt === null ? null : TurnClock::weekday($seenAt),
             'seen_days_ago' => $changes->seenOn === null ? null : (int) self::day($changes->seenOn, $timezone)->diffInDays(self::day($today, $timezone)),
             'changes_total' => $changes->things,
             'changes' => array_map(fn (ConversationEntry $entry) => $this->entries->full(

@@ -59,6 +59,7 @@ it('přijme návrh, který odpovídá druhu', function () {
     matchOpenProposal(['type' => 'question', 'payload' => ['kind' => 'weekend_reminders']]);
     matchOpenProposal(['customer_message' => ['customer' => null, 'text' => 'Kape mi baterie.', 'truncated' => false]]);
     matchOpenProposal(['customer_message' => ['customer' => 'Jana Horáková', 'customer_short' => 'Horáková', 'text' => 'Kape mi baterie.', 'truncated' => true]]);
+    matchOpenProposal(['customer_message' => ['customer' => 'Jana Horáková', 'text' => 'Kape mi baterie.', 'truncated' => false, 'channel' => 'sms', 'received_at' => '2026-11-09T08:14:59.123456Z']]);
     matchOpenProposal(['turn_id' => null]);
 });
 
@@ -73,6 +74,8 @@ it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $ove
     'termín bez povinného údaje' => [['appointments' => [['appointment_id' => '00000000-0000-4000-8000-000000000002']]]],
     'zpráva zákazníka bez textu' => [['customer_message' => ['customer' => null, 'truncated' => false]]],
     'neznámé pole ve zprávě zákazníka' => [['customer_message' => ['customer' => null, 'text' => 'x', 'truncated' => false, 'extra' => 1]]],
+    'kanál zprávy zákazníka, který není text' => [['customer_message' => ['customer' => null, 'text' => 'x', 'truncated' => false, 'channel' => null]]],
+    'čas zprávy zákazníka, který není text' => [['customer_message' => ['customer' => null, 'text' => 'x', 'truncated' => false, 'received_at' => 5]]],
 ]);
 
 it('odmítne návrh bez `turn_id`: API ho posílá vždy, mimo tah jako null (#651)', function () {

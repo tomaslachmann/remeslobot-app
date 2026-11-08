@@ -27,6 +27,7 @@ use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -139,7 +140,7 @@ it('odesílatele normalizuje stejně jako skutečný kanál: číslo jinak zapsa
         ->and([$emailIdentifier->type, $emailIdentifier->value_normalized])->toBe(['email', 'jana.novakova@example.cz']);
 });
 
-it('výloha odesílatele neoznačuje: zprávy z jednoho --from drží jedna relace bez člověka', function () {
+it('výloha založí pro každou simulovanou relaci člověka bez identifikátoru', function () {
     simulate($this->company, '+420731000333', 'storefront', 'Dobrý den.');
     simulate($this->company, '+420731000333', 'storefront', 'Ještě jedna věc.');
     simulate($this->company, '+420731000444', 'storefront', 'Jiný prohlížeč.');
@@ -148,7 +149,11 @@ it('výloha odesílatele neoznačuje: zprávy z jednoho --from drží jedna rela
     expect([$first->channel, $second->channel, $other->channel])->toBe(['storefront', 'storefront', 'storefront'])
         ->and($second->room_id)->toBe($first->room_id)
         ->and($other->room_id)->not->toBe($first->room_id)
-        ->and([$first->author_person_id, $other->author_person_id])->toBe([null, null]);
+        ->and($first->author_person_id)->not->toBeNull()
+        ->and($second->author_person_id)->toBe($first->author_person_id)
+        ->and($other->author_person_id)->not->toBeNull()->not->toBe($first->author_person_id)
+        ->and(Rooms::room($this->company, $first->room_id)->person_id)->toBe($first->author_person_id)
+        ->and(CompanyActions::count($this->company, 'person_identifiers'))->toBe(0);
 });
 
 it('kanál, na který Bára psaně neodpoví, simulátor odmítne a nic se nezapíše', function (string $channel) {

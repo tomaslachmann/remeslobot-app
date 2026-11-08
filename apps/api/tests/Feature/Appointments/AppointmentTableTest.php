@@ -26,13 +26,17 @@ it('parťák podrží zaměření ve volném čase: čeká na řemeslníka do 12
         ->and(CarbonImmutable::parse($result->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-10 12:00')))->toBeTrue();
 });
 
-it('parťák nepodrží práci: odmítnuto pevnou hranicí', function () {
+// Tento řádek #27 nahrazuje rozhodnutí zakladatele z 5. 11. 2026 (#444).
+it('parťák podrží práci ve volném čase: čeká na potvrzení řemeslníka', function () {
     $scene = Appointments::scene();
 
     $result = $scene->hold($scene->assistant(), Appointments::slot('2026-11-11 09:00'), AppointmentKind::Work);
 
-    expect($result->outcome)->toBe(Outcome::RejectedHardLimit)
-        ->and($scene->events())->toBe([]);
+    $appointment = $scene->load(Appointments::id($result));
+
+    expect($appointment->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($appointment->hold_expires_at?->equalTo(Appointments::at('2026-11-10 12:00')))->toBeTrue()
+        ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested']);
 });
 
 it('parťák nepotvrdí termín čekající na řemeslníka: odmítnuto pevnou hranicí', function () {

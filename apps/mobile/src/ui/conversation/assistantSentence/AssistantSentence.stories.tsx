@@ -39,3 +39,31 @@ export const Design: Story = {
     </StoryPage>
   ),
 };
+
+const markdown = `Tenhle týden máš **dvě** obhlídky:
+
+- **Pátek 6. 11., 10:00–11:00**: obhlídka u Jany Novákové
+* **Sobota 7. 11.**: pan Dvořák, koupelna
+
+Než vyrazíš:
+
+1. Vezmi **metr**
+2. Zavolej Janě
+
+Neznámé značky zůstanou textem: \`kód\`, *kurzíva*, # nadpis.`;
+
+/** Tučné a seznamy z Markdownu Báry: po slovech i v hotové zprávě. Hvězdičky nejsou vidět. */
+export const Markup: Story = {
+  name: 'Tučné a seznamy',
+  args: { text: markdown },
+  render: (args) => (
+    <StoryPage>
+      <StorySection title="Věta, kterou Bára právě říká">
+        <Replay text={args.text} />
+      </StorySection>
+      <StorySection title="Starší věta v rozhovoru">
+        <AssistantSentence assistantName="Bára" text={args.text} />
+      </StorySection>
+    </StoryPage>
+  ),
+};

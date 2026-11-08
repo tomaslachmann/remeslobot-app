@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow;
+
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Appointments\Booking\AlternativeSlots;
+use App\Domain\Appointments\Booking\FreeWindow;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Worker\TurnWorker;
+use App\Domain\Company\Company;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\SpokenTime;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+
+/**
+ * Tvrzení `free_window` (#711): Bára zákazníkovi řekne okno z `free_slots` celé („ve středu
+ * 18. listopadu od 8:00 do 16:00“), nebo čas v něm. Den a hodinu do věty doplní kód, v pásmu firmy.
+ *
+ * Oporu dá jen okno z výsledku `free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
+ * v kalendáři pořád volné a v budoucnu: stejná otázka jako u času, který Bára už nabídla (zakladatel
+ * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
+ * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím.
+ *
+ * Třída rizika a konec tahu bez opory jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama
+ * (Recommended)“, bez povolení jde odpověď na kartu, dokud není #58.
+ */
+final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted
+{
+    public const string NAME = 'free_window';
+
+    public function __construct(private AlternativeSlots $calendar) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function schema(): array
+    {
+        return StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => [self::NAME]],
+            'window_id' => ['type' => 'string', 'description' => 'id okna z výsledku free_slots (windows), které zákazníkovi říkáš.'],
+            'starts_at' => ['type' => ['string', 'null'], 'description' => 'Začátek času v tomhle okně, když zákazníkovi nabízíš konkrétní čas (ISO 8601 s posunem, např. 2026-11-18T09:00:00+01:00); null, když říkáš celé okno. Do okna se musí vejít celý čas podle minutes z free_slots. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 18. listopadu v 9:00“, u celého okna „ve středu 18. listopadu od 8:00 do 16:00“.'],
+        ]);
+    }
+
+    public function support(array $claim, ScriptContent $script): ?array
+    {
+        $during = $this->said($claim);
+
+        return $during === null ? null : ['id' => $claim['window_id'], ...IsoTimeRange::toFieldsIn($during, Company::current()->timezone)];
+    }
+
+    public function phrase(array $claim, ScriptContent $script): ?string
+    {
+        $during = $this->said($claim);
+        if ($during === null) {
+            return null;
+        }
+        $timezone = Company::current()->timezone;
+
+        return ($claim['starts_at'] ?? null) === null ? SpokenTime::between($during, $timezone) : SpokenTime::on($during->start, $timezone);
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    public function endsTurnWithoutSupport(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Čas, který tvrzení říká, když ho kalendář pořád dovolí; jinak `null`.
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    private function said(array $claim): ?TimeRange
+    {
+        $id = $claim['window_id'] ?? null;
+        $worker = TurnWorker::userId();
+        if (! is_string($id) || $worker === null) {
+            return null;
+        }
+        $window = FreeWindow::fromId($id, Company::current()->id, $worker);
+        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
+
+        return $during !== null && $this->calendar->stillFree($worker, $during, CarbonImmutable::now()) ? $during : null;
+    }
+
+    /** Celé okno, nebo čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */
+    private static function during(FreeWindow $window, mixed $startsAt): ?TimeRange
+    {
+        if ($startsAt === null) {
+            return $window->during;
+        }
+        $rest = IsoTimeRange::fromFields(['starts_at' => $startsAt, 'ends_at' => $window->during->end->format(DATE_ATOM)]);
+        if ($rest === null) {
+            return null;
+        }
+        $during = $window->minutes === null ? $rest : new TimeRange($rest->start, $rest->start->addMinutes($window->minutes));
+
+        return $window->during->contains($during) ? $during : null;
+    }
+}

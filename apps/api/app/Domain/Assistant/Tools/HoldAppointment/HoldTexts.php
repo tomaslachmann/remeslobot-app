@@ -46,7 +46,7 @@ final readonly class HoldTexts
     /** Srážka v oslovení řemeslníka (ty, vy). */
     private const array COLLISION_NOTICE = [' Kryje se s jiným čekajícím termínem, srážku rozhodneš v otázce ke srážce.', ' Kryje se s jiným čekajícím termínem, srážku rozhodnete v otázce ke srážce.'];
 
-    private const string FREE_SLOTS = ' Na zaměření zákazníkovi nabídni volné časy ze scénáře. Další časy a časy na práci řekne řemeslník, zeptej se ho přes ask_tradesman. Podrž až čas, který si zákazník vybere.';
+    private const string FREE_SLOTS = ' Nabídni zákazníkovi volné časy ze scénáře nebo z free_slots. Když volno není, zeptej se řemeslníka přes ask_tradesman. Podrž až čas, který si zákazník vybere.';
 
     /** Poptávka vznikla, ale termín k ní ne (souběh): další pokus k téže žádosti ji použije. */
     private const string ENQUIRY_KEPT = ' Poptávka zákazníka už vznikla (new_enquiry_job_id); další podržení k téže žádosti pošli s job_id = new_enquiry_job_id, ne null.';

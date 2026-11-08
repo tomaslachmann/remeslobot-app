@@ -61,7 +61,7 @@ function seedCaseRun(string $case, string $tool, Closure $input, bool $passes): 
         // Příkaz běží hned (bez přiřazení), dokud složka s případem existuje.
         $passes
             ? test()->artisan('evals:run', ['--path' => $dir])->assertSuccessful()
-            : test()->artisan('evals:run', ['--path' => $dir])->assertFailed();
+            : test()->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }

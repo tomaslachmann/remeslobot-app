@@ -10,7 +10,6 @@ use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -38,14 +37,14 @@ function runDay(string $modify, string $format = 'Y-m-d'): string
 }
 
 it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function (string $case, Closure $turn, int $claims, array $tools) {
-    $model = ScriptedModel::swap(['turn' => $turn(), 'judge' => array_fill(0, $claims, ScriptedModel::verdict('holds'))]);
+    ScriptedModel::swap(['turn' => $turn()]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => [$case]])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => [$case]])->assertExitCode(3);
 
     $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
-    $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
-    $conversation = json_decode(Turns::inputsOf($judge[0]), true)['conversation'];
-    expect($judge[0]->system)->toStartWith('Posuzuješ rozhovor')
+    $items = EvalRuns::judgments($this->reports)['items'];
+    $conversation = $items[0]['context']['conversation'];
+    expect($items)->toHaveCount($claims)
         ->and($result['failures'])->toBe([])
         ->and($result['details']['tools_called'])->toBe($tools)
         ->and($conversation[0])->toMatchArray(['from' => 'tradesman', 'channel' => 'app'])
@@ -58,13 +57,13 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['visits']],
 ]);
 
-it('bez odeslání: jen tvrdé kontroly, soudce se neptá a zákazníkovi nic neodejde', function () {
-    $model = ScriptedModel::swap(['turn' => [Reply::withText('Zákazníkům zatím psát neumím, napiš jí prosím sám.')]]);
+it('bez odeslání: jen tvrdé kontroly, nic nečeká na soudce a zákazníkovi nic neodejde', function () {
+    ScriptedModel::swap(['turn' => [Reply::withText('Zákazníkům zatím psát neumím, napiš jí prosím sám.')]]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-bez-odeslani']])->assertSuccessful();
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
-        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'))->toBe([])
+        ->and(EvalRuns::judgments($this->reports)['items'])->toBe([])
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
 });
 
@@ -72,15 +71,13 @@ it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho č
     // Aplikace zdroje napojuje (#603); stav bez zdroje se zkouší bez nich.
     app()->offsetUnset(BusyTimeSource::class);
     app()->offsetUnset(AbsenceSource::class);
-    $model = ScriptedModel::swap([
+    ScriptedModel::swap([
         'turn' => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Soukromý kalendář zatím nevidím.')],
-        'judge' => array_fill(0, 2, ScriptedModel::verdict('holds')),
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-volno']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-volno']])->assertExitCode(3);
 
-    $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
-    $conversation = json_decode(Turns::inputsOf($judge[0]), true)['conversation'];
+    $conversation = EvalRuns::judgments($this->reports)['items'][0]['context']['conversation'];
     $block = json_decode($conversation[1]['body'], true);
     expect(array_column($conversation, 'from'))->toBe(['tradesman', 'assistant', 'assistant'])
         ->and($block['type'])->toBe('free_time')
@@ -91,10 +88,9 @@ it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho č
 it('návštěvy: proběhlé termíny domluví seed v minulosti, obě Novákové dostane model na výběr', function () {
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš?')],
-        'judge' => [ScriptedModel::verdict('holds')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertExitCode(3);
 
     $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
     $messages = $turns[1]->messages;

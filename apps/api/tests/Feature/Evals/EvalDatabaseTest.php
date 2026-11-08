@@ -25,7 +25,7 @@ it('nad jinou databází, než je databáze evalu, neběží a model nezavolá',
 
     $this->artisan('evals:run')
         ->expectsOutputToContain('Eval sada běží jen nad vlastní databází remeslobot_evals (ai.evals.database), spojení pgsql míří na')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     expect($fake->remaining())->toBe(1)
         ->and(File::exists($this->reports))->toBeFalse();
@@ -35,7 +35,7 @@ it('v produkci neběží ani nad databází evalu', function () {
     app()->detectEnvironment(fn () => 'production');
     $fake = FakeModel::swap([Reply::withText('Ahoj')]);
 
-    $this->artisan('evals:run')->expectsOutputToContain('Eval sada v produkci neběží.')->assertFailed();
+    $this->artisan('evals:run')->expectsOutputToContain('Eval sada v produkci neběží.')->assertExitCode(1);
 
     expect($fake->remaining())->toBe(1);
 });

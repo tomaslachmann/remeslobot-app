@@ -147,6 +147,16 @@ final readonly class SuiteReport
         return $this->stopped === null && $summary['cases_pass_k'] === $summary['cases'];
     }
 
+    /** Sada doběhla bez selhání a o výsledku rozhodne až soudce (`evals:conclude`). */
+    public function awaitsJudge(): bool
+    {
+        $cases = $this->cases();
+
+        return $this->stopped === null
+            && array_sum(array_column($cases, 'awaiting_judge')) > 0
+            && array_filter($cases, fn (array $case) => $case['pass_k'] === false) === [];
+    }
+
     /** Soubor exportu `*.judgments.json` vedle reportu. */
     public static function judgmentsFile(string $report): string
     {

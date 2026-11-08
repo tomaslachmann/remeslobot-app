@@ -9,11 +9,15 @@ use Illuminate\Support\Str;
 
 /**
  * Koho nástroj myslí: `person_id` z předchozího výsledku, jinak lidé podle jména `name` z volání.
- * Sdílí ho nástroje, které model posílá s člověkem podle jména (`visits`, `name_person`). Volá se
- * v kontextu firmy.
+ * Sdílí ho nástroje, které model posílá s člověkem podle jména (`visits`, `person_contact`,
+ * `name_person`). Volá se v kontextu firmy.
  */
 final class PersonTargets
 {
+    /** Schéma vstupu nástroje, který čte o člověku podle jména. */
+    public const string INPUT_SCHEMA = '{"type":"object","properties":{"name":{"type":"string","maxLength":120,"description":"Jméno člověka v 1. pádě."},'
+        .'"person_id":{"type":"string","description":"ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí."}},"required":["name"]}';
+
     /**
      * @return list<Person>
      */

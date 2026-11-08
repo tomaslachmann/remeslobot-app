@@ -59,9 +59,9 @@ use LogicException;
  *
  * Zprávu, kterou mezitím někdo vrátil nebo vzal, nechá být. Výsledek `outcome`:
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
- * nebo `skipped`. Potvrzený pokus (`confirmed_at`: řemeslník řekl „pošli i tak“) stáří ani
- * přeověření znovu nezastaví; tiché hodiny a strop platí dál. Souhlas u stropu (#665)
- * platí pro jediný pokus a vynechá pouze kontrolu stropu.
+ * nebo `skipped`. Potvrzený pokus (`confirmed_at`: řemeslník řekl „pošli i tak“) stáří znovu
+ * nezastaví a přeověření u něj počítá jen události po souhlasu (#685); tiché hodiny a strop
+ * platí dál. Souhlas u stropu (#665) platí pro jediný pokus a vynechá pouze kontrolu stropu.
  */
 final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
@@ -160,18 +160,16 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      */
     private function stopped(RoomMessage $message, MessageOrigin $origin, CarbonImmutable $now): ?array
     {
-        // TODO(#685): přeověření má u potvrzené zprávy počítat jen události po `confirmed_at`, aby po
-        // řetězci strop → přeověření → strop nic neodešlo bez kontroly, když zákazník mezitím napsal.
-        if ($message->confirmed_at !== null) {
-            return null;
-        }
-        // Stáří ve frontě od chvíle, kdy zpráva mohla odejít: konec okna na vrácení, nebo tichých
-        // hodin, které ji držely (review #186, kolo 2: e-mail z pátečního večera odejde v pondělí sám).
-        $maxHours = app(Channels::class)->get($message->channel)->maxQueueHours();
-        $since = $message->dueAt();
+        // Po „Poslat i tak?“ (`confirmed_at`) řemeslník o stáří už rozhodl, přeověření ale běží dál.
+        if ($message->confirmed_at === null) {
+            // Stáří ve frontě od chvíle, kdy zpráva mohla odejít: konec okna na vrácení, nebo tichých
+            // hodin, které ji držely (review #186, kolo 2: e-mail z pátečního večera odejde v pondělí sám).
+            $maxHours = app(Channels::class)->get($message->channel)->maxQueueHours();
+            $since = $message->dueAt();
 
-        if (($message->attempt === 1 || $message->initiated_limit_override) && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
-            return [self::EXPIRED, ResendQuestion::NAME];
+            if (($message->attempt === 1 || $message->initiated_limit_override) && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
+                return [self::EXPIRED, ResendQuestion::NAME];
+            }
         }
         if (! $origin->rechecked()) {
             return null;

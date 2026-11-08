@@ -11,6 +11,9 @@ use Illuminate\Support\Str;
  */
 final class PayloadFields
 {
+    /** Nejdelší zpráva řemeslníka parťákovi: odeslaná i napsaná jako odpověď na otázku (#703). */
+    public const int MESSAGE_MAX_LENGTH = 10000;
+
     /**
      * Pole jsou jen tato (povinná i nepovinná), nic navíc.
      *
@@ -42,6 +45,20 @@ final class PayloadFields
         $value = $data[$field] ?? null;
 
         return is_string($value) && trim($value) !== '' ? $value : throw new Rejection($code, "Pole {$field} musí být neprázdný text.");
+    }
+
+    /**
+     * Neprázdný text zprávy řemeslníka, nejvýš {@see self::MESSAGE_MAX_LENGTH} znaků.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws Rejection
+     */
+    public static function message(array $data, string $field, string $code): string
+    {
+        $text = self::text($data, $field, $code);
+
+        return mb_strlen($text) <= self::MESSAGE_MAX_LENGTH ? $text : throw new Rejection($code, sprintf('Pole %s má nejvýš %d znaků.', $field, self::MESSAGE_MAX_LENGTH));
     }
 
     /**

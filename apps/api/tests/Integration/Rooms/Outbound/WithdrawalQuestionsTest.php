@@ -21,6 +21,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
 
 /*
@@ -85,8 +86,25 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
         ->and(array_map(fn ($step) => $step->result['reason'], $discarded))->toBe(['expired', 'initiated_limit'])
         ->and($limit)->toHaveCount(1)
         ->and($limit[0])->type->toBe('question')->subject_id->toBe($customer['room'])
-        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3, 'withdrawal' => ['message_id' => $old->id, 'attempt' => 2]])
+        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3, 'withdrawal' => ['message_id' => $old->id, 'attempt' => 2, 'text' => $old->body]])
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('company_id', $a->id)->count())->toBe(0);
+});
+
+it('hodiny PHP napřed před databází: zpráva zákazníka po provedení souhlasu „Poslat i tak?“ zprávu zastaví', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2030-11-05 10:00');
+    $message = Outbound::initiated($a, 'email');
+    Outbound::dispatch('2030-11-06 10:05');
+    settleWithdrawals();
+    $asked = Outbound::proposals($a)[0];
+
+    expect(Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    settleWithdrawals();
+    Outbound::write($a, ['room' => $message->room_id, 'input' => '', 'person' => (string) Outbound::roomPerson($a, $message->room_id)], 'email');
+    Outbound::dispatch('2030-11-06 10:06');
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('customer_wrote')->attempt->toBe(2)
+        ->and(TestTransport::$sent)->toHaveCount(0);
 });
 
 it('konzumenti čtou stav, pokus a důvod z události: krok i otázka po zaostalém zpracování mají původní stažení', function () {

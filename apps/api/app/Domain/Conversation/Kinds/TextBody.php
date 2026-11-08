@@ -16,6 +16,16 @@ final class TextBody
     public static function validate(EntryContent $content): void
     {
         $content->assertRefs([]);
+        self::validateBody($content);
+    }
+
+    /**
+     * Jen tvar obsahu; odkazy ověří modul druhu.
+     *
+     * @throws Rejection
+     */
+    public static function validateBody(EntryContent $content): void
+    {
         PayloadFields::only($content->body, ['text'], [], EntryContent::INVALID);
         PayloadFields::text($content->body, 'text', EntryContent::INVALID);
     }

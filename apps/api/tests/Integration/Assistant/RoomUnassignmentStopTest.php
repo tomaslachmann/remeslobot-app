@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\EventConsumers;
@@ -23,6 +24,8 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\RoomReturnScene;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -35,7 +38,11 @@ use Tests\Support\Rooms;
  */
 uses(CleanDatabase::class);
 
-beforeEach(fn () => RoomReturnScene::build($this));
+beforeEach(function () {
+    // Povolení musí být nainstalované dřív, než scéna vyřeší singletony brány.
+    GrantedAreas::install(false);
+    RoomReturnScene::build($this);
+});
 
 /** Odešlo: odpověď tahu v Janině místnosti je u zákazníka, tah je skončený. */
 function markLeft(mixed $test, RoomMessage $message): void
@@ -135,7 +142,7 @@ it('S2: zařazená odpověď tahu založeného po přiřazení se stáhne, i kdy
     expect(RoomReturnScene::turnJobs($this))->toContain($this->jana->roomId)
         ->and(Rooms::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn);
     Turns::run($this->company, $this->jana->roomId);
-    expect(end(RoomReturnScene::outbound($this))?->body)->toContain('Odpověď jen Janě.');
+    expect(collect(RoomReturnScene::outbound($this))->last()?->body)->toContain('Odpověď jen Janě.');
 });
 
 it('L7: konzument doběhne dřív než tah: tah skončí bez odpovědi a Jana dostane nový', function () {
@@ -199,9 +206,11 @@ it('S3: oznámení o tom, co se stalo, po vrácení zůstane a věta o zavření
 
 it('S3: otázka k podržení se zavře a podržení se uvolní, nezůstane viset', function () {
     Proposals::registerTestModules();
-    $scene = Appointments::scene($this->company, '731000111');
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    GrantedAreas::install(false);
+    $hours = [['08:00', '16:00']];
+    CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
+    // Řemeslník je jediný člen firmy: druhého by podržení odmítlo, nevědělo by, čí kalendář to je.
+    $scene = new Appointments($this->company, $this->owner->id, $this->jana->senderPersonId, Jobs::create($this->company, $this->jana->senderPersonId));
     FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.')]);
     Turns::run($this->company, $this->jana->roomId, AssistantMode::Customer);
     app(EventConsumers::class)->run();
@@ -233,7 +242,7 @@ it('S4: odešlá šablona není odpověď: po zavřené kartě se Janě odpoví 
 
     expect(RoomReturnScene::turnJobs($this))->toContain($this->jana->roomId);
     Turns::run($this->company, $this->jana->roomId);
-    expect(end(RoomReturnScene::outbound($this))?->body)->toContain('Odpověď jen Janě.');
+    expect(collect(RoomReturnScene::outbound($this))->last()?->body)->toContain('Odpověď jen Janě.');
 });
 
 it('L4: věta zní jako od člověka a ví, kolik věcí zavřela', function () {

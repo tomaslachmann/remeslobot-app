@@ -79,8 +79,21 @@ final class Person extends Model
      */
     public function shownIdentifier(): ?string
     {
-        $first = $this->identifiers->sortBy([['created_at', 'asc'], ['id', 'asc']])->first();
+        return $this->shownIdentifiers()[0]['value'] ?? null;
+    }
 
-        return $first === null ? null : app(IdentifierTypes::class)->get($first->type)->shown($first->value_normalized);
+    /**
+     * Všechny identifikátory člověka v zápisu pro čtení, od prvního, který dostal. Hromadně načti
+     * `identifiers` předem.
+     *
+     * @return list<array{type: string, value: string}>
+     */
+    public function shownIdentifiers(): array
+    {
+        $types = app(IdentifierTypes::class);
+
+        return array_values($this->identifiers->sortBy([['created_at', 'asc'], ['id', 'asc']])
+            ->map(fn (PersonIdentifier $identifier) => ['type' => $identifier->type, 'value' => $types->get($identifier->type)->shown($identifier->value_normalized)])
+            ->all());
     }
 }

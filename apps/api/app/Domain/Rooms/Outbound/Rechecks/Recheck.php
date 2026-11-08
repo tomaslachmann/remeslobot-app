@@ -11,7 +11,8 @@ use App\Support\Registry\Named;
  * bod 6): platí ještě, nebo ji mezitím něco předběhlo (zákazník napsal, zaplatil)? Každé je
  * modul v podsložce `Rechecks` registrovaný pod {@see RoomsServiceProvider::RECHECKS} v modulu,
  * kterému patří (platba přibude s doklady); dispečer se podle nich nevětví. Jméno je kód
- * důvodu, proč zpráva neodešla.
+ * důvodu, proč zpráva neodešla. U potvrzené zprávy (`confirmed_at`) modul počítá jen události
+ * po souhlasu řemeslníka: o starších už rozhodl (#685).
  */
 interface Recheck extends Named
 {

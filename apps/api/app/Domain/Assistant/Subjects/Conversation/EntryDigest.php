@@ -2,9 +2,13 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
+use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
@@ -12,35 +16,85 @@ use App\Domain\Proposals\Proposal;
  */
 final readonly class EntryDigest
 {
-    public function __construct(private EntryKinds $kinds) {}
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types) {}
 
     /**
-     * Záznam historie tahu: text, nebo jen druh bloku; návrh a krok jen odkazem.
+     * Záznamy historie tahu: text, nebo jen druh bloku; návrh a krok jen odkazem. Řemeslníkova odpověď
+     * na otázku nese její znění (#703), ať si parťák pamatuje, na co se ptal.
      *
-     * @return array<string, mixed>
+     * @param  list<ConversationEntry>  $entries
+     * @return list<array<string, mixed>>
      */
-    public function brief(ConversationEntry $entry, string $timezone): array
+    public function briefs(array $entries, string $timezone): array
     {
-        $view = $this->kinds->stored($entry->kind)->view($entry);
+        $questions = $this->questionsAnswered($entries);
 
-        return $this->said($entry, $timezone, ['text' => $view->text, 'block' => $view->block?->type, 'proposal_id' => $entry->proposal_id]);
+        return array_map(function (ConversationEntry $entry) use ($questions, $timezone): array {
+            $view = $this->kinds->stored($entry->kind)->view($entry);
+            $question = $questions[$entry->id] ?? null;
+
+            return $this->said($entry, $timezone, [
+                'text' => $view->text,
+                'block' => $view->block?->type,
+                'in_reply_to' => $question,
+                'proposal_id' => $question === null ? $entry->proposal_id : null,
+            ]);
+        }, $entries);
     }
 
     /**
-     * Záznam se vším, co z něj řemeslník vidí: blok se sloty a návrh (`$proposal`, na který
-     * záznam odkazuje) s druhem, stavem a obsahem.
+     * Záznamy se vším, co z nich řemeslník vidí: blok se sloty a návrh, na který záznam odkazuje,
+     * s druhem, stavem a obsahem.
      *
-     * @return array<string, mixed>
+     * @param  list<ConversationEntry>  $entries
+     * @return list<array<string, mixed>>
      */
-    public function full(ConversationEntry $entry, string $timezone, ?Proposal $proposal): array
+    public function fulls(array $entries, string $timezone): array
     {
-        $view = $this->kinds->stored($entry->kind)->view($entry);
+        $proposals = $this->referenced($entries);
 
-        return $this->said($entry, $timezone, [
-            'text' => $view->text,
-            'block' => $view->block?->body(),
-            'proposal' => $proposal === null ? null : $this->proposal($proposal, $timezone),
-        ]);
+        return array_map(function (ConversationEntry $entry) use ($proposals, $timezone): array {
+            $view = $this->kinds->stored($entry->kind)->view($entry);
+            $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
+
+            return $this->said($entry, $timezone, [
+                'text' => $view->text,
+                'block' => $view->block?->body(),
+                'proposal' => $proposal === null ? null : $this->proposal($proposal, $timezone),
+            ]);
+        }, $entries);
+    }
+
+    /**
+     * Otázky, na které řemeslník záznamy odpovídá, podle ID záznamu: znění a kdy se parťák ptal, v
+     * pásmu firmy. „Středu“ z pondělní otázky si ve čtvrtek nevyloží jako příští. Co je odpověď, říká
+     * autor druhu záznamu a co je znění, modul druhu návrhu; odkaz parťáka na vlastní návrh odpovědí
+     * není. Čte ve firmě z kontextu volajícího.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array<string, array{question: string, asked_at: string|null}>
+     */
+    public function questionsAnswered(array $entries): array
+    {
+        $proposals = $this->referenced($entries);
+        if ($proposals === []) {
+            return [];
+        }
+        $timezone = Company::current()->timezone->name;
+        $questions = [];
+        foreach ($entries as $entry) {
+            $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
+            if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
+                continue;
+            }
+            $type = $this->types->get($proposal->type);
+            $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
+            if ($question !== null) {
+                $questions[$entry->id] = ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)];
+            }
+        }
+
+        return $questions;
     }
 
     /**
@@ -53,9 +107,32 @@ final readonly class EntryDigest
         return [
             'type' => $proposal->type,
             'status' => $proposal->status->value,
-            'at' => $proposal->created_at?->setTimezone($timezone)->format(DATE_ATOM),
+            'at' => $this->raisedAt($proposal, $timezone),
             'payload' => $proposal->payload,
         ];
+    }
+
+    private function raisedAt(Proposal $proposal, string $timezone): ?string
+    {
+        return $proposal->created_at?->setTimezone($timezone)->format(DATE_ATOM);
+    }
+
+    /**
+     * Jediné místo, kde se hledá návrh záznamu: návrhy, na které záznamy odkazují, podle ID. Čte ve
+     * firmě z kontextu volajícího.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array<string, Proposal>
+     */
+    private function referenced(array $entries): array
+    {
+        $ids = array_values(array_filter(array_map(fn (ConversationEntry $entry) => $entry->proposal_id, $entries)));
+        $proposals = [];
+        foreach ($ids === [] ? [] : Proposal::query()->whereKey($ids)->get() as $proposal) {
+            $proposals[$proposal->id] = $proposal;
+        }
+
+        return $proposals;
     }
 
     /**

@@ -1,0 +1,179 @@
+<?php
+
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Roles\PersonRole;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ToolClasses;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\People;
+
+/*
+ * Nástroj `person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
+ * ho. Jen čtení v rámci firmy tahu a jen v rozhovoru s řemeslníkem; víc shod vede k doptání, celý
+ * seznam lidí nástroj nevydá.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(fn () => TradesmanTurns::install());
+
+/**
+ * Tah, ve kterém model zavolá `person_contact`; vrátí, co dostal model jako výsledek, bez připojené
+ * poznámky tahu o zbývajících voláních.
+ *
+ * @return array{text: string, error: bool}
+ */
+function contactCall(Appointments $scene, array $input): array
+{
+    $model = TradesmanTurns::ask($scene, 'Jaký má telefon?', [Reply::withToolCall(PersonContactTool::NAME, $input, id: 'call_contact'), Reply::withText('Tady je.')]);
+    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $cut = strpos($result->content, "\n\nV tomto tahu");
+
+    return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
+}
+
+function contactBody(array $result): array
+{
+    return json_decode(explode("\n\n", $result['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
+}
+
+it('na dotaz podle jména vrátí telefon a e-mail, nic dalšího', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    People::run($scene->company, new AddPersonIdentifier($jana, 'email', 'Jana@Example.cz'));
+
+    $result = contactCall($scene, ['name' => 'Nováková']);
+
+    expect($result['error'])->toBeFalse()
+        ->and(json_decode($result['text'], true)['source'])->toBe(PersonContactTool::NAME)
+        ->and(contactBody($result))->toBe(['name' => 'Jana Nováková', 'identifiers' => [
+            ['type' => 'phone', 'value' => '+420 777 555 444'],
+            ['type' => 'email', 'value' => 'jana@example.cz'],
+        ]]);
+});
+
+it('člověk bez telefonu i e-mailu vrátí prázdný seznam, ne vymyšlené číslo', function () {
+    $scene = Appointments::scene();
+    People::run($scene->company, new CreatePerson('Karel Dvořák', roles: [PersonRole::Customer]));
+
+    expect(contactBody(contactCall($scene, ['name' => 'Karel Dvořák'])))->toBe(['name' => 'Karel Dvořák', 'identifiers' => []]);
+});
+
+it('víc shod dá kandidáty k doptání a person_id pak vybere jednoho', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    People::create($scene->company, 'Eva Nováková', '+420777555333');
+
+    $candidates = contactBody(contactCall($scene, ['name' => 'Nováková']));
+    $chosen = contactBody(contactCall($scene, ['name' => 'Nováková', 'person_id' => $jana]));
+
+    expect(array_column($candidates['candidates'], 'name'))->toBe(['Eva Nováková', 'Jana Nováková'])
+        ->and($chosen['name'])->toBe('Jana Nováková')
+        ->and($chosen['identifiers'])->toBe([['type' => 'phone', 'value' => '+420 777 555 444']]);
+});
+
+it('po doptání: znovu jméno s person_id z kandidátů vrátí jen vybraného člověka', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+    People::create($scene->company, 'Eva Nováková', '+420777555333');
+    $candidates = contactBody(contactCall($scene, ['name' => 'Nováková']))['candidates'];
+    $eva = $candidates[array_search('Eva Nováková', array_column($candidates, 'name'), true)]['person_id'];
+
+    $result = contactCall($scene, ['name' => 'Nováková', 'person_id' => $eva]);
+
+    expect($result['error'])->toBeFalse()
+        ->and(contactBody($result))->toBe(['name' => 'Eva Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 333']]]);
+});
+
+it('shod nad limit: model dostane jen limit a pokyn doptat se; přesně limit bez pokynu', function () {
+    $scene = Appointments::scene();
+    foreach (range(1, PersonContactTool::LIMIT) as $i) {
+        People::create($scene->company, "Petr Novák {$i}", '+42077755500'.$i);
+    }
+    $atLimit = contactCall($scene, ['name' => 'Novák']);
+    People::create($scene->company, 'Petr Novák 6', '+420777555006');
+
+    $over = contactCall($scene, ['name' => 'Novák']);
+
+    expect(contactBody($atLimit)['candidates'])->toHaveCount(PersonContactTool::LIMIT)
+        ->and($atLimit['text'])->not->toContain('Takových lidí je víc')
+        ->and(contactBody($over)['candidates'])->toHaveCount(PersonContactTool::LIMIT)
+        ->and($over['text'])->toContain('Takových lidí je víc');
+});
+
+it('„ukaž všechny“: bez jména nevydá nikoho a řekne Báře, ať se zeptá, koho hledá', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['name' => '  ']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toContain('koho hledá')
+        ->and($result['text'])->not->toContain('+420');
+});
+
+it('person_id bez jména je chyba vstupu: model volání opraví', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['person_id' => $jana]);
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toStartWith(ToolInputStep::INVALID_INPUT);
+});
+
+it('person_id, které není UUID, nikoho nenajde a není to chyba', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['name' => 'Jana Nováková', 'person_id' => 'neni-uuid']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toContain('Nikoho takového');
+});
+
+it('prázdné jméno s platným person_id vrátí kontakt', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    expect(contactBody(contactCall($scene, ['name' => '', 'person_id' => $jana])))
+        ->toBe(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']]]);
+});
+
+it('prázdné jméno i prázdné person_id: Bára se zeptá, koho hledá', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['name' => '', 'person_id' => '']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toStartWith('Bez jména nikoho nedohledáš.');
+});
+
+it('člověk jiné firmy: nenajde ho jméno ani person_id', function () {
+    $scene = Appointments::scene();
+    $other = Companies::create('Cizí firma');
+    $foreign = People::create($other, 'Jana Nováková', '+420777555444');
+
+    foreach ([['name' => 'Jana Nováková'], ['name' => 'Jana Nováková', 'person_id' => $foreign]] as $input) {
+        $result = contactCall($scene, $input);
+
+        expect($result['error'])->toBeFalse()
+            ->and($result['text'])->toContain('Nikoho takového')
+            ->and($result['text'])->not->toContain('777');
+    }
+});
+
+it('je čtení a jen v režimu řemeslníka', function () {
+    $tool = app(TurnTools::class)->get(PersonContactTool::NAME);
+
+    expect(ToolClasses::of($tool))->toBe('read')
+        ->and(array_map(fn ($mode) => $mode->value, $tool->modes()))->toBe(['tradesman']);
+});

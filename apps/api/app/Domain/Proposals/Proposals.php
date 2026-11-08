@@ -21,6 +21,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Support\Tenancy\UserContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use LogicException;
@@ -101,24 +102,18 @@ final readonly class Proposals
     }
 
     /**
-     * Čeká ve firmě z kontextu k subjektu na odpověď návrh typu `$type`, jehož obsah obsahuje `$payload`?
-     * Pro moduly, které se na totéž ptají znovu až po odpovědi.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    public function isWaiting(string $type, string $subjectType, string $subjectId, array $payload): bool
-    {
-        return $this->withPayload($type, $payload)->whereIn('status', ProposalStatus::open())
-            ->where('subject_type', $subjectType)->where('subject_id', $subjectId)->exists();
-    }
-
-    /**
      * @param  array<string, mixed>  $payload
      * @return Builder<Proposal>
      */
     private function withPayload(string $type, array $payload): Builder
     {
         return Proposal::query()->where('type', $type)->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)]);
+    }
+
+    /** Kdy řemeslník na návrh `$proposalId` odpověděl; `null`, když návrh není nebo odpověď nemá. */
+    public function answeredAt(string $proposalId): ?CarbonImmutable
+    {
+        return Str::isUuid($proposalId) ? Proposal::query()->whereKey($proposalId)->first()?->answered_at : null;
     }
 
     /**

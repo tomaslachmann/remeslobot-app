@@ -62,9 +62,12 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $this->bound($query, '>', $afterId);
             $this->bound($query, '<=', $untilId);
 
-            return new TurnInputs(array_values($query->get()->map(fn (ConversationEntry $entry) => new TurnInput(
-                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
-            ))->all()), null);
+            $entries = array_values($query->get()->all());
+            $questions = $this->digest->questionsAnswered($entries);
+
+            return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
+                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at, $questions[$entry->id] ?? null,
+            ), $entries), null);
         });
     }
 
@@ -72,10 +75,9 @@ final readonly class ConversationTurnSubject implements TurnSubject
     {
         $timezone = Company::current()->timezone->name;
         $now = TurnClock::now();
-        $history = UserContext::run($turn->subjectId, fn () => ConversationEntry::query()
+        $history = UserContext::run($turn->subjectId, fn () => $this->digest->briefs(array_values(ConversationEntry::query()
             ->where('seq', '<', ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq'))
-            ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()
-            ->map(fn (ConversationEntry $entry) => $this->digest->brief($entry, $timezone))->all());
+            ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()->all()), $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.

@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Settlement;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\Types\SupersedableType;
 
 /**
@@ -21,7 +22,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
-final readonly class QuestionType implements SupersedableType
+final readonly class QuestionType implements SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -65,9 +66,7 @@ final readonly class QuestionType implements SupersedableType
 
     public function canSupersede(array $payload): bool
     {
-        $kind = $payload['kind'] ?? null;
-
-        return is_string($kind) && $this->contents->find($kind)?->supersedable() === true;
+        return $this->contents->tryOf($payload)?->supersedable() === true;
     }
 
     public function signable(): bool
@@ -95,7 +94,7 @@ final readonly class QuestionType implements SupersedableType
 
         PayloadFields::only($answer, ['text'], [], 'invalid_answer');
 
-        return new Answer(['text' => PayloadFields::text($answer, 'text', 'invalid_answer')]);
+        return new Answer(['text' => PayloadFields::message($answer, 'text', 'invalid_answer')]);
     }
 
     /** Možnosti z obsahu (`{"option": …}`) a vždy i odpověď vlastními slovy (`{"text": …}`). */
@@ -126,6 +125,23 @@ final readonly class QuestionType implements SupersedableType
     private function options(Proposal $proposal, string $code): array
     {
         return $this->contents->of($proposal->payload, $code)->options($proposal->payload);
+    }
+
+    /** Znění říká obsah otázky; obsah, který registr nezná, znění nemá. */
+    public function spokenQuestion(Proposal $proposal): ?string
+    {
+        return $this->contents->tryOf($proposal->payload)?->spokenQuestion($proposal->payload);
+    }
+
+    /** Vybraná možnost, nebo jeho vlastní slova. */
+    public function spokenAnswer(Proposal $proposal): ?string
+    {
+        if ($this->spokenQuestion($proposal) === null) {
+            return null;
+        }
+        $said = $proposal->answer['option'] ?? $proposal->answer['text'] ?? null;
+
+        return is_string($said) ? $said : null;
     }
 
     /** @throws Rejection */

@@ -10,7 +10,8 @@ use App\Domain\Rooms\RoomTimeline;
 /**
  * Zákazník po zařazení zahajované zprávy napsal (v pořadí místnosti za ní): rozhovor je
  * otevřený a odpoví mu tah, urgence by ho předběhla. Zpráva neodejde. Moje rozhodnutí
- * (implementace): stačí jakákoli příchozí zpráva místnosti v kterémkoli kanálu.
+ * (implementace): stačí jakákoli příchozí zpráva místnosti v kterémkoli kanálu. U zprávy, kterou
+ * řemeslník potvrdil „Poslat i tak?“, se počítá jen to, co zákazník napsal po souhlasu (#685).
  */
 final readonly class CustomerWroteRecheck implements Recheck
 {
@@ -23,6 +24,10 @@ final readonly class CustomerWroteRecheck implements Recheck
 
     public function stillValid(RoomMessage $message): bool
     {
-        return $this->timeline->inbound($message->room_id, $this->channels->names(), $message->id, limit: 1) === [];
+        $channels = $this->channels->names();
+
+        return $message->confirmed_at === null
+            ? $this->timeline->inbound($message->room_id, $channels, $message->id, limit: 1) === []
+            : ! $this->timeline->inboundSince($message->room_id, $channels, $message->confirmed_at);
     }
 }

@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeOfferFixtures;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -71,27 +72,6 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-function setMessageStatus(string $messageId, string $status): void
-{
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $messageId)->update(['status' => $status]);
-}
-
-/** @return list<array{worker_user_id: string, kind: string, starts_at: string, ends_at: string}> */
-function offerRows(Appointments $scene, TimeRange $during, string $kind = 'survey', ?string $workerId = null): array
-{
-    return [['worker_user_id' => $workerId ?? $scene->workerId, 'kind' => $kind, 'starts_at' => $during->start->toIso8601String(), 'ends_at' => $during->end->toIso8601String()]];
-}
-
-/** Bára nabídla `$during` zákazníkovi scény zprávou ve stavu `$status`; vrátí ID zprávy. */
-function offerTime(Appointments $scene, TimeRange $during, string $status = 'sent', string $kind = 'survey', ?string $workerId = null): string
-{
-    $message = RecordingOutbound::write($scene->company, HoldTurns::room($scene));
-    setMessageStatus($message, $status);
-    CompanyActions::run($scene->company, new RecordTimeOffers($scene->customerId, $message, CarbonImmutable::now()->toIso8601String(), offerRows($scene, $during, $kind, $workerId)));
-
-    return $message;
-}
-
 function refusalCode(Appointments $scene, TimeRange $during): ?string
 {
     return $scene->hold($scene->assistant(), $during)->data['code'] ?? null;
@@ -111,7 +91,7 @@ function approvalCard(Appointments $scene): string
 it('čas nabídnutý v pondělí jde v úterý podržet, i když je podle běžné lhůty moc brzy', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
 
     $hold = $scene->hold($scene->assistant(), $during);
@@ -131,7 +111,7 @@ it('bez nabídky platí pro stejný čas dál běžná lhůta', function () {
 it('nabídnutý čas platí i po běžné lhůtě z nabídky, dokud je volný: řemeslník má běžnou lhůtu od podržení', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot('2026-11-13 08:00');
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $this->travelTo(Appointments::at('2026-11-11 09:00'));
 
     $hold = $scene->hold($scene->assistant(), $during);
@@ -142,7 +122,7 @@ it('nabídnutý čas platí i po běžné lhůtě z nabídky, dokud je volný: �
 it('strop 18:00 den před termínem: do té doby projde, od té chvíle už ne', function (string $now, bool $passes) {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $this->travelTo(Appointments::at($now));
 
     $hold = $scene->hold($scene->assistant(), $during);
@@ -163,7 +143,7 @@ it('strop 18:00 den před termínem: do té doby projde, od té chvíle už ne',
 it('čas, který neprošel lhůtou ani v den nabídky, se nabídkou nezachrání', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot('2026-11-10 09:00');
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
 
     expect(refusalCode($scene, $during))->toBe('before_hold_deadline');
 });
@@ -171,7 +151,7 @@ it('čas, který neprošel lhůtou ani v den nabídky, se nabídkou nezachrání
 it('obsazený nabídnutý čas nejde podržet a Bára se to dozví s lidským důvodem', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $scene->agreed($during);
 
     $hold = $scene->hold($scene->assistant(), $during);
@@ -183,7 +163,7 @@ it('obsazený nabídnutý čas nejde podržet a Bára se to dozví s lidským d�
 it('čas v minulosti nejde podržet ani s nabídkou', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $this->travelTo(Appointments::at('2026-11-12 09:00'));
 
     expect(refusalCode($scene, $during))->toBe('before_hold_deadline')
@@ -194,7 +174,7 @@ it('nabídka jinému zákazníkovi tomuhle neplatí', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($other, $during);
+    TimeOfferFixtures::offer($other, $during);
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
 
     expect(refusalCode($scene, $during))->toBe('before_hold_deadline');
@@ -204,19 +184,19 @@ it('nabídku jiné firmy firma nevidí a na cizí zprávu ji nezapíše', functi
     $a = Appointments::scene();
     $b = Appointments::scene(Companies::create('Novák instalace'));
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    $bMessage = offerTime($b, $during);
+    $bMessage = TimeOfferFixtures::offer($b, $during);
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
 
     expect(refusalCode($a, $during))->toBe('before_hold_deadline')
         ->and(CompanyActions::count($a->company, 'time_offers'))->toBe(0)
         ->and(CompanyActions::count($b->company, 'time_offers'))->toBe(1)
-        ->and(fn () => CompanyActions::run($a->company, new RecordTimeOffers($a->customerId, $bMessage, CarbonImmutable::now()->toIso8601String(), offerRows($a, $during))))->toThrow(QueryException::class);
+        ->and(fn () => CompanyActions::run($a->company, new RecordTimeOffers($a->customerId, $bMessage, CarbonImmutable::now()->toIso8601String(), TimeOfferFixtures::rows($a, $during))))->toThrow(QueryException::class);
 });
 
 it('nabídka ve zprávě, která neodešla, neplatí', function (string $status) {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during, $status);
+    TimeOfferFixtures::offer($scene, $during, $status);
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
 
     expect(refusalCode($scene, $during))->toBe('before_hold_deadline');
@@ -227,7 +207,7 @@ it('strana zákazníka si nabídku sama nezapíše', function (Closure $actor) {
     $during = Appointments::slot(OFFERED_WEDNESDAY);
     $message = RecordingOutbound::write($scene->company, HoldTurns::room($scene));
 
-    $result = CompanyActions::run($scene->company, new RecordTimeOffers($scene->customerId, $message, CarbonImmutable::now()->toIso8601String(), offerRows($scene, $during)), actor: $actor($scene));
+    $result = CompanyActions::run($scene->company, new RecordTimeOffers($scene->customerId, $message, CarbonImmutable::now()->toIso8601String(), TimeOfferFixtures::rows($scene, $during)), actor: $actor($scene));
 
     expect($result->ok())->toBeFalse()
         ->and(CompanyActions::count($scene->company, 'time_offers'))->toBe(0);
@@ -264,7 +244,7 @@ it('odpověď, která odešla sama, zapíše nabídku a po odeslání platí', f
     expect($message)->toHaveCount(1)
         ->and(refusalCode($scene, $during))->toBe('before_hold_deadline'); // zpráva ještě neodešla
 
-    setMessageStatus($message[0], 'sent');
+    TimeOfferFixtures::markStatus($message[0], 'sent');
 
     expect($scene->hold($scene->assistant(), $during)->ok())->toBeTrue()
         ->and(Turns::outbound($scene->company, $room))->toHaveCount(1);
@@ -297,7 +277,7 @@ it('karta nabídku nezapíše, až když ji řemeslník schválí a odejde', fun
 it('zákazník v dalším tahu sáhne po čase, který mezitím obsadili: Bára dostane důvod a jiné volné časy', function (Closure $meanwhile, string $reason) {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $meanwhile($scene, $during);
     Rooms::sms($scene->company, '777123456', 'Středa v 8 super.');
 
@@ -315,11 +295,11 @@ it('nabídka jinému řemeslníkovi nebo na jiný druh termínu tomuhle podržen
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
     if ($case === 'druh') {
-        offerTime($scene, $during, kind: 'work');
+        TimeOfferFixtures::offer($scene, $during, kind: 'work');
     } else {
         $other = Companies::user();
         Companies::addMember($scene->company, $other);
-        offerTime($scene, $during, workerId: $other->id);
+        TimeOfferFixtures::offer($scene, $during, workerId: $other->id);
     }
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
 
@@ -330,7 +310,7 @@ it('stejný klíč nabídku nezdvojí a přehraná schválená zpráva taky ne',
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
     $message = RecordingOutbound::write($scene->company, HoldTurns::room($scene));
-    $action = new RecordTimeOffers($scene->customerId, $message, CarbonImmutable::now()->toIso8601String(), offerRows($scene, $during));
+    $action = new RecordTimeOffers($scene->customerId, $message, CarbonImmutable::now()->toIso8601String(), TimeOfferFixtures::rows($scene, $during));
 
     CompanyActions::run($scene->company, $action, 'nabidka');
     CompanyActions::run($scene->company, $action, 'nabidka');
@@ -351,7 +331,7 @@ it('stejný klíč nabídku nezdvojí a přehraná schválená zpráva taky ne',
 it('termín v pondělí má strop v neděli večer', function (string $now, bool $passes) {
     $scene = Appointments::scene();
     $during = Appointments::slot('2026-11-16 08:00');
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $this->travelTo(Appointments::at($now));
 
     $hold = $scene->hold($scene->assistant(), $during);
@@ -371,7 +351,7 @@ it('lhůta je z chvíle sestavení karty: schválení v úterý 13:00 a odpově�
     $this->travelTo(Appointments::at($approvedAt));
     Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
-    setMessageStatus(offeredMessages($scene)[0], 'sent');
+    TimeOfferFixtures::markStatus(offeredMessages($scene)[0], 'sent');
     $this->travelTo(Appointments::at($tappedAt));
 
     $hold = $scene->hold($scene->assistant(), $during);
@@ -388,20 +368,21 @@ it('lhůta je z chvíle sestavení karty: schválení v úterý 13:00 a odpově�
 it('s povolenou oblastí strop neplatí a termín je rovnou domluvený', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
-    $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    $during = Appointments::slot('2026-11-11 14:00');
+    TimeOfferFixtures::offer($scene, $during);
     $this->travelTo(Appointments::at('2026-11-10 19:00'));
 
     $hold = $scene->hold(GateCeiling::under($scene->assistant(), HoldAppointment::class, $scene->customerId), $during);
 
-    expect($hold->data['state'])->toBe(AppointmentState::Agreed->value);
+    expect($hold->data['state'])->toBe(AppointmentState::Agreed->value)
+        ->and(CarbonImmutable::parse($hold->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
 });
 
 it('když srážka vrátí podržení do čekání, strop platí i s povolenou oblastí', function (string $now, bool $passes) {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $other = $scene->otherCustomer();
     $other->held($other->tradesman(), $during);
     $this->travelTo(Appointments::at($now));
@@ -453,7 +434,7 @@ it('jiný čas bez opory neodejde, ani vedle věty, že chtěný čas nejde', fu
 it('pozdější změna pracovní doby pondělní nabídku nepřepočítá', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    offerTime($scene, $during);
+    TimeOfferFixtures::offer($scene, $during);
     $hours = [['08:00', '16:00']];
     Appointments::ok(CompanyActions::run($scene->company, new SetCalendarSettings([1 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, 1)));
     $this->travelTo(Appointments::at('2026-11-09 11:00'));

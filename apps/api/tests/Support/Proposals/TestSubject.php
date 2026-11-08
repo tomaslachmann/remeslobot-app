@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Proposals;
 
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 
 /**
@@ -24,5 +25,10 @@ final class TestSubject implements ProposalSubject
     public function ownedBySubjectUser(): bool
     {
         return false;
+    }
+
+    public function cueSubject(string $id): ?CueSubject
+    {
+        return null;
     }
 }

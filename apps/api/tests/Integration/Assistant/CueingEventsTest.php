@@ -11,9 +11,11 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobCreated;
 use App\Domain\Jobs\Events\JobStatusChanged;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -163,15 +165,24 @@ it('zamítnutý návrh mimo místnost (rozhovor řemeslníka) podnět nezaloží
     expect(cueOf($a, new ProposalSettled, ['subject_id' => $tradesman, 'outcome' => 'declined', 'step_id' => null], $question))->toBeNull();
 });
 
-/** Předání nad místností, jak ho založí tah; vrátí ID návrhu a ID tahu. */
+/** Předání nad místností pod klíčem předání tahu, jak ho založí záloha tahu; vrátí ID návrhu a ID tahu. */
 function roomHandoff(Company $company, string $room): array
 {
-    $raised = Proposals::make('question', [
-        'kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
-        'pending_tools' => [], 'customer_notified' => true,
-    ], $room);
+    $turnId = (string) Str::uuid7();
+    $handoff = Proposals::send($company, new RaiseProposal(
+        type: 'question',
+        subjectType: 'room',
+        subjectId: $room,
+        payload: [
+            'kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
+            'pending_tools' => [], 'customer_notified' => true,
+        ],
+        idempotencyKey: TurnKey::handoff($turnId),
+        turnId: $turnId,
+        agentVersion: 'test-1',
+    ));
 
-    return [Proposals::id(Proposals::send($company, $raised)), (string) $raised->turnId];
+    return [Proposals::id($handoff), $turnId];
 }
 
 it('předání nad místností budí jen po tahu customer', function (bool $customer) {

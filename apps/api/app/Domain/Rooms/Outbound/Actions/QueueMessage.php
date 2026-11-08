@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
@@ -25,6 +26,7 @@ use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
+use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -79,6 +81,12 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($room->assigned_room_id !== null) {
             $room = RoomRedirect::resolve($room->assigned_room_id);
             RoomRecords::lock($context, $room);
+        }
+
+        // Pod zámkem místnosti: vrácení je buď hotové a odpověď tahu, který předběhlo, neodejde, nebo počká na ni (#692).
+        $turnId = TurnKey::turnId($this->idempotencyKey);
+        if ($turnId !== null && ReturnedAssignment::overtook($room->id, $turnId)) {
+            throw new Rejection(RefuseOutbound::ASSIGNMENT_RETURNED, 'Přiřazení se mezitím vrátilo, odpověď už neplatí.');
         }
 
         // Po vrácení přiřazení už vstup nemusí patřit místnosti, kterou před zámkem vybral outbox.

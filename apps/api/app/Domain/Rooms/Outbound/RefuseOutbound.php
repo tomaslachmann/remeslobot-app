@@ -18,6 +18,9 @@ final readonly class RefuseOutbound implements Action, Free
 {
     public const string INPUT_GONE = 'input_gone';
 
+    /** Odpověď tahu, který předběhlo vrácení přiřazení: psal ji nad zprávami, které v místnosti nezůstaly (#692). */
+    public const string ASSIGNMENT_RETURNED = 'assignment_returned';
+
     public const string NO_REPLY_CHANNEL = 'no_reply_channel';
 
     public const string SPOKEN_IN_CALL = 'spoken_in_call';

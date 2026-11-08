@@ -24,10 +24,13 @@ use App\Domain\Proposals\Types\ProposalTypes;
  */
 final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, FreeForUser
 {
+    /** Klíč výsledku: vznikl slib zákazníkovi? Podle něj se řídí obnova tahu. */
+    public const string RELAY_PROMISED = 'relay_promised';
+
     public function __construct(
         public string $proposalId,
         public string $said,
-        /** Má se to zákazník dozvědět? Posoudil model ze slov řemeslníka (#731). */
+        /** Slíbila Bára, že to zákazníkovi předá? Model chtěl vzkaz (`tell_customer`, #731) a při zavření mu nic nebránilo. */
         public bool $tellCustomer = false,
     ) {}
 
@@ -48,6 +51,6 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
             $context->record(AnswerRelayRequested::class, $proposal->id, []);
         }
 
-        return $answered;
+        return [...$answered, self::RELAY_PROMISED => $this->tellCustomer];
     }
 }

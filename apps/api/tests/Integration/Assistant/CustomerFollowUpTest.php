@@ -280,6 +280,18 @@ it('místnost bez člověka: tah se nespustí a Bára to řekne po pravdě', fun
     FollowUpTurns::assertNoJob();
 });
 
+it('zpráva přišla kanálem, kterým režim neodpovídá: tah se nespustí a Bára to řekne po pravdě', function () {
+    $company = $this->scene->company;
+    People::create($company, 'Jana Nováková', '+420602111222');
+    $handoff = FollowUpTurns::handoff($company, FollowUpTurns::room($company));
+    DB::connection('pgsql_owner')->table('room_messages')->where('id', Turns::handoffs($company)[0]['payload']['last_input_id'])->update(['channel' => 'phone']);
+
+    $result = FollowUpTurns::close($this->scene, $handoff);
+
+    expect($result)->toBe(CloseHandoffTool::blockedFor('Jana Nováková', CustomerFollowUp::NO_INPUT));
+    FollowUpTurns::assertNoJob();
+});
+
 it('přesměrovaná místnost: tah běží v cílové místnosti a odpověď jde tam', function () {
     $company = $this->scene->company;
     $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'ongoing', FollowUpTurns::ASKED, conversationKey: 'test'));
@@ -362,6 +374,24 @@ it('akcí zavření odpoví jen parťák za uživatele, řemeslník se tudy za B
     $result = app(Actions::class)->run(Actor::tradesman($company->id, $this->scene->workerId)->under(VerdictCeiling::explicit()), new AnswerInConversation($handoff, FollowUpTurns::PLAIN), (string) Str::uuid7());
 
     expect($result->rejectionCode(''))->toBe('answer_by_tradesman');
+});
+
+it('navazující tah ke starší zprávě kurzor nevrátí a na novější zprávu Bára neodpoví podruhé', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    $newer = Rooms::sms($company, '+420602111222', 'A kdy?');
+    FakeModel::swap([ReplyTurns::call('Hned to zjistím.'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([]);
+
+    expect(FollowUpTurns::turns($company)[0]->state)->toBe('done')
+        ->and(app(TurnCursor::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room))->toBe($newer->messageId)
+        ->and(Turns::run($company, $room))->toBeFalse()
+        ->and($model->prompts())->toBe([])
+        ->and(Turns::all($company))->toHaveCount(4);
 });
 
 it('stažená odpověď navazujícího tahu původní tah znovu neotevře', function () {

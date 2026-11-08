@@ -17,4 +17,6 @@ enum Command: string
     case DropReschedule = 'drop_reschedule';
     /** Systém uvolní podržení, jehož čas dostal jiný, domluvený termín. */
     case LoseCollision = 'lose_collision';
+    /** Systém uvolní podržení, ke kterému řemeslník vrátil přiřazení zprávy, ze které vzniklo. */
+    case ReleaseReturned = 'release_returned';
 }

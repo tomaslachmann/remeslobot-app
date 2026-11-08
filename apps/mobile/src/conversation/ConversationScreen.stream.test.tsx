@@ -340,6 +340,18 @@ it('novou větu řekne čtečce, až je celá', async () => {
   expect(nativeSystem.announcements).toEqual(['Zítra máš volno.']);
 });
 
+it('novou větu řekne čtečce bez značek Markdownu', async () => {
+  const { socket } = await open((request) =>
+    request.path === ENTRIES_PATH
+      ? { status: 200, body: { entries: [entry(2, 'assistant', '- **Pátek**: volno', 'turn-1')] } }
+      : { status: 200, body: page([entry(1, 'tradesman', 'Haló')]) },
+  );
+
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+  expect(nativeSystem.announcements).toEqual(['Pátek: volno']);
+});
+
 it('po dočtení víc vět po slovech říká jen tu poslední', async () => {
   const { screen, socket } = await open((request) =>
     request.path === ENTRIES_PATH

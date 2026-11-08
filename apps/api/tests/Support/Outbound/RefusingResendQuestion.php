@@ -4,6 +4,7 @@ namespace Tests\Support\Outbound;
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
@@ -27,6 +28,16 @@ final class RefusingResendQuestion implements WithdrawalQuestion
     public function name(): string
     {
         return ResendQuestion::NAME;
+    }
+
+    public function keyPrefix(string $messageId): string
+    {
+        return app(ResendQuestion::class)->keyPrefix($messageId);
+    }
+
+    public function closingNote(RoomMessage $message): ClosingNote
+    {
+        return app(ResendQuestion::class)->closingNote($message);
     }
 
     public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): Result

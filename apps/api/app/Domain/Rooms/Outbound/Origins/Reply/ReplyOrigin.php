@@ -29,4 +29,9 @@ final readonly class ReplyOrigin implements MessageOrigin
     {
         return false;
     }
+
+    public function greets(): bool
+    {
+        return false;
+    }
 }

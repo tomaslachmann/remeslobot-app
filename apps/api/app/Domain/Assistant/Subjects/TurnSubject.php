@@ -30,6 +30,12 @@ interface TurnSubject extends Named
      */
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string;
 
+    /**
+     * Změnilo se od založení tahu `$turn`, z čeho tah vycházel (vrácené přiřazení místnosti, #692)?
+     * Tah pak skončí bez odpovědi a bez předání.
+     */
+    public function overtaken(AssistantTurn $turn): bool;
+
     /** Subjekt návrhu (registr návrhů), do kterého jde otázka řemeslníkovi z tahu. */
     public function proposalSubject(): string;
 }

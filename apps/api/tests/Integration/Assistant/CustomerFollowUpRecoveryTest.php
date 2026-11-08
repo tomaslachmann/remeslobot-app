@@ -5,8 +5,10 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\FollowUp\UndeliveredFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\RecoverAssistantTurn;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
@@ -197,6 +199,66 @@ it('stažená odpověď navazujícího tahu: řemeslník dostane předání do v
         ->and($model->prompts())->toBe([])
         ->and(FollowUpTurns::turns($company))->toHaveCount(1);
 });
+
+it('vrácení přiřazení zastaví běžící navazující tah: řemeslník dostane předání a nový tah nevznikne', function () {
+    $company = $this->scene->company;
+    $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'ongoing', FollowUpTurns::ASKED, conversationKey: 'test'));
+    $handoff = FollowUpTurns::handoff($company, (string) $source->roomId);
+    CompanyActions::run($company, new AssignRoom($source->roomId, People::create($company, 'Jana', '+420731000111')));
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    app(EventConsumers::class)->run();
+
+    FollowUpTurns::run(FollowUpTurns::job(), [function () use ($company, $source) {
+        expect(CompanyActions::run($company, new UnassignRoom($source->roomId), actor: $this->scene->tradesman())->ok())->toBeTrue();
+
+        return ReplyTurns::call('Řemeslník se ozve.');
+    }]);
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    $follow = FollowUpTurns::turns($company)[0];
+    $last = Turns::handoffs($company)[1];
+    expect(Turns::handoffs($company))->toHaveCount(2)
+        ->and($follow->reopened_at)->not->toBeNull()
+        ->and($last['turn_id'])->toBe($follow->id)
+        ->and($last['payload']['customer_notified'])->toBeFalse()
+        ->and(CompanyContext::run($company->id, fn () => Proposal::query()->where('turn_id', $follow->id)->value('subject_id')))->toBe($source->roomId)
+        ->and(FollowUpTurns::outbound($company, (string) $source->roomId))->not->toContain('Řemeslník se ozve.')
+        ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1)
+        ->and(FollowUpTurns::turns($company))->toHaveCount(1);
+});
+
+it('odeslaná odpověď navazujícího tahu ani starší stažená odpověď předání nezaloží', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room), FollowUpTurns::PLAIN);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
+    $input = FollowUpTurns::turns($company)[0]->last_input_id;
+    $replies = DB::connection('pgsql_owner')->table('room_messages')->where('reply_to_id', $input);
+    (clone $replies)->where('body', ReplyTurns::HANDOFF_TEXT)->update(['status' => 'withdrawn']);
+    (clone $replies)->where('body', 'Řemeslník se ozve.')->update(['status' => 'sent']);
+
+    CompanyContext::run($company->id, fn () => app(UndeliveredFollowUps::class)->replyWithdrawn($company->id, AssistantMode::Customer, $room, [$input]));
+
+    expect(Turns::handoffs($company))->toHaveCount(1);
+});
+
+it('po tahu zůstala nová zpráva: job pošle běžný tah', function (bool $atCeiling) {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    $input = Rooms::sms($company, '+420602111222', 'A kdy?');
+    if ($atCeiling) {
+        app(TurnJournal::class)->start($company->id, AssistantMode::Customer, 'room', $room, null, (string) $input->messageId, 'v');
+        Rooms::sms($company, '+420602111222', 'A za kolik?');
+    }
+    $before = Queue::pushed(RunAssistantTurn::class)->count();
+
+    FollowUpTurns::run(new RunFollowUpTurn($company->id, 'room', $room, AssistantMode::Customer, $handoff, $atCeiling ? RecoverAssistantTurn::ROUNDS : 0), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
+
+    expect(Queue::pushed(RunAssistantTurn::class)->count())->toBe($before + 1);
+})->with(['běžné kolo' => [false], 'strop kol' => [true]]);
 
 it('když selže i poslední kolo, zůstane critical a další job se neposílá', function () {
     $company = $this->scene->company;

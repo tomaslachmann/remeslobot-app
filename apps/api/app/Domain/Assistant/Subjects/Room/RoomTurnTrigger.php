@@ -61,7 +61,7 @@ final readonly class RoomTurnTrigger implements Consumer
         foreach ($modes as $mode) {
             if ($start->reopenedInputIds !== []) {
                 $this->cursor->reopen($event->companyId, $mode->mode(), RoomTurnSubject::NAME, $start->roomId, $start->reopenedInputIds);
-                $this->undelivered->handOver($event->companyId, $mode->mode(), $start->roomId, $start->reopenedInputIds);
+                $this->undelivered->replyWithdrawn($event->companyId, $mode->mode(), $start->roomId, $start->reopenedInputIds);
             }
             dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $start->roomId, $mode->mode()));
         }

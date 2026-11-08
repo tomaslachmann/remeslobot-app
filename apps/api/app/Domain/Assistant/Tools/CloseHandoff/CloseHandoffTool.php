@@ -125,7 +125,7 @@ final readonly class CloseHandoffTool implements TurnTool
         // Obnova tahu kontroly stavu přeskočí: akce pod tímto klíčem už proběhla.
         $done = $this->actions->completed($run->actor(), AnswerInConversation::class, $run->idempotencyKey);
         if ($done !== null && is_string($id)) {
-            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id), $tell, $this->obstacle($run, strtolower($id))));
+            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id), $tell, $this->resumedObstacle($run, strtolower($id), $tell, $done)));
         }
 
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
@@ -166,6 +166,16 @@ final readonly class CloseHandoffTool implements TurnTool
     public static function blockedFor(?string $customer, string $obstacle): string
     {
         return self::SETTLED.($customer === null ? '' : " Zákazník: {$customer}.").' '.$obstacle;
+    }
+
+    /** Obnova tahu řekne, co slíbilo zavření: slib platí i s překážkou, která vznikla až potom. */
+    private function resumedObstacle(ToolRun $run, string $id, bool $tell, Result $done): ?string
+    {
+        if (($done->data[AnswerInConversation::RELAY_PROMISED] ?? false) === true) {
+            return null;
+        }
+
+        return $this->obstacle($run, $id) ?? ($tell ? CustomerFollowUp::NOT_RELAYED : null);
     }
 
     private function obstacle(ToolRun $run, string $id): ?string

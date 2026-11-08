@@ -36,6 +36,9 @@ final readonly class CustomerFollowUp
 
     public const string SILENT = 'Tohle se ale zákazník nedozví: u tohohle zákazníka má řemeslník nastavené, že s ním mluví jen on sám. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
 
+    /** Slib při zavření nevznikl a přesný důvod už při obnově tahu neznáme. */
+    public const string NOT_RELAYED = 'Tohle se ale zákazník nedozví: teď mu napsat nešlo. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
+
     public const string NO_INPUT = 'Tohle se ale zákazník nedozví: nemám zprávu zákazníka, na kterou bych mohla odpovědět. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
 
     public function __construct(

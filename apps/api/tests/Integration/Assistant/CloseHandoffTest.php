@@ -16,11 +16,13 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
@@ -33,6 +35,9 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
+use Tests\Support\Outbound\SetReplyMode;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -117,6 +122,11 @@ function runCloseHandoff(Appointments $scene, string $proposalId, string $said):
     return app(CloseHandoffTool::class)->run(new ToolCall('call_close', CloseHandoffTool::NAME, json_encode(['proposal_id' => $proposalId, 'said' => $said, 'tell_customer' => true], JSON_THROW_ON_ERROR)), $run);
 }
 
+function customerOfHandoff(Appointments $scene, string $handoff): string
+{
+    return (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::of(Proposal::query()->findOrFail($handoff)->subject_id));
+}
+
 function expectNotClosable(Appointments $scene, string $id, string $said = 'Můžu v pátek.'): void
 {
     $model = TradesmanTurns::ask($scene, $said, [closeHandoffCall($id, $said), Reply::withText('Dobře.')]);
@@ -167,6 +177,24 @@ it('obnova tahu po pádu návrh znovu nezavře a řekne totéž co poprvé', fun
     $outcome = runCloseHandoff($this->scene, $handoff, TRADESMAN_SAID);
 
     expect($outcome->text)->toBe(CloseHandoffTool::closedFor(null))->and($outcome->isError)->toBeFalse();
+});
+
+it('obnova tahu drží slib z chvíle zavření, i když překážka vznikla až potom', function () {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    Outbound::silent($this->scene->company, customerOfHandoff($this->scene, $handoff));
+
+    expect(runCloseHandoff($this->scene, $handoff, TRADESMAN_SAID)->text)->toBe(CloseHandoffTool::closedFor(null));
+});
+
+it('obnova tahu nic neslíbí, když slib při zavření nevznikl, i když překážka mezitím zmizela', function () {
+    $handoff = raisedHandoff($this->scene);
+    $customer = customerOfHandoff($this->scene, $handoff);
+    Outbound::silent($this->scene->company, $customer);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    CompanyActions::run($this->scene->company, new SetReplyMode($customer, ReplyMode::Normal));
+
+    expect(runCloseHandoff($this->scene, $handoff, TRADESMAN_SAID)->text)->toBe(CloseHandoffTool::blockedFor(null, CustomerFollowUp::NOT_RELAYED));
 });
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou a předání dál čeká', function () {

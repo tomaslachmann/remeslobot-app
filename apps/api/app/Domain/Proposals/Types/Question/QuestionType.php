@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\Types\SupersedableType;
@@ -148,6 +149,12 @@ final readonly class QuestionType implements ClosableInConversationType, SpokenA
         $said = $proposal->answer['option'] ?? $proposal->answer['text'] ?? null;
 
         return is_string($said) ? $said : null;
+    }
+
+    /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */
+    public function onRoomReturn(Proposal $proposal): RoomReturn
+    {
+        return $this->contents->tryOf($proposal->payload)?->onRoomReturn($proposal->payload) ?? RoomReturn::close();
     }
 
     /** @throws Rejection */

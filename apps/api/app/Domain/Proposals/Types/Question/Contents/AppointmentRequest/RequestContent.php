@@ -3,9 +3,11 @@
 namespace App\Domain\Proposals\Types\Question\Contents\AppointmentRequest;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Appointments\Actions\ReleaseReturnedHold;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
+use App\Domain\Proposals\Types\RoomReturn;
 
 /**
  * Podržení parťáka čeká na řemeslníka (rozhodnutí manažera G1 k #345, tabulka #27): jediná otázka
@@ -76,5 +78,12 @@ final readonly class RequestContent extends QuestionContentModule
     public function replacesHandoff(): bool
     {
         return true;
+    }
+
+    /** Karta zmizí, tak podržení nesmí zůstat viset bez otázky (rozhodnutí manažera, #692). */
+    public function onRoomReturn(array $payload): RoomReturn
+    {
+        /** @var array{appointment_id: string, version: int} $payload ověřený obsah */
+        return RoomReturn::close(new ReleaseReturnedHold($payload['appointment_id'], $payload['version']));
     }
 }

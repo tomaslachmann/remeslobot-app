@@ -30,6 +30,12 @@ final readonly class CompanyTurnSubject implements TurnSubject
         return '';
     }
 
+    /** Nic, co by tah předběhlo, tu nevzniká. */
+    public function overtaken(AssistantTurn $turn): bool
+    {
+        return false;
+    }
+
     public function proposalSubject(): string
     {
         throw new LogicException('Porada zatím nevytváří návrhy.');

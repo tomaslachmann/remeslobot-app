@@ -43,7 +43,7 @@ final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustom
         $target = RoomRecords::forPerson($context, $person->id);
         $summary = app(RoomTimeline::class)->assignmentSummary($source->id);
         MoveMessages::between($context, $source, $target);
-        $source->update(['assigned_room_id' => $target->id]);
+        $source->update(['assigned_room_id' => $target->id, 'assigned_at' => app(RoomTimeline::class)->clock()->format('Y-m-d H:i:s.uP')]);
         $context->record(RoomAssigned::class, $source->id, ['target_room_id' => $target->id, 'person_id' => $target->person_id]);
 
         return ['room_id' => $target->id, 'person_id' => $target->person_id, 'moved_count' => $summary['moved_count'], 'unanswered_ids' => $summary['unanswered_ids']];

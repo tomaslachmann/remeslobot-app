@@ -13,6 +13,8 @@ use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitCo
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
+use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Database\TransactionLock;
@@ -42,12 +44,22 @@ final readonly class LimitQuestion implements WithdrawalQuestion
         return self::NAME;
     }
 
+    public function keyPrefix(string $messageId): string
+    {
+        return "outbound:limit:{$messageId}:";
+    }
+
+    public function closingNote(RoomMessage $message): ClosingNote
+    {
+        return new CardsClosedNote;
+    }
+
     public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): ?Result
     {
         $day = $localDate ?? throw new LogicException("Stažení zprávy {$message->id} stropem nenese den.");
         // Zámek na místnost, ne na den: souběžná stažení z různých dnů by jinak nechala dvě karty.
         TransactionLock::acquire('outbound_limit_question', "{$message->company_id}:{$message->room_id}");
-        $key = "outbound:limit:{$message->id}:{$attempt}";
+        $key = $this->keyPrefix($message->id).$attempt;
         $actor = Actor::assistant($message->company_id);
         $waiting = false;
 

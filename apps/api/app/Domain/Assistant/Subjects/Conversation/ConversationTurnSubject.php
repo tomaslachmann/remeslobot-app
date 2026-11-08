@@ -94,6 +94,12 @@ final readonly class ConversationTurnSubject implements TurnSubject
             .json_encode(['conversation' => $conversation], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     }
 
+    /** Nic, co by tah předběhlo, tu nevzniká. */
+    public function overtaken(AssistantTurn $turn): bool
+    {
+        return false;
+    }
+
     public function proposalSubject(): string
     {
         return ConversationSubject::NAME;

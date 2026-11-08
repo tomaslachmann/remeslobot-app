@@ -59,6 +59,7 @@ final readonly class ReminderTemplate extends MessageTemplate
     {
         $at = SpokenTime::of($this->during->start, $this->timezone);
 
-        return "Dobrý den, připomínám nabídnutý termín {$at}. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.";
+        // Pozdrav přidá až převzetí (#720): text nevzniká s vědomím, jestli zprávu začne představení.
+        return "Připomínám nabídnutý termín {$at}. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.";
     }
 }

@@ -51,6 +51,7 @@ final readonly class TurnLoop
         private TurnHandoff $handoff,
         private TurnQuestion $questions,
         private TurnSources $sources,
+        private TurnStop $stop,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -59,7 +60,12 @@ final readonly class TurnLoop
         $inputs = $this->inputs($turn, $subject);
 
         if ($inputs->isEmpty()) {
-            $this->fallBack($turn, $inputs, FallbackReason::InputsGone);
+            $this->fallBack($turn, $subject, $inputs, FallbackReason::InputsGone);
+
+            return;
+        }
+        if ($this->journal->reopened($turn)) {
+            $this->journal->finish($turn, TurnState::Done);
 
             return;
         }
@@ -73,7 +79,7 @@ final readonly class TurnLoop
             try {
                 [$prompt, $reply] = $this->restore($turn, (string) $last->model_call_id);
             } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion $e) {
-                $this->fallBack($turn, $inputs, FallbackReason::UnrecoverableRecord, 'Rozpracovaný tah nejde obnovit: '.$e->getMessage());
+                $this->fallBack($turn, $subject, $inputs, FallbackReason::UnrecoverableRecord, 'Rozpracovaný tah nejde obnovit: '.$e->getMessage());
 
                 return;
             }
@@ -81,6 +87,9 @@ final readonly class TurnLoop
         }
 
         while ($reply->toolCalls() !== []) {
+            if ($this->stopped($turn)) {
+                return;
+            }
             [$results, $endsTurn] = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
 
             if ($endsTurn) {
@@ -91,7 +100,7 @@ final readonly class TurnLoop
             $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
 
             if ($this->outOfCalls($mode, $calls)) {
-                $this->fallBack($turn, $inputs, FallbackReason::ToolLimit);
+                $this->fallBack($turn, $subject, $inputs, FallbackReason::ToolLimit);
 
                 return;
             }
@@ -101,7 +110,7 @@ final readonly class TurnLoop
         $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
 
         if ($reason !== null) {
-            $this->fallBack($turn, $inputs, $reason);
+            $this->fallBack($turn, $subject, $inputs, $reason);
 
             return;
         }
@@ -123,7 +132,7 @@ final readonly class TurnLoop
      */
     public function abandon(AssistantTurn $turn, TurnSubject $subject, FallbackReason $reason): void
     {
-        $this->fallBack($turn, $this->inputs($turn, $subject), $reason);
+        $this->fallBack($turn, $subject, $this->inputs($turn, $subject), $reason);
     }
 
     /**
@@ -159,8 +168,11 @@ final readonly class TurnLoop
      * Rozhodují moduly zálohy a obsahu, ne druh. Nevznikne ani po předané odpovědi
      * ({@see TurnMode::answered()}): tah spadl až po ní a řemeslník nemá co řešit.
      */
-    private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
+    private function fallBack(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {
+        if ($this->stopped($turn)) {
+            return;
+        }
         $fallback = $this->fallbacks->of($reason);
         $mode = $this->modes->of($turn->mode);
         $notify = $fallback->tellsCustomer() && $this->sources->of($turn)->templateOnFallback() && $mode->notifiesCustomer($turn, $inputs);
@@ -173,6 +185,23 @@ final readonly class TurnLoop
         }
         $failed = $fallback->failed();
         $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
+    }
+
+    /**
+     * Tah přestal platit ({@see TurnStop}): skončí bez odpovědi i bez předání. Znovu ho otevře konzument
+     * vrácení přiřazení, až zavře karty, ať nový tah nad tím, co v místnosti zbylo, kartu z cizích
+     * zpráv nevidí a odpověď, která mezitím odešla, se neopakuje.
+     *
+     * @phpstan-impure
+     */
+    private function stopped(AssistantTurn $turn): bool
+    {
+        if (! $this->stop->applies($turn)) {
+            return false;
+        }
+        $this->journal->finish($turn, TurnState::Done);
+
+        return true;
     }
 
     /**

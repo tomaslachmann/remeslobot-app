@@ -9,6 +9,11 @@ use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
+use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
+use App\Domain\Rooms\Outbound\Questions\Notes\PossiblySent\PossiblySentNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -31,8 +36,23 @@ final readonly class ResendQuestion implements WithdrawalQuestion
         return self::NAME;
     }
 
-    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): Result
+    public function keyPrefix(string $messageId): string
     {
+        return "outbound:{$messageId}:";
+    }
+
+    /** U zprávy, o které se neví, jestli došla, musí řemeslník vědět, že možná odešla. */
+    public function closingNote(RoomMessage $message): ClosingNote
+    {
+        return $message->status === OutboundStatus::Unknown ? new PossiblySentNote : new CardsClosedNote;
+    }
+
+    /** Zprávu, kterou znovu poslat nejde (vrácení přiřazení ji odřízlo od vstupu), nemá smysl nabízet. */
+    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): ?Result
+    {
+        if (! RequeueMessage::resendable($message, $reason)) {
+            return null;
+        }
         $personId = Room::query()->whereKey($message->room_id)->value('person_id');
         $input = ['message_id' => $message->id, 'person_id' => is_string($personId) ? $personId : null, ...($reason === null ? [] : ['reason' => $reason])];
 
@@ -41,7 +61,7 @@ final readonly class ResendQuestion implements WithdrawalQuestion
             RoomSubject::NAME,
             $message->room_id,
             ['command' => ['type' => ResendMessageCommand::NAME, 'input' => $input]],
-            "outbound:{$message->id}:{$attempt}:".($reason ?? 'unknown'),
+            $this->keyPrefix($message->id)."{$attempt}:".($reason ?? 'unknown'),
         ));
     }
 }

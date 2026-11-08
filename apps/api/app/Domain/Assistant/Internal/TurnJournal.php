@@ -71,25 +71,6 @@ final class TurnJournal
     }
 
     /**
-     * Poslední tah režimu `$mode` nad subjektem (běžící i skončený) přestane platit jako odpověď (#616):
-     * řemeslník odpověděl v rozhovoru a Bára se k zákazníkovi vrátí. Tah, který předání `$proposalId` už
-     * dostal do kontextu ({@see self::recordProposal()}, kromě tahu, který ho založil, `$raisedBy`), se
-     * nevrací: slova řemeslníka znal. Opakování nic nezmění.
-     */
-    public function reopenLatest(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, string $proposalId, ?string $raisedBy): void
-    {
-        $this->write($companyId, function () use ($mode, $subjectType, $subjectId, $proposalId, $raisedBy): void {
-            $latest = TurnRecord::on(Connections::LOG)->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
-                ->orderByDesc('created_at')->orderByDesc('id')->first();
-
-            if ($latest === null || ($latest->id !== $raisedBy && TurnStepRecord::on(Connections::LOG)->where(['turn_id' => $latest->id, 'kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])->exists())) {
-                return;
-            }
-            TurnRecord::on(Connections::LOG)->whereKey($latest->id)->whereNull('reopened_at')->update(['reopened_at' => now()]);
-        });
-    }
-
-    /**
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
      * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.
      */

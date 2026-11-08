@@ -25,9 +25,9 @@ use Illuminate\Support\Str;
  * „Bára ji zavře sama (Recommended)“; 8. 11. 2026: „Jen předání (Recommended)“): `close_handoff(proposal_id, said)`.
  * Že je to odpověď, posoudí model (ADR 0041). Kód hlídá jen to, co je jeho: že věc patří firmě a čeká,
  * že ji jde v rozhovoru zavřít ({@see AnswerInConversation}) a že `said` jsou doslova řemeslníkova slova
- * z tohoto tahu, takže se nikam nedostane to, co řekl někdo jiný (třeba zákazník v obsahu).
+ * z tohoto tahu, takže se do odpovědi nedostane to, co řekl někdo jiný (třeba zákazník v obsahu).
  *
- * Co dostane zákazník, řeší nový tah v místnosti, ne tenhle nástroj (`HandoffReplyTrigger`).
+ * Zákazníkovi nástroj nic neposílá (TODO(#731)).
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class CloseHandoffTool implements TurnTool
@@ -35,7 +35,7 @@ final readonly class CloseHandoffTool implements TurnTool
     public const string NAME = 'close_handoff';
 
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpověděl na věc od zákazníka, která na něj čekala (mezi open_proposals s kind handoff, je u ní, co zákazník chtěl). '
-        .'Věc se tím u něj vyřídí a zákazníkovi pak napíšeš, co řekl. '
+        .'Věc se tím u něj vyřídí, zákazníkovi se tím nic nenapíše. '
         .'Posuď, jestli je to opravdu odpověď na tuhle věc: když se jen ptá, přemýšlí nahlas nebo mluví o něčem jiném, nevolej to. '
         .'Jiné věci než handoff si vyřizuje sám ťuknutím, ty takhle zavřít nejde.';
 
@@ -43,12 +43,15 @@ final readonly class CloseHandoffTool implements TurnTool
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle věci, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle.';
 
-    /** Výsledek pro model: tady končí a zákazníkovi to napíše už jinde. */
-    public const string CLOSED = 'Vyřízeno. Zákazníkovi to napíšeš, tady řemeslníkovi stačí krátce říct, že se to stane.';
+    /** TODO(#731): až se Bára vrátí k zákazníkovi sama, věta se změní. */
+    public const string CLOSED = 'Vyřízeno, tahle věc na něj už nečeká. Zákazník se to ale sám nedozví: řekni to řemeslníkovi po pravdě a nabídni mu, že to zákazníkovi může napsat sám v jeho místnosti.';
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 
     public const string NOT_CLOSABLE = 'Tohle se takhle nevyřizuje, o tom rozhodne on sám ťuknutím.';
+
+    /** Nejkratší slova, která jde brát jako odpověď: jeden znak se v jeho zprávě najde skoro vždycky. */
+    private const int MIN_SAID_LENGTH = 2;
 
     public const string NOT_HIS_WORDS = 'Tohle v jeho zprávě doslova není. Pošli přesně jeho slova k téhle věci; když k tomu nic neřekl, nevolej to.';
 
@@ -70,7 +73,7 @@ final readonly class CloseHandoffTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'proposal_id' => ['type' => 'string', 'description' => self::PROPOSAL_DESCRIPTION],
-                'said' => ['type' => 'string', 'minLength' => 1, 'description' => self::SAID_DESCRIPTION],
+                'said' => ['type' => 'string', 'minLength' => self::MIN_SAID_LENGTH, 'description' => self::SAID_DESCRIPTION],
             ],
             'required' => ['proposal_id', 'said'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -138,7 +141,7 @@ final readonly class CloseHandoffTool implements TurnTool
     /** Je `$said` doslova v některé řemeslníkově zprávě z tohoto tahu? */
     private function isHisWords(ToolRun $run, string $said): bool
     {
-        if ($said === '') {
+        if (mb_strlen($said) < self::MIN_SAID_LENGTH) {
             return false;
         }
         $turn = $run->turn;

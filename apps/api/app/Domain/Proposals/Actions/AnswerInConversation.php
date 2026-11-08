@@ -18,6 +18,7 @@ use App\Domain\Proposals\Types\Question\QuestionContents;
  * jeho. Návrh musí patřit firmě (404 pod RLS), být otevřený (`already_decided`) a jeho obsah to
  * musí dovolovat ({@see QuestionContents}, ne větvení podle druhu): řemeslník jedná slovy,
  * Bára je jen zapíše. Odpověď je totéž co odpověď vlastními slovy na kartě: `{"text": …}`.
+ * Třída `FreeForUser` (ADR 0041): akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
  */
 final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, FreeForUser
 {
@@ -31,7 +32,7 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
     {
         $proposal = AggregateLookup::find(Proposal::class, $this->proposalId);
 
-        if (app(QuestionContents::class)->tryOf($proposal->payload)?->closesInConversation() !== true) {
+        if (! app(QuestionContents::class)->closesInConversation($proposal->payload)) {
             throw new Rejection('not_closable_in_conversation', 'Tenhle návrh se odpovědí v rozhovoru nezavírá.');
         }
 

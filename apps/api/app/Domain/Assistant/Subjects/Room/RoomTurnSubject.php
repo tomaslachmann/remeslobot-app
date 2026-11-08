@@ -42,7 +42,6 @@ final readonly class RoomTurnSubject implements TurnSubject
         private MemoryRecall $memory,
         private PendingQuestions $questions,
         private TurnModes $modes,
-        private TradesmanSaid $said,
     ) {}
 
     public function name(): string
@@ -87,10 +86,7 @@ final readonly class RoomTurnSubject implements TurnSubject
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
             ],
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
-                ? [
-                    'pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId)),
-                    ...$this->said->deliver($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId)),
-                ]
+                ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId))]
                 : []),
             'memory' => $this->memory->for($turn),
             'history' => array_map(fn (RoomMessage $message) => [

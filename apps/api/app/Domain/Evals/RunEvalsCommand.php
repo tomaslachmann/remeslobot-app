@@ -110,7 +110,7 @@ final class RunEvalsCommand extends Command
         try {
             $this->printReport($report);
             $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-            $warning = $export ? $this->writeJudgments($judgments, substr($reportPath, 0, -5).'.judgments.json') : '';
+            $warning = $export ? $this->writeJudgments($judgments, SuiteReport::judgmentsFile($reportPath)) : '';
             $this->appendMarkdown(MarkdownSummary::of($report, $modelId).$warning);
         } finally {
             $judgments->reset();
@@ -191,7 +191,7 @@ final class RunEvalsCommand extends Command
             ['Případ', 'pass^k', 'Prošlo', 'Cena USD', 'Důvody'],
             array_map(fn (array $case) => [
                 $case['id'],
-                $case['pass_k'] === null ? 'nedoběhl' : ($case['pass_k'] ? 'ano' : 'ne'),
+                $report->passKText($case),
                 "{$case['passed_runs']}/{$case['runs']}",
                 $case['cost_microusd'] === null ? '?' : MicroUsd::format($case['cost_microusd']),
                 implode('; ', array_unique(array_merge(...array_column($case['results'], 'failures')))) ?: '',
@@ -223,7 +223,7 @@ final class RunEvalsCommand extends Command
         $name = now()->format('Ymd-His').'-'.Str::slug($modelId);
         [$file, $calls] = ["{$dir}/{$name}.json", "{$name}.model-calls.json"];
 
-        File::put($file, self::json([
+        File::put($file, SuiteReport::json([
             'model' => $modelId,
             ...$models,
             'driver' => Config::string('ai.driver'),
@@ -237,19 +237,11 @@ final class RunEvalsCommand extends Command
             'summary' => $report->summary(),
             'cases' => $report->cases(),
         ]));
-        File::put("{$dir}/{$calls}", self::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
+        File::put("{$dir}/{$calls}", SuiteReport::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
         $this->line("Report: {$file}");
         $this->line("Volání modelu: {$dir}/{$calls}");
 
         return $file;
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private static function json(array $data): string
-    {
-        return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
     }
 
     private function writeJudgments(JudgmentExport $judgments, string $target): string
@@ -260,7 +252,7 @@ final class RunEvalsCommand extends Command
             if ($temporary === false || dirname($temporary) !== realpath(dirname($target))) {
                 throw new RuntimeException('Dočasný soubor exportu nejde vytvořit ve složce reportu.');
             }
-            $json = self::json($judgments->document());
+            $json = SuiteReport::json($judgments->document());
             if (file_put_contents($temporary, $json) !== strlen($json) || ! rename($temporary, $target)) {
                 throw new RuntimeException('Soubor s podklady nejde zapsat.');
             }
@@ -282,10 +274,6 @@ final class RunEvalsCommand extends Command
 
     private function appendMarkdown(string $markdown): void
     {
-        $target = $this->option('markdown');
-
-        if (is_string($target) && $target !== '') {
-            File::append($target, $markdown);
-        }
+        MarkdownSummary::append($this->option('markdown'), $markdown);
     }
 }

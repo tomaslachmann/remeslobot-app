@@ -48,6 +48,7 @@ final readonly class SuiteRunner
     {
         /** @var array<string, list<Run>> $runs */
         $runs = array_fill_keys(array_map(fn (EvalCase $case) => $case->id(), $cases), []);
+        $described = array_map(fn (EvalCase $case) => ['id' => $case->id(), 'kind' => $case->kind()], $cases);
         /** @var list<RunCalls> $calls */
         $calls = [];
         $costliestRun = 0;
@@ -67,7 +68,7 @@ final readonly class SuiteRunner
                         $calls[] = self::calls($case, $round, false, $ledger);
                     }
 
-                    return new SuiteReport($cases, $runs, $repeat, $e->getMessage(), $ledger->total(), $calls);
+                    return new SuiteReport($described, $runs, $repeat, $e->getMessage(), $ledger->total(), $calls);
                 }
                 $runs[$case->id()][] = $run;
                 $calls[] = self::calls($case, $round, true, $ledger);
@@ -75,7 +76,7 @@ final readonly class SuiteRunner
             }
         }
 
-        return new SuiteReport($cases, $runs, $repeat, null, $ledger->total(), $calls);
+        return new SuiteReport($described, $runs, $repeat, null, $ledger->total(), $calls);
     }
 
     /**
@@ -134,6 +135,8 @@ final readonly class SuiteRunner
             'output_tokens' => array_sum(array_map(fn ($call) => $call->usage()->outputTokens ?? 0, $calls)),
             'cost_microusd' => $ledger->runCost(),
             'details' => $result->details,
+            'judgments' => [],
+            'not_judged' => 0,
         ];
     }
 }

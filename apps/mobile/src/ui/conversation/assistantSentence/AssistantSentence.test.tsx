@@ -1,12 +1,12 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
-import { motion } from '../../theme';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
+import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { motion } from '@/ui/theme';
 import { AssistantSentence } from './AssistantSentence';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
 const { firstAfter, step, afterClause, afterSentence, tail } = motion.sentenceWord;
 

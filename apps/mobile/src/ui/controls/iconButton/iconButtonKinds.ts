@@ -1,5 +1,5 @@
-import type { IconName } from '../../icon/icons';
-import { colors, iconButtonSizes, type EmberColor, type FillColor, type TextColor } from '../../theme';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, iconButtonSizes, type EmberColor, type FillColor, type TextColor } from '@/ui/theme';
 
 /** Kruh kolem tlačítka: barva a šířka (nahrávání má Žár na 20 %). */
 export type IconButtonHalo = { readonly fill: FillColor | EmberColor; readonly width: number };

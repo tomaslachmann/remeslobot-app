@@ -1,9 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { IconButton } from '../../../controls/iconButton/IconButton';
-import { barSizes, colors, typography } from '../../../theme';
-import type { AskBarInput } from '../../askBarProps';
-import { VoiceFrame } from '../frame/VoiceFrame';
-import { Waveform } from '../wave/Waveform';
+import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { barSizes, colors, typography } from '@/ui/theme';
+import type { AskBarInput } from '@/ui/bar/askBarProps';
+import { VoiceFrame } from '@/ui/bar/voice/frame/VoiceFrame';
+import { Waveform } from '@/ui/bar/voice/wave/Waveform';
 import { formatElapsed } from './formatElapsed';
 
 /**

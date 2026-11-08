@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import { badgeSizes, radii, textColorStyle, typography } from '../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { badgeSizes, radii, textColorStyle, typography } from '@/ui/theme';
 import { badgeKinds, type BadgeKindName } from './badgeKinds';
 
 type Props = { kind: BadgeKindName };

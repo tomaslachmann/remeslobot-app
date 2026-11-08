@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { useIdempotentWrite } from '../api/idempotency/useIdempotentWrite';
-import type { RequestKey } from '../api/idempotency/RequestKey';
-import { useServices } from '../services/ServicesContext';
+import { useIdempotentWrite } from '@/api/idempotency/useIdempotentWrite';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { useServices } from '@/services/ServicesContext';
 
 /** Odhlášení z kterékoli obrazovky přihlášeného uživatele; chyba je text pro obrazovku. */
 export function useSignOut(): { signOut: () => Promise<void>; busy: boolean; error: string | null } {

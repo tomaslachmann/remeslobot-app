@@ -1,5 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
-import type { ProviderMethod } from '../ProviderMethod';
+import type { ProviderMethod } from '@/signIn/providers/ProviderMethod';
 import { AppleSignInButton } from './AppleSignInButton';
 
 /** Sign in with Apple (jen iOS; jinde `isAvailable` vrátí false). */

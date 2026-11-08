@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
-import { StoryPage, StorySection } from '../../stories/StorySection';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { Checkbox } from './Checkbox';
 
 const meta = {

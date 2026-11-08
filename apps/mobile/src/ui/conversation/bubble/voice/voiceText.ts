@@ -1,4 +1,4 @@
-import { formatSeconds } from '../../../useCountdown';
+import { formatSeconds } from '@/ui/useCountdown';
 
 /** Zpráva nadiktovaná hlasem; délka nahrávky v sekundách, když ji obrazovka chce ukázat. */
 export type Voice = { readonly seconds?: number };

@@ -1,9 +1,9 @@
 import { Image, Pressable, StyleSheet, Text } from 'react-native';
-import { BusyContent } from '../../../ui/controls/button/BusyContent';
-import { buttonAccessibilityState } from '../../../ui/controls/button/buttonLook';
-import { frameStyle } from '../../../ui/controls/frame/frameStyle';
-import { brandColors, controlSizes, opacity, radii, textColorStyle } from '../../../ui/theme';
-import type { ProviderButtonProps } from '../ProviderMethod';
+import { BusyContent } from '@/ui/controls/button/BusyContent';
+import { buttonAccessibilityState } from '@/ui/controls/button/buttonLook';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
+import { brandColors, controlSizes, opacity, radii, textColorStyle } from '@/ui/theme';
+import type { ProviderButtonProps } from '@/signIn/providers/ProviderMethod';
 import { googleButtonForm } from './googleButtonForm';
 import { googleButtonLook } from './googleButtonLooks';
 import { useGoogleSans } from './font/useGoogleSans';

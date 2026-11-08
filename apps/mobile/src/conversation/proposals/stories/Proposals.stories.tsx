@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
-import { StoryPage, StorySection } from '../../../ui/stories/StorySection';
-import { ProposalCard, type ProposalState } from '../conversationProposals';
-import type { OpenProposal, ProposalOf } from '../proposalModule';
-import { proposalTexts } from '../proposalTexts';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { OpenProposal, ProposalOf } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const base = {
   status: 'pending',

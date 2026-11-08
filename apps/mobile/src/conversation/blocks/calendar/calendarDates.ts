@@ -4,7 +4,7 @@
  * ukáže čas firmy, ne telefonu. Jde o strukturovaný zápis, ne o přirozený jazyk.
  */
 
-import { weekdaysShort } from '../../../time/weekdays';
+import { weekdaysShort } from '@/time/weekdays';
 
 const weekdays = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'] as const;
 /** Dny v druhém pádě, po „od“ a „do“. */

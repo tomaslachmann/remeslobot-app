@@ -1,5 +1,5 @@
-import { channelKinds, type ChannelName } from '../../../channel/channelKinds';
-import type { BubbleDetail } from '../bubbleForm';
+import { channelKinds, type ChannelName } from '@/ui/conversation/channel/channelKinds';
+import type { BubbleDetail } from '@/ui/conversation/bubble/forms/bubbleForm';
 
 /** Co bublina v místnosti potřebuje od obrazovky: čas zprávy a kanál, kudy přišla. */
 export type RoomStamp = { readonly time: string; readonly channel?: ChannelName };

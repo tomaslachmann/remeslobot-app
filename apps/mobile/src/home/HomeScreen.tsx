@@ -1,5 +1,5 @@
-import { ConversationScreen } from '../conversation/ConversationScreen';
-import { useSessionState } from '../session/useSession';
+import { ConversationScreen } from '@/conversation/ConversationScreen';
+import { useSessionState } from '@/session/useSession';
 
 /**
  * Hlavní obrazovka je rozhovor s Bárou. Hooky rozhovoru se nesmí volat za `return`, proto

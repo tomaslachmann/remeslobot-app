@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StoryPage, StorySection } from '../../../ui/stories/StorySection';
-import { ProposalCard, type ProposalState } from '../conversationProposals';
-import type { OpenProposal, ProposalOf } from '../proposalModule';
-import { proposalTexts } from '../proposalTexts';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { OpenProposal, ProposalOf } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-07T09:00:00Z', room_id: 'r-1', turn_id: null } as const;
 

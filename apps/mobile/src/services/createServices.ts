@@ -1,17 +1,17 @@
 import type { ApiClient } from '@remeslobot/contracts';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
-import { apiBaseUrl } from '../api/baseUrl';
-import { createApi } from '../api/createApi';
-import { gatewayUrl } from '../api/gatewayUrl';
-import { uuidv7 } from '../api/idempotency/uuidv7';
-import { apiRegistrationTexts } from '../consents/apiRegistrationTexts';
-import type { RegistrationTextsSource } from '../consents/RegistrationTexts';
-import { conversationSocket, type OpenConversationSocket, type SocketLike } from '../conversation/stream/conversationSocket';
-import { DeviceIdentity } from '../device/DeviceIdentity';
-import { Session } from '../session/Session';
-import { PendingRegistration } from '../signIn/SignInCredentials';
-import { secureStore } from '../storage/secureStore';
+import { apiBaseUrl } from '@/api/baseUrl';
+import { createApi } from '@/api/createApi';
+import { gatewayUrl } from '@/api/gatewayUrl';
+import { uuidv7 } from '@/api/idempotency/uuidv7';
+import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
+import type { RegistrationTextsSource } from '@/consents/RegistrationTexts';
+import { conversationSocket, type OpenConversationSocket, type SocketLike } from '@/conversation/stream/conversationSocket';
+import { DeviceIdentity } from '@/device/DeviceIdentity';
+import { Session } from '@/session/Session';
+import { PendingRegistration } from '@/signIn/SignInCredentials';
+import { secureStore } from '@/storage/secureStore';
 
 /** Služby aplikace, vytvořené jednou při startu a předané obrazovkám přes kontext. */
 export type Services = {

@@ -1,6 +1,6 @@
-import { Bubble } from '../../../../ui/conversation/bubble/Bubble';
-import { roomTexts } from '../../../roomTexts';
-import type { RoomAuthor } from '../roomAuthor';
+import { Bubble } from '@/ui/conversation/bubble/Bubble';
+import { roomTexts } from '@/room/roomTexts';
+import type { RoomAuthor } from '@/room/messages/authors/roomAuthor';
 
 /**
  * Bára, která zákazníkovi píše jako AI za tebe, se stavem odchozí zprávy.

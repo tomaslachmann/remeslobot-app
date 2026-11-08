@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, radii, spacing, typography } from '../../theme';
-import { slotLooks, slotOutline, type SlotLookName } from '../slotLook/slotLooks';
+import { calendarSizes, colors, radii, spacing, typography } from '@/ui/theme';
+import { slotLooks, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 import { monthWeeks } from './monthWeeks';
 
 /** Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů) a den větou pro čtečku. */

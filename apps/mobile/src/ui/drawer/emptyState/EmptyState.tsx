@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, drawerSizes, radii, spacing, typography } from '../../theme';
+import { colors, drawerSizes, radii, spacing, typography } from '@/ui/theme';
 
 type Props = {
   /** Co v části chybí („Ceník je zatím prázdný“). */

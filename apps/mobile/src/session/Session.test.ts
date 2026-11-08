@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fakeServer, me, memoryStore } from '../testSupport/fakeServer';
-import { requestKey } from '../api/idempotency/RequestKey';
+import { fakeServer, me, memoryStore } from '@/testSupport/fakeServer';
+import { requestKey } from '@/api/idempotency/RequestKey';
 import { Session } from './Session';
 
 const key = () => requestKey(() => 'tap-1');

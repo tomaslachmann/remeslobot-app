@@ -1,5 +1,5 @@
-import { choicesFrom, type ProposalModule } from '../../proposalModule';
-import { proposalTexts } from '../../proposalTexts';
+import { choicesFrom, type ProposalModule } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 /**
  * Oznámení: tichá varianta se zprávou, nic neschvaluje. Bublina „Dobře.“ ji vezme na vědomí

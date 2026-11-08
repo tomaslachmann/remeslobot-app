@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { buttonTextPairs } from '../../controls/button/buttonTextPairs';
+import { buttonTextPairs } from '@/ui/controls/button/buttonTextPairs';
 import { colors } from './colors';
 import { contrastRatio, minimumTextContrast } from './contrast';
 import { textPairs } from './textPairs';

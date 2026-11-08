@@ -1,8 +1,8 @@
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isRejection, SERVER_FAILURE_MESSAGE } from '../api/rejection';
-import { useServices } from '../services/ServicesContext';
+import { isRejection, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
+import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
 import { proposalsKey } from './proposals/proposalSource';

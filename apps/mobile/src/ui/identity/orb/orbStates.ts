@@ -1,4 +1,4 @@
-import { motion } from '../../theme';
+import { motion } from '@/ui/theme';
 
 /**
  * Stav koule: slovo, velikost koule, jestli se koule hýbe a jakým tempem. Slovo je vždy u stavu, koule

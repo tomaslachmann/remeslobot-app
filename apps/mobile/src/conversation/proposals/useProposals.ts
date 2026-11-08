@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
-import { isRejection, rejectionOf } from '../../api/rejection';
-import { useServices } from '../../services/ServicesContext';
-import { announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
+import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
+import { isRejection, rejectionOf } from '@/api/rejection';
+import { useServices } from '@/services/ServicesContext';
+import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';

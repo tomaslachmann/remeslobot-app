@@ -1,9 +1,9 @@
 import type { ApiClient } from '@remeslobot/contracts';
-import type { RequestKey } from '../api/idempotency/RequestKey';
-import { rejected, rejectionOf, type Rejected } from '../api/rejection';
-import type { Registration } from '../consents/RegistrationTexts';
-import type { DeviceIdentity, DeviceInfo } from '../device/DeviceIdentity';
-import type { Session } from '../session/Session';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { rejected, rejectionOf, type Rejected } from '@/api/rejection';
+import type { Registration } from '@/consents/RegistrationTexts';
+import type { DeviceIdentity, DeviceInfo } from '@/device/DeviceIdentity';
+import type { Session } from '@/session/Session';
 import type { PendingRegistration, SignInCredentials } from './SignInCredentials';
 
 /** `consentsRequired` nese text serveru: na obrazovce souhlasů vysvětlí, proč je potvrdit znovu. */

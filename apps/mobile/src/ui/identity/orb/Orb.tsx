@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { useReduceMotion } from '../../motion/useReduceMotion';
-import { orbSizes } from '../../theme';
+import { useReduceMotion } from '@/ui/motion/useReduceMotion';
+import { orbSizes } from '@/ui/theme';
 import { orbGeometry } from './orbGeometry';
 import { OrbLight } from './OrbLight';
 import { orbMotion } from './orbMotion';

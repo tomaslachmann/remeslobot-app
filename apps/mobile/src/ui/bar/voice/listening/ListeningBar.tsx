@@ -1,11 +1,11 @@
 import { StyleSheet, View } from 'react-native';
-import { IconButton } from '../../../controls/iconButton/IconButton';
-import { Orb } from '../../../identity/orb/Orb';
-import { barSizes } from '../../../theme';
-import type { AskBarInput } from '../../askBarProps';
-import { VoiceFrame } from '../frame/VoiceFrame';
-import { Pulse } from '../pulse/Pulse';
-import { TranscriptLine } from '../transcript/TranscriptLine';
+import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { Orb } from '@/ui/identity/orb/Orb';
+import { barSizes } from '@/ui/theme';
+import type { AskBarInput } from '@/ui/bar/askBarProps';
+import { VoiceFrame } from '@/ui/bar/voice/frame/VoiceFrame';
+import { Pulse } from '@/ui/bar/voice/pulse/Pulse';
+import { TranscriptLine } from '@/ui/bar/voice/transcript/TranscriptLine';
 
 const silence = { settled: '', tentative: '' };
 

@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { colors, personSoftFill, roomHeaderSizes } from '../../theme';
+import { colors, personSoftFill, roomHeaderSizes } from '@/ui/theme';
 
 type Props = {
   /** Stabilní ID člověka z API: podklad je v jeho barvě, stejné jako jeho bublina. */

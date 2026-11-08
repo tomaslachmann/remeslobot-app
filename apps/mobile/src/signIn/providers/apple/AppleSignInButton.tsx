@@ -1,10 +1,10 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { buttonAccessibilityState } from '../../../ui/controls/button/buttonLook';
-import { buttonVariants } from '../../../ui/controls/button/buttonVariants';
-import { frameStyle } from '../../../ui/controls/frame/frameStyle';
-import { colors, controlSizes, opacity, radii, textColorStyle } from '../../../ui/theme';
-import type { ProviderButtonProps } from '../ProviderMethod';
+import { buttonAccessibilityState } from '@/ui/controls/button/buttonLook';
+import { buttonVariants } from '@/ui/controls/button/buttonVariants';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
+import { colors, controlSizes, opacity, radii, textColorStyle } from '@/ui/theme';
+import type { ProviderButtonProps } from '@/signIn/providers/ProviderMethod';
 
 /** Velikost L jako ostatní tlačítka přihlášení (Apple chce tlačítko ne menší než ostatní). */
 const height = controlSizes.L.height;

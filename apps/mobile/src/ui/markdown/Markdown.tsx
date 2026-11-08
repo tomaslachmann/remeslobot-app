@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useMarkdown, type MarkedStyles } from 'react-native-marked';
-import { colors, typography } from '../theme';
+import { colors, typography } from '@/ui/theme';
 import { AccessibleRenderer } from './AccessibleRenderer';
 
 /**

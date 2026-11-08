@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
-import { colors, textColorStyle, typography } from '../../../../theme';
-import { PriceItemFrame } from '../frame/PriceItemFrame';
+import { colors, textColorStyle, typography } from '@/ui/theme';
+import { PriceItemFrame } from '@/ui/drawer/priceList/item/frame/PriceItemFrame';
 
 export type MissingPriceItemProps = {
   /** Název položky ceníku („Vyrovnání podkladu“). */

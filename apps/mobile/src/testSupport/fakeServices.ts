@@ -1,7 +1,7 @@
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
-import { apiRegistrationTexts } from '../consents/apiRegistrationTexts';
-import type { ConversationListener } from '../conversation/stream/conversationSocket';
-import type { Services } from '../services/createServices';
+import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
+import type { ConversationListener } from '@/conversation/stream/conversationSocket';
+import type { Services } from '@/services/createServices';
 import type { fakeServer } from './fakeServer';
 import { sha256Hex } from './sha256Hex';
 import { signInDeps } from './signInDeps';

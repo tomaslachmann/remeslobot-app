@@ -1,5 +1,5 @@
-import { Icon } from '../../../icon/Icon';
-import { barSizes, colors } from '../../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { barSizes, colors } from '@/ui/theme';
 
 /** Ikona klávesnice na začátku pole: sem se píše. */
 function KeyboardLeading() {

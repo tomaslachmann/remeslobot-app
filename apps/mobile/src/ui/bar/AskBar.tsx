@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { useAnnouncement } from '../accessibility/useAnnouncement';
+import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import type { AskBarInput } from './askBarProps';
 import { voiceStates, type VoiceStateName } from './voice/voiceStates';
 

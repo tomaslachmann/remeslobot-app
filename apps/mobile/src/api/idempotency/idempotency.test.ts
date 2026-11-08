@@ -1,6 +1,6 @@
 import type { paths } from '@remeslobot/contracts';
 import { describe, expect, it } from 'vitest';
-import { fakeServer } from '../../testSupport/fakeServer';
+import { fakeServer } from '@/testSupport/fakeServer';
 import { IDEMPOTENCY_HEADER } from './idempotencyMiddleware';
 import { IdempotentWrite } from './IdempotentWrite';
 import { uuidv7 } from './uuidv7';

@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { buttonNamed, byLabel, byType, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
-import { Avatar } from '../../identity/avatar/Avatar';
-import { CategoryTile } from '../category/CategoryTile';
+import { buttonNamed, byLabel, byType, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
+import { CategoryTile } from '@/ui/drawer/category/CategoryTile';
 import { ListRow } from './ListRow';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

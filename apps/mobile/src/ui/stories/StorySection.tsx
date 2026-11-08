@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../theme';
+import { colors, spacing, typography } from '@/ui/theme';
 
 /** Stránka příběhu ovládání: sekce pod sebou, posouvá se při velkém písmu. */
 export function StoryPage({ children }: { children: ReactNode }) {

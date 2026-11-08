@@ -1,8 +1,8 @@
 import { StyleSheet, View } from 'react-native';
-import type { OrbState } from '../../identity/orb/orbStates';
-import { BaraPresence } from '../../identity/presence/BaraPresence';
-import { spacing } from '../../theme';
-import { HeaderPill, type HeaderPillAction } from '../pill/HeaderPill';
+import type { OrbState } from '@/ui/identity/orb/orbStates';
+import { BaraPresence } from '@/ui/identity/presence/BaraPresence';
+import { spacing } from '@/ui/theme';
+import { HeaderPill, type HeaderPillAction } from '@/ui/headers/pill/HeaderPill';
 
 type Props = {
   /** Co Bára právě dělá; koule ho podtrhne a slovo ho řekne. */

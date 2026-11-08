@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StoryPage, StorySection } from '../../ui/stories/StorySection';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { AppleSignInButton } from './apple/AppleSignInButton';
 import { appleShown } from './appleShown';
 import { GoogleSignInButton } from './google/GoogleSignInButton';

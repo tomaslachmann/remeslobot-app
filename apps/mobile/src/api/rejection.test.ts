@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { submitSignIn } from '../signIn/submitSignIn';
-import { signInDeps } from '../testSupport/signInDeps';
+import { submitSignIn } from '@/signIn/submitSignIn';
+import { signInDeps } from '@/testSupport/signInDeps';
 import { requestKey } from './idempotency/RequestKey';
 import { rejectionOf, SERVER_FAILURE_MESSAGE } from './rejection';
 

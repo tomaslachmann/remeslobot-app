@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { renderNative, rerenderNative } from './renderNative';
-import { AskBar } from '../ui/bar/AskBar';
+import { AskBar } from '@/ui/bar/AskBar';
 
 type BarProps = Parameters<typeof AskBar>[0];
 

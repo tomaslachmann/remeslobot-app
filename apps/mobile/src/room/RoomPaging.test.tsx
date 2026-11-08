@@ -1,8 +1,8 @@
 import { Component, type ReactNode } from 'react';
 import { Text } from 'react-native';
 import { expect, it, vi } from 'vitest';
-import { nativeSystem } from '../testSupport/nativeMock';
-import { buttonNamed, byType, renderNative, tap, textsOf } from '../testSupport/renderNative';
+import { nativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/renderNative';
 import {
   bathroom,
   choose,
@@ -22,15 +22,15 @@ import {
   serveRoom,
   setUpRoomScreen,
   settle,
-} from '../testSupport/roomScreen';
+} from '@/testSupport/roomScreen';
 import { RoomScreen } from './RoomScreen';
 
-vi.mock('react-native', async () => (await import('../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../testSupport/nativeMock')).svgMock);
-vi.mock('react-native-safe-area-context', async () => (await import('../testSupport/nativeMock')).safeAreaMock);
-vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).routerMock);
-vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
-vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 /*
  * Historie místnosti v čase (#183): zúžení, dočítání starších zpráv a chyby. Pozdní odpověď

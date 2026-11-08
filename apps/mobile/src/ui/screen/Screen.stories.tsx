@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { Button } from '../controls/button/Button';
+import { Button } from '@/ui/controls/button/Button';
 import { Loading } from './Loading';
 import { Screen } from './Screen';
 

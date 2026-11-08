@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StorySection } from '../../stories/StorySection';
-import { RowGroup } from '../rowGroup/RowGroup';
+import { StorySection } from '@/ui/stories/StorySection';
+import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { PriceListItemRow } from './item/PriceListItemRow';
 import { RuleNote } from './rule/RuleNote';
 

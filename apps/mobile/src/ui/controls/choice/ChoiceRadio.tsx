@@ -1,6 +1,6 @@
 import { Pressable, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { textColorStyle } from '../../theme';
-import { frameStyle, type FramePadding } from '../frame/frameStyle';
+import { textColorStyle } from '@/ui/theme';
+import { frameStyle, type FramePadding } from '@/ui/controls/frame/frameStyle';
 import { choiceAccessibilityState, type ChoiceLook } from './choiceLooks';
 
 type Props = {

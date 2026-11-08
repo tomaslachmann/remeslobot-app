@@ -1,4 +1,4 @@
-import { colors, progressSizes, type FillColor } from '../../theme';
+import { colors, progressSizes, type FillColor } from '@/ui/theme';
 
 /**
  * Tvar a barvy průběhu: výška, mezera mezi hotovou částí a zbytkem, zaoblení hotové části,

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { colors, contrastRatio, minimumTextContrast, typography } from '../../theme';
-import { frameStyle } from '../frame/frameStyle';
+import { colors, contrastRatio, minimumTextContrast, typography } from '@/ui/theme';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { fieldAccessibility, fieldFont, fieldLooks, fieldState } from './fieldLooks';
 
 it.each([

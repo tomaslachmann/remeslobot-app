@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import { DateTile } from '../../calendar/dateTile/DateTile';
-import type { DayLookName } from '../../calendar/dateTile/dayLooks';
-import { colors, drawerSizes, minimumTouchTarget, spacing, typography } from '../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { DateTile } from '@/ui/calendar/dateTile/DateTile';
+import type { DayLookName } from '@/ui/calendar/dateTile/dayLooks';
+import { colors, drawerSizes, minimumTouchTarget, spacing, typography } from '@/ui/theme';
 
 type Props = {
   /** Dnešek, nebo dřívější den. */

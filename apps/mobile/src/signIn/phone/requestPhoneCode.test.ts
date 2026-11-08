@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { requestKey } from '../../api/idempotency/RequestKey';
-import { SERVER_FAILURE_MESSAGE } from '../../api/rejection';
-import { fakeServer } from '../../testSupport/fakeServer';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { SERVER_FAILURE_MESSAGE } from '@/api/rejection';
+import { fakeServer } from '@/testSupport/fakeServer';
 import { requestPhoneCode } from './requestPhoneCode';
 
 const send = (reply: { status: number; body?: unknown }) => requestPhoneCode(fakeServer(() => reply).api, '603 118 427', requestKey(() => 'tap-1'));

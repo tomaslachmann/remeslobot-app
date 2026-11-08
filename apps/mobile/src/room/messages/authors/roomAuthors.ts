@@ -1,4 +1,4 @@
-import type { RoomMessage } from '../../history/roomSource';
+import type { RoomMessage } from '@/room/history/roomSource';
 import { assistantAuthor } from './assistant/assistantAuthor';
 import { customerAuthor } from './customer/customerAuthor';
 import type { RoomAuthor } from './roomAuthor';

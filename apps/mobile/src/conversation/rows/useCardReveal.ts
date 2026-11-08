@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DRAFT_SILENCE_MS } from '../useConversation';
+import { DRAFT_SILENCE_MS } from '@/conversation/useConversation';
 import { awaitedTurns, cardsToAnnounce, heldCards, justRevealed, seenLimit } from './cardReveal';
 import type { CardRow, ConversationRow } from './conversationRows';
 

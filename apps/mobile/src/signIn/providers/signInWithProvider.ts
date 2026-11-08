@@ -1,7 +1,7 @@
-import type { RequestKey } from '../../api/idempotency/RequestKey';
-import { rejected, rejectionOf, type Rejected } from '../../api/rejection';
-import type { SignInCredentials } from '../SignInCredentials';
-import { submitSignIn, type SignInDependencies, type SignInOutcome } from '../submitSignIn';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { rejected, rejectionOf, type Rejected } from '@/api/rejection';
+import type { SignInCredentials } from '@/signIn/SignInCredentials';
+import { submitSignIn, type SignInDependencies, type SignInOutcome } from '@/signIn/submitSignIn';
 import type { ProviderMethod } from './ProviderMethod';
 
 export type ProviderSignInDependencies = SignInDependencies & { sha256Hex: (value: string) => Promise<string> };

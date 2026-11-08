@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { Icon } from '../../../icon/Icon';
-import { barSizes, colors, minimumTouchTarget, opacity, spacing, typography } from '../../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { barSizes, colors, minimumTouchTarget, opacity, spacing, typography } from '@/ui/theme';
 
 type Props = { onPress: () => void; disabled?: boolean };
 

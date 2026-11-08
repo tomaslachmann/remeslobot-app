@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { networkFailure } from '../api/rejection';
+import { networkFailure } from '@/api/rejection';
 import { RoomHistory } from './history/RoomHistory';
 import type { Room, RoomMessage, RoomSource } from './history/roomSource';
 import { RoomView } from './RoomView';

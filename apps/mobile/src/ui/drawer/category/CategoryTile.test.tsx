@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, renderNative, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { byType, renderNative, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { CategoryTile } from './CategoryTile';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

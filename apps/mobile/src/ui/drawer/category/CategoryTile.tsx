@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import type { IconName } from '../../icon/icons';
-import { drawerSizes, radii } from '../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import type { IconName } from '@/ui/icon/icons';
+import { drawerSizes, radii } from '@/ui/theme';
 import { categoryKinds, type CategoryName } from './categoryKinds';
 
 type Props = {

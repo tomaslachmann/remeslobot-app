@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { colors, shadows, switchSizes } from '../../theme';
+import { colors, shadows, switchSizes } from '@/ui/theme';
 import { switchLook, switchLooks } from './switchLooks';
 
 it('zapnutý má inkoustovou dráhu a jezdec vpravo bez stínu', () => {

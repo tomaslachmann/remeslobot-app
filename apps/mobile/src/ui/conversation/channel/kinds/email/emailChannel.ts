@@ -1,4 +1,4 @@
-import type { ChannelKind } from '../../channelKind';
+import type { ChannelKind } from '@/ui/conversation/channel/channelKind';
 
 /**
  * E-mail v historii místnosti (#183). Návrh ho v popisku nekreslí a ikonu si nevymýšlíme

@@ -1,5 +1,5 @@
 import type { ViewStyle } from 'react-native';
-import { colors, shadows, type FillColor } from '../../theme';
+import { colors, shadows, type FillColor } from '@/ui/theme';
 
 /** Přepínač v jednom stavu: barva dráhy, strana jezdce a stín jezdce. */
 export type SwitchLook = {

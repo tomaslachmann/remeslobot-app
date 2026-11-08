@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '../../testSupport/renderNative';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { conversationProposals, faceOf, isKnownProposal, ProposalCard, type ProposalState } from './conversationProposals';
 import { choicesFrom, type OpenProposal, type ProposalChoice, type ProposalFace } from './proposalModule';
 
-vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../testSupport/nativeMock')).svgMock);
-vi.mock('../../ui/icon/Icon', async () => (await import('../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 beforeEach(() => resetNativeSystem());
 afterEach(unmountAll);

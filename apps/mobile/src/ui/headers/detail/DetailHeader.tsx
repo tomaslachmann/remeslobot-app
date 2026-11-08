@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import type { IconName } from '../../icon/icons';
-import { Avatar } from '../../identity/avatar/Avatar';
-import { colors, detailHeaderSizes, spacing, typography } from '../../theme';
+import { Button } from '@/ui/controls/button/Button';
+import type { IconName } from '@/ui/icon/icons';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
+import { colors, detailHeaderSizes, spacing, typography } from '@/ui/theme';
 
 /** Akce v hlavičce detailu („Zavolat“, „Do místnosti“). */
 export type DetailAction = { label: string; icon: IconName; onPress: () => void };

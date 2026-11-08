@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StoryPage, StorySection } from '../../../ui/stories/StorySection';
-import { BlockView } from '../conversationBlocks';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { BlockView } from '@/conversation/blocks/conversationBlocks';
 import { blockSamples, sampleToday } from './blockSamples';
 
 const meta = { title: 'Rozhovor/Bloky kalendáře a návštěv', component: BlockView, args: { block: blockSamples.day, today: sampleToday } } satisfies Meta<typeof BlockView>;

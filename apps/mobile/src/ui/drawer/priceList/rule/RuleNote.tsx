@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../../../theme';
+import { colors, radii, spacing, typography } from '@/ui/theme';
 
 type Props = {
   /** Věta řemeslníka jeho slovy, bez uvozovek („Práci počítám do celé hodiny nahoru.“). */

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { controlSizes, minimumTouchTarget, typography } from '../../theme';
+import { controlSizes, minimumTouchTarget, typography } from '@/ui/theme';
 import { buttonShapes, touchSlop } from './buttonShapes';
 
 it.each([

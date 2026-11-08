@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
-import { Bubble } from '../conversation/bubble/Bubble';
-import { StoryPage, StorySection } from '../stories/StorySection';
+import { Bubble } from '@/ui/conversation/bubble/Bubble';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { AskBar } from './AskBar';
 import { askBarKinds, type AskBarKindName } from './kinds/askBarKinds';
 import { VoiceCard } from './stories/VoiceCard';

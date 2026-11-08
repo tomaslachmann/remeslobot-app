@@ -1,6 +1,6 @@
-import { Orb } from '../../../../identity/orb/Orb';
-import { colors, outlineWidths } from '../../../../theme';
-import type { BubbleKind } from '../../bubbleKind';
+import { Orb } from '@/ui/identity/orb/Orb';
+import { colors, outlineWidths } from '@/ui/theme';
+import type { BubbleKind } from '@/ui/conversation/bubble/bubbleKind';
 
 /** Bára v místnosti: její jméno, jak si ho řemeslník zvolil. */
 export type AssistantAuthor = { readonly assistantName: string };

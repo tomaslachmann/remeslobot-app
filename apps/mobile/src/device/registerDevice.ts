@@ -1,5 +1,5 @@
 import type { ApiClient } from '@remeslobot/contracts';
-import type { RequestKey } from '../api/idempotency/RequestKey';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
 import type { DeviceIdentity } from './DeviceIdentity';
 
 /**

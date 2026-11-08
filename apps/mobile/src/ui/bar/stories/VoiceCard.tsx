@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { barSizes, colors, radii, spacing, typography } from '../../theme';
+import { barSizes, colors, radii, spacing, typography } from '@/ui/theme';
 
 /**
  * Výřez obrazovky 300 vysoký jako karta v návrhu „Hlas · nahrávání“: lišta dole, nad ní

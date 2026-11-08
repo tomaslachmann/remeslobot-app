@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { Aura } from '../identity/aura/Aura';
-import { storyPeople } from '../identity/stories/people';
-import { StoryPage, StorySection } from '../stories/StorySection';
-import { radii, spacing } from '../theme';
+import { Aura } from '@/ui/identity/aura/Aura';
+import { storyPeople } from '@/ui/identity/stories/people';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { radii, spacing } from '@/ui/theme';
 import { ConversationHeader } from './conversation/ConversationHeader';
 import { DetailHeader } from './detail/DetailHeader';
 import { PageHeader } from './page/PageHeader';

@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
-import { colors, typography } from '../../../../theme';
-import type { TrailingKind } from '../trailingKind';
+import { colors, typography } from '@/ui/theme';
+import type { TrailingKind } from '@/ui/drawer/listRow/trailing/trailingKind';
 
 /** Hodnota šedým textem vpravo („za 2 dny“). */
 export const valueTrailing: TrailingKind<{ readonly text: string }> = {

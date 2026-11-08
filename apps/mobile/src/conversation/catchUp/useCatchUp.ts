@@ -1,8 +1,8 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
-import { isTemporaryFailure } from '../../api/rejection';
-import { ENTRIES_PAGE, type ConversationDay, type ConversationEntry, type ConversationSource } from '../conversationSource';
-import { FIRST_RETRY_MS, LONGEST_RETRY_MS } from '../stream/conversationSocket';
+import { isTemporaryFailure } from '@/api/rejection';
+import { ENTRIES_PAGE, type ConversationDay, type ConversationEntry, type ConversationSource } from '@/conversation/conversationSource';
+import { FIRST_RETRY_MS, LONGEST_RETRY_MS } from '@/conversation/stream/conversationSocket';
 
 type Days = InfiniteData<ConversationDay, string | null>;
 

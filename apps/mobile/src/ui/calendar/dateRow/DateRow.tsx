@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, minimumTouchTarget, spacing, typography } from '../../theme';
-import { DateTile } from '../dateTile/DateTile';
-import type { DayLookName } from '../dateTile/dayLooks';
+import { colors, minimumTouchTarget, spacing, typography } from '@/ui/theme';
+import { DateTile } from '@/ui/calendar/dateTile/DateTile';
+import type { DayLookName } from '@/ui/calendar/dateTile/dayLooks';
 
 type Props = {
   when: DayLookName;

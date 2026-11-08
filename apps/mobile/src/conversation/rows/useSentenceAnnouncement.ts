@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { announce, announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
+import { announce, announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { CardRow, ConversationRow } from './conversationRows';
 
 /**

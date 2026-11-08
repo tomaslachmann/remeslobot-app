@@ -1,9 +1,9 @@
 import { StyleSheet, TextInput, View } from 'react-native';
-import { frameStyle } from '../../controls/frame/frameStyle';
-import { IconButton } from '../../controls/iconButton/IconButton';
-import { barSizes, colors, placeholderColorProps, radii } from '../../theme';
-import type { AskBarInput } from '../askBarProps';
-import { askBarKinds } from '../kinds/askBarKinds';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
+import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { barSizes, colors, placeholderColorProps, radii } from '@/ui/theme';
+import type { AskBarInput } from '@/ui/bar/askBarProps';
+import { askBarKinds } from '@/ui/bar/kinds/askBarKinds';
 import type { AskFieldLook } from './askFieldLooks';
 import { hasText } from './hasText';
 

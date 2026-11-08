@@ -1,5 +1,5 @@
-import type { AppointmentPart } from '../../../../../blocks/calendar/appointmentParts';
-import type { ProposalWidget } from '../../../../proposalModule';
+import type { AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
+import type { ProposalWidget } from '@/conversation/proposals/proposalModule';
 import { appointmentRows } from './appointmentRows';
 
 /** Texty karty podrženého termínu: titulek a věta o tom, co s termínem v kalendáři je. */

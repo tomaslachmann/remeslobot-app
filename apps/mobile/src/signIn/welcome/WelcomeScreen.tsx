@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Button } from '../../ui/controls/button/Button';
-import { Screen } from '../../ui/screen/Screen';
-import { ProviderButton } from '../providers/ProviderButton';
-import { useAvailableProviders } from '../providers/useAvailableProviders';
+import { Button } from '@/ui/controls/button/Button';
+import { Screen } from '@/ui/screen/Screen';
+import { ProviderButton } from '@/signIn/providers/ProviderButton';
+import { useAvailableProviders } from '@/signIn/providers/useAvailableProviders';
 import { useSignInLock } from './useSignInLock';
 import { welcomeTexts } from './welcomeTexts';
 

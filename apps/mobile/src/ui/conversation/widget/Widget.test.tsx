@@ -2,12 +2,12 @@ import { act } from 'react';
 import { Text } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { Widget } from './Widget';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

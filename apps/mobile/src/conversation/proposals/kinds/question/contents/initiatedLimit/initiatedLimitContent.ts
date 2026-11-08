@@ -1,7 +1,7 @@
-import { calendarDay, longDate } from '../../../../../blocks/calendar/calendarDates';
-import { proposalTexts } from '../../../../proposalTexts';
-import type { QuestionContent } from '../../questionProposal';
-import { labelsFrom } from '../optionLabels/labelsFrom';
+import { calendarDay, longDate } from '@/conversation/blocks/calendar/calendarDates';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
+import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/optionLabels/labelsFrom';
 
 const texts = proposalTexts.initiatedLimit;
 

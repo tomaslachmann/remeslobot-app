@@ -1,6 +1,6 @@
-import { shortName } from '../../../../people/names/personNames';
-import { Bubble } from '../../../../ui/conversation/bubble/Bubble';
-import type { RoomAuthor } from '../roomAuthor';
+import { shortName } from '@/people/names/personNames';
+import { Bubble } from '@/ui/conversation/bubble/Bubble';
+import type { RoomAuthor } from '@/room/messages/authors/roomAuthor';
 
 /**
  * Zákazník (i kontaktní osoba, která píše za něj) krátkým jménem (17a „Horáková“) a ve své barvě.

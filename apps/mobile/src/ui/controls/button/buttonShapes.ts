@@ -1,6 +1,6 @@
 import type { TextStyle, ViewStyle } from 'react-native';
-import { bubbleSizes, controlSizes, minimumTouchTarget, radii, shadows, typography, type ControlSize } from '../../theme';
-import type { FramePadding } from '../frame/frameStyle';
+import { bubbleSizes, controlSizes, minimumTouchTarget, radii, shadows, typography, type ControlSize } from '@/ui/theme';
+import type { FramePadding } from '@/ui/controls/frame/frameStyle';
 
 /**
  * Rozměry tlačítka ve velikosti: rám, odsazení obsahu (okraj v něm započte `frameStyle`),

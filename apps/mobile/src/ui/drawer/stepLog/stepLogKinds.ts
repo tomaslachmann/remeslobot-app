@@ -1,4 +1,4 @@
-import type { StateKinds, StateProps } from '../../kinds/stateSwitch';
+import type { StateKinds, StateProps } from '@/ui/kinds/stateSwitch';
 import { DiscardedStep, type DiscardedStepProps } from './discarded/DiscardedStep';
 import { TakenStep, type TakenStepProps } from './taken/TakenStep';
 

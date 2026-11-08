@@ -1,11 +1,11 @@
 import { StyleSheet, View } from 'react-native';
-import { announce } from '../../../accessibility/useAnnouncement';
-import { IconButton } from '../../../controls/iconButton/IconButton';
-import { barSizes } from '../../../theme';
-import type { AskBarInput } from '../../askBarProps';
-import { AskField } from '../../field/AskField';
-import { askFieldLook } from '../../field/askFieldLooks';
-import { recordingAnnouncement } from '../recordingAnnouncement';
+import { announce } from '@/ui/accessibility/useAnnouncement';
+import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { barSizes } from '@/ui/theme';
+import type { AskBarInput } from '@/ui/bar/askBarProps';
+import { AskField } from '@/ui/bar/field/AskField';
+import { askFieldLook } from '@/ui/bar/field/askFieldLooks';
+import { recordingAnnouncement } from '@/ui/bar/voice/recordingAnnouncement';
 
 /**
  * Lišta v klidu (návrh „Lišta · klid“) a když píšeš (12a „Píšeš“): pole 52 a mikrofon 52,

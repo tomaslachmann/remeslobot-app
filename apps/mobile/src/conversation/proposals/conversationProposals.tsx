@@ -1,10 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { AssistantSentence } from '../../ui/conversation/assistantSentence/AssistantSentence';
-import { SuggestedReplies } from '../../ui/conversation/suggestedReply/SuggestedReplies';
-import { Widget } from '../../ui/conversation/widget/Widget';
-import { InfoStrip } from '../../ui/status/strip/InfoStrip';
-import { colors, spacing, textColorStyle, typography } from '../../ui/theme';
-import { conversationTexts } from '../conversationTexts';
+import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
+import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedReplies';
+import { Widget } from '@/ui/conversation/widget/Widget';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
+import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
+import { conversationTexts } from '@/conversation/conversationTexts';
 import { approvalProposal } from './kinds/approval/approvalProposal';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';

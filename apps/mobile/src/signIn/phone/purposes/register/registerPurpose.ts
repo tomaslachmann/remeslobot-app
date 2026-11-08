@@ -1,5 +1,5 @@
-import type { PhonePurpose } from '../PhonePurpose';
-import { signInWithPhone } from '../signInWithPhone';
+import type { PhonePurpose } from '@/signIn/phone/purposes/PhonePurpose';
+import { signInWithPhone } from '@/signIn/phone/purposes/signInWithPhone';
 
 export const registerPurpose: PhonePurpose = {
   name: 'register',

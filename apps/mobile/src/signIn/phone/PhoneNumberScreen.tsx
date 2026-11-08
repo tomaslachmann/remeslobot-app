@@ -1,11 +1,11 @@
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
-import type { RequestKey } from '../../api/idempotency/RequestKey';
-import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
-import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/controls/button/Button';
-import { Screen } from '../../ui/screen/Screen';
-import { TextField } from '../../ui/controls/field/TextField';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { useIdempotentWrite } from '@/api/idempotency/useIdempotentWrite';
+import { useServices } from '@/services/ServicesContext';
+import { Button } from '@/ui/controls/button/Button';
+import { Screen } from '@/ui/screen/Screen';
+import { TextField } from '@/ui/controls/field/TextField';
 import { phoneCodeParams } from './phoneCodeParams';
 import { findPhonePurpose } from './purposes/phonePurposes';
 import { requestPhoneCode } from './requestPhoneCode';

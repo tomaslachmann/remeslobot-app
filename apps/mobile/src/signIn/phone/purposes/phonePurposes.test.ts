@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { me } from '../../../testSupport/fakeServer';
-import { signInDeps } from '../../../testSupport/signInDeps';
-import { requestKey } from '../../../api/idempotency/RequestKey';
+import { me } from '@/testSupport/fakeServer';
+import { signInDeps } from '@/testSupport/signInDeps';
+import { requestKey } from '@/api/idempotency/RequestKey';
 import { findPhonePurpose } from './phonePurposes';
 
 const key = () => requestKey(() => 'tap-1');

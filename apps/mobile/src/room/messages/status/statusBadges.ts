@@ -1,5 +1,5 @@
-import type { BadgeKindName } from '../../../ui/status/badge/badgeKinds';
-import type { RoomMessage } from '../../history/roomSource';
+import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import type { RoomMessage } from '@/room/history/roomSource';
 
 type OutboundStatus = NonNullable<RoomMessage['status']>;
 

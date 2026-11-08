@@ -1,7 +1,7 @@
-import type { BlockModule } from '../../blockModule';
-import { blockTexts } from '../../blockTexts';
-import { rangeTitle, spokenDays } from '../../calendar/calendarDates';
-import { timeWindowRow } from '../../calendar/timeWindowRow';
+import type { BlockModule } from '@/conversation/blocks/blockModule';
+import { blockTexts } from '@/conversation/blocks/blockTexts';
+import { rangeTitle, spokenDays } from '@/conversation/blocks/calendar/calendarDates';
+import { timeWindowRow } from '@/conversation/blocks/calendar/timeWindowRow';
 
 /**
  * Volno (návrh 7f, „Kdy mám volno?“): volná okna po dnech. Co Bára v kalendáři nevidí

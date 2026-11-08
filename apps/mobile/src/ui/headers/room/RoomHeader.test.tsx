@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '../../../testSupport/nativeMock';
-import { buttonNamed, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { RoomHeader } from './RoomHeader';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../../testSupport/nativeMock')).svgMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

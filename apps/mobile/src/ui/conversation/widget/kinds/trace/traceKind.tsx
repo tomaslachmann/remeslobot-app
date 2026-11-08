@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Button } from '../../../../controls/button/Button';
-import { Icon } from '../../../../icon/Icon';
-import { colors, radii, spacing, typography, widgetSizes } from '../../../../theme';
-import type { WidgetKind } from '../../widgetKind';
+import { Button } from '@/ui/controls/button/Button';
+import { Icon } from '@/ui/icon/Icon';
+import { colors, radii, spacing, typography, widgetSizes } from '@/ui/theme';
+import type { WidgetKind } from '@/ui/conversation/widget/widgetKind';
 
 /**
  * Obsah stopy: co se stalo („Svoboda · faktura vystavena“) a vrácení. Jestli jde věc ještě

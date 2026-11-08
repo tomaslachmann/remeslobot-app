@@ -1,6 +1,6 @@
 import type { ViewStyle } from 'react-native';
 import { StyleSheet, View } from 'react-native';
-import { barSizes, listeningPaint, spacing } from '../../../theme';
+import { barSizes, listeningPaint, spacing } from '@/ui/theme';
 
 /**
  * Prosvícení spodku jako `backgroundImage`: CSS `radial-gradient(120% 70% at 50% 100%, …)`

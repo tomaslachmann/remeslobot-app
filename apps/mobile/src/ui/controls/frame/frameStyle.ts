@@ -1,5 +1,5 @@
 import type { ViewStyle } from 'react-native';
-import type { FillColor, LineColor } from '../../theme';
+import type { FillColor, LineColor } from '@/ui/theme';
 
 /** Okraj prvku: barva a šířka. */
 export type Outline = { readonly line: LineColor; readonly width: number };

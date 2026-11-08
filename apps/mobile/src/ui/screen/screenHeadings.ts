@@ -1,5 +1,5 @@
 import type { TextStyle, ViewStyle } from 'react-native';
-import { typography } from '../theme';
+import { typography } from '@/ui/theme';
 
 /** Písmo nadpisu a věty pod ním a rozvržení obsahu. */
 export type ScreenHeading = { readonly title: TextStyle; readonly subtitle: TextStyle; readonly content: ViewStyle };

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { requestKey } from '../../api/idempotency/RequestKey';
-import { fakeServer } from '../../testSupport/fakeServer';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { fakeServer } from '@/testSupport/fakeServer';
 import { phoneCodeParams, sentPhoneCode } from './phoneCodeParams';
 import { requestPhoneCode } from './requestPhoneCode';
 

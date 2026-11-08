@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '../../../../../../testSupport/nativeMock';
-import { buttonNamed, labelledOf, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../../../../../testSupport/renderNative';
-import { ProposalCard, type ProposalState } from '../../../../conversationProposals';
-import type { CustomerMessage, OpenProposal } from '../../../../proposalModule';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, labelledOf, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { CustomerMessage, OpenProposal } from '@/conversation/proposals/proposalModule';
 
-vi.mock('react-native', async () => (await import('../../../../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../../../../../testSupport/nativeMock')).svgMock);
-vi.mock('../../../../../../ui/icon/Icon', async () => (await import('../../../../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 /** Neděle 8. 11. 2026 odpoledne v časovém pásmu telefonu. */
 const NOW = new Date(2026, 10, 8, 16, 0);

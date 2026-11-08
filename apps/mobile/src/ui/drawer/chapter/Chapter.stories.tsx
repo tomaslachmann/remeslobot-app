@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StorySection } from '../../stories/StorySection';
+import { StorySection } from '@/ui/stories/StorySection';
 import { Chapter } from './Chapter';
 
 /** Kapitola má dvě podoby s různými údaji, proto příběh nemá ovládání v panelu. */

@@ -1,4 +1,4 @@
-import { calendarSizes, colors, type FillColor, type LineColor, type TextColor } from '../../theme';
+import { calendarSizes, colors, type FillColor, type LineColor, type TextColor } from '@/ui/theme';
 
 /** Vzhled termínu v kalendáři: podklad, okraj, barvy textu a slovo stavu. */
 export type SlotLook = {

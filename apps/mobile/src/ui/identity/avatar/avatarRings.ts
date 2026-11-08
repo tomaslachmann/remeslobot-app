@@ -1,5 +1,5 @@
 import type { ViewStyle } from 'react-native';
-import { shadows } from '../../theme';
+import { shadows } from '@/ui/theme';
 
 /**
  * Registr prstenců avataru: bez prstence, nebo papírový prstenec 2 kolem kolečka, který ho

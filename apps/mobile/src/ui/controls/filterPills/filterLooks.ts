@@ -1,5 +1,5 @@
-import { colors } from '../../theme';
-import { choiceLooks, type ChoiceLook } from '../choice/choiceLooks';
+import { colors } from '@/ui/theme';
+import { choiceLooks, type ChoiceLook } from '@/ui/controls/choice/choiceLooks';
 
 /**
  * Zapnutá a vypnutá volba filtru nad podkladem místnosti (17a): zapnutá je inkoust s bílým

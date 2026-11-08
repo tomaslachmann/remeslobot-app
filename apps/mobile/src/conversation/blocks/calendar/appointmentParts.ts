@@ -1,7 +1,7 @@
 import type { components } from '@remeslobot/contracts';
-import { shortName } from '../../../people/names/personNames';
-import { slotLooks, type SlotLookName } from '../../../ui/calendar/slotLook/slotLooks';
-import { blockTexts } from '../blockTexts';
+import { shortName } from '@/people/names/personNames';
+import { slotLooks, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
+import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { clockOf, dateOf, minuteOf, spokenRange } from './calendarDates';
 
 /** Část termínu v bloku kalendáře nebo návštěv; tvar je jeden pro všechny bloky (`ScheduleSlots`). */

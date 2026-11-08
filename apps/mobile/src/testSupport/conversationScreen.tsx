@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
-import { ConversationScreen } from '../conversation/ConversationScreen';
-import type { ConversationDay, ConversationEntry } from '../conversation/conversationSource';
+import { ConversationScreen } from '@/conversation/ConversationScreen';
+import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
 import type { Recorded } from './fakeServer';
 import { fakeServices } from './fakeServices';
 import { byLabel, byType, renderNative, tap } from './renderNative';

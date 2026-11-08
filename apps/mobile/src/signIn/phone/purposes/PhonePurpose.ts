@@ -1,5 +1,5 @@
-import type { RequestKey } from '../../../api/idempotency/RequestKey';
-import type { SignInDependencies, SignInOutcome } from '../../submitSignIn';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import type { SignInDependencies, SignInOutcome } from '@/signIn/submitSignIn';
 
 /**
  * K čemu se zadává telefon a kód z SMS: registrace, přihlášení, nebo doplnění telefonu po

@@ -1,8 +1,8 @@
 import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
-import { channelNamed } from '../../ui/conversation/channel/channelKinds';
-import { colors, spacing } from '../../ui/theme';
-import { ROOM_PAGE, type RoomMessage } from '../history/roomSource';
-import { roomTexts } from '../roomTexts';
+import { channelNamed } from '@/ui/conversation/channel/channelKinds';
+import { colors, spacing } from '@/ui/theme';
+import { ROOM_PAGE, type RoomMessage } from '@/room/history/roomSource';
+import { roomTexts } from '@/room/roomTexts';
 import { roomAuthors } from './authors/roomAuthors';
 import { useStartAtNewest } from './scroll/useStartAtNewest';
 import { badgeOf } from './status/statusBadges';

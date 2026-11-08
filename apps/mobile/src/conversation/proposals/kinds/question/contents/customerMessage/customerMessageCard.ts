@@ -1,11 +1,11 @@
-import { messageTime } from '../../../../../../room/messages/time/messageTime';
-import { roomDetails } from '../../../../../../ui/conversation/bubble/forms/room/roomStamp';
-import { channelNamed } from '../../../../../../ui/conversation/channel/channelKinds';
-import type { CardContent } from '../../../../../../ui/conversation/widget/kinds/card/cardContent';
-import { customerOf } from '../../../../../blocks/calendar/appointmentParts';
-import type { CustomerMessage, ProposalWidget } from '../../../../proposalModule';
-import { proposalTexts } from '../../../../proposalTexts';
-import { customerQuote } from '../customerQuote/customerQuote';
+import { messageTime } from '@/room/messages/time/messageTime';
+import { roomDetails } from '@/ui/conversation/bubble/forms/room/roomStamp';
+import { channelNamed } from '@/ui/conversation/channel/channelKinds';
+import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import { customerOf } from '@/conversation/blocks/calendar/appointmentParts';
+import type { CustomerMessage, ProposalWidget } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { customerQuote } from '@/conversation/proposals/kinds/question/contents/customerQuote/customerQuote';
 
 const texts = proposalTexts.handoff;
 

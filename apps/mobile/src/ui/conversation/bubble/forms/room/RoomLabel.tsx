@@ -1,8 +1,8 @@
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../../../icon/Icon';
-import { bubbleSizes, colors, spacing, textColorStyle, typography } from '../../../../theme';
-import type { BubbleLabelProps } from '../bubbleForm';
+import { Icon } from '@/ui/icon/Icon';
+import { bubbleSizes, colors, spacing, textColorStyle, typography } from '@/ui/theme';
+import type { BubbleLabelProps } from '@/ui/conversation/bubble/forms/bubbleForm';
 
 /**
  * Popisek nad bublinou v místnosti (obrazovky 9a, 17a–c, 30d): značka, mluvčí v jeho barvě

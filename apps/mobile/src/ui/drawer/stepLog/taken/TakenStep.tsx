@@ -1,7 +1,7 @@
-import { Button } from '../../../controls/button/Button';
-import type { IconName } from '../../../icon/icons';
-import { colors } from '../../../theme';
-import { StepLogFrame } from '../frame/StepLogFrame';
+import { Button } from '@/ui/controls/button/Button';
+import type { IconName } from '@/ui/icon/icons';
+import { colors } from '@/ui/theme';
+import { StepLogFrame } from '@/ui/drawer/stepLog/frame/StepLogFrame';
 
 export type TakenStepProps = {
   /** Čas kroku („15:07“). */

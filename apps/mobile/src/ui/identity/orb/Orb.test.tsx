@@ -1,12 +1,12 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { readableOf, renderNative, unmountAll } from '../../../testSupport/renderNative';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
+import { readableOf, renderNative, unmountAll } from '@/testSupport/renderNative';
 import { Orb } from './Orb';
 import { orbStateNames, orbStates, type OrbState } from './orbStates';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../../testSupport/nativeMock')).svgMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

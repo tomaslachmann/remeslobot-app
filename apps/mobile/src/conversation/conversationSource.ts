@@ -1,5 +1,5 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
-import { answer } from '../api/answer';
+import { answer } from '@/api/answer';
 
 export type ConversationDay = components['schemas']['ConversationDayResource'];
 export type ConversationEntry = components['schemas']['ConversationEntryResource'];

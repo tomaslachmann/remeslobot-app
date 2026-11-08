@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StoryPage, StorySection } from '../../../ui/stories/StorySection';
-import { ProposalCard, type ProposalState } from '../conversationProposals';
-import type { CustomerMessage, ProposalOf } from '../proposalModule';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { CustomerMessage, ProposalOf } from '@/conversation/proposals/proposalModule';
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle. */
 const handoff = (id: string, message?: CustomerMessage): ProposalOf<'question'> => ({

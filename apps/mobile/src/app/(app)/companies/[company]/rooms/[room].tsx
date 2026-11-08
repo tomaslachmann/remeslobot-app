@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { RoomScreen } from '../../../../../room/RoomScreen';
+import { RoomScreen } from '@/room/RoomScreen';
 
 /** Místnost firmy `company` (`/companies/{company}/rooms/{room}?job={zakázka}`), #183. */
 export default function RoomRoute() {

@@ -1,4 +1,4 @@
-import { DateRow } from '../../../ui/calendar/dateRow/DateRow';
+import { DateRow } from '@/ui/calendar/dateRow/DateRow';
 import { calendarDay, clockSpan, dateOf, spokenDate, spokenRange } from './calendarDates';
 import { dayTileOf } from './dayTile';
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { colors, minimumTouchTarget } from '../../theme';
-import { touchSlop } from '../button/buttonShapes';
+import { colors, minimumTouchTarget } from '@/ui/theme';
+import { touchSlop } from '@/ui/controls/button/buttonShapes';
 import { iconButtonKinds } from './iconButtonKinds';
 
 const kinds = Object.entries(iconButtonKinds);

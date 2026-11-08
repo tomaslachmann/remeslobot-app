@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Services } from '../services/createServices';
+import type { Services } from '@/services/createServices';
 
 let provided: Services | null = null;
 

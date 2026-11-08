@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '../../../testSupport/nativeMock';
-import { renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { FilterPills } from './FilterPills';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

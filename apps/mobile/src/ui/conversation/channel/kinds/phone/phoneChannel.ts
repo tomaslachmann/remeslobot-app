@@ -1,4 +1,4 @@
-import type { ChannelKind } from '../../channelKind';
+import type { ChannelKind } from '@/ui/conversation/channel/channelKind';
 
 /**
  * Telefon v historii místnosti (přepis hovoru, #183): u každé zprávy je vidět kanál, proto má

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { Markdown } from '../../ui/markdown/Markdown';
-import { Screen } from '../../ui/screen/Screen';
-import type { ReadableDocument } from '../RegistrationTexts';
+import { Markdown } from '@/ui/markdown/Markdown';
+import { Screen } from '@/ui/screen/Screen';
+import type { ReadableDocument } from '@/consents/RegistrationTexts';
 
 type Props = {
   document: ReadableDocument;

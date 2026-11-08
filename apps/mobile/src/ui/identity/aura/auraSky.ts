@@ -1,4 +1,4 @@
-import { colors, mixSkies, type AuraSky } from '../../theme';
+import { colors, mixSkies, type AuraSky } from '@/ui/theme';
 import type { AuraBlend } from './auraPhases';
 
 /** Jedna obloha aury pro prolínání dvou fází (návrh 8c). */

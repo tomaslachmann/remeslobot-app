@@ -1,6 +1,6 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../theme';
+import { colors } from '@/ui/theme';
 
 /** Obrazovka, která čeká na data ze serveru: jen indikátor, bez nadpisu a hlášek. */
 export function Loading() {

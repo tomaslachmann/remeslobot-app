@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
-import { useReduceMotionAnswer } from '../../../motion/useReduceMotion';
-import { motion } from '../../../theme';
+import { useReduceMotionAnswer } from '@/ui/motion/useReduceMotion';
+import { motion } from '@/ui/theme';
 
 const { widgetArrival: pop, widgetGlow: glow } = motion;
 

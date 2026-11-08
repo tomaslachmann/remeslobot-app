@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
-import { colors, radii, spacing, typography } from '../../../../theme';
-import type { WidgetKind } from '../../widgetKind';
+import { colors, radii, spacing, typography } from '@/ui/theme';
+import type { WidgetKind } from '@/ui/conversation/widget/widgetKind';
 
 /** Obsah tiché varianty: jedna věta Báry („Dvořákovi jsem psala o koupelně, správně je podlaha.“). */
 export type QuietContent = { readonly text: string };

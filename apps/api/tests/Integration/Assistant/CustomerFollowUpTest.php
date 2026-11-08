@@ -5,11 +5,17 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
-use App\Domain\Assistant\Gate\FollowUp\FollowUpStep;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Gate\GateCall;
+use App\Domain\Assistant\Gate\Source\SourceStep;
+use App\Domain\Assistant\Internal\TurnCursor;
+use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -24,6 +30,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -151,7 +158,7 @@ it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka ne
 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall($tool, $input, id: 'call_again'), ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
 
-    expect(ReplyTurns::results($model)[0][0])->toContain(FollowUpStep::NOT_HERE)
+    expect(ReplyTurns::results($model)[0][0])->toContain(FollowUpSource::NOT_HERE)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(DB::connection('pgsql_owner')->table('appointments')->count())->toBe($before)
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník se ozve.']);
@@ -161,6 +168,15 @@ it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka ne
     'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.']],
 ]);
 
+it('navazující tah bez vazby na návrh akci nepustí: rozhoduje podnět tahu', function () {
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Customer, 'room', (string) Str::uuid7(), null, (string) Str::uuid7(), 'v', CarbonImmutable::now(), TurnFollowUps::TRIGGER);
+    $tool = app(HoldAppointmentTool::class);
+
+    $verdict = app(SourceStep::class)->decide(new GateCall(new ToolCall('call', $tool->name(), '{}'), $turn, app(TurnModes::class)->of(AssistantMode::Customer), $tool));
+
+    expect($verdict->reason)->toBe(FollowUpSource::NOT_HERE);
+});
+
 it('v navazujícím tahu se smí zeptat řemeslníka, otázka bránou projde', function () {
     $company = $this->scene->company;
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, FollowUpTurns::room($company)), FollowUpTurns::PLAIN);
@@ -168,7 +184,7 @@ it('v navazujícím tahu se smí zeptat řemeslníka, otázka bránou projde', f
     $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Mám mu napsat i cenu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
-        ->and(ReplyTurns::results($model)[0][0])->not->toContain(FollowUpStep::NOT_HERE);
+        ->and(ReplyTurns::results($model)[0][0])->not->toContain(FollowUpSource::NOT_HERE);
 });
 
 it('kontrola neprojde ani podruhé: druhá šablona nepřijde a řemeslník ví, že se k zákazníkovi nic nedostalo', function () {
@@ -197,13 +213,14 @@ it('když tah selže, zákazník druhou šablonu nedostane a řemeslník ví, ž
 
 it('„mluvím jen já“: tah se nespustí a Bára se dozví, co má řemeslníkovi říct', function () {
     $company = $this->scene->company;
+    People::create($company, 'Jana Nováková', '+420602111222');
     $room = FollowUpTurns::room($company);
     $handoff = FollowUpTurns::handoff($company, $room);
     Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
 
     $result = FollowUpTurns::close($this->scene, $handoff);
 
-    expect($result)->toBe(CloseHandoffTool::SETTLED.' '.CustomerFollowUp::SILENT)
+    expect($result)->toBe(CloseHandoffTool::blockedFor('Jana Nováková', CustomerFollowUp::SILENT))->toContain('Jana Nováková')
         ->and(FollowUpTurns::turns($company))->toBe([]);
     FollowUpTurns::assertNoJob();
 });
@@ -223,6 +240,33 @@ it('„mluvím jen já“ zapnuté po zavření: bez modelu a bez druhé šablon
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($company)[1]['payload']['customer_notified'])->toBeFalse()
         ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1);
+});
+
+it('zpráva zákazníka zmizela už při zavření: tah se nespustí a věta nese jeho jméno', function () {
+    $company = $this->scene->company;
+    People::create($company, 'Jana Nováková', '+420602111222');
+    $handoff = FollowUpTurns::handoff($company, FollowUpTurns::room($company));
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $handoff)->update(['payload' => DB::raw("jsonb_set(payload, '{last_input_id}', to_jsonb('".Str::uuid7()."'::text))")]);
+
+    $result = FollowUpTurns::close($this->scene, $handoff);
+
+    expect($result)->toBe(CloseHandoffTool::blockedFor('Jana Nováková', CustomerFollowUp::NO_INPUT))->toContain('Jana Nováková');
+    FollowUpTurns::assertNoJob();
+});
+
+it('překážka vznikla až po slibu: job se spustí a řemeslník dostane předání, zákazník nic', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    $result = FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN, meanwhile: fn () => Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room))));
+
+    expect($result)->toBe(CloseHandoffTool::closedFor(null));
+    $model = FollowUpTurns::run(FollowUpTurns::job(), []);
+
+    expect($model->prompts())->toBe([])
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(FollowUpTurns::turns($company)[0]->error)->toBe('not_started')
+        ->and(Turns::handoffs($company)[1]['payload']['customer_notified'])->toBeFalse();
 });
 
 it('místnost bez člověka: tah se nespustí a Bára to řekne po pravdě', function () {
@@ -269,7 +313,7 @@ it('„nic mu nepiš“: zavře se, tah nevznikne, kurzor se nezmění a řemesl
     People::create($company, 'Jana Nováková', '+420602111222');
     $room = FollowUpTurns::room($company);
     $handoff = FollowUpTurns::handoff($company, $room);
-    $before = app(TurnJournal::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room);
+    $before = app(TurnCursor::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room);
 
     $result = FollowUpTurns::close($this->scene, $handoff, 'Nic mu nepiš.', tell: false);
 
@@ -277,7 +321,7 @@ it('„nic mu nepiš“: zavře se, tah nevznikne, kurzor se nezmění a řemesl
     expect($result)->toBe(CloseHandoffTool::keptFor('Jana Nováková'))->toContain('Jana Nováková')
         ->and(Proposals::load($company, $handoff)->status)->toBe(ProposalStatus::Answered)
         ->and(FollowUpTurns::turns($company))->toBe([])
-        ->and(app(TurnJournal::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room))->toBe($before)
+        ->and(app(TurnCursor::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room))->toBe($before)
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'proposal.answer_relay_requested')->count()))->toBe(0);
 });
@@ -327,7 +371,7 @@ it('stažená odpověď navazujícího tahu původní tah znovu neotevře', func
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
     $turns = Turns::all($company);
 
-    app(TurnJournal::class)->reopen($company->id, AssistantMode::Customer, 'room', $room, [$turns[0]->last_input_id]);
+    app(TurnCursor::class)->reopen($company->id, AssistantMode::Customer, 'room', $room, [$turns[0]->last_input_id]);
 
     expect(array_filter(array_column(Turns::all($company), 'reopened_at')))->toBe([]);
 });

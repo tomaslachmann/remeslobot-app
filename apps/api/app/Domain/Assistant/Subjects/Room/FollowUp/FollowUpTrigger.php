@@ -19,8 +19,8 @@ use App\Domain\Proposals\Proposal;
  * s „nic mu nepiš“ žádný tah nespustí (#616, #731; zakladatel 8. 11. 2026: „Respektovat (Recommended)“).
  *
  * Job jde do fronty v transakci konzumenta spolu s kurzorem, stejně jako {@see RoomTurnTrigger}:
- * po pádu se nic nezopakuje ani neztratí. Když zákazníkovi psát nejde, tah nevznikne; řemeslníkovi to Bára
- * řekla výsledkem nástroje ({@see CustomerFollowUp::obstacle()}).
+ * po pádu se nic nezopakuje ani neztratí. Když zákazníkovi psát nešlo už při zavření, událost nevznikla a
+ * řemeslníkovi to Bára řekla výsledkem nástroje ({@see CustomerFollowUp::obstacle()}); událost tedy znamená slib.
  */
 final readonly class FollowUpTrigger implements Consumer
 {
@@ -44,7 +44,8 @@ final readonly class FollowUpTrigger implements Consumer
         $proposal = Proposal::query()->findOrFail($event->aggregateId);
         $room = $this->followUps->room($proposal);
 
-        if ($room !== null && $this->followUps->obstacle($proposal, AssistantMode::Customer) === null) {
+        // Překážku, která vznikla po slibu, řeší job: tah skončí zálohou a řemeslník dostane předání.
+        if ($room !== null) {
             dispatch(new RunFollowUpTurn($event->companyId, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $proposal->id));
         }
     }

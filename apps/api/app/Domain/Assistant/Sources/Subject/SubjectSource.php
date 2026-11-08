@@ -7,6 +7,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Tools\TurnTool;
 
 /** Běžný tah: odpovídá na nezodpovězené vstupy svého subjektu. */
 final readonly class SubjectSource implements TurnSource
@@ -29,5 +30,15 @@ final readonly class SubjectSource implements TurnSource
     public function templateOnFallback(): bool
     {
         return true;
+    }
+
+    public function refusal(TurnTool $tool): ?string
+    {
+        return null;
+    }
+
+    public function followsUp(): bool
+    {
+        return false;
     }
 }

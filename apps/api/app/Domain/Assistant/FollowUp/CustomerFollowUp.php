@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Events\CueSubject;
@@ -39,6 +40,7 @@ final readonly class CustomerFollowUp
 
     public function __construct(
         private TurnJournal $journal,
+        private TurnFollowUps $followUps,
         private RoomTimeline $timeline,
         private ProposalSubjects $subjects,
         private TurnModes $modes,
@@ -99,7 +101,7 @@ final readonly class CustomerFollowUp
      */
     public function start(string $companyId, AssistantMode $mode, string $subjectType, string $roomId, string $proposalId, bool $giveUp = false): bool
     {
-        if ($this->journal->followedUp($companyId, $proposalId)) {
+        if ($this->followUps->exists($companyId, $proposalId)) {
             return true;
         }
         if ($this->journal->running($companyId, $subjectType, $roomId) !== null) {
@@ -118,7 +120,7 @@ final readonly class CustomerFollowUp
             return true;
         }
         $after = $proposal->payload['after_input_id'] ?? null;
-        $turn = $this->journal->startFollowUp(
+        $turn = $this->followUps->start(
             $companyId, $mode, $subjectType, $roomId, is_string($after) ? $after : null, $input,
             app(TurnContext::class)->agentVersion($mode), $proposalId,
         );

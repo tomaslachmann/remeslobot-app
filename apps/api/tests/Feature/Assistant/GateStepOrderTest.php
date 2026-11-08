@@ -7,7 +7,7 @@ use App\Domain\Assistant\Gate\GateSteps;
  * (review #375 L2). Každé místo má důvod:
  * - `mode_allowlist` první: nástroj mimo režim dostane „tu ho nemáš“, nic nenačte a model
  *   se nedozví jeho schéma (review #373 L3);
- * - `follow_up` hned po něm (#731): navazující tah zápisové nástroje odmítne dřív, než se čte jejich vstup;
+ * - `turn_source` hned po něm (#731): zdroj tahu (navazující tah) zápisové nástroje odmítne dřív, než se čte jejich vstup;
  * - `tool_input` před rozsahem: rozsah čte zákazníka z argumentů volání, které už musí odpovídat
  *   schématu (review #373 L4);
  * - `customer_scope` před třídou rizika: povolení oblasti se hledá jen v rozsahu zákazníka tahu,
@@ -17,6 +17,6 @@ use App\Domain\Assistant\Gate\GateSteps;
  *   kterou brána už pustila v režimu, se vstupem podle schématu a v rozsahu zákazníka tahu.
  */
 
-it('kroky brány se ptají v pořadí allowlist režimu, navazující tah, vstup, rozsah zákazníka, třída rizika, tvrzení', function () {
-    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'follow_up', 'tool_input', 'customer_scope', 'risk_class', 'claims']);
+it('kroky brány se ptají v pořadí allowlist režimu, zdroj tahu, vstup, rozsah zákazníka, třída rizika, tvrzení', function () {
+    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'customer_scope', 'risk_class', 'claims']);
 });

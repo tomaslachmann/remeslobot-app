@@ -22,11 +22,11 @@ use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
-use App\Domain\Assistant\Gate\FollowUp\FollowUpStep;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
 use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistStep;
 use App\Domain\Assistant\Gate\RiskClass\RiskClassStep;
+use App\Domain\Assistant\Gate\Source\SourceStep;
 use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
@@ -56,6 +56,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyC
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Sources\Dictation\DictationSource;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Sources\Subject\SubjectSource;
 use App\Domain\Assistant\Sources\TurnSource;
@@ -150,13 +151,13 @@ final class AssistantServiceProvider extends ServiceProvider
     {
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class], self::SUBJECTS);
-        $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
+        $this->app->tag([SubjectSource::class, FollowUpSource::class, DictationSource::class], self::SOURCES);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class,
         ], self::TOOLS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class], self::CLAIM_KINDS);
-        $this->app->tag([ModeAllowlistStep::class, FollowUpStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
+        $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,

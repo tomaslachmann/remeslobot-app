@@ -27,7 +27,7 @@ use Throwable;
  * s firmou, subjektem a rozsahem vstupů. Další podnět začne od nuly.
  */
 #[MaxExceptions(3)]
-final class RecoverAssistantTurn implements ShouldQueue
+final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
 {
     use Queueable;
 

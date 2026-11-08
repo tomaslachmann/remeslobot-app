@@ -11,6 +11,8 @@ use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -39,10 +41,13 @@ final class FollowUpTurns
         return (string) Rooms::sms($company, $phone, self::ASKED)->roomId;
     }
 
-    /** Řemeslník v rozhovoru odpoví a Bára předání zavře; události projdou konzumenty. Vrátí výsledek nástroje. */
-    public static function close(Appointments $scene, string $handoff, string $said = self::DISCOUNT, bool $tell = true): string
+    /** Řemeslník v rozhovoru odpoví a Bára předání zavře; `$meanwhile` proběhne před konzumenty událostí. Vrátí výsledek nástroje. */
+    public static function close(Appointments $scene, string $handoff, string $said = self::DISCOUNT, bool $tell = true, ?Closure $meanwhile = null): string
     {
         $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => $said, 'tell_customer' => $tell], id: 'call_close'), Reply::withText('Hotovo.')]);
+        if ($meanwhile !== null) {
+            $meanwhile();
+        }
         app(EventConsumers::class)->run();
 
         return explode("\n\n", ReplyTurns::results($model)[0][0])[0];
@@ -59,12 +64,43 @@ final class FollowUpTurns
     }
 
     /** @param  list<Reply>  $replies */
+    public static function fake(array $replies): FakeModel
+    {
+        return FakeModel::swap($replies);
+    }
+
+    /** @param  list<Reply>  $replies */
     public static function run(RunFollowUpTurn $job, array $replies): FakeModel
     {
         $model = FakeModel::swap($replies);
         app()->call([$job, 'handle']);
 
         return $model;
+    }
+
+    /** Odpojí falešnou frontu: další joby jdou skutečnou databázovou frontou a skutečným workerem. */
+    public static function realQueue(): void
+    {
+        config(['queue.default' => 'database']);
+        app()->forgetInstance('queue');
+        app()->forgetInstance('queue.worker');
+        Queue::clearResolvedInstance('queue');
+    }
+
+    /** Jeden job fronty `assistant` skutečným workerem: middleware, opakování i `failed()` jako v provozu. */
+    public static function work(): void
+    {
+        Artisan::call('queue:work', ['--queue' => 'assistant', '--once' => true, '--backoff' => 0, '--sleep' => 0]);
+    }
+
+    /** @return list<RunFollowUpTurn> navazující joby, které čekají v databázové frontě */
+    public static function queued(): array
+    {
+        return array_values(array_filter(DB::connection('pgsql_owner')->table('queue_jobs')->orderBy('id')->get()->map(function (object $row) {
+            $command = json_decode((string) $row->payload, true, flags: JSON_THROW_ON_ERROR)['data']['command'];
+
+            return unserialize($command);
+        })->all(), fn (object $job) => $job instanceof RunFollowUpTurn));
     }
 
     public static function turnPrompt(FakeModel $model): Prompt

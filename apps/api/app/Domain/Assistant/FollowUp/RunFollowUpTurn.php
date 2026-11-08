@@ -4,10 +4,12 @@ namespace App\Domain\Assistant\FollowUp;
 
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\SubjectLock;
+use App\Domain\Assistant\SubjectTurnJob;
 use App\Domain\Assistant\TurnFailed;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,10 +22,11 @@ use Throwable;
  * Job navazujícího tahu k návrhu `$proposalId` (#731) ve frontě `assistant`, pod zámkem místnosti. Když
  * v místnosti běží jiný tah, dokončí ho a pošle se znovu. Tah se nesmí ztratit ani tehdy, když job
  * spadne na cizím tahu: {@see failed()} rozhoduje podle toho, jestli navazující tah vznikl, ne podle
- * výjimky. Po vyčerpání kol řemeslník dostane po pravdě předání, že se zákazník nic nedozvěděl.
+ * výjimky. Po vyčerpání kol job cizí tah dokončí (když selže, ukončí ho zálohou) a řemeslník dostane
+ * po pravdě předání, že se zákazník nic nedozvěděl.
  */
 #[MaxExceptions(3)]
-final class RunFollowUpTurn implements ShouldQueue
+final class RunFollowUpTurn implements ShouldQueue, SubjectTurnJob
 {
     use Queueable;
 
@@ -63,7 +66,7 @@ final class RunFollowUpTurn implements ShouldQueue
             return;
         }
         if ($this->round >= RecoverAssistantTurn::ROUNDS) {
-            $this->giveUp($followUps);
+            $this->giveUp($turns, $followUps);
 
             return;
         }
@@ -84,7 +87,7 @@ final class RunFollowUpTurn implements ShouldQueue
     public function failed(?Throwable $exception = null): void
     {
         $turn = $exception instanceof TurnFailed ? $exception : null;
-        $followedUp = app(TurnJournal::class)->followedUp($this->companyId, $this->proposalId);
+        $followedUp = app(TurnFollowUps::class)->exists($this->companyId, $this->proposalId);
 
         if ($turn !== null || $followedUp) {
             dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round));
@@ -102,12 +105,27 @@ final class RunFollowUpTurn implements ShouldQueue
         dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->proposalId, $next))->delay(RecoverAssistantTurn::delayAfter($next));
     }
 
-    private function giveUp(CustomerFollowUp $followUps): void
+    /** Cizí tah by předání zablokoval, proto se napřed dokončí; pod zámkem místnosti ho nikdo jiný nevezme. */
+    private function giveUp(AssistantTurns $turns, CustomerFollowUp $followUps): void
     {
         Log::critical('Navazující tah došel na strop kol, zákazník se odpověď nedozví.', $this->context());
+        $more = $turns->isRunning($this->companyId, $this->subjectType, $this->subjectId) && $this->finishForeign($turns);
 
         if (! $followUps->start($this->companyId, $this->mode, $this->subjectType, $this->subjectId, $this->proposalId, giveUp: true)) {
             Log::critical('Řemeslníkovi nejde předat, že se zákazník nic nedozvěděl: v místnosti pořád běží jiný tah.', $this->context());
+        }
+        if ($more) {
+            dispatch(new RunAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode));
+        }
+    }
+
+    /** Dokončí běžící tah; selže-li, ukončí ho zálohou. Vrátí, jestli čekají další vstupy. */
+    private function finishForeign(AssistantTurns $turns): bool
+    {
+        try {
+            return $turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode);
+        } catch (TurnFailed $failed) {
+            return $turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $failed->turnId, $failed->attempt, FallbackReason::RetriesExhausted);
         }
     }
 

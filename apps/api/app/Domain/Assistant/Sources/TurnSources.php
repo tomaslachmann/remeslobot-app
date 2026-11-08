@@ -18,6 +18,16 @@ final class TurnSources extends NamedRegistry
         return $this->get($turn->trigger);
     }
 
+    /**
+     * Podněty tahů, které jen navazují na vyřízené vstupy ({@see TurnSource::followsUp()}).
+     *
+     * @return list<string>
+     */
+    public function followingUp(): array
+    {
+        return array_values(array_map(fn (TurnSource $source) => $source->name(), array_filter($this->all(), fn (TurnSource $source) => $source->followsUp())));
+    }
+
     protected function kind(): string
     {
         return 'Zdroj tahu';

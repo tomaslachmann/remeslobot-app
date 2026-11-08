@@ -26,4 +26,10 @@ final readonly class AssistantTurn
         /** Podnět tahu (`assistant_turns.trigger`): určuje, odkud tah bere vstupy. */
         public string $trigger = 'message',
     ) {}
+
+    /** Tentýž tah s jiným subjektem: rozhovor se mezitím přesunul a předání k němu patří tam. */
+    public function movedTo(string $subjectId): self
+    {
+        return new self($this->id, $this->companyId, $this->mode, $this->subjectType, $subjectId, $this->afterInputId, $this->lastInputId, $this->agentVersion, $this->startedAt, $this->trigger);
+    }
 }

@@ -27,9 +27,6 @@ final class TurnJournal
     /** Podnět běžného tahu (`assistant_turns.trigger`). */
     public const string MESSAGE = 'message';
 
-    /** Podnět navazujícího tahu (CHECK ho znal od začátku). */
-    public const string FOLLOW_UP = 'proposal';
-
     /** Rozpracovaný tah subjektu (i po pádu workeru), nebo `null`. */
     public function running(string $companyId, string $subjectType, string $subjectId): ?AssistantTurn
     {
@@ -45,39 +42,6 @@ final class TurnJournal
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'state' => TurnState::Running])
             ->whereRaw('updated_at > now() - make_interval(secs => ?)', [$maxAgeSeconds])
             ->exists());
-    }
-
-    /**
-     * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
-     * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:
-     * vstupy jiného režimu (jiné kanály) nepřeskočí. Navazující tah ({@see self::startFollowUp()})
-     * zprávy subjektu nebere, takže kurzor neposouvá.
-     */
-    public function answeredUntil(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?string
-    {
-        return CompanyContext::run($companyId, fn () => TurnRecord::query()
-            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
-            ->where('state', '<>', TurnState::Running)
-            ->where('trigger', '<>', self::FOLLOW_UP)
-            ->whereNull('reopened_at')
-            ->orderByDesc('created_at')->orderByDesc('id')
-            ->first()?->last_input_id);
-    }
-
-    /**
-     * Tahy režimu `$mode`, které končily na `$inputIds`, přestanou platit jako odpověď: odpověď na
-     * vstup neodešla a kurzor se vrátí před ně. Opakování nic nezmění.
-     *
-     * @param  list<string>  $inputIds
-     */
-    public function reopen(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, array $inputIds): void
-    {
-        $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
-            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
-            ->whereIn('last_input_id', $inputIds)->whereNull('reopened_at')
-            // Vstup s navazujícím tahem je vyřízený: stažená odpověď z něj původní tah nevrací (#731).
-            ->whereNotIn('last_input_id', TurnRecord::on(Connections::LOG)->where('trigger', self::FOLLOW_UP)->whereIn('last_input_id', $inputIds)->select('last_input_id'))
-            ->update(['reopened_at' => now()]));
     }
 
     /**
@@ -101,55 +65,6 @@ final class TurnJournal
         } catch (UniqueConstraintViolationException) {
             return null;
         }
-    }
-
-    /**
-     * Založí navazující tah k návrhu `$proposalId` (#731): vazba je první krok tahu a zapíše se s ním
-     * v jedné transakci, takže tah bez ní nevznikne. `$inputId` je zpráva, na kterou Bára odpovídá.
-     * `null`, když na subjektu už jiný tah běží.
-     */
-    public function startFollowUp(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $inputId, string $agentVersion, string $proposalId): ?AssistantTurn
-    {
-        try {
-            return $this->write($companyId, function () use ($companyId, $mode, $subjectType, $subjectId, $afterInputId, $inputId, $agentVersion, $proposalId): AssistantTurn {
-                $turn = TurnRecord::on(Connections::LOG)->create([
-                    'company_id' => $companyId,
-                    'mode' => $mode,
-                    'subject_type' => $subjectType,
-                    'subject_id' => $subjectId,
-                    'trigger' => self::FOLLOW_UP,
-                    'after_input_id' => $afterInputId,
-                    'last_input_id' => $inputId,
-                    'agent_version' => $agentVersion,
-                    'state' => TurnState::Running,
-                ])->refresh()->turn();
-                $this->recordProposal($turn, $proposalId);
-
-                return $turn;
-            });
-        } catch (UniqueConstraintViolationException) {
-            return null;
-        }
-    }
-
-    /** Návrh, na který tah navazuje; `null` = běžný tah. */
-    public function followUpOf(AssistantTurn $turn): ?string
-    {
-        if ($turn->trigger !== self::FOLLOW_UP) {
-            return null;
-        }
-        $proposalId = CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where(['turn_id' => $turn->id, 'kind' => TurnStepKind::Proposal])->orderBy('seq')->value('proposal_id'));
-
-        return is_string($proposalId) ? $proposalId : null;
-    }
-
-    /** Vznikl už k návrhu navazující tah? */
-    public function followedUp(string $companyId, string $proposalId): bool
-    {
-        return CompanyContext::run($companyId, fn () => TurnStepRecord::query()
-            ->where(['kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])
-            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::FOLLOW_UP)->select('id'))
-            ->exists());
     }
 
     /**

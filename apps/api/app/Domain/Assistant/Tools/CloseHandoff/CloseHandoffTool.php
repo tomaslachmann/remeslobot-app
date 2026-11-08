@@ -125,7 +125,7 @@ final readonly class CloseHandoffTool implements TurnTool
         // Obnova tahu kontroly stavu přeskočí: akce pod tímto klíčem už proběhla.
         $done = $this->actions->completed($run->actor(), AnswerInConversation::class, $run->idempotencyKey);
         if ($done !== null && is_string($id)) {
-            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id), $tell));
+            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id), $tell, $this->obstacle($run, strtolower($id))));
         }
 
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
@@ -135,13 +135,16 @@ final readonly class CloseHandoffTool implements TurnTool
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
-        return $this->outcome($run, strtolower($id), $tell, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell), $run->idempotencyKey));
+        // Slib se dává podle stavu před zavřením: známá překážka žádnou událost nezapíše, Bára ji řekne hned.
+        $obstacle = $this->obstacle($run, strtolower($id));
+
+        return $this->outcome($run, strtolower($id), $tell, $obstacle, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell && $obstacle === null), $run->idempotencyKey));
     }
 
-    private function outcome(ToolRun $run, string $id, bool $tell, Result $result): ToolOutcome
+    private function outcome(ToolRun $run, string $id, bool $tell, ?string $obstacle, Result $result): ToolOutcome
     {
         if ($result->ok()) {
-            return ToolOutcome::fromAction($result, $this->closed($run, $id, $tell));
+            return ToolOutcome::fromAction($result, $this->closed($run, $id, $tell, $obstacle));
         }
 
         return ToolOutcome::fromAction($result, $result->rejectionCode('') === 'not_closable_in_conversation' ? self::NOT_CLOSABLE : self::NOT_WAITING);
@@ -159,17 +162,26 @@ final readonly class CloseHandoffTool implements TurnTool
         return sprintf(self::KEPT, $customer ?? self::UNNAMED);
     }
 
-    /** Co po zavření Bára řemeslníkovi po pravdě řekne: předá to zákazníkovi, nechá to být, nebo proč to nejde. */
-    private function closed(ToolRun $run, string $id, bool $tell): string
+    /** Věta po zavření, když se to zákazník nedozví: koho se to týká, pokud o něm jméno víme, a proč. */
+    public static function blockedFor(?string $customer, string $obstacle): string
     {
-        return CompanyContext::run($run->turn->companyId, function () use ($id, $tell): string {
-            $proposal = Proposal::query()->findOrFail($id);
-            $obstacle = $this->followUps->obstacle($proposal, AssistantMode::Customer);
+        return self::SETTLED.($customer === null ? '' : " Zákazník: {$customer}.").' '.$obstacle;
+    }
+
+    private function obstacle(ToolRun $run, string $id): ?string
+    {
+        return CompanyContext::run($run->turn->companyId, fn (): ?string => $this->followUps->obstacle(Proposal::query()->findOrFail($id), AssistantMode::Customer));
+    }
+
+    /** Co po zavření Bára řemeslníkovi po pravdě řekne: předá to zákazníkovi, nechá to být, nebo proč to nejde. */
+    private function closed(ToolRun $run, string $id, bool $tell, ?string $obstacle): string
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($id, $tell, $obstacle): string {
+            $customer = $this->followUps->customerName(Proposal::query()->findOrFail($id));
 
             if ($obstacle !== null && ($tell || $obstacle === CustomerFollowUp::NOT_A_CUSTOMER)) {
-                return self::SETTLED.' '.$obstacle;
+                return self::blockedFor($customer, $obstacle);
             }
-            $customer = $this->followUps->customerName($proposal);
 
             return $tell ? self::closedFor($customer) : self::keptFor($customer);
         });

@@ -2,7 +2,8 @@
 
 namespace App\Domain\Assistant\Subjects\Room;
 
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\FollowUp\UndeliveredFollowUps;
+use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Events\Consumer;
@@ -27,7 +28,8 @@ final readonly class RoomTurnTrigger implements Consumer
     public function __construct(
         private TurnModes $modes,
         private EventTypes $types,
-        private TurnJournal $journal,
+        private TurnCursor $cursor,
+        private UndeliveredFollowUps $undelivered,
     ) {}
 
     public function name(): string
@@ -58,7 +60,8 @@ final readonly class RoomTurnTrigger implements Consumer
 
         foreach ($modes as $mode) {
             if ($start->reopenedInputIds !== []) {
-                $this->journal->reopen($event->companyId, $mode->mode(), RoomTurnSubject::NAME, $start->roomId, $start->reopenedInputIds);
+                $this->cursor->reopen($event->companyId, $mode->mode(), RoomTurnSubject::NAME, $start->roomId, $start->reopenedInputIds);
+                $this->undelivered->handOver($event->companyId, $mode->mode(), $start->roomId, $start->reopenedInputIds);
             }
             dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $start->roomId, $mode->mode()));
         }

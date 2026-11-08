@@ -28,7 +28,7 @@ use Throwable;
  * odešle job pro další tah.
  */
 #[MaxExceptions(3)]
-final class RunAssistantTurn implements ShouldQueue
+final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
 {
     use Queueable;
 

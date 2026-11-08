@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Support\Registry\Named;
 
 /**
@@ -31,4 +32,10 @@ interface TurnSource extends Named
 
     /** Dostane zákazník šablonu předání, když tah skončí zálohou? Rozhoduje i o tom, co se slíbí v předání. */
     public function templateOnFallback(): bool;
+
+    /** Proč tah tenhle nástroj volat nesmí (věta pro model); `null` = smí. */
+    public function refusal(TurnTool $tool): ?string;
+
+    /** Navazuje tah na vstupy, které už vyřídil jiný tah? Pak neposouvá kurzor a ten vstup už je vyřízený. */
+    public function followsUp(): bool;
 }

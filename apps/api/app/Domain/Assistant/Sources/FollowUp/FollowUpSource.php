@@ -2,13 +2,16 @@
 
 namespace App\Domain\Assistant\Sources\FollowUp;
 
+use App\Domain\Actions\Action;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -21,11 +24,13 @@ use Carbon\CarbonImmutable;
  */
 final readonly class FollowUpSource implements TurnSource
 {
-    public function __construct(private TurnJournal $journal) {}
+    public const string NOT_HERE = 'Tady jen předáváš, co řekl řemeslník, nic nedrž ani nezakládej. Odpověz zákazníkovi, nebo se zeptej řemeslníka.';
+
+    public function __construct(private TurnFollowUps $followUps) {}
 
     public function name(): string
     {
-        return TurnJournal::FOLLOW_UP;
+        return TurnFollowUps::TRIGGER;
     }
 
     public function inputs(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs
@@ -51,9 +56,24 @@ final readonly class FollowUpSource implements TurnSource
         return false;
     }
 
+    /**
+     * Tah jen předává a vyřízené zprávy má v historii: smí číst, odpovědět a zeptat se řemeslníka.
+     * Co něco mění (podržení, nová poptávka), odmítne, aby z dřívějšího přání zákazníka nevzniklo nic
+     * podruhé. Rozhoduje třída, kterou nástroj deklaruje: akce je zápis, povolená je jen otázka.
+     */
+    public function refusal(TurnTool $tool): ?string
+    {
+        return ! is_a($tool->riskType(), Action::class, true) || $tool instanceof TradesmanQuestionTool ? null : self::NOT_HERE;
+    }
+
+    public function followsUp(): bool
+    {
+        return true;
+    }
+
     private function proposal(AssistantTurn $turn): ?Proposal
     {
-        $id = $this->journal->followUpOf($turn);
+        $id = $this->followUps->of($turn);
 
         return $id === null ? null : Proposal::query()->find($id);
     }

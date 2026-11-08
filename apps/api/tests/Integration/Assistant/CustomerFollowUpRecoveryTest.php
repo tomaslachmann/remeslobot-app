@@ -9,10 +9,13 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -128,6 +131,71 @@ it('po vyčerpání kol řemeslník dostane pravdu a v logu je critical', functi
         ->and(FollowUpTurns::turns($company)[0]->error)->toBe('not_started')
         ->and(Turns::handoffs($company)[1]['payload']['customer_notified'])->toBeFalse();
     Log::shouldHaveReceived('critical')->atLeast()->once();
+});
+
+it('na stropu kol běží cizí tah: dokončí se a řemeslník dostane předání', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    $input = Rooms::sms($company, '+420602111222', 'A kdy?');
+    $foreign = app(TurnJournal::class)->start($company->id, AssistantMode::Customer, 'room', $room, null, (string) $input->messageId, 'v');
+    $last = new RunFollowUpTurn($company->id, 'room', $room, AssistantMode::Customer, $handoff, RecoverAssistantTurn::ROUNDS);
+
+    FollowUpTurns::run($last, [ReplyTurns::call('Hned se na to podívám.'), ReplyTurns::checkPasses()]);
+
+    $follow = FollowUpTurns::turns($company)[0];
+    $states = array_column(Turns::all($company), 'state', 'id');
+    expect($states[$foreign->id])->toBe('done')
+        ->and($follow->error)->toBe('not_started')
+        ->and(Turns::handoffs($company)[1]['turn_id'])->toBe($follow->id)
+        ->and(Turns::handoffs($company)[1]['payload']['customer_notified'])->toBeFalse();
+});
+
+it('na stropu kol cizí tah selže: skončí zálohou a předání přijde i tak', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    $input = Rooms::sms($company, '+420602111222', 'A kdy?');
+    $foreign = app(TurnJournal::class)->start($company->id, AssistantMode::Customer, 'room', $room, null, (string) $input->messageId, 'v');
+    $last = new RunFollowUpTurn($company->id, 'room', $room, AssistantMode::Customer, $handoff, RecoverAssistantTurn::ROUNDS);
+
+    FollowUpTurns::run($last, []);
+
+    $errors = array_column(Turns::all($company), 'error', 'id');
+    $notified = array_column(array_column(Turns::handoffs($company), 'payload'), 'customer_notified', null);
+    expect($errors[$foreign->id])->toBe('retries_exhausted')
+        ->and(FollowUpTurns::turns($company)[0]->error)->toBe('not_started')
+        ->and(end($notified))->toBeFalse();
+});
+
+it('stažená odpověď navazujícího tahu: řemeslník dostane předání do vrácené místnosti a nový tah nevznikne', function () {
+    $company = $this->scene->company;
+    $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'ongoing', FollowUpTurns::ASKED, conversationKey: 'test'));
+    $handoff = FollowUpTurns::handoff($company, (string) $source->roomId);
+    CompanyActions::run($company, new AssignRoom($source->roomId, People::create($company, 'Jana', '+420731000111')));
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
+    app(EventConsumers::class)->run();
+    $follow = FollowUpTurns::turns($company)[0];
+
+    expect(CompanyActions::run($company, new UnassignRoom($source->roomId), actor: $this->scene->tradesman())->ok())->toBeTrue();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    $last = Turns::handoffs($company)[1];
+    expect(Turns::handoffs($company))->toHaveCount(2)
+        ->and($last['turn_id'])->toBe($follow->id)
+        ->and($last['payload']['customer_notified'])->toBeFalse()
+        ->and($last['payload']['last_input_id'])->toBe($follow->last_input_id)
+        ->and(CompanyContext::run($company->id, fn () => Proposal::query()->where('turn_id', $follow->id)->value('subject_id')))->toBe($source->roomId)
+        ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1);
+
+    $model = FakeModel::swap([]);
+    expect(Turns::run($company, $source->roomId))->toBeFalse()
+        ->and($model->prompts())->toBe([])
+        ->and(FollowUpTurns::turns($company))->toHaveCount(1);
 });
 
 it('když selže i poslední kolo, zůstane critical a další job se neposílá', function () {

@@ -38,8 +38,11 @@ final readonly class NoticeType implements ProposalType
         return PayloadSchema::json(self::shape());
     }
 
-    /** Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci. */
-    /** @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false} */
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
     private static function shape(): array
     {
         return PayloadSchema::object(['text' => PayloadSchema::TEXT]);

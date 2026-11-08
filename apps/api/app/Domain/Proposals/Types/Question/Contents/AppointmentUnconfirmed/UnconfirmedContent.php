@@ -24,17 +24,7 @@ final readonly class UnconfirmedContent extends QuestionContentModule
         return 'appointment_unconfirmed';
     }
 
-    public function payloadSchema(): string
-    {
-        return PayloadSchema::json($this->shape());
-    }
-
-    /**
-     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
-     *
-     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
-     */
-    private function shape(): array
+    protected function shape(): array
     {
         return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT]);
     }

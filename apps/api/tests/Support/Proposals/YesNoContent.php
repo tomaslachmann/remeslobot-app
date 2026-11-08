@@ -19,13 +19,13 @@ final readonly class YesNoContent extends QuestionContentModule
 
     public function validate(array $payload, string $code): void
     {
-        PayloadSchema::only($payload, json_decode($this->payloadSchema(), true, flags: JSON_THROW_ON_ERROR), $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::text($payload, 'text', $code);
     }
 
-    public function payloadSchema(): string
+    protected function shape(): array
     {
-        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]));
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]);
     }
 
     public function options(array $payload): array

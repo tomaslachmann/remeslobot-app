@@ -34,17 +34,7 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
      */
     abstract protected function accepted(array $payload): CommandCall;
 
-    public function payloadSchema(): string
-    {
-        return PayloadSchema::json($this->shape());
-    }
-
-    /**
-     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
-     *
-     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
-     */
-    private function shape(): array
+    protected function shape(): array
     {
         return PayloadSchema::object([
             'kind' => PayloadSchema::names($this->name()),

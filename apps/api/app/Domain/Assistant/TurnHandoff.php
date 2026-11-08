@@ -32,15 +32,17 @@ final readonly class TurnHandoff
     ) {}
 
     /**
-     * Předání z tahu (klíč `turn:{turn_id}:handoff`). Vrátí ID návrhu.
+     * Předání z tahu (klíč `turn:{turn_id}:handoff`). Vrátí ID návrhu. `$topic` jsou pole z tvrzení
+     * `handoff` (#629): o čem má řemeslník rozhodnout; záloha je nemá.
      *
      * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
+     * @param  array<string, mixed>  $topic
      */
-    public function ask(AssistantTurn $turn, FallbackReason $reason, bool $customerNotified, array $pendingTools): string
+    public function ask(AssistantTurn $turn, FallbackReason $reason, bool $customerNotified, array $pendingTools, array $topic = []): string
     {
         $key = TurnKey::handoff($turn->id);
         $proposalId = $this->existing($turn->companyId, $key)
-            ?? $this->raise($turn, $key, $this->refs($turn, $reason, $pendingTools, $customerNotified));
+            ?? $this->raise($turn, $key, [...$this->refs($turn, $reason, $pendingTools, $customerNotified), ...$topic]);
 
         if (! $this->journal->steps($turn)->hasProposal($proposalId)) {
             $this->journal->recordProposal($turn, $proposalId);

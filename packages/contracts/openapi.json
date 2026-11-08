@@ -3805,6 +3805,30 @@
                                             },
                                             "customer_notified": {
                                                 "type": "boolean"
+                                            },
+                                            "topic_kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "discount",
+                                                    "complaint",
+                                                    "work_date",
+                                                    "other"
+                                                ]
+                                            },
+                                            "requested_discount_bp": {
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ],
+                                                "minimum": 1,
+                                                "maximum": 10000
+                                            },
+                                            "quote_id": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ],
+                                                "format": "uuid"
                                             }
                                         },
                                         "required": [

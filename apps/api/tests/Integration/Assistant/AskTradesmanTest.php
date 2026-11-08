@@ -155,7 +155,7 @@ it('otázka z nástroje nahrazuje předání: po ask_tradesman záloha předán�
 
     [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?']);
 
-    // TODO(#214): s tvrzením `handoff` v `reply_customer` se předání vyřeší celé.
+    // TODO(#216): tah bez odpovědi dostane vynucené volání, tahle záloha v zákaznickém režimu zmizí.
     expect(questionKinds($a))->toBe(['text'])
         ->and(Turns::handoffs($a))->toBe([])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)

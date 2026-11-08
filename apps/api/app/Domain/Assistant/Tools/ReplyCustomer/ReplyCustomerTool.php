@@ -9,6 +9,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -21,6 +22,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -44,7 +46,8 @@ use App\Support\Tenancy\CompanyContext;
  * nepustí: podle druhu dostane model další pokus, nebo tah skončí předáním
  * ({@see ClaimKind::endsTurnWithoutSupport()}). Když brána rozhodne „navrhni“, odpověď jde na kartu
  * schválení ({@see defer()}, #630); zákazník mezitím dostane šablonu a tah končí (režim,
- * {@see TurnMode::handOver()}).
+ * {@see TurnMode::handOver()}). Když Bára věc nechává na řemeslníkovi (tvrzení `handoff`, #629), položí
+ * mu otázku ({@see handedOff()}) a tah končí; šablonu zákazníkovi pošle záloha režimu.
  *
  * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
  * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
@@ -63,6 +66,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         .'Cenu řekneš jen z potvrzeného ceníku ve scénáři, tvrzením price: místo částky napiš {claim:n} a částka se doplní sama. '
         .'Odpověď s cenou může počkat na souhlas řemeslníka. Cenu, která v ceníku není, neříkej, tu řekne řemeslník. '
         .'Termín tudy zatím neřekneš, na ten se zeptej řemeslníka. '
+        .'Když o něčem musí rozhodnout řemeslník (sleva, reklamace, termín práce), nic neslibuj a přidej tvrzení handoff: řekneš mu to ty a zákazník dostane krátkou větu, že mu to řekne řemeslník sám. Tvůj text se pak zákazníkovi neposílá a ask_tradesman k tomu nevolej. '
         .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';
 
     public const string SENT = 'Odpověď odešla zákazníkovi.';
@@ -74,6 +78,8 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const string CANNOT_REPLY = 'Tady odpověď neodejde.';
 
     public const string NOT_SENT = 'Odpověď neodešla, přepiš ji a zavolej nástroj znovu.';
+
+    public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
 
     /** Zpráva řemeslníkovi u odpovědi, která odešla bez ptaní, podle rodu persony: ženský, mužský tvar. */
     private const array NOTICE = ['Zákazníkovi jsem rovnou odpověděla: „%s“', 'Zákazníkovi jsem rovnou odpověděl: „%s“'];
@@ -139,6 +145,10 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         if ($this->holds($turn, [$run->idempotencyKey])) {
             return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true);
         }
+        $handedOff = $this->handedOff($call, $run);
+        if ($handedOff !== null) {
+            return $handedOff;
+        }
         $draft = $this->draft($call, $run, sends: true);
 
         return is_array($draft)
@@ -170,6 +180,29 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         }
 
         return CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereKey($outcome->proposalId)->where('type', ApprovalType::NAME)->exists());
+    }
+
+    /**
+     * Věc necháváme na řemeslníkovi (#629): dostane jednu otázku s tématem a slevou, klíčem tahu, takže
+     * po obnově druhá nevznikne. Stojí před složením odpovědi: text modelu nikam nejde, kontrola ani
+     * místnost „mluvím jen já“ se ho netýkají. `null` = v odpovědi předání není. Šablonu zákazníkovi
+     * pošle záloha režimu (tah bez odpovědi, {@see TurnMode::fallBack()}), ta už druhé předání nezaloží.
+     */
+    private function handedOff(ToolCall $call, ToolRun $run): ?ToolOutcome
+    {
+        if (ReplyClaims::claims($call) === []) {
+            return null;
+        }
+        $claims = app(ReplyClaims::class);
+        [, $resolved] = $claims->of($call, $run->turn);
+        $topic = $claims->handoff($resolved);
+
+        if ($topic === null) {
+            return null;
+        }
+        app(TurnHandoff::class)->ask($run->turn, FallbackReason::NoCustomerReply, true, [], $topic);
+
+        return new ToolOutcome(self::HANDED_OFF, endsTurn: true);
     }
 
     /**

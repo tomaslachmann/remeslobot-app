@@ -12,6 +12,7 @@ use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -77,13 +78,17 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
-     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
-     * pak rozhodne nástroj podle druhu). Podle druhu se nevětví.
+     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, některé bez opory (o odpovědi
+     * pak rozhodne nástroj podle druhu), nebo předání: z odpovědi k zákazníkovi nic nejde, takže
+     * není o čem rozhodovat ({@see handoff()}). Podle druhu se nevětví.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */
     public function decision(array $resolved, Actor $actor, ?string $personId): ?RiskDecision
     {
+        if ($this->handoff($resolved) !== null) {
+            return null;
+        }
         $strictest = null;
 
         foreach ($resolved as ['kind' => $kind, 'support' => $support]) {
@@ -95,6 +100,25 @@ final readonly class ReplyClaims implements ApprovedClaims
         }
 
         return $strictest;
+    }
+
+    /**
+     * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm ({@see HandsOff}, první
+     * takové tvrzení s oporou); `null` = nenechává. Předání má přednost před vším ostatním v odpovědi:
+     * zákazník dostane jen šablonu, ani potvrzená cena vedle předání k němu nejde.
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
+     * @return array<string, mixed>|null
+     */
+    public function handoff(array $resolved): ?array
+    {
+        foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
+            if ($kind instanceof HandsOff && $support !== null) {
+                return $kind->topic($claim);
+            }
+        }
+
+        return null;
     }
 
     /**

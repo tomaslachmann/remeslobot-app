@@ -853,6 +853,10 @@ export interface components {
             proposal_id: string | null;
             step_id: string | null;
             turn_id: string | null;
+            thinking: {
+                text: string;
+                duration_ms: number;
+            } | null;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {

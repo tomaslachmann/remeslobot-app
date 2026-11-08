@@ -3,8 +3,12 @@
 // že se se schématem nerozešly.
 import type { ModelEvent } from './events.ts';
 
-/** Události modelu, které stream rozhovoru do aplikace posílá. */
-export type ConversationTurnEvent = Extract<ModelEvent, { type: 'text_delta' | 'done' | 'error' }>;
+/**
+ * Události, které stream rozhovoru do aplikace posílá: `text_delta`, `done` a `error` ze slovníku
+ * modelu a `thinking_delta`, text volání modelu, které skončilo voláním nástroje (#705); model ho
+ * nezná, pozná ho až relé podle konce volání.
+ */
+export type ConversationTurnEvent = Extract<ModelEvent, { type: 'text_delta' | 'done' | 'error' }> | { type: 'thinking_delta'; text: string };
 
 export type ConversationStreamMessage =
   // Průběh odpovědi parťáka v tahu; celá odpověď pak přijde jako záznam rozhovoru.

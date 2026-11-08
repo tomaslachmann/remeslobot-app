@@ -27,6 +27,7 @@ export const entry = (seq: number, author: ConversationEntry['author'], text: st
   proposal_id: null,
   step_id: null,
   turn_id: turn,
+  thinking: null,
 });
 
 export const page = (entries: ConversationEntry[], overrides: Partial<ConversationDay> = {}): ConversationDay => ({

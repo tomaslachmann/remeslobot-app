@@ -8,6 +8,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\TurnKey;
+use Carbon\CarbonImmutable;
 
 /**
  * Uložené kroky tahu, ze kterých obnovený tah pokračuje (návrh §1.3, H3): poslední odpověď
@@ -26,6 +27,25 @@ final readonly class TurnSteps
         $replies = $this->of(TurnStepKind::ModelReply);
 
         return $replies === [] ? null : $replies[array_key_last($replies)];
+    }
+
+    /**
+     * Id záznamů volání modelu všech uložených odpovědí, v pořadí tahu.
+     *
+     * @return list<string>
+     */
+    public function replyCallIds(): array
+    {
+        return array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $this->of(TurnStepKind::ModelReply));
+    }
+
+    /** Čas posledního kroku před poslední odpovědí modelu: tehdy začalo poslední volání; `null` = nebylo před ním nic. */
+    public function lastCallStartedAt(): ?CarbonImmutable
+    {
+        $last = $this->lastReply();
+        $before = array_filter($this->steps, fn (TurnStepRecord $step) => $last !== null && $step->seq < $last->seq);
+
+        return $before === [] ? null : $before[array_key_last($before)]->created_at;
     }
 
     /**

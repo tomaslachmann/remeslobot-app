@@ -42,4 +42,9 @@ final readonly class FixedTurnOrigins implements TurnOrigins
     {
         return $this->customer;
     }
+
+    public function conversationOwner(string $turnId): ?string
+    {
+        return null;
+    }
 }

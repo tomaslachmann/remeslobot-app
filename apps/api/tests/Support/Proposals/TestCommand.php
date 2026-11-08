@@ -4,6 +4,7 @@ namespace Tests\Support\Proposals;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -14,8 +15,8 @@ use Tests\Support\Actions\ReturnData;
 
 /**
  * Odložený příkaz registrovaný jen v testu, za řemeslníka, který souhlasil: `{"fail": true}`
- * ho nechá odmítnout akcí, `{"throw_once": true}` při prvním provedení vyhodí výjimku
- * (porušení kontraktu), jinak provede prázdný příkaz s klíčem od exekutoru.
+ * ho nechá odmítnout akcí, `{"no_reason": true}` vrátí odmítnutí bez důvodu a bez záznamu příkazu,
+ * `{"throw_once": true}` při prvním provedení vyhodí výjimku (porušení kontraktu), jinak provede prázdný příkaz s klíčem od exekutoru.
  */
 final class TestCommand implements DeferredCommand
 {
@@ -31,8 +32,8 @@ final class TestCommand implements DeferredCommand
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        if (array_diff(array_keys($input), ['fail', 'throw_once']) !== []) {
-            throw new Rejection('invalid_payload', 'Testovací příkaz bere jen fail a throw_once.');
+        if (array_diff(array_keys($input), ['fail', 'no_reason', 'throw_once']) !== []) {
+            throw new Rejection('invalid_payload', 'Testovací příkaz bere jen fail, no_reason a throw_once.');
         }
     }
 
@@ -49,6 +50,10 @@ final class TestCommand implements DeferredCommand
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         self::$executed[] = ['actor' => $actor, 'command' => $command];
+
+        if (($command->input['no_reason'] ?? false) === true) {
+            return new Result(Outcome::Rejected, null);
+        }
         $result = app(Actions::class)->run($actor, ($command->input['fail'] ?? false) === true ? new RejectedByLimit : new ReturnData, $command->idempotencyKey);
 
         if (($command->input['throw_once'] ?? false) === true && ! self::$thrown) {

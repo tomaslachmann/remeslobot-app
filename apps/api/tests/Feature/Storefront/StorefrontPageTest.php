@@ -235,9 +235,14 @@ it('skript s novou cookie na každý požadavek po limitu adresy nic nezaloží 
         ->assertSee('>Zpráva navíc.</textarea>', escape: false)
         ->assertSee($company->name)
         ->assertDontSee('rate_limited');
-    expect((int) $rejected->headers->get('Retry-After'))->toBeGreaterThan(0)
+    expect((int) $rejected->headers->get('Retry-After'))->toBe(60)
         ->and($rejected->headers->hasCacheControlDirective('no-store'))->toBeTrue()
         ->and(storefrontWrites($company))->toBe($writes);
+
+    // Limit patří adrese, ne výloze: skript ho neobejde přechodem na další firmu.
+    $other = Companies::create('Malby Novák');
+    sendFromNewBrowser('/'.$other->slug, '203.0.113.7', 'Zpráva jiné firmě.')->assertStatus(429)->assertSee('Malby Novák');
+    expect(CompanyActions::count($other, 'room_messages'))->toBe(0);
 
     sendFromNewBrowser($url, '203.0.113.8', 'Zpráva od jiného zákazníka.')->assertStatus(303);
     expect(CompanyActions::count($company, 'room_messages'))->toBe(21);
@@ -285,6 +290,10 @@ it('hodinový strop adresy platí i pro skript, který si každou minutu počká
     $rejected = sendFromNewBrowser($url, '203.0.113.7', 'Zpráva navíc.')->assertStatus(429);
     expect((int) $rejected->headers->get('Retry-After'))->toBeGreaterThan(60)
         ->and(CompanyActions::count($company, 'room_messages'))->toBe(60);
+
+    // Hodinový strop drží jen tu adresu, ostatní zákazníci píšou dál.
+    sendFromNewBrowser($url, '203.0.113.8', 'Zpráva od jiného zákazníka.')->assertStatus(303);
+    expect(CompanyActions::count($company, 'room_messages'))->toBe(61);
 });
 
 it('zpráva těsně pod limitem relace projde jako dřív a otevře živý kanál', function () {
@@ -301,7 +310,11 @@ it('zpráva těsně pod limitem relace projde jako dřív a otevře živý kaná
     }
 
     $this->withUnencryptedCookies(storefrontCookies($last));
-    $this->get($url)->assertOk()->assertSee('Zpráva byla přijata.')->assertSee('id="storefront-live"', escape: false);
+    $page = $this->get($url)->assertOk()->assertSee('Zpráva byla přijata.')->assertSee('id="storefront-live"', escape: false);
+
+    // Kdo narazí na limit, dál vidí odpovědi na to, co už poslal.
+    $this->withUnencryptedCookies(storefrontCookies($page));
+    $this->post($url, ['_token' => $token, 'text' => 'Zpráva 11.'])->assertStatus(429)->assertSee('id="storefront-live"', escape: false);
 });
 
 it('po limitu neexistující výloha zůstane obecná 404 a neplatný text se do formuláře nevrací', function () {

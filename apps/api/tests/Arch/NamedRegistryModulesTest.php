@@ -18,6 +18,8 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
     $nestedCore = [
         'Assistant/Modes/Watcher/Cues/Guards/CueGuards.php' => 'Assistant/Modes/Watcher/Cues',
         'Assistant/Tools/ReplyCustomer/Claims/ClaimKinds.php' => 'Assistant/Tools/ReplyCustomer',
+        // TODO(#569): staří soudci označené sady (běh B #568) se smažou s celou složkou.
+        'Evals/Kinds/LabelledJudge/Judges/OldJudges.php' => 'Evals/Kinds/LabelledJudge',
         'Evals/Kinds/Turn/Fixtures/Fixtures.php' => 'Evals/Kinds/Turn',
         'Evals/Kinds/Turn/Outcome/OutcomeChecks.php' => 'Evals/Kinds/Turn',
         'Proposals/Types/Question/QuestionContents.php' => 'Proposals/Types/Question',

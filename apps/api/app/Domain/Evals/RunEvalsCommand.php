@@ -7,6 +7,7 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Cases\EvalCase;
+use App\Domain\Evals\Cases\LabelledSet;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\Isolation\EvalDatabase;
 use App\Domain\Evals\Running\Isolation\Isolation;
@@ -40,11 +41,12 @@ final class RunEvalsCommand extends Command
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
         {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
         {--export-judgments : uložit JSON posuzovaných odpovědí vedle reportu}
+        {--labelled-set= : místo případů posoudit starými soudci položky označené sady (běh B #568, TODO(#569))}
         {--markdown= : soubor, na jehož konec se připíše souhrn v Markdownu (CI)}';
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
+    public function handle(CaseLoader $loader, LabelledSet $labelled, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
     {
         $refusal = $database->refusal();
         if ($refusal !== null) {
@@ -58,10 +60,14 @@ final class RunEvalsCommand extends Command
         }
         $path = $this->option('path');
         $path = is_string($path) && $path !== '' ? $path : Config::string('ai.evals.cases');
+        $set = $this->option('labelled-set');
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
-            $cases = $loader->load($path, $this->selectedCases());
+            if (is_string($set) && ($this->option('case') !== [] || $this->option('path') !== null)) {
+                throw new InvalidArgumentException('`--labelled-set` posoudí celou sadu, `--case` ani `--path` s ním nejdou.');
+            }
+            $cases = is_string($set) ? $labelled->load($set) : $loader->load($path, $this->selectedCases());
             $target = self::target($cases, $repeat);
         } catch (InvalidArgumentException $e) {
             $this->components->error($e->getMessage());

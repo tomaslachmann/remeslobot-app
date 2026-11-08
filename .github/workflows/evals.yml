@@ -50,6 +50,12 @@ on:
         type: boolean
         required: false
         default: false
+      # TODO(#569): po přepnutí na promptfoo se vstup smaže.
+      old_judge_set:
+        description: "Posoudit označenou sadu starými soudci JudgeCheck a SentenceJudge místo případů (běh B #568): stojí peníze u Anthropicu, bez sol_judge a cases; repeat 1"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -155,8 +161,10 @@ jobs:
           AI_CHANGE_SENTENCE_THINKING: ${{ inputs.sentence_thinking }}
           AI_CHANGE_SENTENCE_EFFORT: ${{ inputs.sentence_effort }}
           SOL_JUDGE: ${{ inputs.sol_judge }}
+          OLD_JUDGE_SET: ${{ inputs.old_judge_set }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] && printf %s --export-judgments) --markdown="$GITHUB_STEP_SUMMARY"
+        # S `old_judge_set` (běh B #568, TODO(#569)) posoudí staří soudci označenou sadu místo případů; export podkladů je vždy.
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] || [ "$OLD_JUDGE_SET" = true ] && printf %s --export-judgments) $([ "$OLD_JUDGE_SET" = true ] && printf %s --labelled-set=evals/judge/labels/labelled-v1.json) --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

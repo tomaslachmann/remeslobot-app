@@ -11,6 +11,7 @@ const base = {
   requires_signature: false,
   created_at: '2026-11-07T09:00:00Z',
   room_id: null,
+  turn_id: null,
   appointments: [] as OpenProposal['appointments'],
 } as const;
 

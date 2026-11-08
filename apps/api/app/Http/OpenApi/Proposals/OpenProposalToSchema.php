@@ -55,9 +55,8 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
             'room_id' => PayloadSchema::NULLABLE_ID,
-        ], [
-            // TODO(#651): až mobil doplní fixtury, přesunout do povinných
             'turn_id' => PayloadSchema::NULLABLE_ID,
+        ], [
             'customer_message' => [
                 ...PayloadSchema::object(
                     ['customer' => ['type' => ['string', 'null']], 'text' => ['type' => 'string'], 'truncated' => ['type' => 'boolean']],

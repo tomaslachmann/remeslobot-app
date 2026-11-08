@@ -33,7 +33,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
 }
 
 function Conversation({ userId, companyId }: Props) {
-  const { pages, draft, settledSeq, newestSeq, endedTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -42,7 +42,10 @@ function Conversation({ userId, companyId }: Props) {
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null);
-  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew) : []), [pages, draft, settledSeq, proposals, isNew]);
+  const allRows = useMemo(
+    () => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns) : []),
+    [pages, draft, settledSeq, proposals, isNew, liveTurns],
+  );
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
   const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);

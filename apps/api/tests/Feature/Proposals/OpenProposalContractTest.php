@@ -15,13 +15,14 @@ use Tests\Support\Contracts;
 const OPEN_PROPOSALS_PATH = '/companies/{company}/proposals';
 
 /**
- * Výpis s jedním návrhem, který kontrakt přijímá; `$override` přepíše nebo doplní jeho pole.
+ * Výpis s jedním návrhem, který kontrakt přijímá; `$override` přepíše nebo doplní jeho pole, `$without` je vynechá.
  *
  * @param  array<string, mixed>  $override
+ * @param  list<string>  $without
  */
-function matchOpenProposal(array $override = []): void
+function matchOpenProposal(array $override = [], array $without = []): void
 {
-    ApiContract::matches(ContractFixture::response(['proposals' => [[
+    ApiContract::matches(ContractFixture::response(['proposals' => [array_diff_key([
         'id' => '00000000-0000-4000-8000-000000000001',
         'type' => 'notice',
         'status' => 'pending',
@@ -34,7 +35,7 @@ function matchOpenProposal(array $override = []): void
         'room_id' => null,
         'turn_id' => '00000000-0000-4000-8000-000000000003',
         ...$override,
-    ]]]), 'GET', OPEN_PROPOSALS_PATH);
+    ], array_flip($without))]]), 'GET', OPEN_PROPOSALS_PATH);
 }
 
 it('kontrakt má obsah každého druhu návrhu z registru přesně podle schématu modulu (#558)', function () {
@@ -76,3 +77,7 @@ it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $ove
     'kanál zprávy zákazníka, který není text' => [['customer_message' => ['customer' => null, 'text' => 'x', 'truncated' => false, 'channel' => null]]],
     'čas zprávy zákazníka, který není text' => [['customer_message' => ['customer' => null, 'text' => 'x', 'truncated' => false, 'received_at' => 5]]],
 ]);
+
+it('odmítne návrh bez `turn_id`: API ho posílá vždy, mimo tah jako null (#651)', function () {
+    expect(fn () => matchOpenProposal(without: ['turn_id']))->toThrow(AssertionFailedError::class, 'neodpovídá kontraktu');
+});

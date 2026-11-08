@@ -15,6 +15,7 @@ const handoff = (id: string, message?: CustomerMessage): ProposalOf<'question'> 
   requires_signature: false,
   created_at: '2026-11-07T09:00:00Z',
   room_id: 'r-1',
+  turn_id: null,
   ...(message ? { customer_message: message } : {}),
 });
 

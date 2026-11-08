@@ -36,6 +36,12 @@ export function useConversation(userId: string, companyId: string) {
   const [settledSeq, setSettledSeq] = useState<number | null>(null);
   const [endedTurns, setEndedTurns] = useState<ReadonlySet<string>>(new Set());
   const endTurn = useCallback((turnId: string) => setEndedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
+  // Tahy, které aplikace viděla ve streamu, z jakékoli události tahu: tah může začít voláním nástroje
+  // bez textu a rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu. Karta tahu na
+  // větu čeká dál (`conversationRows`).
+  const [streamedTurns, setStreamedTurns] = useState<ReadonlySet<string>>(new Set());
+  const turnSeen = useCallback((turnId: string) => setStreamedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
+  const liveTurns = useMemo(() => new Set([...streamedTurns].filter((turnId) => !endedTurns.has(turnId))), [endedTurns, streamedTurns]);
   const newestSeq = days.data ? (days.data.pages[0]?.entries.at(-1)?.seq ?? 0) : null;
   if (settledSeq === null && newestSeq !== null) setSettledSeq(newestSeq);
   const ids = useRef(new Map<string, string>());
@@ -59,8 +65,8 @@ export function useConversation(userId: string, companyId: string) {
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, endTurn, refreshProposals }),
-    [catchUp, endTurn, refreshProposals, today],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, endTurn, refreshProposals }),
+    [catchUp, endTurn, refreshProposals, today, turnSeen],
   );
 
   useEffect(
@@ -68,10 +74,15 @@ export function useConversation(userId: string, companyId: string) {
       openConversationSocket(companyId, {
         onMessage,
         onOpen: () => {
-          // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam.
+          // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam. Smazat hned, ne až po
+          // dočtení: tah po obnovení může mluvit dál a nový text by se přilepil k useknuté větě.
           setDraft(null);
-          // Výpis až po dočtení: karta z výpisu bez svého záznamu by nečekala na větu tahu (`isHeld`).
-          // TODO(#651): až návrh ponese tah, pořadí přestane být potřeba a `reconnected` nemusí vracet promise.
+          // Výpis až po dočtení. `turn_id` návrhu (#651) samo nestačí: tah platí, jen když ho rozhovor
+          // zná z řádku dneška, z rozepsané věty nebo ze streamu (`liveTurns`, `conversationRows`),
+          // jinak je to tah u zákazníka nebo Hlídače, na jehož větu se nečeká. Rozepsaná věta je teď
+          // pryč a tah zná jen `liveTurns`: karta pod ní čeká dál, i když výpis předběhne záznamy tahu
+          // z výpadku nebo další text tahu (`isHeld`). Konec tahu z výpadku stream nepošle: když nepřijde
+          // ani věta, kartu po tichu ukáže `useCardReveal`.
           void reconnected().then(refreshProposals);
         },
         onClose: () => setDraft(closeDraft),
@@ -123,6 +134,8 @@ export function useConversation(userId: string, companyId: string) {
     newestSeq,
     /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useCardReveal`. */
     endedTurns,
+    /** Tahy, které aplikace viděla ve streamu a které neskončily; i bez textu a i když rozepsaná věta zmizela. */
+    liveTurns,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),
     clearSendError: useCallback(() => setSendError(null), []),

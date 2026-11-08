@@ -1019,7 +1019,7 @@ export interface components {
             /** Format: uuid */
             room_id: string | null;
             /** Format: uuid */
-            turn_id?: string | null;
+            turn_id: string | null;
             /** @description Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. `channel`: kanál, kterým zpráva přišla, stejný jako `channel` zprávy v historii místnosti. `received_at`: okamžik přijetí jako ISO 8601 v UTC, stejně jako `created_at` zprávy v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není. */
             customer_message?: {
                 customer: string | null;

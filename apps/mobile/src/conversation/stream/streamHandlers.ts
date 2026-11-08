@@ -28,6 +28,8 @@ export type StreamContext = {
   catchUp: () => void;
   today: () => readonly ConversationEntry[];
   setDraft: (update: (current: Draft | null) => Draft | null) => void;
+  /** Přišla událost tahu (i `done` po volání nástroje bez textu): aplikace tah viděla, jeho karta čeká na větu. */
+  turnSeen: (turnId: string) => void;
   /** Tah skončil: karta bez věty už na nic nečeká. */
   endTurn: (turnId: string) => void;
   /** Vznikl návrh: událost data nenese, přijdou z výpisu návrhů. */
@@ -55,7 +57,11 @@ const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: st
 
 const streamHandlers: Handlers<ConversationStreamMessage, StreamContext> = {
   entry_added: (_, { catchUp }) => catchUp(),
-  turn_event: ({ turn_id: turnId, event }, context) => dispatch(turnHandlers, event, { ...context, turnId }),
+  // Napřed `turnSeen`, pak obsluha: `done(end_turn)` a `error` tah hned zase ukončí (`endTurn`).
+  turn_event: ({ turn_id: turnId, event }, context) => {
+    context.turnSeen(turnId);
+    dispatch(turnHandlers, event, { ...context, turnId });
+  },
   proposal_raised: (_, { refreshProposals }) => refreshProposals(),
 };
 

@@ -3,12 +3,13 @@ import { useOnline } from '@/connectivity/useOnline';
 
 /**
  * Text v liště rozhovoru a jeho odeslání. Neodeslaný text se vrátí do pole, další odeslání ho pošle
- * se stejným ID; co mezitím přibylo, zůstane za ním. Dokud zpráva odchází, další odeslat nejde
- * (`sendDisabled`): stejný text by jinak dostal nové ID a vznikly by dva záznamy. Psát jde dál, pole
- * nevypínáme, jinak by každá zpráva shodila klávesnici. Jen když na zprávu čeká opakování po výpadku
- * (`waiting`), je lišta vypnutá a zpráva v ní zůstane vidět.
+ * se stejným ID; co mezitím přibylo, zůstane za ním. Dokud zpráva odchází, další se neodešle a řekne
+ * se proč (`explainBusy`): stejný text by jinak dostal nové ID a vznikly by dva záznamy. Psát jde dál,
+ * pole nevypínáme, jinak by každá zpráva shodila klávesnici. Jen když na zprávu čeká opakování po
+ * výpadku (`waiting`), je lišta vypnutá a zpráva v ní zůstane vidět. `send` vrátí `false`, když
+ * zpráva bez signálu ani nezačala; text pak z pole vůbec neodejde.
  */
-export function useComposer(send: (text: string) => Promise<boolean>, clearSendError: () => void) {
+export function useComposer(send: (text: string) => Promise<boolean> | false, clearSendError: () => void, explainBusy: () => void) {
   const [text, setText] = useState('');
   const [outgoing, setOutgoing] = useState<string | null>(null);
   const latest = useRef('');
@@ -23,11 +24,18 @@ export function useComposer(send: (text: string) => Promise<boolean>, clearSendE
 
   async function submit() {
     const message = text.trim();
-    if (message === '' || running.current) return;
+    if (message === '') return;
+    if (running.current) {
+      explainBusy();
+
+      return;
+    }
+    const delivery = send(message);
+    if (delivery === false) return;
     running.current = true;
     setOutgoing(message);
     update('');
-    const delivered = await send(message);
+    const delivered = await delivery;
     running.current = false;
     setOutgoing(null);
     if (!delivered) {
@@ -41,5 +49,5 @@ export function useComposer(send: (text: string) => Promise<boolean>, clearSendE
     if (value === '') clearSendError();
   }
 
-  return { shownText: waiting ? outgoing : text, waiting, sendDisabled: outgoing !== null, onChangeText, submit };
+  return { shownText: waiting ? outgoing : text, waiting, onChangeText, submit };
 }

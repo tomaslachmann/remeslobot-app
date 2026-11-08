@@ -118,8 +118,7 @@ export class RoomHistory {
   readonly write = async (draft: RoomDraft, key: IdempotencyHeader): Promise<void> => {
     const written = await this.source.write(draft, key);
     this.writtenDuringRead.set(written.id, written);
-    const { messages } = this.current;
-    if (messages !== null) this.set({ messages: [...messages.filter(({ id }) => id !== written.id), written] });
+    this.changeMessages((messages) => [...messages.filter(({ id }) => id !== written.id), written]);
   };
 
   /** Vrátí čekající zprávu a vyřadí ji z historie (vrácenou API v historii nemá); vrátí ji i s textem. */
@@ -127,8 +126,7 @@ export class RoomHistory {
     const undone = await this.source.undo(messageId, key);
     this.writtenDuringRead.delete(messageId);
     this.undoneDuringRead.add(messageId);
-    const { messages } = this.current;
-    if (messages !== null) this.set({ messages: messages.filter(({ id }) => id !== messageId) });
+    this.changeMessages((messages) => messages.filter(({ id }) => id !== messageId));
 
     return undone;
   };
@@ -194,6 +192,13 @@ export class RoomHistory {
       this.failed = () => this.narrow(wanted);
       this.returnToLastShown();
     }
+  }
+
+  /** Promítne zápis nebo vrácení do zobrazených zpráv i do posledního stavu, ke kterému se dá vrátit. */
+  private changeMessages(change: (messages: readonly RoomMessage[]) => readonly RoomMessage[]): void {
+    if (this.lastShown !== null) this.lastShown = { ...this.lastShown, messages: change(this.lastShown.messages) };
+    const { messages } = this.current;
+    if (messages !== null) this.set({ messages: change(messages) });
   }
 
   /** Vrátí poslední zobrazený stav i s tím, co se mezitím zapsalo; rozběhlé čtení se zahodí. */

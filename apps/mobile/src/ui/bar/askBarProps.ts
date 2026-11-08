@@ -32,6 +32,4 @@ export type AskBarInput = {
   elapsedSeconds?: number;
   /** Lišta nic nepřijme (pole, mikrofon i šipka jsou vypnuté). */
   disabled?: boolean;
-  /** Odeslat teď nejde (předchozí zpráva ještě odchází), psát ano: pole drží klávesnici. */
-  sendDisabled?: boolean;
 };

@@ -6,6 +6,7 @@ export const conversationTexts = {
   drawer: 'Šuplík',
   loading: 'Načítám rozhovor',
   retry: 'Zkusit znovu',
+  stillSending: roomTexts.composer.stillSending,
   /** Připnutá karta (#650): znění je volba agenta, návrh chybí (#652). */
   pinnedCard: {
     more: (count: number) => `Celkem na tebe čeká ${count}.`,

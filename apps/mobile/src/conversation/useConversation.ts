@@ -6,6 +6,7 @@ import { isOnline } from '@/connectivity/onlineSignal';
 import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
+import { conversationTexts } from './conversationTexts';
 import { useReadFailure } from './failures/useReadFailure';
 import { proposalsKey } from './proposals/proposalSource';
 import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
@@ -116,17 +117,9 @@ export function useConversation(userId: string, companyId: string) {
     return () => clearTimeout(timer);
   }, [draft]);
 
-  /**
-   * Pošle zprávu. Opakování po neúspěchu nese stejné ID, server nezaloží druhou. Bez signálu nic nezačne
-   * a text se vrátí do pole: čekající zpráva by po připojení odešla sama (ADR 0043).
-   */
-  const send = useCallback(
+  /** Doručí zprávu; opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
+  const deliver = useCallback(
     async (text: string): Promise<boolean> => {
-      if (!isOnline()) {
-        setSendError(networkFailure.message);
-
-        return false;
-      }
       const id = ids.current.get(text) ?? newUuid();
       ids.current.set(text, id);
       try {
@@ -142,6 +135,20 @@ export function useConversation(userId: string, companyId: string) {
       }
     },
     [newUuid, sent, source],
+  );
+
+  /**
+   * Pošle zprávu. Bez signálu nezačne (`false`) a text zůstane v poli: čekající zpráva by po připojení
+   * odešla sama (ADR 0043).
+   */
+  const send = useCallback(
+    (text: string): Promise<boolean> | false => {
+      if (isOnline()) return deliver(text);
+      setSendError(networkFailure.message);
+
+      return false;
+    },
+    [deliver],
   );
 
   const pages = useMemo(() => days.data?.pages ?? [], [days.data]);
@@ -161,6 +168,8 @@ export function useConversation(userId: string, companyId: string) {
     loading: days.isPending,
     error: sendError ?? (readFailure ? failureMessage(readFailure) : null),
     clearSendError: useCallback(() => setSendError(null), []),
+    /** Řekne, proč teď nejde poslat další: předchozí zpráva ještě odchází. Výsledek zprávy to přepíše. */
+    explainBusy: useCallback(() => setSendError(conversationTexts.stillSending), []),
     send,
     seen: source.seen,
     retry: () => void days.refetch(),

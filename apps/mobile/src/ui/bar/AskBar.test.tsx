@@ -1,4 +1,3 @@
-import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, tap, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
@@ -85,16 +84,6 @@ it('vypnutá lišta nepřijme text a mikrofon ani šipka nejdou stisknout; čte�
   for (const label of ['Mluvit', 'Odeslat']) {
     expect(buttonNamed(bar, label)?.props).toMatchObject({ disabled: true, accessibilityState: { disabled: true } });
   }
-});
-
-it('když odeslat nejde, šipka ani klávesa nic nepošlou a psát jde dál', async () => {
-  const props = barProps({ text: 'kdy jsem byl u Malého', sendDisabled: true });
-  const bar = await renderBar(props);
-
-  expect(field(bar).props.editable).toBe(true);
-  expect(buttonNamed(bar, 'Odeslat')?.props.disabled).toBe(true);
-  await act(async () => field(bar).props.onSubmitEditing());
-  expect(props.onSend).not.toHaveBeenCalled();
 });
 
 it('v klidu lišta nic neohlásí a nic se nehýbe', async () => {

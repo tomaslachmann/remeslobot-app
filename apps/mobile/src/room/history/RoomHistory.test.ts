@@ -343,6 +343,34 @@ it('po návratu se starý stav zapomene: dočtené zprávy další ťuknutí bez
   expect(ids()?.[0]).toBe('z');
 });
 
+it('zpráva zapsaná mezi dvěma čteními se při návratu k poslednímu stavu neztratí', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  await history.write({ text: 'nova', channel: 'sms' }, key);
+  const second = history.narrow('job-2');
+
+  reads[1]?.reject(networkFailure);
+  await second;
+  reads[0]?.reject(networkFailure);
+  await first;
+
+  expect(ids()).toEqual(['a', 'b', 'nova']);
+});
+
+it('zpráva vrácená mezi dvěma čteními se při návratu k poslednímu stavu neobjeví', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  await history.undo('a', key);
+  const second = history.narrow('job-2');
+
+  reads[1]?.reject(networkFailure);
+  await second;
+  reads[0]?.reject(networkFailure);
+  await first;
+
+  expect(ids()).toEqual(['b']);
+});
+
 it('výpadek filtru bez dat k vrácení zůstane chybou s „Zkusit znovu“', async () => {
   const replies: Promise<readonly RoomMessage[]>[] = [Promise.reject(networkFailure), Promise.resolve(page('c'))];
   const source: RoomSource = {

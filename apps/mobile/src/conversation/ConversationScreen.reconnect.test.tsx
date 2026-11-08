@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RETRY_WINDOW_MS, SIGNAL_SETTLE_MS } from '@/api/interruptedWrites/interruptedWriteRetry';
 import { networkFailure } from '@/api/rejection';
+import { conversationTexts } from '@/conversation/conversationTexts';
 import { entry, MESSAGES_PATH, open, page, PROPOSALS_PATH, requests } from '@/testSupport/conversationScreen';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
@@ -13,6 +14,20 @@ vi.mock('react-native-safe-area-context', async () => (await import('@/testSuppo
 vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+/** `disabled` lišty při každém vykreslení: jediné vypnutí bere poli focus a shazuje klávesnici. */
+const barDisabled = vi.hoisted(() => [] as (boolean | undefined)[]);
+vi.mock('@/ui/bar/AskBar', async (original) => {
+  const actual = await original<typeof import('@/ui/bar/AskBar')>();
+
+  return {
+    AskBar: (props: Parameters<typeof actual.AskBar>[0]) => {
+      barDisabled.push(props.disabled);
+
+      return actual.AskBar(props);
+    },
+  };
+});
 
 beforeEach(() => resetNativeSystem());
 afterEach(async () => {
@@ -102,12 +117,12 @@ it('když signál nepřijde včas, text se vrátí do pole a chyba se ukáže ja
   expect(textsOf(screen)).toContain(networkFailure.message);
 });
 
-it('druhé odeslání téhož textu během opakování nic nepošle a nezaloží druhý záznam; text zůstane v poli', async () => {
+it('druhé odeslání téhož textu během opakování nic nepošle, řekne proč a text zůstane v poli', async () => {
   const { screen, server } = await conversation(['network', { status: 200, body: entry(2, 'tradesman', TEXT) }]);
   await send(screen, TEXT);
   await send(screen, TEXT);
 
-  expect(sendBar(screen)?.props.disabled).toBe(true);
+  expect(textsOf(screen)).toContain(conversationTexts.stillSending);
   expect(byType(screen, 'TextInput')[0]?.props.editable).toBe(true);
 
   await act(async () => byType(screen, 'TextInput')[0]?.props.onSubmitEditing());
@@ -118,7 +133,18 @@ it('druhé odeslání téhož textu během opakování nic nepošle a nezaloží
   expect(puts).toHaveLength(2);
   expect(new Set(puts.map(({ path }) => path)).size).toBe(1);
   expect(input(screen)).toBe(TEXT);
-  expect(sendBar(screen)?.props.disabled).toBe(false);
+  expect(textsOf(screen)).not.toContain(conversationTexts.stillSending);
+});
+
+it('když se odesílání po opakování nepovede, hlášku o odesílání nahradí důvod', async () => {
+  const { screen } = await conversation(['network']);
+  await send(screen, TEXT);
+  await send(screen, TEXT);
+
+  await flush(SIGNAL_SETTLE_MS * 2 + 1_000);
+
+  expect(textsOf(screen)).not.toContain(conversationTexts.stillSending);
+  expect(textsOf(screen)).toContain(networkFailure.message);
 });
 
 it('během běžného odesílání zůstává pole aktivní a prázdné, psát jde dál', async () => {
@@ -133,10 +159,14 @@ it('během běžného odesílání zůstává pole aktivní a prázdné, psát j
 it('bez signálu se zpráva nezařadí: text je hned zpátky v poli a po připojení nic neodejde', async () => {
   const { screen, server } = await conversation([{ status: 200, body: entry(2, 'tradesman', TEXT) }]);
   await setOnline(false);
+  barDisabled.length = 0;
+  const typed = `${TEXT}  `;
 
-  await send(screen, TEXT);
+  await send(screen, typed);
 
-  expect(input(screen)).toBe(TEXT);
+  expect(barDisabled.some(Boolean)).toBe(false);
+  // Beze změny i s mezerami: text z pole vůbec neodešel, jinak by se vrátil oříznutý.
+  expect(input(screen)).toBe(typed);
   expect(byType(screen, 'TextInput')[0]?.props.editable).toBe(true);
   expect(textsOf(screen)).toContain(networkFailure.message);
 

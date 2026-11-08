@@ -14,9 +14,10 @@ use Carbon\CarbonImmutable;
 
 /**
  * Co si parťák v tahu promýšlel (#705): text, který napsal před voláním nástrojů, a jak dlouho to
- * trvalo, od začátku tahu do začátku volání, které píše odpověď (nebo do konce posledního volání nástroje na stropu). Skládá se z deníku tahu, takže obnovený
- * tah dostane totéž. O tom, co je přemýšlení, rozhoduje jen volání nástroje, ne obsah textu
- * (ADR 0041). Záznam volání, který nejde přečíst, ve stopě chybí, odpověď tím neutrpí.
+ * trvalo, od začátku tahu do začátku volání, které píše odpověď (nebo do konce posledního volání
+ * modelu, které volá nástroj). Skládá se z deníku tahu, takže obnovený tah dostane totéž. O tom, co
+ * je přemýšlení, rozhoduje jen volání nástroje, ne obsah textu (ADR 0041). Záznam volání, který
+ * nejde přečíst, ve stopě chybí, odpověď tím neutrpí.
  */
 final readonly class TurnThinking
 {
@@ -44,7 +45,7 @@ final readonly class TurnThinking
 
     /**
      * Kdy přemýšlení skončilo: začátkem volání, které píše odpověď. Skončil-li tah voláním nástroje
-     * (strop), odpověď už nepřijde a přemýšlení trvalo do konce toho volání.
+     * (strop), odpověď už nepřijde a přemýšlení trvalo do konce posledního volání modelu.
      *
      * @param  list<RecordedCall>  $calls
      */

@@ -7,8 +7,6 @@ use App\Domain\Actions\HardLimit;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
@@ -18,7 +16,6 @@ use App\Domain\Conversation\Actions\AttachEntryThinking;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryThinking;
-use App\Domain\Events\EventConsumers;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
@@ -70,20 +67,6 @@ function repliesUpToToolLimit(): array
         ...array_map(fn (string $day) => freeTimeOn($day), ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16', '2026-11-17']),
         freeTimeOn('2026-11-18', 'A poslední den.'),
     ];
-}
-
-function drainThinkingEvents(): void
-{
-    do {
-        $processed = app(EventConsumers::class)->run();
-    } while ($processed > 0);
-}
-
-function firstTurn(Appointments $scene): AssistantTurn
-{
-    [$row] = Turns::all($scene->company);
-
-    return CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->whereKey($row->id)->firstOrFail()->turn());
 }
 
 /** Pevná hranice odmítne každý zápis přemýšlení: rozhovor řekne ne, tah jde dál. */
@@ -204,7 +187,7 @@ it('délka na stropu nástrojů běží do konce posledního volání, ne „Př
 
         return $last;
     }]);
-    $turn = firstTurn($scene);
+    $turn = Turns::first($scene->company);
     $steps = CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turn_steps')->where('turn_id', $turn->id)->where('kind', 'model_reply')->orderBy('seq')->get());
 
     expect(app(TurnThinking::class)->of($turn)?->durationMs)
@@ -215,13 +198,13 @@ it('délka na stropu nástrojů běží do konce posledního volání, ne „Př
 it('odkaz na návrh zapsaný za blokem přemýšlení od bloku neodvede', function () {
     Queue::fake();
     $scene = Appointments::scene();
-    drainThinkingEvents();
+    Turns::drainEvents();
 
     TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [
         freeTimeOn('2026-11-10', 'Mrknu do kalendáře.'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Dopoledne, nebo odpoledne?']),
         function (): Reply {
-            drainThinkingEvents();
+            Turns::drainEvents();
 
             return Reply::withText('');
         },
@@ -234,14 +217,14 @@ it('odkaz na návrh zapsaný za blokem přemýšlení od bloku neodvede', functi
 it('na stropu nástrojů s odkazem na návrh za posledním blokem zůstane přemýšlení u bloku', function () {
     Queue::fake();
     $scene = Appointments::scene();
-    drainThinkingEvents();
+    Turns::drainEvents();
 
     TradesmanTurns::ask($scene, 'Kdy mám volno?', [
         freeTimeOn('2026-11-09', 'Začnu dneškem.'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Dopoledne, nebo odpoledne?']),
         ...array_map(fn (string $day) => freeTimeOn($day), ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16']),
         function (): Reply {
-            drainThinkingEvents();
+            Turns::drainEvents();
 
             return failedFreeTime('Ještě jednou.');
         },
@@ -259,7 +242,7 @@ it('tah se závěrečným textem, který ještě projde zálohou, přemýšlení
     $scene = Appointments::scene();
     TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [freeTimeOn('2026-11-10', 'Mrknu do kalendáře.'), Reply::withText('Zítra máš volno.')]);
 
-    app(TurnModes::class)->of(AssistantMode::Tradesman)->afterFallback(firstTurn($scene));
+    app(TurnModes::class)->of(AssistantMode::Tradesman)->afterFallback(Turns::first($scene->company));
 
     expect(blocksOf($scene)[0]['thinking'])->toBeNull();
 });

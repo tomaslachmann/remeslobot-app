@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Running\JudgmentExport\ChangeSentence;
 use App\Domain\Evals\Running\Conclusion\JudgeVerdict;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentKind;
 use App\Domain\Evals\Running\JudgmentExport\TurnEvidence;
+use RuntimeException;
 
 final readonly class ChangeSentenceJudgment implements JudgmentKind
 {
@@ -36,10 +37,10 @@ final readonly class ChangeSentenceJudgment implements JudgmentKind
             /** @var list<string> $known */
             $known = $variants[$variant]['failures'] ?? [];
             $variants[$variant] = [...$variants[$variant],
-                'claims' => array_map(fn (array $claim, int $index) => ['id' => $ids[$index] ?? (string) $index, 'verdict' => $claim['verdict'], 'reason' => $claim['reason']], $verdict->claims, array_keys($verdict->claims)),
+                'claims' => array_map(fn (array $claim, int $index) => ['id' => $ids[$index] ?? throw new RuntimeException("Varianta {$variant} nemá id tvrzení {$index}."), 'verdict' => $claim['verdict'], 'reason' => $claim['reason']], $verdict->claims, array_keys($verdict->claims)),
                 'naturalness' => $verdict->naturalness,
                 'failures' => [...$known, ...$verdict->failures()],
-                'judge_call' => $verdict->judged() ? ['model' => $verdict->model, 'cost_microusd' => $verdict->costMicroUsd] : null,
+                'judge_call' => $verdict->judged() && $verdict->charged ? ['model' => $verdict->model, 'cost_microusd' => $verdict->costMicroUsd] : null,
             ];
             $run['details']['variants'] = $variants;
         }

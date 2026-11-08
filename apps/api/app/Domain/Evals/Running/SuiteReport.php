@@ -24,7 +24,7 @@ use App\Domain\Evals\Running\Conclusion\Conclusion;
  * Report je jediná cesta do souboru reportu, exportu, na konzoli i do souhrnu v Markdownu, proto
  * tajemství ({@see Secrets}) skryje tady: chyba poskytovatele v selhání běhu může zopakovat klíč.
  *
- * @phpstan-type Judgment array{id: string, kind: string, variant: string|null}
+ * @phpstan-type Judgment array{id: string, kind: string, variant: string|null, claims: int}
  * @phpstan-type Run array{run: int, passed: bool, failures: list<string>, model_calls: int, model_call_ids: list<string|null>, latency_ms: int, input_tokens: int, output_tokens: int, cost_microusd: int|null, details: array<string, mixed>, judgments: list<Judgment>, not_judged: int}
  * @phpstan-type CaseSummary array{id: string, kind: string, runs: int, passed_runs: int, pass_rate: float|null, pass_k: bool|null, awaiting_judge: int, cost_microusd: int|null, results: list<Run>}
  * @phpstan-type RunCalls array{case: string, run: int, counted: bool, model_calls: list<array<string, mixed>>}
@@ -95,7 +95,7 @@ final readonly class SuiteReport
                 'passed_runs' => $passed,
                 'pass_rate' => self::ratio($passed, count($runs)),
                 'pass_k' => $this->passK($runs),
-                'awaiting_judge' => array_sum(array_map(fn (array $run) => count($run['judgments']), $runs)),
+                'awaiting_judge' => array_sum(array_map(fn (array $run) => count(array_unique(array_column($run['judgments'], 'id'))), $runs)),
                 'cost_microusd' => self::total(array_column($runs, 'cost_microusd')),
                 'results' => $runs,
             ];
@@ -145,6 +145,12 @@ final readonly class SuiteReport
         $summary = $this->summary();
 
         return $this->stopped === null && $summary['cases_pass_k'] === $summary['cases'];
+    }
+
+    /** Soubor exportu `*.judgments.json` vedle reportu. */
+    public static function judgmentsFile(string $report): string
+    {
+        return substr($report, 0, -strlen('.json')).'.judgments.json';
     }
 
     /**

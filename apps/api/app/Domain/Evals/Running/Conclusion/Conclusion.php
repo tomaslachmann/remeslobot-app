@@ -44,11 +44,14 @@ final readonly class Conclusion
      */
     private function concluded(array $run, JudgeVerdicts $verdicts): array
     {
+        // Položky s týmž id se počítají a účtují jednou. TODO(#569): export zatím dá každé variantě
+        // vlastní id i nad stejnou větou, soudce ji tak posoudí vícekrát; spojí je krok 3.
         $charged = [];
         foreach ($run['judgments'] as $judgment) {
-            $verdict = $verdicts->of($judgment['id']);
-            $run = $this->kinds->get($judgment['kind'])->conclude($run, $judgment, isset($charged[$judgment['id']]) ? $verdict->withoutCost() : $verdict);
-            $run['not_judged'] += $verdict->judged() ? 0 : 1;
+            $verdict = $verdicts->of($judgment['id'], $judgment['claims']);
+            $reused = isset($charged[$judgment['id']]);
+            $run = $this->kinds->get($judgment['kind'])->conclude($run, $judgment, $reused ? $verdict->reused() : $verdict);
+            $run['not_judged'] += $verdict->judged() || $reused ? 0 : 1;
             $charged[$judgment['id']] = true;
         }
 

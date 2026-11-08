@@ -12,6 +12,7 @@ final readonly class JudgeVerdict
     /**
      * @param  list<array{claim: string, verdict: string, reason: string}>  $claims
      * @param  string|null  $notJudgedReason  proč verdikt není; `null` = posouzeno
+     * @param  bool  $charged  `false` = položku s tímtéž id už v běhu zaplatil jiný záznam
      */
     public function __construct(
         public array $claims,
@@ -19,6 +20,7 @@ final readonly class JudgeVerdict
         public ?int $costMicroUsd,
         public ?string $model,
         public ?string $notJudgedReason = null,
+        public bool $charged = true,
     ) {}
 
     public static function notJudged(string $reason): self
@@ -33,6 +35,7 @@ final readonly class JudgeVerdict
 
     /**
      * Popis každého tvrzení, které neprošlo, nebo jedno „neposouzeno“.
+     * TODO(#569): stejný text skládají `JudgeCheck` a `SentenceVerdict`, krok 3 je o něj připraví.
      *
      * @return list<string>
      */
@@ -47,9 +50,9 @@ final readonly class JudgeVerdict
         return array_values(array_map(fn (array $claim) => sprintf('soudce: „%s“ %s (%s)', $claim['claim'], $claim['verdict'] === 'unsure' ? 'neví' : 'neplatí', $claim['reason']), $failed));
     }
 
-    /** Tentýž verdikt bez ceny: stejná věta v jiné variantě se u soudce platila jen jednou. */
-    public function withoutCost(): self
+    /** Tentýž verdikt u další varianty se stejnou položkou: soudce ji posoudil a účtoval jednou. */
+    public function reused(): self
     {
-        return new self($this->claims, $this->naturalness, null, $this->model, $this->notJudgedReason);
+        return new self($this->claims, $this->naturalness, $this->costMicroUsd, $this->model, $this->notJudgedReason, false);
     }
 }

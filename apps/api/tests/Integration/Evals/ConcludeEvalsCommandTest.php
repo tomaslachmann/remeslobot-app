@@ -30,9 +30,14 @@ function awaitingRun(int $round, array $judgments, array $details = [], array $f
     ];
 }
 
-function conversationJudgment(string $id): array
+function conversationJudgment(string $id, int $claims = 1): array
 {
-    return ['id' => $id, 'kind' => 'conversation', 'variant' => null];
+    return ['id' => $id, 'kind' => 'conversation', 'variant' => null, 'claims' => $claims];
+}
+
+function sentenceJudgment(string $id, ?string $variant, int $claims = 1): array
+{
+    return ['id' => $id, 'kind' => 'change_sentence', 'variant' => $variant, 'claims' => $claims];
 }
 
 function writeConcludeReport(string $dir, array $cases, int $repeat = 1, ?string $stopped = null): string
@@ -190,8 +195,8 @@ it('selhání z evals:run zůstane a verdikty se k němu přidají', function ()
 
 it('compare: varianta dostane verdikty, naturalness, cenu a selhání s předponou; stejnou větu platí jednou', function () {
     $judgments = [
-        ['id' => 'v:1', 'kind' => 'change_sentence', 'variant' => 'a'],
-        ['id' => 'v:1', 'kind' => 'change_sentence', 'variant' => 'b'],
+        sentenceJudgment('v:1', 'a'),
+        sentenceJudgment('v:1', 'b'),
     ];
     $details = ['variants' => [
         'a' => ['sentence' => 'Stejná.', 'claim_ids' => ['names_real'], 'claims' => [], 'naturalness' => null, 'failures' => [], 'judge_call' => null],
@@ -210,12 +215,12 @@ it('compare: varianta dostane verdikty, naturalness, cenu a selhání s předpon
             'failures' => ['soudce: „Tvrzení.“ neplatí (Chybí jméno.)'],
             'judge_call' => ['model' => 'gpt-6.1-sol', 'cost_microusd' => 2000],
         ])
-        ->and($run['details']['variants']['b']['judge_call'])->toBe(['model' => 'gpt-6.1-sol', 'cost_microusd' => null])
+        ->and($run['details']['variants']['b']['judge_call'])->toBeNull()
         ->and($run['details']['variants']['b']['naturalness'])->toBe(4);
 });
 
 it('neposouzená varianta nepřijde o výsledek: chyba je u varianty i v běhu, verdikty a cena zůstanou prázdné', function () {
-    $judgments = [['id' => 'v:1', 'kind' => 'change_sentence', 'variant' => 'a']];
+    $judgments = [sentenceJudgment('v:1', 'a')];
     $details = ['variants' => ['a' => ['claim_ids' => ['names_real'], 'claims' => [], 'naturalness' => null, 'failures' => [], 'judge_call' => null]]];
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, $judgments, $details)], kind: 'change_sentence')]);
 
@@ -227,7 +232,7 @@ it('neposouzená varianta nepřijde o výsledek: chyba je u varianty i v běhu, 
 });
 
 it('outcome.change_sentence v tahu bez varianty zapíše jen selhání', function () {
-    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [['id' => 'v:1', 'kind' => 'change_sentence', 'variant' => null]])])]);
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', null)])])]);
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'unsure', 'Nejde poznat.')])])->assertFailed();
 
@@ -244,6 +249,21 @@ it('bez reportu nebo s rozbitým reportem nic nespočítá a skončí neposouzen
     'neexistuje' => [fn (string $dir) => $dir.'/nic.json'],
     'neplatný JSON' => [function (string $dir) {
         File::put($dir.'/r.json', '{ne');
+
+        return $dir.'/r.json';
+    }],
+    'prázdná sada' => [function (string $dir) {
+        File::put($dir.'/r.json', '{"repeat":1,"cases":[]}');
+
+        return $dir.'/r.json';
+    }],
+    'repeat 0' => [function (string $dir) {
+        File::put($dir.'/r.json', '{"repeat":0,"cases":[{"id":"a"}]}');
+
+        return $dir.'/r.json';
+    }],
+    'položka bez počtu tvrzení' => [function (string $dir) {
+        File::put($dir.'/r.json', json_encode(['repeat' => 1, 'stopped' => null, 'spent_microusd' => 0, 'cases' => [singleCase([awaitingRun(1, [['id' => 'a:1', 'kind' => 'conversation', 'variant' => null]])])]], JSON_THROW_ON_ERROR));
 
         return $dir.'/r.json';
     }],
@@ -276,3 +296,73 @@ it('běh čekající na soudce v evals:run není úspěch a souhrn to říká', 
         ->and($suite->summary()['awaiting_judge'])->toBe(1)
         ->and(MarkdownSummary::of($suite, 'm'))->toContain('Čeká na soudce: **1** položek')->toContain('| a | čeká na soudce |');
 });
+
+it('verdikt jen k části tvrzení není úspěch', function () {
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', null, claims: 2)])])]);
+    $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'holds')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+
+    expect(concludedReport($this->dir)['cases'][0]['results'][0])->toMatchArray(['failures' => ['neposouzeno: soudce neposoudil všechna tvrzení'], 'not_judged' => 1]);
+});
+
+it('verdikt, který soudce vrátil v neúplném tvaru, je neposouzeno', function (array $row, string $reason) {
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [$row])])->assertFailed();
+
+    expect(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toBe(["neposouzeno: {$reason}"]);
+})->with([
+    'judged bez verdiktů' => [[...verdictRow('a:1', 'holds', 'Nic.'), 'sol_verdicts' => []], 'Nic.'],
+    'nečitelné tvrzení' => [[...verdictRow('a:1', 'holds'), 'sol_verdicts' => [['claim' => 1, 'verdict' => 'holds']]], 'verdikt soudce nejde přečíst'],
+    'neznámý verdikt' => [verdictRow('a:1', 'HOLDS'), 'verdikt soudce nejde přečíst'],
+]);
+
+it('položka, kterou soudce vrátil dvakrát, je neposouzeno', function () {
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
+    $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'fails'), verdictRow('a:1', 'holds')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+
+    expect(concludedReport($this->dir)['cases'][0]['results'][0])->toMatchArray(['failures' => ['neposouzeno: soudce položku vrátil vícekrát'], 'not_judged' => 1]);
+});
+
+it('položku s týmž id ve dvou variantách počítá v neposouzených jednou, ale obě neprojdou', function () {
+    $details = ['variants' => ['a' => ['claim_ids' => ['x'], 'failures' => []], 'b' => ['claim_ids' => ['x'], 'failures' => []]]];
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', 'a'), sentenceJudgment('v:1', 'b')], $details)], kind: 'change_sentence')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [])])->assertFailed();
+
+    expect(concludedReport($this->dir)['cases'][0]['results'][0]['not_judged'])->toBe(1)
+        ->and(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toHaveCount(2);
+});
+
+it('tvrzení varianty bez id nezhodí tiše identitu, závěr skončí neposouzeno', function () {
+    $details = ['variants' => ['a' => ['failures' => []]]];
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', 'a')], $details)], kind: 'change_sentence')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'holds')]), '--markdown' => $this->markdown])->assertFailed();
+
+    expect(File::get($this->markdown))->toContain('**Neposouzeno:** report evalů má neznámý tvar')
+        ->and(File::exists($this->dir.'/'.REPORT_NAME.'.concluded.json'))->toBeFalse();
+});
+
+it('čekající položky se shodným id souhrn evalů počítá jednou', function () {
+    $runs = [awaitingRun(1, [sentenceJudgment('v:1', 'a'), sentenceJudgment('v:1', 'b')])];
+    $suite = new SuiteReport([['id' => 'a', 'kind' => 'change_sentence']], ['a' => $runs], 1, null, 200);
+
+    expect($suite->summary()['awaiting_judge'])->toBe(1);
+});
+
+it('nečitelný soubor verdiktů je neposouzeno v souhrnu', function () {
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
+    // Mimo sdílený svazek: Docker na něm práva souboru nevynucuje.
+    $verdicts = (string) tempnam(sys_get_temp_dir(), 'verdicts');
+    File::put($verdicts, File::get(writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')])));
+    chmod($verdicts, 0);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertFailed();
+
+    expect(File::get($this->markdown))->toContain('**Neposouzeno: 1 položek (soubor verdiktů nejde přečíst).**');
+    File::delete($verdicts);
+})->skip(fn () => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root čte i soubor bez práv');

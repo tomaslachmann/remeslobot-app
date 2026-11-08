@@ -110,7 +110,7 @@ final class RunEvalsCommand extends Command
         try {
             $this->printReport($report);
             $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-            $warning = $export ? $this->writeJudgments($judgments, substr($reportPath, 0, -5).'.judgments.json') : '';
+            $warning = $export ? $this->writeJudgments($judgments, SuiteReport::judgmentsFile($reportPath)) : '';
             $this->appendMarkdown(MarkdownSummary::of($report, $modelId).$warning);
         } finally {
             $judgments->reset();

@@ -2,7 +2,7 @@
 
 namespace App\Domain\Evals\Running\Conclusion;
 
-use JsonException;
+use Throwable;
 
 /**
  * `sol-verdicts.json` od soudce (ADR 0045, #569). Čtení nikdy nespadne: soubor, který chybí, nejde
@@ -10,6 +10,8 @@ use JsonException;
  */
 final readonly class JudgeVerdicts
 {
+    private const array VERDICTS = ['holds', 'fails', 'unsure'];
+
     /**
      * @param  array<string, JudgeVerdict>  $verdicts  podle id položky exportu
      * @param  string|null  $missing  proč verdikty chybí všechny; `null` = soubor je v pořádku
@@ -34,7 +36,7 @@ final readonly class JudgeVerdicts
         }
         try {
             $document = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
+        } catch (Throwable) {
             return self::missing('soubor verdiktů nejde přečíst');
         }
         if (! is_array($document) || ($document['format_version'] ?? null) !== 1 || ! is_array($document['rows'] ?? null)) {
@@ -47,7 +49,7 @@ final readonly class JudgeVerdicts
         $verdicts = [];
         foreach ($document['rows'] as $row) {
             if (is_array($row) && is_string($row['id'] ?? null)) {
-                $verdicts[$row['id']] = self::row($row, $model);
+                $verdicts[$row['id']] = isset($verdicts[$row['id']]) ? JudgeVerdict::notJudged('soudce položku vrátil vícekrát') : self::row($row, $model);
             }
         }
         $spend = $document['openai_cost_usd'] ?? null;
@@ -55,9 +57,12 @@ final readonly class JudgeVerdicts
         return new self($verdicts, $model, is_numeric($spend) ? (float) $spend : null, null);
     }
 
-    public function of(string $id): JudgeVerdict
+    /** @param int $claims kolik tvrzení položka má; verdikt jen k části z nich není verdikt */
+    public function of(string $id, int $claims): JudgeVerdict
     {
-        return $this->verdicts[$id] ?? JudgeVerdict::notJudged($this->missing ?? 'soudce položku neposoudil');
+        $verdict = $this->verdicts[$id] ?? JudgeVerdict::notJudged($this->missing ?? 'soudce položku neposoudil');
+
+        return $verdict->judged() && count($verdict->claims) !== $claims ? JudgeVerdict::notJudged('soudce neposoudil všechna tvrzení') : $verdict;
     }
 
     /** @param array<mixed> $row */
@@ -69,10 +74,12 @@ final readonly class JudgeVerdicts
         }
         $claims = [];
         foreach ($row['sol_verdicts'] as $claim) {
-            if (! is_array($claim) || ! is_string($claim['claim'] ?? null) || ! is_string($claim['verdict'] ?? null)) {
+            if (! is_array($claim) || ! is_string($claim['claim'] ?? null) || ! in_array($claim['verdict'] ?? null, self::VERDICTS, true)) {
                 return JudgeVerdict::notJudged('verdikt soudce nejde přečíst');
             }
-            $claims[] = ['claim' => $claim['claim'], 'verdict' => $claim['verdict'], 'reason' => is_string($claim['reason'] ?? null) ? $claim['reason'] : ''];
+            /** @var string $text */
+            $text = $claim['verdict'];
+            $claims[] = ['claim' => $claim['claim'], 'verdict' => $text, 'reason' => is_string($claim['reason'] ?? null) ? $claim['reason'] : ''];
         }
         $cost = $row['cost'] ?? null;
 

@@ -69,7 +69,7 @@ Doplní do reportu z `evals:run` verdikty soudce (ADR 0045) a spočítá pass^k.
 
 Běh, který čeká na soudce (`judgments` v reportu, id položek exportu `*.judgments.json`), po `evals:run` neprošel: pass^k je `null` a souhrn ho ukáže jako „čeká na soudce“. Závěr z něj udělá výsledek. Úspěch je jen `holds` u každého tvrzení, `unsure` je selhání (`neví`).
 
-Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch: verdikt k položce chybí, soudce nedoběhl, soubor verdiktů chybí, nejde přečíst nebo patří k jinému běhu (pole `export_file`). Běh zastavený rozpočtem zůstává v `stopped` a případ s neúplnými běhy `nedoběhl`, i když ostatní verdikty platí. Souhrn v Markdownu ukazuje vedle útraty Anthropicu i útratu OpenAI a počet neposouzených položek. Případy s `compare: true` dostanou verdikty, `naturalness` a cenu soudce do `details.variants.<name>`; stejnou větu v jednom běhu soudce posoudí jednou a cenu započte jen u první varianty.
+Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch: verdikt k položce chybí, soudce nedoběhl, soubor verdiktů chybí, nejde přečíst nebo patří k jinému běhu (pole `export_file`). Běh zastavený rozpočtem zůstává v `stopped` a případ s neúplnými běhy `nedoběhl`, i když ostatní verdikty platí. Souhrn v Markdownu ukazuje vedle útraty Anthropicu i útratu OpenAI a počet neposouzených položek. Případy s `compare: true` dostanou verdikty, `naturalness` a cenu soudce do `details.variants.<name>`. Export dnes dá každé variantě vlastní položku, i když napsaly stejnou větu, takže ji soudce posoudí za každou variantu zvlášť a platí se vícekrát (TODO(#569), spojí krok 3). Závěr počítá a účtuje položky podle id, verdikt k položce s týmž id dostanou všechny varianty a cenu jen první.
 
 ## Jak přidat případ
 

@@ -8,7 +8,6 @@ use App\Domain\Evals\Running\MarkdownSummary;
 use App\Domain\Evals\Running\SuiteReport;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
-use JsonException;
 use Throwable;
 
 /**
@@ -30,10 +29,10 @@ final class ConcludeEvalsCommand extends Command
         $path = (string) $this->argument('report');
         $document = self::document($path);
         if ($document === null) {
-            return $this->notConcluded('report evalů chybí nebo nejde přečíst');
+            return $this->notConcluded('report evalů chybí, nejde přečíst nebo má neznámý tvar');
         }
-        $verdicts = JudgeVerdicts::read((string) $this->argument('verdicts'), basename($path, '.json').'.judgments.json');
         try {
+            $verdicts = JudgeVerdicts::read((string) $this->argument('verdicts'), basename(SuiteReport::judgmentsFile($path)));
             $report = $conclusion->of($document, $verdicts);
         } catch (Throwable $e) {
             return $this->notConcluded('report evalů má neznámý tvar ('.class_basename($e).')');
@@ -73,10 +72,13 @@ final class ConcludeEvalsCommand extends Command
         try {
             /** @var array<string, mixed>|null $document */
             $document = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
+        } catch (Throwable) {
+            return null;
+        }
+        if (! is_array($document) || ! is_array($document['cases'] ?? null) || $document['cases'] === []) {
             return null;
         }
 
-        return is_array($document) && is_array($document['cases'] ?? null) ? $document : null;
+        return is_int($document['repeat'] ?? null) && $document['repeat'] > 0 ? $document : null;
     }
 }

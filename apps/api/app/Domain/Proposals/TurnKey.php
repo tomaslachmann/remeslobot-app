@@ -33,6 +33,15 @@ final class TurnKey
         return "{$callKey}:enquiry";
     }
 
+    /**
+     * Šablona zákazníkovi k odpovědi z volání, která čeká na kartě schválení (#630): klíč volání
+     * nese karta sama.
+     */
+    public static function pending(string $callKey): string
+    {
+        return "{$callKey}:pending";
+    }
+
     public static function final(string $turnId): string
     {
         return "turn:{$turnId}:final";

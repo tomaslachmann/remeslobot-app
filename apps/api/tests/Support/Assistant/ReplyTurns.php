@@ -17,6 +17,9 @@ final class ReplyTurns
 {
     public const string HANDOFF_TEXT = 'Tohle vám řekne řemeslník sám, napíšu mu to.';
 
+    /** Šablona k odpovědi na kartě schválení (#630), persona žena. */
+    public const string PENDING_TEXT = 'Ráda to pro vás ověřím a ozvu se vám.';
+
     /** @param  list<array<string, mixed>>  $claims */
     public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
     {

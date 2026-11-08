@@ -53,9 +53,11 @@ interface TurnTool extends Named
     /**
      * Návrh místo provedení (brána rozhodla „navrhni“ nebo „proveď a oznam“): subjekt návrhu,
      * shrnutí pro řemeslníka a odložený příkaz, který po souhlasu volání provede. Volný
-     * nástroj, který se nikdy nenavrhuje, vrací `null`.
+     * nástroj, který se nikdy nenavrhuje, vrací `null`. Nástroj, který návrh skládá z ověřeného
+     * obsahu (odpověď zákazníkovi po kontrole, #630), vrátí výsledek pro model, když obsah
+     * neprošel: návrh pak nevznikne.
      */
-    public function defer(ToolCall $call, ToolRun $run): ?Deferral;
+    public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome|null;
 
     /**
      * Režimy, ve kterých model nástroj dostane.

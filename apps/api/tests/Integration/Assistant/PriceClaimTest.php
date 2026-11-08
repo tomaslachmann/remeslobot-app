@@ -34,8 +34,8 @@ use Tests\Support\Risk\GrantedAreas;
  * Tvrzení `price` a krok brány podle scénáře přes šev tahu s fake modelem (#625). Zakladatel
  * 7. 11. 2026: „Nikdy, kritérium přepsat (Recommended)“ (cena mimo potvrzený ceník zákazníkovi
  * neodejde ani s povolením oblasti; povolení říká jen, jestli potvrzená cena odejde bez karty),
- * „Bez ceny a termínu sama (Recommended)“ a „Bez „za práci“ (Recommended)“. Kartu s cenou přinese
- * #630; do té doby „navrhni“ kartu nezaloží a zákazník cenu bez povolení nedostane.
+ * „Bez ceny a termínu sama (Recommended)“ a „Bez „za práci“ (Recommended)“. Bez povolení jde odpověď
+ * s cenou na kartu a zákazník dostane jen šablonu bez ceny; kartu podrobně hlídá `ReplyCardTest` (#630).
  */
 
 uses(CleanDatabase::class);
@@ -81,24 +81,19 @@ function priceClaim(string $id, int|float|null $quantity = null): array
     return ['kind' => 'price', 'price_item_id' => $id, 'quantity' => $quantity];
 }
 
-it('bez povolení oblasti jde odpověď s potvrzenou cenou na návrh a zákazník cenu nedostane', function () {
+it('bez povolení oblasti jde odpověď s potvrzenou cenou na kartu a zákazník cenu nedostane', function () {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
-    $model = FakeModel::swap([
-        ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]),
-        ReplyTurns::call('Cenu vám potvrdí řemeslník.', [], 'call_second'),
-        ReplyTurns::checkPasses(),
-    ]);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 
     expect(Turns::steps($company))->toContain('gate_decision:propose')
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Nástroj reply_customer jde jen provést, navrhnout řemeslníkovi ho neumíš.')
-        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Cenu vám potvrdí řemeslník.'])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
         ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)
         ->and(GrantedAreas::$scopes)->each->toBe(priceClaimCustomer($company, $room))
         ->and(priceClaimNotices($company))->toBe([]);
@@ -109,12 +104,13 @@ it('povolení pro jiného zákazníka nebo jiný typ cenu bez karty nepustí', f
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyFor: $otherCustomer ? '0190a0a0-0000-7000-8000-000000000000' : null, onlyType: $otherCustomer ? null : InfoClaim::class);
-    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), Reply::withText('Konec.')]);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
     expect(Turns::steps($company))->toContain('gate_decision:propose')
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
+        ->and(priceClaimNotices($company))->toBe([]);
 })->with(['jiný zákazník' => true, 'jiný typ' => false]);
 
 it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprávu', function (int|float|null $quantity, string $phrase) {
@@ -277,12 +273,12 @@ it('bez povolení rozhodne nejpřísnější tvrzení: cena vedle volného tvrze
     GrantedAreas::install(false);
     $claims = $priceFirst ? [priceClaim($id, 12), $free] : [$free, priceClaim($id, 12)];
     $place = $priceFirst ? 1 : 2;
-    FakeModel::swap([ReplyTurns::call("Podlahy děláme, pokládka vyjde {claim:{$place}}.", $claims), Reply::withText('Konec.')]);
+    FakeModel::swap([ReplyTurns::call("Podlahy děláme, pokládka vyjde {claim:{$place}}.", $claims), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
     expect(Turns::steps($company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute')
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 })->with([
     'info' => [['kind' => 'info', 'topic_id' => 'work_intake']],
     'public_profile' => [['kind' => 'public_profile', 'field' => 'trade']],

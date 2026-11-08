@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
 import { buttonNamed, tap, textsOf } from '@/testSupport/renderNative';
-import { fullPage, heardMessages, message, messageRequests, openRoom as open, scrollTo, serveRoom as serve, setUpRoomScreen, settle } from '@/testSupport/roomScreen';
+import { fullPage, heardMessages, history, message, messageRequests, openRoom as open, roomRequests, scrollTo, serveRoom as serve, setUpRoomScreen, settle } from '@/testSupport/roomScreen';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -53,6 +53,103 @@ it('po připojení se neúspěšné čtení zkusí znovu, bez ťuknutí a bez pr
 
   expect(textsOf(screen)).not.toContain(networkFailure.message);
   expect(heardMessages(screen)).toHaveLength(51);
+});
+
+it('po připojení se otevřená místnost obnoví i bez spadlého čtení a zobrazené zprávy zůstanou', async () => {
+  const fresh = message('customer', 'sms', 'Přišlo během výpadku', [4, 15, 30]);
+  let messages = history;
+  const server = serve(() => ({ status: 200, body: { messages } }));
+  const screen = await open();
+  await setOnline(false);
+  const shown = heardMessages(screen).length;
+  const reads = messageRequests(server).length;
+  const headers = roomRequests(server).length;
+  messages = [...history, fresh];
+
+  await setOnline(true);
+
+  expect(messageRequests(server)).toHaveLength(reads + 1);
+  expect(roomRequests(server)).toHaveLength(headers + 1);
+  expect(heardMessages(screen)).toHaveLength(shown + 1);
+});
+
+it('signál, který se vrátí během čtení: čtení spadlé na síti se jednou zopakuje, bez proužku', async () => {
+  let release: (reply: 'network') => void = () => undefined;
+  let answer: Promise<'network'> | { status: number; body: unknown } = new Promise((resolve) => (release = resolve));
+  const server = serve(() => answer);
+  const screen = await open();
+  await setOnline(false);
+  await setOnline(true);
+  expect(messageRequests(server)).toHaveLength(1);
+
+  const held = release;
+  answer = { status: 200, body: { messages: fullPage } };
+  await act(async () => held('network'));
+  await settle();
+
+  expect(messageRequests(server)).toHaveLength(2);
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
+  expect(textsOf(screen)).toContain('Zpráva 50');
+});
+
+it('signál, který se vrátí během čtení: když spadne i opakování, další už není a proužek řekne proč', async () => {
+  const waiting: ((reply: 'network') => void)[] = [];
+  const server = serve(() => new Promise<'network'>((resolve) => waiting.push(resolve)));
+  const screen = await open();
+  await setOnline(false);
+  await setOnline(true);
+
+  await act(async () => waiting.shift()?.('network'));
+  await settle();
+  await act(async () => waiting.shift()?.('network'));
+  await settle();
+
+  expect(messageRequests(server)).toHaveLength(2);
+  expect(textsOf(screen)).toContain(networkFailure.message);
+});
+
+it('signál, který se vrátí během čtení, které vyjde: nic se neopakuje', async () => {
+  let release: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const server = serve(() => new Promise((resolve) => (release = resolve)));
+  await open();
+  await setOnline(false);
+  await setOnline(true);
+
+  await act(async () => release({ status: 200, body: { messages: fullPage } }));
+  await settle();
+
+  expect(messageRequests(server)).toHaveLength(1);
+});
+
+it('signál, který se vrátí během čtení, které server odmítne: chyba serveru výpadek není, nic se neopakuje', async () => {
+  let release: (reply: { status: number }) => void = () => undefined;
+  const server = serve(() => new Promise((resolve) => (release = resolve)));
+  const screen = await open();
+  await setOnline(false);
+  await setOnline(true);
+
+  await act(async () => release({ status: 500 }));
+  await settle();
+
+  expect(messageRequests(server)).toHaveLength(1);
+  expect(textsOf(screen)).toContain('Něco se pokazilo na naší straně. Zkus to znovu.');
+});
+
+it('když po připojení spadne obnova zpráv, hlavička ani starší zprávy se už nezkouší', async () => {
+  let down = false;
+  const server = serve(({ query }) => (down || query.before_id ? 'network' : { status: 200, body: { messages: fullPage } }));
+  const screen = await open();
+  await setOnline(false);
+  await scrollTo(screen, 0);
+  const headers = roomRequests(server).length;
+  const olderReads = messageRequests(server).filter(({ query }) => query.before_id).length;
+
+  down = true;
+  await setOnline(true);
+
+  expect(roomRequests(server)).toHaveLength(headers);
+  expect(messageRequests(server).filter(({ query }) => query.before_id)).toHaveLength(olderReads);
+  expect(textsOf(screen)).toContain(networkFailure.message);
 });
 
 it('když selže i čtení po připojení, proužek řekne proč a jde to zkusit znovu', async () => {

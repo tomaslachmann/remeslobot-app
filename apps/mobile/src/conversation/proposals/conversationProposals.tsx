@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 import { Button } from '@/ui/controls/button/Button';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
@@ -87,6 +88,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
   if (face === null) return null;
   const locked = state.busy !== null || !online;
+  const hint = online ? undefined : offlineMessage;
   const { room_id: roomId } = proposal;
   const { sentence, note, widget, approval, replies } = face;
   const options = replies.map(({ label }) => ({ label }));
@@ -110,13 +112,14 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }
                   onPress: () => onChoose(proposal, approval),
                   disabled: locked || approval.disabled === true,
                   busy: state.busy === approval.label,
+                  accessibilityHint: hint,
                 },
               }
             : {})}
-          {...(options.length > 0 ? { replies: { options, onReply, disabled: locked } } : {})}
+          {...(options.length > 0 ? { replies: { options, onReply, disabled: locked, hint } } : {})}
         />
       ) : options.length > 0 ? (
-        <SuggestedReplies replies={options} onReply={onReply} disabled={locked} />
+        <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
       {roomId === null ? null : (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { isNetworkFailure } from '@/api/rejection';
+import { coveredByOfflineBar } from '@/connectivity/coveredByOfflineBar';
 import { useOnline } from '@/connectivity/useOnline';
 
 type Read = { readonly data: unknown; readonly error: unknown; readonly errorUpdatedAt: number };
@@ -14,7 +14,6 @@ export function useReadFailure({ data, error, errorUpdatedAt }: Read): unknown {
   const online = useOnline();
   const [outageAt, setOutageAt] = useState(0);
   if (!online && errorUpdatedAt !== outageAt) setOutageAt(errorUpdatedAt);
-  const covered = data !== undefined && isNetworkFailure(error) && (!online || errorUpdatedAt <= outageAt);
 
-  return covered ? null : error;
+  return coveredByOfflineBar(online && errorUpdatedAt > outageAt, error, data !== undefined) ? null : error;
 }

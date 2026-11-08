@@ -1,6 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { offlineMessage } from '@/connectivity/offlineTexts';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { notice, proposalKinds } from '@/testSupport/proposalKinds';
 import { renderNative, tap, touchableOf, unmountAll } from '@/testSupport/renderNative';
@@ -37,6 +38,7 @@ it.each(proposalKinds)('%s bez signálu: ťuknutí nic neodešle a čtečka volb
   expect(choices(card).length).toBeGreaterThan(0);
   for (const choice of choices(card)) {
     expect(choice.props.accessibilityState.disabled).toBe(true);
+    expect(choice.props.accessibilityHint).toBe(offlineMessage);
     await tap(choice);
   }
   expect(onChoose).not.toHaveBeenCalled();
@@ -49,7 +51,7 @@ it.each(proposalKinds)('%s po připojení: volba je zase aktivní a odešle se',
   await setOnline(false);
   await setOnline(true);
 
-  expect(choices(card).every((choice) => choice.props.accessibilityState.disabled === false)).toBe(true);
+  expect(choices(card).every((choice) => choice.props.accessibilityState.disabled === false && choice.props.accessibilityHint === undefined)).toBe(true);
   await tap(choices(card)[0]);
   expect(onChoose).toHaveBeenCalledTimes(1);
 });

@@ -12,6 +12,8 @@ type Props = {
   onReply: (reply: SuggestedReply) => void;
   /** Dokud odpověď nejde poslat (třeba už odchází), ťuknutí nic neudělá. */
   disabled?: boolean;
+  /** Proč odpovědi nejdou poslat; čtečka to přečte za popiskem. */
+  hint?: string | undefined;
 };
 
 /**
@@ -19,11 +21,11 @@ type Props = {
  * ťuknutí, zarovnané doprava jako tvoje zprávy a zalomené do řádků. Každá je tlačítko
  * `reply` z registru tlačítek.
  */
-export function SuggestedReplies({ replies, onReply, disabled = false }: Props) {
+export function SuggestedReplies({ replies, onReply, disabled = false, hint }: Props) {
   return (
     <View style={styles.replies}>
       {replies.map((reply) => (
-        <Button key={reply.label} variant="reply" label={reply.label} icon={reply.icon} disabled={disabled} onPress={() => onReply(reply)} />
+        <Button key={reply.label} variant="reply" label={reply.label} icon={reply.icon} disabled={disabled} accessibilityHint={hint} onPress={() => onReply(reply)} />
       ))}
     </View>
   );

@@ -1,4 +1,5 @@
-import { createContext, createElement, Fragment, useImperativeHandle, useRef, useSyncExternalStore, type ReactElement, type ReactNode, type Ref } from 'react';
+import { createContext, createElement, useSyncExternalStore, type ReactNode } from 'react';
+import { flatListMock } from './flatListMock';
 import { resetProvidedServices } from './servicesMock';
 
 /**
@@ -30,6 +31,12 @@ export const nativeSystem = {
   appStateListeners: [] as ((status: string) => void)[],
   /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
   scrollsToEnd: 0,
+  /** Kam seznam sjel na řádek (`scrollToIndex`). */
+  scrollsToIndex: [] as { index: number; viewPosition?: number; viewOffset?: number }[],
+  /** Kam seznam skočil (`scrollToOffset`). */
+  scrollsToOffset: [] as { offset: number }[],
+  /** Komu poslala obrazovka událost čtečky (`sendAccessibilityEvent`). */
+  accessibilityEvents: [] as { node: unknown; type: string }[],
   /** Kdo poslouchá klávesnici (`Keyboard.addListener`). */
   keyboardListeners: [] as { event: string; listener: () => void }[],
   /** O kolik je obrazovka odsunutá od horního okraje okna (`useSafeAreaFrame`). */
@@ -39,7 +46,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [], screenTop: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], screenTop: 0 });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -149,6 +156,7 @@ export const reactNativeMock = {
       return { remove: () => nativeSystem.listeners.splice(nativeSystem.listeners.indexOf(listener), 1) };
     },
     announceForAccessibility: (message: string) => nativeSystem.announcements.push(message),
+    sendAccessibilityEvent: (node: unknown, type: string) => nativeSystem.accessibilityEvents.push({ node, type }),
     announceForAccessibilityWithOptions: (message: string, options: { queue?: boolean }) => {
       nativeSystem.announcements.push(message);
       if (options.queue) nativeSystem.queuedAnnouncements.push(message);
@@ -191,7 +199,7 @@ export const reactNativeMock = {
   Modal: 'Modal',
   Platform: { OS: 'ios' },
   ScrollView: 'ScrollView',
-  FlatList,
+  FlatList: flatListMock(nativeSystem),
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {}, hairlineWidth: 0.33 },
@@ -200,53 +208,6 @@ export const reactNativeMock = {
   View: 'View',
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 };
-
-type FlatListProps = {
-  data: readonly unknown[];
-  renderItem: (info: { item: unknown; index: number }) => ReactElement | null;
-  keyExtractor: (item: unknown, index: number) => string;
-  ListHeaderComponent?: ReactElement | null;
-  onScroll?: (event: ReturnType<typeof scrollEventAt>) => void;
-  onContentSizeChange?: (width: number, height: number) => void;
-  ref?: Ref<unknown>;
-  [prop: string]: unknown;
-};
-
-/** Napodobený seznam: výřez 600 bodů, obsah výchozí 4000 bodů (vyšší než obrazovka). */
-export const listGeometry = { width: 390, content: 4000, viewport: 600 };
-
-/** Událost posunu seznamu na `y` od horního okraje obsahu výšky `content`. */
-export const scrollEventAt = (y: number, content = listGeometry.content) => ({
-  nativeEvent: {
-    contentOffset: { x: 0, y },
-    contentSize: { width: listGeometry.width, height: content },
-    layoutMeasurement: { width: listGeometry.width, height: listGeometry.viewport },
-  },
-});
-
-/**
- * `FlatList` jako hostitelský prvek `FlatList` se záhlavím a všemi položkami (test čte jeho
- * `onScroll`, `onLayout` a `onContentSizeChange`). Nativní `scrollToEnd` posun zapíše a jako
- * skutečný seznam ho ohlásí událostí posunu dole; obsah, který se vejde do výřezu, se neposune.
- */
-function FlatList({ data, renderItem, keyExtractor, ListHeaderComponent = null, ref, ...props }: FlatListProps) {
-  const items = data.map((item, index) => createElement(Fragment, { key: keyExtractor(item, index) }, renderItem({ item, index })));
-  const content = useRef(0);
-  const onContentSizeChange = (width: number, height: number) => {
-    content.current = height;
-    props.onContentSizeChange?.(width, height);
-  };
-  useImperativeHandle(ref, () => ({
-    getNativeScrollRef: () => ({
-      scrollToEnd: () => {
-        nativeSystem.scrollsToEnd++;
-        if (content.current > listGeometry.viewport) props.onScroll?.(scrollEventAt(content.current - listGeometry.viewport, content.current));
-      },
-    }),
-  }));
-
-  return createElement('FlatList', { ...props, onContentSizeChange }, ListHeaderComponent, ...items);
-}
 
 const svgElement = (name: string) => (props: { children?: ReactNode }) => createElement(name, props);
 

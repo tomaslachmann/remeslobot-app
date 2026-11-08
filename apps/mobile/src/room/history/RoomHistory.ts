@@ -169,10 +169,6 @@ export class RoomHistory {
     return [...read, ...[...this.writtenDuringRead.values()].filter(({ id }) => !ids.has(id))].filter(({ id }) => !this.undoneDuringRead.has(id));
   }
 
-  /**
-   * Odmítnutí z API ukáže s „Zkusit znovu“. Chybu v kódu uloží jako `crash`: načítání se volá
-   * bez čekání (`void`), takže vyhozená by skončila jako neošetřené odmítnutí a věčné kolečko.
-   */
   private readFailed(failure: unknown, again: () => Promise<void>): void {
     const recover = this.reconnectedDuringRead && isNetworkFailure(failure);
     this.reconnectedDuringRead = false;
@@ -180,6 +176,10 @@ export class RoomHistory {
     if (recover) void this.reconnected();
   }
 
+  /**
+   * Odmítnutí z API ukáže s „Zkusit znovu“. Chybu v kódu uloží jako `crash`: načítání se volá
+   * bez čekání (`void`), takže vyhozená by skončila jako neošetřené odmítnutí a věčné kolečko.
+   */
   private fail(failure: unknown, again: () => Promise<void>): void {
     if (isRejection(failure)) {
       this.failed = again;

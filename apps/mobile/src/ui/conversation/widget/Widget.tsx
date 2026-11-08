@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { arrivalGlow, spacing } from '@/ui/theme';
@@ -17,6 +18,8 @@ type Props = KindProps & {
   approval?: Approval;
   /** Odpovědi pod schválením („Ještě ne.“). */
   replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean; readonly hint?: string | undefined };
+  /** Čtečka může přejít na rám: je pak jeden prvek, který přečte celý. */
+  anchor?: Ref<ComponentRef<typeof View>> | undefined;
 };
 
 /**
@@ -25,14 +28,16 @@ type Props = KindProps & {
  * druhy dokladů ani se podle druhu nevětví.
  */
 export function Widget(props: Props) {
-  const { arriving = false, approval, replies } = props;
+  const { arriving = false, approval, replies, anchor } = props;
   const arrival = useArrival(arriving);
 
   return (
     <View style={styles.widget}>
       <Animated.View style={arrival.card}>
         <WidgetGlow kind={props.kind} opacity={arrival.glow.opacity} />
-        <WidgetFrame kind={props.kind} content={props.content} />
+        <View ref={anchor} accessible={anchor !== undefined} collapsable={anchor === undefined}>
+          <WidgetFrame kind={props.kind} content={props.content} />
+        </View>
       </Animated.View>
       {approval ? <Button variant="primary" {...approval} /> : null}
       {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} hint={replies.hint} /> : null}

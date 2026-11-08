@@ -177,6 +177,16 @@ it('schváleno a odmítnuté akcí: zpráva nese důvod z příkazu a tah vznikn
     expectConversationTurns(1);
 });
 
+it('schváleno a odmítnuté bez důvodu: zpráva řekne jen, že to nešlo, a tah vznikne', function () {
+    $card = roomCard($this->scene, ['no_reason' => true]);
+
+    decide($this->scene, $card, 'approve');
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Schváleno, ale nešlo to.']]);
+    expectConversationTurns(1);
+});
+
 it('schváleno, ale termín se mezitím změnil: zpráva řekne proč, bez technické zprávy o verzi', function () {
     $scene = $this->scene;
     $held = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
@@ -203,6 +213,19 @@ it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function (
         ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
     expectConversationTurns(0);
 })->with(['místnost' => 'room', 'rozhovor' => 'conversation']);
+
+it('kartu stáhla Bára z tahu řemeslníka: i s jeho ID to jeho rozhodnutí není a tah nevznikne', function () {
+    $card = roomCard($this->scene);
+
+    // Tah řemeslníka jedná jako parťák za vlastníka rozhovoru, aktér události tedy ID má (#762).
+    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistantFor($this->scene->company->id, $this->scene->workerId), $card, (string) Str::uuid7());
+    cardDrain();
+
+    expect($withdrawn->ok())->toBeTrue()
+        ->and(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+    expectConversationTurns(0);
+});
 
 /** Řemeslník po 24 hodinách ťukne na nabídnuté zrušení. */
 function cancelCard(Appointments $scene, string $card, string $userId): void

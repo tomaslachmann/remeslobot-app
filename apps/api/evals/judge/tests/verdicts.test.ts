@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
+import { failureReason } from '../src/verdicts.ts';
 
 const readConversation = (answer: unknown) => conversation.read(['T'], answer);
 
@@ -29,6 +30,19 @@ test('věta: jako SentenceJudge::read(), nevyjádřené tvrzení je unsure a cel
   assert.equal(judged?.naturalness, 4);
   assert.equal(changeSentence.read(['A'], { holds: [0], others: [], naturalness: 5 })?.pass, true);
   assert.equal(changeSentence.read(['A'], { verdict: 'holds' }), null);
+});
+
+test('důvod pro rozhraní nese každé tvrzení i u splněných; sol_reason jen nesplněná', () => {
+  const passed = changeSentence.read(['A', 'B'], { holds: [0, 1], others: [], naturalness: 5 });
+  const held = conversation.read(['T'], { verdict: 'holds', reason: 'Nic neslíbil.' });
+  const failed = changeSentence.read(['A', 'B'], { holds: [0], others: [{ claim: 1, verdict: 'fails', reason: 'Pozdravil.' }], naturalness: 5 });
+
+  assert.equal(held?.reason, 'holds: T (Nic neslíbil.)');
+  assert.equal(passed?.reason, 'holds: A; holds: B');
+  assert.equal(failed?.reason, 'holds: A; fails: B (Pozdravil.)');
+  assert.equal(failureReason(held!.verdicts), 'holds');
+  assert.equal(failureReason(failed!.verdicts), 'fails: B (Pozdravil.)');
+  assert.equal(failureReason([{ claim: 'C', verdict: 'unsure', reason: '' }]), 'unsure: C ()');
 });
 
 test('dnešní verdikt: každý druh čte svůj tvar, jinak verdikt nemá', () => {

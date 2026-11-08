@@ -5,7 +5,8 @@ import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { judgeKind } from '../src/kinds/registry.ts';
 import SolJudge, { EFFORT, MAX_OUTPUT_TOKENS, PROVIDER_ID, SOL, solOptions } from '../src/SolJudge.ts';
-import { buildSuite, itemState } from '../src/suite.ts';
+import type { ApiProvider } from 'promptfoo';
+import { ANSWER_PROVIDER_ID, NO_ANSWER, buildSuite, itemState } from '../src/suite.ts';
 import { rows } from '../src/summary.ts';
 import { DOCUMENT, ITEMS } from './fixtures.ts';
 
@@ -40,14 +41,23 @@ test('registr najde každý druh podle jména, neznámý druh nezná', () => {
   assert.equal(judgeKind('unknown'), undefined);
 });
 
+test('výstup je odpověď z položky podle item_id; prázdná i neznámá položka má náhradní text', async () => {
+  const silent = { ...ITEMS.conversation, id: 'silent', text: [] };
+  const [provider] = buildSuite({ format_version: 1, runs: [], items: [ITEMS.sentence, silent] }, new SolJudge()).providers as ApiProvider[];
+  const answer = async (id: string) => (await provider!.callApi('', { vars: { item_id: id }, prompt: { raw: '', label: '' } }))?.output;
+
+  assert.equal(provider!.id(), ANSWER_PROVIDER_ID);
+  assert.equal(await answer(ITEMS.sentence.id), ITEMS.sentence.text[0]);
+  assert.equal(await answer('silent'), NO_ANSWER);
+  assert.equal(await answer('neexistuje'), NO_ANSWER);
+});
+
 test('jediný soudce je obal Solu v defaultTest; žádné tvrzení nemá vlastního soudce', () => {
   const judge = new SolJudge();
   const suite = buildSuite(DOCUMENT, judge);
 
   assert.equal(suite.defaultTest && typeof suite.defaultTest === 'object' ? suite.defaultTest.options?.provider : null, judge);
   assert.equal(judge.id(), PROVIDER_ID);
-  assert.deepEqual(suite.providers, ['echo']);
-  // Echo vrací jen ID: prázdný posuzovaný text nesmí zablokovat posouzení.
   assert.deepEqual(suite.prompts, ['{{ item_id }}']);
   for (const testCase of suite.tests as { assert: { type: string; provider?: unknown }[]; options: { provider?: unknown } }[]) {
     assert.deepEqual(testCase.assert.map((a) => a.type), ['llm-rubric']);

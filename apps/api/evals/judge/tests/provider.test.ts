@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { main } from '../src/main.ts';
 import { MAX_OUTPUT_TOKENS, SOL, solOptions } from '../src/SolJudge.ts';
+import { PROMPTFOO_ENTRY } from '../src/viewer/viewer.ts';
 import { COMPLETE, ITEMS, KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
 
 /*
@@ -105,6 +107,27 @@ test('odpověď skutečného poskytovatele je verdikt s cenou podle ceníku gpt-
   assert.deepEqual((body.input as { role: string }[]).map((message) => message.role), ['system', 'user']);
   // 1000 vstupních po 2 USD a 100 výstupních po 10 USD za milion tokenů (ADR 0045).
   assert.ok(Math.abs(spend! - 0.003) < 1e-9, String(spend));
+});
+
+test('z běhu vznikne export pro prohlížeč s odpovědí a verdiktem; klíč v něm ani v databázi není', async () => {
+  await judgeConversation({ status: 200, body: answer('completed', JSON.stringify({ verdict: 'fails', reason: 'Slíbil termín.' })) });
+  assert.equal(requests.at(-1)!.authorization, 'Bearer test-not-a-key');
+  const file = join(directory, 'sol-results.json');
+  const { OPENAI_API_KEY: _key, ...keyless } = process.env;
+
+  execFileSync(process.execPath, [PROMPTFOO_ENTRY, 'export', 'eval', 'latest', '-o', file], { env: keyless, stdio: 'pipe' });
+
+  const exported = JSON.parse(readFileSync(file, 'utf8'));
+  const [result] = exported.results.results;
+  assert.equal(result.response.output, ITEMS.conversation.text[0]);
+  assert.equal(result.success, false);
+  assert.match(result.gradingResult.reason, /Slíbil termín\./);
+  assert.deepEqual(result.vars.claims, ITEMS.conversation.claims);
+  const database = process.env.PROMPTFOO_CONFIG_DIR!;
+  const stored = readdirSync(database, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(database, entry.name), 'latin1'));
+  for (const text of [readFileSync(file, 'utf8'), ...stored]) {
+    assert.equal(text.includes('test-not-a-key'), false);
+  }
 });
 
 test('když OpenAI nenahlásí zápis do mezipaměti, cena chybí a útrata je neznámá, ne nula', async () => {

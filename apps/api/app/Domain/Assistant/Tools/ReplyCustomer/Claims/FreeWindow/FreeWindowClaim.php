@@ -39,6 +39,8 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
 
     private const string DOES_NOT_FIT = 'Tenhle čas se do okna nevejde, nic neodešlo. Podívej se přes free_slots znovu a řekni čas, který se do okna vejde celý, nebo celé okno.';
 
+    private const string UNREADABLE_TIME = 'Čas napiš v ISO 8601 s posunem, třeba 2026-11-18T09:00:00+01:00, jinak ho neumíš ověřit. Nic neodešlo.';
+
     public function name(): string
     {
         return self::NAME;
@@ -78,8 +80,12 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
         $window = $this->window($claim);
+        $startsAt = $claim['starts_at'] ?? null;
+        if ($window === null || self::during($window, $startsAt) !== null) {
+            return null;
+        }
 
-        return $window !== null && self::during($window, $claim['starts_at'] ?? null) === null ? self::DOES_NOT_FIT : null;
+        return self::instant($startsAt) === null ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
     }
 
     public function riskType(): string
@@ -111,12 +117,18 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         if ($startsAt === null) {
             return $window->during;
         }
-        $rest = IsoTimeRange::fromFields(['starts_at' => $startsAt, 'ends_at' => $window->during->end->format(DATE_ATOM)]);
-        if ($rest === null) {
+        $start = self::instant($startsAt);
+        if ($start === null || $start >= $window->during->end) {
             return null;
         }
-        $during = $window->minutes === null ? $rest : new TimeRange($rest->start, $rest->start->addMinutes($window->minutes));
+        $during = new TimeRange($start, $window->minutes === null ? $window->during->end : $start->addMinutes($window->minutes));
 
         return $window->during->contains($during) ? $during : null;
+    }
+
+    /** Začátek z `starts_at`; `null` = není to čas v ISO 8601 s posunem. Konec jen doplní interval, aby rozhodl tvar. */
+    private static function instant(mixed $startsAt): ?CarbonImmutable
+    {
+        return IsoTimeRange::fromFields(['starts_at' => $startsAt, 'ends_at' => '9999-12-31T23:59:59+00:00'])?->start;
     }
 }

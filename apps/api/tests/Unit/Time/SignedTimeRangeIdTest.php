@@ -49,3 +49,9 @@ it('cizí, upravené ani jinak označené id se nepřečte', function (Closure $
     'jiný tvar' => [fn (string $id) => substr($id, 0, 40), SIGNED_COMPANY, SIGNED_WORKER],
     'konec před začátkem' => [fn (string $id) => str_replace(':1778572800:1778576400:', ':1778576400:1778572800:', $id), SIGNED_COMPANY, SIGNED_WORKER],
 ]);
+
+it('id se začátkem rovným konci se nepřečte, ani se správným otiskem', function () {
+    $id = 'window:1778572800:1778572800:60:'.hash('sha256', SIGNED_COMPANY.'|'.SIGNED_WORKER.'|1778572800|1778572800|60');
+
+    expect(SignedTimeRangeId::read($id, 'window', SIGNED_COMPANY, SIGNED_WORKER, withNumber: true))->toBeNull();
+});

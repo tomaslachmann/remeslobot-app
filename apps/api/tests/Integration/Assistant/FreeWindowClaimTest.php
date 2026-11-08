@@ -28,6 +28,7 @@ use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -173,7 +174,7 @@ it('vymyšlený čas ani okno neprojdou, ani s povolením: tah skončí předán
     }],
 ]);
 
-it('čas, který se do platného okna nevejde: Bára dostane další pokus a znovu se podívá do kalendáře', function (string $start) {
+it('čas, který se do platného okna nevejde nebo je napsaný jinak: Bára dostane další pokus s radou podle důvodu', function (string $start, string $advice, string $notAdvice) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(true);
@@ -184,14 +185,14 @@ it('čas, který se do platného okna nevejde: Bára dostane další pokus a zno
 
     Turns::run($scene->company, $room);
 
-    expect(ReplyTurns::results($model)[1][0])->toContain('nevejde')->toContain('free_slots')->not->toContain('windows')
+    expect(ReplyTurns::results($model)[1][0])->toContain($advice)->not->toContain($notAdvice)
         ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu ve středu 11. listopadu v 10:00.']);
 })->with([
-    'před začátkem okna' => ['2026-11-11T07:30:00+01:00'],
-    'v jiném dni' => ['2026-11-13T10:00:00+01:00'],
-    'o minutu moc pozdě, jen 59 minut do konce' => ['2026-11-11T15:01:00+01:00'],
-    'slovy místo ISO' => ['ve středu v deset'],
+    'před začátkem okna' => ['2026-11-11T07:30:00+01:00', 'nevejde', 'ISO'],
+    'v jiném dni' => ['2026-11-13T10:00:00+01:00', 'nevejde', 'ISO'],
+    'o minutu moc pozdě, jen 59 minut do konce' => ['2026-11-11T15:01:00+01:00', 'nevejde', 'ISO'],
+    'slovy místo ISO' => ['ve středu v deset', 'ISO 8601 s posunem', 'nevejde'],
 ]);
 
 it('nesedící čas ani napodruhé neprojde: tah skončí bez karty', function () {
@@ -210,7 +211,9 @@ it('nesedící čas ani napodruhé neprojde: tah skončí bez karty', function (
 
     expect($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkCalls($model))->toBe([])
-        ->and(freeWindowCards($scene->company))->toBe([]);
+        ->and(freeWindowCards($scene->company))->toBe([])
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($scene->company))->toHaveCount(1);
 });
 
 it('hranice okna: čas přesně na začátku a poslední, který se vejde, projdou', function (string $start, string $phrase) {
@@ -227,6 +230,36 @@ it('hranice okna: čas přesně na začátku a poslední, který se vejde, projd
     'poslední hodina' => ['2026-11-11T15:00:00+01:00', 've středu 11. listopadu v 15:00'],
 ]);
 
+it('čas v okně platí, i když je jinde v témže okně mezitím obsazeno: kalendář se ptá jen na čas, který Bára říká', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(true);
+    freeWindowModel('survey', 'Můžu {claim:1}.', function (array $windows) use ($scene) {
+        $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 14:00+01,2026-11-11 15:00+01)']);
+
+        return [['kind' => 'free_window', 'window_id' => $windows[0]['id'], 'starts_at' => FREE_WINDOW_TIME]];
+    }, [ReplyTurns::checkPasses()]);
+
+    Turns::run($scene->company, $room);
+
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu ve středu 11. listopadu v 10:00.']);
+});
+
+it('ve firmě se dvěma aktivními členy Bára nehádá, čí okno říct: tah skončí předáním', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    $window = new FreeWindow($scene->company->id, $scene->workerId, new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00')), 60);
+    Companies::addMember($scene->company, Companies::user());
+    GrantedAreas::install(true);
+    $model = FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'free_window', 'window_id' => $window->id, 'starts_at' => null]]), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($scene->company, $room);
+
+    expect($model->remaining())->toBe(1)
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
 it('po schválení karty odejde čas, který řemeslník viděl, dokud je volný a i když se lhůta posunula', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
@@ -242,14 +275,14 @@ it('po schválení karty odejde čas, který řemeslník viděl, dokud je volný
     expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Můžu ve středu 11. listopadu v 10:00.']);
 });
 
-it('čas se mezi kartou a schválením obsadil: odpověď neodejde', function () {
+it('čas se mezi kartou a schválením obsadil, nebo už minul: odpověď neodejde', function (Closure $change) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
     freeWindowModel('survey', 'Můžu {claim:1}.', fn (array $windows) => [['kind' => 'free_window', 'window_id' => $windows[0]['id'], 'starts_at' => FREE_WINDOW_TIME]], [ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);
     $card = freeWindowCards($scene->company)[0]->id;
-    $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 10:30+01,2026-11-11 11:00+01)']);
+    $change($scene);
 
     Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
@@ -258,7 +291,10 @@ it('čas se mezi kartou a schválením obsadil: odpověď neodejde', function ()
     expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
         ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
-});
+})->with([
+    'obsadil se' => [fn (Appointments $scene) => $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 10:30+01,2026-11-11 11:00+01)'])],
+    'už minul' => [fn () => test()->travelTo(Appointments::at('2026-11-11 10:30'))],
+]);
 
 it('nástroj nabízí tvrzení free_window a Báře už nikde neříkáme, že volné časy neumí', function () {
     $definition = app(ReplyCustomerTool::class)->definition();

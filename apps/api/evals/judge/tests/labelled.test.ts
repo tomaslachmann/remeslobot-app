@@ -286,10 +286,12 @@ test('položka je dvojice odpověď + tvrzení: různé odpovědi se počítají
   assert.ok(summary.includes('Značka `fails`: položek 3, různých odpovědí 2.'), summary);
 });
 
-test('volitelné důkazy (evidence) sada snese a do promptu se nedostanou', async (t) => {
+const evidenceOf = (marker: string) => ({ turns: [], steps: [], actions: [marker], contexts: [], terminal_tool_results: [] });
+
+test('důkazy (evidence) z označené položky dojdou do promptu u obou druhů', async (t) => {
   const w = workspace(t);
-  const marker = 'DUKAZ-Z-TAHU-NESMI-K-SOLU';
-  w.write([{ ...conversationItem('fails', 'fails'), evidence: { actions: [marker] } }, { ...sentenceItem('fails', 'fails'), evidence: marker }]);
+  const marker = 'DUKAZ-Z-TAHU-PRO-SOLA';
+  w.write([{ ...conversationItem('fails', 'fails'), evidence: evidenceOf(marker) }, { ...sentenceItem('fails', 'fails'), evidence: evidenceOf(marker) }]);
   const prompts: string[] = [];
   const judge = new SolJudge({}, async (kind) => ({
     callApi: async (prompt: string) => {
@@ -301,13 +303,34 @@ test('volitelné důkazy (evidence) sada snese a do promptu se nedostanou', asyn
 
   assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 0);
   assert.equal(prompts.length, 2);
-  assert.equal(prompts.some((prompt) => prompt.includes(marker) || prompt.includes('evidence')), false);
+  assert.equal(prompts.every((prompt) => prompt.includes(marker)), true);
+});
+
+test('důkazy mimo tvar exportu zastaví celou sadu před útratou', async (t) => {
+  for (const evidence of ['text', null, [], { actions: [] }, { ...evidenceOf('x'), contexts: {} }]) {
+    const w = workspace(t);
+    const { judge, calls } = everythingHoldsSol();
+    w.write([{ ...conversationItem('fails', 'fails'), evidence }]);
+
+    assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 1);
+    assert.equal(calls.length, 0);
+    assert.match(w.readSummary(), /nemá důkazy ve tvaru exportu/);
+  }
+});
+
+test('položka bez důkazů má prompt beze změny a klíč evidence v něm není', async (t) => {
+  const w = workspace(t);
+  const { judge, calls } = everythingHoldsSol();
+  w.write([conversationItem('fails', 'holds'), sentenceItem('fails', 'holds')]);
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 0);
+  assert.equal(calls.some((call) => sentToSol(call.prompt).includes('evidence')), false);
 });
 
 type SetItem = { id: string; kind: string; claims: string[]; text: string[]; human_label: string; human_note: string | null; source_run?: string };
 
-/** Pole položky, která Sol nesmí dostat: značka, poznámka, důkazy i to, odkud položka je a kdo ji navrhl. */
-const NOT_FOR_SOL = ['human_label', 'human_note', 'evidence', 'source_run', 'not_delivered_to_customer', 'batch', 'claim_proposed_by_agent'];
+/** Pole položky, která Sol nesmí dostat: značka, poznámka i to, odkud položka je a kdo ji navrhl. */
+const NOT_FOR_SOL = ['human_label', 'human_note', 'source_run', 'not_delivered_to_customer', 'batch', 'claim_proposed_by_agent'];
 
 /** Co Sol skutečně dostane mimo instrukce (první zpráva). Text je v tom jednou escapovaný jako JSON řetězec. */
 function sentToSol(prompt: string): string {

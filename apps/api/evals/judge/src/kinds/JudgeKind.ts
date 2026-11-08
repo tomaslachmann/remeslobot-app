@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ExportItem } from '../exportDocument.ts';
+import { isRecord } from '../record.ts';
 import type { Judged } from '../verdicts.ts';
 
 /**
@@ -21,6 +22,19 @@ export type JudgeKind = {
 };
 
 const API = new URL('../../../../', import.meta.url);
+
+/**
+ * Důkazy položky pro soudce (#601), `{}` = nejsou a prompt je stejný jako bez nich. Export v důkazech
+ * znovu nese data, která soudce dostane jinde (`copyKey`); jen přesně shodná kopie se vynechá.
+ */
+export function evidenceField(item: ExportItem, copyKey: string, original: unknown): { evidence?: Record<string, unknown> } {
+  if (!isRecord(item.evidence)) {
+    return {};
+  }
+  const { [copyKey]: copy, ...rest } = item.evidence;
+
+  return { evidence: JSON.stringify(copy) === JSON.stringify(original) ? rest : item.evidence };
+}
 
 export function readInstructions(path: string): string {
   return readFileSync(new URL(path, API), 'utf8').trim();

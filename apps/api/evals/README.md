@@ -278,8 +278,8 @@ nečeká a jeho pevné kontroly prošly.
   Věta, která nevznikla (`not_generated`), se neposílá; rozhovor s prázdným textem (Bára mlčela) ano.
   Text z exportu se nevykresluje jako šablona (`PROMPTFOO_DISABLE_TEMPLATING`), jen `{{ jméno }}` přesně
   podle proměnné testu (`item_id`, `kind`, `claims`, `instructions`, `judge_input`, `judge_context`)
-  promptfoo nahradí její hodnotou. Důkazy (`evidence`) ne. TODO(#601): důkazy až po srovnání #568 (zakladatel 7. 11. 2026: „Až po srovnání
-  #568 (Recommended)“).
+  promptfoo nahradí její hodnotou. Důkazy (`evidence`) jdou za rozhovorem, nebo za daty věty (#601, zakladatel 7. 11. 2026: „Až po srovnání
+  #568 (Recommended)“). Přesnou kopii rozhovoru nebo dat věty z důkazů soudce nedostává a nedostupné důkazy (`null`) se neposílají.
 - **Verdikt:** Sol odpovídá schématem (`verdict` a `reason`, u věty `holds`, `others`,
   `naturalness`). Tenký obal `src/SolJudge.ts` ho převede na `pass`, `score`, `reason` pro
   `llm-rubric` a verdikty nese v `metadata`. Úspěch je jen `holds`: `fails`, `unsure`
@@ -338,8 +338,7 @@ počítá z dat, podle přesné shody textu odpovědi.
 
 **`labelled-v1` nemá důkazy z tahu (`evidence`):** kontext tahu, akce a výsledky nástrojů z exportu (#583).
 Sada má jen rozhovor nebo data věty, a to i v dávce 3 (zakladatel 7. 11. 2026: „Uložené běhy, bez důkazů
-(Recommended)“). Čtení sady volitelné pole `evidence` snese a Solu ho neposílá. TODO(#601): důkazy až po
-srovnání #568, řeší je až #601.
+(Recommended)“). Pole `evidence` je volitelné a kontroluje se jeho tvar; když ho položka má, Sol ho dostane (#601).
 
 **Dávka 3 (`batch: 3`)** hledala to, co v dávkách 1 a 2 chybělo: věcné chyby v rozhovoru a zákaznický režim.
 V rozhovoru s řemeslníkem dávka 3 nemá žádnou špatnou odpověď: věcná chyba tam zůstává nezměřená. Průzkum v 292
@@ -372,7 +371,7 @@ gh workflow run evals.yml -f labelled_set=true
   (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá
   Anthropic a nedostane jeho klíč. Ostatní vstupy se neuplatní.
 - **Kód:** `src/labelled/`. Tenký převod položek sady na položky exportu, posudek jde stejným jádrem
-  (`suite.ts`, `SolJudge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, důkazy (`evidence`) ne.
+  (`suite.ts`, `SolJudge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, včetně důkazů (`evidence`), pokud je položka má.
 - **Výstup:** shrnutí běhu a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní, necommituje se),
   celkem, zvlášť pro každý druh (`conversation`, `change_sentence`) a jako rozsah „z toho nedoručené
   zákazníkovi“ (`not_delivered_to_customer`, podmnožina celku; ve shrnutí jen když takové položky jsou):
@@ -397,6 +396,6 @@ gh workflow run evals.yml -f labelled_set=true
   bez `id`, případu, druhu, neprázdného tvrzení, neprázdné odpovědi, dat pro soudce nebo značky, s poznámkou jiného typu než
   text, s `not_delivered_to_customer` jinak než `true` (tohle všechno před útratou) a každá položka bez verdiktu Solu. Neposouzená položka nikdy není úspěch
   a běh s ní neskončí zeleně. Test v preflightu navíc hlídá nad skutečnou sadou, že každá odpověď a každé
-  tvrzení dojdou do promptu a značka, poznámka ani `evidence` ne. Částečně prázdná data (třeba jen `today`
+  tvrzení dojdou do promptu a značka ani poznámka ne. Částečně prázdná data (třeba jen `today`
   u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
 - **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, strop je limit projektu v OpenAI.

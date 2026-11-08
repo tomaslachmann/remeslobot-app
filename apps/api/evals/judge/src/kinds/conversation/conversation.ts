@@ -1,6 +1,6 @@
 import { isRecord, record } from '../../record.ts';
 import { VERDICTS, isVerdict, summarize } from '../../verdicts.ts';
-import { readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
+import { evidenceField, readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
 
 /**
  * Rozhovor: zprávy jsou instrukce, pak JSON `{claim, conversation}`,
@@ -17,9 +17,13 @@ export const conversation: JudgeKind = {
     { role: 'user', content: '{{ judge_input }}' },
   ]),
   instructions: () => readInstructions('app/Domain/Evals/Kinds/Turn/Outcome/Judge/judge.md'),
-  vars: (item) => ({
-    judge_input: JSON.stringify({ claim: item.claims[0], conversation: record(item.context).conversation ?? [] }, null, 4),
-  }),
+  vars: (item) => {
+    const conversation = record(item.context).conversation ?? [];
+    const evidence = evidenceField(item, 'conversation', conversation);
+
+    // Důkazy jsou desítky tisíc znaků a odsazení by je prodražilo o polovinu; bez nich zůstává prompt beze změny.
+    return { judge_input: JSON.stringify({ claim: item.claims[0], conversation, ...evidence }, null, evidence.evidence ? undefined : 4) };
+  },
   read(claims, answer) {
     if (!isRecord(answer) || !isVerdict(answer.verdict)) {
       return null;

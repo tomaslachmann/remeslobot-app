@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Events\EventConsumers;
@@ -206,7 +207,7 @@ it('S7: připomínka bez vstupu, o které se neví, jestli došla, jde po souhla
 it('L2: tah, který znovu otevřelo něco jiného než vrácení, taky nic nepředá', function () {
     RoomReturnScene::assign($this);
     FakeModel::swap([function () {
-        app(TurnJournal::class)->reopen($this->company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $this->jana->roomId, [$this->jana->messageId]);
+        app(TurnCursor::class)->reopen($this->company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $this->jana->roomId, [$this->jana->messageId]);
 
         return ReplyTurns::call('Odpověď, která už neplatí.');
     }]);

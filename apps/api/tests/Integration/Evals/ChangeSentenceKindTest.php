@@ -3,14 +3,12 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\Text;
 use App\Domain\Ai\Usage;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
-use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\SentenceJudge;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Time\LocalDate;
@@ -65,12 +63,11 @@ afterEach(function () {
 });
 
 /** Spustí případ s větou `$sentence` a vrátí výsledek běhu. */
-function runSentenceCase(string $yaml, string $sentence, array $otherVerdicts = []): array
+function runSentenceCase(string $yaml, string $sentence): array
 {
     File::put(test()->cases.'/veta.yaml', $yaml);
     $model = ScriptedModel::swap([
         'sentence' => [ChangeSentences::reply($sentence)],
-        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1, $otherVerdicts)],
     ]);
     test()->artisan('evals:run', ['--path' => test()->cases]);
 
@@ -93,12 +90,6 @@ it('ověří i pozdější vybranou variantu věty před voláním a obnoví kon
     expect(File::get($markdown))
         ->toContain('Vyber jiné varianty (EVAL_SENTENCE_VARIANTS, v CI sentence_variants) nebo oprav ai.evals.change_sentence_variants.')
         ->not->toContain('--model');
-
-    config(['ai.evals.change_sentence_only' => ['a'], 'ai.evals.change_sentence_judge.effort' => 'neplatne']);
-    $this->artisan('evals:run', ['--path' => $this->cases, '--markdown' => $markdown])
-        ->expectsOutputToContain('Soudce věty: Neznámé úsilí modelu')
-        ->assertFailed();
-    expect(File::get($markdown))->toContain('Oprav ai.evals.change_sentence_judge.');
 
     expect($fake->prompts())->toBe([])
         ->and(config('ai.change_sentence'))->toBe($original);
@@ -138,20 +129,10 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
         $extra = match ($case) {
             'judge' => "\n  judge: [Parťák neřekl cenu.]",
             'customer' => "\ncustomer: {persona: Ptá se na cenu.}",
-            'sentence_judge' => "\n  change_sentence: [Věta jmenuje Janu.]",
             default => '',
         };
         File::put($file, $turn.$extra."\n");
     }
-    if ($case === 'sentence_judge') {
-        config([
-            'ai.change_sentence.model' => 'claude-haiku-5-5',
-            'ai.change_sentence.thinking' => 'adaptive',
-            'ai.change_sentence.effort' => 'low',
-            'ai.evals.change_sentence_judge.effort' => 'neplatne',
-        ]);
-    }
-
     if ($reason === null) {
         config(['ai.model' => $model]);
         [$selected] = app(CaseLoader::class)->load($this->cases);
@@ -169,9 +150,8 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
     Http::assertNothingSent();
 })->with([
     'Sonnet a tvary jména' => ['claude-sonnet-5-5', null, 'person_name', 'person_name: Model', 'přes --model nebo uprav výběr případů (--case, v CI cases)'],
-    'Haiku a soudce s xhigh' => ['claude-haiku-5-5', 'xhigh', 'judge', 'soudce rozhovoru: Model', 'Sniž AI_EFFORT nebo vyřaď případ'],
+    'Haiku a tvrzení soudce s xhigh: soudce je mimo port' => ['claude-haiku-5-5', 'xhigh', 'judge', null],
     'Haiku a simulovaný zákazník s xhigh' => ['claude-haiku-5-5', 'xhigh', 'customer', 'simulovaný zákazník: Model', 'Sniž AI_EFFORT nebo vyřaď případ'],
-    'tah a neplatné úsilí soudce věty' => ['claude-haiku-5-5', null, 'sentence_judge', 'Soudce věty:', 'Oprav ai.evals.change_sentence_judge.'],
     'Haiku a kontrola databáze s xhigh' => ['claude-haiku-5-5', 'xhigh', 'database', null],
     'srovnání bez vadné varianty' => ['claude-haiku-5-5', null, 'sentence', null],
 ]);
@@ -192,20 +172,19 @@ it('věta vznikne bez tahu nad situací z případu: čas Minule, změny po něm
         ->and($result['details']['variants']['config']['sentence'])->toBe('Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
 });
 
-it('soudce je pevný: jedno volání na větu, model z `ai.evals`, tvrzení v prefixu a věta ve zprávě', function () {
+it('soudce je mimo port: položka s tvrzeními a větou, model se neptá a výsledek doplní až závěr', function () {
     config(['ai.change_sentence.model' => 'claude-sonnet-5-5']);
     [$result, $model] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
 
-    $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
-    $text = $judge[0]->messages[0]->content[0];
-    expect($judge)->toHaveCount(1)
-        ->and(json_decode($judge[0]->stablePrefix[1]->text, true)['claims'][count(ChangeSentenceKind::SHARED_CLAIMS)]['text'])->toBe('Věta jmenuje Janu Novákovou.')
-        ->and($text)->toBeInstanceOf(Text::class)
-        ->and($text->text)->toContain('Jana Nováková')
-        ->and(json_decode($judge[0]->outputSchema->schema, true)['properties']['others']['items']['properties']['verdict']['enum'])->toBe(['fails', 'unsure'])
-        // Soudce rozhodne až po zdůvodnění, jinak verdikt odporuje vlastnímu důvodu.
-        ->and(array_keys(json_decode($judge[0]->outputSchema->schema, true)['properties']['others']['items']['properties']))->toBe(['claim', 'reason', 'verdict'])
-        ->and($result['details']['variants']['config']['judge_call']['model'])->toBe('claude-opus-5-5')
+    $item = EvalRuns::judgments($this->reports)['items'][0];
+    $claims = count(ChangeSentenceKind::SHARED_CLAIMS) + 1;
+    expect($model->prompts())->toHaveCount(1)
+        ->and($item['claims'][$claims - 1])->toBe('Věta jmenuje Janu Novákovou.')
+        ->and($item['text'][0])->toContain('Jana Nováková')
+        ->and($result['passed'])->toBeFalse()
+        ->and($result['judgments'])->toBe([['id' => $item['id'], 'kind' => 'change_sentence', 'variant' => 'config', 'claims' => $claims]])
+        ->and($result['details']['variants']['config'])->toMatchArray(['claims' => [], 'naturalness' => null, 'judge_call' => null])
+        ->and($result['details']['variants']['config']['claim_ids'])->toHaveCount($claims)
         ->and($result['details']['variants']['config']['sentence_call']['model'])->toBe('claude-sonnet-5-5');
 });
 
@@ -221,43 +200,13 @@ it('kód ověří délku a počet jmen; počet čekajících věcí soudí soudc
     'bez zmínky o čekání kód neřeší' => ['Mezitím Novákové.', []],
 ]);
 
-it('verdikt soudce jde do výsledku po tvrzeních a chybějící verdikt neprojde', function () {
-    [$result] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Novákové. Pro tebe: 2 věci.', [6 => 'fails']);
-
-    $claims = $result['details']['variants']['config']['claims'];
-    expect($claims[6])->toBe(['id' => 'grammar', 'verdict' => 'fails', 'reason' => 'Podle dat.'])
-        ->and($claims[count(ChangeSentenceKind::SHARED_CLAIMS)]['id'])->toBe('person')
-        ->and($result['failures'])->toBe(['config: soudce: „'.ChangeSentenceKind::SHARED_CLAIMS['grammar'].'“ neplatí (Podle dat.)']);
-});
-
-it('tvrzení, ke kterému se soudce nevyjádří, je nerozhodnuté', function () {
-    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
-    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')], 'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS))]]);
-
-    $this->artisan('evals:run', ['--path' => $this->cases])->assertFailed();
-
-    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants']['config']['claims'][count(ChangeSentenceKind::SHARED_CLAIMS)])
-        ->toBe(['id' => 'person', 'verdict' => 'unsure', 'reason' => 'soudce se k tvrzení nevyjádřil']);
-});
-
-it('když selže soudce, věta z běhu nezmizí a běh neprojde', function () {
-    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
-    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')], 'judge' => [Reply::withText('tohle není JSON')]]);
-
-    $this->artisan('evals:run', ['--path' => $this->cases])->assertFailed();
-
-    $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
-    expect($result['details']['variants']['config']['sentence'])->toBe('Od 27. 10.: Novákové. Pro tebe: 2 věci.')
-        ->and($result['failures'][0])->toStartWith('config: soudce selhal:');
-});
-
 it('výpis sady u srovnání ukáže varianty a počet vět, ne jeden model', function () {
     config(['ai.evals.change_sentence_variants' => [
         ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
         ['name' => 'b', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
     ]]);
     File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
-    ScriptedModel::swap(['sentence' => array_map(ChangeSentences::reply(...), array_fill(0, 6, 'Mezitím Novákové.')), 'judge' => array_fill(0, 3, ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1))]);
+    ScriptedModel::swap(['sentence' => array_map(ChangeSentences::reply(...), array_fill(0, 6, 'Mezitím Novákové.'))]);
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '3'])
         ->expectsOutputToContain('1 případů × 3 × 2 variant (a, b) = 6 vět');
@@ -269,7 +218,7 @@ it('běh jde omezit na vybrané varianty a neznámou odmítne před voláním mo
         ['name' => 'b', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
     ], 'ai.evals.change_sentence_only' => ['b']]);
     File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
-    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Mezitím Novákové.')], 'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)]]);
+    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Mezitím Novákové.')]]);
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']]);
 
@@ -283,15 +232,17 @@ it('běh jde omezit na vybrané varianty a neznámou odmítne před voláním mo
     expect($model->prompts())->toBe([]);
 });
 
-it('`--max-cost` nad větou zastaví sadu: soudce se nezavolá, běh se nepočítá a není to selhání soudce', function () {
-    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
-    // Haiku 5.5: 1000 vstupních + 200 výstupních tokenů = 200 µUSD, soudce by se s dalšími 200 nevešel.
-    $model = ScriptedModel::swap([
-        'sentence' => [Reply::withText(json_encode(['sentence' => 'Od 27. 10.: Novákové. Pro tebe: 2 věci.'], JSON_THROW_ON_ERROR), new Usage(inputTokens: 1000, outputTokens: 200))],
-        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
-    ]);
+it('`--max-cost` uprostřed běhu zastaví sadu: běh se nepočítá a soudce nedostane nic navíc', function () {
+    config(['ai.evals.change_sentence_variants' => [
+        ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
+        ['name' => 'b', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
+    ]]);
+    File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
+    // Haiku 5.5: 1000 vstupních + 200 výstupních tokenů = 200 µUSD, druhá varianta se už nevejde.
+    $sentence = Reply::withText(json_encode(['sentence' => 'Od 27. 10.: Novákové. Pro tebe: 2 věci.'], JSON_THROW_ON_ERROR), new Usage(inputTokens: 1000, outputTokens: 200));
+    $model = ScriptedModel::swap(['sentence' => [$sentence, $sentence]]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--max-cost' => '0.0003'])
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--max-cost' => '0.00015'])
         ->expectsOutputToContain('Sada skončila dřív')
         ->assertFailed();
 
@@ -300,27 +251,24 @@ it('`--max-cost` nad větou zastaví sadu: soudce se nezavolá, běh se nepočí
         ->and($report['interrupted'])->toMatchArray(['case' => 'veta', 'run' => 1])
         ->and($report['interrupted']['model_call_ids'])->toHaveCount(1)
         ->and($report['cases'][0])->toMatchArray(['runs' => 0, 'pass_k' => null])
-        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA))->toBe([]);
+        ->and($model->prompts())->toHaveCount(1);
 });
 
-it('výpis i hlavička reportu jmenují model věty a soudce, `model` je model tahu', function () {
+it('výpis i hlavička reportu jmenují model věty, `model` je model tahu', function () {
     config(['ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'adaptive', 'ai.change_sentence.effort' => 'low']);
     File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
     ScriptedModel::swap([
         'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')],
-        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
     ]);
 
     $this->artisan('evals:run', ['--path' => $this->cases])
-        ->expectsOutputToContain('Věta: claude-sonnet-5-5 (adaptive, low), soudce věty: claude-opus-5-5, soudce rozhovoru: claude-haiku-5-5.');
+        ->expectsOutputToContain('Věta: claude-sonnet-5-5 (adaptive, low).');
 
     expect(EvalRuns::report($this->reports))->toMatchArray([
         'model' => 'claude-haiku-5-5',
         'sentence_model' => 'claude-sonnet-5-5',
         'sentence_thinking' => 'adaptive',
         'sentence_effort' => 'low',
-        'sentence_judge_model' => 'claude-opus-5-5',
-        'conversation_judge_model' => 'claude-haiku-5-5',
     ]);
 });
 
@@ -329,7 +277,6 @@ it('bez modelu věty v konfiguraci výpis i report jmenují `ai.model`, na kter�
     File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
     ScriptedModel::swap([
         'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')],
-        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
     ]);
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--model' => 'claude-opus-5-5']);
@@ -347,17 +294,16 @@ it('`compare: true` pustí každou variantu v novém světě s jejím modelem, p
     File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
     $model = ScriptedModel::swap([
         'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.'), ChangeSentences::reply('Od 27. 10.: Novákové a Horákovi. Pro tebe: 2 věci.')],
-        'judge' => array_fill(0, 2, ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)),
     ]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertExitCode(3);
 
     $variants = EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants'];
     [$first, $second] = ChangeSentences::prompts($model);
     expect(array_keys($variants))->toBe(['a', 'b'])
         ->and($variants['a']['sentence_call']['model'])->toBe('claude-haiku-5-5')
         ->and($variants['b']['sentence_call']['model'])->toBe('claude-sonnet-5-5')
-        ->and($variants['b']['judge_call']['model'])->toBe('claude-opus-5-5')
+        ->and($variants['b']['judge_call'])->toBeNull()
         ->and($variants['b']['facts']['names'])->toBe(['Novák', 'Horák'])
         ->and([$first->thinking->value, $first->effort?->value])->toBe(['off', 'low'])
         ->and([$second->thinking->value, $second->effort?->value])->toBe(['adaptive', 'high'])
@@ -405,7 +351,6 @@ it('situace srovnání jdou zaseedovat: všechny seedy v YAML projdou akcemi apl
     config(['ai.evals.change_sentence_variants' => [['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low']]]);
     ScriptedModel::swap([
         'sentence' => array_fill(0, count($ids), ChangeSentences::reply('Mezitím: zítra Novák.')),
-        'judge' => array_fill(0, count($ids), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 2)),
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => [implode(',', $ids)]]);
@@ -435,17 +380,13 @@ it('export označí variantu bez věty a zaznamená přesně větu ze vstupu sou
     $sentence = '**Úvaha.** Novákové.';
     $model = ScriptedModel::swap([
         'sentence' => [ChangeSentences::reply($sentence), Reply::withText('neplatný JSON')],
-        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--export-judgments' => true])->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertFailed();
 
     $export = EvalRuns::judgments($this->reports);
     [$judged, $missing] = $export['items'];
-    $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
-    expect($judge)->toHaveCount(1)
-        ->and($judge[0]->messages[0]->content[0]->text)->toBe('Věta: '.json_encode($sentence, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))
-        ->and($judged)->toMatchArray(['variant' => 'a', 'status' => 'judged', 'text' => [$sentence], 'shown_text' => ['Jiný text zobrazený v aplikaci.']])
+    expect($judged)->toMatchArray(['variant' => 'a', 'status' => 'judged', 'text' => [$sentence], 'shown_text' => ['Jiný text zobrazený v aplikaci.']])
         ->and($missing)->toMatchArray(['variant' => 'b', 'status' => 'not_generated', 'text' => [], 'shown_text' => [], 'current_verdict' => null])
         ->and($missing['claims'])->toBe($judged['claims'])
         ->and($export['runs'][0]['status'])->toBe('incomplete')

@@ -1,8 +1,5 @@
 <?php
 
-use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
-use App\Domain\Ai\Reply;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
 use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\SentenceJudge;
@@ -19,8 +16,8 @@ use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 
 /*
- * Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, se soudí jednou a mají jednu
- * položku exportu. Paměť verdiktu musí platit i bez exportu, jinak by se běhy u Anthropicu prodražily.
+ * Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, mají jednu položku exportu
+ * a soudce ji posoudí jednou; každá varianta na ni čeká pod stejným id.
  */
 
 uses(CleanDatabase::class);
@@ -65,80 +62,44 @@ afterEach(function () {
     File::deleteDirectory($this->cases);
 });
 
-/** @return list<Prompt> */
-function sentenceJudgeCalls(FakeModel $model): array
-{
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
-}
-
-it('stejnou větu soudce v jednom běhu posoudí jednou a verdikt platí pro obě varianty; další opakování soudí znovu', function (array $options) {
+it('stejná věta má v běhu jednu položku a každá varianta na ni čeká; další opakování má vlastní', function () {
     $model = ScriptedModel::swap([
         'sentence' => array_map(ChangeSentences::reply(...), [$this->same, $this->same, $this->other, $this->same, $this->same, $this->other]),
-        'judge' => [ScriptedModel::sentenceVerdicts($this->claims, [6 => 'fails']), ScriptedModel::sentenceVerdicts($this->claims), ScriptedModel::sentenceVerdicts($this->claims), ScriptedModel::sentenceVerdicts($this->claims)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2', ...$options]);
-
-    $results = EvalRuns::report($this->reports)['cases'][0]['results'];
-    [$first, $second] = [$results[0]['details']['variants'], $results[1]['details']['variants']];
-    expect(sentenceJudgeCalls($model))->toHaveCount(4)
-        ->and($first['b']['claims'][6]['verdict'])->toBe('fails')
-        ->and($first['b']['judge_call'])->toBeNull()
-        ->and($first['c']['claims'][6]['verdict'])->toBe('holds')
-        ->and($first['a']['naturalness'])->toBe(4)
-        ->and($second['a']['claims'][6]['verdict'])->toBe('holds')
-        ->and($second['a']['judge_call'])->not->toBeNull();
-})->with([
-    'bez exportu' => [[]],
-    's exportem' => [['--export-judgments' => true]],
-]);
-
-it('varianty se stejnou větou sdílí jednu položku exportu, v každém běhu zvlášť', function () {
-    ScriptedModel::swap([
-        'sentence' => array_map(ChangeSentences::reply(...), [$this->same, $this->same, $this->other, $this->same, $this->same, $this->other]),
-        'judge' => array_fill(0, 4, ScriptedModel::sentenceVerdicts($this->claims)),
-    ]);
-
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2', '--export-judgments' => true]);
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2'])->assertExitCode(3);
 
     $items = EvalRuns::judgments($this->reports)['items'];
-    expect(array_column($items, 'variant'))->toBe(['a', 'c', 'a', 'c'])
+    $case = EvalRuns::report($this->reports)['cases'][0];
+    $judgments = array_column($case['results'], 'judgments');
+    expect($model->prompts())->toHaveCount(6)
+        ->and(array_column($items, 'variant'))->toBe(['a', 'c', 'a', 'c'])
         ->and(array_column($items, 'run'))->toBe([1, 1, 2, 2])
         ->and(array_unique(array_column($items, 'id')))->toHaveCount(4)
+        ->and(array_column($judgments[0], 'variant'))->toBe(['a', 'b', 'c'])
+        ->and(array_column($judgments[0], 'id'))->toBe([$items[0]['id'], $items[0]['id'], $items[1]['id']])
+        ->and(array_column($judgments[1], 'id'))->toBe([$items[2]['id'], $items[2]['id'], $items[3]['id']])
+        ->and($judgments[0][1]['claims'])->toBe($this->claims)
+        ->and($case['awaiting_judge'])->toBe(4)
         ->and($items[0])->toMatchArray(['case' => 'veta', 'kind' => 'change_sentence', 'text' => [$this->same], 'status' => 'judged'])
         ->and($items[0]['claims'])->toContain('Věta jmenuje Janu Novákovou.')
-        ->and($items[0]['current_verdict']['naturalness'])->toBe(4)
         ->and($items[0]['evidence']['sentence_data']['waiting_total'])->toBeGreaterThan(0)
         ->and($items[0]['evidence']['contexts'][0]['purpose'])->toBe('change_sentence');
 });
 
-it('posouzení, které selhalo, se nepamatuje: další varianta se stejnou větou se posoudí znovu', function () {
-    $model = ScriptedModel::swap([
-        'sentence' => array_map(ChangeSentences::reply(...), [$this->same, $this->same, $this->other]),
-        'judge' => [Reply::withText('neplatný JSON'), ScriptedModel::sentenceVerdicts($this->claims), ScriptedModel::sentenceVerdicts($this->claims)],
-    ]);
-
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--export-judgments' => true]);
-
-    $items = EvalRuns::judgments($this->reports)['items'];
-    expect(sentenceJudgeCalls($model))->toHaveCount(3)
-        ->and(array_column($items, 'variant'))->toBe(['a', 'b', 'c'])
-        ->and(array_column($items, 'status'))->toBe(['failed', 'judged', 'judged']);
-});
-
 it('stejná věta nad jinými daty nebo s jinými tvrzeními je jiné posouzení', function () {
-    $model = ScriptedModel::swap(['judge' => array_fill(0, 3, ScriptedModel::sentenceVerdicts(1))]);
     $export = app(JudgmentExport::class);
     $export->start(app(CaseLoader::class)->load($this->cases, ['veta']), 1);
     $export->begin('veta', 1);
     $world = app(TurnWorlds::class)->create('Hájek podlahy');
     $judge = app(SentenceJudge::class);
 
-    $judge->verdicts($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 1], $this->same);
-    $judge->verdicts($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 2], $this->same);
-    $judge->verdicts($world, ['Věta jmenuje Petra.'], $this->same, ['waiting_total' => 1], $this->same);
-    $judge->verdicts($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 1], $this->same);
+    $judge->submit($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 1], $this->same);
+    $judge->submit($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 2], $this->same);
+    $judge->submit($world, ['Věta jmenuje Petra.'], $this->same, ['waiting_total' => 1], $this->same);
+    $judge->submit($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 1], $this->same);
 
-    expect(sentenceJudgeCalls($model))->toHaveCount(3)
-        ->and($export->document()['items'])->toHaveCount(3);
+    $ids = array_column($export->document()['items'], 'id');
+    expect($ids)->toHaveCount(3)
+        ->and(array_column($export->judgments(), 'id'))->toBe([$ids[0], $ids[1], $ids[2], $ids[0]]);
 });

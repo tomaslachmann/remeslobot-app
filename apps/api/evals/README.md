@@ -25,7 +25,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
   ```
 
-- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `sentence_variants`, `sentence_model`, `sentence_thinking`, `sentence_effort`, `repeat`, `max_cost` a `sol_judge`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `sentence_variants`, `sentence_model`, `sentence_thinking`, `sentence_effort`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
 
   Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
 
@@ -54,7 +54,7 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 - `--max-cost` je **měkký** strop útraty celé sady v USD. Před každým voláním modelu se ověří, že se utracené plus nejdražší dosavadní volání vejde, a před každým během totéž pro nejdražší dosavadní běh; jinak sada skončí (nedokončený běh se do úspěšnosti nepočítá, příkaz skončí chybou). Cena je z měření záznamu volání (`ai.prices`); model bez ceníku se strop hlídat nedovolí.
   - Měkký je proto, že cenu volání nikdo předem nezná a odhad podle nejdražšího dosavadního volání může zaostat: první volání projde vždy, v tahu roste kontext (každé další volání je dražší), jedno volání drahého modelu (`--model`, dlouhý prompt) může stát víc než celý dosavadní běh a každý proces (dva běhy souběžně) má vlastní rozpočet. Překročit ho může nejvýš poslední volání každého procesu.
   - **Tvrdý strop je limit účtu nebo workspace** u poskytovatele: klíč pro CI patří do vlastního workspace v Anthropic Console s měsíčním limitem.
-- Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `model` je model tahu, vedle něj hlavička jmenuje model věty (`sentence_model`, `sentence_thinking`, `sentence_effort`) a soudce (`sentence_judge_model`, `conversation_judge_model`). `spent_microusd` je útrata celé sady včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy). `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
+- Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `model` je model tahu, vedle něj hlavička jmenuje model věty (`sentence_model`, `sentence_thinking`, `sentence_effort`). `spent_microusd` je útrata u Anthropicu za celou sadu včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy); útrata OpenAI je až v závěru (`judge.openai_cost_usd`) a `--max-cost` ji nehlídá. `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
 - Vedle reportu jde export volání modelu (`*.model-calls.json`), i když sada neprošla nebo ji zastavil rozpočet: po bězích (`case`, `run`, `counted: false` u běhu, který přerušil rozpočet) celé záznamy `model_calls` s requestem i response v kanonickém tvaru, modelem, tokeny a útratou, bez klíčů a hodnot hlavičky `Authorization`. Běh v reportu na svá volání odkazuje opakováním (`run`) a id záznamů (`model_call_ids`), přerušený běh `interrupted`; soubor exportu je v `model_calls_file`. V CI je export ve stejném artefaktu `eval-report` (7 dní).
 - Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.
 - Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
@@ -64,6 +64,8 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 ```bash
 php artisan evals:conclude <report.json> <sol-verdicts.json> [--markdown=soubor]
 ```
+
+Od 8. 11. 2026 (#569, rozhodnutí zakladatele „Přepnout na Sola (Recommended)“) evaly posuzuje jen Sol. `evals:run` soudce nevolá, přehraje tahy, spočítá pevné kontroly a vždy zapíše export pro soudce. Kód ukončení: 0 prošlo bez čekání na soudce, 3 sada doběhla bez selhání a čeká na soudce, 1 skutečné selhání, běh zastavený rozpočtem nebo nezapsaný export.
 
 Doplní do reportu z `evals:run` verdikty soudce (ADR 0045) a spočítá pass^k. Nikam nevolá, nesahá do databáze a klíč k OpenAI ani k Anthropicu nepotřebuje. Výsledek zapíše vedle reportu jako `*.concluded.json`.
 
@@ -174,7 +176,7 @@ outcome:
 
 ## `kind: change_sentence`: věta o změnách bez tahu (#461)
 
-Případ složí větu přímo nad připravenými daty (seedy `changes`, `waiting`, `seen`), bez tahu parťáka, a větu posoudí jeden pevný soudce (`ai.evals.change_sentence_judge`). Tvrzení společná všem větám jsou v `ChangeSentenceKind::SHARED_CLAIMS`, případ přidá vlastní v `claims` a jména, která se kontrolují kódem, v `names` (kmeny, `Novák` najde i „Novákové“). Kód ověří jen délku a kolik jmen věta obsahuje, počet čekajících věcí soudí soudce (`waiting_count`). V produkci to nikdo nedělá, větě tam rozumí model (ADR 0041).
+Případ složí větu přímo nad připravenými daty (seedy `changes`, `waiting`, `seen`), bez tahu parťáka, a větu posoudí Sol (ADR 0045). Tvrzení společná všem větám jsou v `ChangeSentenceKind::SHARED_CLAIMS`, případ přidá vlastní v `claims` a jména, která se kontrolují kódem, v `names` (kmeny, `Novák` najde i „Novákové“). Kód ověří jen délku a kolik jmen věta obsahuje, počet čekajících věcí soudí soudce (`waiting_count`). V produkci to nikdo nedělá, větě tam rozumí model (ADR 0041).
 
 Běžné případy (`remeslnik-veta-*.yaml`, `change-sentence-*.yaml`) běží s modelem věty z konfigurace (`ai.change_sentence`). S `compare: true` pustí případ každou variantu z `ai.evals.change_sentence_variants` v novém světě a v reportu jsou věty, tvrzení a cena pod `details.variants.<name>`; výběr variant je vstup `sentence_variants` ve workflow (`EVAL_SENTENCE_VARIANTS`). Běžné případy pustí s jiným modelem věty vstupy `sentence_model`, `sentence_thinking` a `sentence_effort` (`AI_CHANGE_SENTENCE_*`). Stejnou větu soudce posoudí v jednom běhu jednou, v dalším opakování znovu. Případy srovnání leží v `evals/cases/comparison/`, do celé sady nepatří a načtou se jen výběrem přes `--case` (`-f cases=…` ve workflow); `from: ../remeslnik-veta-….yaml` převezme běžný případ. Výsledek srovnání je v `docs/research/07-model-vety-o-zmenach.md`.
 
@@ -220,12 +222,12 @@ expect:                        # povinné, aspoň jedna kontrola
 
 ### Podklady pro posouzení
 
-Přepínač `--export-judgments` uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
+`evals:run` vždy uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
 Každá položka v `items` má stabilní `id` ve tvaru `case:run:kind:variant:index`. Index začíná od 1
 a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation` nebo `change_sentence`),
 variantu, stav, tvrzení (`claims`), posuzované texty (`text`), texty zobrazené příjemci (`shown_text`)
-a kontext posouzení (`context`). `current_verdict` je návratová hodnota stávajícího soudce v jeho
-původním tvaru, spárovaná s `id` položky. Pokud soudce výsledek nevrátil, je `current_verdict: null`.
+a kontext posouzení (`context`). `current_verdict` je od přepnutí na Sola vždy `null`, TODO(#569): pole
+zmizí se srovnáním starého soudce.
 Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
 prosakující úvahy. Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, sdílí jednu
 položku (`variant` je ta první), soudce ji posoudí jednou.
@@ -241,11 +243,8 @@ bloky a podpisy a skrývá konfigurovaná tajemství a citlivá pole. Při chyb�
 `runs` rozlišuje dokončené (`completed`), neúplné (`incomplete`), spadlé (`failed`), přerušené
 rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Stavy položky:
 
-- `judged`: soudce vrátil verdikt, včetně sdíleného verdiktu u variant.
-- `failed`: posouzení skončilo chybou.
-- `budget_exhausted`: posouzení přerušil rozpočet.
+- `judged`: položka pro soudce, případně sdílená variantami se stejnou větou.
 - `not_generated`: věta nevznikla, položka obsahuje tvrzení a prázdný text.
-- `not_judged`: po přerušení předchozího posouzení už na tvrzení nepřišla řada.
 
 Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek, pass^k ani
 útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
@@ -253,15 +252,14 @@ v `storage/app/evals`. Do gitu ho nepřidávejte.
 
 ### Soudce Sol (promptfoo, #566)
 
-Nezávislý soudce od OpenAI podle ADR 0045, zatím **jen pro srovnání**: o výsledku běhu, pass^k
-i `SuiteReport` dál rozhoduje dnešní soudce. Zapíná se ve workflow vstupem `sol_judge` (výchozí
-vypnuto). Krok `evals:run` pak uloží export posudků (`--export-judgments`) a job `sol-judge`
-ho posoudí soudcem `openai:responses:gpt-6.1-sol` na úsilí `medium`.
+Nezávislý soudce od OpenAI podle ADR 0045, od 8. 11. 2026 (#569) jediný: každý běh workflow stojí
+i u OpenAI. Job `sol-judge` posoudí export z `evals:run` soudcem `openai:responses:gpt-6.1-sol` na úsilí
+`medium` a poslední job `evals-conclude` z verdiktů udělá výsledek běhu (`evals:conclude`).
 
 Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh:
 
 ```bash
-gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repeat=1 -f max_cost=0.20 -f sol_judge=true
+gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repeat=1 -f max_cost=0.20
 ```
 
 Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá, export by byl prázdný a běh
@@ -272,9 +270,9 @@ skončí jako „neposouzeno“.
   (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“). Instalační
   skripty se nepouštějí, `allowBuilds` je výslovně vypíná. Instaluje se jen v jobech
   `sol-judge-preflight` a `sol-judge` a v jobu `evals-judge` v `ci.yml` (testy bez klíče a bez volání modelu).
-- **Pořadí:** se `sol_judge` nejdřív běží `sol-judge-preflight` (instalace, typová kontrola a testy,
+- **Pořadí:** nejdřív běží `sol-judge-preflight` (instalace, typová kontrola a testy,
   bez klíčů). Když spadne, placený eval se nepustí.
-- **Co Sol dostane:** totéž co dnešní soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo
+- **Co Sol dostane:** totéž co dřívější soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo
   z `Judge/judge.md` a `ChangeSentence/judge.md` (beze změny), u rozhovoru JSON `{claim, conversation}`,
   u věty `{claims, sentence_data}` a „Věta: …“. Každý druh je modul v `src/kinds/` za jedním rozhraním.
   Věta, která nevznikla (`not_generated`), se neposílá; rozhovor s prázdným textem (Bára mlčela) ano.
@@ -282,7 +280,7 @@ skončí jako „neposouzeno“.
   podle proměnné testu (`item_id`, `kind`, `claims`, `instructions`, `judge_input`, `judge_context`)
   promptfoo nahradí její hodnotou. Důkazy (`evidence`) ne. TODO(#601): důkazy až po srovnání #568 (zakladatel 7. 11. 2026: „Až po srovnání
   #568 (Recommended)“).
-- **Verdikt:** Sol odpovídá dnešním schématem (`verdict` a `reason`, u věty `holds`, `others`,
+- **Verdikt:** Sol odpovídá schématem (`verdict` a `reason`, u věty `holds`, `others`,
   `naturalness`). Tenký obal `src/SolJudge.ts` ho převede na `pass`, `score`, `reason` pro
   `llm-rubric` a verdikty nese v `metadata`. Úspěch je jen `holds`: `fails`, `unsure`
   i nečitelná odpověď neprojdou. Výchozí soudce promptfoo se nepoužije, jediný soudce je obal
@@ -292,7 +290,7 @@ skončí jako „neposouzeno“.
   položek a neúplný běh evalu (`runs` s `not_started`, `failed`, `budget_exhausted` nebo `incomplete`).
   Job pak do shrnutí napíše „neposouzeno“ a skončí chybou. Nikdy to není úspěch. Po neúspěšném evalu
   soudce běží a posoudí, co se stihlo, po zrušení běhu ne.
-- **Výstup:** tabulka ve shrnutí běhu (položka, dnešní soudce, Sol, důvod) s útratou OpenAI
+- **Výstup:** tabulka ve shrnutí běhu (položka, Sol, důvod) s útratou OpenAI
   a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní). Tokeny `sk-…` se z chyb
   poskytovatele mažou, chyba autentizace má pevnou hlášku.
 - **Útrata:** `--max-cost` OpenAI nehlídá. Tvrdý strop je měsíční limit projektu v OpenAI, který
@@ -353,9 +351,9 @@ Běh stojí peníze u OpenAI, spouští ho zakladatel nebo agent s jeho souhlase
 gh workflow run evals.yml -f labelled_set=true
 ```
 
-- **Co běží:** `sol-judge-preflight` a `sol-judge`, stejné joby a stejné nastavení jako se `sol_judge`
+- **Co běží:** `sol-judge-preflight` a `sol-judge`, stejné joby a stejné nastavení jako běh evalů
   (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá
-  Anthropic a nedostane jeho klíč. `labelled_set` má přednost před `sol_judge`, ostatní vstupy se neuplatní.
+  Anthropic a nedostane jeho klíč. Ostatní vstupy se neuplatní.
 - **Kód:** `src/labelled/`. Tenký převod položek sady na položky exportu, posudek jde stejným jádrem
   (`suite.ts`, `SolJudge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, důkazy (`evidence`) ne.
 - **Výstup:** shrnutí běhu a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní, necommituje se),

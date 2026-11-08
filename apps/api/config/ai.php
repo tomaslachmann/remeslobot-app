@@ -108,9 +108,6 @@ return [
         'reports' => storage_path('app/evals'),
         // Jediná databáze, nad kterou `evals:run` smí běžet (firmy běhů v ní zůstávají).
         'database' => env('EVALS_DATABASE', 'remeslobot_evals'),
-        // Soudce věty o změnách je jeden a pevný, nezávislý na testovaném modelu i na `--model`
-        // (docs/research/07-model-vety-o-zmenach.md).
-        'change_sentence_judge' => ['model' => 'claude-opus-5-5', 'effort' => 'low'],
         // Varianty modelu věty, které pouští případ `kind: change_sentence` s `compare: true`.
         // Výběr variant pro běh (`EVAL_SENTENCE_VARIANTS`, jména oddělená čárkou); prázdné = všechny.
         'change_sentence_only' => array_values(array_filter(explode(',', (string) env('EVAL_SENTENCE_VARIANTS', '')))),

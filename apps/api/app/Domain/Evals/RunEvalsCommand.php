@@ -39,8 +39,10 @@ final class RunEvalsCommand extends Command
         {--path= : složka s případy místo ai.evals.cases}
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
         {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
-        {--export-judgments : uložit JSON posuzovaných odpovědí vedle reportu}
         {--markdown= : soubor, na jehož konec se připíše souhrn v Markdownu (CI)}';
+
+    /** Sada doběhla bez selhání, o výsledku rozhodne soudce: červený job znamená jen skutečné selhání. */
+    public const int AWAITING_JUDGE = 3;
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
@@ -77,13 +79,10 @@ final class RunEvalsCommand extends Command
         $modelId = Config::string('ai.model');
         $models = self::models($sentence);
         $this->components->info(sprintf('Eval sada: %d případů × %d %s (%s)%s.', count($cases), $repeat, $target, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
-        $this->line(sprintf('Věta: %s (%s, %s), soudce věty: %s, soudce rozhovoru: %s.', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí', $models['sentence_judge_model'], $models['conversation_judge_model']));
+        $this->line(sprintf('Věta: %s (%s, %s).', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí'));
 
         $startedAt = now()->toIso8601String();
-        $export = $this->option('export-judgments') === true;
-        if ($export) {
-            $judgments->start($cases, $repeat);
-        }
+        $judgments->start($cases, $repeat);
         try {
             $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
         } catch (UnsupportedModeSettings $e) {
@@ -102,13 +101,18 @@ final class RunEvalsCommand extends Command
         try {
             $this->printReport($report);
             $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-            $warning = $export ? $this->writeJudgments($judgments, SuiteReport::judgmentsFile($reportPath)) : '';
+            $warning = $this->writeJudgments($judgments, SuiteReport::judgmentsFile($reportPath));
             $this->appendMarkdown(MarkdownSummary::of($report, $modelId).$warning);
         } finally {
             $judgments->reset();
         }
 
-        return $report->passed() ? self::SUCCESS : self::FAILURE;
+        return match (true) {
+            $warning !== '' => self::FAILURE,
+            $report->passed() => self::SUCCESS,
+            $report->awaitsJudge() => self::AWAITING_JUDGE,
+            default => self::FAILURE,
+        };
     }
 
     /**
@@ -128,10 +132,10 @@ final class RunEvalsCommand extends Command
     }
 
     /**
-     * Modely úkolů, které neběží na `ai.model`: věta má vlastní konfiguraci a soudce věty je pevný.
+     * Model věty, ta neběží na `ai.model`, ale má vlastní konfiguraci.
      * Případ s `compare: true` má model věty podle varianty (`details.variants`).
      *
-     * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string, sentence_judge_model: string, conversation_judge_model: string}
+     * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string}
      */
     private static function models(ChangeSentenceModel $sentence): array
     {
@@ -139,8 +143,6 @@ final class RunEvalsCommand extends Command
             'sentence_model' => $sentence->id(),
             'sentence_thinking' => $sentence->thinking()->value,
             'sentence_effort' => $sentence->effort()?->value,
-            'sentence_judge_model' => Config::string('ai.evals.change_sentence_judge.model'),
-            'conversation_judge_model' => Config::string('ai.model'),
         ];
     }
 
@@ -252,7 +254,7 @@ final class RunEvalsCommand extends Command
 
             return '';
         } catch (Throwable $e) {
-            $message = 'Export podkladů pro posouzení se nepodařilo zapsat.';
+            $message = 'Export podkladů pro posouzení se nepodařilo zapsat, běh nejde posoudit.';
             SafeLog::warning($message, ['path' => $target, 'error_type' => $e::class]);
             $this->components->warn($message);
 

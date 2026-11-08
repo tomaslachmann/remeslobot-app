@@ -12,7 +12,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 
 **Promptfoo s pevnou verzí** (zakladatel 6. 11. 2026: „Promptfoo, pevná verze (Recommended)“). Promptfoo koupilo OpenAI, takže nástroj i soudce má stejná firma. Nezávislost, o kterou jde, je ale mezi soudcem a generátorem a ta platí. Přesná verze bez `^`, povýšení jen samostatným PR. Případy, instrukce a export zůstávají u nás, takže odchod na jiný nástroj znamená přepsat jen tenkou konfiguraci.
 
-**Oddělená instalace** (zakladatel 6. 11. 2026: „Oddělená složka (Recommended)“). Promptfoo má vlastní složku s vlastním `package.json`, lockfilem a `pnpm-workspace.yaml`, mimo `packages:` kořenového workspace. Instaluje se jen v ručním jobu evalů, ne v `ci.yml`. Pravidlo dvou týdnů `minimumReleaseAge` a povolené skripty `allowBuilds` se tam nastaví znovu.
+**Oddělená instalace** (zakladatel 6. 11. 2026: „Oddělená složka (Recommended)“). Promptfoo má vlastní složku s vlastním `package.json`, lockfilem a `pnpm-workspace.yaml`, mimo `packages:` kořenového workspace. Instaluje se jen v ručních jobech evalů a v jobu `evals-judge` v `ci.yml`, který pouští testy soudce bez klíče a bez volání modelu (#569). Pravidlo dvou týdnů `minimumReleaseAge` a povolené skripty `allowBuilds` se tam nastaví znovu.
 
 **Strop útraty je tvrdý limit v OpenAI** (zakladatel 6. 11. 2026: „Tvrdý limit v OpenAI (Recommended)“). Promptfoo strop útraty nemá a `--max-cost` hlídá jen volání přes port. Soudce má proto vlastní projekt v OpenAI `remeslobot_evals` s tvrdým limitem 20 USD měsíčně (zakladatel 6. 11. 2026: „v open ai jsem vytvoril projekt remeslobot_evals s hard limitem 20 dolarů na měsíc“, #562). Vedle toho běh omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS` na celý běh. Útrata OpenAI se ukazuje ve shrnutí běhu.
 
@@ -41,7 +41,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 **Ověřeno 7. 11. 2026 skutečným během [42378694570](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42378694570) (`main`, `remeslnik-zitra` a `change-sentence-smith`, 1 opakování, #562):**
 
 - **Přijetí požadavku:** OpenAI přijalo tělo požadavku a u obou druhů, rozhovoru i věty, vrátilo čitelný verdikt.
-- **Workflow:** se `sol_judge` prošlo v Actions, všechny tři joby zelené (tento běh).
+- **Workflow:** se vstupem `sol_judge` (do #569) prošlo v Actions, všechny tři joby zelené (tento běh).
 - **Testy soudce na runneru:** běžely na linux-x64, včetně testu TLS s `openssl`, v preflightu běhu [42377689962](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42377689962). Ten běh sám skončil podle návrhu červeně, export měl 0 položek.
 - **Cena:** promptfoo dalo cenu a shrnutí napsalo částku.
 
@@ -62,7 +62,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 
 ## Considered Options
 
-- Stávající soudce přes port: zamítnuto zakladatelem, soudce a posuzovaný model jsou od stejného poskytovatele. Do #569 ale běží dál a o výsledku rozhoduje, dokud srovnání v #568 neukáže rozdíly.
+- Stávající soudce přes port: zamítnuto zakladatelem, soudce a posuzovaný model jsou od stejného poskytovatele. Běžel do #569; zakladatel 8. 11. 2026 po srovnání v #568: „Přepnout na Sola (Recommended)“. Od té doby výsledek určuje Sol: `evals:run` soudce nevolá a zapíše export, běh s tvrzením je nerozhodnutý (kód ukončení 3), výsledek dá `evals:conclude` z verdiktů promptfoo. Položka bez verdiktu je „neposouzeno“, nikdy úspěch.
 - OpenAI přes port s vlastním překladačem: nebyla by výjimka z ADR 0041, ale do aplikace by přibyl poskytovatel kvůli jedinému soudci a posuzování by si dál psalo vlastní nástroje. Zakladatel zvolil promptfoo.
 - Celé evaly do promptfoo: nahrazeno volbou „Jen posuzování (Recommended)“. Přehrávání tahů a kontroly databáze zůstávají v Laravelu.
 - Vlastní tenký skript místo promptfoo: zamítnuto zakladatelem 6. 11. 2026, i když by nepřidal přes sto závislostí.

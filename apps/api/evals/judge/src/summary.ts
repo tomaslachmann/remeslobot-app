@@ -7,9 +7,9 @@ import { itemState } from './suite.ts';
 import { passes, type ClaimVerdict } from './verdicts.ts';
 
 /**
- * Verdikty Solu vedle dnešního soudce (#566). „Neposouzeno“ je položka bez verdiktu Solu (chybějící
- * klíč, limit útraty, nedokončená nebo nečitelná odpověď) a nikdy se nepočítá jako úspěch. O výsledku
- * běhu dál rozhoduje dnešní soudce; tohle shrnutí do pass^k ani `SuiteReport` nevstupuje.
+ * Verdikty Solu (#566). „Neposouzeno“ je položka bez verdiktu Solu (chybějící klíč, limit útraty,
+ * nedokončená nebo nečitelná odpověď) a nikdy se nepočítá jako úspěch. Do pass^k verdikty převede
+ * `evals:conclude` (ADR 0045, #569).
  */
 
 export type Row = {
@@ -92,7 +92,7 @@ export function notJudgedReason(list: Row[], incomplete: Record<string, number>)
   return reasons.length === 0 ? null : reasons.join('; ');
 }
 
-const HEADING = '## Soudce Sol (promptfoo, jen pro srovnání)';
+const HEADING = '## Soudce Sol (promptfoo)';
 
 export const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
 
@@ -107,18 +107,17 @@ const solLabel = (row: Row) => ({ judged: label(row.sol_pass), not_judged: '**ne
 export function markdown(list: Row[], spend: number | null, incomplete: Record<string, number>): string {
   const judged = list.filter((row) => row.status === 'judged');
   const notJudgedCount = list.filter((row) => row.status === 'not_judged').length;
-  const differ = judged.filter((row) => row.current_pass !== null && row.current_pass !== row.sol_pass).length;
   const reason = notJudgedReason(list, incomplete);
   const lines = [
     HEADING,
     '',
     ...(reason === null ? [] : [notJudgedLine(reason), '']),
-    `Posouzeno ${judged.length}, **neposouzeno ${notJudgedCount}**, bez textu ${list.length - judged.length - notJudgedCount}. Jinak než dnešní soudce: ${differ}. ${spendText(spend)}`,
-    'O výsledku běhu rozhoduje dnešní soudce; verdikty Solu se do pass^k nepočítají.',
+    `Posouzeno ${judged.length}, **neposouzeno ${notJudgedCount}**, bez textu ${list.length - judged.length - notJudgedCount}. ${spendText(spend)}`,
+    'Výsledek běhu (pass^k) je až v závěru `evals:conclude`.',
     '',
-    '| Položka | Dnešní soudce | Sol | Důvod Solu |',
-    '|---|---|---|---|',
-    ...list.map((row) => `| ${cell(row.id)} | ${label(row.current_pass)} | ${solLabel(row)} | ${cell(row.sol_reason)} |`),
+    '| Položka | Sol | Důvod Solu |',
+    '|---|---|---|',
+    ...list.map((row) => `| ${cell(row.id)} | ${solLabel(row)} | ${cell(row.sol_reason)} |`),
   ];
 
   return `${lines.join('\n')}\n`;

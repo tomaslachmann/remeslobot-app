@@ -3,7 +3,8 @@ name: Eval sada
 # Eval sada volá skutečný model a stojí peníze (měkký strop `max_cost`; tvrdý strop je limit
 # workspace klíče v Anthropic Console). Běží jen ručně (rozhodnutí zakladatele 4. 11. 2026 v PR
 # #361): bez nočního běhu a bez běhu na PR. Běh nad rozpočet, který zakladatel schválil, potřebuje
-# jeho souhlas předem. Úspěšnost pass^k je ve shrnutí běhu. Jednorázová databáze
+# jeho souhlas předem. Posuzuje soudce Sol (ADR 0045, #569, stojí i u OpenAI), úspěšnost pass^k je
+# ve shrnutí jobu evals-conclude. Jednorázová databáze
 # `remeslobot_evals` služby Postgres: příkaz jinou odmítne.
 on:
   workflow_dispatch:
@@ -40,13 +41,8 @@ on:
         description: "Strop útraty sady v USD (nad schválený rozpočet jen se souhlasem zakladatele)"
         required: false
         default: "1.00"
-      sol_judge:
-        description: "Posoudit odpovědi i soudcem Sol přes promptfoo, jen pro srovnání (ADR 0045, stojí peníze u OpenAI)"
-        type: boolean
-        required: false
-        default: false
       labelled_set:
-        description: "Posoudit soudcem Sol jen označenou sadu (false-pass rate, #567): bez evalů a bez Anthropicu, stojí peníze u OpenAI; má přednost před sol_judge"
+        description: "Posoudit soudcem Sol jen označenou sadu (false-pass rate, #567): bez evalů a bez Anthropicu, stojí peníze u OpenAI"
         type: boolean
         required: false
         default: false
@@ -59,11 +55,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Instalace a testy soudce Sol bez klíčů, jen se `sol_judge` nebo `labelled_set` (ADR 0045, #566): selhání musí předběhnout
-  # útratu v jobu evals. Bez `sol_judge` a `labelled_set` se přeskočí a evals běží jako dřív.
+  # Instalace a testy soudce Sol bez klíčů (ADR 0045, #566): selhání musí předběhnout útratu v jobu evals.
   # Na PR tytéž testy běží v jobu `evals-judge` v ci.yml, tady dál předbíhají útratu.
   sol-judge-preflight:
-    if: ${{ inputs.sol_judge || inputs.labelled_set }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
     defaults:
@@ -86,9 +80,9 @@ jobs:
 
   evals:
     needs: sol-judge-preflight
-    # Přeskočený preflight (běh bez `sol_judge`) evals neblokuje, spadlý ano. Běh nad označenou sadou
-    # (`labelled_set`, #567) evals ani klíč k Anthropicu nikdy nepustí.
-    if: ${{ !inputs.labelled_set && !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}
+    # Spadlý preflight evals zastaví. Běh nad označenou sadou (`labelled_set`, #567) evals ani klíč
+    # k Anthropicu nikdy nepustí.
+    if: ${{ !inputs.labelled_set && !cancelled() && needs.sol-judge-preflight.result == 'success' }}
     # Self-hosted runner RunsOn v AWS zakladatele, stejně jako ci.yml.
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
@@ -168,9 +162,12 @@ jobs:
           AI_CHANGE_SENTENCE_MODEL: ${{ inputs.sentence_model }}
           AI_CHANGE_SENTENCE_THINKING: ${{ inputs.sentence_thinking }}
           AI_CHANGE_SENTENCE_EFFORT: ${{ inputs.sentence_effort }}
-          SOL_JUDGE: ${{ inputs.sol_judge }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] && printf %s --export-judgments) --markdown="$GITHUB_STEP_SUMMARY"
+        # Kód 3 = čeká na soudce, není to selhání. Výsledek dá až job evals-conclude.
+        run: |
+          code=0
+          php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY" || code=$?
+          [ "$code" -eq 0 ] || [ "$code" -eq 3 ] || exit "$code"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -180,14 +177,14 @@ jobs:
           # Report i export volání modelu (*.model-calls.json) obsahují texty promptů a odpovědí modelu.
           retention-days: 7
 
-  # Soudce Sol přes promptfoo nad exportem posudků (ADR 0045, #566), jen na vyžádání a jen pro
-  # srovnání: o výsledku běhu dál rozhoduje job evals. Vlastní instalace mimo workspace, klíč
-  # OpenAI jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“ a skončí chybou.
+  # Soudce Sol přes promptfoo nad exportem posudků (ADR 0045, #566, #569). Vlastní instalace mimo
+  # workspace, klíč OpenAI jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“
+  # a skončí chybou.
   # `!cancelled()`: po neúspěšném evalu běží (posoudí, co se stihlo, a hlásí neúplný běh), po zrušení ne.
   # S `labelled_set` (#567) je evals přeskočený a stejný job posoudí označenou sadu: nastavení je jen tady.
   sol-judge:
     needs: [sol-judge-preflight, evals]
-    if: ${{ !cancelled() && (inputs.sol_judge || inputs.labelled_set) && needs.sol-judge-preflight.result == 'success' }}
+    if: ${{ !cancelled() && needs.sol-judge-preflight.result == 'success' }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
     defaults:
@@ -244,4 +241,47 @@ jobs:
           path: apps/api/evals/judge/sol-verdicts.json
           if-no-files-found: ignore
           # Verdikty a důvody Solu nad texty z evalů a označené sady s vymyšlenými daty.
+          retention-days: 7
+
+  # Závěr běhu (ADR 0045, #569): verdikty Solu do výsledku a pass^k. Bez klíčů a bez databáze.
+  # `!cancelled()`: i po spadlém soudci, chybějící verdikty dají „neposouzeno“, nikdy úspěch.
+  evals-conclude:
+    needs: [evals, sol-judge]
+    if: ${{ !cancelled() && !inputs.labelled_set }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, intl, zip, bcmath
+          coverage: none
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: eval-report
+          path: apps/api/storage/app/evals
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: sol-verdicts
+          path: apps/api
+      # Prázdná cesta = report chybí, „neposouzeno“ napíše evals:conclude.
+      - name: Závěr běhu (pass^k)
+        run: |
+          report=$(ls storage/app/evals/*.json 2>/dev/null | grep -Ev '\.(judgments|model-calls|concluded)\.json$' | head -n 1)
+          php artisan evals:conclude "$report" sol-verdicts.json --markdown="$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-concluded
+          path: apps/api/storage/app/evals/*.concluded.json
+          if-no-files-found: ignore
+          # Závěr obsahuje texty odpovědí modelu jako report.
           retention-days: 7

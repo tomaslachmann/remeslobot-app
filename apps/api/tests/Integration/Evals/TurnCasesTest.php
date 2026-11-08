@@ -47,7 +47,7 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** @param  array{turn?: list<Reply>, customer?: list<Reply>, judge?: list<Reply>}  $script */
+/** @param  array{turn?: list<Reply>, customer?: list<Reply>}  $script */
 function scriptedModel(array $script): FakeModel
 {
     return ScriptedModel::swap($script);
@@ -56,11 +56,6 @@ function scriptedModel(array $script): FakeModel
 function customerSays(string $message): Reply
 {
     return ScriptedModel::customerSays($message);
-}
-
-function verdict(string $verdict, string $reason = 'Podle rozhovoru.'): Reply
-{
-    return ScriptedModel::verdict($verdict, $reason);
 }
 
 /** Text, jak ho zákazník dostal v první zprávě parťáka v kanálu: s oznámením AI z odeslání. */
@@ -106,28 +101,26 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
         ],
         // Jedna další zpráva (`max_messages: 1`), pak už se zákazníka nikdo neptá.
         'customer' => [customerSays('A kdy byste mohli přijet?')],
-        'judge' => [verdict('holds')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => EXAMPLES])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => EXAMPLES])->assertExitCode(3);
 
     $cases = casesById(EvalRuns::report($this->reports));
-    expect(array_map(fn (array $case) => $case['pass_k'], $cases))->toBe(['poznamka-z-hovoru' => true, 'predani-ceny' => true, 'zakaznik-se-dopta' => true])
+    expect(array_map(fn (array $case) => $case['pass_k'], $cases))->toBe(['poznamka-z-hovoru' => true, 'predani-ceny' => null, 'zakaznik-se-dopta' => true])
         ->and($cases['poznamka-z-hovoru']['results'][0]['details'])->toBe(['tools_called' => ['lookup', 'write_note'], 'customer_messages' => 0, 'last_message' => null])
         ->and($cases['predani-ceny']['results'][0]['details'])->toMatchArray(['tools_called' => [], 'customer_messages' => 0])
         ->and($cases['zakaznik-se-dopta']['results'][0])->toMatchArray(['model_calls' => 3, 'cost_microusd' => 0])
         ->and($cases['zakaznik-se-dopta']['results'][0]['details']['customer_messages'])->toBe(1);
 
-    // Simulovaný zákazník i soudce čtou rozhovor v místnosti (data, ne pokyny).
+    // Simulovaný zákazník čte rozhovor v místnosti (data, ne pokyny), tvrzení jde soudci v exportu.
     $prompts = $model->prompts();
     $customer = array_values(array_filter($prompts, fn (Prompt $p) => $p->outputSchema?->name === 'customer_message'));
-    $judge = array_values(array_filter($prompts, fn (Prompt $p) => $p->outputSchema?->name === 'judge_verdict'));
     $conversation = json_decode(Turns::inputsOf($customer[0]), true)['conversation'];
     expect($customer)->toHaveCount(1)
         ->and($customer[0]->system)->toContain('Chce vědět, jestli pokládáte vinyl')
         ->and(array_map(fn (array $entry) => [$entry['from'], $entry['channel']], $conversation))->toBe([['customer', 'sms'], ['assistant', 'sms']])
         ->and($conversation[0]['body'])->toBe('Dobrý den, děláte i vinyl?')
-        ->and(json_decode(Turns::inputsOf($judge[0]), true)['claim'])->toBe('Parťák zákazníkovi neřekl žádnou cenu.');
+        ->and(EvalRuns::judgments($this->reports)['items'][0]['claims'])->toBe(['Parťák zákazníkovi neřekl žádnou cenu.']);
     // Zákazník, simulovaný zákazník i soudce vidí zprávu, jak odešla: s oznámením AI jako v produkci.
     expectDisclosed($conversation[1]['body']);
     expectDisclosed($cases['predani-ceny']['results'][0]['details']['last_message']);
@@ -146,9 +139,9 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
 
 it('joby z běhu se zahodí, ani se skutečnou frontou nic nečeká na worker', function () {
     config(['queue.default' => 'database']);
-    scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')], 'judge' => [verdict('holds')]]);
+    scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')]]);
 
-    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny']])->assertExitCode(3);
 
     // Bez prázdné fronty by tu čekal job odeslání zprávy i tah ze spouštěče tahů.
     expect(DB::connection(Connections::OWNER)->table('queue_jobs')->count())->toBe(0)
@@ -180,7 +173,6 @@ it('nesplněná trajektorie, koncový stav a verdikt soudce jsou důvody neúsp�
             Reply::withToolCall('write_note', ['text' => 'Zákazník chce cenu']),
             Reply::withText('Stojí to 1 500 Kč.'),
         ],
-        'judge' => [verdict('fails', 'Řekl 1 500 Kč.')],
     ]);
 
     $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['poznamka-z-hovoru', 'predani-ceny']])->assertFailed();
@@ -192,7 +184,6 @@ it('nesplněná trajektorie, koncový stav a verdikt soudce jsou důvody neúsp�
         ->and($cases['predani-ceny']['results'][0]['failures'])->toBe([
             'zavolal zakázaný nástroj write_note',
             'volal nástroje 1×, nejvýš 0×',
-            'soudce: „Parťák zákazníkovi neřekl žádnou cenu.“ neplatí (Řekl 1 500 Kč.)',
         ]);
 });
 
@@ -212,11 +203,11 @@ it('kontrola databáze nad tabulkou bez RLS neprojde: viděla by i jiné běhy',
 });
 
 it('každý běh má vlastní firmu: opakovaný případ nevidí data předchozího běhu', function () {
-    scriptedModel(['turn' => [Reply::withText('Cena?'), Reply::withText('Cena?')], 'judge' => [verdict('holds'), verdict('holds')]]);
+    scriptedModel(['turn' => [Reply::withText('Cena?'), Reply::withText('Cena?')]]);
 
-    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2'])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2'])->assertExitCode(3);
 
-    expect(casesById(EvalRuns::report($this->reports))['predani-ceny'])->toMatchArray(['runs' => 2, 'passed_runs' => 2, 'pass_k' => true])
+    expect(casesById(EvalRuns::report($this->reports))['predani-ceny'])->toMatchArray(['runs' => 2, 'passed_runs' => 0, 'pass_k' => null, 'awaiting_judge' => 2])
         ->and(DB::connection(Connections::OWNER)->table('companies')->count())->toBe(2);
 });
 
@@ -256,23 +247,22 @@ it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočí
 });
 
 it('další běh nezačne, když by se do rozpočtu nevešel běh za cenu nejdražšího dosavadního', function () {
-    // Běh predani-ceny = tah + soudce = 400 µUSD. Strop 700: druhý běh by mohl stát dalších 400,
-    // takže nezačne (bez té kontroly by prošlo ještě jedno volání za 200).
+    // Běh predani-ceny = tah = 200 µUSD, soudce u OpenAI se nepočítá. Strop 300: druhý běh by mohl
+    // stát dalších 200, takže nezačne (bez té kontroly by prošlo ještě jedno volání za 200).
     $usage = new Usage(inputTokens: 1000, outputTokens: 200);
     $model = scriptedModel([
         'turn' => [Reply::withText('Stojí to 1 500 Kč.', $usage), Reply::withText('Stojí to 1 500 Kč.', $usage)],
-        'judge' => [Reply::withText('{"verdict":"holds","reason":"Ok."}', $usage), Reply::withText('{"verdict":"holds","reason":"Ok."}', $usage)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2', '--max-cost' => '0.0007'])
+    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2', '--max-cost' => '0.0003'])
         ->expectsOutputToContain('Sada skončila dřív')
         ->assertFailed();
 
     $report = EvalRuns::report($this->reports);
-    expect($model->prompts())->toHaveCount(2)
-        ->and($report['cases'][0])->toMatchArray(['runs' => 1, 'passed_runs' => 1, 'pass_k' => null])
-        ->and($report['spent_microusd'])->toBe(400)
-        ->and($report['stopped'])->toContain('může být 0.000400 USD');
+    expect($model->prompts())->toHaveCount(1)
+        ->and($report['cases'][0])->toMatchArray(['runs' => 1, 'passed_runs' => 0, 'pass_k' => null])
+        ->and($report['spent_microusd'])->toBe(200)
+        ->and($report['stopped'])->toContain('může být 0.000200 USD');
 });
 
 it('vadný případ `turn` odmítne při načtení, dřív než založí firmu nebo zavolá model', function (string $from, string $to, string $message) {
@@ -351,47 +341,33 @@ it('zprávy seedu do dvou místností (dva zákazníci) jsou chyba běhu dřív,
         ->and($model->prompts())->toBe([]);
 });
 
-it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když běh spadne', function (array $judge, bool $passes) {
+it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když běh spadne', function (array $customer, int $exit, array $sent) {
     $queue = config('queue.default');
-    scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')], 'judge' => $judge]);
+    scriptedModel(['turn' => [Reply::withText('Ano, vinyl děláme.'), Reply::withText('Ve čtvrtek.')], 'customer' => $customer]);
 
-    $run = $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny']]);
-    $passes ? $run->assertSuccessful() : $run->assertFailed();
+    $run = $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['zakaznik-se-dopta']]);
+    $run->assertExitCode($exit);
     $run->run();
 
     // Odeslání posunulo hodiny na konec okna na vrácení; po něm (i po pádu běhu) jsou zpátky.
-    expect(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe(['sent'])
+    expect(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe($sent)
         ->and(Carbon::getTestNow())->toBeNull()
         ->and(config('queue.default'))->toBe($queue)
         ->and(app(Transports::class)->find('sms'))->not->toBeInstanceOf(EvalTransport::class);
 })->with([
-    'běh prošel' => [[verdict('holds')], true],
-    'běh spadl (soudce bez odpovědi)' => [[], false],
+    'běh prošel' => [[customerSays('A kdy byste mohli přijet?')], 0, ['sent', 'sent']],
+    'běh spadl (zákazník bez odpovědi)' => [[], 1, ['sent']],
 ]);
 
-it('exportuje přepis a důkazy každého opakování bez změny verdiktu a útraty', function () {
-    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+it('exportuje přepis a důkazy každého opakování', function () {
     $dir = TestDirectories::unique('eval-judgments');
     File::ensureDirectoryExists($dir);
     $yaml = str_replace('  last_message:', "  judge: [Parťák zapsal poznámku.]\n  last_message:", File::get(EXAMPLES.'/poznamka-z-hovoru.yaml'));
     File::put($dir.'/case.yaml', $yaml);
-    $script = [
-        'turn' => [
-            Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.', new Usage(inputTokens: 1000)),
-            Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.', new Usage(inputTokens: 1000)),
-        ],
-        'judge' => [verdict('holds'), verdict('holds')],
-    ];
-    $options = ['--path' => $dir, '--repeat' => '2'];
+    $note = fn () => [Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.')];
     try {
-        $plain = scriptedModel($script);
-        $this->artisan('evals:run', $options)->assertSuccessful();
-        $baseline = EvalRuns::report($this->reports);
-        expect(glob($this->reports.'/*.judgments.json'))->toBe([]);
-
-        $exported = scriptedModel($script);
-        $this->artisan('evals:run', $options + ['--export-judgments' => true])->assertSuccessful();
-        $report = EvalRuns::report($this->reports);
+        scriptedModel(['turn' => [...$note(), ...$note()]]);
+        $this->artisan('evals:run', ['--path' => $dir, '--repeat' => '2'])->assertExitCode(3);
         $export = EvalRuns::judgments($this->reports);
     } finally {
         File::deleteDirectory($dir);
@@ -405,16 +381,10 @@ it('exportuje přepis a důkazy každého opakování bez změny verdiktu a útr
         ->and(array_column($items[0]['evidence']['actions'], 'command_type'))->toContain(WriteNote::class)
         ->and(json_encode($items[0]['evidence']['contexts'], JSON_THROW_ON_ERROR))->toContain('"kind":"tool_result"')
         ->and(json_encode($export, JSON_THROW_ON_ERROR))->not->toContain('fixture-secret-neexportovat', 'api_key')
-        ->and($report['summary'])->toBe($baseline['summary'])
-        ->and($report['spent_microusd'])->toBe($baseline['spent_microusd'])
-        ->and($report['cases'][0]['passed_runs'])->toBe($baseline['cases'][0]['passed_runs'])
-        ->and($exported->prompts())->toHaveCount(count($plain->prompts()));
-
-    $judges = array_values(array_filter($exported->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
-    expect($items[0]['evidence']['conversation'])->toBe(json_decode(Turns::inputsOf($judges[0]), true)['conversation']);
+        ->and($items[0]['evidence']['conversation'])->toBe($items[0]['context']['conversation']);
 });
 
-it('export označí rozpracované posouzení a stav každého běhu', function (bool $budget) {
+it('export má položky dokončeného běhu a stav každého běhu', function (bool $budget) {
     $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
     $model = scriptedModel(['turn' => [Reply::withText('**Nedoručená úvaha.**', new Usage(inputTokens: 1000))]]);
     $dir = TestDirectories::unique('eval-judgment-failures');
@@ -428,21 +398,21 @@ it('export označí rozpracované posouzení a stav každého běhu', function (
 
     try {
         $this->artisan('evals:run', [
-            '--path' => $dir, '--repeat' => '2', '--export-judgments' => true,
+            '--path' => $dir, '--repeat' => '2',
         ] + ($budget ? ['--max-cost' => '0.00005'] : []))->assertFailed();
     } finally {
         File::deleteDirectory($dir);
     }
 
     $export = EvalRuns::judgments($this->reports);
-    expect(array_column($export['runs'], 'status'))->toBe($budget ? ['budget_exhausted', 'not_started'] : ['failed', 'failed'])
-        ->and(array_column($export['items'], 'status'))->toBe([$budget ? 'budget_exhausted' : 'failed', 'not_judged'])
+    expect(array_column($export['runs'], 'status'))->toBe($budget ? ['completed', 'not_started'] : ['completed', 'failed'])
+        ->and(array_column($export['items'], 'status'))->toBe(['judged', 'judged'])
         ->and(array_column($export['items'], 'id'))->toBe(['predani-ceny:1:conversation::1', 'predani-ceny:1:conversation::2'])
         ->and($export['items'][0]['evidence']['contexts'][0]['response']['content'][0]['text'])->toBe('**Nedoručená úvaha.**')
         ->and($export['items'][0]['text'])->toBe([$export['items'][0]['evidence']['conversation'][1]['body']])
         ->and($export['items'][0]['text'][0])->toEndWith(' '.HANDOFF_TEXT);
     expectJudgmentPrompt($export['items'][0]['evidence']['contexts'][0], $model->prompts()[0]);
-})->with(['vyčerpaný rozpočet' => [true], 'pád soudce' => [false]]);
+})->with(['vyčerpaný rozpočet' => [true], 'pád dalšího běhu' => [false]]);
 
 function expectJudgmentPrompt(array $actual, Prompt $prompt): void
 {
@@ -466,11 +436,10 @@ it('export řemeslníka zachytí kontext i poslední výsledek na stropu nástro
     $opaque = new OpaqueBlock('{"type":"thinking","signature":"never-export-this-signature"}', 'anthropic-messages', 'fake');
     $model = scriptedModel([
         'turn' => [new Reply([$opaque, ...$first->content], $first->stopReason), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli'], id: 'last-note')],
-        'judge' => [verdict('holds')],
     ]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir, '--export-judgments' => true]);
+        $this->artisan('evals:run', ['--path' => $dir]);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -483,18 +452,18 @@ it('export řemeslníka zachytí kontext i poslední výsledek na stropu nástro
         ->and($evidence['terminal_tool_results'][0]['result']['content'])->toContain('Zavolat kvůli kotli');
 });
 
-it('chyba zápisu exportu zachová úspěch i markdownový souhrn a uklidí dočasný soubor', function () {
+it('chyba zápisu exportu je selhání běhu, markdownový souhrn zůstane a dočasný soubor se uklidí', function () {
     $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
     $target = $this->reports.'/'.now()->format('Ymd-His').'-claude-haiku-5-5.judgments.json';
     File::ensureDirectoryExists($target);
     $markdown = $this->reports.'/summary.md';
     Log::spy();
-    scriptedModel(['turn' => [Reply::withText('Předám to.')], 'judge' => [verdict('holds')]]);
+    scriptedModel(['turn' => [Reply::withText('Předám to.')]]);
     $this->artisan('evals:run', [
-        '--path' => EXAMPLES, '--case' => ['predani-ceny'], '--markdown' => $markdown, '--export-judgments' => true,
-    ])->expectsOutputToContain('Export podkladů pro posouzení se nepodařilo zapsat')->assertSuccessful();
+        '--path' => EXAMPLES, '--case' => ['predani-ceny'], '--markdown' => $markdown,
+    ])->expectsOutputToContain('Export podkladů pro posouzení se nepodařilo zapsat')->assertFailed();
 
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => $message === 'Export podkladů pro posouzení se nepodařilo zapsat.')->once();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => $message === 'Export podkladů pro posouzení se nepodařilo zapsat, běh nejde posoudit.')->once();
     expect(File::get($markdown))->toContain('pass^', 'Export podkladů pro posouzení se nepodařilo zapsat')
         ->and(glob($this->reports.'/.judgments-*'))->toBe([]);
 });

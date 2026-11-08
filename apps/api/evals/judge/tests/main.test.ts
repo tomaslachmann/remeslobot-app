@@ -120,7 +120,7 @@ test('úplný běh skončí nulou i s verdiktem neplatí; verdikty mají práva 
   assert.equal(output.openai_cost_usd, 0.005);
   assert.equal(output.export_file, 'run.judgments.json');
   assert.doesNotMatch(w.readSummary(), /\*\*Neposouzeno:/);
-  assert.match(w.readSummary(), /Posouzeno 2, \*\*neposouzeno 0\*\*.*Jinak než dnešní soudce: 1\. Útrata OpenAI: 0\.005000 USD/);
+  assert.match(w.readSummary(), /Posouzeno 2, \*\*neposouzeno 0\*\*.*Útrata OpenAI: 0\.005000 USD/);
 });
 
 test('neposouzená položka je chyba běhu', async (t) => {
@@ -197,5 +197,5 @@ test('notJudged.ts píše stejný text a běží bez promptfoo, tedy i po spadl�
   });
 
   assert.equal(result.status, 0, result.stderr);
-  assert.match(w.readSummary(), /## Soudce Sol \(promptfoo, jen pro srovnání\)\n\n\*\*Neposouzeno:\*\* instalace spadla\. Nic z toho není úspěch\./);
+  assert.match(w.readSummary(), /## Soudce Sol \(promptfoo\)\n\n\*\*Neposouzeno:\*\* instalace spadla\. Nic z toho není úspěch\./);
 });

@@ -110,7 +110,7 @@ it('spadlé volání: v reportu, exportu, na konzoli ani v souhrnu nejsou klíč
     $call = exportedRun(EvalRuns::calls($this->reports), 'a', 1)['model_calls'][0];
     $failed = EvalRuns::report($this->reports)['cases'][0]['results'][0];
     expect($status)->toBe(1)
-        ->and(glob($this->reports.'/*.json'))->toHaveCount(2);
+        ->and(glob($this->reports.'/*.json'))->toHaveCount(3);
     foreach (['sk-ant-tajny-klic-411', 'docasny-token-411', 'pole-token-411'] as $secret) {
         expect($written)->not->toContain($secret)
             ->and($console)->not->toContain($secret)

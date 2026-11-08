@@ -15,15 +15,40 @@ final readonly class EntryDigest
     public function __construct(private EntryKinds $kinds) {}
 
     /**
-     * Záznam historie tahu: text, nebo jen druh bloku; návrh a krok jen odkazem.
+     * Záznam historie tahu: text, nebo jen druh bloku; krok jen odkazem. Návrh (`$proposal`, na který
+     * záznam odkazuje) s obsahem: parťák si pamatuje, na co se ptal, i když je otázka už zodpovězená
+     * (#703), jinak by odpověď „Jany Novákové“ neměla k čemu patřit.
      *
      * @return array<string, mixed>
      */
-    public function brief(ConversationEntry $entry, string $timezone): array
+    public function brief(ConversationEntry $entry, string $timezone, ?Proposal $proposal = null): array
     {
         $view = $this->kinds->stored($entry->kind)->view($entry);
 
-        return $this->said($entry, $timezone, ['text' => $view->text, 'block' => $view->block?->type, 'proposal_id' => $entry->proposal_id]);
+        return $this->said($entry, $timezone, [
+            'text' => $view->text,
+            'block' => $view->block?->type,
+            'proposal_id' => $entry->proposal_id,
+            'proposal' => $proposal === null ? null : $this->proposal($proposal, $timezone),
+        ]);
+    }
+
+    /**
+     * Návrhy, na které záznamy odkazují, podle ID. Čte ve firmě z kontextu volajícího.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array<string, Proposal>
+     */
+    public function referenced(array $entries): array
+    {
+        $ids = array_values(array_filter(array_map(fn (ConversationEntry $entry) => $entry->proposal_id, $entries)));
+
+        $proposals = [];
+        foreach ($ids === [] ? [] : Proposal::query()->whereKey($ids)->get() as $proposal) {
+            $proposals[$proposal->id] = $proposal;
+        }
+
+        return $proposals;
     }
 
     /**

@@ -66,6 +66,12 @@ interface QuestionContent extends Named
     public function supersedable(): bool;
 
     /**
+     * Je odpověď na otázku s tímto obsahem řemeslníkova zpráva parťákovi, jako by ji napsal (#703)?
+     * Ano jen u otázky, kterou parťák položil a na odpověď čeká (`ask_tradesman`). Výchozí `false`.
+     */
+    public function answerIsMessage(): bool;
+
+    /**
      * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah

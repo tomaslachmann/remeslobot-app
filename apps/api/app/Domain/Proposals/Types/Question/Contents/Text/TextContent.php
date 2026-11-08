@@ -44,10 +44,10 @@ final readonly class TextContent extends QuestionContentModule
     }
 
     /**
-     * Odpověď kód neprovede: dostane ji parťák v dalším tahu.
+     * Odpověď kód neprovede: v rozhovoru ji parťák dostane jako řemeslníkovu zprávu ({@see self::answerIsMessage()}).
      *
-     * TODO(#216): pokračování tahu po odpovědi (`proposal.settled`), i na otázku z `ask_tradesman`;
-     * zákazník slyšel „napíšu mu to“, ale odpověď řemeslníka k němu dnes nedojde.
+     * TODO(#216): pokračování tahu po odpovědi v místnosti (`proposal.settled`), i na otázku z
+     * `ask_tradesman`; zákazník slyšel „napíšu mu to“, ale odpověď řemeslníka k němu dnes nedojde.
      */
     public function command(array $payload, array $answer): null
     {
@@ -64,6 +64,12 @@ final readonly class TextContent extends QuestionContentModule
     }
 
     public function supersedable(): bool
+    {
+        return true;
+    }
+
+    /** Zeptala se ho a čeká: odpověď tlačítkem je totéž co odeslaný text (zakladatel 8. 11. 2026, #703). */
+    public function answerIsMessage(): bool
     {
         return true;
     }

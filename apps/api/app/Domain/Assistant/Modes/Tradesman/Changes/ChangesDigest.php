@@ -35,11 +35,7 @@ final readonly class ChangesDigest
     {
         $timezone = Company::current()->timezone->name;
         $seenAt = $changes->seenAt?->setTimezone($timezone);
-        $referenced = array_values(array_filter(array_map(fn (ConversationEntry $entry) => $entry->proposal_id, $changes->entries)));
-        $proposals = [];
-        foreach ($referenced === [] ? [] : Proposal::query()->whereKey($referenced)->get() as $proposal) {
-            $proposals[$proposal->id] = $proposal;
-        }
+        $proposals = $this->entries->referenced($changes->entries);
 
         $name = TradesmanProfile::accountName(UserContext::active());
         $messages = $this->answered->of($changes->entries);

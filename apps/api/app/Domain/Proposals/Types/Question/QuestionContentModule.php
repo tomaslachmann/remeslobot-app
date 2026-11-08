@@ -28,6 +28,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
+    /** Výchozí: odpověď žádná zpráva parťákovi není. */
+    public function answerIsMessage(): bool
+    {
+        return false;
+    }
+
     /** Výchozí: obsah na žádný termín neodkazuje. */
     public function appointmentIds(array $payload): array
     {

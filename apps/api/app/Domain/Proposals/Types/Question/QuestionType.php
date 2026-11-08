@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Settlement;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\Types\SupersedableType;
 
 /**
@@ -21,7 +22,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
-final readonly class QuestionType implements SupersedableType
+final readonly class QuestionType implements SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -126,6 +127,18 @@ final readonly class QuestionType implements SupersedableType
     private function options(Proposal $proposal, string $code): array
     {
         return $this->contents->of($proposal->payload, $code)->options($proposal->payload);
+    }
+
+    /** Vybraná možnost, nebo jeho vlastní slova; neznámý obsah odpovědí zprávou není. */
+    public function spokenAnswer(Proposal $proposal): ?string
+    {
+        $kind = $proposal->payload['kind'] ?? null;
+        if (! is_string($kind) || $this->contents->find($kind)?->answerIsMessage() !== true) {
+            return null;
+        }
+        $said = $proposal->answer['option'] ?? $proposal->answer['text'] ?? null;
+
+        return is_string($said) ? $said : null;
     }
 
     /** @throws Rejection */

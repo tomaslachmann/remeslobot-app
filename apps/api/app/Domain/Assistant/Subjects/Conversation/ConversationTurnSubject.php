@@ -72,10 +72,14 @@ final readonly class ConversationTurnSubject implements TurnSubject
     {
         $timezone = Company::current()->timezone->name;
         $now = TurnClock::now();
-        $history = UserContext::run($turn->subjectId, fn () => ConversationEntry::query()
-            ->where('seq', '<', ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq'))
-            ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()
-            ->map(fn (ConversationEntry $entry) => $this->digest->brief($entry, $timezone))->all());
+        $history = UserContext::run($turn->subjectId, function () use ($inputs, $timezone): array {
+            $entries = array_values(ConversationEntry::query()
+                ->where('seq', '<', ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq'))
+                ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()->all());
+            $proposals = $this->digest->referenced($entries);
+
+            return array_map(fn (ConversationEntry $entry) => $this->digest->brief($entry, $timezone, $proposals[$entry->proposal_id ?? ''] ?? null), $entries);
+        });
         $name = TradesmanProfile::accountName($turn->subjectId);
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.

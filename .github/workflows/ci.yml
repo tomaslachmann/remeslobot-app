@@ -18,6 +18,7 @@ jobs:
       api: ${{ steps.paths.outputs.api }}
       compose: ${{ steps.paths.outputs.compose }}
       js: ${{ steps.paths.outputs.js }}
+      evals-judge: ${{ steps.paths.outputs.evals-judge }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +43,12 @@ jobs:
           api=false
           compose=false
           js=false
+          evals_judge=false
           while IFS= read -r -d '' path; do
+            case "$path" in
+              # Instrukce `judge.md` soudce i jeho testy čtou přímo ze stromu PHP.
+              apps/api/evals/judge/*|apps/api/app/Domain/Evals/*/judge.md|.github/workflows/evals.yml) evals_judge=true ;;
+            esac
             case "$path" in
               apps/mobile/*) js=true ;;
               apps/api/*) api=true; compose=true ;;
@@ -52,13 +58,13 @@ jobs:
               *)
                 # Markdown bez jobů je jen v kořeni nebo v docs/, ne uvnitř aplikací.
                 if [[ "$path" == */* || "$path" != *.md ]]; then
-                  api=true; compose=true; js=true
+                  api=true; compose=true; js=true; evals_judge=true
                   break
                 fi
                 ;;
             esac
           done < "$paths"
-          printf 'api=%s\ncompose=%s\njs=%s\n' "$api" "$compose" "$js" >> "$GITHUB_OUTPUT"
+          printf 'api=%s\ncompose=%s\njs=%s\nevals-judge=%s\n' "$api" "$compose" "$js" "$evals_judge" >> "$GITHUB_OUTPUT"
 
   file-length:
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
@@ -253,3 +259,23 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node scripts/check-hermes-methods.ts
 
+  # Testy soudce evalů (`apps/api/evals/judge`, vlastní instalace, ADR 0045): bez klíče a bez volání
+  # modelu. Rozbitý soudce se má ukázat na PR, evaly samy dál běží jen ručně (#569).
+  evals-judge:
+    needs: changes
+    # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.evals-judge != 'false') }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/api/evals/judge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test

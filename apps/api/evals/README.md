@@ -59,6 +59,18 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 - Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.
 - Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
 
+## Závěr běhu (`evals:conclude`, #569)
+
+```bash
+php artisan evals:conclude <report.json> <sol-verdicts.json> [--markdown=soubor]
+```
+
+Doplní do reportu z `evals:run` verdikty soudce (ADR 0045) a spočítá pass^k. Nikam nevolá, nesahá do databáze a klíč k OpenAI ani k Anthropicu nepotřebuje. Výsledek zapíše vedle reportu jako `*.concluded.json`.
+
+Běh, který čeká na soudce (`judgments` v reportu, id položek exportu `*.judgments.json`), po `evals:run` neprošel: pass^k je `null` a souhrn ho ukáže jako „čeká na soudce“. Závěr z něj udělá výsledek. Úspěch je jen `holds` u každého tvrzení, `unsure` je selhání (`neví`).
+
+Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch: verdikt k položce chybí, soudce nedoběhl, soubor verdiktů chybí, nejde přečíst nebo patří k jinému běhu (pole `export_file`). Běh zastavený rozpočtem zůstává v `stopped` a případ s neúplnými běhy `nedoběhl`, i když ostatní verdikty platí. Souhrn v Markdownu ukazuje vedle útraty Anthropicu i útratu OpenAI a počet neposouzených položek. Případy s `compare: true` dostanou verdikty, `naturalness` a cenu soudce do `details.variants.<name>`. Export dnes dá každé variantě vlastní položku, i když napsaly stejnou větu, takže ji soudce posoudí za každou variantu zvlášť a platí se vícekrát (TODO(#569), spojí krok 3). Závěr počítá a účtuje položky podle id, verdikt k položce s týmž id dostanou všechny varianty a cenu jen první.
+
 ## Jak přidat případ
 
 1. Nový soubor `cases/<id>.yaml` s `id` (kebab-case, jednoznačné), `kind` a `description` (co případ ověřuje a proč).
@@ -394,22 +406,4 @@ artefaktů (`run.ts freeze`), jen přesná shoda tvrzení, textu a dat pro soudc
 (jestli jsou dnešní, se počítá při srovnání z otisku `judge.md`), `SentenceJudge` posuzoval celou větu se všemi
 tvrzeními najednou a položky dávek 1 a 2 se vybíraly i podle nich. Výstup to říká a false-pass `JudgeCheck`
 se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání).
-
-**Běh B** (TODO(#569), smaže se s `--labelled-set` a vstupem `old_judge_set`): oba staří soudci posoudí položky
-sady na dnešních instrukcích, po jednom tvrzení a nad přesně stejnou odpovědí a daty jako Sol, bez nové odpovědi
-modelu. `JudgeCheck` běží na `model` (prázdné = `ai.model`), `SentenceJudge` na `ai.evals.change_sentence_judge`.
-Spouští se ručně v Eval sadě s `old_judge_set=true` a `repeat=1` (stojí peníze u Anthropicu, hlídá `max_cost`).
-Jiné `repeat`, `cases`, `sol_judge` nebo `labelled_set` běh odmítne dřív, než se cokoli utratí. Lokálně `php artisan evals:run --labelled-set=evals/judge/labels/labelled-v1.json --repeat=1 --export-judgments`.
-Výsledek běhu ukazuje shodu se značkou člověka, pro srovnání se Solem se artefakt `eval-report` zmrazí a porovná
-stejnými příkazy:
-
-```bash
-# v apps/api/evals/judge, <id> je běh B
-gh run download <id> -n eval-report -D reports/run-b/<id>/eval-report
-node src/comparison/run.ts freeze reports/run-b labels/labelled-v1.json reports/run-b/old-judge-run-b.json
-node src/comparison/run.ts set labels/labelled-v1.json reports/run-b/old-judge-run-b.json <sol-verdicts.json>...
-```
-
-Výstup `set` u běhu B uvede z dat (`claims_in_call`), kolik rozhodujících verdiktů dostalo víc tvrzení jedním voláním;
-výběr dávek 1 a 2 podle starých verdiktů platí i pro něj.
 

@@ -20,9 +20,9 @@ const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 const { sendAnyway, doNotSend } = proposalTexts.initiatedLimit;
 
-const Shown = ({ proposal = question, state = idle }: { proposal?: ProposalOf<'question'>; state?: ProposalState }) => <ProposalCard proposal={proposal} state={state} arriving={false} onChoose={noop} />;
+const Shown = ({ proposal = question, state = idle }: { proposal?: ProposalOf<'question'>; state?: ProposalState }) => <ProposalCard proposal={proposal} state={state} arriving={false} onChoose={noop} onOpenRoom={noop} />;
 
-const meta = { title: 'Rozhovor/Strop zpráv', component: ProposalCard, args: { proposal: question, state: idle, arriving: false, onChoose: noop } } satisfies Meta<typeof ProposalCard>;
+const meta = { title: 'Rozhovor/Strop zpráv', component: ProposalCard, args: { proposal: question, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
 
 export default meta;
 

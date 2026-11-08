@@ -118,6 +118,7 @@ test('úplný běh skončí nulou i s verdiktem neplatí; verdikty mají práva 
   const output = JSON.parse(readFileSync(w.verdicts, 'utf8'));
   assert.deepEqual(output.rows.map((row: { status: string; sol_pass: boolean; naturalness: number | null }) => [row.status, row.sol_pass, row.naturalness]), [['judged', false, null], ['judged', true, 5]]);
   assert.equal(output.openai_cost_usd, 0.005);
+  assert.equal(output.export_file, 'run.judgments.json');
   assert.doesNotMatch(w.readSummary(), /\*\*Neposouzeno:/);
   assert.match(w.readSummary(), /Posouzeno 2, \*\*neposouzeno 0\*\*.*Jinak než dnešní soudce: 1\. Útrata OpenAI: 0\.005000 USD/);
 });

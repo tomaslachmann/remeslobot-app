@@ -31,10 +31,12 @@ function passedSeq(rows: readonly Row[], visible: readonly number[]): number {
  * aplikace. Kdo aplikaci otevře a hned zavře, nic neviděl a věta o změnách ho příště upozorní
  * znovu. Neúspěch se neopakuje sám, zkusí se při dalším posunu. `limit`: novější záznam se zatím
  * nesmí nahlásit (za ním je karta, která ještě není vidět). `rows`: řádky v pořadí na obrazovce.
+ * `focused`: obrazovka je vidět; překrytá místností nic nehlásí, i když seznam dál běží.
  */
-export function useReportSeen(seen: (seq: number) => Promise<unknown>, rows: readonly Row[], limit: number) {
+export function useReportSeen(seen: (seq: number) => Promise<unknown>, rows: readonly Row[], limit: number, focused: boolean) {
   const report = useRef(seen);
   const allowed = useRef(limit);
+  const onScreen = useRef(focused);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reported = useRef(0);
   const listed = useRef(rows);
@@ -54,8 +56,8 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>, rows: rea
 
   const schedule = useCallback(() => {
     cancel();
-    // Kdo aplikaci opustil, nic dalšího neviděl, ať se hlášení naplánuje odkudkoli.
-    if (AppState.currentState !== 'active') return;
+    // Kdo aplikaci opustil nebo má rozhovor překrytý, nic dalšího neviděl, ať se hlášení naplánuje odkudkoli.
+    if (AppState.currentState !== 'active' || !onScreen.current) return;
     const newest = Math.min(passedSeq(listed.current, visible.current), allowed.current);
     if (newest <= reported.current) return;
     timer.current = setTimeout(() => {
@@ -67,6 +69,12 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>, rows: rea
       );
     }, SEEN_AFTER_MS);
   }, [cancel]);
+
+  // Překrytí zruší čekající hlášení. Po návratu se počítá znovu: seznam se bez změny řádků neozve.
+  useEffect(() => {
+    onScreen.current = focused;
+    schedule();
+  }, [focused, schedule]);
 
   // Po uvolnění limitu se seznam sám neozve: věta, která už je na obrazovce, se viditelnosti nezměnila.
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { createContext, createElement, Fragment, useImperativeHandle, useRef, type ReactElement, type ReactNode, type Ref } from 'react';
+import { createContext, createElement, Fragment, useImperativeHandle, useRef, useSyncExternalStore, type ReactElement, type ReactNode, type Ref } from 'react';
 import { resetProvidedServices } from './servicesMock';
 
 /**
@@ -17,7 +17,11 @@ export const nativeSystem = {
   /** Kolik přechodů se kdy spustilo. */
   timings: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
-  navigations: [] as { method: 'push' | 'replace' | 'back'; href?: unknown }[],
+  navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'back'; href?: unknown }[],
+  /** Obrazovka je nahoře zásobníku (`useIsFocused`). */
+  screenFocused: true,
+  /** Kdo poslouchá změnu fokusu obrazovky (`useIsFocused`). */
+  focusListeners: [] as (() => void)[],
   /** Stav aplikace, jak ho čte `AppState.currentState`. */
   appState: 'active' as 'active' | 'background',
   /** Kdo poslouchá změny stavu aplikace (`AppState`). */
@@ -29,13 +33,19 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], scrollsToEnd: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0 });
 }
 
 /** Aplikace přejde do popředí nebo pozadí, jako přepnutí aplikací v telefonu. */
 export function setAppState(status: 'active' | 'background') {
   nativeSystem.appState = status;
   nativeSystem.appStateListeners.forEach((listener) => listener(status));
+}
+
+/** Jiná obrazovka překryje tuhle (`false`), nebo se k ní uživatel vrátí (`true`). */
+export function setScreenFocused(focused: boolean) {
+  nativeSystem.screenFocused = focused;
+  nativeSystem.focusListeners.forEach((listener) => listener());
 }
 
 /** Zapne nebo vypne „Omezit pohyb“ za běhu, jako přepnutí v nastavení systému. */
@@ -232,9 +242,16 @@ export const navigationMock = { HeaderHeightContext: createContext<number | unde
 
 const router = {
   push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
+  navigate: (href: unknown) => nativeSystem.navigations.push({ method: 'navigate', href }),
   replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
   back: () => nativeSystem.navigations.push({ method: 'back' }),
 };
 
-/** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`. */
-export const routerMock = { useRouter: () => router };
+const subscribeToFocus = (listener: () => void) => {
+  nativeSystem.focusListeners.push(listener);
+
+  return () => void nativeSystem.focusListeners.splice(nativeSystem.focusListeners.indexOf(listener), 1);
+};
+
+/** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`, fokus čte `setScreenFocused`. */
+export const routerMock = { useRouter: () => router, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused) };

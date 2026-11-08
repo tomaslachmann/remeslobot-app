@@ -13,7 +13,7 @@ const labelOf = labelsFrom({ remember: texts.remember, discard: texts.discard })
  * bubliny, žádná není hlavní (rozhodnutí zakladatele 7. 11. 2026).
  * Do paměti se nedostane bez „Zapamatovat“.
  * TODO(#284): server odpověď „Zapamatovat“ zatím jen uloží, paměť nevznikne.
- * TODO(#547): kdo to řekl; výpis nese jen `room_id`, ne jméno zákazníka.
+ * TODO(#547): kdo to řekl; výpis nese jen `room_id`, jméno zákazníka u návrhu je první bod #547 (API).
  */
 export const customerNoteContent: QuestionContent<'customer_note'> = ({ text }) => ({
   sentence: texts.sentence,

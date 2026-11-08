@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { evaluate } from 'promptfoo';
 import type { ExportDocument } from './exportDocument.ts';
 import SolJudge, { MODEL } from './SolJudge.ts';
@@ -36,7 +37,8 @@ async function judgeExport(exportPath: string, verdictsPath: string, judge: SolJ
   const list = await judgeRows(document, judge);
   const incomplete = incompleteRuns(document);
   const spend = judge.spend();
-  writeVerdicts(verdictsPath, spend, { incomplete_runs: incomplete, rows: list });
+  // `export_file`: `evals:conclude` podle něj pozná, že verdikty patří k tomuto běhu (#569).
+  writeVerdicts(verdictsPath, spend, { export_file: basename(exportPath), incomplete_runs: incomplete, rows: list });
   report(markdown(list, spend, incomplete), summaryFile);
 
   return notJudgedReason(list, incomplete) === null ? 0 : 1;

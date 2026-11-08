@@ -192,6 +192,15 @@ jobs:
       - run: cp apps/api/.env.example apps/api/.env
       # Cache Composeru sdílená projekty je externí volume (#188).
       - run: docker volume create remeslobot-composer-cache
+      # Composer při timeoutu stahování z api.github.com občas spadne na „double free“ a setup
+      # skončí kódem 134. Opakování naváže na to, co už je v cache, méně spojení timeouty omezí.
+      - name: Závislosti Composeru
+        run: |
+          for attempt in 1 2 3; do
+            docker compose run --rm -e COMPOSER_MAX_PARALLEL_HTTP=4 setup && exit 0
+            sleep 20
+          done
+          exit 1
       - name: Všechny služby naběhnou
         run: docker compose up -d --build --wait --wait-timeout 600 --scale scheduler=2
       - name: Každý worker zpracuje job své fronty

@@ -18,7 +18,7 @@ const question = (payload: Extract<OpenProposal, { type: 'question' }>['payload'
   free_text_field: 'text',
   requires_signature: false,
   created_at: '2026-11-06T09:00:00Z',
-  room_id: 'r-1',
+  room_id: null,
   turn_id: null,
   id: 'p-1',
   type: 'question',
@@ -40,7 +40,7 @@ const SENTENCE = {
 };
 
 const showCard = (proposal: OpenProposal, { state = idle, onChoose = () => undefined }: { state?: ProposalState; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
-  renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} />);
+  renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
 const spokenOf = (card: Awaited<ReturnType<typeof showCard>>) => labelledOf(card).map((node) => node.props.accessibilityLabel);
 

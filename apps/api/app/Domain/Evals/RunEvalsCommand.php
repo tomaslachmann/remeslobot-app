@@ -7,7 +7,6 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Cases\EvalCase;
-use App\Domain\Evals\Cases\LabelledSet;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\Isolation\EvalDatabase;
 use App\Domain\Evals\Running\Isolation\Isolation;
@@ -41,13 +40,11 @@ final class RunEvalsCommand extends Command
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
         {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
         {--export-judgments : uložit JSON posuzovaných odpovědí vedle reportu}
-        {--labelled-set= : místo případů posoudit starými soudci položky označené sady (běh B #568, TODO(#569))}
         {--markdown= : soubor, na jehož konec se připíše souhrn v Markdownu (CI)}';
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    // TODO(#569): `LabelledSet $labelled` a větev `--labelled-set` (běh B #568) se po přepnutí smažou.
-    public function handle(CaseLoader $loader, LabelledSet $labelled, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
     {
         $refusal = $database->refusal();
         if ($refusal !== null) {
@@ -61,15 +58,10 @@ final class RunEvalsCommand extends Command
         }
         $path = $this->option('path');
         $path = is_string($path) && $path !== '' ? $path : Config::string('ai.evals.cases');
-        $set = $this->option('labelled-set'); // TODO(#569)
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
-            // TODO(#569): běh B posoudí celou sadu jednou, opakování by útratu násobilo.
-            if (is_string($set) && ($this->option('case') !== [] || $this->option('path') !== null || $repeat !== 1)) {
-                throw new InvalidArgumentException('`--labelled-set` posoudí celou sadu jednou: `--case`, `--path` ani `--repeat` jiné než 1 s ním nejdou.');
-            }
-            $cases = is_string($set) ? $labelled->load($set) : $loader->load($path, $this->selectedCases());
+            $cases = $loader->load($path, $this->selectedCases());
             $target = self::target($cases, $repeat);
         } catch (InvalidArgumentException $e) {
             $this->components->error($e->getMessage());
@@ -110,7 +102,7 @@ final class RunEvalsCommand extends Command
         try {
             $this->printReport($report);
             $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-            $warning = $export ? $this->writeJudgments($judgments, substr($reportPath, 0, -5).'.judgments.json') : '';
+            $warning = $export ? $this->writeJudgments($judgments, SuiteReport::judgmentsFile($reportPath)) : '';
             $this->appendMarkdown(MarkdownSummary::of($report, $modelId).$warning);
         } finally {
             $judgments->reset();
@@ -191,7 +183,7 @@ final class RunEvalsCommand extends Command
             ['Případ', 'pass^k', 'Prošlo', 'Cena USD', 'Důvody'],
             array_map(fn (array $case) => [
                 $case['id'],
-                $case['pass_k'] === null ? 'nedoběhl' : ($case['pass_k'] ? 'ano' : 'ne'),
+                $report->passKText($case),
                 "{$case['passed_runs']}/{$case['runs']}",
                 $case['cost_microusd'] === null ? '?' : MicroUsd::format($case['cost_microusd']),
                 implode('; ', array_unique(array_merge(...array_column($case['results'], 'failures')))) ?: '',
@@ -223,7 +215,7 @@ final class RunEvalsCommand extends Command
         $name = now()->format('Ymd-His').'-'.Str::slug($modelId);
         [$file, $calls] = ["{$dir}/{$name}.json", "{$name}.model-calls.json"];
 
-        File::put($file, self::json([
+        File::put($file, SuiteReport::json([
             'model' => $modelId,
             ...$models,
             'driver' => Config::string('ai.driver'),
@@ -237,19 +229,11 @@ final class RunEvalsCommand extends Command
             'summary' => $report->summary(),
             'cases' => $report->cases(),
         ]));
-        File::put("{$dir}/{$calls}", self::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
+        File::put("{$dir}/{$calls}", SuiteReport::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
         $this->line("Report: {$file}");
         $this->line("Volání modelu: {$dir}/{$calls}");
 
         return $file;
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private static function json(array $data): string
-    {
-        return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
     }
 
     private function writeJudgments(JudgmentExport $judgments, string $target): string
@@ -260,7 +244,7 @@ final class RunEvalsCommand extends Command
             if ($temporary === false || dirname($temporary) !== realpath(dirname($target))) {
                 throw new RuntimeException('Dočasný soubor exportu nejde vytvořit ve složce reportu.');
             }
-            $json = self::json($judgments->document());
+            $json = SuiteReport::json($judgments->document());
             if (file_put_contents($temporary, $json) !== strlen($json) || ! rename($temporary, $target)) {
                 throw new RuntimeException('Soubor s podklady nejde zapsat.');
             }
@@ -282,10 +266,6 @@ final class RunEvalsCommand extends Command
 
     private function appendMarkdown(string $markdown): void
     {
-        $target = $this->option('markdown');
-
-        if (is_string($target) && $target !== '') {
-            File::append($target, $markdown);
-        }
+        MarkdownSummary::append($this->option('markdown'), $markdown);
     }
 }

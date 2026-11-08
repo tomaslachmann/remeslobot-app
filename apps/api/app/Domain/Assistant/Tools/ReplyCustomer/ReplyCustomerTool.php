@@ -65,7 +65,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         .'Cenu řekneš jen z potvrzeného ceníku ve scénáři, tvrzením price: místo částky napiš {claim:n} a částka se doplní sama. '
         .'Odpověď s cenou může počkat na souhlas řemeslníka. Cenu, která v ceníku není, neříkej, tu řekne řemeslník. '
         .'Termín tudy zatím neřekneš, na ten se zeptej řemeslníka. '
-        .'Když o něčem musí rozhodnout řemeslník (sleva, reklamace, termín práce, který nejde domluvit přes volné časy), nic neslibuj a přidej tvrzení handoff: řekneš mu to ty. Když je to jediné tvrzení, tvůj text se neposílá a zákazník dostane krátkou větu, že mu to řekne řemeslník sám. Když zákazníkovi říkáš i něco jiného (třeba cenu), dej do textu {claim:n} na místo, kde mu říkáš, že se zeptáš, věta se doplní sama. Otázku přes ask_tradesman k tomu nepokládej. Co už u řemeslníka čeká (pending_questions), znovu nepředávej a pošli ask_tradesman jen s waiting_for. '
+        .'Když o něčem musí rozhodnout řemeslník (sleva, reklamace, termín práce, který nejde domluvit přes volné časy), nic neslibuj a přidej tvrzení handoff: řekneš mu to ty. Když je to jediné tvrzení, tvůj text se neposílá a zákazník dostane krátkou větu, že mu to řekne řemeslník sám. Když zákazníkovi říkáš i něco jiného (třeba cenu), dej do textu {claim:n} za tvrzení handoff: doplní se tam část věty, že se zeptáš, třeba „Vyjde to {claim:1}, {claim:2}.“ Otázku přes ask_tradesman k tomu nepokládej. Co už u řemeslníka čeká (pending_questions), znovu nepředávej a pošli ask_tradesman jen s waiting_for. '
         .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';
 
     public const string SENT = 'Odpověď odešla zákazníkovi.';

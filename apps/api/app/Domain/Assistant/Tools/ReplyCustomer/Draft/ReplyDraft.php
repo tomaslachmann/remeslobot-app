@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -27,11 +28,14 @@ use App\Support\Tenancy\CompanyContext;
  * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy, místnost, tvrzení ověřená
  * scénářem, strop verdiktu z brány, kontrakt zástupných míst a kontrolní volání. Jediná cesta pro
  * odpověď, která odejde hned, i pro odpověď na kartu schválení (#630): řemeslník schvaluje text, který
- * prošel stejnou kontrolou. Nic neposílá ani nezakládá; vrátí hotovou odpověď, nebo výsledek pro model.
+ * prošel stejnou kontrolou. Nic neposílá; zakládá jen otázku předání, když odpověď nese tvrzení `handoff`
+ * ({@see compose()}, {@see handedOff()}). Vrátí hotovou odpověď, nebo výsledek pro model.
  * Hotová odpověď je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí),
  * `draft` (text modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
  *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
+ *
+ * TODO(#216): předání vyčlenit do vlastní třídy, až záloha zmizí a tvrzení `handoff` bude posílat i šablonu.
  */
 final readonly class ReplyDraft
 {
@@ -53,8 +57,13 @@ final readonly class ReplyDraft
      */
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
-        $reply = $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
-        $this->askAlongside($call, $run, $reply);
+        $topics = $this->topics($call, $run->turn);
+        $reply = (count($topics) > 1 ? $this->failed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
+            ?? $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
+
+        if (count($topics) === 1) {
+            $this->askAlongside($call, $run, $reply, $topics[0]);
+        }
 
         return $reply;
     }
@@ -62,24 +71,20 @@ final readonly class ReplyDraft
     /**
      * Věc necháváme na řemeslníkovi a nic jiného zákazníkovi neříkáme (#629): řeší se před složením
      * odpovědi, text modelu nikam nejde, kontrola ani místnost „mluvím jen já“ se ho netýkají. `null` =
-     * odpověď pokračuje. Víc předání v jedné odpovědi by řemeslníkovi něco zamlčelo, proto je model opraví.
+     * odpověď pokračuje do {@see compose()}, tam se opraví i víc předání v jedné odpovědi.
      */
     public function handedOff(ToolCall $call, ToolRun $run): ?ToolOutcome
     {
         $resolved = $this->handoffClaims($call, $run->turn);
         $topics = $this->replyClaims->handoffs($resolved);
 
-        if (count($topics) > 1) {
-            return $this->failed($run->turn, ReplyCustomerTool::ONE_HANDOFF);
-        }
-
-        return $topics === [] || count($resolved) > 1 ? null : $this->handOff($call, $run, $topics[0]);
+        return count($topics) === 1 && count($resolved) === 1 ? $this->handOff($call, $run, $topics[0]) : null;
     }
 
     /**
      * Řemeslník dostane jednu otázku s tématem a slevou, klíčem tahu, takže po obnově druhá nevznikne.
-     * Když totéž téma v místnosti už čeká, nová otázka nevznikne: řemeslník dostane jen zprávu, že se
-     * zákazník ozval znovu, a odkaz v kroku tahu zálohu odradí od obyčejného předání. Zákazník dostane
+     * Když totéž v místnosti už čeká ({@see TurnHandoff::waiting()}), nová otázka nevznikne: řemeslník
+     * dostane jen zprávu, že se zákazník ozval znovu, a odkaz v kroku tahu zálohu odradí od obyčejného předání. Zákazník dostane
      * v obou případech šablonu předání od zálohy režimu ({@see TurnMode::fallBack()}).
      *
      * TODO(#216): až záloha zmizí, musí šablonu předání posílat samo tvrzení `handoff`.
@@ -102,21 +107,35 @@ final readonly class ReplyDraft
 
     /**
      * Předání vedle jiných tvrzení: otázka vznikne až s odpovědí, která prošla, nebo když tah končí
-     * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když totéž téma
-     * už čeká, řemeslník se o zákazníkovi dozví z odpovědi samotné.
+     * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když totéž už čeká,
+     * řemeslník dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem: klíč zprávy
+     * z volání patří zprávě o odeslané odpovědi.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome  $reply
+     * @param  array<string, mixed>  $topic
      */
-    private function askAlongside(ToolCall $call, ToolRun $run, array|ToolOutcome $reply): void
+    private function askAlongside(ToolCall $call, ToolRun $run, array|ToolOutcome $reply, array $topic): void
     {
         if ($reply instanceof ToolOutcome && ! $reply->endsTurn) {
             return;
         }
-        $topic = $this->replyClaims->handoffs($this->handoffClaims($call, $run->turn))[0] ?? null;
+        $waiting = $this->handoff->waiting($run->turn, $topic);
 
-        if ($topic !== null && $this->handoff->waiting($run->turn, $topic) === null) {
+        if ($waiting === null) {
             $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $reply instanceof ToolOutcome, [], $topic);
+        } else {
+            $this->questions->waiting($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $waiting, ReplyCustomerTool::HANDED_OFF);
         }
+    }
+
+    /**
+     * Témata předání v odpovědi; bez tvrzení, které umí předat, se scénář nečte.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function topics(ToolCall $call, AssistantTurn $turn): array
+    {
+        return $this->replyClaims->handoffs($this->handoffClaims($call, $turn));
     }
 
     /**
@@ -160,7 +179,7 @@ final readonly class ReplyDraft
      * Neúspěšné volání: s dalším pokusem dostane model `$retry`. Bez něj tah končí a výsledek nese jen
      * `$reason`, bez výzvy, kterou by už nikdo neplnil.
      */
-    public function failed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
+    private function failed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
         return $this->failedCalls($turn) + 1 >= ReplyCustomerTool::MAX_FAILED_CALLS
             ? ToolOutcome::endingError(trim(ReplyCustomerTool::NO_ATTEMPTS.' '.$reason))

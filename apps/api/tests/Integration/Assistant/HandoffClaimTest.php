@@ -204,7 +204,7 @@ it('cena mimo scénář vedle slevy: zákazník šablonu předání a sleva se n
         ->and($model->remaining())->toBe(1);
 });
 
-it('vedle odpovědi se čekající téma neopakuje: druhá karta předání nevznikne', function () {
+it('vedle odpovědi se čekající téma neopakuje: druhá karta nevznikne a řemeslník dostane zprávu', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
@@ -215,6 +215,7 @@ it('vedle odpovědi se čekající téma neopakuje: druhá karta předání nevz
     Turns::run($company, $room);
 
     expect(Turns::handoffs($company))->toHaveCount(1)
+        ->and(handoffClaimNotices($company))->toBe([TurnQuestion::CUSTOMER_BACK])
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, 'Kde se bude pracovat? A '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.']);
 });
 
@@ -309,13 +310,13 @@ it('dvě předání i napodruhé: tah skončí obyčejným předáním, zákazn�
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
-it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník dostane zprávu a zákazník šablonu', function () {
+it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník dostane zprávu a zákazník šablonu', function (?int $discount) {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
     Turns::run($company, $room);
     Rooms::sms($company, '+420777123456', 'Tak jak to vypadá s tou slevou?');
-    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('discount', 3000)])]);
+    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('discount', $discount)])]);
 
     Turns::run($company, $room);
 
@@ -325,6 +326,91 @@ it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník do
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done'])
         ->and($model->remaining())->toBe(0);
+})->with(['stejná částka' => 2000, 'bez částky' => null]);
+
+it('čeká karta na 20 % a zákazník napíše 30 %: řemeslník dostane novou kartu s novou částkou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
+    Turns::run($company, $room);
+    Rooms::sms($company, '+420777123456', 'Tak aspoň 30 %.');
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('discount', 3000)])]);
+
+    Turns::run($company, $room);
+
+    expect(array_map(fn (array $handoff) => $handoff['payload']['requested_discount_bp'], Turns::handoffs($company)))->toBe([2000, 3000])
+        ->and(handoffClaimNotices($company))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT]);
+});
+
+it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi', function () {
+    $company = Companies::create('Hájek podlahy');
+    $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
+    Turns::run($company, $room);
+    Rooms::sms($company, '+420777123456', 'Tak aspoň 30 %, kolik to teda bude?');
+    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim('discount', 3000)]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(array_map(fn (array $handoff) => $handoff['payload']['requested_discount_bp'], Turns::handoffs($company)))->toBe([2000, 3000]);
+});
+
+it('vedle karty čekající předání dostane zprávu, karta s cenou vznikne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
+    Turns::run($company, $room);
+    Rooms::sms($company, '+420777123456', 'A kolik to bude?');
+    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::handoffs($company))->toHaveCount(1)
+        ->and(handoffClaimNotices($company))->toBe([TurnQuestion::CUSTOMER_BACK])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1);
+});
+
+it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zprávy, klíče se nepotkají', function () {
+    $company = Companies::create('Hájek podlahy');
+    $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true, onlyType: PriceClaim::class);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
+    Turns::run($company, $room);
+    Rooms::sms($company, '+420777123456', 'A kolik to bude?');
+    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+    $sent = 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
+
+    expect(handoffClaimNotices($company))->toEqualCanonicalizing([TurnQuestion::CUSTOMER_BACK, "Zákazníkovi jsem rovnou odpověděla: „{$sent}“"]);
+});
+
+it('dvě předání na cestě přes kartu: karta ani otázka nevznikne, model to opraví a sleva dojde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Vyjde to {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('complaint', null), handoffClaim()]),
+        ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::ONE_HANDOFF)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
 it('jiné téma v téže místnosti dostane vlastní kartu', function () {

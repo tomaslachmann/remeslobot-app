@@ -52,18 +52,23 @@ final readonly class TurnHandoff
     }
 
     /**
-     * Otázka předání téhož tématu, která z dřívějšího tahu v místnosti ještě čeká na řemeslníka (#629);
-     * `null`, když nečeká. Rozlišuje se jen podle `topic_kind`, jazyk kód nečte (ADR 0041). Předání
-     * z tohoto tahu se nepočítá: to je obnova, ne zákazník, který se ptá znovu.
+     * Otázka předání téhož tématu a částky, která z dřívějšího tahu v místnosti ještě čeká na
+     * řemeslníka (#629); `null`, když nečeká. Nová částka, kterou zákazník řekl, musí k řemeslníkovi
+     * dojít, proto jiná částka založí novou otázku; `null` žádnou novou částku nepřináší. Rozlišuje se
+     * jen podle polí tvrzení, jazyk kód nečte (ADR 0041). Předání z tohoto tahu se nepočítá: to je
+     * obnova, ne zákazník, který se ptá znovu.
      *
      * @param  array<string, mixed>  $topic
      */
     public function waiting(AssistantTurn $turn, array $topic): ?string
     {
         $subject = $this->subjects->proposalSubjectOf($turn);
+        $discount = $topic['requested_discount_bp'] ?? null;
 
         foreach (CompanyContext::run($turn->companyId, fn () => $this->proposals->pendingFor($subject, QuestionType::NAME)) as $question) {
-            if ($question->turn_id !== $turn->id && ($question->payload['kind'] ?? null) === HandoffContent::NAME && ($question->payload['topic_kind'] ?? null) === $topic['topic_kind']) {
+            $payload = $question->payload;
+            if ($question->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
+                && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {
                 return $question->id;
             }
         }

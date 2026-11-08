@@ -124,7 +124,7 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * nejsou (`useProposals`). Návrh bez záznamu z tahu, který dnešek zná (řádek dneška, rozepsaná věta
  * nebo `liveTurns`), na větu svého tahu čeká (#651); stojí pod ní a jejími kartami, a dokud tah řádek
  * nemá, podle času. Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po
- * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla mluvit ve streamu a které neskončily.
+ * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla ve streamu a které neskončily.
  */
 export function conversationRows(
   pages: readonly ConversationDay[],
@@ -210,7 +210,7 @@ export function conversationRows(
   // neznámého druhu), větu tahu neukazuje a karta by pod ní neměla kde stát.
   const rowTurns = new Set(days.flatMap(({ today, entries }) => (today ? entries.flatMap(({ rows }) => rows.flatMap(({ turnId }) => turnId ?? [])) : [])));
   // Tah návrhu bez záznamu platí, jen když ho rozhovor dneška zná: z řádku, z rozepsané věty, nebo ze
-  // streamu (`liveTurns`: rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu).
+  // streamu (`liveTurns`: tah bez textu, nebo rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu).
   // Návrh z tahu u zákazníka nebo Hlídače tu větu nemá a karta by na ni čekala zbytečně (`isHeld`).
   const knownTurns = new Set([...rowTurns, ...liveTurns, ...(draft ? [draft.turnId] : [])]);
   const turnOf = ({ turn_id: turnId }: OpenProposal) => (turnId !== null && knownTurns.has(turnId) ? turnId : null);

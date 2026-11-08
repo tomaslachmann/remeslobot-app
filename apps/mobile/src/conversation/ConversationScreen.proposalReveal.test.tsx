@@ -318,6 +318,34 @@ it('karta tahu bez záznamu v rozhovoru čeká pod rozepsanou větou svého tahu
   expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
 });
 
+it('tah začne voláním nástroje bez textu: karta bez záznamu čeká na větu a stojí pod ní (#651)', async () => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, added, event, raised } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('done', { stop_reason: 'tool_call' });
+
+  shown = [appointment];
+  await raised();
+  await elapse(10_000, 40);
+  expect(cardOf(screen)).toBeUndefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await event('text_delta', { text: SENTENCE });
+  await event('done', { stop_reason: 'end_turn' });
+  stored = [sentence];
+  await added(3);
+  expect(cardOf(screen)).toBeUndefined();
+
+  await elapse(10_000, 40);
+  const texts = textsOf(screen);
+  expect(cardOf(screen)).toBeDefined();
+  expect(texts.lastIndexOf('pátku.')).toBeLessThan(texts.indexOf('Žádost o termín'));
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+});
+
 it.each([
   ['záznam věty přijde', false],
   ['tah dál streamuje', true],

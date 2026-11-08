@@ -36,10 +36,11 @@ export function useConversation(userId: string, companyId: string) {
   const [settledSeq, setSettledSeq] = useState<number | null>(null);
   const [endedTurns, setEndedTurns] = useState<ReadonlySet<string>>(new Set());
   const endTurn = useCallback((turnId: string) => setEndedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
-  // Tahy, které aplikace viděla mluvit: rozepsaná věta po obnovení spojení zmizí dřív, než dorazí
-  // záznamy tahu, a karta tahu na větu čeká dál (`conversationRows`). Stav odvozený z vykreslení.
+  // Tahy, které aplikace viděla ve streamu, z jakékoli události tahu: tah může začít voláním nástroje
+  // bez textu a rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu. Karta tahu na
+  // větu čeká dál (`conversationRows`).
   const [streamedTurns, setStreamedTurns] = useState<ReadonlySet<string>>(new Set());
-  if (draft !== null && !streamedTurns.has(draft.turnId)) setStreamedTurns(new Set(streamedTurns).add(draft.turnId));
+  const turnSeen = useCallback((turnId: string) => setStreamedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
   const liveTurns = useMemo(() => new Set([...streamedTurns].filter((turnId) => !endedTurns.has(turnId))), [endedTurns, streamedTurns]);
   const newestSeq = days.data ? (days.data.pages[0]?.entries.at(-1)?.seq ?? 0) : null;
   if (settledSeq === null && newestSeq !== null) setSettledSeq(newestSeq);
@@ -64,8 +65,8 @@ export function useConversation(userId: string, companyId: string) {
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, endTurn, refreshProposals }),
-    [catchUp, endTurn, refreshProposals, today],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, endTurn, refreshProposals }),
+    [catchUp, endTurn, refreshProposals, today, turnSeen],
   );
 
   useEffect(
@@ -133,7 +134,7 @@ export function useConversation(userId: string, companyId: string) {
     newestSeq,
     /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useCardReveal`. */
     endedTurns,
-    /** Tahy, které aplikace viděla mluvit ve streamu a které neskončily; i když rozepsaná věta zmizela. */
+    /** Tahy, které aplikace viděla ve streamu a které neskončily; i bez textu a i když rozepsaná věta zmizela. */
     liveTurns,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),

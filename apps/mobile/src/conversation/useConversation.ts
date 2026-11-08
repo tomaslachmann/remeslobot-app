@@ -1,7 +1,8 @@
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isRejection, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
+import { isRejection, networkFailure, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
+import { isOnline } from '@/connectivity/onlineSignal';
 import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
@@ -56,7 +57,6 @@ export function useConversation(userId: string, companyId: string) {
   const newestSeq = days.data ? (days.data.pages[0]?.entries.at(-1)?.seq ?? 0) : null;
   if (settledSeq === null && newestSeq !== null) setSettledSeq(newestSeq);
   const ids = useRef(new Map<string, string>());
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const wasFetching = useRef(false);
   const olderWanted = useRef(false);
   const round = useForegroundRound();
@@ -116,27 +116,30 @@ export function useConversation(userId: string, companyId: string) {
     return () => clearTimeout(timer);
   }, [draft]);
 
-  /** Pošle zprávu; zprávy jdou po jedné v pořadí. Opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
+  /**
+   * Pošle zprávu. Opakování po neúspěchu nese stejné ID, server nezaloží druhou. Bez signálu nic nezačne
+   * a text se vrátí do pole: čekající zpráva by po připojení odešla sama (ADR 0043).
+   */
   const send = useCallback(
-    (text: string): Promise<boolean> => {
-      const attempt = queue.current.then(async () => {
-        const id = ids.current.get(text) ?? newUuid();
-        ids.current.set(text, id);
-        try {
-          sent(await source.send(id, text));
-          ids.current.delete(text);
-          setSendError(null);
+    async (text: string): Promise<boolean> => {
+      if (!isOnline()) {
+        setSendError(networkFailure.message);
 
-          return true;
-        } catch (error) {
-          setSendError(failureMessage(error));
+        return false;
+      }
+      const id = ids.current.get(text) ?? newUuid();
+      ids.current.set(text, id);
+      try {
+        sent(await source.send(id, text));
+        ids.current.delete(text);
+        setSendError(null);
 
-          return false;
-        }
-      });
-      queue.current = attempt;
+        return true;
+      } catch (error) {
+        setSendError(failureMessage(error));
 
-      return attempt;
+        return false;
+      }
     },
     [newUuid, sent, source],
   );

@@ -7,16 +7,16 @@ import { askBarKinds } from '@/ui/bar/kinds/askBarKinds';
 import type { AskFieldLook } from './askFieldLooks';
 import { hasText } from './hasText';
 
-type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'disabled'> & { look: AskFieldLook };
+type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'disabled' | 'sendDisabled'> & { look: AskFieldLook };
 
 /**
  * Pole lišty 52: začátek podle druhu (klávesnice, nebo malá koule), nápověda a napsaný text.
  * Když píšeš, je v poli šipka Odeslat; odeslat jde i klávesou Odeslat. Kurzor je inkoustem
  * jako v `TextField`, ne Žárem (rozhodnutí manažera k #426 podle Q9).
  */
-export function AskField({ kind, text, onChangeText, onSend, disabled = false, look }: Props) {
+export function AskField({ kind, text, onChangeText, onSend, disabled = false, sendDisabled = false, look }: Props) {
   const { placeholder, Leading, paddingStart } = askBarKinds[kind];
-  const send = () => hasText(text) && onSend();
+  const send = () => hasText(text) && !sendDisabled && onSend();
 
   return (
     <View style={[styles.field, frameStyle(look, { start: paddingStart, end: look.paddingEnd })]}>
@@ -36,7 +36,7 @@ export function AskField({ kind, text, onChangeText, onSend, disabled = false, l
         cursorColor={colors.line.strong}
         style={[styles.input, look.font]}
       />
-      {look.sends ? <IconButton kind="sendInline" onPress={onSend} disabled={disabled} /> : null}
+      {look.sends ? <IconButton kind="sendInline" onPress={onSend} disabled={disabled || sendDisabled} /> : null}
     </View>
   );
 }

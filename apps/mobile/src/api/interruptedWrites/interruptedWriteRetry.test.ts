@@ -11,7 +11,7 @@ const ANSWER_PATH = '/companies/c-1/proposals/p-1/answer';
 const KEY = 'phone-key';
 const written = { ok: true };
 
-type Reply = { status: number; body?: unknown } | 'network' | 'silent';
+type Reply = { status: number; body?: unknown } | 'network' | 'silent' | 'bodyLost';
 
 /** Klient API nad serverem, který odpovídá ze seznamu `replies`; poslední odpověď platí dál. Tělo čte jako síť: spotřebuje ho. */
 function server(...replies: Reply[]) {
@@ -24,6 +24,11 @@ function server(...replies: Reply[]) {
     if (reply === 'network' || reply === undefined) throw new TypeError('Network request failed');
     if (reply === 'silent') {
       return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
+    }
+
+    if (reply === 'bodyLost') {
+      // Server zápis přijal, hlavičky dorazily, tělo odpovědi se ztratilo: `withTimeout` ho čte na kopii.
+      return Object.assign(Response.json({}), { clone: () => ({ arrayBuffer: () => Promise.reject(new TypeError('Network request failed')) }) });
     }
 
     return Response.json(reply.body ?? {}, { status: reply.status });
@@ -59,16 +64,27 @@ const signal = async (online: boolean) => {
   onlineManager.setOnline(online);
   await elapse(0);
 };
+/** Počká, až požadavek opravdu dojde na falešný server: tělo se čte mimo řízený čas. */
+const reached = async (client: Client) => {
+  while (client.requests.length === 0) await elapse(0);
+  await elapse(0);
+};
+const decided = async (client: Client) => {
+  const write = decide(client);
+  await reached(client);
+
+  return write;
+};
 /** Výpadek v půli požadavku: telefon ho ohlásí až po spadlém požadavku. */
 const interrupted = async (client: Client) => {
-  const write = decide(client);
-  await elapse(0);
+  const write = await decided(client);
   await signal(false);
 
   return write;
 };
 
-beforeEach(() => vi.useFakeTimers());
+// `setImmediate` zůstává skutečný: čte se jím tělo požadavku a bez něj by `await` výsledku občas visel.
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
 afterEach(() => {
   vi.useRealTimers();
   onlineManager.setOnline(true);
@@ -105,7 +121,7 @@ describe('zápis přerušený výpadkem', () => {
 
   it('časový strop se počítá jako výpadek: nevíme, jestli došel', async () => {
     const client = server('silent', { status: 200, body: written });
-    const { outcome } = decide(client);
+    const { outcome } = await decided(client);
 
     await elapse(REQUEST_TIMEOUT_MS + SIGNAL_SETTLE_MS);
 
@@ -113,9 +129,19 @@ describe('zápis přerušený výpadkem', () => {
     expect(client.requests.map(({ key }) => key)).toEqual([KEY, KEY]);
   });
 
+  it('hlavičky úspěšného zápisu dorazily a tělo se ztratilo: opakuje se se stejným klíčem', async () => {
+    const client = server('bodyLost', { status: 200, body: written });
+    const { outcome } = await decided(client);
+
+    await elapse(SIGNAL_SETTLE_MS);
+
+    expect(await outcome).toEqual(written);
+    expect(client.requests.map(({ key }) => key)).toEqual([KEY, KEY]);
+  });
+
   it('spojení, které telefon za výpadek neoznačil, se zkusí znovu po krátké prodlevě, ne hned', async () => {
     const client = server('network', { status: 200, body: written });
-    const { outcome } = decide(client);
+    const { outcome } = await decided(client);
 
     await elapse(SIGNAL_SETTLE_MS - 1);
     expect(client.requests).toHaveLength(1);
@@ -128,7 +154,7 @@ describe('zápis přerušený výpadkem', () => {
 
   it('telefon ohlásí výpadek až během prodlevy: pokus se nespálí, čeká se na signál', async () => {
     const client = server('network', { status: 200, body: written });
-    const { outcome } = decide(client);
+    const { outcome } = await decided(client);
     await elapse(SIGNAL_SETTLE_MS - 1);
     await signal(false);
 
@@ -155,7 +181,7 @@ describe('zápis přerušený výpadkem', () => {
 
   it('po posledním pokusu skončí jako výpadek sítě a víc se nezkouší', async () => {
     const client = server('network');
-    const { outcome } = decide(client);
+    const { outcome } = await decided(client);
 
     await elapse(SIGNAL_SETTLE_MS * MAX_WRITE_ATTEMPTS + 1_000);
 
@@ -268,7 +294,7 @@ describe('co se neopakuje', () => {
     [401, { message: 'Odhlášeno' }],
   ])('odpověď serveru %i je konečná', async (status, body) => {
     const client = server({ status, body }, { status: 200, body: written });
-    const { outcome } = decide(client);
+    const { outcome } = await decided(client);
 
     await outcome;
     await elapse(RETRY_WINDOW_MS);
@@ -316,7 +342,7 @@ describe('co se neopakuje', () => {
     const client = server('network', { status: 200, body: written });
     const caller = new AbortController();
     const outcome = answer(client.api.POST('/companies/{company}/proposals/{proposal}/answer', { signal: caller.signal, params: { path: { ...COMPANY, proposal: 'p-1' }, header: { [IDEMPOTENCY_HEADER]: KEY } }, body: { answer: { kind: 'ok' } } })).catch((error: unknown) => error);
-    await elapse(0);
+    await reached(client);
 
     caller.abort();
     await elapse(SIGNAL_SETTLE_MS);
@@ -329,6 +355,7 @@ describe('co se neopakuje', () => {
 describe('zápisy, které se opakují', () => {
   const retried = async (client: Client, write: () => Promise<unknown>) => {
     const outcome = write();
+    await reached(client);
     await elapse(SIGNAL_SETTLE_MS);
     await outcome;
 

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DAY_PATH, ENTRIES_PATH, entry, MESSAGES_PATH, open, page, requests, said, settle, typeAndSend } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem, setAppState } from '@/testSupport/nativeMock';
-import { byType, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationEntry } from './conversationSource';
 import { FIRST_RETRY_MS } from './stream/conversationSocket';
 
@@ -366,7 +366,7 @@ it('po dočtení víc vět po slovech říká jen tu poslední', async () => {
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['Druhá', 'věta.']));
 });
 
-it('zprávy odeslané těsně po sobě jdou v pořadí a každá má vlastní ID', async () => {
+it('dokud zpráva odchází, další poslat nejde; po doběhnutí jde a má vlastní ID', async () => {
   let finishFirst: () => void = () => undefined;
   const { screen, server } = await open((request) => {
     if (request.method !== 'PUT') return { status: 200, body: page([]) };
@@ -379,8 +379,11 @@ it('zprávy odeslané těsně po sobě jdou v pořadí a každá má vlastní ID
   await typeAndSend(screen, 'A');
   await typeAndSend(screen, 'B');
   expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(1);
+  expect(byType(screen, 'TextInput')[0]?.props.value).toBe('B');
 
   await act(async () => finishFirst());
+  await settle();
+  await tap(byLabel(screen, 'Odeslat'));
   await settle();
 
   const sends = requests(server, 'PUT', MESSAGES_PATH);

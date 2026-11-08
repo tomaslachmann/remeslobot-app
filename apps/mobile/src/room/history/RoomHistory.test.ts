@@ -250,7 +250,7 @@ it('výpadek staršího filtru nevrátí historii, když řemeslník mezitím zv
   expect(history.state().jobId).toBe('job-2');
 });
 
-it('výpadek staršího filtru po výpadku novějšího nevrátí historii pod cizí zaškrtnutí', async () => {
+it('výpadek po dvou filtrech vrátí poslední zobrazené zprávy i jejich zúžení, ne jen to z prvního ťuknutí', async () => {
   const { history, ids, reads } = await narrowing();
   const first = history.narrow('job-1');
   const second = history.narrow('job-2');
@@ -260,8 +260,87 @@ it('výpadek staršího filtru po výpadku novějšího nevrátí historii pod c
   reads[0]?.reject(networkFailure);
   await first;
 
-  expect(history.state()).toMatchObject({ jobId: 'job-2', messages: null, failure: networkFailure });
-  expect(ids()).toBeUndefined();
+  expect(history.state()).toMatchObject({ jobId: null, loading: false, failure: networkFailure });
+  expect(ids()).toEqual(['a', 'b']);
+});
+
+it('druhé ťuknutí bez signálu, když první čtení visí: vrátí se poslední zobrazené a pozdní odpověď se zahodí', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  onlineManager.setOnline(false);
+
+  await history.narrow('job-2');
+
+  expect(history.state()).toMatchObject({ jobId: null, loading: false, failure: null });
+  expect(ids()).toEqual(['a', 'b']);
+  expect(reads).toHaveLength(1);
+
+  reads[0]?.resolve(page('c'));
+  await first;
+  expect(ids()).toEqual(['a', 'b']);
+  expect(history.state().jobId).toBeNull();
+});
+
+it('signál přišel během čtení filtru a obnova po něm spadla: vrátí se poslední zobrazené', async () => {
+  const { history, ids, reads } = await narrowing();
+  const narrowed = history.narrow('job');
+  void history.reconnected();
+
+  reads[0]?.reject(networkFailure);
+  await narrowed;
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(history.state()).toMatchObject({ jobId: 'job', messages: null, loading: true });
+
+  reads[1]?.reject(networkFailure);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  expect(history.state()).toMatchObject({ jobId: null, loading: false, failure: networkFailure });
+  expect(ids()).toEqual(['a', 'b']);
+});
+
+it('po úspěšném čtení se starší stav zapomene: další výpadek vrací to, co bylo vidět naposledy', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  reads[0]?.resolve(page('c'));
+  await first;
+
+  const second = history.narrow('job-2');
+  reads[1]?.reject(networkFailure);
+  await second;
+
+  expect(history.state().jobId).toBe('job-1');
+  expect(ids()).toEqual(['c']);
+});
+
+it('bez signálu po úspěšném čtení není co vracet: zobrazené zůstává', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  reads[0]?.resolve(page('c'));
+  await first;
+  onlineManager.setOnline(false);
+
+  await history.narrow('job-2');
+
+  expect(history.state().jobId).toBe('job-1');
+  expect(ids()).toEqual(['c']);
+});
+
+it('po návratu se starý stav zapomene: dočtené zprávy další ťuknutí bez signálu nesmaže', async () => {
+  const { history, ids, reads } = await narrowing();
+  const more = history.load();
+  reads[0]?.resolve(fullPageEndingWith('a'));
+  await more;
+  const narrowed = history.narrow('job');
+  reads[1]?.reject(networkFailure);
+  await narrowed;
+  const older = history.older();
+  reads[2]?.resolve(page('z'));
+  await older;
+  onlineManager.setOnline(false);
+
+  await history.narrow('job');
+
+  expect(ids()?.[0]).toBe('z');
 });
 
 it('výpadek filtru bez dat k vrácení zůstane chybou s „Zkusit znovu“', async () => {

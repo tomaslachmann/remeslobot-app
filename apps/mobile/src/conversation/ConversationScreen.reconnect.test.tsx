@@ -24,7 +24,15 @@ afterEach(async () => {
 type Reply = { status: number; body?: unknown } | 'network';
 
 const TEXT = 'Zavolej Horákové.';
-const flush = (ms = 0) => act(async () => vi.advanceTimersByTimeAsync(ms));
+/** Tělo požadavku se čte mimo řízený čas: skutečné kolo smyčky před posunem hodin i po něm. */
+const yieldToRuntime = async () => {
+  for (let round = 0; round < 6; round++) await act(async () => new Promise((resolve) => setImmediate(resolve)));
+};
+const flush = async (ms = 0) => {
+  await yieldToRuntime();
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
+  await yieldToRuntime();
+};
 const setOnline = async (online: boolean) => {
   await act(async () => onlineManager.setOnline(online));
   await flush();
@@ -59,13 +67,17 @@ const send = async (screen: Awaited<ReturnType<typeof open>>['screen'], text: st
 };
 const input = (screen: Awaited<ReturnType<typeof open>>['screen']) => byType(screen, 'TextInput')[0]?.props.value;
 
-it('zpráva Báře přerušená výpadkem odejde po připojení se stejným ID a text se nevrátí do pole', async () => {
+const sendBar = (screen: Awaited<ReturnType<typeof open>>['screen']) => byLabel(screen, 'Odeslat');
+
+it('zpráva Báře přerušená výpadkem zůstane vidět, odejde po připojení se stejným ID a pole se vyprázdní', async () => {
   const { screen, server } = await conversation(['network', { status: 200, body: entry(2, 'tradesman', TEXT) }]);
   await send(screen, TEXT);
   await setOnline(false);
   await flush(SIGNAL_SETTLE_MS + 5_000);
 
-  expect(input(screen)).toBe('');
+  expect(input(screen)).toBe(TEXT);
+  expect(byType(screen, 'TextInput')[0]?.props.editable).toBe(false);
+  expect(sendBar(screen)?.props.disabled).toBe(true);
   expect(textsOf(screen)).not.toContain(networkFailure.message);
 
   await setOnline(true);
@@ -88,6 +100,50 @@ it('když signál nepřijde včas, text se vrátí do pole a chyba se ukáže ja
   expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(1);
   expect(input(screen)).toBe(TEXT);
   expect(textsOf(screen)).toContain(networkFailure.message);
+});
+
+it('druhé odeslání téhož textu během opakování nic nepošle a nezaloží druhý záznam; text zůstane v poli', async () => {
+  const { screen, server } = await conversation(['network', { status: 200, body: entry(2, 'tradesman', TEXT) }]);
+  await send(screen, TEXT);
+  await send(screen, TEXT);
+
+  expect(sendBar(screen)?.props.disabled).toBe(true);
+  expect(byType(screen, 'TextInput')[0]?.props.editable).toBe(true);
+
+  await act(async () => byType(screen, 'TextInput')[0]?.props.onSubmitEditing());
+  await flush(SIGNAL_SETTLE_MS);
+  await flush();
+
+  const puts = requests(server, 'PUT', MESSAGES_PATH);
+  expect(puts).toHaveLength(2);
+  expect(new Set(puts.map(({ path }) => path)).size).toBe(1);
+  expect(input(screen)).toBe(TEXT);
+  expect(sendBar(screen)?.props.disabled).toBe(false);
+});
+
+it('během běžného odesílání zůstává pole aktivní a prázdné, psát jde dál', async () => {
+  const { screen } = await conversation(['network']);
+
+  await send(screen, TEXT);
+
+  expect(input(screen)).toBe('');
+  expect(byType(screen, 'TextInput')[0]?.props.editable).toBe(true);
+});
+
+it('bez signálu se zpráva nezařadí: text je hned zpátky v poli a po připojení nic neodejde', async () => {
+  const { screen, server } = await conversation([{ status: 200, body: entry(2, 'tradesman', TEXT) }]);
+  await setOnline(false);
+
+  await send(screen, TEXT);
+
+  expect(input(screen)).toBe(TEXT);
+  expect(byType(screen, 'TextInput')[0]?.props.editable).toBe(true);
+  expect(textsOf(screen)).toContain(networkFailure.message);
+
+  await setOnline(true);
+  await flush(RETRY_WINDOW_MS);
+
+  expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(0);
 });
 
 it('schválení přerušené výpadkem se po připojení dokončí se stejným klíčem a jednou', async () => {

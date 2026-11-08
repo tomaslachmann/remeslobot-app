@@ -31,6 +31,8 @@ export class RoomHistory {
   private failed: () => Promise<void> = async () => undefined;
   /** Signál se vrátil během rozběhlého čtení: to mohlo vyjít ještě bez signálu. */
   private reconnectedDuringRead = false;
+  /** Co bylo naposledy opravdu vidět, než je zúžení smazalo; vrátí se, když čtení spadne na výpadku. Je jen, dokud `messages` je `null`. */
+  private lastShown: Pick<RoomHistoryState, 'jobId' | 'hasOlder'> & { readonly messages: readonly RoomMessage[] } | null = null;
   private readonly listeners = new Set<() => void>();
   /** Co se v historii změnilo od začátku posledního čtení; server to v odpovědi mít nemusí. */
   private readonly writtenDuringRead = new Map<string, RoomMessage>();
@@ -62,6 +64,7 @@ export class RoomHistory {
       const [room, fresh] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
       if (attempt === this.attempt) {
         this.reconnectedDuringRead = false;
+        this.lastShown = null;
         const kept = this.olderThan(fresh);
         // Hlavička, kterou mezitím obnovil `refreshRoom`, má přednost před tou z doby začátku čtení.
         this.set({ room: this.current.room ?? room, messages: this.withChangesDuringRead([...kept, ...fresh]), hasOlder: kept.length > 0 ? this.current.hasOlder : fresh.length === ROOM_PAGE, loading: false });
@@ -73,17 +76,19 @@ export class RoomHistory {
 
   /**
    * Zúží historii na zakázku (`null` = všechno) a načte její nejnovější zprávy. Bez signálu zůstane
-   * všechno, jak je (ADR 0043); když výpadek přeruší až čtení, vrátí se zobrazené zprávy i zúžení.
+   * nebo se vrátí to, co bylo naposledy vidět (ADR 0043); stejně když výpadek přeruší až čtení.
    */
   readonly narrow = async (jobId: string | null): Promise<void> => {
-    const shown = this.current;
-    if (jobId === shown.jobId && shown.messages !== null) return;
-    if (shown.messages !== null && !isOnline()) return;
+    const { jobId: shownJob, messages, hasOlder } = this.current;
+    if (jobId === shownJob && messages !== null) return;
+    if (!isOnline() && (messages !== null || this.lastShown !== null)) {
+      this.returnToLastShown();
+
+      return;
+    }
+    if (messages !== null) this.lastShown = { jobId: shownJob, messages, hasOlder };
     this.set({ jobId, messages: null, hasOlder: false });
     await this.load();
-    if (shown.messages === null || this.current.jobId !== jobId || this.current.messages !== null || !isNetworkFailure(this.current.failure)) return;
-    this.failed = () => this.narrow(jobId);
-    this.set({ jobId: shown.jobId, messages: this.withChangesDuringRead(shown.messages), hasOlder: shown.hasOlder });
   };
 
   /** Dočte starší zprávy před první, kterou obrazovka má. */
@@ -180,9 +185,24 @@ export class RoomHistory {
 
   private readFailed(failure: unknown, again: () => Promise<void>): void {
     const recover = this.reconnectedDuringRead && isNetworkFailure(failure);
+    const wanted = this.current.jobId;
     this.reconnectedDuringRead = false;
     this.fail(failure, again);
-    if (recover) void this.reconnected();
+    if (recover) {
+      void this.reconnected();
+    } else if (this.lastShown !== null && isNetworkFailure(failure)) {
+      this.failed = () => this.narrow(wanted);
+      this.returnToLastShown();
+    }
+  }
+
+  /** Vrátí poslední zobrazený stav i s tím, co se mezitím zapsalo; rozběhlé čtení se zahodí. */
+  private returnToLastShown(): void {
+    if (this.lastShown === null) return;
+    const { jobId, messages, hasOlder } = this.lastShown;
+    this.lastShown = null;
+    this.attempt++;
+    this.set({ jobId, messages: this.withChangesDuringRead(messages), hasOlder, loading: false });
   }
 
   /**

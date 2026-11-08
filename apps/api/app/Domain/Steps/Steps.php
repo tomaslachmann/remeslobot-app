@@ -30,6 +30,18 @@ final readonly class Steps
         return is_string($id) ? $id : null;
     }
 
+    /**
+     * Výsledek kroku „zahodil“ k vyřízenému návrhu (`outcome` a `reason` neprovedeného příkazu), nebo `null`.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function discardedResult(string $proposalId): ?array
+    {
+        $result = AssistantStep::query()->where('proposal_id', $proposalId)->where('kind', StepKind::Discarded)->value('result');
+
+        return is_array($result) ? $result : null;
+    }
+
     /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */
     public function update(Actor $actor, UpdateStepResult $update, string $idempotencyKey): Result
     {

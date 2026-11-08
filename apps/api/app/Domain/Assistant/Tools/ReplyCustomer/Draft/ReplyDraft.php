@@ -107,9 +107,10 @@ final readonly class ReplyDraft
 
     /**
      * Předání vedle jiných tvrzení: otázka vznikne až s odpovědí, která prošla, nebo když tah končí
-     * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když totéž už čeká,
-     * řemeslník dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem: klíč zprávy
-     * z volání patří zprávě o odeslané odpovědi.
+     * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když odpověď prošla
+     * a totéž už čeká, řemeslník dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem:
+     * klíč zprávy z volání patří zprávě o odeslané odpovědi. Bez odpovědi vznikne jedna karta s tématem,
+     * zákazník dostal jen šablonu a řemeslník má vědět, o co šlo.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome  $reply
      * @param  array<string, mixed>  $topic
@@ -119,12 +120,17 @@ final readonly class ReplyDraft
         if ($reply instanceof ToolOutcome && ! $reply->endsTurn) {
             return;
         }
-        $waiting = $this->handoff->waiting($run->turn, $topic);
+        $waiting = is_array($reply) ? $this->handoff->waiting($run->turn, $topic) : null;
 
         if ($waiting === null) {
             $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $reply instanceof ToolOutcome, [], $topic);
-        } else {
-            $this->questions->waiting($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $waiting, ReplyCustomerTool::HANDED_OFF);
+
+            return;
+        }
+        $notice = $this->questions->waiting($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $waiting, ReplyCustomerTool::HANDED_OFF)->proposalId;
+
+        if ($notice !== null && ! $this->journal->steps($run->turn)->hasProposal($notice)) {
+            $this->journal->recordProposal($run->turn, $notice);
         }
     }
 

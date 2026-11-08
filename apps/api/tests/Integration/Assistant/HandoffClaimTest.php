@@ -50,6 +50,22 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
+/** @return array{Company, string} firma a místnost se zákazníkem */
+function handoffClaimRoom(): array
+{
+    $company = Companies::create('Hájek podlahy');
+
+    return [$company, ReplyTurns::room($company)];
+}
+
+/** Předání slevy 2000 z dřívějšího tahu čeká a zákazník napíše znovu. */
+function handoffClaimWaiting(Company $company, string $room, string $message): void
+{
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
+    Turns::run($company, $room);
+    Rooms::sms($company, '+420777123456', $message);
+}
+
 function handoffClaim(string $topic = 'discount', ?int $discount = 2000): array
 {
     return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount];
@@ -69,8 +85,7 @@ const HANDOFF_CLAIM_DISCOUNT_PHRASE = 'na slevu se zeptám řemeslníka';
 const HANDOFF_CLAIM_MODEL_TEXT = 'Slevu 20 % vám určitě dá.';
 
 it('sleva jde řemeslníkovi i s povolením oblasti: zákazník jen šablonu, řemeslník jednu otázku s tématem a slevou', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     GrantedAreas::install(true);
     $model = FakeModel::swap([ReplyTurns::call(HANDOFF_CLAIM_MODEL_TEXT, [handoffClaim()]), Reply::withText('Tohle se už nezavolá.')]);
 
@@ -89,8 +104,7 @@ it('sleva jde řemeslníkovi i s povolením oblasti: zákazník jen šablonu, ř
 });
 
 it('bez povolení je to totéž a téma bez částky dojde taky', function (string $topic) {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     GrantedAreas::install(false);
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim($topic, null)])]);
 
@@ -102,9 +116,8 @@ it('bez povolení je to totéž a téma bez částky dojde taky', function (stri
 })->with(HandoffContent::TOPICS);
 
 it('cena na kartu, sleva otázkou: bez povolení karta s cenou a větou o slevě, vedle ní otázka', function (bool $priceFirst) {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
     [$claims, $text] = $priceFirst ? [[$price, handoffClaim()], 'Vyjde to {claim:1}, {claim:2}.'] : [[handoffClaim(), $price], 'Vyjde to {claim:2}, {claim:1}.'];
     $model = FakeModel::swap([ReplyTurns::call($text, $claims), ReplyTurns::checkPasses()]);
@@ -123,9 +136,8 @@ it('cena na kartu, sleva otázkou: bez povolení karta s cenou a větou o slevě
 })->with(['cena první' => true, 'cena druhá' => false]);
 
 it('po schválení karty zákazník uslyší cenu i to, že se na slevu zeptá', function () {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
@@ -138,14 +150,46 @@ it('po schválení karty zákazník uslyší cenu i to, že se na slevu zeptá',
         ->and(Turns::handoffs($company))->toHaveCount(1);
 });
 
-it('každé téma má větu pro zákazníka', function (string $topic) {
-    expect(app(HandoffClaim::class)->phrase(handoffClaim($topic, null), new ScriptContent([], [], [], [], [])))->toBeString()->not->toBe('');
-})->with(HandoffContent::TOPICS);
+it('věta pro zákazníka podle tématu nic nepřiznává ani neslibuje', function (string $topic, string $phrase) {
+    expect(app(HandoffClaim::class)->phrase(handoffClaim($topic, null), new ScriptContent([], [], [], [], [])))->toBe($phrase);
+})->with([
+    'sleva' => ['discount', HANDOFF_CLAIM_DISCOUNT_PHRASE],
+    'reklamace bez přiznání viny (#64)' => ['complaint', 'reklamaci předám řemeslníkovi'],
+    'termín práce' => ['work_date', 'na termín práce se zeptám řemeslníka'],
+    'cokoli jiného' => ['other', 'na to se zeptám řemeslníka'],
+]);
+
+it('první pokus s předáním neprošel a druhý předání nemá: otázka nevznikne', function () {
+    [$company, $room] = handoffClaimRoom();
+    FakeModel::swap([
+        ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]),
+        ReplyTurns::call('Kde se bude pracovat?', [], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::handoffs($company))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Kde se bude pracovat?']);
+});
+
+it('tah bez odpovědi vedle čekajícího předání: jedna karta s tématem, žádná zpráva', function () {
+    [$company, $room] = handoffClaimRoom();
+    handoffClaimWaiting($company, $room, 'A kolik to bude?');
+    $price = ['kind' => 'price', 'price_item_id' => PriceList::item($company), 'quantity' => 12];
+    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()])]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::handoffs($company))->toHaveCount(2)
+        ->and(Turns::handoffs($company)[1]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'customer_notified' => true])
+        ->and(handoffClaimNotices($company))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT]);
+});
 
 it('s povolením odejde cena s větou o slevě a sleva jde stejně řemeslníkovi', function () {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyType: PriceClaim::class);
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
@@ -160,8 +204,7 @@ it('s povolením odejde cena s větou o slevě a sleva jde stejně řemeslníkov
 });
 
 it('odpověď bez peněz odejde sama s větou o slevě, kontrola dostane předání jako otázku řemeslníkovi', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     GrantedAreas::install(false);
     $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]), ReplyTurns::checkPasses()]);
 
@@ -173,8 +216,7 @@ it('odpověď bez peněz odejde sama s větou o slevě, kontrola dostane předá
 });
 
 it('dokud odpověď neprojde, otázka nevznikne, a věta o slevě v textu chybět nesmí', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $claims = [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()];
     $model = FakeModel::swap([
         ReplyTurns::call('Kde se bude pracovat?', $claims),
@@ -191,8 +233,7 @@ it('dokud odpověď neprojde, otázka nevznikne, a věta o slevě v textu chybě
 });
 
 it('cena mimo scénář vedle slevy: zákazník šablonu předání a sleva se neztratí', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::item($company), 'quantity' => 12];
     $model = FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), Reply::withText('Tohle se už nezavolá.')]);
 
@@ -205,23 +246,20 @@ it('cena mimo scénář vedle slevy: zákazník šablonu předání a sleva se n
 });
 
 it('vedle odpovědi se čekající téma neopakuje: druhá karta nevznikne a řemeslník dostane zprávu', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'A co potřebujete vědět?');
+    [$company, $room] = handoffClaimRoom();
+    handoffClaimWaiting($company, $room, 'A co potřebujete vědět?');
     FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
     expect(Turns::handoffs($company))->toHaveCount(1)
         ->and(handoffClaimNotices($company))->toBe([TurnQuestion::CUSTOMER_BACK])
+        ->and(array_count_values(Turns::steps($company))['proposal'])->toBe(2)
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, 'Kde se bude pracovat? A '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.']);
 });
 
 it('obnova tahu s odpovědí vedle předání: druhá otázka nevznikne', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]), ReplyTurns::checkPasses()]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
@@ -236,8 +274,7 @@ it('obnova tahu s odpovědí vedle předání: druhá otázka nevznikne', functi
 });
 
 it('sleva mimo rozsah se bere jako neřečená částka a téma zůstane', function (int $discount) {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount]]), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
@@ -250,8 +287,7 @@ it('sleva mimo rozsah se bere jako neřečená částka a téma zůstane', funct
 })->with(['nula' => 0, 'záporná' => -100, 'přes sto procent' => 10001]);
 
 it('v režimu „mluvím jen já“ dojde téma řemeslníkovi a zákazník dostane jen šablonu', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     Outbound::silent($company, CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
     FakeModel::swap([ReplyTurns::call(HANDOFF_CLAIM_MODEL_TEXT, [handoffClaim()])]);
 
@@ -262,8 +298,7 @@ it('v režimu „mluvím jen já“ dojde téma řemeslníkovi a zákazník dost
 });
 
 it('obnova tahu: druhá otázka ani druhá šablona nevznikne', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
@@ -280,8 +315,7 @@ it('obnova tahu: druhá otázka ani druhá šablona nevznikne', function () {
 });
 
 it('dvě předání v jedné odpovědi: model je opraví na jedno a sleva se neztratí', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $model = FakeModel::swap([
         ReplyTurns::call('Zeptám se.', [handoffClaim('complaint', null), handoffClaim()]),
         ReplyTurns::call('Zeptám se.', [handoffClaim()], 'call_second'),
@@ -297,8 +331,7 @@ it('dvě předání v jedné odpovědi: model je opraví na jedno a sleva se nez
 });
 
 it('dvě předání i napodruhé: tah skončí obyčejným předáním, zákazník jen šablonu', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     $twice = [handoffClaim('complaint', null), handoffClaim()];
     $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', $twice), ReplyTurns::call('Zeptám se.', $twice, 'call_second'), Reply::withText('Tohle se už nezavolá.')]);
 
@@ -311,11 +344,8 @@ it('dvě předání i napodruhé: tah skončí obyčejným předáním, zákazn�
 });
 
 it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník dostane zprávu a zákazník šablonu', function (?int $discount) {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'Tak jak to vypadá s tou slevou?');
+    [$company, $room] = handoffClaimRoom();
+    handoffClaimWaiting($company, $room, 'Tak jak to vypadá s tou slevou?');
     $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('discount', $discount)])]);
 
     Turns::run($company, $room);
@@ -329,11 +359,8 @@ it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník do
 })->with(['stejná částka' => 2000, 'bez částky' => null]);
 
 it('čeká karta na 20 % a zákazník napíše 30 %: řemeslník dostane novou kartu s novou částkou', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'Tak aspoň 30 %.');
+    [$company, $room] = handoffClaimRoom();
+    handoffClaimWaiting($company, $room, 'Tak aspoň 30 %.');
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('discount', 3000)])]);
 
     Turns::run($company, $room);
@@ -344,13 +371,10 @@ it('čeká karta na 20 % a zákazník napíše 30 %: řemeslník dostane novou k
 });
 
 it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi', function () {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'Tak aspoň 30 %, kolik to teda bude?');
+    handoffClaimWaiting($company, $room, 'Tak aspoň 30 %, kolik to teda bude?');
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim('discount', 3000)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -359,13 +383,10 @@ it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi
 });
 
 it('vedle karty čekající předání dostane zprávu, karta s cenou vznikne', function () {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'A kolik to bude?');
+    handoffClaimWaiting($company, $room, 'A kolik to bude?');
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -376,13 +397,10 @@ it('vedle karty čekající předání dostane zprávu, karta s cenou vznikne', 
 });
 
 it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zprávy, klíče se nepotkají', function () {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyType: PriceClaim::class);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'A kolik to bude?');
+    handoffClaimWaiting($company, $room, 'A kolik to bude?');
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -392,9 +410,8 @@ it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zpr�
 });
 
 it('dvě předání na cestě přes kartu: karta ani otázka nevznikne, model to opraví a sleva dojde', function () {
-    $company = Companies::create('Hájek podlahy');
+    [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
-    $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
     $model = FakeModel::swap([
         ReplyTurns::call('Vyjde to {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('complaint', null), handoffClaim()]),
@@ -414,11 +431,8 @@ it('dvě předání na cestě přes kartu: karta ani otázka nevznikne, model to
 });
 
 it('jiné téma v téže místnosti dostane vlastní kartu', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim()])]);
-    Turns::run($company, $room);
-    Rooms::sms($company, '+420777123456', 'A ještě ta prasklá dlažba.');
+    [$company, $room] = handoffClaimRoom();
+    handoffClaimWaiting($company, $room, 'A ještě ta prasklá dlažba.');
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('complaint', null)])]);
 
     Turns::run($company, $room);
@@ -441,8 +455,7 @@ it('výpis návrhů dá aplikaci téma a slevu předání a sedí na kontrakt', 
 });
 
 it('předání po ask_tradesman v témže tahu slevu neztratí a šablona je jedna', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
+    [$company, $room] = handoffClaimRoom();
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
         ReplyTurns::call('Zeptám se.', [handoffClaim()]),

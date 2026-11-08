@@ -2,9 +2,9 @@
 
 namespace App\Domain\Appointments\Reminders;
 
-use App\Domain\Appointments\Timers\HoldExpiring\HoldExpiring;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
@@ -34,10 +34,13 @@ final readonly class ReminderTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Okno časovače {@see HoldExpiring}, ze kterého připomínka vzniká. */
+    /**
+     * Stejné okno, se kterým počítá časovač `hold_expiring`. Jádro domény na časovač odkazovat
+     * nesmí (`NamedRegistryModulesTest`), shodu proto hlídá `AppointmentEventTimersTest`.
+     */
     public function sendWindow(): string
     {
-        return HoldExpiring::WINDOW;
+        return WeekendWindow::NAME;
     }
 
     /**

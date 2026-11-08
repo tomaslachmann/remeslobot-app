@@ -40,7 +40,7 @@ final readonly class HoldExpiring implements Timer
 {
     public const string NAME = 'hold_expiring';
 
-    /** Okno připomínky (i o víkendu v denních hodinách); platí i pro šablonu dočasného konzumenta. */
+    /** Okno připomínky (i o víkendu v denních hodinách); šablona dočasného konzumenta má stejné. */
     public const string WINDOW = WeekendWindow::NAME;
 
     private const int HOURS_BEFORE_DEADLINE = 3;

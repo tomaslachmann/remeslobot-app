@@ -19,8 +19,8 @@ const breatheOnce = (duration: number) => (value: Animated.Value) =>
 /**
  * Hodnoty animace koule: otáčení přechodu a dýchání tempem stavu a velikost podle stavu. Hraje jen to, co
  * dovolí `orbMotion`; zastavená koule se vrátí do klidu (bez otočení, bez nádechu).
- * Animace běží v nativním vlákně (`useNativeDriver`), jen `transform`. Uzly animace vzniknou
- * jednou, takže překreslení rodiče nativní graf znovu nenapojuje.
+ * Animace běží v nativním vlákně (`useNativeDriver`), jen `transform`. Otočka vzniká jednou a uzel
+ * měřítka se mění jen s rozsahem dýchání, takže překreslení rodiče nativní graf znovu nenapojuje.
  */
 export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo) {
   const [values] = useState(() => ({ spin: new Animated.Value(0), breath: new Animated.Value(0), stateScale: new Animated.Value(scale) }));
@@ -50,5 +50,5 @@ export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo)
     [breath, high, low, stateScale],
   );
 
-  return useMemo(() => ({ rotate, scale: breathing }), [breathing, rotate]);
+  return { rotate, scale: breathing };
 }

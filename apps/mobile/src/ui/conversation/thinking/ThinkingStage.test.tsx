@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, reactNativeMock, resetNativeSystem } from '@/testSupport/nativeMock';
 import { readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { ThinkingStage } from './ThinkingStage';
 import { thoughtWords } from './thoughtWords';
@@ -52,6 +52,19 @@ it('nová část vystřídá předchozí: starý řádek odjíždí a starší u
 
   expect(shownWords(screen)).toEqual(['čtyři', 'pět', 'šest,', 'sedm', 'osm']);
   expect(shownWords(screen)).not.toContain('Jedna');
+});
+
+it('při výměně řádku je předchozí řádek vidět od prvního vykreslení, neproblikne', async () => {
+  const screen = await render('Jedna dva tři, čtyři pět');
+  await wait(250);
+  await wait(250);
+  const created = vi.spyOn(reactNativeMock.Animated, 'Value');
+
+  await wait(700);
+
+  expect(shownWords(screen)).toEqual(['Jedna', 'dva', 'tři,', 'čtyři']);
+  expect(created.mock.calls.filter(([start]) => start === 1)).toHaveLength(3);
+  created.mockRestore();
 });
 
 it('čtečka přečte celé přemýšlení jednou, ne po slovech, a o začátku ji uvědomí jednou', async () => {

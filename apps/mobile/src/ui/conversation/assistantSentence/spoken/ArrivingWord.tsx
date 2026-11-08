@@ -18,7 +18,8 @@ const sameWord = (a: Props, b: Props) => a.shown === b.shown && a.still === b.st
  * text se nepřekresluje, takže po dosednutí nic nevibruje. Rozmazání z návrhu se nekreslí.
  */
 export const ArrivingWord = memo(function ArrivingWord({ runs, shown, still, look }: Props) {
-  const [arrival] = useState(() => new Animated.Value(0));
+  // Slovo, které už stojí, je vidět od prvního vykreslení: efekt přijde o snímek později.
+  const [arrival] = useState(() => new Animated.Value(shown && still ? 1 : 0));
 
   useEffect(() => {
     if (!shown) return undefined;

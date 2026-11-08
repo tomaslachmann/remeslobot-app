@@ -21,9 +21,10 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     public function allowed(string $turnId): ?InitiatedBy
     {
+        // Model režim přetypuje na AssistantMode (cast), proto se pozná podle případu výčtu.
         $mode = Str::isUuid($turnId) ? TurnRecord::query()->whereKey($turnId)->value('mode') : null;
 
-        return is_string($mode) ? $this->modes->find($mode)?->proposalOrigin() : null;
+        return $mode instanceof AssistantMode ? $this->modes->find($mode->value)?->proposalOrigin() : null;
     }
 
     public function fromCustomer(string $turnId): bool

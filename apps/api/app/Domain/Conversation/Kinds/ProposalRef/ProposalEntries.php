@@ -63,11 +63,7 @@ final readonly class ProposalEntries implements Consumer
         $raised ? $this->reference($event, $proposal, $userId) : $this->answer($event, $proposal, $userId);
     }
 
-    /**
-     * Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil.
-     * TODO(#631): kartu se subjektem věci (místnost, termín) z tahu `tradesman` zatím nezakládá žádný
-     * nástroj; první budou zápisové nástroje řemeslníka.
-     */
+    /** Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil. */
     private function owner(Proposal $proposal): ?string
     {
         if ($this->privateSubject($proposal)) {

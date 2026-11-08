@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
@@ -33,9 +34,11 @@ use Closure;
  * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
  *
  * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
- * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi.
+ * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou
+ * řemeslník chce poslat, Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) a odejde až
+ * po jeho schválení.
  *
- * TODO(#214): `reply_customer` s tvrzením `tradesman_said` (vždy schválení, návrh zákazníkovi).
+ * TODO(#181): tvrzení `tradesman_said` a kontrola zprávy proti diktátu.
  * TODO(#69): nástroje paměti (`remember`, `propose_rule`, `search_memory`) a vybavování paměti.
  * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).
  */

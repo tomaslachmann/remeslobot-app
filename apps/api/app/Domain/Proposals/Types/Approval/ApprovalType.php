@@ -177,11 +177,12 @@ final readonly class ApprovalType implements SpokenAnswerType
     }
 
     /**
-     * Důvod skládá modul příkazu, ne Bára. Konflikt verze žádnou větu nemá, jen technickou zprávu
-     * s názvem třídy a ID, a ta do rozhovoru nepatří.
+     * Důvod skládá modul příkazu, ne Bára, a do rozhovoru jde jako slova řemeslníka: píše se tak, aby
+     * se tak dal číst. Konflikt verze žádnou větu nemá, jen technickou zprávu s názvem třídy a ID, a
+     * ta do rozhovoru nepatří.
      *
-     * TODO(#631): některé důvody mluví k Báře (`ExtendAppointmentHold`: „Uvolni ho…“), jako slova
-     * řemeslníka se čtou špatně; první zápisové nástroje to musí pohlídat.
+     * TODO(#214): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
+     * s nimi do rozhovoru přijde až se zápisovým nástrojem nad termínem.
      */
     private function notDone(Proposal $proposal): string
     {

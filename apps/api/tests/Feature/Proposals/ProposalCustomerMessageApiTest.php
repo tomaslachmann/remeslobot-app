@@ -60,6 +60,18 @@ function listedHandoffs(mixed $test): TestResponse
     return $list;
 }
 
+/**
+ * Zpráva tak, jak ji ukáže historie místnosti (`GET …/rooms/{room}/messages`).
+ *
+ * @return array<string, mixed>
+ */
+function handoffHistoryMessage(mixed $test, string $roomId, string $messageId): array
+{
+    $messages = $test->withToken($test->token)->getJson("/api/companies/{$test->company->id}/rooms/{$roomId}/messages")->assertOk()->json('messages');
+
+    return collect($messages)->firstWhere('id', $messageId) ?? throw new LogicException("Zpráva {$messageId} v historii místnosti není.");
+}
+
 /** Zákazník se jménem, který napsal SMS. */
 function handoffCustomer(Company $company, string $name = 'Jana Horáková'): string
 {
@@ -73,8 +85,33 @@ it('předání řekne, kdo a co chtěl, a obsah návrhu se nemění', function (
 
     $proposal = listedHandoffs($this)->json('proposals.0');
 
-    expect($proposal['customer_message'])->toBe(['customer' => 'Jana Horáková', 'text' => 'Kape mi baterie v koupelně, kdy byste mohl?', 'truncated' => false])
+    expect($proposal['customer_message'])->toMatchArray(['customer' => 'Jana Horáková', 'text' => 'Kape mi baterie v koupelně, kdy byste mohl?', 'truncated' => false])
         ->and($proposal['payload'])->toEqualCanonicalizing($payload);
+});
+
+it('zpráva nese kanál a okamžik přijetí stejně jako v historii místnosti (#674)', function () {
+    handoffCustomer($this->company);
+    $input = Rooms::sms($this->company, HANDOFF_CUSTOMER_PHONE, 'Kape mi baterie.');
+    raiseHandoff($this, (string) $input->roomId, $input->messageId);
+
+    $message = listedHandoffs($this)->json('proposals.0.customer_message');
+    $history = handoffHistoryMessage($this, (string) $input->roomId, $input->messageId);
+
+    expect(array_keys($message))->toBe(['customer', 'text', 'truncated', 'channel', 'received_at'])
+        ->and($message['channel'])->toBe('sms')->toBe($history['channel'])
+        ->and($message['received_at'])->toBe($history['created_at'])
+        ->and($message['received_at'])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/');
+});
+
+it('přesunutá zpráva drží svůj okamžik přijetí', function () {
+    $input = Rooms::hiddenCall($this->company, 'call-1', 'Vzkaz: ozvěte se.');
+    raiseHandoff($this, (string) $input->roomId, $input->messageId);
+    $before = listedHandoffs($this)->json('proposals.0.customer_message.received_at');
+    $person = handoffCustomer($this->company);
+    $target = (string) CompanyActions::run($this->company, new AssignRoom((string) $input->roomId, $person))->data['room_id'];
+
+    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toMatchArray(['channel' => 'phone', 'received_at' => $before])
+        ->and(handoffHistoryMessage($this, $target, $input->messageId)['created_at'])->toBe($before);
 });
 
 it('nese i krátké jméno, když ho člověk má', function () {
@@ -101,7 +138,7 @@ it('místnost bez člověka: text ano, jméno null', function () {
     $input = Rooms::hiddenCall($this->company, 'call-1', 'Vzkaz: ozvěte se.');
     raiseHandoff($this, (string) $input->roomId, $input->messageId);
 
-    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toBe(['customer' => null, 'text' => 'Vzkaz: ozvěte se.', 'truncated' => false]);
+    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toMatchArray(['customer' => null, 'text' => 'Vzkaz: ozvěte se.', 'truncated' => false, 'channel' => 'phone']);
 });
 
 it('člověk bez jména: text ano, jméno null', function () {
@@ -117,7 +154,7 @@ it('za zákazníka píše kontaktní osoba: jméno je zákazníka, text je její
     $input = Rooms::sms($this->company, '+420731000222', 'Píšu za manželku.', roomPersonId: $customer);
     raiseHandoff($this, (string) $input->roomId, $input->messageId);
 
-    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toBe(['customer' => 'Jana Horáková', 'text' => 'Píšu za manželku.', 'truncated' => false]);
+    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toMatchArray(['customer' => 'Jana Horáková', 'text' => 'Píšu za manželku.', 'truncated' => false]);
 });
 
 it('po přiřazení místnosti člověku předání ukáže jeho jméno i přesunutou zprávu', function () {
@@ -137,7 +174,7 @@ it('zpráva do už přiřazené místnosti patří i předání z místnosti čl
     $next = Rooms::hiddenCall($this->company, 'call-1', 'Druhý vzkaz.');
     raiseHandoff($this, $target, $next->messageId);
 
-    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toBe(['customer' => 'Jana Horáková', 'text' => 'Druhý vzkaz.', 'truncated' => false]);
+    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toMatchArray(['customer' => 'Jana Horáková', 'text' => 'Druhý vzkaz.', 'truncated' => false]);
 });
 
 it('přesunutá zpráva kontaktní osoby nese člověka místnosti, kde je teď', function () {
@@ -184,6 +221,7 @@ it('firma nevidí zprávu cizí firmy ani s jejím ID v obsahu návrhu', functio
 
     expect($list->json('proposals.0'))->not->toHaveKey('customer_message')
         ->and($list->content())->not->toContain('Tajná zpráva')->not->toContain('Tajný Zákazník')
+        ->not->toContain(Rooms::message($foreign, $secret->messageId)->created_at?->toIso8601ZuluString('microsecond') ?? 'chybí čas')
         // Čtení samo stojí na RLS, kontrola subjektu návrhu by cizí zprávu schovala i bez ní.
         ->and(CompanyContext::run($this->company->id, fn () => app(CustomerMessages::class)->ofIds([$secret->messageId])))->toBe([]);
 });
@@ -266,7 +304,7 @@ it('zpráva bez textu jméno neztratí', function () {
     $input = Rooms::sms($this->company, HANDOFF_CUSTOMER_PHONE, '');
     raiseHandoff($this, (string) $input->roomId, $input->messageId);
 
-    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toBe(['customer' => 'Jana Horáková', 'text' => '', 'truncated' => false]);
+    expect(listedHandoffs($this)->json('proposals.0.customer_message'))->toMatchArray(['customer' => 'Jana Horáková', 'text' => '', 'truncated' => false]);
 });
 
 it('počet dotazů nezávisí na počtu předání', function () {
@@ -287,6 +325,10 @@ it('počet dotazů nezávisí na počtu předání', function () {
         $handoff($phone);
     }
 
+    $list = listedHandoffs($this);
+
     expect($queries())->toBe($one)
-        ->and(listedHandoffs($this)->json('proposals.*.customer_message.text'))->toHaveCount(4);
+        ->and($list->json('proposals.*.customer_message.text'))->toHaveCount(4)
+        ->and($list->json('proposals.*.customer_message.channel'))->toBe(['sms', 'sms', 'sms', 'sms'])
+        ->and($list->json('proposals.*.customer_message.received_at'))->toHaveCount(4);
 });

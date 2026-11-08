@@ -2,11 +2,14 @@
 
 namespace App\Domain\Rooms\CustomerMessages;
 
+use Carbon\CarbonImmutable;
+
 /**
  * Kdo a co chtěl: příchozí zpráva se zákazníkem. `text` je od zákazníka, je to
  * nedůvěryhodný obsah a osobní údaj; do modelu smí jen jako data se zdrojem. `truncated` říká, že
  * je zkrácený ({@see CustomerMessages::MAX_LENGTH}); celá zpráva je v historii místnosti. `channel` je
- * kanál místnosti, kterým zpráva přišla: zdroj textu pro model (#644); API ho neukazuje.
+ * kanál místnosti, kterým zpráva přišla: zdroj textu pro model (#644) a kanál na kartě předání
+ * (#674). `receivedAt` je okamžik, kdy zpráva přišla (`room_messages.created_at`).
  */
 final readonly class CustomerMessage
 {
@@ -18,6 +21,7 @@ final readonly class CustomerMessage
         public string $text,
         public bool $truncated,
         public string $channel,
+        public CarbonImmutable $receivedAt,
     ) {}
 
     /**

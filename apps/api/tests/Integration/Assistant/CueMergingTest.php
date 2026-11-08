@@ -227,7 +227,7 @@ it('timer na zítřek čeká na svůj čas, i když je mezitím událost; zralý
     $tomorrow = $timer('timer:zitra', '2026-11-10T08:00:00Z', '2026-11-10');
     $ripe = $timer('timer:zraly', '2026-11-09T08:00:00Z', '2026-11-09');
 
-    // Budí jen událost: `timer` job nepošle, ani zralý. TODO(#534): zralý vzbudí plánovač.
+    // Budí jen událost: `timer` job nepošle, ani zralý. Zralý vzbudí plánovač.
     expect($tomorrow['wake'])->toBeFalse()
         ->and($ripe['wake'])->toBeFalse()
         ->and(watcherJobs($subject))->toBe(0)

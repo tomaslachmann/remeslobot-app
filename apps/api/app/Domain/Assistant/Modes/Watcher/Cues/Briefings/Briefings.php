@@ -20,20 +20,22 @@ use Carbon\CarbonImmutable;
  * Najde poradu, do které se dá sloučit: nejbližší ještě nezpracovanou v pracovní den firmy, jedna
  * porada na firmu podle firemního týdne. Vrací akci, která ji najde nebo založí (`source_ref`).
  *
- * TODO(#534): poradu v `due_at` budí plánovač. Do té doby čeká i se sloučenými podněty.
+ * Poradu v `due_at` budí plánovač. Do té doby čeká i se sloučenými podněty.
  */
 final readonly class Briefings
 {
+    private const array TIMES = ['morning' => '07:00', 'evening' => '18:00'];
+
     public function __construct(private HolidayCalendar $holidays) {}
 
     public function morning(CarbonImmutable $now): RecordCue
     {
-        return $this->next('morning', '07:00', $now);
+        return $this->next('morning', $now);
     }
 
     public function evening(CarbonImmutable $now): RecordCue
     {
-        return $this->next('evening', '18:00', $now);
+        return $this->next('evening', $now);
     }
 
     public function isMorning(AssistantCue $cue): bool
@@ -41,28 +43,50 @@ final readonly class Briefings
         return $cue->kind === CueKind::Clock && $cue->source_ref === self::sourceRef('morning', $cue->local_date);
     }
 
-    private function next(string $period, string $time, CarbonImmutable $now): RecordCue
+    /** @return list<RecordCue> Porady dne firmy, včetně dnešní porady po jejím čase. */
+    public function forToday(CarbonImmutable $now): array
     {
         $company = Company::current();
-        $zone = $company->timezone;
-        $week = CalendarSettings::query()->first()?->working_hours;
-        $hours = $week === null ? WorkingHours::default($zone) : WorkingHours::fromArray($zone, $week);
-        $date = $zone->localDate($now);
-        // TODO(#260): čas porady má přijít z dohody briefing_time.
-        $localTime = LocalTime::fromString($time);
+        $date = $company->timezone->localDate($now);
+
+        return $this->isOpen($this->hours($company), $date) ? [
+            $this->record($company, $date, 'morning'),
+            $this->record($company, $date, 'evening'),
+        ] : [];
+    }
+
+    private function next(string $period, CarbonImmutable $now): RecordCue
+    {
+        $company = Company::current();
+        $hours = $this->hours($company);
+        $date = $company->timezone->localDate($now);
 
         // Dní se projde konečně mnoho: každý další už zpracovanou poradu nemá.
         while (true) {
-            [$dueAt] = $zone->day($date)->occurrences($localTime);
-            $ref = self::sourceRef($period, (string) $date);
-            if ($dueAt >= $now && $this->isOpen($hours, $date)
-                && ! AssistantCue::query()->where('kind', CueKind::Clock)->where('source_ref', $ref)
+            $record = $this->record($company, $date, $period);
+            if (CarbonImmutable::parse($record->dueAt) >= $now && $this->isOpen($hours, $date)
+                && ! AssistantCue::query()->where('kind', CueKind::Clock)->where('source_ref', $record->sourceRef)
                     ->where('status', '!=', CueStatus::Pending)->exists()) {
-                return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, $ref, $dueAt->toIso8601ZuluString('microsecond'), (string) $date);
+                return $record;
             }
 
             $date = WorkingDays::next($hours, $date, $this->holidays) ?? $date->next();
         }
+    }
+
+    private function record(Company $company, LocalDate $date, string $period): RecordCue
+    {
+        // TODO(#260): čas porady má přijít z dohody briefing_time.
+        [$dueAt] = $company->timezone->day($date)->occurrences(LocalTime::fromString(self::TIMES[$period]));
+
+        return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, self::sourceRef($period, (string) $date), $dueAt->toIso8601ZuluString('microsecond'), (string) $date);
+    }
+
+    private function hours(Company $company): WorkingHours
+    {
+        $week = CalendarSettings::query()->first()?->working_hours;
+
+        return $week === null ? WorkingHours::default($company->timezone) : WorkingHours::fromArray($company->timezone, $week);
     }
 
     /** Pracovní den. Bez pracovního dne do roka (prázdný týden) stačí kalendářní: konzument firmy se kvůli tomu nesmí zastavit (ADR 0038). */

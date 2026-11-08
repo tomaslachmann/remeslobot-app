@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  * @property CueKind $kind
  * @property string $source_ref
  * @property CarbonImmutable $due_at
+ * @property CarbonImmutable|null $wake_requested_at
  * @property CarbonImmutable|null $batched_at
  * @property CueStatus $status
  * @property CueDropReason|null $drop_reason
@@ -48,6 +49,7 @@ final class AssistantCue extends Model
             'drop_reason' => CueDropReason::class,
             'due_at' => 'immutable_datetime',
             'batched_at' => 'immutable_datetime',
+            'wake_requested_at' => 'immutable_datetime',
         ];
     }
 

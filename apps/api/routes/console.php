@@ -39,6 +39,8 @@ Schedule::command('outbound:dispatch')->everyMinute()->withoutOverlapping(5);
 // Lhůty a připomínky termínů (#27, datový model §9.1).
 Schedule::command('appointments:timers')->everyMinute()->withoutOverlapping(5);
 
+Schedule::command('assistant:cues')->everyMinute()->onOneServer()->withoutOverlapping(5);
+
 // Obnova výpadků disku a procesu (#146).
 Schedule::command('files:recover')->everyFiveMinutes()->withoutOverlapping(5);
 

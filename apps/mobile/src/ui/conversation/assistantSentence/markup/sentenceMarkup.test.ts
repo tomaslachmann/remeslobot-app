@@ -25,7 +25,7 @@ it('neuzavřené tučné nepřeteče na další řádek', () => {
 
 it.each([
   ['hvězdičky mezi mezerami', '2 ** 3'],
-  ['značka na konci řádku', 'text **'],
+  ['násobení bez mezer', '2**3 = 8'],
   ['tři hvězdičky', '***text***'],
   ['čtyři hvězdičky', '****'],
   ['kurzíva', '*kurzíva* a _taky_'],
@@ -43,6 +43,10 @@ it.each([
   ['odsazená odrážka', '  - Pátek', '•', 'Pátek', 'Pátek'],
   ['číslo', '1. Pátek', '1.', 'Pátek', '1. Pátek'],
   ['dvojmístné číslo', '12. Pátek', '12.', 'Pátek', '12. Pátek'],
+  ['datum', '6. 11. obhlídka', '6.', '11. obhlídka', '6. 11. obhlídka'],
+  ['minus před částkou', '- 500 Kč', '-', '500 Kč', '- 500 Kč'],
+  ['pomlčka před časem', '- 10:00 obhlídka', '-', '10:00 obhlídka', '- 10:00 obhlídka'],
+  ['hvězdička před číslem', '* 500 Kč', '•', '500 Kč', '500 Kč'],
 ])('seznam: %s', (_case, text, mark, content, heard) => {
   expect(sentenceLines(text)).toEqual([{ mark: expect.objectContaining({ shown: mark }), runs: [plain(content)] }]);
   expect(heardSentence(text)).toBe(heard);
@@ -64,6 +68,29 @@ it('tučné v odrážce a čtečka bez značek ve stejném pořadí jako oko', (
   expect(marksOf(text)).toEqual([null, null, '•', '•', '1.']);
   expect(runsOf(text)[2]).toEqual([strong('Pátek 6. 11., 10:00–11:00'), plain(': obhlídka u Jany')]);
   expect(heardSentence(text)).toBe('Zítra:\n\nPátek 6. 11., 10:00–11:00: obhlídka u Jany\nSobota\n1. Metr');
+});
+
+it('zavírací značka bez otevřeného tučného zmizí a váhu nepřepne', () => {
+  expect(heardSentence('**Pátek\n10:00** obhlídka')).toBe('Pátek\n10:00 obhlídka');
+  expect(runsOf('10:00** obhlídka')[0]?.every((run) => run.emphasis === 'plain')).toBe(true);
+});
+
+it.each([
+  ['po zbylé značce', 'Máš **', 'Máš'],
+  ['po polovině otevírací značky', 'Máš *', 'Máš'],
+  ['po polovině zavírací značky', 'Máš **Pátek*', 'Máš Pátek'],
+  ['po polovině zavírací značky v odrážce', '- **Pátek*', 'Pátek'],
+])('odpověď useknutá %s hvězdičky neukáže', (_case, text, heard) => {
+  expect(heardSentence(text)).toBe(heard);
+});
+
+it.each([
+  ['značka uvnitř textu', 'Máš **\nDalší'],
+  ['kurzíva na konci', 'Máš *kurzívu*'],
+  ['hvězdička po uzavřeném tučném', '**A** b*'],
+  ['neuzavřené tučné uvnitř textu', '**Pátek*\nDalší'],
+])('neúplná značka mimo konec textu zůstane: %s', (_case, text) => {
+  expect(heardSentence(text)).toContain('*');
 });
 
 it('rozepsaná odrážka nemá značku ani text, dokud nepřijde první slovo', () => {

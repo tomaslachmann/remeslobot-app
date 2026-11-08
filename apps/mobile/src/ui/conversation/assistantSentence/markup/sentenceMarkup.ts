@@ -12,12 +12,17 @@ const strongMark = '**';
 /** Značka tučného se musí dotýkat textu: „2 ** 3“ ani „***“ tučné nezačnou a zůstanou, jak jsou. */
 const touchesText = (neighbor: string | undefined) => neighbor !== undefined && neighbor.trim() !== '' && neighbor !== '*';
 
-/**
- * Text bez značek tučného, rozdělený podle váhy. Tučné, které se neuzavřelo, platí do konce řádku:
- * ze streamu chodí věta po kouscích a uzavírací značka teprve přijde (nebo ji useknul konec odpovědi).
- * Hvězdičky proto nejsou vidět ani uprostřed psaní a slovo se po uzavření nepřekreslí.
- */
-export function inlineRuns(line: string): readonly TextRun[] {
+const isDigit = (char: string | undefined) => char !== undefined && char >= '0' && char <= '9';
+
+/** Mezi dvěma číslicemi je to mocnina („2**3“), ne začátek tučného. */
+const opensStrong = (before: string | undefined, after: string | undefined) => touchesText(after) && !(isDigit(before) && isDigit(after));
+
+/** Značka, která může jen zavírat: vlevo text, vpravo mezera nebo konec řádku. */
+const canOnlyClose = (before: string | undefined, after: string | undefined) => touchesText(before) && (after === undefined || after.trim() === '');
+
+type InlineScan = { readonly runs: readonly TextRun[]; readonly strongOpen: boolean };
+
+function scanInline(line: string): InlineScan {
   const runs: TextRun[] = [];
   let strong = false;
   let from = 0;
@@ -25,14 +30,42 @@ export function inlineRuns(line: string): readonly TextRun[] {
     if (text !== '') runs.push({ text, emphasis: strong ? 'strong' : 'plain' });
   };
   for (let mark = line.indexOf(strongMark); mark !== -1; mark = line.indexOf(strongMark, mark + strongMark.length)) {
-    if (!touchesText(line[strong ? mark - 1 : mark + strongMark.length])) continue;
+    const before = line[mark - 1];
+    const after = line[mark + strongMark.length];
+    const toggles = strong ? touchesText(before) : opensStrong(before, after);
+    // Uzavření tučného, které začalo na jiném řádku: váha se nemění, hvězdičky ale vidět nejsou.
+    if (!toggles && (strong || !canOnlyClose(before, after))) continue;
     push(line.slice(from, mark));
-    strong = !strong;
+    if (toggles) strong = !strong;
     from = mark + strongMark.length;
   }
   push(line.slice(from));
 
-  return runs;
+  return { runs, strongOpen: strong };
+}
+
+/**
+ * Text bez značek tučného, rozdělený podle váhy. Tučné, které se neuzavřelo, platí do konce řádku:
+ * ze streamu chodí věta po kouscích a uzavírací značka teprve přijde (nebo ji useknul konec odpovědi).
+ * Hvězdičky proto nejsou vidět ani uprostřed psaní a slovo se po uzavření nepřekreslí.
+ */
+const inlineRuns = (line: string): readonly TextRun[] => scanInline(line).runs;
+
+/** Značka, kterou na úplném konci odpovědi useknul limit: bez textu za ní. */
+const danglingMark = /(^|\s)\*{1,2}$/;
+
+/** Půlka zavírací značky: odpověď skončila hned za první hvězdičkou uvnitř otevřeného tučného. */
+function endsInHalfClose(text: string): boolean {
+  if (!text.endsWith('*') || text.endsWith('**')) return false;
+
+  return scanInline(text.slice(text.lastIndexOf('\n') + 1, -1)).strongOpen;
+}
+
+/** Neúplnou značku odstraní jen na konci celého textu; uvnitř by to mohl být obyčejný znak. */
+function withoutCutMark(text: string): string {
+  const withoutDangling = text.replace(danglingMark, '$1');
+
+  return withoutDangling === text && endsInHalfClose(text) ? text.slice(0, -1) : withoutDangling;
 }
 
 export const plainRun = (text: string): readonly TextRun[] => [{ text, emphasis: 'plain' }];
@@ -65,7 +98,7 @@ function lineOf(line: string): SentenceLine {
  * Jediný převod Markdownu Báry (tučné a seznamy) na řádky k vykreslení: stejný pro větu, která
  * se objevuje po slovech, hotovou zprávu i čtečku. Neznámá syntaxe zůstane obyčejným textem.
  */
-export const sentenceLines = (text: string): readonly SentenceLine[] => text.replace(blankEdges, '').split('\n').map(lineOf);
+export const sentenceLines = (text: string): readonly SentenceLine[] => withoutCutMark(text).replace(blankEdges, '').split('\n').map(lineOf);
 
 /** Co přečte čtečka: text bez značek, ve stejném pořadí jako oko. */
 export const heardSentence = (text: string): string =>

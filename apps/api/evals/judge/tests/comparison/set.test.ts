@@ -152,6 +152,27 @@ test('zdroj s jedním tvrzením na volání (běh B): výstup to řekne z dat a 
   assert.ok(!(JSON.parse(readFileSync(storedPath, 'utf8')) as StoredFile).description.includes('celou větu'));
 });
 
+test('smíšený zdroj: věta o počtu tvrzení ve volání počítá jen rozhodující verdikty, jako tabulka', (t) => {
+  const w = workspace(t);
+  const sentence = (id: string) => sentenceItem({ id, claims: [CLAIM], text: [id], current_verdict: null });
+  const items = [labelled(sentence('novy'), 'holds'), labelled(sentence('stary'), 'holds'), labelled(sentence('neznamy'), 'holds'), labelled(sentence('bez-verdiktu'), 'holds')];
+  w.writeSet(items);
+  const storedPath = join(w.root, 'stored.json');
+  w.write(storedPath, storedFile({
+    // Starý verdikt s víc tvrzeními, rozhoduje novější s jedním: do počtu nepatří.
+    [items[0]!.id]: [stored('holds', '1', { claims_in_call: 3 }), stored('holds', '2', { claims_in_call: 1 })],
+    [items[1]!.id]: [stored('holds', '1', { claims_in_call: 1 }), stored('holds', '2', { claims_in_call: 2 })],
+    [items[2]!.id]: [stored('holds', '1')],
+  }));
+  const solPath = join(w.root, '3', 'sol-verdicts', 'sol-verdicts.json');
+  w.write(solPath, { judge: 'gpt-6.1-sol', openai_cost_usd: 0.1, rows: items.map((item) => solRow({ ...sentenceItem(), id: item.id, claims: item.claims, current_verdict: null }, ['holds'])) });
+
+  assert.equal(setMain([w.set, storedPath, solPath], w.summary), 0);
+  const text = w.summaryText();
+  assert.ok(text.includes('`SentenceJudge` u 1 z 3 verdiktů (u 1 výřez počet neříká); Sol u položky sady vždy jen jedno.'), text);
+  assert.ok(!text.includes('posuzoval celou větu'), text);
+});
+
 test('stabilita: změna verdiktu mezi běhy téhož modelu se ukáže, jiný model se s ním nesrovnává', (t) => {
   const w = workspace(t);
   const first = labelled(sentenceItem({ id: 'a', claims: [CLAIM], text: ['a'], current_verdict: null }), 'holds');

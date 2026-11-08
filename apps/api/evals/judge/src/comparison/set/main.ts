@@ -26,13 +26,14 @@ const CAVEAT = [
   '- Verdikt je jeden běh, oba soudci kolísají, viz stabilita.',
 ];
 
-/** Kolik verdiktů dostal starý soudce s víc tvrzeními v jednom volání, podle výřezu, ne podle pevného textu. */
+/** U kolika položek dostal starý soudce v rozhodujícím verdiktu víc tvrzení jedním voláním, podle výřezu, ne podle pevného textu. */
 function callsCaveat(items: LabelledItem[], stored: StoredFile): string {
   if (Object.values(stored.items).flat().every((verdict) => verdict.claims_in_call === undefined)) {
     return WHOLE_SENTENCE;
   }
   const judges = OLD_JUDGES.map((judge) => {
-    const verdicts = items.filter((item) => item.kind === judge.kind.name).flatMap((item) => stored.items[item.id] ?? []);
+    // Jako tabulka: u položky rozhoduje poslední uložený verdikt, starší čísla nezatěžují.
+    const verdicts = items.filter((item) => item.kind === judge.kind.name && (stored.items[item.id] ?? []).length > 0).map((item) => latest(stored.items[item.id]!));
     const several = verdicts.filter((verdict) => (verdict.claims_in_call ?? 0) > 1).length;
     const unknown = verdicts.filter((verdict) => verdict.claims_in_call === undefined).length;
 

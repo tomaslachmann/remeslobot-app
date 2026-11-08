@@ -410,6 +410,6 @@ node src/comparison/run.ts freeze reports/run-b labels/labelled-v1.json reports/
 node src/comparison/run.ts set labels/labelled-v1.json reports/run-b/old-judge-run-b.json <sol-verdicts.json>...
 ```
 
-Věta výstupu `set` o `SentenceJudge` nad celou větou platí pro uložené verdikty, ne pro běh B; výběr dávek 1 a 2
-podle starých verdiktů platí i pro něj.
+Výstup `set` u běhu B uvede z dat (`claims_in_call`), kolik rozhodujících verdiktů dostalo víc tvrzení jedním voláním;
+výběr dávek 1 a 2 podle starých verdiktů platí i pro něj.
 

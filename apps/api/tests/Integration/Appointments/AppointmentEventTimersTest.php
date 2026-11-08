@@ -57,15 +57,16 @@ it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledníh
 
 it('poslední okno začalo už před nabídkou: appointment.hold_expiring ani připomínka nevznikne', function () {
     // Pondělí 10:00 nabídne úterý 7:00: lhůta je začátek termínu, okno v úterý otevře až v 8:00 a
-    // poslední okno před ní (pondělí 8–18) začalo před nabídkou, zákazník nabídku dostal v něm.
+    // poslední okno před ní (pondělí 8–18) začalo před nabídkou: připomínka se nedělá, časovač
+    // doběhne ve lhůtě a jen naplánuje eskalaci (manažer 8. 11. 2026 k review #684).
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 07:00'));
 
-    expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-10 04:00')))->toBeTrue();
+    expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-10 07:00')))->toBeTrue();
 
     $this->travelTo(Appointments::at('2026-11-09 10:01'));
     Appointments::timers();
-    $this->travelTo(Appointments::at('2026-11-10 04:00'));
+    $this->travelTo(Appointments::at('2026-11-10 07:00'));
     Appointments::timers();
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();

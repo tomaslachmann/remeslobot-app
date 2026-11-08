@@ -52,6 +52,26 @@ final readonly class TurnHandoff
     }
 
     /**
+     * Otázka předání téhož tématu, která z dřívějšího tahu v místnosti ještě čeká na řemeslníka (#629);
+     * `null`, když nečeká. Rozlišuje se jen podle `topic_kind`, jazyk kód nečte (ADR 0041). Předání
+     * z tohoto tahu se nepočítá: to je obnova, ne zákazník, který se ptá znovu.
+     *
+     * @param  array<string, mixed>  $topic
+     */
+    public function waiting(AssistantTurn $turn, array $topic): ?string
+    {
+        $subject = $this->subjects->proposalSubjectOf($turn);
+
+        foreach (CompanyContext::run($turn->companyId, fn () => $this->proposals->pendingFor($subject, QuestionType::NAME)) as $question) {
+            if ($question->turn_id !== $turn->id && ($question->payload['kind'] ?? null) === HandoffContent::NAME && ($question->payload['topic_kind'] ?? null) === $topic['topic_kind']) {
+                return $question->id;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Poslední pojistka, když plné předání tahu založit nejde: jen důvod a rozsah vstupů, pod
      * vlastním klíčem (`turn:{turn_id}:handoff:last-resort`), bez kroku tahu.
      */

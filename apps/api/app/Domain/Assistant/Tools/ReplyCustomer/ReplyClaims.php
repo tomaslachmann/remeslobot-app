@@ -78,17 +78,13 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
-     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, některé bez opory (o odpovědi
-     * pak rozhodne nástroj podle druhu), nebo předání: z odpovědi k zákazníkovi nic nejde, takže
-     * není o čem rozhodovat ({@see handoff()}). Podle druhu se nevětví.
+     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
+     * pak rozhodne nástroj podle druhu). Podle druhu se nevětví.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */
     public function decision(array $resolved, Actor $actor, ?string $personId): ?RiskDecision
     {
-        if ($this->handoff($resolved) !== null) {
-            return null;
-        }
         $strictest = null;
 
         foreach ($resolved as ['kind' => $kind, 'support' => $support]) {
@@ -102,23 +98,31 @@ final readonly class ReplyClaims implements ApprovedClaims
         return $strictest;
     }
 
+    /** Nechává Bára v odpovědi něco na řemeslníkovi? Bez čtení scénáře, ptá se jen na druh. */
+    public function offersHandoff(ToolCall $call): bool
+    {
+        return array_any(self::claims($call), fn (array $claim): bool => $this->kindOf($claim) instanceof HandsOff);
+    }
+
     /**
-     * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm ({@see HandsOff}, první
-     * takové tvrzení s oporou); `null` = nenechává. Předání má přednost před vším ostatním v odpovědi:
-     * zákazník dostane jen šablonu, ani potvrzená cena vedle předání k němu nejde.
+     * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm: témata tvrzení
+     * {@see HandsOff} s oporou. Předání nepřebíjí ostatní tvrzení: cena jde dál na kartu a otázka
+     * vzniká vedle ní (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“).
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
-     * @return array<string, mixed>|null
+     * @return list<array<string, mixed>>
      */
-    public function handoff(array $resolved): ?array
+    public function handoffs(array $resolved): array
     {
+        $topics = [];
+
         foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             if ($kind instanceof HandsOff && $support !== null) {
-                return $kind->topic($claim);
+                $topics[] = $kind->topic($claim);
             }
         }
 
-        return null;
+        return $topics;
     }
 
     /**
@@ -143,12 +147,19 @@ final readonly class ReplyClaims implements ApprovedClaims
         $resolved = [];
 
         foreach ($claims as $claim) {
-            $name = $claim['kind'] ?? null;
-            $kind = is_string($name) ? $this->kinds->find($name) : null;
+            $kind = $this->kindOf($claim);
             $resolved[] = ['claim' => $claim, 'kind' => $kind, 'support' => $kind?->support($claim, $script)];
         }
 
         return [$script, $resolved];
+    }
+
+    /** @param  array<string, mixed>  $claim */
+    private function kindOf(array $claim): ?ClaimKind
+    {
+        $name = $claim['kind'] ?? null;
+
+        return is_string($name) ? $this->kinds->find($name) : null;
     }
 
     /** @return list<array<string, mixed>> */

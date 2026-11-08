@@ -22,7 +22,7 @@ use App\Support\Registry\Named;
  *
  * Tah je v `proposals.turn_id`.
  *
- * TODO(#64): karta v aplikaci téma a slevu zatím neukazuje, volby s částkami složí až #64.
+ * TODO(#64): volby s částkami složí až #64; téma a slevu ukáže karta v aplikaci s #712.
  */
 final readonly class HandoffContent extends QuestionContentModule
 {

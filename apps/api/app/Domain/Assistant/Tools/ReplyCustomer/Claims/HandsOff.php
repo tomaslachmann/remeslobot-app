@@ -3,8 +3,9 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
 /**
- * Druh tvrzení, se kterým Bára věc nechává na řemeslníkovi (CONTEXT: Předání): odpověď s ním nejde
- * k zákazníkovi jako text, zákazník dostane jen šablonu předání a řemeslník otázku, co zákazník chce.
+ * Druh tvrzení, se kterým Bára věc nechává na řemeslníkovi (CONTEXT: Předání): řemeslník dostane
+ * otázku, co zákazník chce. Když je to v odpovědi jediné tvrzení, zákazník dostane jen šablonu předání;
+ * vedle jiných tvrzení odpověď normálně pokračuje a otázka vznikne vedle ní.
  * Nástroj ani brána se neptají, o který druh jde, jen jestli tohle umí.
  */
 interface HandsOff

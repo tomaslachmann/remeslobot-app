@@ -2,6 +2,9 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+
 /**
  * Port: tvrzení schválené odpovědi zákazníkovi ověřená znovu při schválení (#630). Řemeslník
  * schválil text s hodnotami z tvrzení (cena z ceníku); než odejde, musí každé tvrzení mít pořád
@@ -18,4 +21,12 @@ interface ApprovedClaims
      * @param  array<string, mixed>  $reply
      */
     public function refusal(string $companyId, string $roomId, string $inputId, array $reply): ?string;
+
+    /**
+     * Schválená odpověď přijatá odchozími zprávami (`$sent`) nese čas pro zákazníka: zapíše se pod
+     * `$idempotencyKey`, jako by odešel přímo z tahu (#714). Volá se v transakci exekutora.
+     *
+     * @param  array<string, mixed>  $reply
+     */
+    public function recordApprovedOffers(Actor $actor, string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void;
 }

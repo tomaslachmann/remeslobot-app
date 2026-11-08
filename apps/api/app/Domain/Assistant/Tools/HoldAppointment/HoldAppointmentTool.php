@@ -162,7 +162,7 @@ final readonly class HoldAppointmentTool implements TurnTool
     private function openEnquiry(ToolRun $run, HoldScene $scene, HoldRequest $request): Result|ToolOutcome
     {
         try {
-            CompanyContext::run($run->turn->companyId, fn () => app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts));
+            CompanyContext::run($run->turn->companyId, fn () => app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts, offeredTo: $scene->customerId));
         } catch (Rejection $rejection) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
         }

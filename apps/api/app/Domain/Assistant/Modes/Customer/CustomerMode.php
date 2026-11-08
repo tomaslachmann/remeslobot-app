@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Customer;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
@@ -15,11 +16,13 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -140,7 +143,7 @@ final readonly class CustomerMode implements ScriptedMode
         if ($outcome->reply === null) {
             return $outcome;
         }
-        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $outcome->reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+        $result = $this->send($turn, $callKey, $outcome->reply);
 
         if ($result->ok()) {
             return $outcome;
@@ -148,6 +151,22 @@ final readonly class CustomerMode implements ScriptedMode
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /**
+     * Odpověď a nabídnuté časy v ní (#714) v jedné transakci: odešla zpráva, nabídka je zapsaná; obnovený
+     * tah zprávu ani nabídku znovu nepředává. Nabídka se bere z kontejneru až tady (scoped služby tvrzení).
+     */
+    private function send(AssistantTurn $turn, string $callKey, CheckedReply $reply): Result
+    {
+        $actor = $this->actor($turn)->under(VerdictCeiling::explicit());
+
+        return CompanyContext::run($turn->companyId, function () use ($turn, $callKey, $reply, $actor): Result {
+            $sent = $this->outbox->send($actor, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+            app(ReplyClaims::class)->recordOffers($actor, $turn, $reply->claims, $sent, "{$callKey}:offers");
+
+            return $sent;
+        });
     }
 
     /**

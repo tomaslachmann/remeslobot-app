@@ -2,10 +2,13 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\RecordTimeOffers;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\Script;
@@ -13,12 +16,15 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Closure;
+use RuntimeException;
 
 /**
  * Tvrzení volání `reply_customer` ověřená proti scénáři firmy tahu: jediné místo, kde se druh
@@ -73,6 +79,62 @@ final readonly class ReplyClaims implements ApprovedClaims
             $text = new ClaimText(is_string($draft) ? $draft : '', $phrases);
 
             return $text->violation() === null && $text->rendered() === ($reply['text'] ?? null) ? null : self::CHANGED;
+        });
+    }
+
+    /**
+     * Odpověď z tahu přijatá odchozími zprávami (`$sent`): časy, které nabídla, si firma zapamatuje (#714).
+     *
+     * @param  list<array<string, mixed>>  $claims
+     */
+    public function recordOffers(Actor $actor, AssistantTurn $turn, array $claims, Result $sent, string $idempotencyKey): void
+    {
+        $this->record($actor, $turn->companyId, $turn->subjectId, $claims, $sent, $idempotencyKey, fn (?string $personId): ScriptContent => $this->script->for($turn->companyId, $personId, TurnChannel::of($turn), $turn->startedAt));
+    }
+
+    public function recordApprovedOffers(Actor $actor, string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void
+    {
+        $this->record($actor, $companyId, $roomId, self::listed($reply['claims'] ?? null), $sent, $idempotencyKey, function (?string $personId) use ($companyId, $inputId): ScriptContent {
+            $channel = RoomMessage::query()->whereKey($inputId)->value('channel');
+
+            return $this->script->forApproval($companyId, $personId, is_string($channel) ? $channel : '', CarbonImmutable::now());
+        });
+    }
+
+    /**
+     * Zapíše časy tvrzení {@see OffersTime} ze zprávy, kterou odchozí zprávy přijaly. Přehraná zpráva ani
+     * odmítnutá nic nezapisuje; podle druhu se nevětví. Scénář se kvůli tomu čte, jen když odpověď čas nabízí.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @param  Closure(?string): ScriptContent  $scriptOf
+     */
+    private function record(Actor $actor, string $companyId, string $roomId, array $claims, Result $sent, string $idempotencyKey, Closure $scriptOf): void
+    {
+        if (! $sent->ok() || $sent->replayed || ! array_any($claims, fn (array $claim): bool => $this->kindOf($claim) instanceof OffersTime)) {
+            return;
+        }
+        $messageId = $sent->data['message_id'] ?? null;
+        CompanyContext::run($companyId, function () use ($actor, $roomId, $claims, $idempotencyKey, $scriptOf, $messageId): void {
+            $personId = RoomCustomer::of($roomId);
+            [$script, $resolved] = $this->resolved($scriptOf($personId), $claims);
+            $offers = [];
+            foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
+                if ($kind instanceof OffersTime && $support !== null) {
+                    $offers = [...$offers, ...$kind->offeredTimes($claim, $script)];
+                }
+            }
+            if ($personId === null || ! is_string($messageId) || $offers === []) {
+                return;
+            }
+            $recorded = app(Actions::class)->run($actor, new RecordTimeOffers($personId, $messageId, array_map(fn (array $offer): array => [
+                'worker_user_id' => $offer['worker_user_id'],
+                'kind' => $offer['kind']->value,
+                'starts_at' => $offer['during']->start->toIso8601String(),
+                'ends_at' => $offer['during']->end->toIso8601String(),
+            ], $offers)), $idempotencyKey);
+            if (! $recorded->ok()) {
+                throw new RuntimeException("Nabídnuté časy se nezapsaly: {$recorded->reason}");
+            }
         });
     }
 

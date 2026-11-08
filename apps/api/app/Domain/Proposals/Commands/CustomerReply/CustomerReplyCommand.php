@@ -112,7 +112,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
-        return $this->outbox->send(
+        $sent = $this->outbox->send(
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy),
@@ -121,6 +121,11 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             $input['reply_to_input_id'],
             $input['channel'] ?? null,
         );
+        if (self::hasClaims($input['reply'])) {
+            app(ApprovedClaims::class)->recordApprovedOffers($actor, $command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply'], $sent, "{$command->idempotencyKey}:offers");
+        }
+
+        return $sent;
     }
 
     /**

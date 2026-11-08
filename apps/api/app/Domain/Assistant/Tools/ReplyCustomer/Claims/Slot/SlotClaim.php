@@ -7,6 +7,9 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
+use App\Domain\Assistant\Worker\TurnWorker;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Support\Time\SpokenTime;
 
@@ -20,7 +23,7 @@ use App\Support\Time\SpokenTime;
  * a řemeslník dostane zprávu. Čas, který ve scénáři není (mezitím obsazený, vymyšlený), oporu nedá:
  * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628).
  */
-final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted, OffersTime
 {
     public const string NAME = 'slot';
 
@@ -47,6 +50,14 @@ final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted
         $slot = $this->slot($claim, $script);
 
         return $slot === null ? null : SpokenTime::on($slot->during->start, Company::current()->timezone);
+    }
+
+    public function offeredTimes(array $claim, ScriptContent $script): array
+    {
+        $slot = $this->slot($claim, $script);
+        $worker = TurnWorker::userId();
+
+        return $slot === null || $worker === null ? [] : [['worker_user_id' => $worker, 'kind' => AppointmentKind::Survey, 'during' => $slot->during]];
     }
 
     public function riskType(): string

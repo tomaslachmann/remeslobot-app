@@ -155,7 +155,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         $draft = $this->draft($call, $run, sends: true);
 
         return is_array($draft)
-            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text']), endsTurn: true)
+            ? new ToolOutcome(self::SENT, notice: $this->notice($turn, $draft['text']), reply: new CheckedReply($draft['text'], $draft['claims']), endsTurn: true)
             : $draft;
     }
 

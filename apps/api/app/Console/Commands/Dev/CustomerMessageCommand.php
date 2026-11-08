@@ -70,7 +70,7 @@ final class CustomerMessageCommand extends DevCommand
         }
 
         $this->info("Zpráva {$received->messageId} kanálem {$channel} je v místnosti {$received->roomId}.");
-        $this->line('Člověk: '.($received->senderPersonId ?? 'žádný (kanál odesílatele neoznačuje, nebo je odesílatel neplatný)'));
+        $this->line('Člověk: '.($received->senderPersonId ?? 'žádný (odesílatel je neplatný)'));
         $this->line("Odpověď Báry: php artisan dev:customer-messages --company={$companyId} --follow");
 
         return self::SUCCESS;

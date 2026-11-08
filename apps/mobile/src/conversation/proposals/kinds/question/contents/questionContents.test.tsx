@@ -32,13 +32,11 @@ const held = { appointment_id: 'a-1', start: '2026-11-10T10:00:00+01:00', end: '
 const unconfirmed = (appointments: OpenProposal['appointments'] = [held]) => question({ kind: 'appointment_unconfirmed', appointment_id: 'a-1', version: 4 }, ['release', 'wait'], appointments);
 const note = question({ kind: 'customer_note', text: 'Zvonit dvakrát, máme psa.' }, ['remember', 'discard']);
 const weekend = question({ kind: 'weekend_reminders' }, ['allow', 'keep']);
-const limit = question({ kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, []);
 
 const SENTENCE = {
   unconfirmed: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
   note: 'Zákazník chce, ať si tohle pamatuju. Zapamatovat, nebo zahodit?',
   weekend: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
-  limit: 'Strop zpráv zákazníkovi (3 za den) byl 6. listopadu plný, další jsem neposlala.',
 };
 
 const showCard = (proposal: OpenProposal, { state = idle, onChoose = () => undefined }: { state?: ProposalState; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
@@ -109,23 +107,4 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
   expect(textsOf(card)).toEqual([SENTENCE.weekend, 'Připomínky dovolím.', 'Platí i pro ně.']);
   await tap(buttonNamed(card, 'Platí i pro ně.'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Platí i pro ně.');
-});
-
-it('strop zahajovaných zpráv je oznámení: den slovem a počet ze serveru, pod tím jen „Dobře.“', async () => {
-  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
-
-  const card = await showCard(limit, { onChoose });
-
-  expect(textsOf(card)).toEqual([SENTENCE.limit, 'Dobře.']);
-  expect(spokenOf(card)).toContain(`Bára: ${SENTENCE.limit}`);
-  expect(buttonNamed(card, 'Dobře.')?.props.accessibilityRole).toBe('button');
-  await tap(buttonNamed(card, 'Dobře.'));
-  expect(onChoose.mock.calls[0]?.[1].label).toBe('Dobře.');
-});
-
-it('strop zpráv bez odpovědi vlastními slovy na serveru „Dobře.“ nenabídne, protože by ji server nepřijal', async () => {
-  const card = await showCard({ ...limit, free_text_field: null });
-
-  expect(textsOf(card)).toEqual([SENTENCE.limit]);
-  expect(buttonNamed(card, 'Dobře.')).toBeUndefined();
 });

@@ -2,12 +2,15 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\EndReason;
+use App\Domain\Appointments\Events\AppointmentReleased;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -18,6 +21,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -206,18 +210,26 @@ it('S3: oznámení o tom, co se stalo, po vrácení zůstane a věta o zavření
         ->and($notices[0]->status)->toBe(ProposalStatus::Pending);
 });
 
-it('S3: otázka k podržení se zavře a podržení se uvolní, nezůstane viset', function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+/** Tah založí podržení a otázku k němu. @return array{Appointments, Proposal} */
+function holdWithQuestion(mixed $test): array
+{
+    $test->travelTo(Appointments::at('2026-11-09 10:00'));
     $hours = [['08:00', '16:00']];
-    CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
+    CompanyActions::run($test->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
     // Řemeslník je jediný člen firmy: druhého by podržení odmítlo, nevědělo by, čí kalendář to je.
-    $scene = new Appointments($this->company, $this->owner->id, $this->jana->senderPersonId, Jobs::create($this->company, $this->jana->senderPersonId));
+    $scene = new Appointments($test->company, $test->owner->id, $test->jana->senderPersonId, Jobs::create($test->company, $test->jana->senderPersonId));
     FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.')]);
-    Turns::run($this->company, $this->jana->roomId, AssistantMode::Customer);
+    Turns::run($test->company, $test->jana->roomId, AssistantMode::Customer);
     app(EventConsumers::class)->run();
     [$appointment] = HoldTurns::appointments($scene);
     expect($appointment->state)->toBe(AppointmentState::AwaitingTradesman);
-    [$question] = RoomReturnScene::cards($this, 'question');
+    [$question] = RoomReturnScene::cards($test, 'question');
+
+    return [$scene, $question];
+}
+
+it('S3: otázka k podržení se zavře a podržení se uvolní, nezůstane viset', function () {
+    [$scene, $question] = holdWithQuestion($this);
 
     RoomReturnScene::undo($this);
     app(EventConsumers::class)->run();
@@ -227,6 +239,33 @@ it('S3: otázka k podržení se zavře a podržení se uvolní, nezůstane viset
     expect(Proposals::load($this->company, $question->id)->status)->toBe(ProposalStatus::Withdrawn)
         ->and($released->state)->toBe(AppointmentState::Released)
         ->and($notice->payload['text'])->toContain('tohle už řešit nemusíme');
+});
+
+it('L1: podržení uvolněné vrácením má vlastní důvod a nikomu se kvůli němu nic nepíše', function () {
+    [$scene] = holdWithQuestion($this);
+
+    RoomReturnScene::undo($this);
+    app(EventConsumers::class)->run();
+
+    [$released] = HoldTurns::appointments($scene);
+    $event = RoomReturnScene::lastEvent($this, 'appointment.released');
+    $type = new AppointmentReleased;
+    expect($released->end_reason)->toBe(EndReason::AssignmentReturned)
+        ->and($event->payload['reason'])->toBe(EndReason::AssignmentReturned->value)
+        ->and($type->noticeText($event->payload))->toBeNull()
+        ->and($type->cueSubject($event))->toBeNull()
+        ->and(RoomReturnScene::cards($this, 'notice'))->toHaveCount(1);
+});
+
+it('L4: nepovedené uvolnění po zavřené kartě se zapíše s ID návrhu', function () {
+    [$scene, $question] = holdWithQuestion($this);
+    DB::connection(Connections::OWNER)->table('appointments')->whereIn('id', array_map(fn ($appointment) => $appointment->id, HoldTurns::appointments($scene)))->increment('version');
+    Log::spy();
+
+    RoomReturnScene::undo($this);
+    app(EventConsumers::class)->run();
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []) => ($context['proposal_id'] ?? null) === $question->id);
 });
 
 it('S4: odešlá šablona není odpověď: po zavřené kartě se Janě odpoví znovu', function () {

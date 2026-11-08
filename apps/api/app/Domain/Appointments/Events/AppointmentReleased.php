@@ -5,17 +5,22 @@ namespace App\Domain\Appointments\Events;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Events\Cueing;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
+use App\Domain\Events\StoredEvent;
 
 /**
  * Čekající termín se uvolnil: lhůta (i prodloužená), odmítnutí, uvolnil ho řemeslník, zákazník
- * stáhl svou žádost, zrušili původní termín přesunu, nebo podržení prohrálo srážku. Každý důvod
- * je podnět pro myslící tah (ADR 0044); po `lost_collision` parťák zákazníkovi nabídne jiné časy.
+ * stáhl svou žádost, zrušili původní termín přesunu, nebo podržení prohrálo srážku. Každý z těch
+ * důvodů je podnět pro myslící tah (ADR 0044); po `lost_collision` parťák zákazníkovi nabídne jiné
+ * časy. Po vrácení přiřazení nejde o nic, o čem by někomu měla psát: podržení vzniklo omylem (#692).
  */
 final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
 {
-    use BelongsToAppointment;
+    use BelongsToAppointment {
+        cueSubject as private appointmentCueSubject;
+    }
 
     public function name(): string
     {
@@ -33,9 +38,14 @@ final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates
             'job_id' => Field::id(),
             'reason' => Field::oneOf(
                 EndReason::Expired, EndReason::Unconfirmed, EndReason::Declined, EndReason::Released,
-                EndReason::Withdrawn, EndReason::OriginalCancelled, EndReason::LostCollision,
+                EndReason::Withdrawn, EndReason::OriginalCancelled, EndReason::LostCollision, EndReason::AssignmentReturned,
             ),
         ];
+    }
+
+    public function cueSubject(StoredEvent $event): ?CueSubject
+    {
+        return ($event->payload['reason'] ?? null) === EndReason::AssignmentReturned->value ? null : $this->appointmentCueSubject($event);
     }
 
     /**

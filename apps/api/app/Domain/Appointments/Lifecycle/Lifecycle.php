@@ -69,6 +69,7 @@ final class Lifecycle
         $table[] = new Transition(Command::Cancel, AppointmentState::AwaitingTradesman, Side::Customer, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Withdrawn);
         // Rozhodnutí zakladatele 3. 11. 2026, druhá část (#27): „Ještě počkat“ (bod 7), přesun se
         // zrušeným původním (bod 2) a prohraná srážka (bod 8).
+        $table[] = new Transition(Command::ReleaseReturned, AppointmentState::AwaitingTradesman, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::AssignmentReturned);
         $table[] = new Transition(Command::Extend, AppointmentState::AwaitingCustomer, Side::Tradesman, AppointmentState::AwaitingCustomer, AppointmentHoldExtended::class, timer: ReleaseUnconfirmed::NAME);
         $table[] = new Transition(Command::Expire, AppointmentState::AwaitingCustomer, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Unconfirmed);
         foreach (Side::awaitingStates() as $awaiting) {

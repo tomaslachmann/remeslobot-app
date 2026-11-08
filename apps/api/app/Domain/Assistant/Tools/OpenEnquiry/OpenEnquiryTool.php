@@ -34,6 +34,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * TODO(#235): strop poptávek od zákazníka; nástroj dnes založí tolik poptávek, kolik model zavolá.
  * TODO(#245): zprávu o nové poptávce telefon zatím nedostane jako oznámení.
+ * TODO(#738): poptávka založená v tahu, který pak zastavilo vrácení přiřazení, zůstane u původního člověka s názvem z vrácené zprávy.
  */
 final readonly class OpenEnquiryTool implements TurnTool
 {

@@ -22,6 +22,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rooms\Actions\SettleAssignmentReturn;
 use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -32,6 +33,7 @@ use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Co po vrácení přiřazení zůstalo u přiřazeného člověka (Jana) z rozhovoru vráceného člověka
@@ -79,6 +81,9 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         $target = $payload['target_room_id'];
         $at = isset($payload['unassigned_at_ms']) ? CarbonImmutable::createFromTimestampMsUTC($payload['unassigned_at_ms']) : $event->occurredAt;
         $assignedAt = isset($payload['assigned_at_ms']) ? CarbonImmutable::createFromTimestampMsUTC($payload['assigned_at_ms']) : null;
+
+        // Dřív než dotazy na tahy: tah založený do tohoto okamžiku ještě najdou, pozdější už vrácení vidí.
+        $this->actions->run(Actor::system($event->companyId), new SettleAssignmentReturn($target), "room.unassigned:{$event->id}:settled");
 
         $covering = $this->byId($this->turns->covering($event->companyId, $target, $payload['turn_input_ids'] ?? [], $at));
         $active = $this->byId($this->turns->activeAt($event->companyId, $target, $at));
@@ -155,7 +160,10 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             if ($result->ok()) {
                 $closed++;
                 if ($return->then !== null) {
-                    $this->actions->run(Actor::system($event->companyId), $return->then, "room.unassigned:{$event->id}:then:{$card->id}");
+                    $then = $this->actions->run(Actor::system($event->companyId), $return->then, "room.unassigned:{$event->id}:then:{$card->id}");
+                    if (! $then->ok()) {
+                        Log::warning('Po zavřené kartě z vráceného přiřazení se nepovedl navazující krok.', ['proposal_id' => $card->id, 'code' => $then->data['code'] ?? null, 'reason' => $then->reason]);
+                    }
                 }
             }
         }

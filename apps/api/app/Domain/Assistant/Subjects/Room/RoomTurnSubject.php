@@ -15,6 +15,7 @@ use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -105,14 +106,12 @@ final readonly class RoomTurnSubject implements TurnSubject
     }
 
     /**
-     * Vrátilo se přiřazení z této místnosti po založení tahu? Tah pak psal nad cizími zprávami, i když
-     * byly jen v historii a jeho vstupy zůstaly. Porovnává databáze, ať platí plná přesnost času.
+     * Předběhlo tah vrácení přiřazení z této místnosti? Psal pak nad cizími zprávami, i když byly jen
+     * v historii a jeho vstupy zůstaly.
      */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return Room::query()->whereKey($turn->subjectId)
-            ->whereRaw('assignment_returned_at >= (select created_at from assistant_turns where id = ?)', [$turn->id])
-            ->exists();
+        return ReturnedAssignment::overtook($turn->subjectId, $turn->id);
     }
 
     public function proposalSubject(): string

@@ -65,7 +65,7 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
         $timeline = app(RoomTimeline::class);
         $returnedAt = $timeline->clock();
         // Každý tah založený dřív psal nad zprávami, které tu už nejsou, i kdyby je měl jen v historii (#692).
-        $target->update(['assignment_returned_at' => $returnedAt->format('Y-m-d H:i:s.uP')]);
+        $target->update(['assignment_returned_at' => $returnedAt->format('Y-m-d H:i:s.uP'), 'assignment_return_settled_at' => null]);
         $context->record(RoomUnassigned::class, $source->id, [
             'target_room_id' => $target->id,
             'reopened_input_ids' => $reopened,

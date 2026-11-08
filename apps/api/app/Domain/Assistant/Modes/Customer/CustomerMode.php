@@ -141,12 +141,8 @@ final readonly class CustomerMode implements ScriptedMode
         if ($card === null && $outcome->reply === null) {
             return $outcome;
         }
-        // Těsně před odesláním: tah, který psal nad cizími zprávami, nic nepředá (#692). Stáhne se karta i zpráva „rovnou odpověděla“.
-        if (app(TurnStop::class)->applies($turn)) {
-            if ($outcome->proposalId !== null) {
-                app(Proposals::class)->withdraw($this->actor($turn), $outcome->proposalId, "{$callKey}:stopped");
-            }
-
+        // Těsně před odesláním: tah, který psal nad cizími zprávami, nic nepředá (#692).
+        if ($this->stopped($turn, $callKey, $outcome)) {
             return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
         }
         if ($card !== null) {
@@ -159,7 +155,23 @@ final readonly class CustomerMode implements ScriptedMode
         }
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
+        // Vrácení přiřazení mohlo přijít až během zařazení; slib „rovnou odpověděla“ pak neplatí.
+        $this->stopped($turn, $callKey, $outcome);
+
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /** Přestal tah platit? Pak se stáhne i karta nebo zpráva „rovnou odpověděla“, kterou volání založilo. */
+    private function stopped(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): bool
+    {
+        if (! app(TurnStop::class)->applies($turn)) {
+            return false;
+        }
+        if ($outcome->proposalId !== null) {
+            app(Proposals::class)->withdraw($this->actor($turn), $outcome->proposalId, "{$callKey}:stopped");
+        }
+
+        return true;
     }
 
     /**

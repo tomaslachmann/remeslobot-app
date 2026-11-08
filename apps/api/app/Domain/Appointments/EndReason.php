@@ -22,6 +22,8 @@ enum EndReason: string
     case OriginalCancelled = 'original_cancelled';
     /** Podržení prohrálo srážku: jeho čas dostal jiný, domluvený termín (zakladatel 3. 11. 2026, bod 8). */
     case LostCollision = 'lost_collision';
+    /** Podržení vzniklo ze zprávy, která patřila někomu jinému, a řemeslník přiřazení vrátil (#692). */
+    case AssignmentReturned = 'assignment_returned';
     /** Domluvený termín zrušila jedna ze stran. */
     case Cancelled = 'cancelled';
     /** Domluvený termín nahradil potvrzený přesun. */

@@ -12,13 +12,15 @@ return new class extends Migration
         Schema::table('rooms', function (Blueprint $table) {
             $table->timestampTz('assigned_at', 6)->nullable();
             $table->timestampTz('assignment_returned_at', 6)->nullable();
+            // Kdy vrácení převzal konzument: do té doby platí rezerva pro tah založený těsně po něm.
+            $table->timestampTz('assignment_return_settled_at', 6)->nullable();
         });
     }
 
     public function down(): void
     {
         Schema::table('rooms', function (Blueprint $table) {
-            $table->dropColumn(['assigned_at', 'assignment_returned_at']);
+            $table->dropColumn(['assigned_at', 'assignment_returned_at', 'assignment_return_settled_at']);
         });
     }
 };

@@ -18,6 +18,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -95,10 +96,19 @@ final class RoomReturnScene
 
     public static function replay(mixed $test): void
     {
-        CompanyContext::run($test->company->id, function () {
-            $row = DB::table('domain_events')->where('type', 'room.unassigned')->orderByDesc('seq')->first();
-            app(RoomUnassignmentSettlement::class)->handle(StoredEvent::fromRow($row, app(EventTypes::class)));
-        });
+        CompanyContext::run($test->company->id, fn () => app(RoomUnassignmentSettlement::class)->handle(self::lastEvent($test, 'room.unassigned')));
+    }
+
+    public static function lastEvent(mixed $test, string $type): StoredEvent
+    {
+        return CompanyContext::run($test->company->id, fn () => StoredEvent::fromRow(DB::table('domain_events')->where('type', $type)->orderByDesc('seq')->first(), app(EventTypes::class)));
+    }
+
+    /** Přesune založení běžícího tahu nad Janinou místností na `$moment` (výraz nad sloupci `rooms`). */
+    public static function moveTurn(mixed $test, string $moment): void
+    {
+        $room = $test->jana->roomId;
+        DB::connection(Connections::OWNER)->update("update assistant_turns set created_at = (select {$moment} from rooms where id = ?) where subject_id = ? and state = 'running'", [$room, $room]);
     }
 
     /** Celý prompt jako text: i historie, kterou `Turns::inputsOf` nevidí. */

@@ -13,7 +13,7 @@ use App\Domain\Appointments\Lifecycle\Command;
 
 /**
  * Otázku k podržení zavřelo vrácení přiřazení (rozhodnutí manažera, #692), takže se termín čekající na
- * řemeslníka uvolní hned, stejně jako po lhůtě, kterou už nemá kdo stihnout. Systém z logu.
+ * řemeslníka uvolní hned, s vlastním důvodem: řemeslník nic nezmeškal. Systém z logu.
  */
 final readonly class ReleaseReturnedHold implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {
@@ -30,6 +30,6 @@ final readonly class ReleaseReturnedHold implements ConcernsCustomer, ConfirmUnt
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        return AppointmentAccess::transition($context, $this->appointmentId, $this->expectedVersion, Command::Expire);
+        return AppointmentAccess::transition($context, $this->appointmentId, $this->expectedVersion, Command::ReleaseReturned);
     }
 }

@@ -626,7 +626,11 @@ export interface paths {
          * @description Již přiřazenou místnost odmítne s `room_already_assigned`. `moved_count` je počet zpráv v historii; `unanswered_messages` jsou příchozí zprávy po poslední doručené odpovědi. Opakování vrací původní počet a ID, ale aktuální texty zpráv stále dostupných v cílové místnosti.
          */
         post: operations["companies.rooms.assignment"];
-        delete?: never;
+        /**
+         * Vrátí přiřazení původní místnosti
+         * @description Odeslané a možná odeslané zprávy zůstanou v cílové místnosti. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
+         */
+        delete: operations["companies.rooms.assignment.delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1248,6 +1252,14 @@ export interface components {
             jobs: components["schemas"]["RoomJobResource"][];
             channels: string[];
             reply_channel: string | null;
+        };
+        /** RoomUnassignmentResource */
+        RoomUnassignmentResource: {
+            room_id: string;
+            target_room_id: string;
+            moved_count: number;
+            sent_messages: components["schemas"]["RoomMessageResource"][];
+            possibly_sent_messages: components["schemas"]["RoomMessageResource"][];
         };
         /** ScheduleDayBlock */
         ScheduleDayBlock: {
@@ -2522,6 +2534,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomAssignmentResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.assignment.delete": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomUnassignmentResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomUnassignmentResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

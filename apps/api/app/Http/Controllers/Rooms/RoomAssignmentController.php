@@ -10,6 +10,7 @@ use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\Room;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
@@ -17,6 +18,7 @@ use App\Http\Requests\Rooms\OwnerRoomRequest;
 use App\Http\Requests\Rooms\RoomAssignmentRequest;
 use App\Http\Requests\Rooms\RoomPersonRequest;
 use App\Http\Resources\Rooms\RoomAssignmentResource;
+use App\Http\Resources\Rooms\RoomUnassignmentResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\Request;
@@ -103,6 +105,27 @@ final class RoomAssignmentController extends Controller
         $data = $result->data;
 
         return new RoomAssignmentResource($data);
+    }
+
+    /**
+     * Vrátí přiřazení původní místnosti.
+     *
+     * Odeslané a možná odeslané zprávy zůstanou v cílové místnosti. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
+     *
+     * @throws Rejection
+     */
+    public function unassign(Request $request, Actions $actions, string $company, string $room): RoomUnassignmentResource
+    {
+        OwnerRoomRequest::requireOwner($request);
+        $result = $actions->run(self::actor($company), new UnassignRoom(strtolower($room)), RequireIdempotencyKey::key($request));
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        /** @var array{room_id: string, target_room_id: string, moved_count: int, sent_ids: list<string>, possibly_sent_ids: list<string>} $data */
+        $data = $result->data;
+
+        return new RoomUnassignmentResource($data);
     }
 
     private static function actor(string $company): Actor

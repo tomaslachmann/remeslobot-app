@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -58,4 +59,44 @@ it('dvě souběžná převzetí nad posledním místem ve stropu: odejde jedna z
     sort($statuses);
 
     expect($statuses)->toBe(['sent:', 'withdrawn:initiated_limit']);
+});
+
+it('dvě souběžná stažení stropem téhož dne v jedné místnosti založí jedinou kartu', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    foreach (range(1, 5) as $ignored) {
+        Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
+    }
+    Outbound::dispatch('2026-11-03 10:01');
+    $withdrawn = array_values(array_filter(Outbound::outgoing($a, $customer['room']), fn ($message) => $message->status === OutboundStatus::Withdrawn));
+    expect($withdrawn)->toHaveCount(2);
+
+    // Druhé spojení drží zámek karty, jako by souběžné stažení ještě běželo.
+    $owner = DB::connection(Connections::OWNER);
+    $key = TransactionLock::key('outbound_limit_question', "{$a->id}:{$customer['room']}:2026-11-03");
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$key]);
+    $processes = [];
+    try {
+        $script = <<<'PHP'
+            use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
+            use App\Domain\Rooms\RoomMessage;
+            use App\Support\Tenancy\CompanyContext;
+            use Illuminate\Support\Facades\DB;
+            DB::statement("set application_name = 'limit_question_test'");
+            CompanyContext::run($argv[1], fn () => DB::transaction(fn () => app(LimitQuestion::class)->ask(RoomMessage::query()->findOrFail($argv[2]), 1, 'initiated_limit', '2026-11-03')));
+            PHP;
+        foreach ($withdrawn as $message) {
+            $processes[] = AppProcess::start($script, [$a->id, $message->id]);
+        }
+        AppProcess::waitUntilBlocked('limit_question_test', 2, $processes);
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
+    }
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+    }
+
+    expect(Outbound::proposals($a))->toHaveCount(1);
 });

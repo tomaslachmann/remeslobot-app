@@ -158,6 +158,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      */
     private function stopped(RoomMessage $message, MessageOrigin $origin, CarbonImmutable $now): ?array
     {
+        // TODO(#685): přeověření má u potvrzené zprávy počítat jen události po `confirmed_at`, aby po
+        // řetězci strop → přeověření → strop nic neodešlo bez kontroly, když zákazník mezitím napsal.
         if ($message->confirmed_at !== null) {
             return null;
         }

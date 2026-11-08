@@ -58,6 +58,12 @@ function limitOverrideScene(string $channel = 'sms'): array
     return [$company, $user, $question, $message];
 }
 
+/** Stav zprávy, který běžný průběh s touto kartou nevytvoří: hlídače akce se musí chytit samy. */
+function rewriteLimitMessage(string $messageId, array $columns): void
+{
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $messageId)->update($columns);
+}
+
 it('volba poslat i tak je pro jednu zprávu a dvojí kliknutí ji odešle jen jednou', function () {
     [$company, $user, $question, $message] = limitOverrideScene();
     [$open] = CompanyContext::run($company->id, fn () => app(DomainProposals::class)->waiting());
@@ -162,6 +168,44 @@ it('přímá akce bez odpovědi a akce v cizí firmě zprávu nezařadí', funct
         ->and(fn () => CompanyActions::run(Companies::create('Novák instalace'), $action))->toThrow(ModelNotFoundException::class);
     expect(Outbound::message($company, $message->id)->status)->toBe(OutboundStatus::Withdrawn);
 });
+
+it('přímá akce: zodpovězená karta neodblokuje jinou staženou zprávu', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    $other = collect(Outbound::outgoing($company, $message->room_id))->first(fn ($candidate) => $candidate->status === OutboundStatus::Withdrawn && $candidate->id !== $message->id);
+
+    $result = CompanyActions::run($company, new RequeueOverInitiatedLimit($other->id, $other->attempt, $question->id));
+
+    expect($result->data['code'])->toBe('not_approved')
+        ->and(Outbound::message($company, $other->id))->status->toBe(OutboundStatus::Withdrawn)->attempt->toBe(1);
+});
+
+it('přímá akce: karta staršího pokusu neodblokuje nové stažení téže zprávy', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    rewriteLimitMessage($message->id, ['attempt' => 2]);
+
+    $result = CompanyActions::run($company, new RequeueOverInitiatedLimit($message->id, 2, $question->id));
+
+    expect($result->data['code'])->toBe('not_approved')
+        ->and(Outbound::message($company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->attempt->toBe(2);
+});
+
+it('přímá akce: souhlas k pokusu nezařadí zprávu, která už na rozhodnutí o stropu nečeká', function (array $columns) {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    rewriteLimitMessage($message->id, $columns);
+
+    $result = CompanyActions::run($company, new RequeueOverInitiatedLimit($message->id, 1, $question->id));
+
+    expect($result->data['code'])->toBe('not_resendable')
+        ->and(Outbound::message($company, $message->id)->initiated_limit_override)->toBeFalse()
+        ->and(Outbound::message($company, $message->id)->attempt)->toBe($columns['attempt'] ?? 1);
+})->with([
+    'jiný stav' => [['status' => 'queued']],
+    'jiný důvod stažení' => [['status_reason' => 'test_paid']],
+    'novější pokus' => [['attempt' => 2]],
+]);
 
 it('další den založí otázku až nové stažení, stará otázka dál odkazuje na svou zprávu', function () {
     [$company, , $question, $message] = limitOverrideScene();

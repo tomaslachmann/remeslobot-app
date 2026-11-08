@@ -124,7 +124,7 @@ final readonly class Proposals
     /**
      * Vstup odloženého příkazu `$command` ze schváleného návrhu `$proposalId` typu `$proposalType`
      * k subjektu, nebo `null` (návrh není, není schválený, je jiného typu nebo žádá jiný příkaz či subjekt). Pro obranu do hloubky
-     * v akcích jiných modulů, které smí běžet jen po souhlasu; tvar návrhu zná jen typ schválení.
+     * v akcích jiných modulů, které smí běžet jen po souhlasu; tvar návrhu zná jen jeho typ.
      *
      * @return array<string, mixed>|null
      *

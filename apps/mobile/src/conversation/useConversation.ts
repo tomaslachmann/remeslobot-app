@@ -43,7 +43,7 @@ export function useConversation(userId: string, companyId: string) {
   // `null`: výpadek nebyl a platí každý konec.
   const [heardTurns, setHeardTurns] = useState<ReadonlySet<string> | null>(null);
   const turnHeard = useCallback((turnId: string) => setHeardTurns((current) => (current === null || current.has(turnId) ? current : new Set(current).add(turnId))), []);
-  const streamInterrupted = useRef(false);
+  const nextOpenFollowsGap = useRef(false);
   const endedTurns = useMemo(() => (heardTurns === null ? streamEnded : new Set([...streamEnded].filter((turnId) => heardTurns.has(turnId)))), [heardTurns, streamEnded]);
   // Tahy, které aplikace viděla ve streamu, z jakékoli události tahu: tah může začít voláním nástroje
   // bez textu a rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu. Karta tahu na
@@ -83,9 +83,10 @@ export function useConversation(userId: string, companyId: string) {
       openConversationSocket(companyId, {
         onMessage,
         onOpen: () => {
-          // První otevření spojení výpadek není, každé další ano (i návrat z pozadí, ten `onClose` nezavolá).
-          if (streamInterrupted.current) setHeardTurns(new Set());
-          streamInterrupted.current = true;
+          // Mezera ve streamu je každé otevření kromě prvního, kterému nepředcházel spadlý pokus
+          // (i návrat z pozadí, ten `onClose` nezavolá).
+          if (nextOpenFollowsGap.current) setHeardTurns(new Set());
+          nextOpenFollowsGap.current = true;
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam. Smazat hned, ne až po
           // dočtení: tah po obnovení může mluvit dál a nový text by se přilepil k useknuté větě.
           setDraft(null);
@@ -99,7 +100,7 @@ export function useConversation(userId: string, companyId: string) {
         },
         onClose: () => {
           // I první pokus o spojení, který spadl: tah mezitím běží a stream z něj ukáže jen konec.
-          streamInterrupted.current = true;
+          nextOpenFollowsGap.current = true;
           setDraft(closeDraft);
         },
       }),

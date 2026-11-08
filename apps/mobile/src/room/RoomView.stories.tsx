@@ -1,13 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { networkFailure } from '@/api/rejection';
+import { useRoomComposer } from './composer/useRoomComposer';
 import { RoomHistory } from './history/RoomHistory';
 import type { Room, RoomMessage, RoomSource } from './history/roomSource';
 import { RoomView } from './RoomView';
 
 /**
  * Místnost se zákazníkem (17a) nad zprávami v paměti, bez serveru a navigace: filtr zakázek
- * jde přepínat ťuknutím. Dny a časy jsou vůči „teď“ jako v návrhu (út 9:38, dnes 15:20).
+ * jde přepínat ťuknutím a psaní i „Vrátit“ fungují v paměti. Dny a časy jsou vůči „teď“ jako
+ * v návrhu (út 9:38, dnes 15:20).
  */
 const horakova = '0192f0c1-7a3e-7000-8000-000000000003';
 const [floor, bathroom] = ['job-floor', 'job-bathroom'];
@@ -72,20 +74,48 @@ const hiddenRoom: Room = { ...room, person: null, jobs: [], channels: [], reply_
 /** Člověk, který nemá jméno ani identifikátor, třeba po výmazu. */
 const namelessRoom: Room = { ...hiddenRoom, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null } };
 
+let written = 0;
+
+/** Odeslaná zpráva ve tvaru historie: čeká minutu na vrácení, výloha odejde hned. */
+const queued = (text: string, channel: string): RoomMessage => ({
+  id: `w${++written}`,
+  author_kind: 'tradesman',
+  ...nobody,
+  status: channel === 'storefront' ? 'sent' : 'queued',
+  undo_until: channel === 'storefront' ? null : new Date(Date.now() + 60_000).toISOString(),
+  channel,
+  body: text,
+  job_id: null,
+  created_at: new Date().toISOString(),
+});
+
+const undone = (messageId: string): RoomMessage => ({ ...queued('Zítra se ozvu.', 'sms'), id: messageId, status: 'undone', undo_until: null });
+
 const memory = (shown: readonly RoomMessage[], shownRoom: Room = room): RoomSource => ({
   room: async () => shownRoom,
   messages: async ({ jobId }) => shown.filter((message) => jobId === null || message.job_id === jobId),
+  write: async ({ text, channel }) => queued(text, channel),
+  undo: async (messageId) => undone(messageId),
 });
 
-const offline: RoomSource = { room: async () => room, messages: async () => Promise.reject(networkFailure) };
+const offline: RoomSource = { ...memory([]), messages: async () => Promise.reject(networkFailure) };
+
+/** Odeslání bez signálu: chyba, text zůstane v poli. */
+const sendsOffline: RoomSource = { ...memory(messages), write: async () => Promise.reject(networkFailure) };
+
+/** Zpráva čeká a dá se vrátit ještě deset minut, ať je na ni v příběhu čas. */
+const waiting: readonly RoomMessage[] = [...messages, { id: 'q1', author_kind: 'tradesman', ...nobody, status: 'queued', undo_until: new Date(Date.now() + 600_000).toISOString(), channel: 'sms', body: 'Zítra se ozvu.', job_id: null, created_at: at(0, 15, 40) }];
+
+const newKey = () => `story-key-${Date.now()}-${Math.random()}`;
 
 function Room17({ source, jobId }: { source: RoomSource; jobId: string | null }) {
   const [history] = useState(() => new RoomHistory(source, jobId));
   const state = useSyncExternalStore(history.subscribe, history.state);
   const [now] = useState(() => new Date());
+  const composer = useRoomComposer(history, state.room, newKey);
   useEffect(() => void history.load(), [history]);
 
-  return <RoomView state={state} now={now} onBack={() => undefined} onNarrow={(job) => void history.narrow(job)} onOlder={() => undefined} onRetry={() => void history.retry()} />;
+  return <RoomView state={state} composer={composer} now={now} onBack={() => undefined} onNarrow={(job) => void history.narrow(job)} onOlder={() => undefined} onRetry={() => void history.retry()} />;
 }
 
 const meta = {
@@ -125,6 +155,21 @@ export const BezJmena: Story = {
   name: 'Bez jména',
   args: { source: memory([{ id: 'n1', author_kind: 'customer', ...nobody, author_person_id: horakova, status: null, channel: 'sms', body: 'Dobrý den.', job_id: null, created_at: at(0, 10, 5) }], namelessRoom) },
 };
+
+/** Píšu sám (17b) se dvěma kanály: čip otevře nabídku, předvybraný je ten, kudy psala naposledy. */
+export const DvaKanaly: Story = { name: 'Psaní · dva kanály', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: 'sms' }) } };
+
+/** Nabídka bez předvolby: odeslat jde, až když řemeslník kanál zvolí. */
+export const BezPredvolby: Story = { name: 'Psaní · kanál nezvolený', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: null }) } };
+
+/** Není kudy napsat: místo pole věta proč. */
+export const NeniKudy: Story = { name: 'Psaní · není kudy', args: { source: memory(messages, { ...room, channels: [], reply_channel: null }) } };
+
+/** Odeslání bez signálu: proužek a text zůstane v poli. */
+export const OdeslaniBezSignalu: Story = { name: 'Psaní · bez signálu', args: { source: sendsOffline } };
+
+/** Čekající zpráva s „Vrátit“. */
+export const Vratit: Story = { name: 'Vrátit', args: { source: memory(waiting) } };
 
 /** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
 export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };

@@ -6,12 +6,16 @@ import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-07T09:00:00Z', room_id: 'r-1', turn_id: null } as const;
 
-/** Otázka ke stažené zprávě: možnosti posílá server. */
-const question: ProposalOf<'question'> = {
+/** Otázka ke stažené zprávě: možnosti posílá server, text zprávy nese až karta založená po #685. */
+const asked = (text?: string): ProposalOf<'question'> => ({
   ...card,
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1 } },
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === undefined ? {} : { text }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
-};
+});
+
+const question = asked('Dobrý den, zítra v 8:00 dorazí technik na výměnu baterie.');
+const withoutMessage = asked();
+const longMessage = asked('Dobrý den, posílám souhrn domluvené práce, termín i co je potřeba připravit předem. '.repeat(8));
 
 /** Otázka založená před #682: bez odkazu na zprávu a bez možností. */
 const legacy: ProposalOf<'question'> = { ...card, payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, answer_options: [] };
@@ -33,8 +37,14 @@ export const Cards: Story = {
   name: 'Karty',
   render: () => (
     <StoryPage>
-      <StorySection title="Poslat i tak, nebo neposílat" layout="column">
+      <StorySection title="Poslat i tak, nebo neposílat · s textem zprávy" layout="column">
         <Shown />
+      </StorySection>
+      <StorySection title="Dlouhý text se zalomí celý" layout="column">
+        <Shown proposal={longMessage} />
+      </StorySection>
+      <StorySection title="Bez textu zprávy · založená před #685" layout="column">
+        <Shown proposal={withoutMessage} />
       </StorySection>
       <StorySection title="Odesílá se" layout="column">
         <Shown state={{ ...idle, busy: sendAnyway }} />

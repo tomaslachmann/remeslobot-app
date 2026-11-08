@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
@@ -30,9 +31,20 @@ final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, 
         ];
     }
 
-    public function noticeText(array $payload): string
+    /**
+     * Kdo a na kdy, aby šla oznámení o několika termínech rozlišit (#708). Jméno stojí mimo sloveso:
+     * rod z něj odhadovat nesmíme (ADR 0041), „potvrzen“ se shoduje s termínem. Bez jména zůstane
+     * „zákazník“ jako v ostatních oznámeních; oznámení dostává řemeslník jen o kroku zákazníka.
+     *
+     * TODO(#296): návrh si text nechá i se jménem; výmaz člověka ho musí vyprázdnit (ADR 0040).
+     */
+    public function noticeText(array $payload, ?NoticedAppointment $appointment): string
     {
-        return 'Zákazník potvrdil termín.';
+        return match (true) {
+            $appointment === null => 'Zákazník potvrdil termín.',
+            $appointment->customer === null => "Zákazník potvrdil termín: {$appointment->start}.",
+            default => "Termín potvrzen: {$appointment->customer}, {$appointment->start}.",
+        };
     }
 
     public function payloadOf(Appointment $appointment, ?string $superseded): array

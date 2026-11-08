@@ -190,6 +190,6 @@ it('změna od řemeslníka oznámení řemeslníkovi nemá', function () {
 
     expect(array_column(array_map(fn ($notice) => $notice->payload, $scene->proposals('notice')), 'text'))->toBe([
         'Zákazník nabídnutý termín odmítl.',
-        'Zákazník potvrdil termín.',
+        'Zákazník potvrdil termín: ve čtvrtek 12. listopadu v 9:00.',
     ]);
 });

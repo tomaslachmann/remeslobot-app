@@ -135,7 +135,7 @@ it('návrh v místnosti, který nevyšel: podnět event k místnosti', function 
         ->and(cueingTurns($a))->toBe([['room', $room]]);
 })->with([
     'declined' => ['declined', fn (Company $a, string $room) => Proposals::answer($a, Proposals::tradesman($a), Proposals::approval($a, $room), ['decision' => 'decline'])],
-    'withdrawn' => ['withdrawn', fn (Company $a, string $room) => app(DomainProposals::class)->withdraw(Actor::assistant($a->id), Proposals::question($a, $room), 'withdraw-1')],
+    'withdrawn (řemeslník potvrdil zrušení)' => ['withdrawn', fn (Company $a, string $room) => Proposals::cancelledByTradesman($a, $room)],
     'failed' => ['failed', fn (Company $a, string $room) => Proposals::answer($a, Proposals::tradesman($a), Proposals::approval($a, $room, ['type' => 'test_command', 'input' => ['fail' => true]]), ['decision' => 'approve'])],
 ]);
 
@@ -153,6 +153,9 @@ it('návrh v místnosti s ostatními výsledky: podnět nevzniká', function (st
 })->with([
     'approved' => ['approved', fn (Company $a, string $room) => Proposals::answer($a, Proposals::tradesman($a), Proposals::approval($a, $room), ['decision' => 'approve'])],
     'answered' => ['answered', fn (Company $a, string $room) => Proposals::answer($a, Proposals::tradesman($a), Proposals::question($a, $room), ['text' => 'V pátek po obědě.'])],
+    // Stažení parťákem (zakladatel 8. 11. 2026 v PR #675): vlastní výměna otázky parťáka nebudí.
+    'withdrawn (parťák nahradil otázku)' => ['withdrawn', fn (Company $a, string $room) => Proposals::supersededByAssistant($a, $room)],
+    'withdrawn (parťák stáhl otázku)' => ['withdrawn', fn (Company $a, string $room) => app(DomainProposals::class)->withdraw(Actor::assistant($a->id), Proposals::question($a, $room), 'withdraw-1')],
 ]);
 
 it('předání pod klíčem skutečného tahu budí jen po tahu customer', function (AssistantMode $mode, Closure $key, bool $cues) {

@@ -18,8 +18,10 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Foundation\Testing\Wormhole;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
+use LogicException;
 use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Proposals\MoneyCommand;
 use Tests\Support\Proposals\Nudge;
@@ -135,6 +137,29 @@ final class Proposals
     public static function load(Company $company, string $proposalId): Proposal
     {
         return CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($proposalId));
+    }
+
+    /**
+     * Stažení člověkem: schválení, u kterého plánovač po 24 hodinách nabídne zrušení a řemeslník
+     * ho potvrdí. Posune čas testu o 25 hodin; vrátí ID návrhu.
+     */
+    public static function cancelledByTradesman(Company $company, string $roomId): string
+    {
+        $approval = self::approval($company, $roomId);
+        (new Wormhole(25))->hours();
+        self::followUp();
+        $cancelled = app(DomainProposals::class)->confirmCancel(Actor::tradesman($company->id, self::tradesman($company)), $approval, (string) Str::uuid7());
+
+        return $cancelled->ok() ? $approval : throw new LogicException('Řemeslník zrušení nepotvrdil.');
+    }
+
+    /** Parťák nahradí svou čekající otázku novější (stažení parťákem); vrátí ID nahrazené otázky. */
+    public static function supersededByAssistant(Company $company, string $roomId): string
+    {
+        $question = self::question($company, $roomId);
+        $replacement = self::make('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům? Spěchá to.', 'options' => ['zítra']], $roomId);
+
+        return app(DomainProposals::class)->supersede(Actor::assistant($company->id), $question, $replacement)->ok() ? $question : throw new LogicException('Otázka se nenahradila.');
     }
 
     /** Jedno spuštění plánovače navazujících kroků. */

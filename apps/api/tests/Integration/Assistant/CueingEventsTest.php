@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -14,6 +15,7 @@ use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Events\MessageReceived;
@@ -151,10 +153,28 @@ it('vyřízený návrh v místnosti budí jen, když nevyšel', function (Settle
     expect([$subject?->type, $subject?->id])->toBe($cues ? ['room', $room] : [null, null]);
 })->with([
     'declined' => [SettlementOutcome::Declined, true],
-    'withdrawn' => [SettlementOutcome::Withdrawn, true],
     'failed' => [SettlementOutcome::Failed, true],
     'approved' => [SettlementOutcome::Approved, false],
     'answered' => [SettlementOutcome::Answered, false],
+]);
+
+it('stažený návrh v místnosti budí jen, když ho stáhl člověk', function (Closure $withdraw, bool $cues) {
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    $withdrawn = $withdraw($a, $room);
+    $subject = cueOf($a, new ProposalSettled, ['subject_id' => $room, 'outcome' => 'withdrawn', 'step_id' => null], $withdrawn);
+
+    expect([$subject?->type, $subject?->id])->toBe($cues ? ['room', $room] : [null, null]);
+})->with([
+    'řemeslník potvrdil zrušení' => [fn (Company $a, string $room) => Proposals::cancelledByTradesman($a, $room), true],
+    'parťák nahradil otázku' => [fn (Company $a, string $room) => Proposals::supersededByAssistant($a, $room), false],
+    'parťák stáhl otázku' => [function (Company $a, string $room) {
+        $question = Proposals::question($a, $room);
+        app(DomainProposals::class)->withdraw(Actor::assistant($a->id), $question, 'withdraw-1');
+
+        return $question;
+    }, false],
+    'stažení v logu není' => [fn (Company $a, string $room) => Proposals::question($a, $room), false],
 ]);
 
 it('zamítnutý návrh mimo místnost (rozhovor řemeslníka) podnět nezaloží', function () {

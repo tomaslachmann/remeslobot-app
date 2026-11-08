@@ -20,9 +20,6 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * o zákazníkovi a bez odkazů na čekající otázky; ty patří do rozhovoru se zákazníkem (`ask_tradesman`).
  *
  * Režim řemeslníka a zákazníka nástroje nesdílejí (zakladatel, #707; hlídá `ToolModeSidesTest`).
- *
- * TODO(#707): instrukce režimu řemeslníka (`Modes/Tradesman/instructions.md`) zatím jmenují
- * `ask_tradesman`; při ladění textů s promptfoo je přepsat na tento nástroj.
  */
 final readonly class AskForDecisionTool implements TradesmanQuestionTool
 {

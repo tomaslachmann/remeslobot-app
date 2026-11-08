@@ -120,7 +120,9 @@ it('databáze drží klíč návrhu unikátní ve firmě i mimo idempotenci př�
 
 it('klíč tahu má tvar turn:{turn_id}:{krok}:{index}, závěrečný text turn:{turn_id}:final', function () {
     expect(TurnKey::call('t1', 4, 2))->toBe('turn:t1:4:2')
-        ->and(TurnKey::final('t1'))->toBe('turn:t1:final');
+        ->and(TurnKey::final('t1'))->toBe('turn:t1:final')
+        ->and(TurnKey::turnId('turn:t1:4:2'))->toBe('t1')
+        ->and(TurnKey::turnId('outbound:m1:resend'))->toBeNull();
 });
 
 const HANDOFF_PAYLOAD = [

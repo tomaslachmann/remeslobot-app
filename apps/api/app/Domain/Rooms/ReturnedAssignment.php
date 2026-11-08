@@ -13,7 +13,6 @@ use Illuminate\Support\Str;
  * Čas vrácení se zapisuje před commitem, takže tah založený těsně po něm ještě může číst zprávy,
  * které se vracejí. Proto rezerva. Platí jen do chvíle, kdy vrácení převzal konzument: událost vidí až
  * po commitu, tah založený potom čte už jen to, co v místnosti zbylo, a stavět ho není proč.
- * Rezerva pokryje i čas v události, který má jen milisekundy, zatímco tah mikrosekundy.
  */
 final class ReturnedAssignment
 {
@@ -35,9 +34,12 @@ final class ReturnedAssignment
             ->exists();
     }
 
-    /** Nejpozdější založení tahu, kterého se vrácení v čase `$returnedAt` může týkat. */
+    /**
+     * Nejpozdější založení tahu, kterého se vrácení v čase `$returnedAt` může týkat. Čas z události má
+     * jen milisekundy: milisekunda navíc, ať konzument najde každý tah, který se podle rezervy zastavil.
+     */
     public static function latestOvertaken(CarbonImmutable $returnedAt): CarbonImmutable
     {
-        return $returnedAt->addSeconds(self::RESERVE_SECONDS);
+        return $returnedAt->addSeconds(self::RESERVE_SECONDS)->addMillisecond();
     }
 }

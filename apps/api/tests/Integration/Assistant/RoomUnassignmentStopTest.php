@@ -53,7 +53,7 @@ beforeEach(function () {
 /** Odešlo: odpověď tahu v Janině místnosti je u zákazníka, tah je skončený. */
 function markLeft(mixed $test, RoomMessage $message): void
 {
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['status' => 'sent', 'dispatched_room_id' => $test->jana->roomId]);
+    RoomReturnScene::markOutbound($test, $message);
 }
 
 /** První tah vyřídí Janu i Petrovu zprávu a odpověď odejde; další tah má Petra už jen v historii. */
@@ -176,13 +176,7 @@ it('L1: po pádu mezi odesláním a koncem tahu Jana druhou odpověď nedostane'
     FakeModel::swap([ReplyTurns::call('Odpověď nad oběma lidmi.'), ReplyTurns::checkPasses()]);
     Rooms::sms($this->company, '+420731000111', 'Jana dodává.');
     app(EventConsumers::class)->run();
-    Turns::breakTurnEnd();
-    try {
-        Turns::run($this->company, $this->jana->roomId);
-    } catch (Throwable) {
-        // Pád workeru: odpověď už je ve frontě, tah pořád běží.
-    }
-    Turns::repairInserts();
+    RoomReturnScene::crashAfterReply($this);
     markLeft($this, RoomReturnScene::outbound($this)[0]);
 
     RoomReturnScene::undo($this);
@@ -252,9 +246,19 @@ it('L1: podržení uvolněné vrácením má vlastní důvod a nikomu se kvůli 
     $type = new AppointmentReleased;
     expect($released->end_reason)->toBe(EndReason::AssignmentReturned)
         ->and($event->payload['reason'])->toBe(EndReason::AssignmentReturned->value)
-        ->and($type->noticeText($event->payload))->toBeNull()
-        ->and($type->cueSubject($event))->toBeNull()
+        ->and($type->noticeText($event->payload, null))->toBeNull()
+        ->and(CompanyContext::run($this->company->id, fn () => $type->cueSubject($event)))->toBeNull()
         ->and(RoomReturnScene::cards($this, 'notice'))->toHaveCount(1);
+});
+
+it('L6: povedené uvolnění po zavřené kartě žádné varování nezapíše', function () {
+    [, $question] = holdWithQuestion($this);
+    Log::spy();
+
+    RoomReturnScene::undo($this);
+    app(EventConsumers::class)->run();
+
+    Log::shouldNotHaveReceived('warning', fn (string $message, array $context = []) => ($context['proposal_id'] ?? null) === $question->id);
 });
 
 it('L4: nepovedené uvolnění po zavřené kartě se zapíše s ID návrhu', function () {

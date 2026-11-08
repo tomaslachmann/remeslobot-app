@@ -92,6 +92,17 @@ it('L2 a L3: tah založený hned po zápisu času vrácení se zastaví a otevř
     'L2: mezi zápisem času a commitem' => '500 milliseconds',
 ]);
 
+it('L1: tah na samém konci rezervy, kterou čas v události nezachytí, otevře konzument', function () {
+    RoomReturnScene::undo($this);
+    RoomReturnScene::returnedBetweenMilliseconds($this);
+    FakeModel::swap([firstReplyFromTurnAt($this, "assignment_returned_at + interval '1 second'"), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
+
+    expect(Turns::run($this->company, $this->jana->roomId))->toBeFalse()
+        ->and(Turns::outbound($this->company, $this->jana->roomId))->toBe([]);
+
+    janaGetsNewReply($this);
+});
+
 it('L2: tah založený až za rezervou odpoví a konzument na něj nesáhne', function () {
     RoomReturnScene::undo($this);
     FakeModel::swap([firstReplyFromTurnAt($this, "assignment_returned_at + interval '2 seconds'"), ReplyTurns::checkPasses()]);

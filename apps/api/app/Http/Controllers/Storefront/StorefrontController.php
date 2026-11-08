@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Validator;
 
 final readonly class StorefrontController
 {
+    private const string TOO_MANY_MESSAGES = 'Teď toho přišlo moc najednou. Zkuste to prosím za chvíli znovu.';
+
     public function __construct(private StorefrontMessages $messages, private AssistantPersonas $personas) {}
 
     public function show(Request $request, string $slug): Response
@@ -25,11 +27,7 @@ final readonly class StorefrontController
     {
         $profile = self::find($slug);
         $text = $request->input('text');
-        if (
-            ! is_string($text)
-            || str_contains($text, "\0")
-            || Validator::make(['text' => $text], ['text' => ['required', 'max:'.WriteRoomMessageRequest::MAX_TEXT]])->fails()
-        ) {
+        if (! self::isMessage($text)) {
             return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
         }
 
@@ -44,12 +42,29 @@ final readonly class StorefrontController
         return redirect()->route('storefront.show', ['slug' => $slug], 303);
     }
 
+    /** Limit odeslání (#751): zákazník se dozví proč a rozepsaný text mu ve formuláři zůstane. */
+    public function tooManyMessages(Request $request, string $slug, int $retryAfter): Response
+    {
+        $text = $request->input('text');
+
+        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, self::isMessage($text) ? $text : '')
+            ->header('Retry-After', (string) $retryAfter);
+    }
+
+    /** @phpstan-assert-if-true string $text */
+    private static function isMessage(mixed $text): bool
+    {
+        return is_string($text)
+            && ! str_contains($text, "\0")
+            && Validator::make(['text' => $text], ['text' => ['required', 'max:'.WriteRoomMessageRequest::MAX_TEXT]])->passes();
+    }
+
     private static function find(string $slug): PublicStorefront
     {
         return PublicStorefront::find($slug) ?? abort(404);
     }
 
-    private function page(Request $request, string $slug, PublicStorefront $profile, ?string $error = null): Response
+    private function page(Request $request, string $slug, PublicStorefront $profile, ?string $error = null, int $errorStatus = 422, string $draft = ''): Response
     {
         $gateway = config('services.gateway.storefront_url');
         $live = is_string($gateway) && $gateway !== '' && StorefrontLiveAccess::isOpen($request, $profile->companyId);
@@ -62,7 +77,8 @@ final readonly class StorefrontController
             'token' => $request->session()->token(),
             'sent' => $request->session()->get('storefront_sent') === $profile->companyId,
             'error' => $error,
+            'draft' => $draft,
             'maxText' => WriteRoomMessageRequest::MAX_TEXT,
-        ], $error === null ? 200 : 422)->header('Cache-Control', 'private, no-store');
+        ], $error === null ? 200 : $errorStatus)->header('Cache-Control', 'private, no-store');
     }
 }

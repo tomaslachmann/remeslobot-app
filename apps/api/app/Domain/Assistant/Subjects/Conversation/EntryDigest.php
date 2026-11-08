@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
+use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
@@ -65,15 +66,21 @@ final readonly class EntryDigest
     }
 
     /**
-     * Znění otázek, na které řemeslník záznamy odpovídá, podle ID záznamu. Co je odpověď, říká autor
-     * druhu záznamu a co je znění, modul druhu návrhu; odkaz parťáka na vlastní návrh odpovědí není.
+     * Otázky, na které řemeslník záznamy odpovídá, podle ID záznamu: znění a kdy se parťák ptal, v
+     * pásmu firmy. „Středu“ z pondělní otázky si ve čtvrtek nevyloží jako příští. Co je odpověď, říká
+     * autor druhu záznamu a co je znění, modul druhu návrhu; odkaz parťáka na vlastní návrh odpovědí
+     * není. Čte ve firmě z kontextu volajícího.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return array<string, string>
+     * @return array<string, array{question: string, asked_at: string|null}>
      */
     public function questionsAnswered(array $entries): array
     {
         $proposals = $this->referenced($entries);
+        if ($proposals === []) {
+            return [];
+        }
+        $timezone = Company::current()->timezone->name;
         $questions = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
@@ -83,7 +90,7 @@ final readonly class EntryDigest
             $type = $this->types->get($proposal->type);
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
             if ($question !== null) {
-                $questions[$entry->id] = $question;
+                $questions[$entry->id] = ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)];
             }
         }
 
@@ -100,9 +107,14 @@ final readonly class EntryDigest
         return [
             'type' => $proposal->type,
             'status' => $proposal->status->value,
-            'at' => $proposal->created_at?->setTimezone($timezone)->format(DATE_ATOM),
+            'at' => $this->raisedAt($proposal, $timezone),
             'payload' => $proposal->payload,
         ];
+    }
+
+    private function raisedAt(Proposal $proposal, string $timezone): ?string
+    {
+        return $proposal->created_at?->setTimezone($timezone)->format(DATE_ATOM);
     }
 
     /**

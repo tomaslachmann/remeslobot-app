@@ -62,6 +62,12 @@ function conversationQuestion(Company $company, string $userId, array $payload =
     return $proposal;
 }
 
+/** @return array{question: string, asked_at: string} otázka položená v čase testu (pondělí 10:00 v pásmu firmy) */
+function askedOnMonday(string $question): array
+{
+    return ['question' => $question, 'asked_at' => '2026-11-09T10:00:00+01:00'];
+}
+
 /** @return list<array<string, mixed>> vstupy prvního volání modelu, jak je dostane Bára */
 function answerInputs(FakeModel $model): array
 {
@@ -106,7 +112,7 @@ it('Bára dostane odpověď jako jeho zprávu, ví, na co se ptala, a dokončí,
     TradesmanTurns::run($this->scene);
 
     expect(answerInputs($model))->toHaveCount(1)
-        ->and(answerInputs($model)[0])->toMatchArray(['body' => 'Jany Novákové', 'in_reply_to' => ANSWER_QUESTION])
+        ->and(answerInputs($model)[0])->toMatchArray(['body' => 'Jany Novákové', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION)])
         ->and(array_column(answerEntries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user', 'text_assistant'])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 
@@ -116,7 +122,7 @@ it('Bára dostane odpověď jako jeho zprávu, ví, na co se ptala, a dokončí,
     $answer = array_values(array_filter($history, fn (array $said) => isset($said['in_reply_to'])));
 
     expect($answer)->toHaveCount(1)
-        ->and($answer[0])->toMatchArray(['author' => 'tradesman', 'text' => 'Jany Novákové', 'in_reply_to' => ANSWER_QUESTION])
+        ->and($answer[0])->toMatchArray(['author' => 'tradesman', 'text' => 'Jany Novákové', 'in_reply_to' => askedOnMonday(ANSWER_QUESTION)])
         ->and($answer[0])->not->toHaveKey('proposal_id')
         ->and(array_column($history, 'proposal'))->toBe([])
         ->and(array_column($history, 'proposal_id'))->toBe([$proposal]);
@@ -131,7 +137,20 @@ it('otázku starší než okno historie si Bára pamatuje: odpověď ji nese s s
     $model = FakeModel::swap([Reply::withText('Potvrzuju středu.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(answerInputs($model)[0])->toMatchArray(['body' => 'Ano', 'in_reply_to' => 'Mám Novákové potvrdit středu?']);
+    expect(answerInputs($model)[0])->toMatchArray(['body' => 'Ano', 'in_reply_to' => askedOnMonday('Mám Novákové potvrdit středu?')]);
+});
+
+it('v pondělí se zeptala, ve čtvrtek ťukne: Bára ví, kdy se ptala, ne že se ptá teď', function () {
+    $proposal = conversationQuestion($this->scene->company, $this->scene->workerId, ['kind' => 'text', 'text' => 'Mám Novákové potvrdit středu?', 'options' => ['Ano', 'Ne']]);
+    $this->travelTo(Appointments::at('2026-11-12 16:30'));
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
+    answerDrain();
+
+    $model = FakeModel::swap([Reply::withText('Dobře.')]);
+    TradesmanTurns::run($this->scene);
+
+    expect(answerInputs($model)[0])->toMatchArray(['body' => 'Ano', 'in_reply_to' => askedOnMonday('Mám Novákové potvrdit středu?')])
+        ->and(answerInputs($model)[0]['received_at'])->toStartWith('2026-11-12');
 });
 
 it('otázka položená až po jeho zprávě: k odpovědi patří, k dřívější zprávě ne', function () {
@@ -145,7 +164,7 @@ it('otázka položená až po jeho zprávě: k odpovědi patří, k dřívějš�
     [$message, $answer] = answerInputs($model);
 
     expect($message)->toMatchArray(['body' => 'Napiš Novákové.'])->not->toHaveKey('in_reply_to')
-        ->and($answer)->toMatchArray(['body' => 'Janu', 'in_reply_to' => 'Kterou Novákovou?']);
+        ->and($answer)->toMatchArray(['body' => 'Janu', 'in_reply_to' => askedOnMonday('Kterou Novákovou?')]);
 });
 
 it('dvě otázky zodpovězené v opačném pořadí: každá odpověď ví, ke které patří', function () {
@@ -162,8 +181,8 @@ it('dvě otázky zodpovězené v opačném pořadí: každá odpověď ví, ke k
     TradesmanTurns::run($this->scene);
 
     expect(array_map(fn (array $input) => [$input['body'], $input['in_reply_to']], answerInputs($model)))->toBe([
-        ['Ne', 'Poslat Horákovi fakturu?'],
-        ['Ano', 'Potvrdit Novákové středu?'],
+        ['Ne', askedOnMonday('Poslat Horákovi fakturu?')],
+        ['Ano', askedOnMonday('Potvrdit Novákové středu?')],
     ]);
 });
 

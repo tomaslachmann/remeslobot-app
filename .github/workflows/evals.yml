@@ -50,12 +50,6 @@ on:
         type: boolean
         required: false
         default: false
-      # TODO(#569): po přepnutí na promptfoo se vstup smaže.
-      old_judge_set:
-        description: "Posoudit označenou sadu starými soudci JudgeCheck a SentenceJudge místo případů (běh B #568): stojí peníze u Anthropicu; jen s repeat 1 a bez cases, sol_judge a labelled_set, jinak se běh odmítne před útratou"
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: read
@@ -76,14 +70,6 @@ jobs:
       run:
         working-directory: apps/api/evals/judge
     steps:
-      # Běh B (#568, TODO(#569)) se se Solem nekombinuje: spadlý preflight zastaví evals i sol-judge dřív, než se cokoli utratí.
-      - name: Běh B jen bez sol_judge a labelled_set
-        if: ${{ inputs.old_judge_set }}
-        working-directory: .
-        run: |
-          echo "::error::old_judge_set nejde se sol_judge ani labelled_set, nic se neutratilo."
-          echo "Běh odmítnut: \`old_judge_set\` nejde se \`sol_judge\` ani \`labelled_set\`, nic se neutratilo." >> "$GITHUB_STEP_SUMMARY"
-          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -95,7 +81,7 @@ jobs:
       - run: pnpm typecheck
       # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
       - run: pnpm test
-      - if: failure() && !inputs.old_judge_set
+      - if: failure()
         run: node src/notJudged.ts "instalace nebo test soudce selhaly před posouzením"
 
   evals:
@@ -183,10 +169,8 @@ jobs:
           AI_CHANGE_SENTENCE_THINKING: ${{ inputs.sentence_thinking }}
           AI_CHANGE_SENTENCE_EFFORT: ${{ inputs.sentence_effort }}
           SOL_JUDGE: ${{ inputs.sol_judge }}
-          OLD_JUDGE_SET: ${{ inputs.old_judge_set }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        # S `old_judge_set` (běh B #568, TODO(#569)) posoudí staří soudci označenou sadu místo případů; export podkladů je vždy.
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] || [ "$OLD_JUDGE_SET" = true ] && printf %s --export-judgments) $([ "$OLD_JUDGE_SET" = true ] && printf %s --labelled-set=evals/judge/labels/labelled-v1.json) --markdown="$GITHUB_STEP_SUMMARY"
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] && printf %s --export-judgments) --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { StyleSheet, type FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, StyleSheet, type FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 /** Jak blízko horního okraje se starší zprávy začnou dočítat, a kdy je historie „dole“. */
 const EDGE = 80;
@@ -12,13 +12,48 @@ const EDGE = 80;
  * která se vejde na obrazovku, je vidět hned. Posun nahoře před usazením (první rozvržení hlásí
  * posun 0) starší nedočítá; potom horní okraj zavolá `onReachTop`. Čtenáře, který odjel od
  * konce, nová výška obsahu (dočtené starší) dolů nestrhne.
+ *
+ * Seznam, do kterého se píše (`writing`, místnost), navíc po vlastním odeslání sjede dolů vždy, ať
+ * je zpráva i „Vrátit“ vidět, a drží nejnovější zprávu, když výřez zmenší klávesnice. Na iOS se
+ * výřez zmenšuje animací a posun při `onLayout` počítá se starou výškou (krátký seznam tak zůstal
+ * nahoře), proto se posun zopakuje, až klávesnice dojede; na Androidu `keyboardDidShow` přijde
+ * dřív než zmenšení výřezu a posun udělá `onLayout`.
  */
-export function useStartAtNewest<Item>(onReachTop: () => void) {
+export function useStartAtNewest<Item>(onReachTop: () => void, writing?: { readonly sent: number }) {
   const list = useRef<FlatList<Item>>(null);
   const [settled, setSettled] = useState(false);
   const following = useRef(true);
   const size = useRef({ viewport: 0, content: 0 });
   const settle = () => setSettled(true);
+  const shrankForKeyboard = useRef(false);
+  const scrollToNewest = () => list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
+  const sent = writing?.sent ?? 0;
+  const followsKeyboard = writing !== undefined;
+  useEffect(() => {
+    if (sent === 0) return;
+    following.current = true;
+    scrollToNewest();
+  }, [sent]);
+  useEffect(() => {
+    if (!followsKeyboard) return undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      // Rozhoduje stav při zmenšení: `following` mezitím shodí `onScroll` z animace bez gesta.
+      if (shrankForKeyboard.current) {
+        following.current = true;
+        scrollToNewest();
+      }
+      shrankForKeyboard.current = false;
+    });
+    // Na Androidu zmenšení přijde až po `keyboardDidShow`: příznak nesmí přežít do dalšího otevření.
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      shrankForKeyboard.current = false;
+    });
+
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, [followsKeyboard]);
   const settleWhenFits = () => {
     const { viewport, content } = size.current;
     if (viewport > 0 && content > 0 && content - viewport < EDGE) settle();
@@ -30,13 +65,22 @@ export function useStartAtNewest<Item>(onReachTop: () => void) {
     accessibilityElementsHidden: !settled,
     importantForAccessibility: settled ? ('auto' as const) : ('no-hide-descendants' as const),
     onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+      const shrank = nativeEvent.layout.height < size.current.viewport;
       size.current.viewport = nativeEvent.layout.height;
       settleWhenFits();
+      if (followsKeyboard && shrank && following.current) {
+        shrankForKeyboard.current = true;
+        scrollToNewest();
+      }
+    },
+    // Kdo seznam táhne prstem, ten si pozici určil sám a dojetí klávesnice ho nestrhne.
+    onScrollBeginDrag: () => {
+      shrankForKeyboard.current = false;
     },
     onContentSizeChange: (_width: number, height: number) => {
       size.current.content = height;
       settleWhenFits();
-      if (following.current) list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
+      if (following.current) scrollToNewest();
     },
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;

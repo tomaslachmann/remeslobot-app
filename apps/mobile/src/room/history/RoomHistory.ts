@@ -1,5 +1,6 @@
 import { isRejection, type Rejection } from '@/api/rejection';
-import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomSource';
+import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
+import { ROOM_PAGE, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 
 /**
  * Co obrazovka místnosti ukazuje. `messages` je `null`, dokud pro zvolenou zakázku (`jobId`,
@@ -27,6 +28,9 @@ export class RoomHistory {
   private attempt = 0;
   private failed: () => Promise<void> = async () => undefined;
   private readonly listeners = new Set<() => void>();
+  /** Co se v historii změnilo od začátku posledního čtení; server to v odpovědi mít nemusí. */
+  private readonly writtenDuringRead = new Map<string, RoomMessage>();
+  private readonly undoneDuringRead = new Set<string>();
 
   constructor(
     private readonly source: RoomSource,
@@ -47,10 +51,16 @@ export class RoomHistory {
   readonly load = async (): Promise<void> => {
     const attempt = ++this.attempt;
     const { jobId } = this.current;
+    this.writtenDuringRead.clear();
+    this.undoneDuringRead.clear();
     this.set({ loading: true, failure: null });
     try {
-      const [room, messages] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
-      if (attempt === this.attempt) this.set({ room, messages, hasOlder: messages.length === ROOM_PAGE, loading: false });
+      const [room, fresh] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
+      if (attempt === this.attempt) {
+        const kept = this.olderThan(fresh);
+        // Hlavička, kterou mezitím obnovil `refreshRoom`, má přednost před tou z doby začátku čtení.
+        this.set({ room: this.current.room ?? room, messages: this.withChangesDuringRead([...kept, ...fresh]), hasOlder: kept.length > 0 ? this.current.hasOlder : fresh.length === ROOM_PAGE, loading: false });
+      }
     } catch (failure) {
       if (attempt === this.attempt) this.fail(failure, this.load);
     }
@@ -67,19 +77,67 @@ export class RoomHistory {
   readonly older = async (): Promise<void> => {
     const { messages, hasOlder, loading, jobId } = this.current;
     const first = messages?.[0];
-    if (!hasOlder || loading || messages === null || first === undefined) return;
+    if (!hasOlder || loading || first === undefined) return;
     const attempt = ++this.attempt;
     this.set({ loading: true, failure: null });
     try {
       const older = await this.source.messages({ jobId, beforeId: first.id });
-      if (attempt === this.attempt) this.set({ messages: [...older, ...messages], hasOlder: older.length === ROOM_PAGE, loading: false });
+      // Skládá se až z toho, co je v historii teď: zpráva mezitím zapsaná nebo vrácená se nesmí ztratit ani vrátit.
+      if (attempt === this.attempt) this.set({ messages: [...older, ...(this.current.messages ?? [])], hasOlder: older.length === ROOM_PAGE, loading: false });
     } catch (failure) {
       if (attempt === this.attempt) this.fail(failure, this.older);
     }
   };
 
+  /**
+   * Napíše zákazníkovi a zprávu z odpovědi přidá na konec historie, i když je zúžená na zakázku
+   * (řemeslník musí vidět, co poslal, a moct to vrátit). Opakování se stejným klíčem vrátí tutéž
+   * zprávu, ta se nezdvojí. Neúspěch vyhodí `Rejection`.
+   */
+  readonly write = async (draft: RoomDraft, key: IdempotencyHeader): Promise<void> => {
+    const written = await this.source.write(draft, key);
+    this.writtenDuringRead.set(written.id, written);
+    const { messages } = this.current;
+    if (messages !== null) this.set({ messages: [...messages.filter(({ id }) => id !== written.id), written] });
+  };
+
+  /** Vrátí čekající zprávu a vyřadí ji z historie (vrácenou API v historii nemá); vrátí ji i s textem. */
+  readonly undo = async (messageId: string, key: IdempotencyHeader): Promise<RoomMessage> => {
+    const undone = await this.source.undo(messageId, key);
+    this.writtenDuringRead.delete(messageId);
+    this.undoneDuringRead.add(messageId);
+    const { messages } = this.current;
+    if (messages !== null) this.set({ messages: messages.filter(({ id }) => id !== messageId) });
+
+    return undone;
+  };
+
+  /** Znovu načte hlavičku s nabídkou kanálů; historii nechá být. */
+  readonly refreshRoom = async (): Promise<void> => {
+    try {
+      this.set({ room: await this.source.room() });
+    } catch (failure) {
+      this.fail(failure, this.refreshRoom);
+    }
+  };
+
   /** Zopakuje načtení, které selhalo: první stránku, nebo starší zprávy. */
   readonly retry = (): Promise<void> => this.failed();
+
+  /** Dočtené stránky starší než nejnovější stránka `fresh`; bez navázání na ni (mezera, jiné zúžení) nic. */
+  private olderThan(fresh: readonly RoomMessage[]): readonly RoomMessage[] {
+    const known = this.current.messages ?? [];
+    const seam = known.findIndex(({ id }) => id === fresh[0]?.id);
+
+    return seam > 0 ? known.slice(0, seam) : [];
+  }
+
+  /** Odpověď čtení doplněná o to, co se během něj zapsalo nebo vrátilo (podle `id`). */
+  private withChangesDuringRead(read: readonly RoomMessage[]): readonly RoomMessage[] {
+    const ids = new Set(read.map(({ id }) => id));
+
+    return [...read, ...[...this.writtenDuringRead.values()].filter(({ id }) => !ids.has(id))].filter(({ id }) => !this.undoneDuringRead.has(id));
+  }
 
   /**
    * Odmítnutí z API ukáže s „Zkusit znovu“. Chybu v kódu uloží jako `crash`: načítání se volá

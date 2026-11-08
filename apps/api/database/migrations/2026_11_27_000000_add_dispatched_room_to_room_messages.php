@@ -13,7 +13,7 @@ return new class extends Migration
         // Místnost, ze které odchozí zpráva naposledy odešla (převzetí do `dispatching`). Vrácení
         // přiřazení podle ní pozná, co odešlo přiřazenému člověku a co původnímu (#479).
         Schema::table('room_messages', function (Blueprint $table) {
-            CompanyTable::foreign($table, 'dispatched_room_id', 'rooms', index: false)->nullable();
+            CompanyTable::foreign($table, 'dispatched_room_id', 'rooms')->nullable();
         });
         // Dřívější převzetí: místnost nese událost změny stavu na `dispatching`, platí poslední pokus.
         DB::statement(<<<'SQL'

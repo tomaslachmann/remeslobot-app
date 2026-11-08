@@ -10,7 +10,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Closure;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -25,8 +24,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class TurnJournal
 {
-    private const string REOPENINGS = 'assistant_turn_reopenings';
-
     /** Rozpracovaný tah subjektu (i po pádu workeru), nebo `null`. */
     public function running(string $companyId, string $subjectType, string $subjectId): ?AssistantTurn
     {
@@ -45,8 +42,7 @@ final class TurnJournal
         return CompanyContext::run($companyId, fn () => TurnRecord::query()
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
             ->where('state', '<>', TurnState::Running)
-            ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from(self::REOPENINGS)
-                ->whereColumn(self::REOPENINGS.'.turn_id', 'assistant_turns.id'))
+            ->whereNull('reopened_at')
             ->orderByDesc('created_at')->orderByDesc('id')
             ->first()?->last_input_id);
     }
@@ -59,12 +55,10 @@ final class TurnJournal
      */
     public function reopen(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, array $inputIds): void
     {
-        $this->write($companyId, function () use ($companyId, $mode, $subjectType, $subjectId, $inputIds): void {
-            $turns = TurnRecord::on(Connections::LOG)->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
-                ->whereIn('last_input_id', $inputIds)->pluck('id')->all();
-            DB::connection(Connections::LOG)->table(self::REOPENINGS)
-                ->insertOrIgnore(array_map(fn (mixed $id) => ['company_id' => $companyId, 'turn_id' => $id], $turns));
-        });
+        $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
+            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
+            ->whereIn('last_input_id', $inputIds)->whereNull('reopened_at')
+            ->update(['reopened_at' => now()]));
     }
 
     /**

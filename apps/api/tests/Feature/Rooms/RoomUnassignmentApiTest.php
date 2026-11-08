@@ -25,12 +25,12 @@ function unassignmentUrl(string $company, string $room): string
     return "/api/companies/{$company}/rooms/{$room}/assignment";
 }
 
-function unassignmentOutbound(Company $company, string $room, string $replyTo, string $status, ?string $dispatchedFrom = null): string
+function unassignmentOutbound(Company $company, string $room, string $replyTo, string $status, ?string $dispatchedFrom = null, string $author = 'tradesman'): string
 {
     $id = (string) Str::uuid7();
     People::run($company, new InsertRow('room_messages', [
         'id' => $id, 'company_id' => $company->id, 'room_id' => $room,
-        'direction' => 'outbound', 'author_kind' => 'tradesman', 'channel' => 'sms',
+        'direction' => 'outbound', 'author_kind' => $author, 'channel' => 'sms',
         'body' => "Text zprávy {$status}.", 'status' => $status, 'initiated_by' => 'reply',
         'reply_to_id' => $replyTo, 'dispatch_after' => now()->subMinute(), 'local_date' => '2026-11-05', 'send_window' => 'company',
         'dispatched_room_id' => $dispatchedFrom,
@@ -67,6 +67,7 @@ it('vrátí zprávy původní místnosti a další zprávu rozhovoru pošle zase
         ->assertJsonPath('moved_count', 3)
         ->assertJsonPath('sent_messages.0.body', 'Text zprávy delivered.')
         ->assertJsonPath('possibly_sent_messages', [])
+        ->assertJsonPath('failed_messages', [])
         ->assertJsonPath('withdrawn_messages', []);
     ApiContract::matches($response, 'DELETE', '/companies/{company}/rooms/{room}/assignment');
     expect(array_column($response->json('sent_messages'), 'id'))->toBe([$sentWithoutOrigin]);
@@ -139,7 +140,7 @@ it('zařazená odpověď na vrácený vstup se zastaví a neodejde, už odeslan�
     $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'Dotaz.', conversationKey: 'call'));
     $own = Rooms::sms($company, '+420731000111', 'Zpráva Jany.');
     expect(CompanyActions::run($company, new AssignRoom($source->roomId, $person))->ok())->toBeTrue();
-    $queued = unassignmentOutbound($company, $own->roomId, $source->messageId, 'queued');
+    $queued = unassignmentOutbound($company, $own->roomId, $source->messageId, 'queued', author: 'assistant');
     $sent = unassignmentOutbound($company, $own->roomId, $source->messageId, 'sent', dispatchedFrom: $own->roomId);
     $janaReply = unassignmentOutbound($company, $own->roomId, $own->messageId, 'queued');
 
@@ -159,6 +160,42 @@ it('zařazená odpověď na vrácený vstup se zastaví a neodejde, už odeslan�
         ->and(Rooms::message($company, $janaReply)->status)->toBe(OutboundStatus::Queued)
         ->and(CompanyActions::run($company, new ClaimMessage($queued))->data['outcome'])->toBe('skipped')
         ->and(Rooms::message($company, $queued)->status)->toBe(OutboundStatus::Withdrawn);
+});
+
+it('text, který řemeslník napsal sám, se nezastaví a tah nevyžádá', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'Dotaz.', conversationKey: 'call'));
+    $own = Rooms::sms($company, '+420731000111', 'Zpráva Jany.');
+    expect(CompanyActions::run($company, new AssignRoom($source->roomId, $person))->ok())->toBeTrue();
+    $written = unassignmentOutbound($company, $own->roomId, $source->messageId, 'queued');
+
+    unassignmentDelete($this, $owner['token'], $company, $source->roomId)->assertOk()
+        ->assertJsonPath('withdrawn_messages', []);
+
+    $message = Rooms::message($company, $written);
+    expect($message->status)->toBe(OutboundStatus::Queued)
+        ->and($message->room_id)->toBe($own->roomId)
+        ->and(CompanyActions::events($company, 'room.unassigned')[0]['payload']['reopened_input_ids'])->toBe([]);
+});
+
+it('zpráva, kterou poskytovatel z místnosti přiřazeného člověka odmítl, tam zůstane a je v přehledu', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'Dotaz.', conversationKey: 'call'));
+    $own = Rooms::sms($company, '+420731000111', 'Zpráva Jany.');
+    $failed = unassignmentOutbound($company, $source->roomId, $source->messageId, 'failed', dispatchedFrom: $own->roomId);
+    $failedAtSource = unassignmentOutbound($company, $source->roomId, $source->messageId, 'failed', dispatchedFrom: $source->roomId);
+    expect(CompanyActions::run($company, new AssignRoom($source->roomId, $person))->ok())->toBeTrue();
+
+    $response = unassignmentDelete($this, $owner['token'], $company, $source->roomId)->assertOk();
+    ApiContract::matches($response, 'DELETE', '/companies/{company}/rooms/{room}/assignment');
+
+    expect(array_column($response->json('failed_messages'), 'id'))->toBe([$failed])
+        ->and(Rooms::message($company, $failed)->room_id)->toBe($own->roomId)
+        ->and(Rooms::message($company, $failedAtSource)->room_id)->toBe($source->roomId);
 });
 
 it('cizí firma nemůže vrátit přiřazení a parťák ho bez potvrzení neprovede', function () {

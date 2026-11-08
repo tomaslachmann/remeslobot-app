@@ -52,6 +52,17 @@ it('stav tahu mění aplikace jen ve firmě v kontextu, jen sloupce stavu, a tah
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 
+it('na skončeném tahu se smí jednou zapsat jen znovuotevření, nic jiného se nezmění', function () {
+    [$a] = companyWithTurn();
+    $update = fn (array $values) => CompanyContext::run($a->id, fn () => DB::connection(Connections::LOG)->table('assistant_turns')->update($values), Connections::LOG);
+
+    expect(fn () => $update(['state' => 'failed']))->toThrow(QueryException::class, 'už skončil')
+        ->and(fn () => $update(['reopened_at' => now(), 'error' => 'jiná změna']))->toThrow(QueryException::class, 'už skončil')
+        ->and($update(['reopened_at' => now()]))->toBe(1)
+        ->and(fn () => $update(['reopened_at' => now()->addMinute()]))->toThrow(QueryException::class, 'už skončil')
+        ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
+});
+
 it('retenční role smaže tahy a kroky napříč firmami', function () {
     [$a, $b] = companyWithTurn();
     FakeModel::swap([Reply::withText('Předám to.')]);

@@ -1,4 +1,5 @@
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
+import { BiometricLock } from '@/biometrics/BiometricLock';
 import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
 import type { ConversationListener } from '@/conversation/stream/conversationSocket';
 import type { Services } from '@/services/createServices';
@@ -24,6 +25,8 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0]) {
   };
   const services: Services = {
     ...deps,
+    // Telefon bez biometriky; test odemykání si podstrčí vlastní `BiometricLock`.
+    biometricLock: new BiometricLock(store, { availableKind: async () => null, authenticate: async () => 'unavailable' }, deps.session),
     registrationTexts: apiRegistrationTexts(deps.api),
     newUuid: () => `uuid-${++uuids}`,
     sha256Hex,

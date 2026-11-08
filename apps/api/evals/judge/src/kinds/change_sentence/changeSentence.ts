@@ -1,6 +1,6 @@
 import { isRecord } from '../../record.ts';
 import { isVerdict, summarize, type ClaimVerdict } from '../../verdicts.ts';
-import { readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
+import { evidenceField, readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
 
 /**
  * Věta o změnách: zprávy jsou instrukce, prefix `{claims, sentence_data}`, pak „Věta: …“.
@@ -22,7 +22,7 @@ export const changeSentence: JudgeKind = {
   ]),
   instructions: () => readInstructions('app/Domain/Evals/Kinds/Turn/Outcome/ChangeSentence/judge.md'),
   vars: (item) => ({
-    judge_context: JSON.stringify({ claims: item.claims.map((text, claim) => ({ claim, text })), sentence_data: item.context }),
+    judge_context: JSON.stringify({ claims: item.claims.map((text, claim) => ({ claim, text })), sentence_data: item.context, ...evidenceField(item, 'sentence_data', item.context) }),
     judge_input: `Věta: ${JSON.stringify(item.text[0] ?? '')}`,
   }),
   /** Tvrzení, ke kterému se soudce nevyjádřil, je `unsure`, ne splněné. */

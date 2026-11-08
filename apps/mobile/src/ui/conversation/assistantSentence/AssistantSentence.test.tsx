@@ -2,7 +2,7 @@ import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
-import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { byType, readableOf, renderNative, rerenderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { motion } from '@/ui/theme';
 import { AssistantSentence } from './AssistantSentence';
 
@@ -171,4 +171,78 @@ it('věta, která se objevila celá a pak se na ni čeká, je dořečená hned',
 
   await rerenderNative(say('Hotová věta.', true, onDone));
   expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+const noMarks = (screen: TestInstance) => expect(textsOf(screen).join(' ')).not.toMatch(/\*|^- /);
+
+const list = 'Zítra:\n\n- **Pátek 6. 11.**: obhlídka\n1. **Metr**';
+const heardList = 'Bára: Zítra:\n\nPátek 6. 11.: obhlídka\n1. Metr';
+
+it('hotová zpráva ukáže tučné a seznam bez hvězdiček a čtečka přečte text bez značek', async () => {
+  const screen = await open(<AssistantSentence assistantName="Bára" text={list} />);
+
+  noMarks(screen);
+  expect(textsOf(screen)).toEqual(['Zítra:', '•', 'Pátek 6. 11.', ': obhlídka', '1.', 'Metr']);
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([heardList]);
+});
+
+it('věta po slovech ukáže tučné a seznam stejně, čtečka slyší totéž co u hotové', async () => {
+  const screen = await open(say(list));
+
+  noMarks(screen);
+  expect(textsOf(screen)).toEqual(['Zítra:', '•', 'Pátek', '6.', '11.', ':', 'obhlídka', '1.', 'Metr']);
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([heardList]);
+});
+
+it('rozepsaná značka ze streamu se neukáže', async () => {
+  const screen = await open(say('Máš **Pátek', false));
+  expect(textsOf(screen)).toEqual(['Máš']);
+
+  await rerenderNative(say('Máš **Pátek 6. ', false));
+  noMarks(screen);
+  expect(textsOf(screen)).toEqual(['Máš', 'Pátek', '6.']);
+
+  await rerenderNative(say('Máš **Pátek 6.** volno ', false));
+  noMarks(screen);
+  expect(textsOf(screen)).toEqual(['Máš', 'Pátek', '6.', 'volno']);
+});
+
+it('rozepsaná odrážka nemá pomlčku ani puntík, puntík přijde s prvním slovem', async () => {
+  const screen = await open(say('Zítra:\n-', false));
+  expect(textsOf(screen)).toEqual(['Zítra:']);
+
+  await rerenderNative(say('Zítra:\n- ', false));
+  expect(textsOf(screen)).toEqual(['Zítra:']);
+
+  await rerenderNative(say('Zítra:\n- **Pátek ', false));
+  expect(textsOf(screen)).toEqual(['Zítra:', '•', 'Pátek']);
+  await pass(firstAfter);
+  expect(looks(screen)).toEqual([expect.anything(), 0, 0]);
+  await pass(step + afterClause);
+  expect(started()).toBe(3);
+});
+
+it('uzavření značky nerozhodí tempo ani už viditelná slova', async () => {
+  const screen = await open(say('**Pátek 6. ', false));
+  await pass(firstAfter);
+  expect(started()).toBe(1);
+
+  await rerenderNative(say('**Pátek 6.** volno ', false));
+  expect(started()).toBe(1);
+  expect(looks(screen)[0]).not.toBe(0);
+});
+
+it('tempo se řídí slovem bez značek: tečka za zavřeným tučným počká jako po větě', async () => {
+  await open(say('**Hotovo.** Dnes'));
+  await pass(firstAfter);
+  await pass(step + afterSentence - 1);
+  expect(started()).toBe(1);
+  await pass(1);
+  expect(started()).toBe(2);
+});
+
+it('velké písmo nic nezkracuje: žádný text nemá strop řádků', async () => {
+  const screen = await open(<AssistantSentence assistantName="Bára" text={list} />);
+
+  expect(byType(screen, 'Text').filter((node) => node.props.numberOfLines !== undefined)).toEqual([]);
 });

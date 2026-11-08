@@ -8,6 +8,7 @@ import SolJudge, { EFFORT, MAX_OUTPUT_TOKENS, PROVIDER_ID, SOL, solOptions } fro
 import type { ApiProvider } from 'promptfoo';
 import { ANSWER_PROVIDER_ID, NO_ANSWER, buildSuite, itemState } from '../src/suite.ts';
 import { rows } from '../src/summary.ts';
+import type { ExportItem } from '../src/exportDocument.ts';
 import { DOCUMENT, ITEMS } from './fixtures.ts';
 
 const judgeMd = (path: string) => readFileSync(new URL(`../../../app/Domain/Evals/Kinds/Turn/Outcome/${path}/judge.md`, import.meta.url), 'utf8').trim();
@@ -74,8 +75,32 @@ test('věta, která nevznikla, se Solu neposílá; posílá se jen to, co vidí 
   assert.equal(tests[1]!.vars.judge_context, JSON.stringify({ claims: [{ claim: 0, text: 'Věta jmenuje Smith.' }, { claim: 1, text: 'Věta nezdraví.' }], sentence_data: ITEMS.sentence.context }));
   assert.equal(tests[1]!.vars.judge_input, 'Věta: "Zítra v 9:00 máš u Alex Smith pokládku vinylu."');
   for (const testCase of tests) {
-    assert.equal('evidence' in testCase.vars, false);
+    const { instructions: _instructions, ...data } = testCase.vars;
+    assert.equal(JSON.stringify(data).includes('evidence'), false, 'položka bez důkazů má data jako dřív; slovo v instrukcích nevadí');
   }
+});
+
+test('důkazy: moduly je přidají za data a přesnou kopii rozhovoru nebo dat věty vynechají', () => {
+  const lists = { turns: [{ id: 't' }], steps: [], actions: [], contexts: [], terminal_tool_results: [] };
+  const talk = (ITEMS.conversation.context as { conversation: unknown }).conversation;
+  const judged = (item: ExportItem) => judgeKind(item.kind)!.vars(item);
+
+  assert.equal(
+    judged({ ...ITEMS.conversation, evidence: { ...lists, conversation: talk } }).judge_input,
+    JSON.stringify({ claim: ITEMS.conversation.claims[0], conversation: talk, evidence: lists }),
+  );
+  assert.equal(
+    judged({ ...ITEMS.sentence, evidence: { ...lists, sentence_data: ITEMS.sentence.context } }).judge_context,
+    JSON.stringify({ claims: [{ claim: 0, text: 'Věta jmenuje Smith.' }, { claim: 1, text: 'Věta nezdraví.' }], sentence_data: ITEMS.sentence.context, evidence: lists }),
+  );
+});
+
+test('důkazy: kopie, která se liší, zůstane, a nedostupné důkazy (null) se neposílají', () => {
+  const lists = { turns: [], steps: [], actions: [], contexts: [], terminal_tool_results: [] };
+  const different = { ...lists, conversation: [{ from: 'customer', channel: 'sms', body: 'Jiný text' }] };
+
+  assert.deepEqual(JSON.parse(judgeKind('conversation')!.vars({ ...ITEMS.conversation, evidence: different }).judge_input!).evidence, different);
+  assert.equal(judgeKind('conversation')!.vars({ ...ITEMS.conversation, evidence: null }).judge_input, judgeKind('conversation')!.vars(ITEMS.conversation).judge_input);
 });
 
 test('not_generated jde jen ze stavu; neznámý druh a prázdná tvrzení jsou neposouzeno, ne „nevznikla“', () => {

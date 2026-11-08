@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
@@ -32,7 +33,7 @@ final class AppointmentCancelled implements ChangeNotice, Cueing, LinksAggregate
     }
 
     /** Nahrazený termín oznámení nemá: řemeslník se dozví o potvrzeném přesunu. */
-    public function noticeText(array $payload): ?string
+    public function noticeText(array $payload, ?NoticedAppointment $appointment): ?string
     {
         return $payload['reason'] === EndReason::Cancelled->value ? 'Zákazník zrušil domluvený termín.' : null;
     }

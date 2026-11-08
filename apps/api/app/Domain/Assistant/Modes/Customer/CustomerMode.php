@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Customer;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
@@ -15,6 +16,7 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
@@ -154,7 +156,16 @@ final readonly class CustomerMode implements ScriptedMode
         if ($outcome->reply === null) {
             return $outcome;
         }
-        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $outcome->reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+        // Odpověď a nabídnuté časy v ní (#714) v jedné transakci: odešla zpráva, nabídka je zapsaná, obnovený
+        // tah už ani jedno nepředává. Tvrzení se berou z kontejneru až tady (scoped služby).
+        $reply = $outcome->reply;
+        $actor = $this->actor($turn)->under(VerdictCeiling::explicit());
+        $result = CompanyContext::run($turn->companyId, function () use ($turn, $callKey, $reply, $actor): Result {
+            $sent = $this->outbox->send($actor, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+            app(ReplyClaims::class)->recordOffers($turn, $reply->claims, $sent, "{$callKey}:offers");
+
+            return $sent;
+        });
 
         if ($result->ok()) {
             return $outcome;

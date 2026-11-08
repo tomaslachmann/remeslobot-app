@@ -1,3 +1,5 @@
+import { offlineMessage } from '@/connectivity/offlineTexts';
+
 /**
  * Texty obrazovky místnosti na jednom místě. „Zpět k Báře“, „Všechno“ a proužek bez signálu jsou
  * z návrhu (hlavička, 17a, 27d); prázdné stavy a popisky pro čtečku návrh nekreslí, jsou to volby
@@ -13,7 +15,7 @@ export const roomTexts = {
   narrowed: (job: string) => `Místnost · zúženo na ${job}`,
   all: 'Všechno',
   filter: 'Zúžit historii na zakázku',
-  offline: 'Nejsi online. Ukazuju poslední stav.',
+  offline: offlineMessage,
   retry: 'Zkusit znovu',
   loading: 'Načítám historii místnosti',
   loadingOlder: 'Načítám starší zprávy',

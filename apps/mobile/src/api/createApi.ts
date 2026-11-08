@@ -10,9 +10,36 @@ export type ApiDependencies = {
   fetch?: typeof globalThis.fetch;
 };
 
-/** Jediný klient API v aplikaci: generovaný z kontraktu, s tokenem a idempotenčním klíčem. */
+/**
+ * Nejdelší doba jednoho požadavku na API. Zaseknutý požadavek jinak nemusí skončit a obrazovka
+ * by čekala navždy. Platí jen pro tohoto klienta: odpověď Báry teče po WebSocketu z gateway.
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * Po stropu požadavek přeruší, volající dostane stejné selhání jako při výpadku sítě. Přeruší ho
+ * i signál volajícího. `AbortController`, protože `AbortSignal.timeout` a `any` React Native nemá.
+ */
+function withTimeout(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  return async (input, init) => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    if (callerSignal?.aborted) abort();
+    callerSignal?.addEventListener('abort', abort);
+    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    try {
+      return await fetch(input, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', abort);
+    }
+  };
+}
+
+/** Jediný klient API v aplikaci: generovaný z kontraktu, s tokenem, idempotenčním klíčem a časovým stropem. */
 export function createApi(deps: ApiDependencies): ApiClient {
-  const api = createApiClient(deps.baseUrl, deps.fetch ? { fetch: deps.fetch } : {});
+  const api = createApiClient(deps.baseUrl, { fetch: withTimeout(deps.fetch ?? globalThis.fetch) });
   api.use(authMiddleware(deps.token, deps.onUnauthorized), idempotencyMiddleware(deps.newIdempotencyKey));
 
   return api;

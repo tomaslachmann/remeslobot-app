@@ -15,6 +15,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Support\Time\SpokenTime;
+use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
@@ -60,6 +61,12 @@ final readonly class TradesmanNotices implements Consumer
         $timezone = Company::current()->timezone;
         $part = $this->parts->ofAppointments([$appointmentId], $timezone)[$appointmentId] ?? null;
 
-        return $part === null ? null : new NoticedAppointment($part['customer'], SpokenTime::on(CarbonImmutable::parse($part['start']), $timezone));
+        if ($part === null) {
+            return null;
+        }
+        $during = new TimeRange(CarbonImmutable::parse($part['start']), CarbonImmutable::parse($part['end']));
+        [$firstDay, $lastDay] = $timezone->localDays($during);
+
+        return new NoticedAppointment($part['customer'], SpokenTime::on($during->start, $timezone).($firstDay->compare($lastDay) === 0 ? '' : ' a další dny'));
     }
 }

@@ -180,7 +180,7 @@ it('revisit nad stropem jde do dávky a po ní ho tah vezme', function () {
 
 it('strop poradu nezdrží', function () {
     $company = (string) Str::uuid7();
-    $clock = fn (string $ref) => CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, $ref, '2026-11-09T06:00:00Z', '2026-11-09'))->data['cue_id'];
+    $clock = fn (string $ref) => CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, $ref, '2026-11-09T08:00:00Z', '2026-11-09'))->data['cue_id'];
     foreach (range(1, 20) as $i) {
         CompanyActions::run($this->company, new InsertRow('assistant_cues', [
             'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'subject_type' => 'company', 'subject_id' => $company,
@@ -195,8 +195,8 @@ it('strop poradu nezdrží', function () {
 it('tahy porady se do stropu nepočítají: po 20 poradách událost dál budí', function () {
     $company = (string) Str::uuid7();
     foreach (range(1, 20) as $i) {
-        CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, "briefing:{$i}", '2026-11-09T06:00:00Z', '2026-11-09'));
-        CompanyActions::run($this->company, new TakeCues('company', $company, (string) Str::uuid7()));
+        $briefing = CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, "briefing:{$i}", '2026-11-09T08:00:00Z', '2026-11-09'))->data['cue_id'];
+        expect(CompanyActions::run($this->company, new TakeCues('company', $company, (string) Str::uuid7()))->data['cue_ids'])->toBe([$briefing]);
     }
 
     $event = CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;

@@ -47,6 +47,7 @@ function approvedActionClasses(): array
         // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues' => $free,
+        'App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue' => $free,
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
         'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
         'App\Domain\Company\Actions\AcceptMembership' => $always,

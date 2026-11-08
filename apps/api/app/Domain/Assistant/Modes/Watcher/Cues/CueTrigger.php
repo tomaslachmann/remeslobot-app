@@ -4,9 +4,8 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
-use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\EventTypes;
@@ -57,8 +56,9 @@ final readonly class CueTrigger implements Consumer
             (string) $event->localDate,
         ));
 
-        if ($result->data['wake'] === true) {
-            dispatch(new RunAssistantTurn($event->companyId, $subject->type, $subject->id, AssistantMode::Watcher));
+        $cueId = $result->data['cue_id'] ?? null;
+        if ($result->data['wake'] === true && is_string($cueId)) {
+            $this->actions->run(Actor::system($event->companyId), new WakeCue($cueId, immediate: true));
         }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Watcher\Cues;
 
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\DB;
  * @property CueKind $kind
  * @property string $source_ref
  * @property CarbonImmutable $due_at
+ * @property CarbonImmutable|null $wake_requested_at
  * @property CarbonImmutable|null $batched_at
  * @property CueStatus $status
  * @property CueDropReason|null $drop_reason
@@ -32,6 +34,12 @@ use Illuminate\Support\Facades\DB;
 final class AssistantCue extends Model
 {
     use BelongsToCompany, HasUuids;
+
+    /** Rezerva nad životem jobu: pokus spuštěný těsně před koncem ještě doběhne (timeout fronty 180 s). */
+    private const int WAKE_MARGIN_MINUTES = 5;
+
+    /** Jak dlouho po `due_at` se podnět po ztraceném jobu znovu budí. Pak už by jen stál peníze. */
+    private const int REWAKE_WITHIN_HOURS = 24;
 
     protected $table = 'assistant_cues';
 
@@ -48,6 +56,7 @@ final class AssistantCue extends Model
             'drop_reason' => CueDropReason::class,
             'due_at' => 'immutable_datetime',
             'batched_at' => 'immutable_datetime',
+            'wake_requested_at' => 'immutable_datetime',
         ];
     }
 
@@ -62,6 +71,44 @@ final class AssistantCue extends Model
         return self::ofSubject($subjectType, $subjectId)
             ->where('status', CueStatus::Pending)
             ->where(fn (Builder $query) => self::whereDue($query, $now));
+    }
+
+    /**
+     * Čekající podněty subjektu, které má smysl probudit: ještě nebyly zařazené, nebo se jejich job
+     * ztratil. Značka `wake_requested_at` platí jen po dobu života jobu; podnět, který se od svého
+     * `due_at` nedočkal ani za {@see self::REWAKE_WITHIN_HOURS} hodin, se znovu nebudí.
+     *
+     * TODO(#224): dokud tah podněty nepřebírá, zůstávají `pending` a plánovač pro každý posílá
+     * prázdný job, jakmile značka propadne. Převzetím ({@see Actions\TakeCues}) to skončí.
+     *
+     * @return Builder<self>
+     */
+    public static function awaitingWake(string $subjectType, string $subjectId, CarbonInterface $now): Builder
+    {
+        return self::awaitingTurn($subjectType, $subjectId, $now)->where(fn (Builder $wakeable) => $wakeable
+            ->whereNull('wake_requested_at')
+            ->orWhere(fn (Builder $lost) => $lost
+                ->where('wake_requested_at', '<=', self::wakeExpiredBefore($now))
+                ->where('due_at', '>=', self::oldestRewake($now))));
+    }
+
+    /**
+     * Zralé podněty všech firem pro plánovač, stejná pravidla jako {@see self::awaitingWake()}.
+     *
+     * @return list<object{company_id: string, id: string}>
+     */
+    public static function dueForWake(CarbonInterface $now, int $limit): array
+    {
+        /** @var list<object{company_id: string, id: string}> $due */
+        $due = DB::select('select company_id, id from assistant_cues_due(?, ?::text[], ?, ?, ?)', [
+            $now->toIso8601ZuluString('microsecond'),
+            '{'.implode(',', array_column(CueKind::wakingAtOnce(), 'value')).'}',
+            self::wakeExpiredBefore($now),
+            self::oldestRewake($now),
+            $limit,
+        ]);
+
+        return $due;
     }
 
     /**
@@ -91,6 +138,16 @@ final class AssistantCue extends Model
                 ->orWhere(fn (Builder $waiting) => self::whereDue($waiting->where('status', CueStatus::Pending), $now)))
             ->distinct()
             ->count(DB::raw('coalesce(turn_id, id)'));
+    }
+
+    private static function wakeExpiredBefore(CarbonInterface $now): string
+    {
+        return $now->toImmutable()->subMinutes(RunAssistantTurn::RETRY_MINUTES + self::WAKE_MARGIN_MINUTES)->toIso8601ZuluString('microsecond');
+    }
+
+    private static function oldestRewake(CarbonInterface $now): string
+    {
+        return $now->toImmutable()->subHours(self::REWAKE_WITHIN_HOURS)->toIso8601ZuluString('microsecond');
     }
 
     /**

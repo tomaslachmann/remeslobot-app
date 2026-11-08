@@ -84,7 +84,7 @@ it('verdikty holds dají pass^k a souhrn s útratou OpenAI', function () {
         ->and(File::get($this->markdown))->toContain('**pass^1: 1 z 1 případů**')->toContain('Soudce: gpt-6.1-sol')->toContain('útrata OpenAI 0.005000 USD')->not->toContain('Neposouzeno');
 });
 
-it('fails a unsure neprojdou a jsou v selháních jako u dnešních soudců', function (string $verdict, string $word) {
+it('fails a unsure neprojdou a jsou v selháních', function (string $verdict, string $word) {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', $verdict, 'Proč.')]);
 

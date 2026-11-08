@@ -1,12 +1,12 @@
 /**
- * Verdikt soudce Sol v dnešním tvaru (ADR 0045, #566) a jeho převod na tvar `llm-rubric`.
+ * Verdikt soudce Sol (ADR 0045, #566) a jeho převod na tvar `llm-rubric`.
  * Úspěch je jen `holds`; `fails`, `unsure` i odpověď, kterou nejde přečíst, neprojdou.
  * Promptfoo z odpovědi soudce bere jen `pass`, `score` a `reason`, proto verdikty nese `metadata`.
  */
 
 export const VERDICTS = ['holds', 'fails', 'unsure'] as const;
 
-export type Verdict = (typeof VERDICTS)[number];
+type Verdict = (typeof VERDICTS)[number];
 
 export type ClaimVerdict = { claim: string; verdict: Verdict; reason: string };
 

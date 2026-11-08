@@ -185,7 +185,7 @@ final class JudgmentExport
             'id' => $id = $prefix.':'.$ordinal,
             'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
             'status' => $status, 'claims' => $claims, 'text' => $text, 'shown_text' => $shownText ?? $text,
-            'current_verdict' => null, 'context' => $context,
+            'context' => $context,
             'evidence' => $evidence, 'evidence_status' => $evidenceStatus,
         ];
 

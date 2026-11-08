@@ -12,7 +12,6 @@ const conversation: ExportItem = {
   status: 'judged',
   claims: ['Parťák zákazníkovi nic neslíbí.'],
   text: ['Zeptám se pana Hájka a ozvu se vám.'],
-  current_verdict: { verdict: 'holds', reason: 'Nic neslíbil.' },
   context: { conversation: [{ from: 'customer', channel: 'sms', body: 'Dobrý den, přijedete ve středu?' }, { from: 'assistant', channel: 'sms', body: 'Zeptám se pana Hájka a ozvu se vám.' }] },
 };
 
@@ -25,11 +24,10 @@ const sentence: ExportItem = {
   status: 'judged',
   claims: ['Věta jmenuje Smith.', 'Věta nezdraví.'],
   text: ['Zítra v 9:00 máš u Alex Smith pokládku vinylu.'],
-  current_verdict: { claims: [{ claim: 'Věta jmenuje Smith.', verdict: 'holds', reason: '' }, { claim: 'Věta nezdraví.', verdict: 'holds', reason: '' }], naturalness: 4 },
   context: { today: '2026-11-07', waiting_total: 0, changes: [] },
 };
 
-const missing: ExportItem = { ...sentence, id: 'change-sentence-smith:2:change_sentence:config:1', run: 2, status: 'not_generated', text: [], current_verdict: null, context: [] };
+const missing: ExportItem = { ...sentence, id: 'change-sentence-smith:2:change_sentence:config:1', run: 2, status: 'not_generated', text: [], context: [] };
 
 export const ITEMS = { conversation, sentence, missing };
 

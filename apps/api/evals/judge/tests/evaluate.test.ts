@@ -70,7 +70,7 @@ test('odpověď začínající file:// je jen text: nic se nenačte a nespustí'
   assert.equal(JSON.stringify([summary.results, calls]).includes('CANARY-OBSAH'), false);
 });
 
-test('každé posouzení jde na Sol s našimi instrukcemi v pořadí zpráv dnešních soudců', async () => {
+test('každé posouzení jde na Sol s našimi instrukcemi ve správném pořadí zpráv', async () => {
   const { calls, list } = await run(ANSWERS);
 
   assert.equal(calls.length, 2);
@@ -126,7 +126,7 @@ test('naturalness věty je na řádku verdiktu', async () => {
   assert.equal(list[0]!.naturalness, 5);
 });
 
-test('rozhovor s prázdným textem (Bára mlčela) se posoudí jako u dnešního soudce', async () => {
+test('rozhovor s prázdným textem (Bára mlčela) se posoudí', async () => {
   const silent = { ...ITEMS.conversation, text: [] };
   const { calls, list } = await run(ANSWERS, documentOf(silent));
 

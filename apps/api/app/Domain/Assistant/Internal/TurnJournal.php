@@ -24,8 +24,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class TurnJournal
 {
-    /** Podnět navazujícího tahu (`assistant_turns.trigger`, CHECK ho znal od začátku). */
-    private const string FOLLOW_UP = 'proposal';
+    /** Podnět běžného tahu (`assistant_turns.trigger`). */
+    public const string MESSAGE = 'message';
+
+    /** Podnět navazujícího tahu (CHECK ho znal od začátku). */
+    public const string FOLLOW_UP = 'proposal';
 
     /** Rozpracovaný tah subjektu (i po pádu workeru), nebo `null`. */
     public function running(string $companyId, string $subjectType, string $subjectId): ?AssistantTurn
@@ -72,6 +75,8 @@ final class TurnJournal
         $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
             ->whereIn('last_input_id', $inputIds)->whereNull('reopened_at')
+            // Vstup s navazujícím tahem je vyřízený: stažená odpověď z něj původní tah nevrací (#731).
+            ->whereNotIn('last_input_id', TurnRecord::on(Connections::LOG)->where('trigger', self::FOLLOW_UP)->whereIn('last_input_id', $inputIds)->select('last_input_id'))
             ->update(['reopened_at' => now()]));
     }
 
@@ -79,7 +84,7 @@ final class TurnJournal
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
      * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.
      */
-    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion, string $trigger = 'message'): ?AssistantTurn
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion, string $trigger = self::MESSAGE): ?AssistantTurn
     {
         try {
             return $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)->create([
@@ -130,14 +135,12 @@ final class TurnJournal
     /** Návrh, na který tah navazuje; `null` = běžný tah. */
     public function followUpOf(AssistantTurn $turn): ?string
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn): ?string {
-            if (! TurnRecord::query()->whereKey($turn->id)->where('trigger', self::FOLLOW_UP)->exists()) {
-                return null;
-            }
-            $proposalId = TurnStepRecord::query()->where(['turn_id' => $turn->id, 'kind' => TurnStepKind::Proposal])->orderBy('seq')->value('proposal_id');
+        if ($turn->trigger !== self::FOLLOW_UP) {
+            return null;
+        }
+        $proposalId = CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where(['turn_id' => $turn->id, 'kind' => TurnStepKind::Proposal])->orderBy('seq')->value('proposal_id'));
 
-            return is_string($proposalId) ? $proposalId : null;
-        });
+        return is_string($proposalId) ? $proposalId : null;
     }
 
     /** Vznikl už k návrhu navazující tah? */

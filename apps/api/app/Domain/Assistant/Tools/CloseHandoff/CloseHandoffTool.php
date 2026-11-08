@@ -47,10 +47,10 @@ final readonly class CloseHandoffTool implements TurnTool
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle věci, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle.';
 
-    public const string SETTLED = 'Vyřízeno, tahle věc na něj už nečeká.';
+    public const string SETTLED = 'Vyřízeno, tahle věc na řemeslníka už nečeká.';
 
-    /** Zákazník se to dozví v samostatném tahu; cena, termín a sleva jdou přes kartu (#731). */
-    public const string CLOSED = self::SETTLED.' Zákazníkovi to hned napíšeš podle jeho slov, samostatně. Řekni řemeslníkovi po pravdě, že mu to předáš, a když v tom je cena, termín nebo sleva, že mu přijde karta ke schválení.';
+    /** Zákazník se to dozví v samostatném tahu; cena, termín, dostupnost a sleva jdou přes kartu (#731). */
+    public const string CLOSED = self::SETTLED.' Zákazníkovi to hned napíšeš podle slov řemeslníka, samostatně. Řekni řemeslníkovi po pravdě, že to zákazníkovi předáš, a když v tom je cena, termín, dostupnost nebo sleva, že řemeslníkovi přijde karta ke schválení.';
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 

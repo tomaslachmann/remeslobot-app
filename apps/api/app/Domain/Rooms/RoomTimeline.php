@@ -99,16 +99,19 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Posledních `$limit` zpráv obou směrů před zprávou `$beforeId`, od nejstarší. Odchozí zpráva,
+     * Posledních `$limit` zpráv obou směrů před zprávou `$beforeId` (bez ní do konce), od nejstarší. Odchozí zpráva,
      * která k zákazníkovi nedošla a nedojde (vrácená, stažená, neodeslaná), v historii není;
      * čekající a nejistá nese svůj stav ({@see RoomMessage::$status}), ať ji model nebere jako
      * odeslanou.
      *
      * @return list<RoomMessage>
      */
-    public function before(string $roomId, string $beforeId, int $limit): array
+    public function before(string $roomId, ?string $beforeId, int $limit): array
     {
-        $query = $this->beforeMessage($this->without($this->messages($roomId), OutboundStatus::dropped()), $roomId, $beforeId);
+        $query = $this->without($this->messages($roomId), OutboundStatus::dropped());
+        if ($beforeId !== null) {
+            $this->beforeMessage($query, $roomId, $beforeId);
+        }
 
         return array_reverse($this->newestFirst($query, $limit));
     }

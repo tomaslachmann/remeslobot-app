@@ -13,9 +13,9 @@ use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
-use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -50,7 +50,7 @@ final readonly class TurnLoop
         private ToolCalls $calls,
         private TurnHandoff $handoff,
         private TurnQuestion $questions,
-        private CustomerFollowUp $followUps,
+        private TurnSources $sources,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -142,10 +142,9 @@ final readonly class TurnLoop
 
     private function inputs(AssistantTurn $turn, TurnSubject $subject): TurnInputs
     {
-        $sources = $this->modes->of($turn->mode)->sources();
+        $channels = $this->modes->of($turn->mode)->sources();
 
-        return CompanyContext::run($turn->companyId, fn () => $this->followUps->inputs($turn)
-            ?? $subject->inputs($turn->subjectId, $sources, $turn->afterInputId, $turn->lastInputId, resume: true));
+        return CompanyContext::run($turn->companyId, fn () => $this->sources->of($turn)->inputs($turn, $subject, $channels));
     }
 
     /**
@@ -164,7 +163,7 @@ final readonly class TurnLoop
     {
         $fallback = $this->fallbacks->of($reason);
         $mode = $this->modes->of($turn->mode);
-        $notify = $fallback->tellsCustomer() && $mode->notifiesCustomer($turn, $inputs);
+        $notify = $fallback->tellsCustomer() && $this->sources->of($turn)->templateOnFallback() && $mode->notifiesCustomer($turn, $inputs);
         if (! $mode->answered($turn) && (! $fallback->questionSuffices() || ! $this->questions->askedIn($turn))) {
             $this->handoff->ask($turn, $reason, $notify, $this->pendingTools($turn));
         }

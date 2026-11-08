@@ -9,8 +9,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnRecord;
-use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -143,7 +143,7 @@ it('zavřením vznikne pro zákazníka právě jeden navazující job', function
     TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
     app(EventConsumers::class)->run();
 
-    expect(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Customer && $job->followUpOf === $handoff))->toHaveCount(1);
+    expect(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->mode === AssistantMode::Customer && $job->proposalId === $handoff))->toHaveCount(1);
 });
 
 it('dvojí zavření i ťuknutí před zavřením: první vyhrává, druhý dostane, že už nečeká', function (bool $tapFirst) {

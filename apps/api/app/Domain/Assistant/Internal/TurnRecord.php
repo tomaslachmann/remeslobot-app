@@ -59,6 +59,7 @@ final class TurnRecord extends Model
             $this->last_input_id,
             $this->agent_version,
             $this->created_at,
+            $this->trigger,
         );
     }
 

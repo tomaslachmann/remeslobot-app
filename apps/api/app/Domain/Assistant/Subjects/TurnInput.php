@@ -29,11 +29,6 @@ final readonly class TurnInput
         public ?string $from = null,
     ) {}
 
-    public function isFromTradesman(): bool
-    {
-        return $this->from === self::FROM_TRADESMAN;
-    }
-
     /**
      * Obal pro model.
      *

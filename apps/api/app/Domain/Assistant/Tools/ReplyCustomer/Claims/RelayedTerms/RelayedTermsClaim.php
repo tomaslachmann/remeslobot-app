@@ -9,7 +9,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 
 /**
- * Tvrzení `relayed_terms` (#731, jiné než `tradesman_said` z ADR 0041): cena, termín nebo sleva z toho, co
+ * Tvrzení `relayed_terms` (#731, jiné než `tradesman_said` z ADR 0041): cena, termín, dostupnost nebo sleva z toho, co
  * řemeslník řekl a tenhle tah to má předat. Co v jeho slovech je, posoudí kontrolní volání proti faktu
  * {@see ClaimCheck::TRADESMAN_WORDS}; mimo navazující tah opora neplatí (hlídá `ReplyDraft`), na kartě
  * už se to nekontroluje, text tam schvaluje on sám.
@@ -31,7 +31,7 @@ final readonly class RelayedTermsClaim implements ClaimKind, ConfirmUntilGranted
     public function schema(): array
     {
         return StrictSchema::object([
-            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Cena, termín nebo sleva, kterou řekl řemeslník a máš ji předat zákazníkovi. Jen když vstup má from tradesman_answer. Řekni to jeho slovy a nic nepřidávej.'],
+            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Cena, termín, dostupnost (kdy má čas nebo kdy přijede) nebo sleva, kterou řekl řemeslník a máš ji předat zákazníkovi. Jen když vstup má from tradesman_answer. Řekni to jeho slovy a nic nepřidávej.'],
         ]);
     }
 

@@ -7,9 +7,9 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
@@ -46,7 +46,7 @@ final readonly class ReplyDraft
         private ClaimCheck $check,
         private TurnQuestion $questions,
         private TurnHandoff $handoff,
-        private CustomerFollowUp $followUps,
+        private TurnSources $sources,
     ) {}
 
     /**
@@ -176,10 +176,10 @@ final readonly class ReplyDraft
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(ReplyCustomerTool::NOT_SENT) : null;
     }
 
-    /** Dostane zákazník od zálohy šablonu předání? Navazující tah ji neposílá ({@see TurnMode::notifiesCustomer()}). */
+    /** Dostane zákazník od zálohy šablonu předání? Záleží na zdroji tahu (navazující ji neposílá). */
     private function templateFollows(AssistantTurn $turn): bool
     {
-        return $this->followUps->words($turn) === null;
+        return $this->sources->of($turn)->templateOnFallback();
     }
 
     /** Kolik pokusů tah spotřeboval, i neúspěšným návrhem karty (ten nástroj taky skládá). */
@@ -202,7 +202,7 @@ final readonly class ReplyDraft
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
     private function reachable(AssistantTurn $turn): bool
     {
-        return CompanyContext::run($turn->companyId, fn (): bool => $this->followUps->reachable($turn->subjectId));
+        return CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::reachable($turn->subjectId));
     }
 
     /**
@@ -216,11 +216,12 @@ final readonly class ReplyDraft
         [$script, $claims] = $this->replyClaims->of($call, $turn);
         $phrases = [];
         $supports = [];
-        $words = $this->followUps->words($turn);
+        $facts = CompanyContext::run($turn->companyId, fn (): array => $this->sources->of($turn)->checkFacts($turn));
+        $delivered = array_column($facts, 'kind');
 
         foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
-            // Tvrzení, které se opírá o slova řemeslníka, platí jen v tahu, který je doopravdy dostal.
-            if ($kind === null || $support === null || (($support['rests_on'] ?? null) === ClaimCheck::TRADESMAN_WORDS && $words === null)) {
+            // Tvrzení s `rests_on` platí jen v tahu, který ten podklad doopravdy dostal.
+            if ($kind === null || $support === null || ! in_array($support['rests_on'] ?? null, [null, ...$delivered], true)) {
                 $advice = $kind instanceof GuidesRetry ? CompanyContext::run($turn->companyId, fn () => $kind->retryAdvice($claim, $script)) : null;
 
                 return $advice === null ? $this->unsupported($turn, $index + 1, $kind) : $this->failed($turn, $advice);
@@ -238,7 +239,7 @@ final readonly class ReplyDraft
         $violation = $text->violation();
 
         return $violation === null
-            ? $this->afterCheck($turn, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $words)
+            ? $this->afterCheck($turn, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $facts)
             : $this->failed($turn, $violation);
     }
 
@@ -272,19 +273,19 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil, a slova řemeslníka
-     * doručená tomuto tahu: jazyk posoudí model, kód dodá fakta (rozhodnutí manažera k #626, #731). Není
-     * to druh tvrzení, model je neposílá.
+     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil, a podklady ze zdroje
+     * tahu: jazyk posoudí model, kód dodá fakta (rozhodnutí manažera k #626, #731). Není to druh tvrzení,
+     * model je neposílá.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
      * @param  list<array<string, mixed>>  $supports
+     * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
-    private function afterCheck(AssistantTurn $turn, array $reply, array $supports, ?string $words): array|ToolOutcome
+    private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
-        $said = $words === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $words]]];
-        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$said]);
+        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$facts]);
 
         if ($findings === []) {
             return $reply;

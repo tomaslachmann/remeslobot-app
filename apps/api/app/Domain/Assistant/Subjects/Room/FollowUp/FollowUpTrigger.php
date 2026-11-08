@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Subjects\Room\FollowUp;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
-use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Events\Consumer;
@@ -46,7 +46,7 @@ final readonly class FollowUpTrigger implements Consumer
         $room = $this->followUps->room($proposal);
 
         if ($room !== null && $this->followUps->obstacle($proposal, AssistantMode::Customer) === null) {
-            dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $room, AssistantMode::Customer, followUpOf: $proposal->id));
+            dispatch(new RunFollowUpTurn($event->companyId, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $proposal->id));
         }
     }
 }

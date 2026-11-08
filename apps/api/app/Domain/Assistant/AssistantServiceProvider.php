@@ -56,6 +56,10 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyC
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
+use App\Domain\Assistant\Sources\Subject\SubjectSource;
+use App\Domain\Assistant\Sources\TurnSource;
+use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\Company\CompanyTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
@@ -121,6 +125,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Subjekty tahu ({@see TurnSubject}). */
     public const string SUBJECTS = 'assistant.subjects';
 
+    /** Zdroje tahu podle podnětu ({@see TurnSource}). */
+    public const string SOURCES = 'assistant.sources';
+
     /** Nástroje parťáka ({@see TurnTool}); katalog v1 přinese #104. */
     public const string TOOLS = 'assistant.tools';
 
@@ -143,6 +150,7 @@ final class AssistantServiceProvider extends ServiceProvider
     {
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class], self::SUBJECTS);
+        $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class,
@@ -163,6 +171,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
         ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
+        TurnSources::bind($this->app, self::SOURCES);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
         CueGuards::bind($this->app, self::CUE_GUARDS);

@@ -7,13 +7,13 @@ use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\StepVerdict;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 
 /**
  * Krok brány pro navazující tah (#731): tah jen předává, co řekl řemeslník, a vyřízené zprávy má jen
  * v historii. Smí číst, odpovědět a zeptat se řemeslníka; co něco mění (podržení, nová poptávka), odmítne,
- * aby z toho, co zákazník chtěl dřív, nevzniklo nic podruhé. Rozhoduje typ, na kterém nástroj deklaruje
- * třídu rizika, ne jméno nástroje: akce je zápis, jediná povolená je otázka řemeslníkovi.
+ * aby z toho, co zákazník chtěl dřív, nevzniklo nic podruhé. Rozhoduje třída, kterou nástroj deklaruje, ne
+ * jeho jméno: akce je zápis, povolená je jen otázka řemeslníkovi ({@see TradesmanQuestionTool}), poznámka ne.
  */
 final readonly class FollowUpStep implements GateStep
 {
@@ -28,9 +28,9 @@ final readonly class FollowUpStep implements GateStep
 
     public function decide(GateCall $call): StepVerdict
     {
-        $risk = $call->tool()->riskType();
+        $tool = $call->tool();
 
-        return ! is_a($risk, Action::class, true) || $risk === RaiseProposal::class || $this->journal->followUpOf($call->turn) === null
+        return ! is_a($tool->riskType(), Action::class, true) || $tool instanceof TradesmanQuestionTool || $this->journal->followUpOf($call->turn) === null
             ? StepVerdict::pass()
             : StepVerdict::reject(self::NOT_HERE);
     }

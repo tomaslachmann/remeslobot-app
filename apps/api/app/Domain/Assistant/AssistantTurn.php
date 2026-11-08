@@ -23,5 +23,7 @@ final readonly class AssistantTurn
         /** Otisk promptu, instrukcí režimu a definic nástrojů, se kterými tah začal. */
         public string $agentVersion,
         public CarbonImmutable $startedAt,
+        /** Podnět tahu (`assistant_turns.trigger`): určuje, odkud tah bere vstupy. */
+        public string $trigger = 'message',
     ) {}
 }

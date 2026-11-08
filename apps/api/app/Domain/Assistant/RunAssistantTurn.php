@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant;
 
-use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -27,9 +26,6 @@ use Throwable;
  *
  * Jeden job je jeden tah. Když po něm zůstaly nezodpovězené vstupy (přišly během tahu),
  * odešle job pro další tah.
- *
- * S `$followUpOf` job nejdřív založí navazující tah k návrhu ({@see CustomerFollowUp}). Když na
- * subjektu běží jiný tah, dokončí ten a pošle se znovu, navazující tah se neztratí.
  */
 #[MaxExceptions(3)]
 final class RunAssistantTurn implements ShouldQueue
@@ -48,8 +44,6 @@ final class RunAssistantTurn implements ShouldQueue
         public int $round = 0,
         /** Hranice vstupů z prvního vypršení ({@see RecoverAssistantTurn}); nový podnět ji nemá. */
         public ?string $untilInputId = null,
-        /** Návrh, na který má navázat tah pro zákazníka ({@see CustomerFollowUp}). */
-        public ?string $followUpOf = null,
     ) {
         $this->onQueue('assistant');
     }
@@ -69,12 +63,7 @@ final class RunAssistantTurn implements ShouldQueue
 
     public function handle(AssistantTurns $turns): void
     {
-        $waiting = $this->followUpOf !== null && ! app(CustomerFollowUp::class)->start($this->companyId, $this->mode, $this->subjectType, $this->subjectId, $this->followUpOf);
-        $more = $turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode);
-
-        if ($waiting) {
-            dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $this->mode, followUpOf: $this->followUpOf));
-        } elseif ($more) {
+        if ($turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode)) {
             dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $this->mode));
         }
     }
@@ -82,19 +71,11 @@ final class RunAssistantTurn implements ShouldQueue
     /**
      * Vyčerpané pokusy: úklid předá samostatný job. Selhal-li tah, nese jeho ID a pokus; jinak
      * (`MaxAttemptsExceededException` po čekání ve frontě nebo na zámek, pád před založením
-     * tahu) žádný tah neukončí. Navazující tah, který ani nezačal, zkusí další kolo se zpožděním:
-     * žádný vstup subjektu ho nedrží, úklid by o něm nevěděl.
+     * tahu) žádný tah neukončí.
      */
     public function failed(?Throwable $exception = null): void
     {
         $turn = $exception instanceof TurnFailed ? $exception : null;
-
-        if ($turn === null && $this->followUpOf !== null && $this->round < RecoverAssistantTurn::ROUNDS) {
-            $next = $this->round + 1;
-            dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $next, followUpOf: $this->followUpOf))->delay(RecoverAssistantTurn::delayAfter($next));
-
-            return;
-        }
 
         dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round, $this->untilInputId));
     }

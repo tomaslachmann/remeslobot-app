@@ -13,15 +13,23 @@ final readonly class TurnInputs
     /**
      * @param  list<TurnInput>  $items
      * @param  string|null  $personId  čí je subjekt (místnost člověka); `null` u místnosti bez člověka
+     * @param  bool  $historyToEnd  historie sahá až do konce subjektu: vstup není zpráva subjektu (#731)
      */
     public function __construct(
         public array $items,
         public ?string $personId,
+        public bool $historyToEnd = false,
     ) {}
 
     public function isEmpty(): bool
     {
         return $this->items === [];
+    }
+
+    /** Zpráva, před kterou končí historie tahu; `null` = historie sahá až do konce. */
+    public function historyBefore(): ?string
+    {
+        return $this->historyToEnd ? null : $this->first()->id;
     }
 
     public function first(): TurnInput

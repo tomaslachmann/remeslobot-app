@@ -6,14 +6,17 @@ use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
-/** Termín čekající na zákazníka přišel na řadu s jedinou připomínkou zákazníkovi. */
-final class AppointmentReminded implements Cueing, LinksAggregates
+/**
+ * Domluvený termín skončil (10 minut po jeho konci, #229): podnět, aby se parťák zamyslel, co
+ * po návštěvě. Stav termínu se nemění.
+ */
+final class AppointmentEnded implements Cueing, LinksAggregates
 {
     use BelongsToAppointment;
 
     public function name(): string
     {
-        return 'appointment.reminded';
+        return 'appointment.ended';
     }
 
     public function version(): int

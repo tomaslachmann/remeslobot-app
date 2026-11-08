@@ -1,0 +1,85 @@
+<?php
+
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\EventConsumers;
+use Tests\Support\Appointments;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Časovače termínu jako události (#229): `appointment.hold_expiring` jen zapíše událost, zprávu
+ * pošle až (do #231 dočasný) konzument; lhůta brzy ráno posune událost na začátek posledního
+ * otevřeného okna; domluvený termín 10 minut po konci zapíše `appointment.ended`. Konzumenti vidí
+ * jen commitnuté události, proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    RecordingOutbound::reset();
+});
+
+it('časovač lhůty jen zapíše appointment.hold_expiring, připomínku pošle až konzument', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Appointments::timers();
+
+    expect(array_column($scene->events('appointment.hold_expiring'), 'aggregate_id'))->toBe([$id])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect(RecordingOutbound::$sent)->toHaveCount(1);
+});
+
+it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledního otevřeného okna před ní', function () {
+    // Pátek 19:00 nabídne pondělí 8:00: lhůta je začátek termínu, okno ráno v pondělí otevře až
+    // v 8:00, poslední otevřené okno před ní je neděle 8–18 (okno připomínky i o víkendu).
+    $this->travelTo(Appointments::at('2026-11-13 19:00'));
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-16 08:00'));
+
+    expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-16 08:00')))->toBeTrue()
+        ->and($scene->load($id)->timer)->toBe('hold_expiring')
+        ->and($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-15 08:00')))->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-11-15 08:00'));
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+});
+
+it('domluvený termín 10 minut po konci zapíše appointment.ended a stav nemění', function () {
+    $scene = Appointments::scene();
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $this->travelTo(Appointments::at('2026-11-11 10:09'));
+    Appointments::timers();
+    expect($scene->events('appointment.ended'))->toBe([]);
+
+    $this->travelTo(Appointments::at('2026-11-11 10:10'));
+    Appointments::timers();
+    Appointments::timers();
+
+    expect($scene->events('appointment.ended'))->toHaveCount(1)
+        ->and($scene->events('appointment.ended')[0]['payload'])->toBe(['job_id' => $scene->jobId])
+        ->and($scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and($scene->load($id)->timer)->toBeNull();
+});
+
+it('zrušený termín appointment.ended nezapíše', function () {
+    $scene = Appointments::scene();
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($scene->cancel($scene->customer(), $id));
+
+    $this->travelTo(Appointments::at('2026-11-11 12:00'));
+    Appointments::timers();
+
+    expect($scene->events('appointment.ended'))->toBe([]);
+});

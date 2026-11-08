@@ -4,7 +4,7 @@ namespace App\Domain\Appointments\Consumers;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Events\AppointmentReminded;
+use App\Domain\Appointments\Events\AppointmentHoldExpiring;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
@@ -18,7 +18,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Jediná připomínka zákazníkovi k termínu, který čeká na jeho potvrzení (rozhodnutí zakladatele
- * 6 v #27). Zprávu zahajuje parťák (`initiated_by = assistant`), takže na ni odchozí zprávy
+ * 6 v #27), na událost `appointment.hold_expiring`. Je dočasná: připomínku převezme myšlení
+ * parťáka (#231, „Sloučit, natvrdo jen dočasně“), do té doby se chování nemění. Zprávu zahajuje parťák (`initiated_by = assistant`), takže na ni odchozí zprávy
  * (#36) uplatní strop zahajovaných zpráv, tiché hodiny, pevnou hranici i oznámení AI; tento
  * konzument ji jen předá trvale zapojené hranici {@see CustomerOutbox} (zápis v transakci,
  * odeslání po commitu). Klíč je z ID události: opakované zpracování druhou zprávu nepošle.
@@ -43,7 +44,7 @@ final readonly class CustomerReminders implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        if (! $event->is(AppointmentReminded::class)) {
+        if (! $event->is(AppointmentHoldExpiring::class)) {
             return;
         }
         $appointment = Appointment::query()->find($event->aggregateId);

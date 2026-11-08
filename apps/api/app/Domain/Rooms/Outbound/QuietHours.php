@@ -22,6 +22,9 @@ final readonly class QuietHours
     /** Bezpečnostní mez hledání průniku okna a zdi; skutečná okna se protnou za pár kroků. */
     private const int MAX_STEPS = 32;
 
+    /** Kolik dní nazpět hledá {@see self::lastOpeningBefore()}; okno firmy se opakuje po týdnu. */
+    private const int LOOKBACK_DAYS = 14;
+
     public function __construct(private HolidayCalendar $holidays) {}
 
     /**
@@ -42,6 +45,34 @@ final readonly class QuietHours
                 return $allowed;
             }
             $at = $allowed;
+        }
+
+        return null;
+    }
+
+    /**
+     * Začátek posledního úseku před `$before`, ve kterém zahajovaná zpráva smí odejít (průnik
+     * okna a zdi, úsek uříznutý v `$before`): poslední otevřené okno před lhůtou. `null`, když
+     * za posledních {@see self::LOOKBACK_DAYS} dní žádný úsek nebyl.
+     */
+    public function lastOpeningBefore(Company $company, CarbonImmutable $before, WorkingHours $window): ?CarbonImmutable
+    {
+        $wall = self::wall($company);
+        $date = $company->timezone->localDate($before);
+
+        for ($day = 0; $day < self::LOOKBACK_DAYS; $day++, $date = $date->previous()) {
+            $last = null;
+            foreach ($window->on($date, $this->holidays) as [$start, $end]) {
+                foreach ($wall->on($date, new NoHolidays) as [$wallStart, $wallEnd]) {
+                    $from = max($start, $wallStart);
+                    if ($from < min($end, $wallEnd, $before)) {
+                        $last = $from;
+                    }
+                }
+            }
+            if ($last !== null) {
+                return $last;
+            }
         }
 
         return null;

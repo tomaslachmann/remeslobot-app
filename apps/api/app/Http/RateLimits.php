@@ -73,7 +73,7 @@ final class RateLimits
     }
 
     /**
-     * Hlídá routu limiter odsud? Jeho 429 má tvar odmítnutí (`TooManyRequests` v kontraktu).
+     * Hlídá routu limiter odsud? Na API trasách má jeho 429 tvar odmítnutí (`TooManyRequests` v kontraktu).
      * Middleware v jakémkoli tvaru: `throttle:{jméno}`, `ThrottleRequests::using(…)` i ve skupině.
      */
     public static function guards(Route $route): bool
@@ -118,6 +118,8 @@ final class RateLimits
 
     /**
      * Klíč každého limitu musí být jiný i při stejné adrese: framework je rozlišuje jen podle klíče.
+     * Hodinový limit je první, protože `Retry-After` hlásí první vyčerpaný limit v seznamu; zákazník
+     * tak nedostane minutu, po které by narazil znovu.
      *
      * TODO(#119): adresa je `$request->ip()`, tedy zatím vždy adresa socketu, protože aplikace žádné
      * proxy nevěří (`trustProxies` v `bootstrap/app.php` není). Za Caddy by se všichni zákazníci
@@ -130,9 +132,9 @@ final class RateLimits
         $address = ClientAddress::key($request->ip());
 
         return [
+            Limit::perHour(self::STOREFRONT_SEND_PER_ADDRESS_PER_HOUR)->by('storefront-send:address:hour:'.$address),
             Limit::perMinute(self::STOREFRONT_SEND_PER_SESSION_PER_MINUTE)->by('storefront-send:session:'.StorefrontLiveAccess::sessionKey($request)),
             Limit::perMinute(self::STOREFRONT_SEND_PER_ADDRESS_PER_MINUTE)->by('storefront-send:address:minute:'.$address),
-            Limit::perHour(self::STOREFRONT_SEND_PER_ADDRESS_PER_HOUR)->by('storefront-send:address:hour:'.$address),
         ];
     }
 

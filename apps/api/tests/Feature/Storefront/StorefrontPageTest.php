@@ -275,14 +275,16 @@ it('hodinový strop adresy platí i pro skript, který si každou minutu počká
     $company = Companies::create('Podlahy Hájek');
     $url = '/'.$company->slug;
     foreach (range(1, 3) as $batch) {
+        $this->travel(61)->seconds();
         foreach (range(1, 20) as $number) {
             sendFromNewBrowser($url, '203.0.113.7', "Dávka {$batch}, zpráva {$number}.")->assertStatus(303);
         }
-        $this->travel(61)->seconds();
     }
 
-    sendFromNewBrowser($url, '203.0.113.7', 'Zpráva navíc.')->assertStatus(429);
-    expect(CompanyActions::count($company, 'room_messages'))->toBe(60);
+    // Vyčerpaný je i minutový limit, zákazník přesto musí dostat delší čekání z hodinového.
+    $rejected = sendFromNewBrowser($url, '203.0.113.7', 'Zpráva navíc.')->assertStatus(429);
+    expect((int) $rejected->headers->get('Retry-After'))->toBeGreaterThan(60)
+        ->and(CompanyActions::count($company, 'room_messages'))->toBe(60);
 });
 
 it('zpráva těsně pod limitem relace projde jako dřív a otevře živý kanál', function () {
@@ -316,4 +318,9 @@ it('po limitu neexistující výloha zůstane obecná 404 a neplatný text se do
     $this->post('/neexistujici-vyloha', ['_token' => $token, 'text' => 'Nikam.'])->assertNotFound()->assertDontSee('Podlahy Hájek');
     $tooLong = str_repeat('a', WriteRoomMessageRequest::MAX_TEXT + 1);
     $this->post($url, ['_token' => $token, 'text' => $tooLong])->assertStatus(429)->assertDontSee($tooLong);
+
+    // Vrácený text je cizí vstup: nesmí zavřít textareu a spustit se na stránce výlohy.
+    $this->post($url, ['_token' => $token, 'text' => '</textarea><script>alert(1)</script>'])->assertStatus(429)
+        ->assertDontSee('</textarea><script>', escape: false)
+        ->assertSee('&lt;/textarea&gt;&lt;script&gt;', escape: false);
 });

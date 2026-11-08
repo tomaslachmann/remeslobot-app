@@ -13,6 +13,7 @@ use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -49,6 +50,7 @@ final readonly class TurnLoop
         private ToolCalls $calls,
         private TurnHandoff $handoff,
         private TurnQuestion $questions,
+        private CustomerFollowUp $followUps,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -142,7 +144,8 @@ final readonly class TurnLoop
     {
         $sources = $this->modes->of($turn->mode)->sources();
 
-        return CompanyContext::run($turn->companyId, fn () => $subject->inputs($turn->subjectId, $sources, $turn->afterInputId, $turn->lastInputId, resume: true));
+        return CompanyContext::run($turn->companyId, fn () => $this->followUps->inputs($turn)
+            ?? $subject->inputs($turn->subjectId, $sources, $turn->afterInputId, $turn->lastInputId, resume: true));
     }
 
     /**

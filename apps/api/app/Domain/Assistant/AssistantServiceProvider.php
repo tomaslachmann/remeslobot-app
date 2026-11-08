@@ -21,6 +21,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
+use App\Domain\Assistant\Gate\FollowUp\FollowUpStep;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
@@ -62,6 +63,7 @@ use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Job\NoOpenJobDocuments;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Subjects\Room\FollowUp\FollowUpTrigger;
 use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
@@ -88,6 +90,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -144,8 +147,8 @@ final class AssistantServiceProvider extends ServiceProvider
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class,
         ], self::TOOLS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class], self::CLAIM_KINDS);
-        $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class], self::CLAIM_KINDS);
+        $this->app->tag([ModeAllowlistStep::class, FollowUpStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
@@ -174,7 +177,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, FollowUpTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class], EventsServiceProvider::TYPES);
     }
 

@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class TurnJournal
 {
+    /** Podnět navazujícího tahu (`assistant_turns.trigger`, CHECK ho znal od začátku). */
+    private const string FOLLOW_UP = 'proposal';
+
     /** Rozpracovaný tah subjektu (i po pádu workeru), nebo `null`. */
     public function running(string $companyId, string $subjectType, string $subjectId): ?AssistantTurn
     {
@@ -44,13 +47,15 @@ final class TurnJournal
     /**
      * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
      * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:
-     * vstupy jiného režimu (jiné kanály) nepřeskočí.
+     * vstupy jiného režimu (jiné kanály) nepřeskočí. Navazující tah ({@see self::startFollowUp()})
+     * zprávy subjektu nebere, takže kurzor neposouvá.
      */
     public function answeredUntil(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?string
     {
         return CompanyContext::run($companyId, fn () => TurnRecord::query()
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
             ->where('state', '<>', TurnState::Running)
+            ->where('trigger', '<>', self::FOLLOW_UP)
             ->whereNull('reopened_at')
             ->orderByDesc('created_at')->orderByDesc('id')
             ->first()?->last_input_id);
@@ -91,6 +96,57 @@ final class TurnJournal
         } catch (UniqueConstraintViolationException) {
             return null;
         }
+    }
+
+    /**
+     * Založí navazující tah k návrhu `$proposalId` (#731): vazba je první krok tahu a zapíše se s ním
+     * v jedné transakci, takže tah bez ní nevznikne. `$inputId` je zpráva, na kterou Bára odpovídá.
+     * `null`, když na subjektu už jiný tah běží.
+     */
+    public function startFollowUp(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $inputId, string $agentVersion, string $proposalId): ?AssistantTurn
+    {
+        try {
+            return $this->write($companyId, function () use ($companyId, $mode, $subjectType, $subjectId, $afterInputId, $inputId, $agentVersion, $proposalId): AssistantTurn {
+                $turn = TurnRecord::on(Connections::LOG)->create([
+                    'company_id' => $companyId,
+                    'mode' => $mode,
+                    'subject_type' => $subjectType,
+                    'subject_id' => $subjectId,
+                    'trigger' => self::FOLLOW_UP,
+                    'after_input_id' => $afterInputId,
+                    'last_input_id' => $inputId,
+                    'agent_version' => $agentVersion,
+                    'state' => TurnState::Running,
+                ])->refresh()->turn();
+                $this->recordProposal($turn, $proposalId);
+
+                return $turn;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
+    }
+
+    /** Návrh, na který tah navazuje; `null` = běžný tah. */
+    public function followUpOf(AssistantTurn $turn): ?string
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn): ?string {
+            if (! TurnRecord::query()->whereKey($turn->id)->where('trigger', self::FOLLOW_UP)->exists()) {
+                return null;
+            }
+            $proposalId = TurnStepRecord::query()->where(['turn_id' => $turn->id, 'kind' => TurnStepKind::Proposal])->orderBy('seq')->value('proposal_id');
+
+            return is_string($proposalId) ? $proposalId : null;
+        });
+    }
+
+    /** Vznikl už k návrhu navazující tah? */
+    public function followedUp(string $companyId, string $proposalId): bool
+    {
+        return CompanyContext::run($companyId, fn () => TurnStepRecord::query()
+            ->where(['kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])
+            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::FOLLOW_UP)->select('id'))
+            ->exists());
     }
 
     /**

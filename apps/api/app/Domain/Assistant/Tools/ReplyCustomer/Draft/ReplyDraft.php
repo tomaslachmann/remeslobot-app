@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
@@ -19,8 +20,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnHandoff;
-use App\Domain\People\Person;
-use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -47,6 +46,7 @@ final readonly class ReplyDraft
         private ClaimCheck $check,
         private TurnQuestion $questions,
         private TurnHandoff $handoff,
+        private CustomerFollowUp $followUps,
     ) {}
 
     /**
@@ -97,7 +97,7 @@ final readonly class ReplyDraft
         $waiting = $this->handoff->waiting($run->turn, $topic);
 
         if ($waiting === null) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, true, [], $topic);
+            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $this->templateFollows($run->turn), [], $topic);
 
             return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true);
         }
@@ -124,7 +124,7 @@ final readonly class ReplyDraft
         $waiting = is_array($reply) ? $this->handoff->waiting($run->turn, $topic) : null;
 
         if ($waiting === null) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $reply instanceof ToolOutcome, [], $topic);
+            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), [], $topic);
 
             return;
         }
@@ -176,6 +176,12 @@ final readonly class ReplyDraft
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(ReplyCustomerTool::NOT_SENT) : null;
     }
 
+    /** Dostane zákazník od zálohy šablonu předání? Navazující tah ji neposílá ({@see TurnMode::notifiesCustomer()}). */
+    private function templateFollows(AssistantTurn $turn): bool
+    {
+        return $this->followUps->words($turn) === null;
+    }
+
     /** Kolik pokusů tah spotřeboval, i neúspěšným návrhem karty (ten nástroj taky skládá). */
     private function failedCalls(AssistantTurn $turn): int
     {
@@ -196,11 +202,7 @@ final readonly class ReplyDraft
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
     private function reachable(AssistantTurn $turn): bool
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn): bool {
-            $personId = RoomCustomer::of($turn->subjectId);
-
-            return $personId !== null && Person::query()->findOrFail($personId)->reply_mode !== ReplyMode::Silent;
-        });
+        return CompanyContext::run($turn->companyId, fn (): bool => $this->followUps->reachable($turn->subjectId));
     }
 
     /**
@@ -214,9 +216,11 @@ final readonly class ReplyDraft
         [$script, $claims] = $this->replyClaims->of($call, $turn);
         $phrases = [];
         $supports = [];
+        $words = $this->followUps->words($turn);
 
         foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
-            if ($kind === null || $support === null) {
+            // Tvrzení, které se opírá o slova řemeslníka, platí jen v tahu, který je doopravdy dostal.
+            if ($kind === null || $support === null || (($support['rests_on'] ?? null) === ClaimCheck::TRADESMAN_WORDS && $words === null)) {
                 $advice = $kind instanceof GuidesRetry ? CompanyContext::run($turn->companyId, fn () => $kind->retryAdvice($claim, $script)) : null;
 
                 return $advice === null ? $this->unsupported($turn, $index + 1, $kind) : $this->failed($turn, $advice);
@@ -234,7 +238,7 @@ final readonly class ReplyDraft
         $violation = $text->violation();
 
         return $violation === null
-            ? $this->afterCheck($turn, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports)
+            ? $this->afterCheck($turn, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $words)
             : $this->failed($turn, $violation);
     }
 
@@ -268,17 +272,19 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil: jazyk posoudí
-     * model, kód dodá fakta (rozhodnutí manažera k #626). Není to druh tvrzení, model je neposílá.
+     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil, a slova řemeslníka
+     * doručená tomuto tahu: jazyk posoudí model, kód dodá fakta (rozhodnutí manažera k #626, #731). Není
+     * to druh tvrzení, model je neposílá.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
      * @param  list<array<string, mixed>>  $supports
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
-    private function afterCheck(AssistantTurn $turn, array $reply, array $supports): array|ToolOutcome
+    private function afterCheck(AssistantTurn $turn, array $reply, array $supports, ?string $words): array|ToolOutcome
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
-        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions]);
+        $said = $words === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $words]]];
+        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$said]);
 
         if ($findings === []) {
             return $reply;

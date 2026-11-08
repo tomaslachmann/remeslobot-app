@@ -10,6 +10,9 @@ use Carbon\CarbonImmutable;
  */
 final readonly class TurnInput
 {
+    /** Vstup jsou slova řemeslníka k věci, kterou mu Bára předala, ne zpráva zákazníka (#731). */
+    public const string FROM_TRADESMAN = 'tradesman';
+
     public function __construct(
         public string $id,
         /** Odkud vstup přišel (jméno kanálu). */
@@ -22,12 +25,19 @@ final readonly class TurnInput
          * @var array{question: string, asked_at: string|null}|null
          */
         public ?array $inReplyTo = null,
+        /** Od koho vstup je, když to není zákazník ({@see self::FROM_TRADESMAN}); `source` je pak kanál, kterým Bára odpoví. */
+        public ?string $from = null,
     ) {}
+
+    public function isFromTradesman(): bool
+    {
+        return $this->from === self::FROM_TRADESMAN;
+    }
 
     /**
      * Obal pro model.
      *
-     * @return array{source: string, received_at: string, body: string, in_reply_to?: array{question: string, asked_at: string|null}}
+     * @return array{source: string, received_at: string, body: string, in_reply_to?: array{question: string, asked_at: string|null}, from?: string}
      */
     public function envelope(): array
     {
@@ -36,6 +46,7 @@ final readonly class TurnInput
             'received_at' => $this->receivedAt->utc()->format(DATE_ATOM),
             'body' => $this->body,
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
+            ...($this->from === null ? [] : ['from' => $this->from]),
         ];
     }
 }

@@ -8,6 +8,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
@@ -38,7 +39,7 @@ use Tests\Support\Rooms;
 /*
  * Bára sama zavře předání podle odpovědi řemeslníka v rozhovoru (#616; zakladatel 7. 11. 2026: „Bára ji
  * zavře sama (Recommended)“, 8. 11. 2026: „Jen předání (Recommended)“). Že je to odpověď, posoudí model
- * (tady fake); kód hlídá vlastníka, stav a druh obsahu. Co dostane zákazník, řeší #731.
+ * (tady fake); kód hlídá vlastníka, stav a druh obsahu. Co dostane zákazník, ukazuje `CustomerFollowUpTest` (#731).
  * Tah zapisuje vlastním spojením, proto čistá databáze.
  */
 
@@ -124,7 +125,7 @@ function expectNotClosable(Appointments $scene, string $id, string $said = 'Mů�
         ->and(readProposal($scene->company, $id)->status)->toBe(ProposalStatus::Pending);
 }
 
-it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, že se tím nikomu nic neposílá', function () {
+it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, že to zákazníkovi předá', function () {
     $handoff = raisedHandoff($this->scene);
 
     $model = TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
@@ -136,12 +137,13 @@ it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, �
         ->and(closeResults($model))->toBe([[CloseHandoffTool::CLOSED, false]]);
 });
 
-it('zavřením se k zákazníkovi nic nespustí: žádný tah pro něj nevznikne', function () {
+it('zavřením vznikne pro zákazníka právě jeden navazující job', function () {
+    app(EventConsumers::class)->run(); // konzument si založí kurzor (StartFrom::Now)
     $handoff = raisedHandoff($this->scene);
     TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
     app(EventConsumers::class)->run();
 
-    Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Customer);
+    expect(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Customer && $job->followUpOf === $handoff))->toHaveCount(1);
 });
 
 it('dvojí zavření i ťuknutí před zavřením: první vyhrává, druhý dostane, že už nečeká', function (bool $tapFirst) {
@@ -308,7 +310,8 @@ it('neplatné ID nic neshodí a předání z rozhovoru kolegy je, jako by neček
 it('předání z jeho vlastního rozhovoru zavře, i když žádnou místnost nemá', function () {
     $handoff = conversationHandoff($this->scene, $this->scene->workerId);
 
-    TradesmanTurns::ask($this->scene, 'Vyřízeno.', [closeHandoffCall($handoff, 'Vyřízeno.'), Reply::withText('Dobře.')]);
+    $model = TradesmanTurns::ask($this->scene, 'Vyřízeno.', [closeHandoffCall($handoff, 'Vyřízeno.'), Reply::withText('Dobře.')]);
 
-    expect(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Answered);
+    expect(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Answered)
+        ->and(closeResults($model))->toBe([[CloseHandoffTool::SETTLED.' '.CustomerFollowUp::NOT_A_CUSTOMER, false]]);
 });

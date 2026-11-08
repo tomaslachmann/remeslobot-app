@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
@@ -15,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -27,7 +29,9 @@ use Illuminate\Support\Str;
  * že ji jde v rozhovoru zavřít ({@see AnswerInConversation}) a že `said` jsou doslova řemeslníkova slova
  * z tohoto tahu, takže se do odpovědi nedostane to, co řekl někdo jiný (třeba zákazník v obsahu).
  *
- * Zákazníkovi nástroj nic neposílá (TODO(#731)).
+ * Sám nástroj zákazníkovi nic neposílá: po zavření na to naváže samostatný tah ({@see CustomerFollowUp}, #731;
+ * zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“), když k zákazníkovi vůbec jde. Výsledek Báře řekne
+ * po pravdě, co bude dál, ať to neřekne řemeslníkovi jinak.
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class CloseHandoffTool implements TurnTool
@@ -35,7 +39,7 @@ final readonly class CloseHandoffTool implements TurnTool
     public const string NAME = 'close_handoff';
 
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpověděl na věc od zákazníka, která na něj čekala (mezi open_proposals s kind handoff, je u ní, co zákazník chtěl). '
-        .'Věc se tím u něj vyřídí, zákazníkovi se tím nic nenapíše. '
+        .'Věc se tím u něj vyřídí a výsledek ti řekne, jestli se to zákazník dozví. '
         .'Posuď, jestli je to opravdu odpověď na tuhle věc: když se jen ptá, přemýšlí nahlas nebo mluví o něčem jiném, nevolej to. '
         .'Jiné věci než handoff si vyřizuje sám ťuknutím, ty takhle zavřít nejde.';
 
@@ -43,8 +47,10 @@ final readonly class CloseHandoffTool implements TurnTool
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle věci, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle.';
 
-    /** TODO(#731): až se Bára vrátí k zákazníkovi sama, věta se změní. */
-    public const string CLOSED = 'Vyřízeno, tahle věc na něj už nečeká. Tímhle se nikomu nic neposílá: když se to týká zákazníka, řekni řemeslníkovi po pravdě, že se to zákazník sám nedozví a ať se mu ozve sám.';
+    public const string SETTLED = 'Vyřízeno, tahle věc na něj už nečeká.';
+
+    /** Zákazník se to dozví v samostatném tahu; cena, termín a sleva jdou přes kartu (#731). */
+    public const string CLOSED = self::SETTLED.' Zákazníkovi to hned napíšeš podle jeho slov, samostatně. Řekni řemeslníkovi po pravdě, že mu to předáš, a když v tom je cena, termín nebo sleva, že mu přijde karta ke schválení.';
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 
@@ -60,6 +66,7 @@ final readonly class CloseHandoffTool implements TurnTool
         private Proposals $proposals,
         private TurnSubjects $subjects,
         private TurnModes $modes,
+        private CustomerFollowUp $followUps,
     ) {}
 
     public function name(): string
@@ -102,14 +109,14 @@ final readonly class CloseHandoffTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // Obnova tahu kontroly stavu přeskočí: akce pod tímto klíčem už proběhla.
-        $done = $this->actions->completed($run->actor(), AnswerInConversation::class, $run->idempotencyKey);
-        if ($done !== null) {
-            return ToolOutcome::fromAction($done, self::CLOSED);
-        }
-
         $id = $call->input['proposal_id'] ?? null;
         $said = $call->input['said'] ?? null;
+
+        // Obnova tahu kontroly stavu přeskočí: akce pod tímto klíčem už proběhla.
+        $done = $this->actions->completed($run->actor(), AnswerInConversation::class, $run->idempotencyKey);
+        if ($done !== null && is_string($id)) {
+            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id)));
+        }
 
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
             return ToolOutcome::error(self::NOT_WAITING);
@@ -118,16 +125,24 @@ final readonly class CloseHandoffTool implements TurnTool
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
-        return $this->outcome($this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said)), $run->idempotencyKey));
+        return $this->outcome($run, strtolower($id), $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said)), $run->idempotencyKey));
     }
 
-    private function outcome(Result $result): ToolOutcome
+    private function outcome(ToolRun $run, string $id, Result $result): ToolOutcome
     {
         if ($result->ok()) {
-            return ToolOutcome::fromAction($result, self::CLOSED);
+            return ToolOutcome::fromAction($result, $this->closed($run, $id));
         }
 
         return ToolOutcome::fromAction($result, $result->rejectionCode('') === 'not_closable_in_conversation' ? self::NOT_CLOSABLE : self::NOT_WAITING);
+    }
+
+    /** Co po zavření Bára řemeslníkovi po pravdě řekne: předá to zákazníkovi, nebo proč ne. */
+    private function closed(ToolRun $run, string $id): string
+    {
+        $obstacle = CompanyContext::run($run->turn->companyId, fn (): ?string => $this->followUps->obstacle(Proposal::query()->findOrFail($id)));
+
+        return $obstacle === null ? self::CLOSED : self::SETTLED.' '.$obstacle;
     }
 
     /** Čeká ta věc na uživatele tahu, vidí ji ve své firmě a nepatří do cizího rozhovoru? */

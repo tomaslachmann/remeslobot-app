@@ -178,10 +178,12 @@ final readonly class CustomerMode implements ScriptedMode
     /**
      * Šablonu dostane, když tah má vstup, na který odpovídá, a zákazníkovi ještě neodešla odpověď:
      * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní.
+     * Vstup od řemeslníka šablonu nedostane (#731): zákazník ji už má a znovu by slyšel, že mu to
+     * řemeslník řekne sám, tedy totéž, co teprve mělo přijít.
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && ! $this->answered($turn);
+        return ! $inputs->isEmpty() && ! $inputs->last()->isFromTradesman() && ! $this->answered($turn);
     }
 
     /** Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. */

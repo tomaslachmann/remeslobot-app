@@ -2,6 +2,8 @@
 
 namespace App\Domain\Events;
 
+use App\Domain\Events\Internal\Cursor;
+use App\Domain\Events\Internal\Position;
 use App\Support\Database\Jsonb;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +73,28 @@ final class EventLog
         }
 
         return $links;
+    }
+
+    /**
+     * Čtení pro okrajové čtenáře (třeba výlohu): kde v logu jsou události typu `$type` agregátů
+     * `$aggregateIds` za pozicí `$after` (`tx:seq`, `0:0` = od začátku), ve stejném pravidle jako
+     * konzumenti (ADR 0038), takže později commitnutá starší událost se nepřeskočí.
+     * Vrací ID agregátu a pozici, obsah si čtenář čte ze své tabulky.
+     *
+     * @param  class-string<EventType>  $type
+     * @param  list<string>  $aggregateIds
+     * @param  array<string, string>  $payload  přesná shoda polí payloadu
+     * @return list<array{aggregate_id: string, position: string}>
+     */
+    public function settledAfter(string $type, array $aggregateIds, array $payload, string $after, int $limit): array
+    {
+        CompanyContext::active();
+        if ($aggregateIds === []) {
+            return [];
+        }
+        [$txId, $seq] = explode(':', $after, 2);
+
+        return Cursor::settled($this->types->get($type)->name(), $aggregateIds, $payload, new Position($txId, (int) $seq), $limit);
     }
 
     /**

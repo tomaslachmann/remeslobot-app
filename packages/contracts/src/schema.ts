@@ -2656,6 +2656,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Píše jen tah, který odpovídá zákazníkovi; Hlídač nad místností jen přemýšlí. */
                         typing: boolean;
                         messages: {
                             id: string;
@@ -2667,6 +2668,7 @@ export interface operations {
             };
             404: components["responses"]["ModelNotFoundException"];
             422: components["responses"]["ValidationException"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

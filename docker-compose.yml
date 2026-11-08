@@ -161,6 +161,7 @@ services:
       # Ověření aplikace přes `GET /me`; adresa včetně `/api` jako `servers` v kontraktu.
       API_URL: http://api:8000/api
       STOREFRONT_ORIGIN: ${STOREFRONT_ORIGIN-http://localhost:8000}
+      STOREFRONT_TRUSTED_PROXIES: ${STOREFRONT_TRUSTED_PROXIES:-0}
       GATEWAY_RELAY_SECRET: ${GATEWAY_RELAY_SECRET:-}
     ports:
       - "8080:8080"

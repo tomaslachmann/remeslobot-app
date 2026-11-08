@@ -13,8 +13,11 @@ const api = apiUrl ? createApiClient(apiUrl) : undefined;
 const gateway = createGateway({
   relaySecret: process.env.GATEWAY_RELAY_SECRET,
   identify: api === undefined ? undefined : identifyWith(api),
-  storefrontApi: api,
-  storefrontOrigin: process.env.STOREFRONT_ORIGIN,
+  storefront: {
+    api,
+    origin: process.env.STOREFRONT_ORIGIN,
+    trustedProxies: Number(process.env.STOREFRONT_TRUSTED_PROXIES ?? 0) || 0,
+  },
 });
 gateway.app.listen(port, () => {
   console.log(`gateway na portu ${port}`);

@@ -1,27 +1,68 @@
+// Živá výloha (#24): WebSocket `/storefront/live/{slug}`. Přístup určuje podepsaná cookie, kterou
+// ověřuje Laravel; gateway jen hlídá stropy spojení a předává `typing` a celé zprávy.
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { ApiClient, StorefrontEvent } from '@remeslobot/contracts';
 import { WebSocket, WebSocketServer } from 'ws';
+import { CallGate } from '../connection/call-gate.ts';
+import type { SocketChannel } from '../connection/channel.ts';
+import { CLOSE_UNAUTHORIZED, ignoreSocketError, MAX_PAYLOAD_BYTES, refuse } from '../connection/handshake.ts';
+import { Heartbeat } from '../connection/heartbeat.ts';
+import { clientAddressKey } from './client-address.ts';
+import { ConnectionCaps, STOREFRONT_LIMITS, type StorefrontLimits } from './limits.ts';
 
 export const STOREFRONT_PREFIX = '/storefront/live/';
 
-export function storefrontSockets(api: ApiClient | undefined, origin: string | undefined, intervalMs = 750) {
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+/** Laravel je dočasně nedostupný nebo přetížený; prohlížeč to za chvíli zkusí znovu. */
+const CLOSE_RETRY_LATER = 1013;
+
+/** Dlouho se nic nedělo; prohlížeč se znovu připojí, až se vrátí na stránku. */
+const CLOSE_IDLE = 1000;
+
+/** Velikost stránky odpovědi Laravelu; plná stránka znamená, že má smysl číst hned dál. */
+const PAGE_SIZE = 50;
+
+const TIMEOUT_MS = 3_000;
+
+/** Odmítnutí, které za chvíli může dopadnout jinak (limit, výpadek Laravelu). */
+const temporary = (status: number) => status === 429 || status >= 500;
+
+export interface StorefrontOptions {
+  api?: ApiClient | undefined;
+  origin?: string | undefined;
+  /** Kolik reverzních proxy před gateway dopisuje `X-Forwarded-For`; 0 = nevěřit hlavičce. */
+  trustedProxies?: number | undefined;
+  limits?: Partial<StorefrontLimits> | undefined;
+  heartbeatMs?: number | undefined;
+}
+
+export function storefrontSockets(options: StorefrontOptions = {}): SocketChannel {
+  const { api, origin, trustedProxies = 0 } = options;
+  const limits = { ...STOREFRONT_LIMITS, ...options.limits };
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
+  const heartbeat = new Heartbeat(options.heartbeatMs);
+  const caps = new ConnectionCaps(limits);
+  const calls = new CallGate(limits.concurrentCalls);
+
+  // Prohlížeč odmítnutí při handshaku uvidí jen jako 1006 a zkoušel by to znovu. Tady ví, že nemá.
+  const deny = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    sockets.handleUpgrade(req, socket, head, (ws) => ws.close(CLOSE_UNAUTHORIZED));
+    socket.off('error', ignoreSocketError);
+  };
 
   async function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    const ignore = () => {};
-    socket.on('error', ignore);
+    socket.on('error', ignoreSocketError);
+    if (api === undefined || origin === undefined) return refuse(socket, 503);
     const url = new URL(req.url ?? '/', 'http://gateway');
     const segment = url.pathname.slice(STOREFRONT_PREFIX.length);
+    if (!segment || segment.includes('/')) return refuse(socket, 404);
     const cookie = req.headers.cookie;
-    if (api === undefined || origin === undefined || req.headers.origin !== origin || !cookie) {
-      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-      return;
-    }
-    if (!segment || segment.includes('/')) {
-      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
-      return;
-    }
+    if (req.headers.origin !== origin || !cookie) return deny(req, socket, head);
+
+    const release = caps.take(cookie, clientAddressKey(req, trustedProxies));
+    if (release === null) return refuse(socket, 503);
+    // `ws` může handshake odmítnout bez zavolání obsluhy; místo se vrátí vždy se socketem.
+    socket.once('close', release);
 
     const slug = decodeURIComponent(segment);
     let cursor = url.searchParams.get('after') ?? '0:0';
@@ -29,65 +70,72 @@ export function storefrontSockets(api: ApiClient | undefined, origin: string | u
       params: { path: { slug }, query: { after: cursor } },
       headers: { Cookie: cookie },
       redirect: 'error',
-      signal: AbortSignal.timeout(3_000),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
 
-    const first = await pull().catch(() => null);
-    if (first?.data === undefined) {
-      const denied = first !== null && first.response.status < 500;
-      socket.end(`HTTP/1.1 ${denied ? '403 Forbidden' : '503 Service Unavailable'}\r\nConnection: close\r\n\r\n`);
-      return;
+    const first = await calls.run(() => (socket.destroyed ? Promise.resolve(null) : pull())).catch(() => null);
+    if (first?.data === undefined || socket.destroyed) {
+      release();
+
+      return temporary(first?.response.status ?? 503) ? refuse(socket, 503) : deny(req, socket, head);
     }
 
     const initial = first.data;
-    if (socket.destroyed) return;
     sockets.handleUpgrade(req, socket, head, (ws) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let typing: boolean | undefined;
-      let alive = true;
-      const heartbeat = setInterval(() => {
-        if (!alive) {
-          ws.terminate();
-          return;
-        }
-        alive = false;
-        ws.ping();
-      }, 30_000);
-      heartbeat.unref();
-      const stop = () => {
-        clearInterval(heartbeat);
+      let lastChange = Date.now();
+      const forget = heartbeat.add(ws);
+      ws.on('close', () => {
+        forget();
         clearTimeout(timer);
-      };
-      ws.on('close', stop);
-      ws.on('error', () => { stop(); ws.terminate(); });
-      ws.on('pong', () => { alive = true; });
+      });
+      ws.on('error', () => ws.terminate());
 
       const send = (event: StorefrontEvent) => ws.send(JSON.stringify(event));
       const publish = (data: typeof initial) => {
         if (ws.readyState !== WebSocket.OPEN) return;
         if (typing !== data.typing) {
           typing = data.typing;
+          lastChange = Date.now();
           send({ type: 'typing', active: typing });
         }
         for (const message of data.messages) {
           send({ type: 'message', id: message.id, text: message.text, cursor: message.cursor });
           cursor = message.cursor;
+          lastChange = Date.now();
         }
-        timer = setTimeout(() => {
-          void pull().then(({ data: next, response }) => {
-            if (next !== undefined) {
-              publish(next);
-            } else {
-              ws.close(response.status < 500 ? 1008 : 1013);
-            }
-          }).catch(() => ws.close(1013));
-        }, data.messages.length >= 50 ? 0 : intervalMs);
+        const quiet = Date.now() - lastChange;
+        if (quiet >= limits.maxIdleMs) {
+          ws.close(CLOSE_IDLE);
+          return;
+        }
+        const delay = data.messages.length >= PAGE_SIZE ? 0 : data.typing || quiet < limits.activeWindowMs ? limits.activePollMs : limits.idlePollMs;
+        timer = setTimeout(poll, delay);
         timer.unref();
+      };
+      const poll = () => {
+        void calls.run(() => (ws.readyState === WebSocket.OPEN ? pull() : Promise.resolve(null))).then((result) => {
+          if (result === null) return;
+          if (result.data !== undefined) {
+            publish(result.data);
+          } else {
+            ws.close(temporary(result.response.status) ? CLOSE_RETRY_LATER : CLOSE_UNAUTHORIZED);
+          }
+        }).catch(() => ws.close(CLOSE_RETRY_LATER));
       };
       publish(initial);
     });
-    socket.off('error', ignore);
+    socket.off('error', ignoreSocketError);
   }
 
-  return { upgrade, close: () => { for (const ws of sockets.clients) ws.terminate(); sockets.close(); } };
+  return {
+    prefix: STOREFRONT_PREFIX,
+    upgrade,
+    close: () => {
+      heartbeat.stop();
+      for (const ws of sockets.clients) ws.terminate();
+      sockets.close();
+    },
+  };
 }

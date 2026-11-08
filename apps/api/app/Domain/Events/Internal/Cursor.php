@@ -80,6 +80,34 @@ final class Cursor
     }
 
     /**
+     * Události pod hranicí (viz popis třídy) v pořadí čtení: jen pozice a agregát. Čte pod RLS
+     * v kontextu firmy; pole payloadu i typ jsou v kódu volajících, ne ze vstupu.
+     *
+     * @param  list<string>  $aggregateIds
+     * @param  array<string, string>  $payload
+     * @return list<array{aggregate_id: string, position: string}>
+     */
+    public static function settled(string $type, array $aggregateIds, array $payload, Position $after, int $limit): array
+    {
+        $matches = implode('', array_map(fn (string $field) => sprintf(" and payload->>'%s' = ?", $field), array_keys($payload)));
+        $rows = DB::select(
+            sprintf(
+                "select aggregate_id, tx_id::text || ':' || seq::text as position
+                 from domain_events
+                 where type = ? and aggregate_id = any(?::uuid[])%s
+                   and (tx_id, seq) > (?::xid8, ?::bigint)
+                   and tx_id < pg_snapshot_xmin(pg_current_snapshot())
+                 order by tx_id, seq limit ?",
+                $matches,
+            ),
+            [$type, '{'.implode(',', $aggregateIds).'}', ...array_values($payload), $after->txId, $after->seq, $limit],
+        );
+
+        /** @var list<array{aggregate_id: string, position: string}> */
+        return array_values(array_map(fn (mixed $row): array => (array) ($row instanceof stdClass ? $row : new stdClass), $rows));
+    }
+
+    /**
      * Na začátku transakce události: zámek konzumenta do konce transakce (bez přidělení ID
      * transakce, takže nedrží hranici čtení ostatním) a kontrola, že kurzor pořád stojí tam,
      * odkud ho posouváme. Když ho drží jiný worker nebo už kurzor posunul, vrátí false.

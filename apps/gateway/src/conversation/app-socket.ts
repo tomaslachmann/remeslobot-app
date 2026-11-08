@@ -4,28 +4,20 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
+import type { SocketChannel } from '../connection/channel.ts';
+import { ignoreSocketError, MAX_PAYLOAD_BYTES, refuse } from '../connection/handshake.ts';
 import type { Identify, Identity } from './identify.ts';
 import type { ConversationRelay } from './relay.ts';
 import { Watcher, type WatchOptions } from './watcher.ts';
 
 export const APP_PREFIX = '/conversation/';
 
-/** Aplikace do streamu nic neposílá; větší zprávu gateway odmítne (zavře spojení s 1009). */
-export const MAX_PAYLOAD_BYTES = 1024;
-
-export interface AppSockets {
-  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void>;
-  close(): void;
-}
-
-export function appSockets(relay: ConversationRelay, identify: Identify, options: WatchOptions = {}): AppSockets {
+export function appSockets(relay: ConversationRelay, identify: Identify, options: WatchOptions = {}): SocketChannel {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
   const watcher = new Watcher(identify, options);
 
   const upgrade = async (req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
-    // Klient může spojení shodit kdykoli během ověření (ECONNRESET); bez posluchače by chyba
-    // socketu shodila celou gateway. Po předání do `ws` hlídá chyby on.
-    socket.on('error', ignore);
+    socket.on('error', ignoreSocketError);
     const [companyId, ...rest] = (req.url ?? '').slice(APP_PREFIX.length).split('?')[0]?.split('/') ?? [];
     const authorization = req.headers.authorization;
     if (!companyId || rest.length > 0 || authorization === undefined || !authorization.startsWith('Bearer ')) {
@@ -51,20 +43,8 @@ export function appSockets(relay: ConversationRelay, identify: Identify, options
       ws.on('close', forget);
       ws.on('error', forget);
     });
-    socket.off('error', ignore);
+    socket.off('error', ignoreSocketError);
   };
 
-  return { upgrade, close: () => watcher.stop() };
-}
-
-function ignore(): void {}
-
-const REASONS = { 401: 'Unauthorized', 403: 'Forbidden', 503: 'Service Unavailable' } as const;
-
-function refuse(socket: Duplex, status: keyof typeof REASONS): void {
-  if (!socket.writable) {
-    socket.destroy();
-    return;
-  }
-  socket.end(`HTTP/1.1 ${status} ${REASONS[status]}\r\nConnection: close\r\n\r\n`);
+  return { prefix: APP_PREFIX, upgrade, close: () => watcher.stop() };
 }

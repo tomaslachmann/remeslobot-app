@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { identifyWith } from './identify.ts';
 import { access, COMPANY, connected, delta, fakeApi, post, SECRET, start, stopAll, tick, USER } from './testing/harness.ts';
-import { CLOSE_UNAUTHORIZED } from './watcher.ts';
+import { CLOSE_UNAUTHORIZED } from '../connection/handshake.ts';
 
 afterEach(stopAll);
 

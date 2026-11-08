@@ -32,9 +32,10 @@ export type ProposalCards = {
  * (`null`, dokud se nenačte): každý nový záznam může být místo návrhu nebo jeho vyřízení, seznam se
  * proto načte znovu. `today` je dnešek firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne
  * v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu. Nic se
- * neopakuje samo a nic nečeká ve frontě (ADR 0043).
+ * neopakuje samo a nic nečeká ve frontě (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka
+ * o návrzích mlčí a výsledek i neúspěch řekne po návratu.
  */
-export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null) {
+export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean) {
   const { api, newUuid } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiProposalSource(api, companyId), [api, companyId]);
@@ -57,6 +58,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   const shown = useRef(new Set<string>());
   const lastSeq = useRef(newestSeq);
   const lastOpen = useRef<readonly OpenProposal[]>([]);
+  const saidOutcomes = useRef(new Set<string>());
 
   useEffect(() => {
     const previous = lastSeq.current;
@@ -78,10 +80,19 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     (proposal: OpenProposal, outcome: string) => {
       keep(proposal);
       update(proposal.id, { ...IDLE, outcome });
-      announceAfterSpeech(outcome);
     },
     [keep, update],
   );
+
+  // Výsledek ze stavu, ne přímo z `settle`: odpověď může doběhnout, když je rozhovor překrytý místností.
+  useEffect(() => {
+    if (!focused) return;
+    states.forEach(({ outcome }, id) => {
+      if (outcome === null || saidOutcomes.current.has(id)) return;
+      saidOutcomes.current.add(id);
+      announceAfterSpeech(outcome);
+    });
+  }, [focused, states]);
 
   // Návrh, který ze seznamu zmizel, vyřídil někdo jiný nebo server vyřizuje odpověď odsud. Rozběhlá
   // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
@@ -137,7 +148,12 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [kept, open.data]);
 
   const cards: ProposalCards = {
-    stateOf: (proposalId) => states.get(proposalId) ?? IDLE,
+    stateOf: (proposalId) => {
+      const state = states.get(proposalId) ?? IDLE;
+
+      // Proužek s neúspěchem se ohlásí, když se objeví: až po návratu, ne pod místností.
+      return focused || state.failure === null ? state : { ...state, failure: null };
+    },
     choose: (proposal, choice) => void decide(proposal, choice),
   };
 

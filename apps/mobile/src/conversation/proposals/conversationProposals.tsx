@@ -115,12 +115,12 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }
       ) : options.length > 0 ? (
         <SuggestedReplies replies={options} onReply={onReply} disabled={working} />
       ) : null}
+      {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
       {roomId === null ? null : (
         <View style={styles.room}>
           <Button variant="secondary" size="M" icon="usersThree" label={proposalTexts.openRoom} onPress={() => onOpenRoom(roomId)} />
         </View>
       )}
-      {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
     </View>
   );
 }

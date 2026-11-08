@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -34,6 +34,8 @@ export function ConversationScreen({ userId, companyId }: Props) {
 }
 
 function Conversation({ userId, companyId }: Props) {
+  // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
+  const focused = useIsFocused();
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
@@ -42,22 +44,25 @@ function Conversation({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused);
   const allRows = useMemo(
     () => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns],
   );
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
-  const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
+  const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit, focused);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
-  useSentenceAnnouncement(rows, announcedCards);
-  useEffect(() => noteShown(shownProposals(rows)), [noteShown, rows]);
+  useSentenceAnnouncement(rows, announcedCards, focused);
+  useEffect(() => {
+    if (focused) noteShown(shownProposals(rows));
+  }, [focused, noteShown, rows]);
 
   const previous = pages?.at(-1)?.previous_day;
-  const problem = error ?? proposalsError;
+  // Proužek čtečka ohlásí, když se objeví: pod místností by to slyšel k jinému obsahu a po návratu už ne.
+  const problem = focused ? (error ?? proposalsError) : null;
 
   return (
     <View style={styles.screen}>

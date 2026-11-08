@@ -168,7 +168,7 @@ it('slova zákazníka jsou jen text: hvězdičky ani adresa se nekreslí jako ma
   expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'link')).toBe(false);
 });
 
-it('předání nemá tlačítka, odpovídá se vlastními slovy', async () => {
+it('předání nemá tlačítka odpovědi, odpovídá se vlastními slovy', async () => {
   const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Dobrý den.', truncated: false, ...received }));
 
   expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'button')).toBe(false);
@@ -180,6 +180,8 @@ it('zkrácená zpráva vede do místnosti, kde je celá; čtečka větu o histor
   const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie a taky ', truncated: true, ...received }, 'r-1'), onOpenRoom);
   const heard = visibleToReaderOf(card).map((node) => node.props.accessibilityLabel);
 
+  expect(heard).toContain('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.');
+  expect(heard).toContain('Otevřít místnost');
   expect(heard.indexOf('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.')).toBeLessThan(heard.indexOf('Otevřít místnost'));
   await tap(buttonNamed(card, 'Otevřít místnost'));
 

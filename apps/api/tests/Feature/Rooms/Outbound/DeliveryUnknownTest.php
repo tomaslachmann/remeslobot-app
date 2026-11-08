@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -10,6 +11,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\RefusingResendQuestion;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -157,4 +159,48 @@ it('znovu zařadit zprávu jde jen se schváleným návrhem k ní: jinak not_app
 
     expect($result->data['code'] ?? null)->toBe('not_approved')
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Unknown);
+});
+
+it('zpráva v neznámém stavu po souhlasu odejde znovu: představení je v textu jednou', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+    TestTransport::$send = 'timeout';
+    Outbound::dispatch('2026-11-03 10:01');
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-03 10:%02d', $minute + 1));
+    }
+    $asked = Outbound::proposals($a)[0];
+    Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve']);
+    expect(CompanyActions::run($a, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
+    TestTransport::$send = 'sent';
+
+    Outbound::dispatch('2026-11-03 10:30');
+    $resent = Outbound::message($a, $message->id);
+
+    expect($resent)->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)->ai_disclosure->toBeTrue()
+        ->and(substr_count((string) $resent->body, 'AI asistentka řemeslníka.'))->toBe(1);
+});
+
+it('zahájená zpráva bez představení po souhlasu odejde znovu: pozdrav je v textu jednou', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'email');
+    Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::dispatch('2026-11-03 10:01');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    TestTransport::$send = 'timeout';
+    Outbound::dispatch('2026-11-03 10:02');
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-03 10:%02d', $minute + 2));
+    }
+    $asked = Outbound::proposals($a)[0];
+    Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve']);
+    expect(CompanyActions::run($a, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
+    TestTransport::$send = 'sent';
+
+    Outbound::dispatch('2026-11-03 10:30');
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)
+        ->body->toBe('Dobrý den. Připomínám nabídku na podlahu.');
 });

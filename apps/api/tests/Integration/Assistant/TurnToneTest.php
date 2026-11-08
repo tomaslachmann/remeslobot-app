@@ -63,7 +63,8 @@ it('bez dohody je ve vrstvě 4 výchozí vykání jako pokyn se zdrojem, ve vrst
         ->and($prompt->stablePrefix[2]->text)->toContain(app(Script::class)->for($company->id, null, 'sms', now()->toImmutable())->promptText())
         ->and(Turns::sharedLayers($prompt))->not->toContain('vykáš')
         ->and($prompt->system)->not->toContain(ToneBrief::HEADING)->not->toContain(ToneKind::FALLBACK)
-        ->and(Str::before($prompt->system, 'Místnost'))->toBe('');
+        // Dohoda pro člověka by stála první, před větou o představení (první zpráva, #720).
+        ->and(Str::before($prompt->system, 'Před tvoji odpověď'))->toBe('');
 });
 
 it('dohoda firmy o tónu je ve vrstvě 4 citovaná se zdrojem a výchozí vykání nahradí', function () {

@@ -165,8 +165,14 @@ it('zamítnutý návrh mimo místnost (rozhovor řemeslníka) podnět nezaloží
     expect(cueOf($a, new ProposalSettled, ['subject_id' => $tradesman, 'outcome' => 'declined', 'step_id' => null], $question))->toBeNull();
 });
 
-/** Předání nad místností pod klíčem předání tahu, jak ho založí záloha tahu; vrátí ID návrhu a ID tahu. */
-function roomHandoff(Company $company, string $room): array
+/**
+ * Předání nad místností pod klíčem tahu, jak ho založí záloha tahu (výchozí {@see TurnKey::handoff()})
+ * nebo poslední pojistka; vrátí ID návrhu a ID tahu.
+ *
+ * @param  (Closure(string): string)|null  $key  klíč z ID tahu
+ * @return array{string, string}
+ */
+function roomHandoff(Company $company, string $room, ?Closure $key = null): array
 {
     $turnId = (string) Str::uuid7();
     $handoff = Proposals::send($company, new RaiseProposal(
@@ -177,7 +183,7 @@ function roomHandoff(Company $company, string $room): array
             'kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
             'pending_tools' => [], 'customer_notified' => true,
         ],
-        idempotencyKey: TurnKey::handoff($turnId),
+        idempotencyKey: ($key ?? TurnKey::handoff(...))($turnId),
         turnId: $turnId,
         agentVersion: 'test-1',
     ));
@@ -185,15 +191,16 @@ function roomHandoff(Company $company, string $room): array
     return [Proposals::id($handoff), $turnId];
 }
 
-it('předání nad místností budí jen po tahu customer', function (bool $customer) {
+it('předání nad místností budí jen po tahu customer', function (bool $customer, Closure $key) {
     FixedTurnOrigins::allow(null, $customer);
     $a = Companies::create('Hájek podlahy');
     $room = Proposals::room($a);
-    [$handoff, $turn] = roomHandoff($a, $room);
+    [$handoff, $turn] = roomHandoff($a, $room, $key);
     $subject = cueOf($a, new ProposalRaised, ['subject_id' => $room, 'requires_signature' => false, 'turn_id' => $turn], $handoff);
 
     expect([$subject?->type, $subject?->id])->toBe($customer ? ['room', $room] : [null, null]);
-})->with(['tah customer' => [true], 'jiný režim nebo neznámý tah' => [false]]);
+})->with(['tah customer' => [true], 'jiný režim nebo neznámý tah' => [false]])
+    ->with(['předání' => [TurnKey::handoff(...)], 'poslední pojistka' => [TurnKey::lastResort(...)]]);
 
 it('jiný návrh tahu customer a návrh bez tahu podnět nezaloží', function () {
     FixedTurnOrigins::allow(null, true);

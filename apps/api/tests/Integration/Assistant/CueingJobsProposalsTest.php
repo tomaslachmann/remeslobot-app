@@ -14,10 +14,15 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RemoveJobContact;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\TurnOrigins;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -149,3 +154,40 @@ it('návrh v místnosti s ostatními výsledky: podnět nevzniká', function (st
     'approved' => ['approved', fn (Company $a, string $room) => Proposals::answer($a, Proposals::tradesman($a), Proposals::approval($a, $room), ['decision' => 'approve'])],
     'answered' => ['answered', fn (Company $a, string $room) => Proposals::answer($a, Proposals::tradesman($a), Proposals::question($a, $room), ['text' => 'V pátek po obědě.'])],
 ]);
+
+it('předání pod klíčem skutečného tahu budí jen po tahu customer', function (AssistantMode $mode, Closure $key, bool $cues) {
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    $turn = Turns::finished($a, $mode, $room);
+    cueingConsumers();
+
+    Proposals::send($a, new RaiseProposal(
+        type: 'question',
+        subjectType: 'room',
+        subjectId: $room,
+        payload: [
+            'kind' => 'handoff', 'reason' => 'tool_limit', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
+            'pending_tools' => [], 'customer_notified' => false,
+        ],
+        idempotencyKey: $key($turn),
+        turnId: $turn,
+        agentVersion: 'test-1',
+    ));
+    cueingConsumers();
+
+    expect(cueingCueOf($a, 'proposal.raised')?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event] : null)
+        ->and(cueingTurns($a))->toBe($cues ? [['room', $room]] : []);
+})->with([
+    'customer, předání' => [AssistantMode::Customer, TurnKey::handoff(...), true],
+    'customer, poslední pojistka' => [AssistantMode::Customer, TurnKey::lastResort(...), true],
+    'watcher' => [AssistantMode::Watcher, TurnKey::handoff(...), false],
+    'tradesman' => [AssistantMode::Tradesman, TurnKey::handoff(...), false],
+]);
+
+it('režim tahu čte skutečný adaptér: customer jen tah customer, neznámý tah ani ne-UUID ne', function () {
+    $a = Companies::create('Hájek podlahy');
+    $turns = array_map(fn (AssistantMode $mode) => Turns::finished($a, $mode), [AssistantMode::Customer, AssistantMode::Watcher, AssistantMode::Tradesman]);
+    $fromCustomer = fn (string $turnId) => CompanyContext::run($a->id, fn () => app(TurnOrigins::class)->fromCustomer($turnId));
+
+    expect(array_map($fromCustomer, [...$turns, (string) Str::uuid7(), 'turn-1']))->toBe([true, false, false, false, false]);
+});

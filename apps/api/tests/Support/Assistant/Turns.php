@@ -21,6 +21,7 @@ use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -76,6 +77,21 @@ final class Turns
     public static function run(Company $company, string $roomId, AssistantMode $mode = AssistantMode::Customer): bool
     {
         return app(AssistantTurns::class)->run($company->id, RoomTurnSubject::NAME, $roomId, $mode);
+    }
+
+    /**
+     * Doběhlý tah v režimu `$mode` nad místností zapsaný rovnou (pod vlastníkem schématu, mimo
+     * transakci testu); vrátí ID tahu. Pro návrhy, které mají skutečný tah, bez běhu modelu.
+     */
+    public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null): string
+    {
+        $id = (string) Str::uuid7();
+        DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+            'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => RoomTurnSubject::NAME, 'subject_id' => $roomId ?? (string) Str::uuid7(),
+            'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
+        ]);
+
+        return $id;
     }
 
     /**

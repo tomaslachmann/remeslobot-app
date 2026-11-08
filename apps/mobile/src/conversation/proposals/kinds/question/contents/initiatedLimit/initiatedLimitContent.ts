@@ -17,7 +17,7 @@ const labelOf = labelsFrom({ send_anyway: texts.sendAnyway, do_not_send: texts.d
  * ji jako odpověď vlastními slovy zavře bez odeslání, jinak by otevřená zůstala navždy (otázka nemá
  * nabídku zrušení ani platnost).
  * TODO(#547): komu to je a „Otevřít místnost“; výpis nese jen `room_id`, ne jméno zákazníka.
- * TODO(#685): karta s textem zprávy, se kterou řemeslník souhlasí; výpis ho zatím nenese.
+ * TODO(#698): karta s textem zprávy, se kterou řemeslník souhlasí; výpis ho zatím nenese.
  */
 export const initiatedLimitContent: QuestionContent<'initiated_limit'> = ({ local_date, limit, withdrawal }) => {
   const sentence = texts.sentence(longDate(calendarDay(local_date)), limit);

@@ -5,6 +5,7 @@ import { isRejection, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
+import { useReadFailure } from './failures/useReadFailure';
 import { proposalsKey } from './proposals/proposalSource';
 import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
@@ -30,6 +31,7 @@ export function useConversation(userId: string, companyId: string) {
     queryFn: ({ pageParam }) => source.day(pageParam),
     getNextPageParam: (page) => page.previous_day?.date ?? null,
   });
+  const readFailure = useReadFailure(days);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   // Poslední záznam z otevření rozhovoru: co přijde po něm, Bára říká právě teď.
@@ -154,7 +156,7 @@ export function useConversation(userId: string, companyId: string) {
     /** Tahy, které aplikace viděla ve streamu a které neskončily, po výpadku i ty, jejichž konci nejde věřit; i bez textu a i když rozepsaná věta zmizela. */
     liveTurns,
     loading: days.isPending,
-    error: sendError ?? (days.error ? failureMessage(days.error) : null),
+    error: sendError ?? (readFailure ? failureMessage(readFailure) : null),
     clearSendError: useCallback(() => setSendError(null), []),
     send,
     seen: source.seen,

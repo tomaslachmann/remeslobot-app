@@ -17,6 +17,8 @@ type Props = {
   icon?: IconName;
   disabled?: boolean;
   busy?: boolean;
+  /** Proč je tlačítko neaktivní nebo co udělá; čtečka to přečte za popiskem. */
+  accessibilityHint?: string | undefined;
   /** Vzhled při stisku bez ťuknutí; jen příběh ve Storybooku ho ukazuje vedle klidu. */
   testOnly_pressed?: boolean;
 };
@@ -26,7 +28,7 @@ type Props = {
  * obsahu; přes celou šířku ho roztáhne rozvržení (akce dole na obrazovce). Při „pracuju“
  * zůstane popisek skrytý na svém místě, takže tlačítko nezmění šířku.
  */
-export function Button({ label, onPress, variant = 'primary', size = 'L', icon, disabled = false, busy = false, testOnly_pressed }: Props) {
+export function Button({ label, onPress, variant = 'primary', size = 'L', icon, disabled = false, busy = false, accessibilityHint, testOnly_pressed }: Props) {
   const { shape, ...looks } = buttonVariants[variant];
   const form = buttonShapes[shape](size);
   const state = buttonAccessibilityState({ disabled, busy });
@@ -36,6 +38,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'L', icon, 
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={state}
       disabled={state.disabled}
       hitSlop={form.hitSlop}

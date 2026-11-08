@@ -10,14 +10,14 @@ import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKi
 type KindProps = { [Kind in WidgetKindName]: { readonly kind: Kind; readonly content: WidgetContent<Kind> } }[WidgetKindName];
 
 /** Schválení pod kartou: jediná hlavní akce (primary), třeba „Pošli e-mail“. */
-type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean };
+type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean; readonly accessibilityHint?: string | undefined };
 
 type Props = KindProps & {
   /** Widget právě přišel: karta jednou vyjede a zazáří (bez „Omezit pohyb“). */
   arriving?: boolean;
   approval?: Approval;
   /** Odpovědi pod schválením („Ještě ne.“). */
-  replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean };
+  replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean; readonly hint?: string | undefined };
   /** Čtečka může přejít na rám: je pak jeden prvek, který přečte celý. */
   anchor?: Ref<ComponentRef<typeof View>> | undefined;
 };
@@ -40,7 +40,7 @@ export function Widget(props: Props) {
         </View>
       </Animated.View>
       {approval ? <Button variant="primary" {...approval} /> : null}
-      {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} /> : null}
+      {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} hint={replies.hint} /> : null}
     </View>
   );
 }

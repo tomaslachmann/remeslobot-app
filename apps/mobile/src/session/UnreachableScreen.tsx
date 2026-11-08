@@ -1,21 +1,35 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useOnReconnect } from '@/connectivity/useOnReconnect';
 import { useServices } from '@/services/ServicesContext';
 import { Button } from '@/ui/controls/button/Button';
 import { Screen } from '@/ui/screen/Screen';
 
 /**
- * Uživatel je přihlášený, ale server teď neodpovídá. Moje rozhodnutí (implementace): jen
- * „zkusit znovu“; lišta „nejsi online“ a poslední data z cache jsou v #112.
+ * Uživatel je přihlášený, ale server teď neodpovídá. Moje rozhodnutí (implementace): jen „zkusit
+ * znovu“. Po připojení to obrazovka zkusí sama, `/me` není dotaz TanStack. Signál, který se vrátí
+ * během rozběhlého pokusu, spustí další: ten rozběhlý mohl selhat ještě bez signálu.
  */
 export function UnreachableScreen() {
   const { session } = useServices();
   const [busy, setBusy] = useState(false);
 
-  const retry = async () => {
+  const running = useRef(false);
+  const wanted = useRef(false);
+
+  const retry = useCallback(async () => {
+    wanted.current = true;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
-    await session.refresh();
+    while (wanted.current && session.getState().status === 'unreachable') {
+      wanted.current = false;
+      await session.refresh();
+    }
+    running.current = false;
     setBusy(false);
-  };
+  }, [session]);
+
+  useOnReconnect(retry);
 
   return (
     <Screen

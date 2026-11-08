@@ -1,4 +1,4 @@
-import { isRejection, type Rejection } from '@/api/rejection';
+import { isNetworkFailure, isRejection, type Rejection } from '@/api/rejection';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 import { ROOM_PAGE, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 
@@ -21,12 +21,15 @@ export type RoomHistoryState = {
 /**
  * Historie místnosti: hlavička, nejnovější stránka zpráv, zúžení na zakázku a dočtení starších.
  * Všechno je online, nic se nikam neukládá (ADR 0043). Odpověď, která patří ke staršímu
- * zúžení, se zahodí. „Zkusit znovu“ zopakuje to, co selhalo, načtené stránky nezahodí.
+ * zúžení, se zahodí. „Zkusit znovu“ zopakuje to, co selhalo, načtené stránky nezahodí. Po návratu
+ * signálu se historie obnoví sama (`reconnected`).
  */
 export class RoomHistory {
   private current: RoomHistoryState;
   private attempt = 0;
   private failed: () => Promise<void> = async () => undefined;
+  /** Signál se vrátil během rozběhlého čtení: to mohlo vyjít ještě bez signálu. */
+  private reconnectedDuringRead = false;
   private readonly listeners = new Set<() => void>();
   /** Co se v historii změnilo od začátku posledního čtení; server to v odpovědi mít nemusí. */
   private readonly writtenDuringRead = new Map<string, RoomMessage>();
@@ -57,12 +60,13 @@ export class RoomHistory {
     try {
       const [room, fresh] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
       if (attempt === this.attempt) {
+        this.reconnectedDuringRead = false;
         const kept = this.olderThan(fresh);
         // Hlavička, kterou mezitím obnovil `refreshRoom`, má přednost před tou z doby začátku čtení.
         this.set({ room: this.current.room ?? room, messages: this.withChangesDuringRead([...kept, ...fresh]), hasOlder: kept.length > 0 ? this.current.hasOlder : fresh.length === ROOM_PAGE, loading: false });
       }
     } catch (failure) {
-      if (attempt === this.attempt) this.fail(failure, this.load);
+      if (attempt === this.attempt) this.readFailed(failure, this.load);
     }
   };
 
@@ -83,9 +87,12 @@ export class RoomHistory {
     try {
       const older = await this.source.messages({ jobId, beforeId: first.id });
       // Skládá se až z toho, co je v historii teď: zpráva mezitím zapsaná nebo vrácená se nesmí ztratit ani vrátit.
-      if (attempt === this.attempt) this.set({ messages: [...older, ...(this.current.messages ?? [])], hasOlder: older.length === ROOM_PAGE, loading: false });
+      if (attempt === this.attempt) {
+        this.reconnectedDuringRead = false;
+        this.set({ messages: [...older, ...(this.current.messages ?? [])], hasOlder: older.length === ROOM_PAGE, loading: false });
+      }
     } catch (failure) {
-      if (attempt === this.attempt) this.fail(failure, this.older);
+      if (attempt === this.attempt) this.readFailed(failure, this.older);
     }
   };
 
@@ -122,7 +129,30 @@ export class RoomHistory {
   };
 
   /** Zopakuje načtení, které selhalo: první stránku, nebo starší zprávy. */
-  readonly retry = (): Promise<void> => this.failed();
+  readonly retry = (): Promise<void> => {
+    this.set({ failure: null });
+
+    return this.failed();
+  };
+
+  /**
+   * Signál je zpátky: načte znovu nejnovější zprávy (zobrazené zůstávají) i hlavičku a dočte starší,
+   * pokud je výpadek přerušil. Během rozběhlého čtení si to jen poznamená; když to čtení spadne na
+   * síti, proběhne obnova jednou po něm.
+   */
+  readonly reconnected = async (): Promise<void> => {
+    if (this.current.loading) {
+      this.reconnectedDuringRead = true;
+
+      return;
+    }
+    const interruptedOlder = this.failed === this.older && isNetworkFailure(this.current.failure);
+    const headerShown = this.current.room !== null;
+    await this.load();
+    if (this.current.failure !== null || this.current.crash !== null) return;
+    if (headerShown) await this.refreshRoom();
+    if (interruptedOlder) await this.older();
+  };
 
   /** Dočtené stránky starší než nejnovější stránka `fresh`; bez navázání na ni (mezera, jiné zúžení) nic. */
   private olderThan(fresh: readonly RoomMessage[]): readonly RoomMessage[] {
@@ -137,6 +167,13 @@ export class RoomHistory {
     const ids = new Set(read.map(({ id }) => id));
 
     return [...read, ...[...this.writtenDuringRead.values()].filter(({ id }) => !ids.has(id))].filter(({ id }) => !this.undoneDuringRead.has(id));
+  }
+
+  private readFailed(failure: unknown, again: () => Promise<void>): void {
+    const recover = this.reconnectedDuringRead && isNetworkFailure(failure);
+    this.reconnectedDuringRead = false;
+    this.fail(failure, again);
+    if (recover) void this.reconnected();
   }
 
   /**

@@ -20,6 +20,7 @@ use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Vrácení přiřazení původní místnosti, pouze na pokyn vlastníka. */
@@ -49,14 +50,28 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
 
         $target = AggregateLookup::find(Room::class, $source->assigned_room_id);
         RoomRecords::lock($context, $target);
-        [$outbound, $reopened] = $this->settleOutbound($context, $source, $target);
+        [$outbound, $reopened, $settled] = $this->settleOutbound($context, $source, $target);
+        // Vstupy, které mohl vzít tah nad cílem: přesunutá historie se do tahů nepočítá (#692).
+        /** @var list<string> $turnInputs */
+        $turnInputs = RoomMessage::query()->where('room_id', $target->id)->where('origin_room_id', $source->id)
+            ->where('direction', MessageDirection::Inbound)->where('excluded_from_turn', false)->pluck('id')->all();
 
         // V cíli zůstane jen to, co z něj skutečně odešlo; historie z původní místnosti i neodeslané se vrací.
         $moved = RoomMessage::query()->where('room_id', $target->id)->where('origin_room_id', $source->id)
             ->where(fn (Builder $query) => $query->whereRaw('dispatched_room_id is distinct from ?', [$target->id])->orWhereIn('status', OutboundStatus::dropped()))
             ->update(['room_id' => $source->id, 'origin_room_id' => null, 'excluded_from_turn' => false]);
         $source->update(['assigned_room_id' => null]);
-        $context->record(RoomUnassigned::class, $source->id, ['target_room_id' => $target->id, 'reopened_input_ids' => $reopened]);
+        $timeline = app(RoomTimeline::class);
+        $context->record(RoomUnassigned::class, $source->id, [
+            'target_room_id' => $target->id,
+            'reopened_input_ids' => $reopened,
+            'turn_input_ids' => $turnInputs,
+            // Zprávy, které původní místnost dostala zpátky a nikdo na ně neodpověděl (rozhodnutí zakladatele 8. 11. 2026).
+            'unanswered_input_ids' => $timeline->assignmentSummary($source->id)['unanswered_ids'],
+            // Hodiny databáze v milisekundách: `occurred_at` má jen sekundy, a tah těsně po vrácení by se s ním spletl.
+            'unassigned_at_ms' => $timeline->clock()->getTimestampMs(),
+            'message_ids' => $settled,
+        ]);
 
         return ['room_id' => $source->id, 'target_room_id' => $target->id, 'moved_count' => $moved, ...$outbound];
     }
@@ -66,7 +81,7 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
      * zakladatele 8. 11. 2026) a ukáže, co už odešlo přiřazenému člověku. Odpověď bez původu vznikla
      * v cíli, takže jiná místnost odchodu u ní není.
      *
-     * @return array{array{sent_ids: list<string>, possibly_sent_ids: list<string>, withdrawn_ids: list<string>}, list<string>} přehled a vstupy zastavených odpovědí
+     * @return array{array{sent_ids: list<string>, possibly_sent_ids: list<string>, withdrawn_ids: list<string>}, list<string>, list<string>} přehled, vstupy zastavených odpovědí a odchozí zprávy navázané na vrácení
      */
     private function settleOutbound(ActionContext $context, Room $source, Room $target): array
     {
@@ -93,6 +108,6 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             }
         }
 
-        return [$settled, array_map(strval(...), array_keys($reopened))];
+        return [$settled, array_map(strval(...), array_keys($reopened)), array_values(array_map(strval(...), $messages->modelKeys()))];
     }
 }

@@ -146,13 +146,13 @@ it('nad místností přiřazeného člověka zastavení podnět nezaloží', fun
     Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectId === $target);
 });
 
-it('vrácení bez zastavené odpovědi tah nespustí', function () {
+it('vrácení bez zastavené odpovědi spustí tah nad původní místností, ať vrácená zpráva nezůstane viset', function () {
     expect(CompanyActions::run($this->company, new AssignRoom($this->source->roomId, $this->person))->ok())->toBeTrue();
     app(EventConsumers::class)->run();
 
     unassignRoom($this->company, $this->source->roomId, $this->owner);
 
-    expect(reanswerJobs($this->company))->toBe([]);
+    expect(reanswerJobs($this->company))->toBe([$this->source->roomId]);
 });
 
 it('opakování vrácení se stejným klíčem druhý tah nespustí', function () {

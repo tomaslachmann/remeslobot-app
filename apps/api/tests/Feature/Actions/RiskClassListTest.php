@@ -118,6 +118,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\UndoMessage' => $settings,
+        // Zastavení zařazených odpovědí tahu po vrácení přiřazení (#692): nic neodešle, jen stáhne.
+        'App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies' => $free,
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,

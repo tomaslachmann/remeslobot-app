@@ -59,17 +59,18 @@ final class Decisions
     }
 
     /**
-     * Stáhne návrh, který stojí ve stavu `$from`; stažení smí jen `$by`.
+     * Stáhne návrh, který stojí ve stavu `$from` (nebo v některém z nich); stažení smí jen `$by`.
      *
+     * @param  ProposalStatus|list<ProposalStatus>  $from
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function withdraw(ActionContext $context, string $proposalId, ProposalStatus $from, ActorKind $by): array
+    public static function withdraw(ActionContext $context, string $proposalId, ProposalStatus|array $from, ActorKind $by): array
     {
         self::actor($context, $by, 'withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.');
         $proposal = self::load($context, $proposalId);
-        self::decide($proposal, [$from], ProposalStatus::Withdrawn, ['withdrawn_at' => now()]);
+        self::decide($proposal, is_array($from) ? $from : [$from], ProposalStatus::Withdrawn, ['withdrawn_at' => now()]);
         $context->record(ProposalWithdrawn::class, $proposal->id);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Withdrawn->value];

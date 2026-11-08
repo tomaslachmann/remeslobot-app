@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
@@ -18,6 +19,7 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -40,7 +42,7 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class CustomerMode implements ScriptedMode
 {
-    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
+    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply, private TurnJournal $journal) {}
 
     public function name(): string
     {
@@ -134,7 +136,17 @@ final readonly class CustomerMode implements ScriptedMode
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($this->reply->awaitsApproval($turn, $callKey, $outcome)) {
+        $card = $this->reply->awaitsApproval($turn, $callKey, $outcome) ? $outcome->proposalId : null;
+
+        // Tah zastavený vrácením přiřazení (#692) už nic nepředá: odpověď psal nad cizími zprávami.
+        if ($this->journal->reopened($turn)) {
+            if ($card !== null) {
+                app(Proposals::class)->withdraw($this->actor($turn), $card, "{$callKey}:stopped");
+            }
+
+            return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+        }
+        if ($card !== null) {
             return $this->meanwhile($turn, $callKey, $outcome);
         }
         if ($outcome->reply === null) {

@@ -126,7 +126,8 @@ jobs:
           for attempt in 1 2 3; do
             # Image RunsOn nemá add-apt-repository.
             sudo apt-get update && sudo apt-get install -y software-properties-common \
-              && sudo add-apt-repository -y ppa:ondrej/php && sudo apt-get install -y php8.5-cli php8.5-dev && exit 0
+              && sudo add-apt-repository -y ppa:ondrej/php \
+              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml && exit 0
             sleep 20
           done
           exit 1

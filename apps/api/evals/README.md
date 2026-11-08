@@ -395,3 +395,21 @@ artefaktů (`run.ts freeze`), jen přesná shoda tvrzení, textu a dat pro soudc
 tvrzeními najednou a položky dávek 1 a 2 se vybíraly i podle nich. Výstup to říká a false-pass `JudgeCheck`
 se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání).
 
+**Běh B** (TODO(#569), smaže se s `--labelled-set` a vstupem `old_judge_set`): oba staří soudci posoudí položky
+sady na dnešních instrukcích, po jednom tvrzení a nad přesně stejnou odpovědí a daty jako Sol, bez nové odpovědi
+modelu. `JudgeCheck` běží na `model` (prázdné = `ai.model`), `SentenceJudge` na `ai.evals.change_sentence_judge`.
+Spouští se ručně v Eval sadě s `old_judge_set=true` a `repeat=1` (stojí peníze u Anthropicu, hlídá `max_cost`).
+Jiné `repeat`, `cases`, `sol_judge` nebo `labelled_set` běh odmítne dřív, než se cokoli utratí. Lokálně `php artisan evals:run --labelled-set=evals/judge/labels/labelled-v1.json --repeat=1 --export-judgments`.
+Výsledek běhu ukazuje shodu se značkou člověka, pro srovnání se Solem se artefakt `eval-report` zmrazí a porovná
+stejnými příkazy:
+
+```bash
+# v apps/api/evals/judge, <id> je běh B
+gh run download <id> -n eval-report -D reports/run-b/<id>/eval-report
+node src/comparison/run.ts freeze reports/run-b labels/labelled-v1.json reports/run-b/old-judge-run-b.json
+node src/comparison/run.ts set labels/labelled-v1.json reports/run-b/old-judge-run-b.json <sol-verdicts.json>...
+```
+
+Výstup `set` u běhu B uvede z dat (`claims_in_call`), kolik rozhodujících verdiktů dostalo víc tvrzení jedním voláním;
+výběr dávek 1 a 2 podle starých verdiktů platí i pro něj.
+

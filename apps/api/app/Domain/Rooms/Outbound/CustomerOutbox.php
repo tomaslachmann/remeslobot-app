@@ -60,6 +60,27 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Věta oznámení AI, kterou začne odpověď parťáka na vstup `$inputId` (#720), nebo `null`, když
+     * jí nezačne: kanál odpovědi je stejný jako při odeslání ({@see self::defaultChannel()})
+     * a o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}). Odpověď
+     * tahu na hovor se říká v hovoru, psaná zpráva nevznikne. Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * TODO(#104): až tah pošle odpověď kanálem, o který si zákazník řekl (`$via` v {@see self::send()}), musí tady rozhodnout tentýž kanál, ne výchozí.
+     * TODO(#45): až Bára bude brát hovory, věta musí platit i pro odpověď z karty, která po hovoru odejde psaně přes `replyVia` (SMS, {@see ApprovedReply::partOfConversation()} je `false`) a oznámení dostane; teď je u hovoru vždycky `null`.
+     */
+    public function openingDisclosure(string $roomId, string $inputId): ?string
+    {
+        $room = RoomRedirect::find($roomId);
+        $inbound = $room === null ? null : $this->timeline->replyInput($room->id, $inputId);
+
+        if ($inbound === null || $this->channels->get($inbound->channel)->spokenReplies() || ! AiDisclosure::owedIn($inbound->room_id, $this->defaultChannel($inbound))) {
+            return null;
+        }
+
+        return AiDisclosure::text($this->personas->of($inbound->company_id));
+    }
+
+    /**
      * Je pod některým z klíčů odchozí zpráva? Klíč je unikátní ve firmě, takže na místnosti nezáleží,
      * i když ji mezitím přesměrovali. Odmítnutá zpráva pod klíčem není. Čte ve firmě
      * z `CompanyContext::run()` volajícího.

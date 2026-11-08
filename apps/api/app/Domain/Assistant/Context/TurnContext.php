@@ -28,7 +28,7 @@ use LogicException;
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a v režimech se zákazníkem scénář ({@see ScriptedMode}, {@see Script}); 5. subjekt
- * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka; 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
+ * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a v režimech se zákazníkem věta o začátku odpovědi ({@see ScriptedMode::openingBrief()}); 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  */
@@ -60,7 +60,7 @@ final readonly class TurnContext
         $mode = $this->modes->of($turn->mode);
 
         return new Prompt(
-            system: $this->subject($turn, $subject, $inputs),
+            system: $this->subject($mode, $turn, $subject, $inputs),
             messages: [Message::user($inputs->envelopeJson())],
             purpose: Prompt::PURPOSE_TURN,
             tools: $this->definitions($turn->mode),
@@ -127,14 +127,17 @@ final readonly class TurnContext
     }
 
     /**
-     * Vrstva 5: dohoda o tónu jen pro člověka subjektu, když nějaká platí, a pak subjekt. Dohoda
-     * je pokyn řemeslníka, proto stojí před popisem subjektu, který je data, ne pokyny (review #449).
+     * Vrstva 5: dohoda o tónu jen pro člověka subjektu, když nějaká platí, věta o začátku odpovědi
+     * a pak subjekt. Obojí jsou pokyny, proto stojí před popisem subjektu, který je data (review #449).
      */
-    private function subject(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
+    private function subject(TurnMode $mode, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
     {
-        $tone = $this->tone->person($inputs->personId, $turn->startedAt);
+        $briefs = array_filter([
+            $this->tone->person($inputs->personId, $turn->startedAt),
+            $mode instanceof ScriptedMode ? $mode->openingBrief($turn, $inputs) : null,
+        ], 'is_string');
 
-        return ($tone === null ? '' : "{$tone}\n\n").$subject->describe($turn, $inputs);
+        return implode("\n\n", [...$briefs, $subject->describe($turn, $inputs)]);
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

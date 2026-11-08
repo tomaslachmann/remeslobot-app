@@ -42,6 +42,8 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class CustomerMode implements ScriptedMode
 {
+    private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
+
     public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
 
     public function name(): string
@@ -88,6 +90,18 @@ final readonly class CustomerMode implements ScriptedMode
     public function instructions(): string
     {
         return (string) file_get_contents(__DIR__.'/instructions.md');
+    }
+
+    /**
+     * Rozhodnutí zakladatele k #720: „Model ví a nezdraví“. Jen odpověď, kterou opravdu začne oznámení
+     * AI, nese větu o něm; ostatní odpovědi nic takového nedostanou a pozdraví, když se to hodí.
+     * Text modelu kód nečte ani nemění (ADR 0041).
+     */
+    public function openingBrief(AssistantTurn $turn, TurnInputs $inputs): ?string
+    {
+        $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
+
+        return $disclosure === null ? null : sprintf(self::OPENING, $disclosure);
     }
 
     public function thinking(): Thinking

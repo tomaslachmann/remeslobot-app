@@ -101,6 +101,11 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->seesPendingQuestions();
     }
 
+    public function openingBrief(AssistantTurn $turn, TurnInputs $inputs): ?string
+    {
+        return $this->customer->openingBrief($turn, $inputs);
+    }
+
     public function sources(): array
     {
         return $this->customer->sources();

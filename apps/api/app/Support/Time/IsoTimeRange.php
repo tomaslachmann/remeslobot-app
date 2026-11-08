@@ -44,7 +44,7 @@ final class IsoTimeRange
         return $start !== null && $end !== null && $start < $end ? new TimeRange($start, $end) : null;
     }
 
-    private static function instant(mixed $value): ?CarbonImmutable
+    public static function instant(mixed $value): ?CarbonImmutable
     {
         try {
             $instant = is_string($value) ? CarbonImmutable::createFromFormat(DATE_ATOM, $value) : null;

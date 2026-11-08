@@ -60,8 +60,8 @@ it('zákazník bez jména: karta má obecný popisek místo jména, slova zůsta
   expect(textsOf(card)).toEqual([SENTENCE, 'Od zákazníka', 'Čeká na tebe', '„Kdy přijedete?“']);
 });
 
-it('prázdný text: karta ukáže jen jméno, žádné prázdné uvozovky', async () => {
-  const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text: '', truncated: false }));
+it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen jméno, žádné prázdné uvozovky', async (text) => {
+  const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false }));
 
   expect(textsOf(card)).toEqual([SENTENCE, 'Dvořák', 'Čeká na tebe']);
 });
@@ -93,8 +93,8 @@ it('zkrácená zpráva: tři tečky hned za posledním slovem bez mezery z řezu
 it('zkrácená zpráva: čtečka za citátem bez teček řekne, že je zkrácená a celá je v historii', async () => {
   const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie a taky ', truncated: true }));
 
-  expect(textNode(card, '„Kape mi baterie a taky…“')?.props.accessibilityLabel).toBe('„Kape mi baterie a taky“ Zpráva je zkrácená, celá je v historii.');
-  expect(readableOf(card).map((node) => node.props.accessibilityLabel)).toContain('„Kape mi baterie a taky“ Zpráva je zkrácená, celá je v historii.');
+  expect(textNode(card, '„Kape mi baterie a taky…“')?.props.accessibilityLabel).toBe('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.');
+  expect(readableOf(card).map((node) => node.props.accessibilityLabel)).toContain('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.');
 });
 
 it('nezkrácená zpráva tři tečky nedostane a čtečka přečte jen citát, nic navíc', async () => {

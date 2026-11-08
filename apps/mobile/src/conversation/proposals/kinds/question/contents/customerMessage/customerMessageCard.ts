@@ -15,14 +15,15 @@ function words({ text, truncated }: CustomerMessage): NonNullable<CardContent['t
   if (!truncated) return { body: customerQuote(text) };
   const cut = text.trimEnd();
 
-  return { body: customerQuote(`${cut}…`), spoken: `${customerQuote(cut)} ${texts.truncated}` };
+  // Tečka je předěl: uvozovky čtečka nečte a useknutá věta by splynula s větou Báry.
+  return { body: customerQuote(`${cut}…`), spoken: `${customerQuote(cut)}. ${texts.truncated}` };
 }
 
 /**
  * Karta kdo a co chtěl (návrh 20a): v hlavičce zákazník a pod ní jeho slova jako prostý text,
  * žádný markdown ani odkaz. Jméno stojí samo jako popisek, nic se neskloňuje: krátké jméno ze
  * serveru, bez něj celé ({@link customerOf}, stejně jako u termínů). Bez jména obecný popisek.
- * Prázdný text karta vynechá a ukáže jen jméno. Text karta nezkracuje (`CardText` nemá
+ * Prázdný text (i jen mezery) karta vynechá a ukáže jen jméno. Text karta nezkracuje (`CardText` nemá
  * `numberOfLines`), při velkém písmu se zalomí celý.
  * TODO(#674): kanál a čas zprávy („Novák · SMS dnes 11:02“ v 20a), výpis je zatím neposílá.
  */
@@ -33,7 +34,7 @@ export function customerMessageCard(message: CustomerMessage): ProposalWidget {
     kind: 'card',
     content: {
       header: { icon: 'chatText', title, badge: 'waitingForYou' },
-      ...(message.text === '' ? {} : { text: words(message) }),
+      ...(message.text.trim() === '' ? {} : { text: words(message) }),
     },
   };
 }

@@ -8,8 +8,11 @@ type Definition = {
 };
 
 const schema = JSON.parse(readFileSync(new URL('../events/conversation.json', import.meta.url), 'utf8')) as {
+  oneOf: { $ref: string }[];
   $defs: Record<string, Definition>;
 };
+
+const refName = (ref: { $ref: string }) => ref.$ref.split('/').pop();
 
 // Jeden příklad každé zprávy a události tahu; `satisfies` hlídá typy, test hlídá schéma.
 const messages = [
@@ -19,6 +22,7 @@ const messages = [
 ] as const satisfies readonly ConversationStreamMessage[];
 
 const turnEvents = [
+  { type: 'thinking_delta', text: 'Mrknu do kalendáře.' },
   { type: 'text_delta', text: 'Zítra máš ' },
   { type: 'done', stop_reason: 'end_turn' },
   { type: 'error', category: 'provider', message: 'Model teď neodpověděl.' },
@@ -26,7 +30,7 @@ const turnEvents = [
 
 describe('slovník streamu rozhovoru', () => {
   it('typy odpovídají schématu: stejné zprávy a stejná pole', () => {
-    expect(Object.keys(schema.$defs).sort()).toEqual(messages.map((message) => message.type).sort());
+    expect(schema.oneOf.map(refName).sort()).toEqual(messages.map((message) => message.type).sort());
 
     for (const message of messages) {
       const definition = schema.$defs[message.type];
@@ -35,9 +39,16 @@ describe('slovník streamu rozhovoru', () => {
     }
   });
 
-  it('události tahu jsou ze slovníku modelu: text_delta, done a error', () => {
-    const refs = schema.$defs.turn_event?.properties.event?.oneOf?.map((ref) => ref.$ref.split('/').pop());
+  it('události tahu jsou přemýšlení a ze slovníku modelu text_delta, done a error', () => {
+    const refs = schema.$defs.turn_event?.properties.event?.oneOf?.map(refName);
 
     expect(refs).toEqual(turnEvents.map((event) => event.type));
+  });
+
+  it('přemýšlení má ve slovníku text jako pole', () => {
+    const thinking = schema.$defs.thinking_delta;
+
+    expect(thinking?.properties.type?.const).toBe('thinking_delta');
+    expect([...(thinking?.required ?? [])].sort()).toEqual(['text', 'type']);
   });
 });

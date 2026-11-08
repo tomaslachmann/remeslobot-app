@@ -82,6 +82,7 @@ it('každá zpráva streamu odpovídá slovníku events/conversation.json', func
     expect($result->isValid())->toBeTrue(json_encode($result->error() !== null ? (new ErrorFormatter)->format($result->error()) : [], JSON_UNESCAPED_UNICODE));
 })->with([
     'text_delta' => fn () => StreamMessage::turnEvent('tah-1', new TextDelta('Zítra máš ')),
+    'thinking_delta' => fn () => StreamMessage::thinkingDelta('tah-1', 'Mrknu do kalendáře.'),
     'done' => fn () => StreamMessage::turnEvent('tah-1', new Done(StopReason::EndTurn)),
     'error' => fn () => StreamMessage::turnEvent('tah-1', new Failed(FailureCategory::Provider)),
     'entry_added' => fn () => StreamMessage::entryAdded(3),
@@ -96,7 +97,7 @@ it('zpráva o novém návrhu nenese nic než druh: slovník jiná pole nepustí 
         ->and($validator->validate(json_decode(json_encode($withData, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'))->isValid())->toBeFalse();
 });
 
-it('slovník streamu pustí do aplikace z tahu jen text_delta, done a error', function () {
+it('slovník streamu pustí do aplikace z tahu jen přemýšlení, text_delta, done a error', function () {
     $validator = conversationValidator();
     $toolCall = ['type' => 'turn_event', 'turn_id' => 'tah-1', 'event' => ['type' => 'tool_call_start', 'tool_call_id' => 'call_1', 'index' => 0, 'name' => 'free_time']];
 

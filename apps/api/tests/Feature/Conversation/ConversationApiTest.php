@@ -37,7 +37,7 @@ it('řemeslník napíše parťákovi a zpráva je v dnešním dni rozhovoru', fu
     $sent->assertOk()->assertExactJson([
         'id' => $entry, 'kind' => 'text_user', 'author' => 'tradesman', 'seq' => 1, 'date' => '2026-11-09',
         'created_at' => $sent->json('created_at'), 'text' => 'Faktura pro Horákovou, hodina a půl.', 'block' => null,
-        'proposal_id' => null, 'step_id' => null, 'turn_id' => null,
+        'proposal_id' => null, 'step_id' => null, 'turn_id' => null, 'thinking' => null,
     ]);
     ApiContract::matches($sent, 'PUT', '/companies/{company}/conversation/messages/{entry}');
 

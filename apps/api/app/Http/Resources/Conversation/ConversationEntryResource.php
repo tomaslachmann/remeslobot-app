@@ -19,6 +19,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `author` říká, kdo záznam psal. `seq` je pořadí v rozhovoru napříč dny (kurzor pro dočtení),
  * `date` den firmy, na který záznam patří. `turn_id` je tah parťáka, který záznam zapsal (stejné ID
  * nese stream `turn_event`, záznam nahradí jeho průběžný text); text řemeslníka ho nemá (null).
+ * `thinking` je u odpovědi parťáka to, co si promýšlel před voláním nástrojů, a jak dlouho (#705);
+ * tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nemá (null).
  *
  * @property ConversationEntry $resource
  */
@@ -26,7 +28,7 @@ final class ConversationEntryResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null} */
+    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null, thinking: array{text: string, duration_ms: int}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -46,6 +48,7 @@ final class ConversationEntryResource extends JsonResource
             'proposal_id' => $entry->proposal_id,
             'step_id' => $entry->step_id,
             'turn_id' => $entry->turn_id,
+            'thinking' => $view->thinking?->body(),
         ];
     }
 

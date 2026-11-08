@@ -11,13 +11,14 @@
   ],
   "$defs": {
     "turn_event": {
-      "description": "Průběh odpovědi parťáka v tahu turn_id: text po kouscích (text_delta), konec volání modelu (done) nebo selhání (error) ze slovníku událostí modelu. Rozepsaný text platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a průběžný text tahu nahradí. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě (předání trvá déle než limit relé), relé zbytek textu nepošle a konec (done nebo error) zkusí poslat jednou, takže stream může skončit i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
+      "description": "Průběh odpovědi parťáka v tahu turn_id: přemýšlení (thinking_delta), text odpovědi (text_delta), konec volání modelu (done) nebo selhání (error); text_delta, done a error jsou ze slovníku událostí modelu. Text jednoho volání modelu relé drží a pošle ho celý, až se rozhodne, co je zač: po začátku volání nástroje jako thinking_delta, po konci volání (done nebo error) jako text_delta; tah bez nástroje thinking_delta nepošle. Text odpovědi platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a text tahu nahradí, s přemýšlením v poli thinking záznamu. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě, stream může skončit bez textu i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
       "type": "object",
       "properties": {
         "type": { "const": "turn_event" },
         "turn_id": { "type": "string" },
         "event": {
           "oneOf": [
+            { "$ref": "#/$defs/thinking_delta" },
             { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/text_delta" },
             { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/done" },
             { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/error" }
@@ -25,6 +26,16 @@
         }
       },
       "required": ["type", "turn_id", "event"],
+      "additionalProperties": false
+    },
+    "thinking_delta": {
+      "description": "Text, který parťák napsal před voláním nástroje (přemýšlení, #705); co je přemýšlení, rozhoduje volání nástroje po textu, ne jeho obsah. V tahu může přijít víckrát: každé volání modelu, které volá nástroj, má vlastní. Tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nepošle.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "thinking_delta" },
+        "text": { "type": "string" }
+      },
+      "required": ["type", "text"],
       "additionalProperties": false
     },
     "entry_added": {

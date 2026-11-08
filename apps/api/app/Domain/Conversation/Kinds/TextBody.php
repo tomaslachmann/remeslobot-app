@@ -12,21 +12,27 @@ use App\Domain\Conversation\ConversationEntry;
  */
 final class TextBody
 {
-    /** @throws Rejection */
-    public static function validate(EntryContent $content): void
+    /**
+     * @param  list<string>  $optional  další pole obsahu, která druh smí mít; jejich tvar hlídá druh
+     *
+     * @throws Rejection
+     */
+    public static function validate(EntryContent $content, array $optional = []): void
     {
         $content->assertRefs([]);
-        self::validateBody($content);
+        self::validateBody($content, $optional);
     }
 
     /**
      * Jen tvar obsahu; odkazy ověří modul druhu.
      *
+     * @param  list<string>  $optional
+     *
      * @throws Rejection
      */
-    public static function validateBody(EntryContent $content): void
+    public static function validateBody(EntryContent $content, array $optional = []): void
     {
-        PayloadFields::only($content->body, ['text'], [], EntryContent::INVALID);
+        PayloadFields::only($content->body, ['text'], $optional, EntryContent::INVALID);
         PayloadFields::text($content->body, 'text', EntryContent::INVALID);
     }
 

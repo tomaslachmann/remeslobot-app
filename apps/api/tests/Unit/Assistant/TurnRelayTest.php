@@ -6,61 +6,99 @@ use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
+use App\Domain\Ai\Stream\ToolCallEnd;
+use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Assistant\Modes\Tradesman\TurnRelay;
 use App\Domain\Conversation\Stream\ConversationStream;
 
 /*
- * Stream nesmí brzdit tah (#219, review L5): pomalé předání relé umlčí do konce volání modelu,
- * takže tah ztratí nejvýš jedno čekání na gateway a pak ještě jedno na konec volání. Konec
- * (`done`/`error`) jde i z umlčeného relé právě jednou (review 2. kola L2).
+ * Relé drží text volání modelu, dokud se neví, co je zač (#705, rozhodnutí zakladatele „Podržet
+ * text“): po začátku volání nástroje jde jako přemýšlení, po konci volání jako odpověď. Přemýšlení
+ * a odpověď se nesmí plést a tah bez nástroje žádné přemýšlení nemá.
  */
 
-/** Gateway, která zprávu převezme (`$accepts`), ale každé předání trvá `$delayMs`. */
-function slowStream(int $delayMs, bool $accepts = true): ConversationStream
+/** Gateway, která si pamatuje předané události. */
+function recordingRelayStream(bool $accepts = true): ConversationStream
 {
-    return new class($delayMs, $accepts) implements ConversationStream
+    return new class($accepts) implements ConversationStream
     {
-        /** @var list<string> druhy událostí v pořadí předání */
+        /** @var list<array<string, string|int>> události v pořadí předání */
         public array $events = [];
 
-        public function __construct(private readonly int $delayMs, private readonly bool $accepts) {}
+        public function __construct(private readonly bool $accepts) {}
 
         public function publish(string $companyId, string $userId, array $message): bool
         {
-            $this->events[] = $message['event']['type'];
-            usleep($this->delayMs * 1000);
+            $this->events[] = $message['event'];
 
             return $this->accepts;
         }
     };
 }
 
-it('pomalé předání relé umlčí do konce volání, konec ale pošle; rychlé pokračuje', function (int $delayMs, array $expected) {
-    $stream = slowStream($delayMs);
-    $relay = new TurnRelay($stream, 'firma', 'uzivatel', 'tah-1');
+function relayFor(ConversationStream $stream): TurnRelay
+{
+    return new TurnRelay($stream, 'firma', 'uzivatel', 'tah-1');
+}
+
+it('text před voláním nástroje drží a po začátku nástroje pošle celý jako přemýšlení', function () {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream);
+
+    $relay(new TextDelta('Mrknu '));
+    $relay(new TextDelta('do kalendáře.'));
+    expect($stream->events)->toBe([]);
+
+    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallEnd(1));
+    $relay(new Done(StopReason::ToolCall));
+
+    expect($stream->events)->toBe([
+        ['type' => 'thinking_delta', 'text' => 'Mrknu do kalendáře.'],
+        ['type' => 'done', 'stop_reason' => 'tool_call'],
+    ]);
+});
+
+it('tah bez nástroje přemýšlení nepošle: celý text je odpověď', function (Event $end, array $expected) {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream);
 
     $relay(new TextDelta('Zítra '));
-    usleep((TurnRelay::INTERVAL_MS + 10) * 1000);
     $relay(new TextDelta('máš volno.'));
-    $relay(new Done(StopReason::EndTurn));
+    expect($stream->events)->toBe([]);
 
-    expect($stream->events)->toBe($expected);
-})->with([
-    'pomalá gateway' => [TurnRelay::SLOW_MS + 30, ['text_delta', 'done']],
-    'rychlá gateway' => [0, ['text_delta', 'text_delta', 'done']],
-]);
-
-it('gateway zprávu nepřevezme: umlčené relé zbytek textu nepošle, konec volání ale ano, právě jednou', function (Event $end, string $type) {
-    $stream = slowStream(0, accepts: false);
-    $relay = new TurnRelay($stream, 'firma', 'uzivatel', 'tah-1');
-
-    $relay(new TextDelta('Zítra '));
-    usleep((TurnRelay::INTERVAL_MS + 10) * 1000);
-    $relay(new TextDelta('máš volno.'));
     $relay($end);
 
-    expect($stream->events)->toBe(['text_delta', $type]);
+    expect($stream->events)->toBe([['type' => 'text_delta', 'text' => 'Zítra máš volno.'], $expected]);
 })->with([
-    'done' => [fn () => new Done(StopReason::EndTurn), 'done'],
-    'error' => [fn () => new Failed(FailureCategory::Provider), 'error'],
+    'done' => [fn () => new Done(StopReason::EndTurn), ['type' => 'done', 'stop_reason' => 'end_turn']],
+    'error' => [fn () => new Failed(FailureCategory::Provider), fn () => (new Failed(FailureCategory::Provider))->payload()],
 ]);
+
+it('souběžná volání nástrojů pošlou přemýšlení jednou; volání bez textu ho nepošle', function () {
+    $withText = recordingRelayStream();
+    $relay = relayFor($withText);
+    $relay(new TextDelta('Mrknu na to.'));
+    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallStart('call_2', 2, 'visits'));
+    $relay(new Done(StopReason::ToolCall));
+
+    $withoutText = recordingRelayStream();
+    $silent = relayFor($withoutText);
+    $silent(new ToolCallStart('call_1', 0, 'free_time'));
+    $silent(new Done(StopReason::ToolCall));
+
+    expect(array_column($withText->events, 'type'))->toBe(['thinking_delta', 'done'])
+        ->and(array_column($withoutText->events, 'type'))->toBe(['done']);
+});
+
+it('gateway zprávu nepřevezme: konec volání stejně zkusí poslat', function () {
+    $stream = recordingRelayStream(accepts: false);
+    $relay = relayFor($stream);
+
+    $relay(new TextDelta('Mrknu na to.'));
+    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new Done(StopReason::ToolCall));
+
+    expect(array_column($stream->events, 'type'))->toBe(['thinking_delta', 'done']);
+});

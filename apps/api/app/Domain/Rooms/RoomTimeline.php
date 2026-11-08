@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,8 +39,9 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Přišla do místnosti po okamžiku `$since` příchozí zpráva z kanálů `$channels`? `$since` je
-     * z hodin databáze ({@see self::clock()}), jinak nejde s `created_at` porovnat.
+     * Přišla do místnosti po okamžiku souhlasu `$since` příchozí zpráva z kanálů `$channels`? Hranice
+     * může být z hodin PHP, ale jen posunutá dřív než hodiny databáze ({@see RequeueMessage::confirmedAt()}):
+     * s `created_at` se tak nanejvýš započítá zpráva navíc, žádná se nepřehlédne.
      *
      * @param  list<string>  $channels
      */

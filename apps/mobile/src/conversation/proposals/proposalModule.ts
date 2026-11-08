@@ -10,6 +10,12 @@ export type ProposalType = OpenProposal['type'];
 
 export type ProposalOf<Type extends ProposalType> = Extract<OpenProposal, { type: Type }>;
 
+/**
+ * Kdo a co chtěl (`customer_message` z výpisu, #645): zákazník a text jeho poslední zprávy. Text je
+ * od zákazníka, ukazuje se jen jako text. Ve výpisu chybí, když na zprávu návrh neodkazuje.
+ */
+export type CustomerMessage = NonNullable<OpenProposal['customer_message']>;
+
 /** Odpověď přesně v tvaru volby z `answer_options`. */
 export type ProposalAnswer = components['schemas']['JsonObject'];
 

@@ -1,4 +1,3 @@
-import type { AppointmentPart } from '../../../blocks/calendar/appointmentParts';
 import { choicesFrom, writtenChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '../../proposalModule';
 import { appointmentCollisionContent } from './contents/appointmentCollision/appointmentCollisionContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
@@ -33,8 +32,17 @@ export type QuestionFace = {
   readonly written?: readonly string[];
 };
 
-/** Obsah otázky druhu `Kind`: z dat otázky a termínů, na které odkazuje (`appointments` z výpisu). */
-export type QuestionContent<Kind extends QuestionKind> = (payload: QuestionPayloadOf<Kind>, appointments: readonly AppointmentPart[]) => QuestionFace;
+/**
+ * Na co otázka ve výpisu odkazuje: termíny (`appointments`) a zpráva zákazníka (`customer_message`,
+ * chybí, když na ni návrh neodkazuje).
+ */
+type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message'>;
+
+/** Obsah otázky s daty `Payload`: z nich a z odkazů výpisu složí, jak otázka vypadá. */
+type ContentOf<Payload> = (payload: Payload, references: QuestionReferences) => QuestionFace;
+
+/** Obsah otázky druhu `Kind`. */
+export type QuestionContent<Kind extends QuestionKind> = ContentOf<QuestionPayloadOf<Kind>>;
 
 /**
  * Registr obsahů otázky: každý druh obsahu z kontraktu je modul, který složí větu a popisky
@@ -53,14 +61,14 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   initiated_limit: initiatedLimitContent,
 };
 
-const lookup: Readonly<Record<string, (payload: never, appointments: readonly AppointmentPart[]) => QuestionFace>> = questionContents;
+const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;
 
 /** Obsah otázky z modulu jejího druhu; `null`: druh, který tahle verze aplikace nezná. */
-function contentFace(payload: QuestionPayload, appointments: readonly AppointmentPart[]): QuestionFace | null {
+function contentFace(payload: QuestionPayload, references: QuestionReferences): QuestionFace | null {
   if (!Object.hasOwn(lookup, payload.kind)) return null;
-  const content = lookup[payload.kind] as (payload: QuestionPayload, appointments: readonly AppointmentPart[]) => QuestionFace;
+  const content = lookup[payload.kind] as ContentOf<QuestionPayload>;
 
-  return content(payload, appointments);
+  return content(payload, references);
 }
 
 /**
@@ -69,8 +77,9 @@ function contentFace(payload: QuestionPayload, appointments: readonly Appointmen
  * jen když server odpověď vlastními slovy bere. Bez karty není pod čím stát schválení, je z něj
  * první odpověď.
  */
-export const questionProposal: ProposalModule<'question'> = ({ payload, appointments, answer_options: options, free_text_field: field }): ProposalFace | null => {
-  const face = contentFace(payload, appointments);
+export const questionProposal: ProposalModule<'question'> = (proposal): ProposalFace | null => {
+  const { payload, answer_options: options, free_text_field: field } = proposal;
+  const face = contentFace(payload, proposal);
   if (face === null) return null;
   const { sentence, widget, primary, labelOf, written = [] } = face;
   const { approval, replies: chosen } = choicesFrom(

@@ -89,14 +89,14 @@ it('během odesílání „Uvolnit“ nejde ťuknout na „Ještě počkat“ an
   expect(onChoose).not.toHaveBeenCalled();
 });
 
-it('poznámka od zákazníka ukáže jeho slova doslova v kartě pod větou a nad tlačítky', async () => {
+it('poznámka od zákazníka ukáže jeho slova doslova v uvozovkách v kartě pod větou a nad tlačítky', async () => {
   const card = await showCard(note);
   const texts = textsOf(card);
 
   expect(texts.indexOf(SENTENCE.note)).toBeGreaterThan(-1);
   expect(texts.indexOf(SENTENCE.note)).toBeLessThan(texts.indexOf('Od zákazníka'));
-  expect(texts.indexOf('Od zákazníka')).toBeLessThan(texts.indexOf('Zvonit dvakrát, máme psa.'));
-  expect(texts.indexOf('Zvonit dvakrát, máme psa.')).toBeLessThan(texts.indexOf('Zapamatovat'));
+  expect(texts.indexOf('Od zákazníka')).toBeLessThan(texts.indexOf('„Zvonit dvakrát, máme psa.“'));
+  expect(texts.indexOf('„Zvonit dvakrát, máme psa.“')).toBeLessThan(texts.indexOf('Zapamatovat'));
   expect(texts.indexOf('Zapamatovat')).toBeLessThan(texts.indexOf('Zahodit'));
 });
 

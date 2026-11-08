@@ -1,5 +1,6 @@
 import { proposalTexts } from '../../../../proposalTexts';
 import type { QuestionContent } from '../../questionProposal';
+import { customerQuote } from '../customerQuote/customerQuote';
 import { labelsFrom } from '../optionLabels/labelsFrom';
 
 const texts = proposalTexts.customerNote;
@@ -7,14 +8,15 @@ const texts = proposalTexts.customerNote;
 const labelOf = labelsFrom({ remember: texts.remember, discard: texts.discard });
 
 /**
- * Poznámka od zákazníka: věta a v kartě jeho slova tak, jak je server poslal. Pod kartou Zapamatovat
- * a Zahodit jako dvě rovnocenné bubliny, žádná není hlavní (rozhodnutí zakladatele 7. 11. 2026).
+ * Poznámka od zákazníka: věta a v kartě jeho slova tak, jak je server poslal, v uvozovkách jako
+ * citát (rozhodnutí zakladatele 8. 11. 2026). Pod kartou Zapamatovat a Zahodit jako dvě rovnocenné
+ * bubliny, žádná není hlavní (rozhodnutí zakladatele 7. 11. 2026).
  * Do paměti se nedostane bez „Zapamatovat“.
  * TODO(#284): server odpověď „Zapamatovat“ zatím jen uloží, paměť nevznikne.
  * TODO(#547): kdo to řekl; výpis nese jen `room_id`, ne jméno zákazníka.
  */
 export const customerNoteContent: QuestionContent<'customer_note'> = ({ text }) => ({
   sentence: texts.sentence,
-  widget: { kind: 'card', content: { header: { icon: 'chatText', title: texts.title, badge: 'waitingForYou' }, text: { body: text } } },
+  widget: { kind: 'card', content: { header: { icon: 'chatText', title: texts.title, badge: 'waitingForYou' }, text: { body: customerQuote(text) } } },
   labelOf,
 });

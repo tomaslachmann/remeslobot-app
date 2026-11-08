@@ -9,8 +9,8 @@ import type { BadgeKindName } from '../../../../status/badge/badgeKinds';
 export type CardContent = {
   /** Hlavička: ikona, název („Faktura 2026-042“), odznak stavu („Koncept“) a název větou pro čtečku, když se napsaný nedá přečíst („26. 10. – 1. 11.“). */
   readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName; readonly spoken?: string };
-  /** Text: nadpis („E-mail pro Svobodu“) a ukázka obsahu. */
-  readonly text?: { readonly title?: string; readonly body: string };
+  /** Text: nadpis („E-mail pro Svobodu“), ukázka obsahu a co místo ukázky řekne čtečka, když napsaná nestačí („…“ u zkrácené zprávy). */
+  readonly text?: { readonly title?: string; readonly body: string; readonly spoken?: string };
   /** Řádky položek pod sebou (řádek seznamu `ListRow`: dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo); karta mezi ně dá oddělovače. */
   readonly rows?: readonly ReactElement[];
   /** Patička se součtem („Celkem“, „15 130 Kč“). */

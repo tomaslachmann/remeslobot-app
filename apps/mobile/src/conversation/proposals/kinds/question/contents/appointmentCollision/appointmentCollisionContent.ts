@@ -14,7 +14,7 @@ const labelOf = labelsFrom({ accept: texts.accept, decline: texts.decline });
  * (`alternatives`). „Nabídnu jiný čas“ říká řádek jen tehdy, když jsou jiné časy opravdu pod ním.
  * Čtečka řekne roli u každého řádku, popisek „Jiné časy“ je vidět jen nad prvním.
  */
-export const appointmentCollisionContent: QuestionContent<'appointment_collision' | 'appointment_offer_collision'> = ({ kind, appointment_id, kept_appointment_id, alternatives }, appointments) => {
+export const appointmentCollisionContent: QuestionContent<'appointment_collision' | 'appointment_offer_collision'> = ({ kind, appointment_id, kept_appointment_id, alternatives }, { appointments }) => {
   const losing = appointmentOf(appointments, appointment_id);
   // TODO(#639): jiné časy mají u práce délku jen první části; po opravě API je u termínu přes víc dní znovu ukázat.
   const shown = losing && dateOf(losing.start) !== dateOf(losing.end) ? [] : alternatives;

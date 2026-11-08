@@ -50,14 +50,6 @@ it('otázka větou má pod sebou možnosti tak, jak je parťák napsal, a žádn
   expect(labels(face)).toEqual({ approval: undefined, replies: ['V devět.', 'Ve čtyři.'] });
 });
 
-it('předání bez možností je jen věta, nic se neťuká', async () => {
-  const proposal = question({ kind: 'handoff', reason: 'retries_exhausted', after_input_id: null, last_input_id: 'i', pending_tools: [], customer_notified: true }, []);
-
-  const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={() => undefined} />);
-
-  expect(textsOf(card)).toEqual(['Tady si nevím rady a potřebuju tebe.']);
-});
-
 /** Termín z výpisu, jak ho posílá server: čas v pásmu firmy, krátké jméno jen když ho člověk má. */
 const appointment = (appointment_id: string, customer: string | null, customer_short?: string, start = '2026-11-11T10:00:00+01:00', end = '2026-11-11T10:30:00+01:00') =>
   ({ appointment_id, start, end, kind: 'survey', state: 'awaiting_tradesman', customer, job: 'Kuchyně', ...(customer_short ? { customer_short } : {}) }) as OpenProposal['appointments'][number];

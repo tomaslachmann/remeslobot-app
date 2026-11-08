@@ -13,7 +13,7 @@ const labelOf = labelsFrom({ confirm: texts.confirm, propose: texts.propose, dec
  * řádkem místo pod ním a šedá dlaždice místo tmavé.
  * TODO(#216): „Jiný čas“ návrh zavře, ale server `propose` zatím neprovede a nic na to nenavazuje.
  */
-export const appointmentRequestContent: QuestionContent<'appointment_request'> = ({ appointment_id }, appointments) => ({
+export const appointmentRequestContent: QuestionContent<'appointment_request'> = ({ appointment_id }, { appointments }) => ({
   sentence: texts.sentence,
   widget: heldAppointmentCard(texts, appointments, appointment_id),
   primary: 'confirm',

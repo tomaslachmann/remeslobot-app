@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
@@ -6,7 +6,7 @@ import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
@@ -57,8 +57,17 @@ export const isCard = (row: ConversationRow): row is CardRow => belowItsSentence
 /** Návrhy, jejichž karta je na obrazovce. */
 export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenProposal[] => rows.flatMap((row) => (row.view === 'proposal' ? [row.proposal] : []));
 
-/** Co řádek potřebuje od obrazovky. */
-export type RowActions = { readonly onSpoken: (key: string, text: string) => void; readonly proposals: ProposalCards; readonly openRoom: (roomId: string) => void };
+/** Karty, které čekají na řemeslníka, v pořadí na obrazovce. Druh návrhu nerozhoduje, jen že ještě není vyřízený. */
+export const waitingCards = (rows: readonly ConversationRow[], stateOf: ProposalCards['stateOf']): readonly ProposalRow[] =>
+  rows.filter((row): row is ProposalRow => row.view === 'proposal' && stateOf(row.proposal.id).outcome === null);
+
+/** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
+export type RowActions = {
+  readonly onSpoken: (key: string, text: string) => void;
+  readonly proposals: ProposalCards;
+  readonly openRoom: (roomId: string) => void;
+  readonly anchorCard: (key: string) => Ref<CardAnchor>;
+};
 
 type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
 
@@ -73,8 +82,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
     />
   ),
   block: ({ block, today }) => <BlockView block={block} today={today} />,
-  proposal: ({ proposal, fresh }, _speaking, { proposals, openRoom }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} />
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} />
   ),
 };
 
@@ -216,7 +225,6 @@ export function conversationRows(
   const knownTurns = new Set([...rowTurns, ...liveTurns, ...(draft ? [draft.turnId] : [])]);
   const turnOf = ({ turn_id: turnId }: OpenProposal) => (turnId !== null && knownTurns.has(turnId) ? turnId : null);
   // Až po záznamech: `entryRows` vyřazuje ze `shown` návrhy, které svůj záznam našly.
-  // TODO(#650): karta na začátku dneška může být mimo obrazovku a neohlásí se: proužek „Čeká na tebe“.
   const placeless = [...shown.values()].map((proposal) => proposalRowOf(proposal, turnOf(proposal)));
   // Pod větu svého tahu jde karta, jejíž tah má v dnešku řádek; pod rozepsanou větu ji přesune
   // `belowDraft`. Ostatní stojí podle času, ne na konci pod novějšími zprávami; čekat smí i tak.

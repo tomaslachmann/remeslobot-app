@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { useDeferredOnScreen } from './useDeferredOnScreen';
 
 /** Jak dlouho musí záznam zůstat na obrazovce, aby se počítal za viděný. */
 export const SEEN_AFTER_MS = 1_000;
@@ -36,11 +36,8 @@ function passedSeq(rows: readonly Row[], visible: readonly number[]): number {
 export function useReportSeen(seen: (seq: number) => Promise<unknown>, rows: readonly Row[], limit: number, focused: boolean) {
   const report = useRef(seen);
   const allowed = useRef(limit);
-  const onScreen = useRef(focused);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reported = useRef(0);
   const listed = useRef(rows);
-  const visible = useRef<readonly number[]>([]);
 
   useEffect(() => {
     report.current = seen;
@@ -50,54 +47,27 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>, rows: rea
     listed.current = rows;
   }, [rows]);
 
-  const cancel = useCallback(() => {
-    if (timer.current !== null) clearTimeout(timer.current);
-  }, []);
+  const plan = useCallback((visible: readonly number[]) => {
+    const newest = Math.min(passedSeq(listed.current, visible), allowed.current);
+    if (newest <= reported.current) return null;
 
-  const schedule = useCallback(() => {
-    cancel();
-    // Kdo aplikaci opustil nebo má rozhovor překrytý, nic dalšího neviděl, ať se hlášení naplánuje odkudkoli.
-    if (AppState.currentState !== 'active' || !onScreen.current) return;
-    const newest = Math.min(passedSeq(listed.current, visible.current), allowed.current);
-    if (newest <= reported.current) return;
-    timer.current = setTimeout(() => {
+    return () => {
       report.current(newest).then(
         () => {
           reported.current = Math.max(reported.current, newest);
         },
         () => undefined,
       );
-    }, SEEN_AFTER_MS);
-  }, [cancel]);
+    };
+  }, []);
 
-  // Překrytí zruší čekající hlášení. Po návratu se počítá znovu: seznam se bez změny řádků neozve.
-  useEffect(() => {
-    onScreen.current = focused;
-    schedule();
-  }, [focused, schedule]);
+  const { setVisible, reschedule } = useDeferredOnScreen(plan, SEEN_AFTER_MS, focused);
 
   // Po uvolnění limitu se seznam sám neozve: věta, která už je na obrazovce, se viditelnosti nezměnila.
   useEffect(() => {
     allowed.current = limit;
-    schedule();
-  }, [limit, schedule]);
+    reschedule();
+  }, [limit, reschedule]);
 
-  // Odchod z aplikace zruší čekající hlášení, i když na iOS časovač běží v pozadí dál. Po návratu se
-  // počítá znovu: seznam se ozve jen při změně řádků, a ty se bez posunu nezmění.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', schedule);
-
-    return () => {
-      cancel();
-      subscription.remove();
-    };
-  }, [cancel, schedule]);
-
-  return useCallback(
-    ({ viewableItems }: { viewableItems: readonly { item: Row }[] }) => {
-      visible.current = viewableItems.flatMap(({ item }) => item.seq ?? []);
-      schedule();
-    },
-    [schedule],
-  );
+  return useCallback(({ viewableItems }: { viewableItems: readonly { item: Row }[] }) => setVisible(viewableItems.flatMap(({ item }) => item.seq ?? [])), [setVisible]);
 }

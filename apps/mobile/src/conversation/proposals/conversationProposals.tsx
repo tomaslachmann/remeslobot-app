@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
@@ -61,6 +62,9 @@ export type ProposalState = {
   readonly outcome: string | null;
 };
 
+/** Prvek karty, na který může přejít čtečka. */
+export type CardAnchor = ComponentRef<typeof View>;
+
 type Props = {
   readonly proposal: OpenProposal;
   readonly state: ProposalState;
@@ -69,6 +73,8 @@ type Props = {
   readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
   /** Otevře místnost zákazníka podle `room_id` návrhu. */
   readonly onOpenRoom: (roomId: string) => void;
+  /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
+  readonly anchor?: Ref<CardAnchor>;
 };
 
 /**
@@ -79,7 +85,7 @@ type Props = {
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor }: Props) {
   const face = faceOf(proposal);
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
   if (face === null) return null;
@@ -94,12 +100,13 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }
 
   return (
     <View style={styles.proposal}>
-      {sentence ? <AssistantSentence assistantName={conversationTexts.assistantName} text={sentence} /> : null}
+      {sentence ? <AssistantSentence ref={anchor} assistantName={conversationTexts.assistantName} text={sentence} /> : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {widget ? (
         <Widget
           {...widget}
           arriving={arriving}
+          {...(sentence ? {} : { anchor })}
           {...(approval
             ? {
                 approval: {

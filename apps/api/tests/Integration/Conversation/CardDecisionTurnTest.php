@@ -189,17 +189,18 @@ it('schváleno, ale termín se mezitím změnil: zpráva řekne proč, bez techn
     expectConversationTurns(1);
 });
 
-it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function () {
-    $card = roomCard($this->scene);
+it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function (string $subjectType) {
+    $company = $this->scene->company;
+    $card = raiseCard($company, cardTurn($this->scene), $subjectType, $subjectType === 'room' ? Proposals::room($company) : $this->scene->workerId);
 
-    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), $card, (string) Str::uuid7());
+    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistant($company->id), $card, (string) Str::uuid7());
     cardDrain();
 
     expect($withdrawn->ok())->toBeTrue()
-        ->and(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
         ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
     expectConversationTurns(0);
-});
+})->with(['místnost' => 'room', 'rozhovor' => 'conversation']);
 
 it('karta z tahu pro zákazníka v rozhovoru řemeslníka nic nezaloží', function () {
     $company = $this->scene->company;

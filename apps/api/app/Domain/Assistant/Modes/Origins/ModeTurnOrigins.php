@@ -6,7 +6,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
 use Illuminate\Support\Str;
@@ -36,7 +35,7 @@ final readonly class ModeTurnOrigins implements TurnOrigins
     public function conversationOwner(string $turnId): ?string
     {
         $owner = Str::isUuid($turnId)
-            ? TurnRecord::query()->whereKey($turnId)->where('mode', AssistantMode::Tradesman->value)->where('subject_type', ConversationTurnSubject::NAME)->value('subject_id')
+            ? TurnRecord::query()->whereKey($turnId)->where('mode', AssistantMode::Tradesman->value)->value('subject_id')
             : null;
 
         return is_string($owner) ? strtolower($owner) : null;

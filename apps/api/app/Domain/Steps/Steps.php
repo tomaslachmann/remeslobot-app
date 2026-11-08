@@ -37,9 +37,10 @@ final readonly class Steps
      */
     public function discardedResult(string $proposalId): ?array
     {
+        /** @var array<string, mixed>|null $result */
         $result = AssistantStep::query()->where('proposal_id', $proposalId)->where('kind', StepKind::Discarded)->value('result');
 
-        return is_array($result) ? $result : null;
+        return $result;
     }
 
     /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */

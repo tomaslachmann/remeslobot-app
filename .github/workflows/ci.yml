@@ -219,14 +219,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - id: install
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
       # Metody, které Hermes v aplikaci nemá (#679), v kódu, který běží v aplikaci, shodí CI;
       # testy běží na Node, kde metody jsou. Kontrola čte syntaxi přes balíček typescript, proto
       # běží tady po instalaci, ne v jobu file-length, který závislosti neinstaluje. Běží i po
-      # selhání typecheck nebo testů, aby se nálezy ukázaly najednou, ale ne po selhání instalace.
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # selhání typecheck nebo testů, aby se nálezy ukázaly najednou. Po selhání instalace selže
+      # taky, job je ale červený tak jako tak (lokální CI nezná `id` kroku, `steps.*` tu nejde).
+      - if: ${{ !cancelled() }}
         run: node scripts/check-hermes-methods.ts
 

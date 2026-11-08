@@ -117,28 +117,13 @@ jobs:
           --health-retries 30
     steps:
       - uses: actions/checkout@v4
-      # Instalace PHP občas selže na výpadku mimo repo („Could not setup PHP 8.5“),
-      # proto až tři pokusy; akce přes `uses` sama opakovat neumí.
-      - id: php_try_1
-        continue-on-error: true
-        uses: shivammathur/setup-php@v2
-        with: &php
+      # @verbose: stejná akce jako @v2, ale vypíše, proč instalace selhala.
+      - uses: shivammathur/setup-php@verbose
+        with:
           php-version: "8.5"
           # pcntl: timeout jobů a SIGTERM ve workerech (stejně jako v Dockerfile).
           extensions: pdo_pgsql, intl, zip, bcmath, pcntl
           coverage: none
-      - if: steps.php_try_1.outcome == 'failure'
-        run: sleep 30
-      - id: php_try_2
-        if: steps.php_try_1.outcome == 'failure'
-        continue-on-error: true
-        uses: shivammathur/setup-php@v2
-        with: *php
-      - if: steps.php_try_2.outcome == 'failure'
-        run: sleep 60
-      - if: steps.php_try_2.outcome == 'failure'
-        uses: shivammathur/setup-php@v2
-        with: *php
       - run: composer install --no-interaction --no-progress --prefer-dist
       - run: cp .env.example .env && php artisan key:generate
       - name: Role a práva (docker/postgres/roles.sql)

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, typography } from '@/ui/theme';
+import { Runs } from './markup/Runs';
+import { SentenceRow } from './markup/SentenceRow';
+import { heardSentence, sentenceLines } from './markup/sentenceMarkup';
 import { SpokenWords } from './spoken/SpokenWords';
 
 type Props = {
@@ -15,27 +18,35 @@ type Props = {
   spoken?: { complete: boolean; onDone?: () => void } | undefined;
 };
 
+/** Věta, která stojí celá. */
+function StillSentence({ text }: { text: string }) {
+  return sentenceLines(text).map(({ mark, runs }, index) => (
+    <SentenceRow key={index} mark={mark ? <Text style={styles.sentence}>{mark.shown}</Text> : null}>
+      <Text style={styles.sentence}>
+        <Runs runs={runs} />
+      </Text>
+    </SentenceRow>
+  ));
+}
+
 /**
  * Věta Báry, hlavní hlas rozhovoru (návrh „Věta Báry“): velké písmo bez bubliny, Bára mluví
- * jako člověk, ne jako okno chatu. Čtečka přečte i to, kdo mluví („Bára: …“).
+ * jako člověk, ne jako okno chatu. Tučné a seznamy z jejího Markdownu se vykreslí, hvězdičky ne
+ * (`sentenceMarkup`). Čtečka přečte i to, kdo mluví („Bára: …“), a text bez značek.
  */
 export function AssistantSentence({ assistantName, text, spoken }: Props) {
   const [live] = useState(spoken !== undefined);
-  const label = `${assistantName}: ${text}`;
+  const label = `${assistantName}: ${heardSentence(text)}`;
   const onDone = spoken?.complete ? spoken.onDone : undefined;
 
   useEffect(() => {
     if (!live) onDone?.();
   }, [live, onDone]);
 
-  return live ? (
+  return (
     <View accessible accessibilityLabel={label}>
-      <SpokenWords text={text} complete={spoken?.complete ?? true} onDone={spoken?.onDone} />
+      {live ? <SpokenWords text={text} complete={spoken?.complete ?? true} onDone={spoken?.onDone} /> : <StillSentence text={text} />}
     </View>
-  ) : (
-    <Text accessible accessibilityLabel={label} style={styles.sentence}>
-      {text}
-    </Text>
   );
 }
 

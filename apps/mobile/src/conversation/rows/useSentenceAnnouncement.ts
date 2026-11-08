@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { announce, announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
+import { heardSentence } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
 import type { CardRow, ConversationRow } from './conversationRows';
 
 /**
@@ -14,7 +15,7 @@ export function useSentenceAnnouncement(rows: readonly ConversationRow[], cards:
   const behind = useRef(false);
   const finished = rows.findLast((row) => row.arriving && row.final);
   const key = finished?.key;
-  const sentence = finished?.text.trim();
+  const sentence = finished ? heardSentence(finished.text) : undefined;
 
   useEffect(() => {
     if (!focused) {

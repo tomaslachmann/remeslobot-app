@@ -48,14 +48,14 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
 
         $target = AggregateLookup::find(Room::class, $source->assigned_room_id);
         RoomRecords::lock($context, $target);
-        $outbound = $this->settleOutbound($context, $source, $target);
+        [$outbound, $reopened] = $this->settleOutbound($context, $source, $target);
 
         // V cíli zůstane jen to, co z něj skutečně odešlo; historie odeslaná z původní místnosti se vrací.
         $moved = RoomMessage::query()->where('room_id', $target->id)->where('origin_room_id', $source->id)
             ->whereRaw('dispatched_room_id is distinct from ?', [$target->id])
             ->update(['room_id' => $source->id, 'origin_room_id' => null, 'excluded_from_turn' => false]);
         $source->update(['assigned_room_id' => null]);
-        $context->record(RoomUnassigned::class, $source->id, ['target_room_id' => $target->id]);
+        $context->record(RoomUnassigned::class, $source->id, ['target_room_id' => $target->id, 'reopened_input_ids' => $reopened]);
 
         return ['room_id' => $source->id, 'target_room_id' => $target->id, 'moved_count' => $moved, ...$outbound];
     }
@@ -65,7 +65,7 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
      * zakladatele 8. 11. 2026) a ukáže, co už odešlo přiřazenému člověku. Odpověď bez původu vznikla
      * v cíli, takže jiná místnost odchodu u ní není.
      *
-     * @return array{sent_ids: list<string>, possibly_sent_ids: list<string>, withdrawn_ids: list<string>}
+     * @return array{array{sent_ids: list<string>, possibly_sent_ids: list<string>, withdrawn_ids: list<string>}, list<string>} přehled a vstupy zastavených odpovědí
      */
     private function settleOutbound(ActionContext $context, Room $source, Room $target): array
     {
@@ -77,10 +77,12 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             ->orderBy('id')->lock('for no key update')->get();
 
         $settled = ['sent_ids' => [], 'possibly_sent_ids' => [], 'withdrawn_ids' => []];
+        $reopened = [];
         foreach ($messages as $message) {
             if ($message->origin_room_id === null && $message->status === OutboundStatus::Queued) {
                 StatusChange::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => self::REPLY_WITHDRAWN]);
                 $settled['withdrawn_ids'][] = $message->id;
+                $reopened[(string) $message->reply_to_id] = true;
             } elseif ($message->origin_room_id === null || $message->dispatched_room_id === $target->id) {
                 if (in_array($message->status, OutboundStatus::reached(), true)) {
                     $settled['sent_ids'][] = $message->id;
@@ -90,6 +92,6 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             }
         }
 
-        return $settled;
+        return [$settled, array_map(strval(...), array_keys($reopened))];
     }
 }

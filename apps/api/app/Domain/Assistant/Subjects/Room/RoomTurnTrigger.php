@@ -2,17 +2,20 @@
 
 namespace App\Domain\Assistant\Subjects\Room;
 
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Events\Consumer;
+use App\Domain\Events\EventTypes;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Rooms\Events\MessageReceived;
+use App\Domain\Rooms\Events\StartsRoomTurn;
 
 /**
- * Příchozí zpráva místnosti spustí tah parťáka (návrh §1.3): konzument logu pošle job tahu nad
- * místností v režimu, který kanál zprávy obsluhuje. Kanál bez režimu (hovor) tah nespouští. Job
- * pro každou zprávu: tah vezme všechny nezodpovězené, ostatní joby nic nenajdou.
+ * Událost, která o tah žádá ({@see StartsRoomTurn}: příchozí zpráva, vrácení přiřazení se
+ * zastavenou odpovědí), spustí tah parťáka (návrh §1.3): konzument logu pošle job tahu nad
+ * místností v režimu, který kanál vstupu obsluhuje. Kanál bez režimu (hovor) tah nespouští. Job
+ * pro každou událost: tah vezme všechny nezodpovězené, ostatní joby nic nenajdou.
  *
  * Job jde do fronty v transakci konzumenta, ne po commitu: fronta `database` je na stejném
  * spojení, takže kurzor i job se zapíšou spolu, nebo vůbec, a pád mezi nimi zprávu neztratí.
@@ -21,7 +24,11 @@ use App\Domain\Rooms\Events\MessageReceived;
  */
 final readonly class RoomTurnTrigger implements Consumer
 {
-    public function __construct(private TurnModes $modes) {}
+    public function __construct(
+        private TurnModes $modes,
+        private EventTypes $types,
+        private TurnJournal $journal,
+    ) {}
 
     public function name(): string
     {
@@ -35,15 +42,25 @@ final readonly class RoomTurnTrigger implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        if (! $event->is(MessageReceived::class)) {
+        $type = $this->types->named($event->type);
+        $start = $type instanceof StartsRoomTurn ? $type->roomTurn($event) : null;
+
+        if ($start === null) {
             return;
         }
-        /** @var array{room_id: string, channel: string} $payload schéma typu události */
-        $payload = $event->payload;
-        $mode = $this->modes->forSource($payload['channel']);
+        $modes = [];
+        foreach ($start->channels as $channel) {
+            $mode = $this->modes->forSource($channel);
+            if ($mode !== null) {
+                $modes[$mode->name()] = $mode;
+            }
+        }
 
-        if ($mode !== null) {
-            dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $payload['room_id'], $mode->mode()));
+        foreach ($modes as $mode) {
+            if ($start->reopenedInputIds !== []) {
+                $this->journal->reopen($event->companyId, $mode->mode(), RoomTurnSubject::NAME, $start->roomId, $start->reopenedInputIds);
+            }
+            dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $start->roomId, $mode->mode()));
         }
     }
 }

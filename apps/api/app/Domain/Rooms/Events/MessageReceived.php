@@ -19,7 +19,7 @@ use App\Domain\Rooms\RoomRedirect;
  * TODO(#522): podnět i po tahu `customer`, který skončil předáním; v okamžiku téhle události ještě
  * neběžel, takže se to z ní poznat nedá.
  */
-final readonly class MessageReceived implements Cueing
+final readonly class MessageReceived implements Cueing, StartsRoomTurn
 {
     public function __construct(private Channels $channels) {}
 
@@ -44,6 +44,14 @@ final readonly class MessageReceived implements Cueing
             'room_id' => Field::id(),
             'channel' => Field::oneOf(...$this->channels->names()),
         ];
+    }
+
+    public function roomTurn(StoredEvent $event): RoomTurnStart
+    {
+        /** @var array{room_id: string, channel: string} $payload schéma typu události */
+        $payload = $event->payload;
+
+        return new RoomTurnStart($payload['room_id'], [$payload['channel']]);
     }
 
     public function cueSubject(StoredEvent $event): ?CueSubject

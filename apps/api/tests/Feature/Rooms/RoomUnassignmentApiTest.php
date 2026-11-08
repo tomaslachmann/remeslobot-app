@@ -84,7 +84,7 @@ it('vrátí zprávy původní místnosti a další zprávu rozhovoru pošle zase
     $this->withHeader('Idempotency-Key', (string) Str::uuid7())->deleteJson(unassignmentUrl($company->id, $source->roomId))
         ->assertUnprocessable()->assertJsonPath('code', 'room_not_assigned');
     $events = CompanyActions::events($company, 'room.unassigned');
-    expect(array_column($events, 'payload'))->toBe([['target_room_id' => $own->roomId]])
+    expect(array_column($events, 'payload'))->toBe([['target_room_id' => $own->roomId, 'reopened_input_ids' => []]])
         ->and($events)->toContainNoPersonalData(['Text zprávy', 'Jana', '+420731000111']);
 });
 

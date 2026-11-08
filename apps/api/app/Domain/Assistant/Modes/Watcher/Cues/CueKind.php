@@ -20,7 +20,7 @@ enum CueKind: string
     /**
      * Druhy, které budí hned, jakmile vzniknou: něco se stalo, takže parťák o tom přemýšlí teď
      * (rozhodnutí zakladatele 3. 11. 2026: „Každá událost“). Ostatní čekají na svůj čas a budí je
-     * plánovač; TODO(#534).
+     * plánovač.
      *
      * @return list<self>
      */

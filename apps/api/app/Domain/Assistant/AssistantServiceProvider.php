@@ -38,6 +38,7 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
@@ -45,6 +46,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ClosedSubject\ClosedSubjectGu
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\MissedBriefing\MissedBriefingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\NoSpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
@@ -53,6 +55,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyC
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Subjects\Company\CompanyTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
@@ -126,7 +129,7 @@ final class AssistantServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
-        $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class], self::SUBJECTS);
+        $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class], self::SUBJECTS);
         $this->app->tag([
             AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class,
@@ -141,7 +144,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         $this->app->bind(SpendingCap::class, NoSpendingCap::class);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
-        $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
+        $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
@@ -171,6 +174,10 @@ final class AssistantServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([CuesCommand::class]);
+        }
+
         $this->app->booted(function (Application $app): void {
             if (MaintenanceCommands::running($app)) {
                 return;

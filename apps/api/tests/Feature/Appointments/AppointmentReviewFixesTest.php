@@ -118,7 +118,7 @@ it('lhůta končí nejpozději začátkem termínu: připomínka přijde před n
     Appointments::timers();
 
     // Otázka „Ještě počkat?“ by začátkem už nic neprodloužila (review #185, N2).
-    expect(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.reminded', 'appointment.released'])
+    expect(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.hold_expiring', 'appointment.released'])
         ->and($scene->load($id)->end_reason?->value)->toBe('unconfirmed');
 });
 

@@ -140,16 +140,6 @@ const weekendReminders: ProposalOf<'question'> = {
   free_text_field: 'text',
 };
 
-/** Strop zahajovaných zpráv: server možnosti neposílá, „Dobře.“ odejde jako odpověď vlastními slovy. */
-const initiatedLimit: ProposalOf<'question'> = {
-  ...base,
-  id: 'p-limit',
-  type: 'question',
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 },
-  answer_options: [],
-  free_text_field: 'text',
-};
-
 /** Odpověď zákazníkovi ke schválení (7j, vektor `proposal-answer.json`). */
 const customerReply: ProposalOf<'approval'> = {
   ...base,
@@ -256,9 +246,6 @@ export const QuestionKinds: Story = {
       </StorySection>
       <StorySection title="Víkendové připomínky · otázka větou" layout="column">
         <Shown proposal={weekendReminders} />
-      </StorySection>
-      <StorySection title="Strop zpráv · oznámení s „Dobře.“" layout="column">
-        <Shown proposal={initiatedLimit} />
       </StorySection>
     </StoryPage>
   ),

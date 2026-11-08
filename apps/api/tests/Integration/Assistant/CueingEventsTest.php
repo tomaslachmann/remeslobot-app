@@ -99,12 +99,12 @@ it('druh subjektu podnětu je jméno subjektu tahu a CHECK zná všechny druhy',
         ->and(CheckConstraints::values('assistant_cues_subject_type_check'))->toBe(CueSubject::TYPES);
 });
 
-it('označené typy události jsou právě ty z #222 a #500', function () {
+it('označené typy události jsou právě ty z #222, #500 a #229', function () {
     $types = array_filter(app(EventTypes::class)->all(), fn ($type) => $type instanceof Cueing);
 
     expect(array_values(array_map(fn (Cueing $type) => $type->name(), $types)))
         ->toEqualCanonicalizing([
-            'appointment.agreed', 'appointment.cancelled', 'appointment.hold_extended', 'appointment.released', 'appointment.reminded', 'appointment.requested', 'appointment.unconfirmed',
+            'appointment.agreed', 'appointment.cancelled', 'appointment.ended', 'appointment.hold_expiring', 'appointment.hold_extended', 'appointment.released', 'appointment.requested', 'appointment.unconfirmed',
             'room.message_received', 'room.message_status_changed',
         ]);
 });

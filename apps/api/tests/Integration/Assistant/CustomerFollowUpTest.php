@@ -215,19 +215,22 @@ it('jeden tah: zopakovaný job druhý nezaloží a kurzor zůstane, nová zpráv
         ->and(Turns::inputsOf(followUpTurnPrompt($model)))->toContain('A kdy to bude?')->not->toContain(FOLLOW_UP_ASKED);
 });
 
-it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka nevzniknou', function (string $tool) {
+it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka nevzniknou', function (string $tool, array $input) {
     $company = $this->scene->company;
     $room = followUpRoom($company);
     followUpClose($this->scene, followUpHandoff($company, $room), FOLLOW_UP_PLAIN);
     $before = DB::connection('pgsql_owner')->table('appointments')->count();
 
-    $model = followUpRun(followUpJob(), [Reply::withToolCall($tool, ['from' => 'x'], id: 'call_again'), ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
+    $model = followUpRun(followUpJob(), [Reply::withToolCall($tool, $input, id: 'call_again'), ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
 
     expect(ReplyTurns::results($model)[0][0])->toContain(FollowUpStep::NOT_HERE)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(DB::connection('pgsql_owner')->table('appointments')->count())->toBe($before)
         ->and(followUpOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník se ozve.']);
-})->with(['podržení' => HoldAppointmentTool::NAME, 'poptávka' => OpenEnquiryTool::NAME]);
+})->with([
+    'podržení' => [HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']], 'job_id' => null, 'title' => 'Sleva']],
+    'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva']],
+]);
 
 it('když tah selže, zákazník druhou šablonu nedostane a řemeslník ví, že se k němu nic nedostalo', function () {
     $company = $this->scene->company;

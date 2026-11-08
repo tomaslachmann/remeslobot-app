@@ -1,17 +1,43 @@
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
-import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
+import type { QuestionContent, QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import { customerMessageCard } from '@/conversation/proposals/kinds/question/contents/customerMessage/customerMessageCard';
 
+type HandoffPayload = QuestionPayloadOf<'handoff'>;
+
+type SentenceOf = (payload: HandoffPayload) => string;
+
+const texts = proposalTexts.handoff;
+
+/** Sleva česky z bazických bodů (setin procenta): „20 %“, „12,5 %“. Nezalomitelná mezera drží znak u čísla. */
+const percentOf = (basisPoints: number) => `${String(basisPoints / 100).replace('.', ',')} %`;
+
+/** Věta podle tématu předání (#712). Výše slevy může chybět, zákazník ji nemusel říct. */
+const topicSentences: { readonly [Topic in NonNullable<HandoffPayload['topic_kind']>]: SentenceOf } = {
+  discount: ({ requested_discount_bp: basisPoints = null }) => (basisPoints === null ? texts.discount : texts.discountOf(percentOf(basisPoints))),
+  complaint: () => texts.complaint,
+  work_date: () => texts.workDate,
+  other: () => texts.sentence,
+};
+
+/** Bez tématu (předání zálohou tahu) a u tématu, které tahle verze aplikace nezná, zůstane obecná věta. */
+const sentenceOf: SentenceOf = (payload) => {
+  const { topic_kind: topic } = payload;
+
+  return topic !== undefined && Object.hasOwn(topicSentences, topic) ? topicSentences[topic](payload) : texts.sentence;
+};
+
 /**
- * Předání: parťák tah nedokončil a řemeslník to musí vzít na sebe. Server posílá odkazy a kód
- * důvodu, možnosti žádné; odpovídá se vlastními slovy. Pod větou karta, kdo a co chtěl (#645), když
+ * Předání: parťák tah nedokončil a řemeslník to musí vzít na sebe. Věta říká, o co jde (poslední
+ * zpráva v kartě to říct nemusí, třeba „díky“). Server posílá odkazy a kód důvodu, možnosti žádné;
+ * odpovídá se vlastními slovy. Pod větou karta, kdo a co chtěl (#645), když
  * ji výpis nese (`customer_message`); bez ní jen věta. Celou zkrácenou zprávu najde v místnosti, kam
  * vede „Otevřít místnost“ pod kartou (`ProposalCard`); `customer_message` chodí jen u návrhu z místnosti.
  * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
  * TODO(#616): kartu předání zavře server, pole pro odpověď se nepřidává.
+ * TODO(#64): volby slevy s částkami.
  */
-export const handoffContent: QuestionContent<'handoff'> = (_payload, { customer_message: message }) => ({
-  sentence: proposalTexts.handoff.sentence,
+export const handoffContent: QuestionContent<'handoff'> = (payload, { customer_message: message }) => ({
+  sentence: sentenceOf(payload),
   ...(message ? { widget: customerMessageCard(message) } : {}),
   labelOf: () => undefined,
 });

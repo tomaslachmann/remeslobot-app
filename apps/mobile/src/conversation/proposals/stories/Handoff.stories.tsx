@@ -1,14 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import type { CustomerMessage, ProposalOf } from '@/conversation/proposals/proposalModule';
 
+/** Téma a požadovaná sleva; obě pole server posílá, jen když Bára předala tvrzením (#629). */
+type Topic = Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp'>;
+
 /** Předání z výpisu; `customer_message` jen když ho server pošle. */
-const handoff = (id: string, message?: CustomerMessage): ProposalOf<'question'> => ({
+const handoff = (id: string, message?: CustomerMessage, topic: Topic = {}): ProposalOf<'question'> => ({
   id,
   type: 'question',
   status: 'pending',
-  payload: { kind: 'handoff', reason: 'retries_exhausted', after_input_id: 'i-1', last_input_id: 'i-2', pending_tools: [], customer_notified: true },
+  payload: { kind: 'handoff', reason: 'retries_exhausted', after_input_id: 'i-1', last_input_id: 'i-2', pending_tools: [], customer_notified: true, ...topic },
   appointments: [],
   answer_options: [],
   free_text_field: 'text',
@@ -36,6 +40,15 @@ const lastWeek = handoff('p-handoff-last-week', { customer: 'Jana Horáková', c
 const older = handoff('p-handoff-older', { customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Ještě k té baterii.', truncated: false, channel: 'storefront', received_at: minutesAgo(20 * 24 * 60) });
 const unknownChannel = handoff('p-handoff-unknown-channel', { customer: 'Petr Dvořák', customer_short: 'Dvořák', text: 'Dobrý den.', truncated: false, ...received, channel: 'holub' });
 const without = handoff('p-handoff-without');
+
+const thanks = { customer: 'Jana Horáková', customer_short: 'Horáková', text: 'díky', truncated: false, ...received };
+const discount = handoff('p-handoff-discount', thanks, { topic_kind: 'discount', requested_discount_bp: 2000 });
+const discountFraction = handoff('p-handoff-discount-fraction', thanks, { topic_kind: 'discount', requested_discount_bp: 1250 });
+const discountUnspecified = handoff('p-handoff-discount-unspecified', thanks, { topic_kind: 'discount', requested_discount_bp: null });
+const complaint = handoff('p-handoff-complaint', thanks, { topic_kind: 'complaint' });
+const workDate = handoff('p-handoff-work-date', thanks, { topic_kind: 'work_date' });
+const otherTopic = handoff('p-handoff-other', thanks, { topic_kind: 'other' });
+const noTopic = handoff('p-handoff-no-topic', thanks);
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
@@ -76,6 +89,36 @@ export const CustomerMessages: Story = {
       </StorySection>
       <StorySection title="Bez zprávy · jen věta" layout="column">
         <Shown proposal={without} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Karta předání říká, o co jde (#712), i když poslední zpráva je jen „díky“. */
+export const Topics: Story = {
+  name: 'O co jde',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Sleva · 20 %" layout="column">
+        <Shown proposal={discount} />
+      </StorySection>
+      <StorySection title="Sleva · 12,5 %" layout="column">
+        <Shown proposal={discountFraction} />
+      </StorySection>
+      <StorySection title="Sleva bez výše" layout="column">
+        <Shown proposal={discountUnspecified} />
+      </StorySection>
+      <StorySection title="Stížnost" layout="column">
+        <Shown proposal={complaint} />
+      </StorySection>
+      <StorySection title="Termín práce" layout="column">
+        <Shown proposal={workDate} />
+      </StorySection>
+      <StorySection title="Něco jiného · obecná věta" layout="column">
+        <Shown proposal={otherTopic} />
+      </StorySection>
+      <StorySection title="Bez tématu · obecná věta" layout="column">
+        <Shown proposal={noTopic} />
       </StorySection>
     </StoryPage>
   ),

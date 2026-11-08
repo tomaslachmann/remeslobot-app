@@ -67,7 +67,6 @@ it('vrátí zprávy původní místnosti a další zprávu rozhovoru pošle zase
         ->assertJsonPath('moved_count', 3)
         ->assertJsonPath('sent_messages.0.body', 'Text zprávy delivered.')
         ->assertJsonPath('possibly_sent_messages', [])
-        ->assertJsonPath('failed_messages', [])
         ->assertJsonPath('withdrawn_messages', []);
     ApiContract::matches($response, 'DELETE', '/companies/{company}/rooms/{room}/assignment');
     expect(array_column($response->json('sent_messages'), 'id'))->toBe([$sentWithoutOrigin]);
@@ -180,7 +179,7 @@ it('text, který řemeslník napsal sám, se nezastaví a tah nevyžádá', func
         ->and(CompanyActions::events($company, 'room.unassigned')[0]['payload']['reopened_input_ids'])->toBe([]);
 });
 
-it('zpráva, kterou poskytovatel z místnosti přiřazeného člověka odmítl, tam zůstane a je v přehledu', function () {
+it('zpráva, kterou poskytovatel z místnosti přiřazeného člověka odmítl, se vrátí a v přehledu není', function () {
     $owner = CompanyDetailsApi::owner($this);
     $company = Companies::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
@@ -190,12 +189,15 @@ it('zpráva, kterou poskytovatel z místnosti přiřazeného člověka odmítl, 
     $failedAtSource = unassignmentOutbound($company, $source->roomId, $source->messageId, 'failed', dispatchedFrom: $source->roomId);
     expect(CompanyActions::run($company, new AssignRoom($source->roomId, $person))->ok())->toBeTrue();
 
-    $response = unassignmentDelete($this, $owner['token'], $company, $source->roomId)->assertOk();
-    ApiContract::matches($response, 'DELETE', '/companies/{company}/rooms/{room}/assignment');
+    unassignmentDelete($this, $owner['token'], $company, $source->roomId)->assertOk()
+        ->assertJsonPath('moved_count', 3)
+        ->assertJsonPath('sent_messages', [])
+        ->assertJsonPath('possibly_sent_messages', []);
 
-    expect(array_column($response->json('failed_messages'), 'id'))->toBe([$failed])
-        ->and(Rooms::message($company, $failed)->room_id)->toBe($own->roomId)
-        ->and(Rooms::message($company, $failedAtSource)->room_id)->toBe($source->roomId);
+    foreach ([$failed, $failedAtSource] as $id) {
+        $message = Rooms::message($company, $id);
+        expect($message->room_id)->toBe($source->roomId)->and($message->origin_room_id)->toBeNull();
+    }
 });
 
 it('cizí firma nemůže vrátit přiřazení a parťák ho bez potvrzení neprovede', function () {

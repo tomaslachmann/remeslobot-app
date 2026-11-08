@@ -628,7 +628,7 @@ export interface paths {
         post: operations["companies.rooms.assignment"];
         /**
          * Vrátí přiřazení původní místnosti
-         * @description Zprávy odeslané z cílové místnosti (i možná odeslané a ty, které poskytovatel odmítl, `failed_messages`) v ní zůstanou. Zařazené odpovědi parťáka na vracené vstupy se zastaví a ukáže je `withdrawn_messages`. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
+         * @description Zprávy odeslané z cílové místnosti (i možná odeslané) v ní zůstanou. Zařazené odpovědi parťáka na vracené vstupy se zastaví a ukáže je `withdrawn_messages`. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
          */
         delete: operations["companies.rooms.assignment.delete"];
         options?: never;
@@ -1260,7 +1260,6 @@ export interface components {
             moved_count: number;
             sent_messages: components["schemas"]["RoomMessageResource"][];
             possibly_sent_messages: components["schemas"]["RoomMessageResource"][];
-            failed_messages: components["schemas"]["RoomMessageResource"][];
             withdrawn_messages: components["schemas"]["RoomMessageResource"][];
         };
         /** ScheduleDayBlock */

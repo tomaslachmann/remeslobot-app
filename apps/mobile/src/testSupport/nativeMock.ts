@@ -192,7 +192,7 @@ export const reactNativeMock = {
   FlatList,
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
+  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {}, hairlineWidth: 0.33 },
   Text: 'Text',
   TextInput: 'TextInput',
   View: 'View',

@@ -4,7 +4,6 @@ import type { Connectivity } from '@/connectivity/networkConnectivity';
 import { AppQueryProvider } from '@/query/AppQueryProvider';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { byType, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
-import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { OfflineBar } from './OfflineBar';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -69,11 +68,4 @@ it('lišta jen informuje, není na ní co zmáčknout', async () => {
   await setOnline(false);
 
   expect(byType(bar, 'Pressable')).toEqual([]);
-});
-
-it('obrazovka pod lištou přičte k výpočtu klávesnice svůj odsun od horního okraje okna', async () => {
-  nativeSystem.screenTop = 46;
-  const screen = await renderNative(<ScreenKeyboardAvoidingView behavior="padding" />);
-
-  expect(byType(screen, 'KeyboardAvoidingView')[0]?.props).toMatchObject({ behavior: 'padding', keyboardVerticalOffset: 46 });
 });

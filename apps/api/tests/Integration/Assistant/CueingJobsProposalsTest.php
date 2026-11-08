@@ -13,7 +13,6 @@ use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RemoveJobContact;
-use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Support\Tenancy\CompanyContext;
@@ -91,7 +90,8 @@ it('změna zakázky: podnět event k zakázce, job watcher nad subjektem job dob
 })->with([
     'job.created' => ['job.created', fn () => null, fn (Company $a, string $customer) => Jobs::create($a, $customer)],
     'job.status_changed' => ['job.status_changed', fn (Company $a, string $customer) => Jobs::create($a, $customer), function (Company $a, string $customer, string $job) {
-        CompanyActions::run($a, new OverrideJobStatus($job, JobStatus::Lost, 1, CloseReason::CustomerRejected));
+        // Otevřený stav: zavřenou zakázku bez otevřených dokladů stráž zahodí (closed_subject).
+        CompanyActions::run($a, new OverrideJobStatus($job, JobStatus::Agreed, 1));
 
         return $job;
     }],

@@ -156,6 +156,8 @@ final readonly class CustomerMode implements ScriptedMode
      * ({@see answered()}); řemeslník má jen kartu. Tah končí (rozhodnutí manažera 7. 11. 2026:
      * zákazník v tahu nejvýš jednu odpověď), i když odchozí zprávy šablonu odmítnou: druhá odpověď by
      * šla mimo kartu. Pak tah skončí zálohou.
+     *
+     * TODO(#216): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
      */
     private function meanwhile(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {

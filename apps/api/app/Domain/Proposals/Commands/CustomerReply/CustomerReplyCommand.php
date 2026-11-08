@@ -7,12 +7,17 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Proposals\Actions\RaisedProposal;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -44,8 +49,8 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * Odpověď s tvrzeními (karta z `reply_customer`, #630) nese text, který řemeslník viděl, text modelu
  * se zástupnými místy a tvrzení. Před odesláním je port ({@see ApprovedClaims}) ověří znovu proti
  * aktuálnímu scénáři: když položka mezitím přestala platit nebo by text vyšel jinak, zpráva
- * neodejde, příkaz vrátí odmítnutí `claims_changed` s důvodem a návrh skončí „neprovedeno“, takže to
- * řemeslník u karty uvidí. Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
+ * neodejde, příkaz vrátí odmítnutí `claims_changed` s důvodem, návrh skončí „neprovedeno“ a
+ * řemeslníkovi přijde zpráva, protože karta mu po schválení zmizí. Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
  * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
@@ -102,6 +107,8 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         $refusal = self::hasClaims($input['reply']) ? app(ApprovedClaims::class)->refusal($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply']) : null;
 
         if ($refusal !== null) {
+            $this->tellTradesman($actor, $command);
+
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
@@ -113,6 +120,24 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             $command->idempotencyKey,
             $input['reply_to_input_id'],
             $input['channel'] ?? null,
+        );
+    }
+
+    /**
+     * Řemeslník schválil a karta mu zmizela, takže se od Báry dozví, že odpověď neodešla. Klíč je
+     * odvozený z ID návrhu: opakované zpracování zprávu nezdvojí. Když ji založit nejde, výjimka vrátí
+     * transakci exekutora a událost se zpracuje znovu, takže se zpráva neztratí.
+     */
+    private function tellTradesman(Actor $actor, ApprovedCommand $command): void
+    {
+        $persona = app(AssistantPersonas::class)->of($command->companyId);
+        $text = $persona->gender->pick('Tu odpověď jsem nakonec neposlala', 'Tu odpověď jsem nakonec neposlal')
+            .', mezitím se změnilo, o co se opírala. '
+            .$persona->tradesmanAddress->pick('Mrkneš na to?', 'Mrknete na to?');
+
+        RaisedProposal::require(
+            app(Proposals::class)->raise($actor, new RaiseProposal(NoticeType::NAME, $command->subject->type, $command->subject->id, ['text' => $text], "proposal:{$command->proposalId}:claims_changed")),
+            'Zprávu řemeslníkovi o neodeslané odpovědi',
         );
     }
 

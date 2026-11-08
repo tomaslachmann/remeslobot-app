@@ -27,7 +27,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ReplyClaims implements ApprovedClaims
 {
-    /** Proč schválená odpověď neodešla: řemeslník to uvidí u karty. */
+    /** Proč schválená odpověď neodešla: zápis do deníku, řemeslníkovi napíše Bára (`CustomerReplyCommand`). */
     public const string CHANGED = 'Odpověď neodešla: údaj z karty mezitím přestal platit nebo se změnil. Napiš zákazníkovi znovu.';
 
     public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk) {}
@@ -50,6 +50,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     /**
      * Schválená odpověď z karty (#630): tvrzení ověří znovu nad aktuálním scénářem stejně jako nástroj
      * a text složí z aktuálních frází stejným kontraktem ({@see ClaimText}). Odejde jen beze změny.
+     * U tvrzení bez fráze se pozná jen zmizení opory (ADR 0041, #630).
      */
     public function refusal(string $companyId, string $roomId, string $inputId, array $reply): ?string
     {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from '../../../theme';
+import { motion } from '@/ui/theme';
 
 const { sentenceWord: pace } = motion;
 

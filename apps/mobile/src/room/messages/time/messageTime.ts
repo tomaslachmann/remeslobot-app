@@ -1,4 +1,4 @@
-import { weekdaysShort } from '../../../time/weekdays';
+import { weekdaysShort } from '@/time/weekdays';
 
 const DAY = 24 * 60 * 60 * 1000;
 

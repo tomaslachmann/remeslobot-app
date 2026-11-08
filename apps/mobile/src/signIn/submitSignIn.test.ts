@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { IdempotentWrite } from '../api/idempotency/IdempotentWrite';
-import { requestKey } from '../api/idempotency/RequestKey';
-import type { Registration } from '../consents/RegistrationTexts';
-import { me, type Recorded } from '../testSupport/fakeServer';
-import { signInDeps } from '../testSupport/signInDeps';
+import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import type { Registration } from '@/consents/RegistrationTexts';
+import { me, type Recorded } from '@/testSupport/fakeServer';
+import { signInDeps } from '@/testSupport/signInDeps';
 import { submitSignIn } from './submitSignIn';
 
 const signedIn = { status: 201, body: { token: 't-1', user_id: 'user-1', registered: true, missing: [] } };

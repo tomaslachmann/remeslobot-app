@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../../../icon/Icon';
-import { Badge } from '../../../../status/badge/Badge';
-import { colors, spacing, typography, widgetSizes } from '../../../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { Badge } from '@/ui/status/badge/Badge';
+import { colors, spacing, typography, widgetSizes } from '@/ui/theme';
 import type { CardContent } from './cardContent';
 
 /**

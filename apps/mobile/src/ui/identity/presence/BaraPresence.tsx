@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, textColorStyle, typography } from '../../theme';
-import { Orb } from '../orb/Orb';
-import { orbStates, type OrbState } from '../orb/orbStates';
+import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
+import { Orb } from '@/ui/identity/orb/Orb';
+import { orbStates, type OrbState } from '@/ui/identity/orb/orbStates';
 
 type Props = { state: OrbState };
 

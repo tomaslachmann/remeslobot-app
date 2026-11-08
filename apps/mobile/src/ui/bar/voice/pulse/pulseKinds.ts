@@ -1,5 +1,5 @@
 import type { ViewStyle } from 'react-native';
-import { barSizes, colors, emberPlaces, motion } from '../../../theme';
+import { barSizes, colors, emberPlaces, motion } from '@/ui/theme';
 
 /**
  * Druhy kruhu, který se šíří od koule při nahrávání (návrh „Hlas · nahrávání“, `brPulse`):

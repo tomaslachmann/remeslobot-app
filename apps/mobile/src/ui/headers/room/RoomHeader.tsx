@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Avatar } from '../../identity/avatar/Avatar';
-import { colors, spacing, typography } from '../../theme';
-import { HeaderPill, type HeaderPillAction } from '../pill/HeaderPill';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
+import { colors, spacing, typography } from '@/ui/theme';
+import { HeaderPill, type HeaderPillAction } from '@/ui/headers/pill/HeaderPill';
 
 type Props = {
   /** Pilulka Báry vlevo: její jméno na pilulce a kam se ťuknutím vrátíš pro čtečku. */

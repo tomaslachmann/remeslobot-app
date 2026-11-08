@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, typography } from '../../theme';
+import { colors, typography } from '@/ui/theme';
 import { SpokenWords } from './spoken/SpokenWords';
 
 type Props = {

@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import type { IconName } from '../../icon/icons';
-import { textColorStyle, type ControlSize } from '../../theme';
-import { frameStyle } from '../frame/frameStyle';
+import { Icon } from '@/ui/icon/Icon';
+import type { IconName } from '@/ui/icon/icons';
+import { textColorStyle, type ControlSize } from '@/ui/theme';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { BusyContent } from './BusyContent';
 import { buttonAccessibilityState, buttonLook } from './buttonLook';
 import { buttonShapes } from './buttonShapes';

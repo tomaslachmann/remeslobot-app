@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, readableOf, renderNative, textsOf, unmountAll } from '../../testSupport/renderNative';
+import { byLabel, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationBlock } from './blockModule';
 import { BlockView } from './conversationBlocks';
 import { dayLook } from './kinds/scheduleMonth/scheduleMonthBlock';
 import { blockSamples, part, sampleToday } from './stories/blockSamples';
 
-vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../ui/icon/Icon', async () => (await import('../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

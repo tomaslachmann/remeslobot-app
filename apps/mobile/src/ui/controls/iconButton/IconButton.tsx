@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import { emberPlaces, opacity, radii } from '../../theme';
-import { touchSlop } from '../button/buttonShapes';
+import { Icon } from '@/ui/icon/Icon';
+import { emberPlaces, opacity, radii } from '@/ui/theme';
+import { touchSlop } from '@/ui/controls/button/buttonShapes';
 import { iconButtonKinds, type IconButtonKindName } from './iconButtonKinds';
 
 type Props = {

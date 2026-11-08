@@ -1,6 +1,6 @@
-import type { RequestKey } from '../api/idempotency/RequestKey';
-import type { Rejected } from '../api/rejection';
-import { submitSignIn, type SignInDependencies } from '../signIn/submitSignIn';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import type { Rejected } from '@/api/rejection';
+import { submitSignIn, type SignInDependencies } from '@/signIn/submitSignIn';
 import type { Registration } from './RegistrationTexts';
 
 /**

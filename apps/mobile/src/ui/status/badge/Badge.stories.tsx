@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StorySection } from '../../stories/StorySection';
+import { StorySection } from '@/ui/stories/StorySection';
 import { Badge } from './Badge';
 import { badgeKinds, type BadgeKindName } from './badgeKinds';
 

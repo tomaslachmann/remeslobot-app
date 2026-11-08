@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { colors, spacing } from '../src/ui/theme';
+import { colors, spacing } from '@/ui/theme';
 
 /**
  * Každý příběh stojí na Papíru s okrajem obrazovky, jako v aplikaci. Celá obrazovka

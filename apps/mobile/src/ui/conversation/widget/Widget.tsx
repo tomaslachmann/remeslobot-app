@@ -1,7 +1,7 @@
 import { Animated, StyleSheet, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import { arrivalGlow, spacing } from '../../theme';
-import { SuggestedReplies, type SuggestedReply } from '../suggestedReply/SuggestedReplies';
+import { Button } from '@/ui/controls/button/Button';
+import { arrivalGlow, spacing } from '@/ui/theme';
+import { SuggestedReplies, type SuggestedReply } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { useArrival } from './arrival/useArrival';
 import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKinds';
 

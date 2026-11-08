@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '../../testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ConversationHeader } from './conversation/ConversationHeader';
 import { DetailHeader } from './detail/DetailHeader';
 import { PageHeader } from './page/PageHeader';
 
-vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../testSupport/nativeMock')).svgMock);
-vi.mock('../icon/Icon', async () => (await import('../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

@@ -1,7 +1,7 @@
 import type { components } from '@remeslobot/contracts';
-import type { IdempotencyHeader } from '../../api/idempotency/RequestKey';
-import type { CardContent } from '../../ui/conversation/widget/kinds/card/cardContent';
-import type { QuietContent } from '../../ui/conversation/widget/kinds/quiet/quietKind';
+import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
+import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import type { QuietContent } from '@/ui/conversation/widget/kinds/quiet/quietKind';
 
 /** Návrh, který čeká na řemeslníka (`OpenProposal` z kontraktu); druh je `type`. */
 export type OpenProposal = components['schemas']['OpenProposal'];

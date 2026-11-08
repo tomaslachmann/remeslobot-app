@@ -1,6 +1,6 @@
-import { calendarDay, longDate } from '../../../../../blocks/calendar/calendarDates';
-import { proposalTexts } from '../../../../proposalTexts';
-import type { QuestionContent } from '../../questionProposal';
+import { calendarDay, longDate } from '@/conversation/blocks/calendar/calendarDates';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
 
 /**
  * Strop zahajovaných zpráv zastavil další zprávu zákazníkovi. Podle rozhodnutí zakladatele

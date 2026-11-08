@@ -1,8 +1,8 @@
-import { dateOf } from '../../../../../blocks/calendar/calendarDates';
-import { proposalTexts } from '../../../../proposalTexts';
-import type { QuestionContent } from '../../questionProposal';
-import { alternativeRows, appointmentOf, appointmentRows } from '../appointmentRows/appointmentRows';
-import { labelsFrom } from '../optionLabels/labelsFrom';
+import { dateOf } from '@/conversation/blocks/calendar/calendarDates';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
+import { alternativeRows, appointmentOf, appointmentRows } from '@/conversation/proposals/kinds/question/contents/appointmentRows/appointmentRows';
+import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/optionLabels/labelsFrom';
 
 const texts = proposalTexts.appointmentCollision;
 

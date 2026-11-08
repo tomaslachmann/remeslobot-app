@@ -1,8 +1,8 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { RoomScreen } from '../room/RoomScreen';
-import type { Room, RoomMessage } from '../room/history/roomSource';
+import { RoomScreen } from '@/room/RoomScreen';
+import type { Room, RoomMessage } from '@/room/history/roomSource';
 import type { Recorded } from './fakeServer';
 import { fakeServices } from './fakeServices';
 import { listGeometry, resetNativeSystem, scrollEventAt } from './nativeMock';

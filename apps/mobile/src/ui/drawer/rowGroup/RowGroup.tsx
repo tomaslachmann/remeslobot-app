@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { DividedRows } from '../../rows/dividedRows/DividedRows';
-import { colors, radii } from '../../theme';
+import { DividedRows } from '@/ui/rows/dividedRows/DividedRows';
+import { colors, radii } from '@/ui/theme';
 
 /**
  * Skupina řádků v kartě s linkou (seznam, dny, deník, ceník) jako na obrazovkách Šuplíku

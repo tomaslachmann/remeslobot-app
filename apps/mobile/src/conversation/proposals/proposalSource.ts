@@ -1,5 +1,5 @@
 import type { ApiClient } from '@remeslobot/contracts';
-import { answer } from '../../api/answer';
+import { answer } from '@/api/answer';
 import type { OpenProposal, ProposalTarget } from './proposalModule';
 
 /** Odkud se návrhy čtou a kam jde rozhodnutí. Neúspěch vyhodí `Rejection`. */

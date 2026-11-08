@@ -1,5 +1,5 @@
-import { colors, outlineWidths, type TextColor } from '../../theme';
-import type { FrameLook, Outline } from '../frame/frameStyle';
+import { colors, outlineWidths, type TextColor } from '@/ui/theme';
+import type { FrameLook, Outline } from '@/ui/controls/frame/frameStyle';
 import type { ButtonShapeName } from './buttonShapes';
 
 /**

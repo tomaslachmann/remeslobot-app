@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StoryPage, StorySection } from '../../../ui/stories/StorySection';
-import { ProposalCard, type ProposalState } from '../conversationProposals';
-import type { ProposalOf } from '../proposalModule';
-import { proposalTexts } from '../proposalTexts';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import type { ProposalOf } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const question = (id: string, text: string): ProposalOf<'question'> => ({
   id,

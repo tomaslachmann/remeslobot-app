@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { colors, contrastRatio, minimumTextContrast } from '../../theme';
-import { frameStyle } from '../frame/frameStyle';
+import { colors, contrastRatio, minimumTextContrast } from '@/ui/theme';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { choiceAccessibilityState, choiceLook, choiceLooks } from './choiceLooks';
 
 it('zapnutá volba je inkoust bez okraje, vypnutá papír s okrajem 1', () => {

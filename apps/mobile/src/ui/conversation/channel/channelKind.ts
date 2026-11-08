@@ -1,4 +1,4 @@
-import type { IconName } from '../../icon/icons';
+import type { IconName } from '@/ui/icon/icons';
 
 /**
  * Kanál (`Channel` v CONTEXT.md), kudy zpráva přišla nebo odešla: slovo v popisku a ikona před

@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { renderNative, touchableOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { renderNative, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { Aura } from './Aura';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
 afterEach(unmountAll);
 

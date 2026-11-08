@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { identitySizes, personSoftFill, spacing } from '../../theme';
-import { StorySection } from '../../stories/StorySection';
-import { identitySizeNames } from '../identitySize';
-import { storyPeople } from '../stories/people';
+import { identitySizes, personSoftFill, spacing } from '@/ui/theme';
+import { StorySection } from '@/ui/stories/StorySection';
+import { identitySizeNames } from '@/ui/identity/identitySize';
+import { storyPeople } from '@/ui/identity/stories/people';
 import { Avatar } from './Avatar';
 
 const [svoboda, , , horakova] = storyPeople;

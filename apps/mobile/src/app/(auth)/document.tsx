@@ -1,1 +1,1 @@
-export { RegistrationDocumentScreen as default } from '../../consents/documents/RegistrationDocumentScreen';
+export { RegistrationDocumentScreen as default } from '@/consents/documents/RegistrationDocumentScreen';

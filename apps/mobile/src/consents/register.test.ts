@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { requestKey } from '../api/idempotency/RequestKey';
-import { me, type Recorded } from '../testSupport/fakeServer';
-import { signInDeps } from '../testSupport/signInDeps';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { me, type Recorded } from '@/testSupport/fakeServer';
+import { signInDeps } from '@/testSupport/signInDeps';
 import { register } from './register';
 import type { Registration } from './RegistrationTexts';
 

@@ -1,5 +1,5 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
-import type { RequestKey } from '../../api/idempotency/RequestKey';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
 
 /** Otevřený dokument k přečtení: jméno, verze a otisk znění, které aplikace ukázala (kontrakt, #342). */
 export type OpenedDocument = components['schemas']['DocumentViewRequest'];

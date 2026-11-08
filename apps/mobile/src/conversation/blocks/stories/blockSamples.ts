@@ -1,5 +1,5 @@
-import type { ConversationBlock } from '../blockModule';
-import type { AppointmentPart } from '../calendar/appointmentParts';
+import type { ConversationBlock } from '@/conversation/blocks/blockModule';
+import type { AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
 
 /** Část termínu jako ze serveru (`ScheduleSlots`), čas v pásmu firmy (Praha, zima +01:00). */
 export function part(customer: string | null, start: string, end: string, overrides: Partial<AppointmentPart> = {}): AppointmentPart {

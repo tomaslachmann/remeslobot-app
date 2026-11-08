@@ -1,8 +1,8 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing, textColorStyle, typography } from '..';
-import { emberTokenSwatch } from '../colors/ember';
-import { peopleColors, peopleHues } from '../colors/people';
-import type { Status } from '../colors/status';
+import { emberTokenSwatch } from '@/ui/theme/colors/ember';
+import { peopleColors, peopleHues } from '@/ui/theme/colors/people';
+import type { Status } from '@/ui/theme/colors/status';
 import { Group, Swatch } from './Swatch';
 
 /** Slovo ke stavu jen pro ukázku; stav má v aplikaci vždy slovo (8b, pravidlo 3). */

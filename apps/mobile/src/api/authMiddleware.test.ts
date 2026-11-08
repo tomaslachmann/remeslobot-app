@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fakeServer } from '../testSupport/fakeServer';
+import { fakeServer } from '@/testSupport/fakeServer';
 
 it('požadavek nese token a 401 dá vědět sezení', async () => {
   const server = fakeServer(() => ({ status: 401, body: { message: 'Přihlášení už neplatí. Přihlas se znovu.' } }));

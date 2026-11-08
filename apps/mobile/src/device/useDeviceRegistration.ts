@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { requestKey } from '../api/idempotency/RequestKey';
-import { useServices } from '../services/ServicesContext';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { useServices } from '@/services/ServicesContext';
 import { registerDevice } from './registerDevice';
 
 /**

@@ -1,16 +1,16 @@
 import type { ReactElement } from 'react';
-import { AssistantSentence } from '../../ui/conversation/assistantSentence/AssistantSentence';
-import { Bubble } from '../../ui/conversation/bubble/Bubble';
-import type { ConversationBlock } from '../blocks/blockModule';
-import { blockTexts } from '../blocks/blockTexts';
-import { BlockView, isKnownBlock } from '../blocks/conversationBlocks';
-import { conversationTexts } from '../conversationTexts';
-import type { ConversationDay, ConversationEntry } from '../conversationSource';
-import { isKnownProposal, ProposalCard } from '../proposals/conversationProposals';
-import type { OpenProposal } from '../proposals/proposalModule';
-import { proposalTexts } from '../proposals/proposalTexts';
-import type { ProposalCards } from '../proposals/useProposals';
-import type { Draft } from '../stream/streamHandlers';
+import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
+import { Bubble } from '@/ui/conversation/bubble/Bubble';
+import type { ConversationBlock } from '@/conversation/blocks/blockModule';
+import { blockTexts } from '@/conversation/blocks/blockTexts';
+import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
+import { conversationTexts } from '@/conversation/conversationTexts';
+import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
+import { isKnownProposal, ProposalCard } from '@/conversation/proposals/conversationProposals';
+import type { OpenProposal } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { ProposalCards } from '@/conversation/proposals/useProposals';
+import type { Draft } from '@/conversation/stream/streamHandlers';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 

@@ -1,9 +1,9 @@
 import { StyleSheet, View } from 'react-native';
-import { Icon } from '../../../icon/Icon';
-import { Orb } from '../../../identity/orb/Orb';
-import { barSizes, colors, glyphShadow, orbSizes } from '../../../theme';
-import type { AskBarInput } from '../../askBarProps';
-import { Pulse } from '../pulse/Pulse';
+import { Icon } from '@/ui/icon/Icon';
+import { Orb } from '@/ui/identity/orb/Orb';
+import { barSizes, colors, glyphShadow, orbSizes } from '@/ui/theme';
+import type { AskBarInput } from '@/ui/bar/askBarProps';
+import { Pulse } from '@/ui/bar/voice/pulse/Pulse';
 import { CancelHint } from './CancelHint';
 import { LockButton } from './LockButton';
 

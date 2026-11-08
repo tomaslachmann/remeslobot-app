@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, readableOf, renderNative, unmountAll } from '../../../testSupport/renderNative';
+import { byType, readableOf, renderNative, unmountAll } from '@/testSupport/renderNative';
 import { Progress } from './Progress';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
 afterEach(unmountAll);
 

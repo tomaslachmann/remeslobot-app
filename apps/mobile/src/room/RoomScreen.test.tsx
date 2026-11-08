@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { fakeServices } from '../testSupport/fakeServices';
-import { nativeSystem } from '../testSupport/nativeMock';
-import { buttonNamed, byLabel, byType, tap, textsOf, visibleToReaderOf } from '../testSupport/renderNative';
+import { fakeServices } from '@/testSupport/fakeServices';
+import { nativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, tap, textsOf, visibleToReaderOf } from '@/testSupport/renderNative';
 import {
   bathroom,
   choose,
@@ -21,15 +21,15 @@ import {
   serveRoom as serve,
   setUpRoomScreen,
   settle,
-} from '../testSupport/roomScreen';
-import { provideServices } from '../testSupport/servicesMock';
+} from '@/testSupport/roomScreen';
+import { provideServices } from '@/testSupport/servicesMock';
 
-vi.mock('react-native', async () => (await import('../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../testSupport/nativeMock')).svgMock);
-vi.mock('react-native-safe-area-context', async () => (await import('../testSupport/nativeMock')).safeAreaMock);
-vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).routerMock);
-vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
-vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 setUpRoomScreen();
 

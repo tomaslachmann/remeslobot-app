@@ -1,5 +1,5 @@
 import type { components } from '@remeslobot/contracts';
-import type { SecretStore } from '../storage/SecretStore';
+import type { SecretStore } from '@/storage/SecretStore';
 
 export type Platform = components['schemas']['Platform'];
 export type DeviceInfo = { id: string; platform: Platform };

@@ -1,1 +1,1 @@
-export { UnreachableScreen as default } from '../session/UnreachableScreen';
+export { UnreachableScreen as default } from '@/session/UnreachableScreen';

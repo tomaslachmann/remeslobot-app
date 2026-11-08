@@ -1,6 +1,6 @@
 import type { TextStyle } from 'react-native';
-import { colors, fieldSizes, typography, type FillColor, type TextColor } from '../../theme';
-import type { FrameLook } from '../frame/frameStyle';
+import { colors, fieldSizes, typography, type FillColor, type TextColor } from '@/ui/theme';
+import type { FrameLook } from '@/ui/controls/frame/frameStyle';
 
 /** Rám pole (podklad má vždy) a barva nápovědy v jednom stavu. */
 export type FieldLook = FrameLook & { readonly background: FillColor; readonly placeholder: TextColor };

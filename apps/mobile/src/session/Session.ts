@@ -1,7 +1,7 @@
 import type { ApiClient, paths } from '@remeslobot/contracts';
-import type { RequestKey } from '../api/idempotency/RequestKey';
-import { rejected, type Rejected } from '../api/rejection';
-import type { SecretStore } from '../storage/SecretStore';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { rejected, type Rejected } from '@/api/rejection';
+import type { SecretStore } from '@/storage/SecretStore';
 
 export type Me = paths['/me']['get']['responses'][200]['content']['application/json'];
 

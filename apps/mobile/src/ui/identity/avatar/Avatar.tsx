@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { identitySizes, textColorStyle } from '../../theme';
-import type { IdentitySize } from '../identitySize';
+import { identitySizes, textColorStyle } from '@/ui/theme';
+import type { IdentitySize } from '@/ui/identity/identitySize';
 import { avatarInitials } from './avatarInitials';
 import { avatarTone, type AvatarInput, type AvatarKindName } from './avatarKinds';
 import { avatarRings, type AvatarRingName } from './avatarRings';

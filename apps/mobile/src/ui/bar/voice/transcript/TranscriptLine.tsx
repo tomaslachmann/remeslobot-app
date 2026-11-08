@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
-import { colors, opacity, typography } from '../../../theme';
-import type { Transcript } from '../../askBarProps';
+import { colors, opacity, typography } from '@/ui/theme';
+import type { Transcript } from '@/ui/bar/askBarProps';
 
 type Props = { transcript: Transcript };
 

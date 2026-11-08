@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Badge } from '../../../status/badge/Badge';
-import { badgeKinds, type BadgeKindName } from '../../../status/badge/badgeKinds';
-import { colors, radii, spacing, typography } from '../../../theme';
+import { Badge } from '@/ui/status/badge/Badge';
+import { badgeKinds, type BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import { colors, radii, spacing, typography } from '@/ui/theme';
 
 export type ClosedChapterProps = {
   /** Název zakázky („Koupelna 2024“). */

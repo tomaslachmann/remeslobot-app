@@ -1,5 +1,5 @@
-import { colors, personColor, personSoftFill } from '../../../../theme';
-import type { BubbleKind } from '../../bubbleKind';
+import { colors, personColor, personSoftFill } from '@/ui/theme';
+import type { BubbleKind } from '@/ui/conversation/bubble/bubbleKind';
 
 /** Zákazník v místnosti: jméno a stabilní ID z API, které určí jeho barvu. */
 export type CustomerAuthor = { readonly name: string; readonly personId: string };

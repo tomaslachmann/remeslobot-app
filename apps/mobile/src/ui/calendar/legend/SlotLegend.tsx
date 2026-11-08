@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, spacing, typography } from '../../theme';
-import { slotLooks, slotOutline, type SlotLookName } from '../slotLook/slotLooks';
+import { calendarSizes, colors, spacing, typography } from '@/ui/theme';
+import { slotLooks, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 
 /**
  * Legenda pod týdnem a měsícem (návrh 7f): čtvereček vzhledu a slovo stavu. Čtečka ji

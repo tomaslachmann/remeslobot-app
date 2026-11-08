@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
-import { useLoop } from '../../../motion/useLoop';
-import { useReduceMotion } from '../../../motion/useReduceMotion';
-import { motion, radii } from '../../../theme';
+import { useLoop } from '@/ui/motion/useLoop';
+import { useReduceMotion } from '@/ui/motion/useReduceMotion';
+import { motion, radii } from '@/ui/theme';
 import { pulseKinds, type PulseKindName } from './pulseKinds';
 
 /** Jedno rozšíření kruhu. */

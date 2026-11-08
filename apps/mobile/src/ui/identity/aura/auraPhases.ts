@@ -1,4 +1,4 @@
-import type { AuraSkyName } from '../../theme';
+import type { AuraSkyName } from '@/ui/theme';
 import type { SunTimes } from './sun/sunTimes';
 
 /** Bod dne, ve kterém má aura čistou oblohu jedné fáze; mezi body se oblohy prolínají. */

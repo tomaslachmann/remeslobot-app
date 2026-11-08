@@ -1,6 +1,6 @@
-import { Icon } from '../../../../icon/Icon';
-import { colors, headerPillSizes } from '../../../../theme';
-import type { HeaderPillKind } from '../../headerPillKind';
+import { Icon } from '@/ui/icon/Icon';
+import { colors, headerPillSizes } from '@/ui/theme';
+import type { HeaderPillKind } from '@/ui/headers/pill/headerPillKind';
 
 const { iconSize, ...padding } = headerPillSizes.back;
 

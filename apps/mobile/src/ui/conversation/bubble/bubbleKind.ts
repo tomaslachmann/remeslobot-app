@@ -1,5 +1,5 @@
-import type { Outline } from '../../controls/frame/frameStyle';
-import type { FillColor, TextColor } from '../../theme';
+import type { Outline } from '@/ui/controls/frame/frameStyle';
+import type { FillColor, TextColor } from '@/ui/theme';
 import type { BubbleFormName } from './forms/bubbleForms';
 import type { BubbleSideName } from './forms/bubbleSides';
 import type { Signature } from './signature';

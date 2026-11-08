@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Badge } from '../../../status/badge/Badge';
-import type { BadgeKindName } from '../../../status/badge/badgeKinds';
-import { colors, radii, shadows, spacing, typography } from '../../../theme';
+import { Badge } from '@/ui/status/badge/Badge';
+import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import { colors, radii, shadows, spacing, typography } from '@/ui/theme';
 import { ChapterStepRow } from './ChapterStepRow';
 import type { ChapterStep } from './stepStates';
 

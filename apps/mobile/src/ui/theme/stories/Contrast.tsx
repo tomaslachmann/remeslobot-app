@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, contrastRatio, radii, spacing, textColorStyle, typography } from '..';
-import { buttonTextPairs } from '../../controls/button/buttonTextPairs';
-import { textPairs } from '../colors/textPairs';
+import { buttonTextPairs } from '@/ui/controls/button/buttonTextPairs';
+import { textPairs } from '@/ui/theme/colors/textPairs';
 
 const pairs = [...textPairs, ...buttonTextPairs];
 

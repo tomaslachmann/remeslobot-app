@@ -1,6 +1,6 @@
 import { View } from 'react-native';
-import { Orb } from '../../../identity/orb/Orb';
-import { barSizes } from '../../../theme';
+import { Orb } from '@/ui/identity/orb/Orb';
+import { barSizes } from '@/ui/theme';
 
 /** Malá koule na začátku pole: dotaz jde Báře. Čtečka ji přeskočí, čte popisek pole. */
 function OrbLeading() {

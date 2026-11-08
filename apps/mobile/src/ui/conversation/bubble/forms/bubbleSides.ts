@@ -1,5 +1,5 @@
 import type { ViewStyle } from 'react-native';
-import { radii } from '../../../theme';
+import { radii } from '@/ui/theme';
 
 /** Strana bubliny: zarovnání a roh s ocáskem u mluvčího. */
 export type BubbleSide = { readonly align: 'flex-start' | 'flex-end'; readonly tail: ViewStyle };

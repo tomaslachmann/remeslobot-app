@@ -1,1 +1,1 @@
-export { WelcomeScreen as default } from '../../signIn/welcome/WelcomeScreen';
+export { WelcomeScreen as default } from '@/signIn/welcome/WelcomeScreen';

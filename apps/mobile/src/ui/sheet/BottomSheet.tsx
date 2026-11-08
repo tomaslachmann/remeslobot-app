@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radii, shadows, sheetSizes } from '../theme';
+import { colors, radii, shadows, sheetSizes } from '@/ui/theme';
 import { SheetHeader } from './SheetHeader';
 import { useSheetRise } from './useSheetRise';
 

@@ -1,4 +1,4 @@
-import { colors, spacing, type LineColor } from '../../theme';
+import { colors, spacing, type LineColor } from '@/ui/theme';
 
 /** Vzhled oddělovače mezi řádky: barva linky a odsazení od okrajů. */
 export type DividerLook = { readonly line: LineColor; readonly inset: number };

@@ -1,4 +1,4 @@
-import { colors, personColor, type ColorPair } from '../../theme';
+import { colors, personColor, type ColorPair } from '@/ui/theme';
 
 /**
  * Registr druhů avataru (návrh „Identita“). Každý druh si řekne, co o člověku potřebuje:

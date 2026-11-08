@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { colors } from '../../theme';
-import { buttonVariants } from '../button/buttonVariants';
+import { colors } from '@/ui/theme';
+import { buttonVariants } from '@/ui/controls/button/buttonVariants';
 import { frameStyle } from './frameStyle';
 
 it('rám bez podkladu a okraje zůstane průhledný a bez okraje', () => {

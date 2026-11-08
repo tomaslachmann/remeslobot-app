@@ -1,5 +1,5 @@
-import type { IconName } from '../../icon/icons';
-import { colors, type ColorPair } from '../../theme';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, type ColorPair } from '@/ui/theme';
 
 /** Popisek odznaku: konkrétní neprázdné slovo. Prázdný řetězec ani obecný `string` neprojde. */
 export type BadgeLabel<Label extends string> = string extends Label ? never : Label extends '' ? never : Label;

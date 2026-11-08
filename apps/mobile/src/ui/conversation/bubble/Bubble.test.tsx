@@ -1,13 +1,13 @@
 import type { ReactElement } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, readableOf, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
-import { AssistantSentence } from '../assistantSentence/AssistantSentence';
+import { byType, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from './Bubble';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../../testSupport/nativeMock')).svgMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

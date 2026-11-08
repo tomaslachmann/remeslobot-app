@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { drawerSizes, radii, spacing, textColorStyle, typography } from '../../theme';
+import { drawerSizes, radii, spacing, textColorStyle, typography } from '@/ui/theme';
 import { dayLooks, type DayLookName } from './dayLooks';
 
 /**

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
-import { Icon } from '../../../icon/Icon';
-import type { IconName } from '../../../icon/icons';
-import { colors, drawerSizes, minimumTouchTarget, spacing, typography, type TextColor } from '../../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, drawerSizes, minimumTouchTarget, spacing, typography, type TextColor } from '@/ui/theme';
 
 type Props = {
   time: string;

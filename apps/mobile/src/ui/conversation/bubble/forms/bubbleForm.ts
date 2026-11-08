@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { TextStyle, ViewStyle } from 'react-native';
-import type { IconName } from '../../../icon/icons';
-import type { Signature } from '../signature';
+import type { IconName } from '@/ui/icon/icons';
+import type { Signature } from '@/ui/conversation/bubble/signature';
 
 /** Podrobnost v popisku: slovo (čas, kanál) a případně ikona před ním. */
 export type BubbleDetail = { readonly label: string; readonly icon?: IconName };

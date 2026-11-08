@@ -1,5 +1,5 @@
-import { Widget } from '../../ui/conversation/widget/Widget';
-import type { CardContent } from '../../ui/conversation/widget/kinds/card/cardContent';
+import { Widget } from '@/ui/conversation/widget/Widget';
+import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import type { BlockContext, BlockModule, BlockSlots, BlockType, ConversationBlock } from './blockModule';
 import { freeTimeBlock } from './kinds/freeTime/freeTimeBlock';
 import { scheduleDayBlock } from './kinds/scheduleDay/scheduleDayBlock';

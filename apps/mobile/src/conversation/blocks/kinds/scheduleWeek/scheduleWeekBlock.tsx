@@ -1,10 +1,10 @@
-import { DateRow } from '../../../../ui/calendar/dateRow/DateRow';
-import { WeekGrid } from '../../../../ui/calendar/week/WeekGrid';
-import type { BlockModule } from '../../blockModule';
-import { blockTexts } from '../../blockTexts';
-import { labelledHeadlineOf, spokenHeadlineOf } from '../../calendar/appointmentParts';
-import { dateOf, daysBetween, rangeTitle, spokenDate, spokenDays, weekdayShort } from '../../calendar/calendarDates';
-import { dayTileOf } from '../../calendar/dayTile';
+import { DateRow } from '@/ui/calendar/dateRow/DateRow';
+import { WeekGrid } from '@/ui/calendar/week/WeekGrid';
+import type { BlockModule } from '@/conversation/blocks/blockModule';
+import { blockTexts } from '@/conversation/blocks/blockTexts';
+import { labelledHeadlineOf, spokenHeadlineOf } from '@/conversation/blocks/calendar/appointmentParts';
+import { dateOf, daysBetween, rangeTitle, spokenDate, spokenDays, weekdayShort } from '@/conversation/blocks/calendar/calendarDates';
+import { dayTileOf } from '@/conversation/blocks/calendar/dayTile';
 import { weekBars } from './weekBars';
 
 /**

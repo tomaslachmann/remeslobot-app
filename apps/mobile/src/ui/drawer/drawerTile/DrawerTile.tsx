@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import type { IconName } from '../../icon/icons';
-import { colors, drawerSizes, radii, spacing, typography } from '../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, drawerSizes, radii, spacing, typography } from '@/ui/theme';
 
 type Props = {
   /** Linková ikona části (`…Line` z registru ikon). */

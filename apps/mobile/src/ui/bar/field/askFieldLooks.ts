@@ -1,7 +1,7 @@
 import type { TextStyle } from 'react-native';
-import type { IconButtonKindName } from '../../controls/iconButton/iconButtonKinds';
-import type { FrameLook } from '../../controls/frame/frameStyle';
-import { barSizes, colors, typography, type FillColor, type TextColor } from '../../theme';
+import type { IconButtonKindName } from '@/ui/controls/iconButton/iconButtonKinds';
+import type { FrameLook } from '@/ui/controls/frame/frameStyle';
+import { barSizes, colors, typography, type FillColor, type TextColor } from '@/ui/theme';
 import { hasText } from './hasText';
 
 /** Vzhled pole lišty: rám, písmo, konec pole, mikrofon vedle a jestli je v poli šipka Odeslat. */

@@ -1,6 +1,6 @@
-import { DividedRows } from '../../../../rows/dividedRows/DividedRows';
-import { colors, radii, shadows, widgetSizes } from '../../../../theme';
-import type { WidgetKind } from '../../widgetKind';
+import { DividedRows } from '@/ui/rows/dividedRows/DividedRows';
+import { colors, radii, shadows, widgetSizes } from '@/ui/theme';
+import type { WidgetKind } from '@/ui/conversation/widget/widgetKind';
 import { CardHeader } from './CardHeader';
 import { CardText } from './CardText';
 import { CardTotal } from './CardTotal';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
-import { useLoop } from '../../../motion/useLoop';
-import { barSizes, listeningPaint, motion } from '../../../theme';
+import { useLoop } from '@/ui/motion/useLoop';
+import { barSizes, listeningPaint, motion } from '@/ui/theme';
 import { wavePeak, waveRest } from './waveBars';
 
 /** Jeden kmit sloupku tam a zpět za `period` ms (`brWave`, ease-in-out). */

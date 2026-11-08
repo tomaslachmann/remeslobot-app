@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import type { IconName } from '../../../../icon/icons';
-import type { BadgeKindName } from '../../../../status/badge/badgeKinds';
+import type { IconName } from '@/ui/icon/icons';
+import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
 
 /**
  * Obsah karty widgetu. Karta nezná druhy dokladů: faktura, nabídka i e-mail jsou jen hlavička,

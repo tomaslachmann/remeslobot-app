@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ReadableDocument } from '../RegistrationTexts';
+import type { ReadableDocument } from '@/consents/RegistrationTexts';
 import { DocumentViews } from './DocumentViews';
 
 const notice = (version: string, digit: string) => ({ name: 'privacy_notice', version, hash: digit.repeat(64) }) as const;

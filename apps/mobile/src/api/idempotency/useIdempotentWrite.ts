@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { useServices } from '../../services/ServicesContext';
-import { networkFailure, rejected, type Rejected } from '../rejection';
+import { useServices } from '@/services/ServicesContext';
+import { networkFailure, rejected, type Rejected } from '@/api/rejection';
 import { IdempotentWrite } from './IdempotentWrite';
 import type { RequestKey } from './RequestKey';
 

@@ -1,4 +1,4 @@
-import type { DocumentView } from '../RegistrationTexts';
+import type { DocumentView } from '@/consents/RegistrationTexts';
 
 /**
  * Dokumenty k přečtení, které uživatel na obrazovce registrace otevřel (#178), ve znění, které

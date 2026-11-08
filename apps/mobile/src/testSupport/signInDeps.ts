@@ -1,7 +1,7 @@
-import { DeviceIdentity } from '../device/DeviceIdentity';
-import { Session } from '../session/Session';
-import { PendingRegistration } from '../signIn/SignInCredentials';
-import type { SignInDependencies } from '../signIn/submitSignIn';
+import { DeviceIdentity } from '@/device/DeviceIdentity';
+import { Session } from '@/session/Session';
+import { PendingRegistration } from '@/signIn/SignInCredentials';
+import type { SignInDependencies } from '@/signIn/submitSignIn';
 import { fakeServer, memoryStore } from './fakeServer';
 
 /** Závislosti přihlášení nad falešným serverem; ID zařízení `device-1`, `device-2`… */

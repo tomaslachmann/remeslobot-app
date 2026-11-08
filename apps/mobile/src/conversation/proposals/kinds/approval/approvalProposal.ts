@@ -1,5 +1,5 @@
-import { choicesFrom, type ProposalAnswer, type ProposalModule } from '../../proposalModule';
-import { proposalTexts } from '../../proposalTexts';
+import { choicesFrom, type ProposalAnswer, type ProposalModule } from '@/conversation/proposals/proposalModule';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const texts = proposalTexts.approval;
 

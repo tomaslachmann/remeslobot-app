@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme';
-import { Orb } from '../orb/Orb';
-import type { OrbState } from '../orb/orbStates';
-import { BaraPresence } from '../presence/BaraPresence';
+import { colors, radii, spacing, typography } from '@/ui/theme';
+import { Orb } from '@/ui/identity/orb/Orb';
+import type { OrbState } from '@/ui/identity/orb/orbStates';
+import { BaraPresence } from '@/ui/identity/presence/BaraPresence';
 import { Aura } from './Aura';
 import { auraAt } from './auraAt';
 import { auraPhases } from './auraPhases';

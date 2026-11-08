@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { me } from '../testSupport/fakeServer';
+import { me } from '@/testSupport/fakeServer';
 import { navigationGuards } from './navigationGuards';
 import type { SessionState } from './Session';
 

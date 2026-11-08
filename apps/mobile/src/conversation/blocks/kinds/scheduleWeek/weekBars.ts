@@ -1,5 +1,5 @@
-import type { WeekBar } from '../../../../ui/calendar/week/WeekGrid';
-import { lookOf, minutesOf, type AppointmentPart } from '../../calendar/appointmentParts';
+import type { WeekBar } from '@/ui/calendar/week/WeekGrid';
+import { lookOf, minutesOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
 
 /** Sloupec týdne bez termínů ukazuje pracovní den 7:00 až 17:00 (návrh 7f). */
 const defaultHours = { start: 7 * 60, end: 17 * 60 } as const;

@@ -1,6 +1,6 @@
-import { fullName, shortName } from '../../people/names/personNames';
-import type { Room } from '../history/roomSource';
-import { roomTexts } from '../roomTexts';
+import { fullName, shortName } from '@/people/names/personNames';
+import type { Room } from '@/room/history/roomSource';
+import { roomTexts } from '@/room/roomTexts';
 
 /**
  * Člověk místnosti pro hlavičku: ID pro barvu (bez člověka místnost), celé jméno a iniciála z API.

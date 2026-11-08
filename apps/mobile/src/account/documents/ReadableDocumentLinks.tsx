@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Button } from '../../ui/controls/button/Button';
+import { Button } from '@/ui/controls/button/Button';
 import { useReadableDocuments } from './useReadableDocuments';
 
 /**

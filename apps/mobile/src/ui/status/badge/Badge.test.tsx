@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { byType, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { Badge } from './Badge';
 import { badgeKinds, type BadgeKindName } from './badgeKinds';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

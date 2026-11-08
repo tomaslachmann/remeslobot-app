@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { requestKey } from '../../api/idempotency/RequestKey';
-import type { ReadableDocument } from '../../consents/RegistrationTexts';
-import { fakeServer } from '../../testSupport/fakeServer';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import type { ReadableDocument } from '@/consents/RegistrationTexts';
+import { fakeServer } from '@/testSupport/fakeServer';
 import { recordDocumentView } from './recordDocumentView';
 
 const notice: ReadableDocument = {

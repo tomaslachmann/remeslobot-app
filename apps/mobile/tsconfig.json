@@ -9,7 +9,8 @@
     // Ikony Phosphoru se berou po jedné ze zdrojů (`src/ui/icon/icons.ts`), ať Metro nebalí celou
     // sadu. Typy k nim jsou v balíčku zvlášť; bez tohohle by tsc kontroloval zdrojáky balíčku.
     "paths": {
-      "phosphor-react-native/src/icons/*": ["./node_modules/phosphor-react-native/lib/typescript/icons/*"]
+      "phosphor-react-native/src/icons/*": ["./node_modules/phosphor-react-native/lib/typescript/icons/*"],
+      "@/*": ["./src/*"]
     }
   },
   // Výchozí include přeskakuje složky s tečkou; konfigurace Storybooku se kontroluje taky.

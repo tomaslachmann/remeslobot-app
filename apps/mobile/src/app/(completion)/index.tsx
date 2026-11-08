@@ -1,1 +1,1 @@
-export { MissingPhoneScreen as default } from '../../signIn/completion/MissingPhoneScreen';
+export { MissingPhoneScreen as default } from '@/signIn/completion/MissingPhoneScreen';

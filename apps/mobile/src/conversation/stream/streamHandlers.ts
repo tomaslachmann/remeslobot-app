@@ -39,6 +39,8 @@ export type StreamContext = {
 };
 
 const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: string }> = {
+  // TODO(#705): šedý text přemýšlení nad odpovědí; udělá orchestrátor mobilu.
+  thinking_delta: () => {},
   text_delta: ({ text }, { turnId, today, setDraft }) =>
     setDraft((current) =>
       current && current.turnId === turnId && !current.closed && !answered(current, today())

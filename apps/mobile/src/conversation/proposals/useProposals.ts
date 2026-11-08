@@ -87,7 +87,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
   // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit. Co už výsledek řeklo,
   // ho neříká znovu: stopa zahozená při změně dne se tu nesmí vrátit jako „Už vyřízeno.“.
-  // TODO(#171): stopu „staženo, nahrazeno novější otázkou“ tu ani po restartu nejde ukázat: výpis
+  // TODO(#693): stopu „staženo, nahrazeno novější otázkou“ tu ani po restartu nejde ukázat: výpis
   // návrhů odkaz na nástupce nenese a krok `discarded` se `successor_id` API do aplikace neposílá.
   useEffect(() => {
     if (open.data === undefined) return;

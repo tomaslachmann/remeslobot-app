@@ -37,17 +37,24 @@ export function RoomComposer({ room, composer }: Props) {
         <>
           <View style={styles.row}>
             <View style={[styles.field, frameStyle(look, fieldPadding)]}>
-              <TextInput
-                accessibilityLabel={texts.placeholder}
-                multiline
-                placeholder={texts.placeholder}
-                {...placeholderColorProps(look.placeholder)}
-                value={text}
-                onChangeText={changeText}
-                selectionColor={colors.line.strong}
-                cursorColor={colors.line.strong}
-                style={[styles.input, look.font]}
-              />
+              <View style={styles.input}>
+                {/* Výšku dává neviditelná kopie textu, viz `inputMaxHeight`; mezera drží prázdný a poslední odřádkovaný řádek. */}
+                <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.inputText, look.font, styles.sizer]}>
+                  {`${text} `}
+                </Text>
+                <TextInput
+                  accessibilityLabel={texts.placeholder}
+                  multiline
+                  textAlignVertical="top"
+                  placeholder={texts.placeholder}
+                  {...placeholderColorProps(look.placeholder)}
+                  value={text}
+                  onChangeText={changeText}
+                  selectionColor={colors.line.strong}
+                  cursorColor={colors.line.strong}
+                  style={[StyleSheet.absoluteFill, styles.inputText, look.font, styles.inputColor]}
+                />
+              </View>
               <ChannelPicker offered={offered} selected={channel} onChoose={chooseChannel} disabled={sending} />
             </View>
             <IconButton kind="send" onPress={send} disabled={!canSend} />
@@ -59,7 +66,13 @@ export function RoomComposer({ room, composer }: Props) {
   );
 }
 
-/** Dlouhá zpráva se v poli posouvá, ať nezakryje historii. */
+/**
+ * Dlouhá zpráva se v poli posouvá, ať nezakryje historii. Výšku samotný `TextInput` po změně
+ * textu z kódu netrefí: React Native 0.88 ho změří podle stavu z minulé změny a stav obnoví až
+ * po měření (`BaseTextInputShadowNode::layout`), iOS pak ani nepošle `onContentSizeChange`.
+ * Pole po odeslání zůstalo vysoké a vrácený text oříznutý, proto výšku určuje `Text` se stejným
+ * obsahem a `TextInput` ji jen vyplní.
+ */
 const inputMaxHeight = typography.calloutStrong.lineHeight * 6;
 const fieldPadding = { start: barSizes.keyboardPaddingStart, end: spacing.s };
 
@@ -67,7 +80,10 @@ const styles = StyleSheet.create({
   composer: { paddingTop: spacing.s, paddingBottom: spacing.xs, paddingHorizontal: spacing.l, gap: spacing.s, backgroundColor: colors.fill.paper, borderTopWidth: 1, borderTopColor: colors.line.control },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: barSizes.gap },
   field: { flex: 1, minWidth: 0, minHeight: barSizes.height, borderRadius: barSizes.height / 2, flexDirection: 'row', alignItems: 'center', gap: spacing.s },
-  input: { flex: 1, minWidth: 0, maxHeight: inputMaxHeight, paddingVertical: spacing.sm, paddingHorizontal: 0, color: colors.text.ink },
+  input: { flex: 1, minWidth: 0, maxHeight: inputMaxHeight, overflow: 'hidden' },
+  inputText: { paddingVertical: spacing.sm, paddingHorizontal: 0 },
+  inputColor: { color: colors.text.ink },
+  sizer: { opacity: 0 },
   returned: { ...typography.callout, color: colors.text.ink },
   hint: { ...typography.footnote, color: colors.text.inkSoft, paddingHorizontal: spacing.xs },
 });

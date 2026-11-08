@@ -38,7 +38,7 @@ type Props = {
  * server tím, že `undo_until` pošle, ne autor zprávy.
  */
 export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop, undoPhases, sending, sent, onUndo }: Props) {
-  const startAtNewest = useStartAtNewest<RoomMessage>(onReachTop, sent);
+  const startAtNewest = useStartAtNewest<RoomMessage>(onReachTop, { sent });
   const extraData = useMemo(() => ({ now, undoPhases, sending }), [now, undoPhases, sending]);
 
   return (

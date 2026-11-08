@@ -31,4 +31,5 @@ export function UndoButton({ undoUntil, phase, disabled, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({ action: { alignItems: 'flex-end' } });
+// Odkaz sám stojí uprostřed (`alignSelf` tvaru `link`), k vlastní zprávě ho dá až řada.
+const styles = StyleSheet.create({ action: { flexDirection: 'row', justifyContent: 'flex-end' } });

@@ -1,9 +1,10 @@
 import { act } from 'react';
 import { expect, it, vi } from 'vitest';
-import { listGeometry, nativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, tap, textsOf } from '@/testSupport/renderNative';
-import { fullPage, heardMessages, later, openRoom as open, radio, room, roomRequests, scrollTo, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
+import { keyboardDidShow, listGeometry, nativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/renderNative';
+import { fullPage, heardMessages, later, layOut, openRoom as open, radio, room, roomRequests, scrollTo, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
 import { field, keyOf, listOf, queued, type Reply, sendButton as send, serveWriting as serve, type, typed, undoButton, writeAndSend, writes } from '@/testSupport/roomWriting';
+import { useStartAtNewest } from './messages/scroll/useStartAtNewest';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -332,6 +333,47 @@ it('během odesílání zpětná pilulka nikam nevede, aby se neúspěch neztrat
   await settle();
   await tap(buttonNamed(screen, 'Zpět k Báře'));
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
+async function shrinkViewport(screen: Awaited<ReturnType<typeof open>>) {
+  await act(async () => byType(screen, 'FlatList')[0]?.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: listGeometry.width, height: listGeometry.viewport - 300 } } }));
+}
+
+it('krátký seznam, který se vešel, po dojetí klávesnice sjede k nejnovější zprávě a jen jednou', async () => {
+  serve();
+  const screen = await open();
+  await layOut(screen, 300);
+  await shrinkViewport(screen);
+  const before = nativeSystem.scrollsToEnd;
+
+  await act(async () => keyboardDidShow());
+  expect(nativeSystem.scrollsToEnd).toBe(before + 1);
+
+  await act(async () => keyboardDidShow());
+  expect(nativeSystem.scrollsToEnd).toBe(before + 1);
+});
+
+it('kdo odjel nahoru, toho klávesnice dolů nestrhne', async () => {
+  serve({ list: listOf(...fullPage) });
+  const screen = await open();
+  await scrollTo(screen, 1500);
+  const before = nativeSystem.scrollsToEnd;
+
+  await shrinkViewport(screen);
+  await act(async () => keyboardDidShow());
+
+  expect(nativeSystem.scrollsToEnd).toBe(before);
+});
+
+it('seznam, do kterého se nepíše (rozhovor), klávesnici nesleduje', async () => {
+  function ReadOnlyList() {
+    useStartAtNewest(() => undefined);
+
+    return null;
+  }
+  await renderNative(<ReadOnlyList />);
+
+  expect(nativeSystem.keyboardListeners).toEqual([]);
 });
 
 it('pole, Odeslat a Vrátit mají popisky pro čtečku', async () => {

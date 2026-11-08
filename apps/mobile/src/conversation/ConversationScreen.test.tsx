@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { COMPANY, DAY_PATH, entry, open, page, requests, SEEN_PATH, settle, typeAndSend } from '@/testSupport/conversationScreen';
-import { resetNativeSystem, setAppState } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setAppState } from '@/testSupport/nativeMock';
 import { byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { layOut } from '@/testSupport/roomScreen';
 import { blockSamples } from './blocks/stories/blockSamples';
@@ -20,6 +20,13 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
+});
+
+it('pod lištou „nejsi online“ klávesnice počítá s odsunem obrazovky', async () => {
+  nativeSystem.screenTop = 46;
+  const { screen } = await open(() => ({ status: 200, body: page([]) }));
+
+  expect(byType(screen, 'KeyboardAvoidingView')[0]?.props.keyboardVerticalOffset).toBe(46);
 });
 
 it('ukáže větu o změnách a záznamy dne, záznam bez textu obrazovku neshodí', async () => {

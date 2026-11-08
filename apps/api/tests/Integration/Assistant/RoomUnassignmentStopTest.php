@@ -39,7 +39,9 @@ use Tests\Support\Rooms;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    // Povolení musí být nainstalované dřív, než scéna vyřeší singletony brány.
+    // Povolení a podpisy musí být nainstalované dřív, než scéna vyřeší singletony brány.
+    Proposals::registerTestModules();
+    PriceList::acceptSignatures();
     GrantedAreas::install(false);
     RoomReturnScene::build($this);
 });
@@ -205,7 +207,6 @@ it('S3: oznámení o tom, co se stalo, po vrácení zůstane a věta o zavření
 });
 
 it('S3: otázka k podržení se zavře a podržení se uvolní, nezůstane viset', function () {
-    Proposals::registerTestModules();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $hours = [['08:00', '16:00']];
     CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));

@@ -135,6 +135,7 @@ final readonly class TradesmanMode implements TurnMode
     {
         $text = trim($end->reply->text());
 
+        // TODO(#705): tah končící jen bloky uloží přemýšlení u bloku.
         if ($text !== '') {
             $thinking = $this->thinking->of($end->turn)?->body();
             $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking]);

@@ -20,7 +20,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `date` den firmy, na který záznam patří. `turn_id` je tah parťáka, který záznam zapsal (stejné ID
  * nese stream `turn_event`, záznam nahradí jeho průběžný text); text řemeslníka ho nemá (null).
  * `thinking` je u odpovědi parťáka to, co si promýšlel před voláním nástrojů, a jak dlouho (#705);
- * tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nemá (null).
+ * tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nemá (null). Tah končící jen bloky
+ * bez závěrečného textu přemýšlení zatím neukládá (#705), v `done` tedy skončí bez záznamu s `thinking`.
  *
  * @property ConversationEntry $resource
  */

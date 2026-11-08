@@ -1,0 +1,314 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Result;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms;
+
+/*
+ * Bára sama zavře předání podle odpovědi řemeslníka v rozhovoru (#616; zakladatel 7. 11. 2026: „Bára ji
+ * zavře sama (Recommended)“, 8. 11. 2026: „Jen předání (Recommended)“). Že je to odpověď, posoudí model
+ * (tady fake); kód hlídá vlastníka, stav a druh obsahu. Co dostane zákazník, řeší #731.
+ * Tah zapisuje vlastním spojením, proto čistá databáze.
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    Queue::fake();
+    $this->scene = Appointments::scene();
+});
+
+const TRADESMAN_SAID = 'Řekni mu, že slevu dám, pošlu mu nabídku.';
+
+/** Zákazník napsal a Bára si nevěděla rady; vrátí ID předání. */
+function raisedHandoff(Appointments $scene): string
+{
+    $room = (string) Rooms::sms($scene->company, '+420602111222', 'Dostanu slevu?')->roomId;
+    FakeModel::swap([Reply::withText('Tohle nevím.')]);
+    Turns::run($scene->company, $room);
+    $proposal = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->sole());
+
+    expect($proposal->payload['kind'])->toBe(HandoffContent::NAME);
+
+    return $proposal->id;
+}
+
+/** Předání, které vzniklo v rozhovoru uživatele (bez místnosti); vrátí ID. */
+function conversationHandoff(Appointments $scene, string $userId): string
+{
+    return Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'handoff', 'reason' => 'retries_exhausted', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(), 'pending_tools' => [], 'customer_notified' => false], $userId, subjectType: 'conversation'));
+}
+
+function closeHandoffCall(string $proposalId, string $said = TRADESMAN_SAID, string $id = 'call_close'): Reply
+{
+    return Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $proposalId, 'said' => $said], id: $id);
+}
+
+function closeResults(FakeModel $model): array
+{
+    // Výsledek pro model ještě nese, kolik volání v tahu zbývá.
+    return array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model));
+}
+
+function readProposal(Company $company, string $id): Proposal
+{
+    return CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($id));
+}
+
+/** Akce rovnou, bez kontrol nástroje před ní. */
+function closeInConversation(Actor $actor, string $proposalId): Result
+{
+    return app(Actions::class)->run($actor, new AnswerInConversation($proposalId, 'Vyřízeno.'), (string) Str::uuid7());
+}
+
+function userAssistant(Appointments $scene): Actor
+{
+    return Actor::assistantFor($scene->company->id, $scene->workerId)->under(VerdictCeiling::explicit());
+}
+
+/** Přepíše uložený obsah návrhu, jak by ho žádný nástroj nezaložil. */
+function overwritePayload(string $id, array $payload): void
+{
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $id)->update(['payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+}
+
+/** Volání nástroje mimo průběh tahu, nad posledním tahem rozhovoru. */
+function runCloseHandoff(Appointments $scene, string $proposalId, string $said): ToolOutcome
+{
+    $turn = collect(Turns::all($scene->company))->last();
+    $record = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->findOrFail($turn->id))->turn();
+    $run = new ToolRun($record, TurnKey::call($record->id, 1, 0), userAssistant($scene));
+
+    return app(CloseHandoffTool::class)->run(new ToolCall('call_close', CloseHandoffTool::NAME, json_encode(['proposal_id' => $proposalId, 'said' => $said], JSON_THROW_ON_ERROR)), $run);
+}
+
+function expectNotClosable(Appointments $scene, string $id, string $said = 'Můžu v pátek.'): void
+{
+    $model = TradesmanTurns::ask($scene, $said, [closeHandoffCall($id, $said), Reply::withText('Dobře.')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_CLOSABLE, true]])
+        ->and(readProposal($scene->company, $id)->status)->toBe(ProposalStatus::Pending);
+}
+
+it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, že se tím nikomu nic neposílá', function () {
+    $handoff = raisedHandoff($this->scene);
+
+    $model = TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    $proposal = readProposal($this->scene->company, $handoff);
+
+    expect($proposal->status)->toBe(ProposalStatus::Answered)
+        ->and($proposal->answer)->toBe(['text' => TRADESMAN_SAID])
+        ->and($proposal->answered_by)->toBe($this->scene->workerId)
+        ->and(closeResults($model))->toBe([[CloseHandoffTool::CLOSED, false]]);
+});
+
+it('zavřením se k zákazníkovi nic nespustí: žádný tah pro něj nevznikne', function () {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    app(EventConsumers::class)->run();
+
+    Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Customer);
+});
+
+it('dvojí zavření i ťuknutí před zavřením: první vyhrává, druhý dostane, že už nečeká', function (bool $tapFirst) {
+    $handoff = raisedHandoff($this->scene);
+
+    if ($tapFirst) {
+        Proposals::answer($this->scene->company, $this->scene->workerId, $handoff, ['text' => 'Vyřídím sám.']);
+    } else {
+        TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    }
+
+    $model = TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff, id: 'call_again'), Reply::withText('Už je to pryč.')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_WAITING, true]])
+        ->and(readProposal($this->scene->company, $handoff)->answer['text'])->toBe($tapFirst ? 'Vyřídím sám.' : TRADESMAN_SAID);
+})->with(['zavřel dvakrát' => [false], 'ťuknutí dřív' => [true]]);
+
+it('obnova tahu po pádu návrh znovu nezavře a řekne totéž co poprvé', function () {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
+    $outcome = runCloseHandoff($this->scene, $handoff, TRADESMAN_SAID);
+
+    expect($outcome->text)->toBe(CloseHandoffTool::CLOSED)->and($outcome->isError)->toBeFalse();
+});
+
+it('slova, která v jeho zprávě nejsou, se nezapíšou a předání dál čeká', function () {
+    $handoff = raisedHandoff($this->scene);
+
+    $model = TradesmanTurns::ask($this->scene, 'S čím si nevíš rady?', [closeHandoffCall($handoff, 'Sleva 100 %.'), Reply::withText('Co mu mám říct?')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_HIS_WORDS, true]])
+        ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('slova ze starší zprávy se nepočítají, platí jen zprávy z tohoto tahu', function () {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [Reply::withText('Promyslím to.')]);
+
+    $model = TradesmanTurns::ask($this->scene, 'Co je nového?', [closeHandoffCall($handoff), Reply::withText('Co mu mám říct?')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_HIS_WORDS, true]])
+        ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('jeden znak z jeho zprávy jako odpověď neprojde, ani vícebajtový', function (string $said) {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, 'S čím si nevíš rady?', [Reply::withText('Co mu mám říct?')]);
+
+    // Přímo: schéma nástroje jeden znak zastaví dřív, tady jde o kontrolu v nástroji.
+    $outcome = runCloseHandoff($this->scene, $handoff, $said);
+
+    expect($outcome->text)->toBe(CloseHandoffTool::NOT_HIS_WORDS)
+        ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
+})->with(['písmeno' => 'S', 'vícebajtový znak' => 'č']);
+
+it('dvě písmena jako odpověď stačí', function () {
+    $handoff = raisedHandoff($this->scene);
+
+    TradesmanTurns::ask($this->scene, 'Ne', [closeHandoffCall($handoff, 'Ne'), Reply::withText('Dobře.')]);
+
+    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Ne']);
+});
+
+it('mezery okolo jeho slov se neověřují ani neukládají', function () {
+    $handoff = raisedHandoff($this->scene);
+
+    TradesmanTurns::ask($this->scene, 'Slevu dám.', [closeHandoffCall($handoff, "  Slevu dám.\n"), Reply::withText('Dobře.')]);
+
+    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Slevu dám.']);
+});
+
+it('otázku jiného druhu Bára nezavře, zůstane na tlačítkách', function () {
+    $question = Proposals::question($this->scene->company, Proposals::room($this->scene->company, '+420602111999'));
+
+    expectNotClosable($this->scene, $question);
+});
+
+it('otázku s obsahem, který registr nezná, Bára nezavře', function () {
+    $question = Proposals::question($this->scene->company, Proposals::room($this->scene->company, '+420602111999'));
+    overwritePayload($question, ['kind' => 'gone']);
+
+    // Přímo: tah s takovým návrhem mezi čekajícími selže dřív, než se k nástroji dostane.
+    $result = closeInConversation(userAssistant($this->scene), $question);
+
+    expect($result->rejectionCode(''))->toBe('not_closable_in_conversation')
+        ->and(readProposal($this->scene->company, $question)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('návrh jiného typu než otázka Bára nezavře, ani kdyby se obsahem tvářil jako předání', function () {
+    Proposals::registerTestModules();
+    $approval = Proposals::approval($this->scene->company, Proposals::room($this->scene->company, '+420602111999'));
+    overwritePayload($approval, ['kind' => 'handoff', 'text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]]);
+
+    expectNotClosable($this->scene, $approval);
+});
+
+it('parťák, který nejedná za uživatele, návrh nezavře', function () {
+    $handoff = raisedHandoff($this->scene);
+
+    $result = closeInConversation(Actor::assistant($this->scene->company->id), $handoff);
+
+    expect($result->ok())->toBeFalse()
+        ->and($result->rejectionCode(''))->toBe('answer_by_tradesman')
+        ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('samotná akce soukromé předání kolegy nezavře: je, jako by neexistovalo', function () {
+    $private = conversationHandoff($this->scene, Proposals::tradesman($this->scene->company));
+
+    expect(fn () => closeInConversation(userAssistant($this->scene), $private))->toThrow(ModelNotFoundException::class)
+        ->and(readProposal($this->scene->company, $private)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('samotná akce na rozhodnuté předání řekne, že je už vyřízené, a odpověď nepřepíše', function () {
+    $handoff = raisedHandoff($this->scene);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $handoff, ['text' => 'Vyřídím sám.']);
+
+    $result = closeInConversation(userAssistant($this->scene), $handoff);
+
+    expect($result->rejectionCode(''))->toBe('already_decided')
+        ->and(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Vyřídím sám.']);
+});
+
+it('když předání během ověřování vyřídí ťuknutím, Bára se dozví, že už nečeká', function () {
+    $handoff = raisedHandoff($this->scene);
+    TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [Reply::withText('Promyslím to.')]);
+    $tapped = false;
+    DB::listen(function (QueryExecuted $query) use (&$tapped, $handoff) {
+        if (! $tapped && str_contains($query->sql, 'conversation_entries')) {
+            $tapped = true;
+            Proposals::answer($this->scene->company, $this->scene->workerId, $handoff, ['text' => 'Vyřídím sám.']);
+        }
+    });
+
+    $outcome = runCloseHandoff($this->scene, $handoff, TRADESMAN_SAID);
+
+    expect($tapped)->toBeTrue()
+        ->and($outcome->text)->toBe(CloseHandoffTool::NOT_WAITING)
+        ->and($outcome->isError)->toBeTrue()
+        ->and(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Vyřídím sám.']);
+});
+
+it('izolace firem: cizí návrh je, jako by nečekal, a nic se na něm nestane', function () {
+    $other = Companies::create('Cizí instalatér');
+    $foreign = Proposals::question($other, Proposals::room($other, '+420602111222'));
+
+    $model = TradesmanTurns::ask($this->scene, 'Ano.', [closeHandoffCall($foreign, 'Ano.'), Reply::withText('Dobře.')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_WAITING, true]])
+        ->and(readProposal($other, $foreign)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('neplatné ID nic neshodí a předání z rozhovoru kolegy je, jako by nečekalo', function () {
+    $private = conversationHandoff($this->scene, Proposals::tradesman($this->scene->company));
+
+    $garbage = TradesmanTurns::ask($this->scene, 'Ano.', [closeHandoffCall('není-id', 'Ano.'), Reply::withText('Dobře.')]);
+    $colleague = TradesmanTurns::ask($this->scene, 'Ano.', [closeHandoffCall($private, 'Ano.'), Reply::withText('Dobře.')]);
+
+    expect(closeResults($garbage))->toBe([[CloseHandoffTool::NOT_WAITING, true]])
+        ->and(closeResults($colleague))->toBe([[CloseHandoffTool::NOT_WAITING, true]])
+        ->and(readProposal($this->scene->company, $private)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('předání z jeho vlastního rozhovoru zavře, i když žádnou místnost nemá', function () {
+    $handoff = conversationHandoff($this->scene, $this->scene->workerId);
+
+    TradesmanTurns::ask($this->scene, 'Vyřízeno.', [closeHandoffCall($handoff, 'Vyřízeno.'), Reply::withText('Dobře.')]);
+
+    expect(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Answered);
+});

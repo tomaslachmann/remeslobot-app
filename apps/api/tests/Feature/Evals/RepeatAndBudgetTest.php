@@ -43,6 +43,7 @@ it('opakuje každý případ k-krát a pass^k má jen případ, který prošel v
     expect($report['summary'])->toBe([
         'cases' => 2, 'k' => 3, 'cases_pass_k' => 1, 'pass_k' => 0.5,
         'runs' => 6, 'passed_runs' => 5, 'pass_1' => 0.833, 'cost_microusd' => 1200,
+        'awaiting_judge' => 0, 'not_judged' => 0,
     ])
         ->and(array_map(fn (array $case) => [$case['id'], $case['runs'], $case['passed_runs'], $case['pass_rate'], $case['pass_k'], $case['cost_microusd']], $report['cases']))
         ->toEqual([['a', 3, 3, 1, true, 600], ['b', 3, 2, 0.667, false, 600]])

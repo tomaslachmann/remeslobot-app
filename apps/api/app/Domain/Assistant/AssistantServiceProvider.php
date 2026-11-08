@@ -76,6 +76,7 @@ use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
@@ -134,7 +135,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class], self::SUBJECTS);
         $this->app->tag([
             AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class,
         ], self::TOOLS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class], self::CLAIM_KINDS);
         $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);

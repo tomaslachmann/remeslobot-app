@@ -46,6 +46,8 @@ const TOOL_ARGUMENTS = [
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
     'open_enquiry' => ['title'],
     'open_jobs' => [],
+    // Člověka (`name`, `person_id`) určuje řemeslník svou otázkou (#704).
+    'person_contact' => ['name', 'person_id'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
     'visits' => ['name', 'person_id'],

@@ -64,6 +64,9 @@ final readonly class CustomerOutbox
      * jí nezačne: kanál odpovědi je stejný jako při odeslání ({@see self::defaultChannel()})
      * a o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}). Na hovor
      * se odpovídá v hovoru, psaná zpráva nevznikne. Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * TODO(#104): až tah pošle odpověď kanálem, o který si zákazník řekl (`$via` v {@see self::send()}), musí tady rozhodnout tentýž kanál, ne výchozí.
+     * TODO(#45): až Bára bude brát hovory, představení v hovoru si vyřeší režim hovoru, psané oznámení se ho netýká a tady je `null`.
      */
     public function openingDisclosure(string $roomId, string $inputId): ?string
     {

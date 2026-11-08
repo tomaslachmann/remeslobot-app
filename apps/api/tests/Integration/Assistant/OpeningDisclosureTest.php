@@ -7,8 +7,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\ReceivedMessage;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +21,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -29,6 +33,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  */
 
 uses(CleanDatabase::class);
+
+afterEach(fn () => Outbound::resetClock());
 
 const OPENING_BRIEF = 'Před tvoji odpověď se v této zprávě sama přidá věta „Dobrý den, jsem Bára, AI asistentka řemeslníka.“';
 
@@ -109,6 +115,41 @@ describe('zákaznický tah', function () {
         RecordingOutbound::write($company, $room);
 
         expect(openingPrompt($company, $room)->system)->not->toContain(OPENING_MARK);
+    });
+
+    it('o větě rozhoduje kanál posledního vstupu tahu, tím odpověď odejde', function (string $first, string $last, bool $briefed) {
+        $company = Companies::create('Hájek podlahy');
+        $customer = Outbound::customer($company, $first, OPENING_PHONE);
+        // Bára už zákazníkovi napsala SMS, e-mailem ještě ne.
+        RecordingOutbound::write($company, $customer['room']);
+        Outbound::write($company, $customer, $last);
+
+        $prompt = openingPrompt($company, $customer['room']);
+
+        expect(Turns::inputsOf($prompt))->toContain('Kolik stojí podlaha?')->toContain('A ještě jedna věc.')
+            ->and(str_contains($prompt->system, OPENING_MARK))->toBe($briefed);
+    })->with([
+        'poslední vstup z kanálu, kde ještě nepsala' => ['sms', 'email', true],
+        'poslední vstup z kanálu, kde už psala' => ['email', 'sms', false],
+    ]);
+
+    it('přes skutečné odchozí zprávy: první odpověď začne představením, další nemá větu ani představení', function () {
+        app()->bind(OutboundMessages::class, OutboundQueue::class);
+        $company = Companies::create('Hájek podlahy');
+        Outbound::at('2026-11-03 10:00');
+        $room = (string) openingSms($company)->roomId;
+
+        expect(openingPrompt($company, $room)->system)->toContain(OPENING_MARK);
+        Outbound::dispatch('2026-11-03 10:02');
+
+        openingSms($company, 'A kolik to stojí?');
+        expect(openingPrompt($company, $room)->system)->not->toContain(OPENING_MARK);
+        Outbound::dispatch('2026-11-03 10:04');
+
+        expect(array_map(fn (RoomMessage $message) => [$message->status, $message->ai_disclosure, $message->body], Outbound::outgoing($company, $room)))->toBe([
+            [OutboundStatus::Sent, true, 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.'],
+            [OutboundStatus::Sent, false, 'Tohle vám řekne řemeslník sám, napíšu mu to.'],
+        ]);
     });
 
     it('odpověď na hovor představení nezačne, říká se v hovoru', function () {

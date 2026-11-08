@@ -40,3 +40,18 @@ it('po doručené SMS nese oznámení AI první e-mail, další e-mail už ne', 
         ['email', OutboundStatus::Sent, false, PLAIN_HANDOFF],
     ]);
 });
+
+it('první připomínka termínu pozdraví jen představením, ne ještě svým textem', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+
+    $reminder = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::appointmentReminder('2026-11-05 12:00'), InitiatedBy::Assistant));
+    Outbound::dispatch('2026-11-03 10:02');
+
+    expect(Outbound::message($a, $reminder->id))
+        ->status->toBe(OutboundStatus::Sent)
+        ->ai_disclosure->toBeTrue()
+        ->body->toStartWith('Dobrý den, jsem Bára, AI asistentka řemeslníka. Připomínám nabídnutý termín ')
+        ->and(substr_count(Outbound::message($a, $reminder->id)->body, 'Dobrý den'))->toBe(1);
+});

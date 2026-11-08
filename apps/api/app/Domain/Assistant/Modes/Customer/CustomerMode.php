@@ -40,7 +40,7 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class CustomerMode implements ScriptedMode
 {
-    private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a navaž rovnou k věci.';
+    private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
     public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
 

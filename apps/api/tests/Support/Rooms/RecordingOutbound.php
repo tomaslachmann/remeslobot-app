@@ -11,7 +11,6 @@ use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
-use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
@@ -55,9 +54,9 @@ final class RecordingOutbound implements OutboundMessages
             ? json_encode($message->content->reply, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
             : $message->content->text($message->persona);
 
-        $reached = CompanyContext::run($message->companyId, fn () => app(RoomTimeline::class)->assistantReached($message->roomId, $message->channel));
+        $owed = CompanyContext::run($message->companyId, fn () => AiDisclosure::owedIn($message->roomId, $message->channel));
         // Oznámení AI jen zprávě parťáka; text řemeslníka jde beze změny (kontrakt portu).
-        $body = $reached || $message->content->author() !== AuthorKind::Assistant ? $body : AiDisclosure::text($message->persona)." {$body}";
+        $body = $owed && $message->content->author() === AuthorKind::Assistant ? AiDisclosure::text($message->persona)." {$body}" : $body;
 
         $rejected = self::$rejectOnly === null || $message->content instanceof self::$rejectOnly;
 

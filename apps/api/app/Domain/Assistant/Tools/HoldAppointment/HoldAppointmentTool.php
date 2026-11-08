@@ -65,8 +65,8 @@ use LogicException;
  * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
  * řemeslníka, tvrzení oporu nedá a Bára zákazníkovi řekne, že to ověří.
  * Volná okna a časy z `free_slots` řekne zákazníkovi tvrzením `free_window` (#711).
- * TODO(#673): termín, který řemeslník potvrdí z karty, zákazníkovi zatím nikdo nepotvrdí; tam patří
- * i délka práce, když ji zákazník neřekl (`minutes: null`).
+ * Termín, který potvrdí řemeslník z karty, zákazníkovi potvrdí šablona (konzument
+ * `appointments.customer_confirmations`, #673); řekne jen začátek, délku práce zákazník říct nemusel.
  */
 final readonly class HoldAppointmentTool implements TurnTool
 {

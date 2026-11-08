@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Domain\Appointments\Rechecks\StillAgreed;
+
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Confirmations\ConfirmationKey;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Rooms\Outbound\Rechecks\Recheck;
+use App\Domain\Rooms\RoomMessage;
+
+/**
+ * Potvrzení termínu čeká na odeslání (okno na vrácení, tiché hodiny) a termín mezitím skončil
+ * (zrušený, nahrazený přesunem): zákazníkovi by přišel čas, který už neplatí. Zpráva neodejde
+ * (#673). Ostatních zpráv se to netýká.
+ */
+final readonly class StillAgreedRecheck implements Recheck
+{
+    public function name(): string
+    {
+        return 'appointment_not_agreed';
+    }
+
+    public function stillValid(RoomMessage $message): bool
+    {
+        $appointmentId = ConfirmationKey::appointmentId((string) $message->idempotency_key);
+
+        return $appointmentId === null || Appointment::query()->find($appointmentId)?->state === AppointmentState::Agreed;
+    }
+}

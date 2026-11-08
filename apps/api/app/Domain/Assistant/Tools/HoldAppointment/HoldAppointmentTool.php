@@ -62,7 +62,8 @@ use LogicException;
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
- * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
+ * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
+ * řemeslníka, řekne mu, že to ověří (instrukce režimu).
  * TODO(#673): termín, který řemeslník potvrdí z karty, zákazníkovi zatím nikdo nepotvrdí; tam patří
  * i délka práce, když ji zákazník neřekl (`minutes: null`).
  */

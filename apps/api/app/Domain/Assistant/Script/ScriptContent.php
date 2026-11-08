@@ -20,6 +20,7 @@ final readonly class ScriptContent
      * @param  list<ScriptSlot>  $slots
      * @param  list<ScriptEntry>  $topics
      * @param  list<ScriptEntry>  $templates
+     * @param  string|null  $personId  člověk, se kterým Bára mluví; tvrzení o jeho termínu se o něj opírá
      */
     public function __construct(
         public array $quickChoices,
@@ -27,6 +28,7 @@ final readonly class ScriptContent
         public array $slots,
         public array $topics,
         public array $templates,
+        public ?string $personId = null,
     ) {}
 
     public function price(string $id): ?ScriptPrice

@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot;
+
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Script\ScriptSlot;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Company\Company;
+use App\Support\Time\SpokenTime;
+
+/**
+ * Tvrzení `slot` (návrh §2.2, #628): Bára zákazníkovi nabídne volný čas na zaměření ze scénáře.
+ * Den a hodinu do věty doplní kód tak, jak by je řekl člověk („ve středu 11. 11. v 9:00“), v pásmu
+ * firmy; Bára je sama nepíše.
+ *
+ * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“ (zakladatel 7. 11. 2026: „Bez ceny
+ * a termínu sama (Recommended)“): bez povolení jde odpověď na kartu, s povolením odejde sama
+ * a řemeslník dostane zprávu. Čas, který ve scénáři není (mezitím obsazený, vymyšlený), oporu nedá:
+ * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628).
+ */
+final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted
+{
+    public const string NAME = 'slot';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function schema(): array
+    {
+        return StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => [self::NAME]],
+            'slot_id' => ['type' => 'string', 'description' => 'id volného času na zaměření ze scénáře (survey_slots), který zákazníkovi nabízíš. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. 11. v 9:00“.'],
+        ]);
+    }
+
+    public function support(array $claim, ScriptContent $script): ?array
+    {
+        return $this->slot($claim, $script)?->data();
+    }
+
+    public function phrase(array $claim, ScriptContent $script): ?string
+    {
+        $slot = $this->slot($claim, $script);
+
+        return $slot === null ? null : SpokenTime::on($slot->during->start, Company::current()->timezone);
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    public function endsTurnWithoutSupport(): bool
+    {
+        return true;
+    }
+
+    /** @param  array<string, mixed>  $claim */
+    private function slot(array $claim, ScriptContent $script): ?ScriptSlot
+    {
+        $id = $claim['slot_id'] ?? null;
+
+        return is_string($id) ? $script->slot($id) : null;
+    }
+}

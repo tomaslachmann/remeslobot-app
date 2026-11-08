@@ -5,7 +5,9 @@ namespace App\Domain\Appointments;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -89,6 +91,20 @@ final class Appointment extends Model
     public function parts(): array
     {
         return array_values($this->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
+    }
+
+    /**
+     * Co Bára o termínu ví: stejná fakta v `job_status` i v opoře tvrzení o termínu.
+     *
+     * @return array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}
+     */
+    public function facts(Timezone $timezone): array
+    {
+        return [
+            'id' => $this->id,
+            'state' => $this->state->value,
+            'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $this->parts()),
+        ];
     }
 
     /** Začátek termínu (první části). */

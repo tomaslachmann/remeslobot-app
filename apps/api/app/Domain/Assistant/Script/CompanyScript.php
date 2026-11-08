@@ -44,6 +44,7 @@ final readonly class CompanyScript implements Script
                     new ScriptEntry($this->handoff->name(), ['text' => $this->handoff->render($this->personas->of($company->id))]),
                     new ScriptEntry(ReminderTemplate::NAME, ['requires' => 'appointment_id']),
                 ],
+                personId: $personId,
             );
         });
     }

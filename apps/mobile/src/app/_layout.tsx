@@ -1,7 +1,8 @@
 import { SplashScreen, Stack } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { biometricRoutes } from '@/biometrics/BiometricLock';
 import { OfflineBar } from '@/connectivity/offlineBar/OfflineBar';
 import { AppQueryProvider } from '@/query/AppQueryProvider';
 import { ServicesProvider, useServices } from '@/services/ServicesContext';
@@ -32,20 +33,28 @@ export default function RootLayout() {
  * (`/(auth)`…), tedy na její index. Bez něj by start aplikace na `/` skončil „Unmatched Route“.
  */
 function RootNavigator() {
-  const { session } = useServices();
+  const { session, biometricLock } = useServices();
   const state = useSessionState();
-  const guards = navigationGuards(state);
+  const gate = useSyncExternalStore(biometricLock.subscribe, biometricLock.getGate);
+  const guards = biometricRoutes(navigationGuards(state), gate);
 
   useEffect(() => {
     void session.restore();
-  }, [session]);
+    void biometricLock.prepare();
+  }, [session, biometricLock]);
 
   useEffect(() => {
-    if (state.status !== 'restoring') SplashScreen.hide();
-  }, [state.status]);
+    if (state.status !== 'restoring' && gate !== 'checking') SplashScreen.hide();
+  }, [state.status, gate]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={guards.biometricOffer}>
+        <Stack.Screen name="biometric-offer" />
+      </Stack.Protected>
+      <Stack.Protected guard={guards.biometricUnlock}>
+        <Stack.Screen name="biometric-unlock" />
+      </Stack.Protected>
       <Stack.Protected guard={guards.signedOut}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
@@ -58,8 +67,11 @@ function RootNavigator() {
       <Stack.Protected guard={guards.ready}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
-      {/* Storybook komponent jen ve vývojovém buildu; v produkci ho Metro z balíčku vyřadí. */}
-      <Stack.Protected guard={__DEV__}>
+      {/*
+        Storybook komponent jen ve vývojovém buildu; v produkci ho Metro z balíčku vyřadí. Nabídka
+        a odemknutí ho schovají: router by jinak při přesměrování vybral jeho a bránu obešel.
+      */}
+      <Stack.Protected guard={__DEV__ && !guards.biometricOffer && !guards.biometricUnlock}>
         <Stack.Screen name="storybook" />
       </Stack.Protected>
     </Stack>

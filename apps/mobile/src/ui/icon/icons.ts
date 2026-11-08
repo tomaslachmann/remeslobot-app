@@ -32,6 +32,7 @@ import { NotepadIcon } from 'phosphor-react-native/src/icons/Notepad';
 import { PhoneIcon } from 'phosphor-react-native/src/icons/Phone';
 import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming';
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
+import { ScanSmileyIcon } from 'phosphor-react-native/src/icons/ScanSmiley';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
 import { StorefrontIcon } from 'phosphor-react-native/src/icons/Storefront';
@@ -101,6 +102,7 @@ export const icons = {
   notebookLine: { glyph: NotebookIcon, weight: 'regular' },
   notepadLine: { glyph: NotepadIcon, weight: 'regular' },
   receiptLine: { glyph: ReceiptIcon, weight: 'regular' },
+  scanSmileyLine: { glyph: ScanSmileyIcon, weight: 'regular' },
   tagLine: { glyph: TagIcon, weight: 'regular' },
   usersLine: { glyph: UsersIcon, weight: 'regular' },
 } as const satisfies Record<string, IconEntry>;

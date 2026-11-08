@@ -19,4 +19,22 @@ export const roomTexts = {
   loadingOlder: 'Načítám starší zprávy',
   empty: { title: 'Zatím tu nic není', message: 'Jakmile si napíšete, uvidíš tu každou zprávu, kdo ji psal a kudy šla.' },
   emptyJob: { title: 'K téhle zakázce tu nic není', message: 'Zprávy k ní se tu ukážou, jakmile o ní bude řeč.' },
+  /** Psaní zákazníkovi (17b); text pod polem, když kanál zvolený není, a popisky jsou volby agenta k #184. */
+  composer: {
+    placeholder: 'Napiš zprávu…',
+    chooseChannel: 'Vyber kanál',
+    channel: (label: string) => `Kanál: ${label}`,
+    channelsTitle: 'Kudy to poslat',
+    chooseHint: 'Vyber, kudy to má odejít.',
+    stillSending: 'Ještě to odesílám, chvilku počkej.',
+    /** Mail a SMS odcházejí po minutě na vrácení, výloha hned (rozhodnutí manažera k #180). */
+    channelHints: {
+      sms: 'Odejde přesně takhle, pod tvým jménem, přes SMS. Minutu to půjde vrátit.',
+      email: 'Odejde přesně takhle, pod tvým jménem, e-mailem. Minutu to půjde vrátit.',
+      storefront: 'Odejde přesně takhle, pod tvým jménem, přes výlohu.',
+    },
+    /** Není kudy psát (rozhodnutí manažera k #180); jméno v 3. pádu dodává model, bez něj věta o člověku nemluví. */
+    unreachable: (dative: string | null) => `${dative ?? 'Sem'} teď nemám jak napsat, nemám na to kontakt.`,
+  },
+  undo: 'Vrátit',
 } as const;

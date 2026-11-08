@@ -45,7 +45,7 @@ it('u každé zprávy je vidět autor a kanál a čtečka je přečte se zprávo
     'Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?',
   ]);
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['Jana Horáková', 'Horáková', 'výloha', 'Bára · AI za tebe', 'Ty osobně', 'SMS', 'e-mail', 'dnes 15:20']));
-  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(['storefront', 'storefront', 'chatText']);
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(['storefront', 'storefront', 'chatText', 'chatText', 'arrowUp']);
 });
 
 it('místnost s Janou Horákovou ukáže v hlavičce celé jméno, v avataru H a nad zprávou Horáková (17a)', async () => {

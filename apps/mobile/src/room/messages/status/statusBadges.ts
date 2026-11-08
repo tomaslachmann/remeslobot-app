@@ -10,7 +10,6 @@ type OutboundStatus = NonNullable<RoomMessage['status']>;
  * (`unknown`, poskytovatel neodpověděl) „Nevím, jestli došla“, čekající a předávaná
  * „Čeká na odeslání“. Odeslaná, doručená a přečtená odznak nemají; vrácenou (`undone`) API
  * v historii nepošle. Nový stav v kontraktu = nový záznam (typ to vynutí).
- * TODO(#184): akce „Vrátit“ u čekající zprávy patří ke skladateli, odznak čekání zůstává tady.
  */
 const statusBadges: { readonly [Status in OutboundStatus]: BadgeKindName | null } = {
   queued: 'sending',

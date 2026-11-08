@@ -74,7 +74,21 @@ it('víc shod dá kandidáty k doptání a person_id pak vybere jednoho', functi
     $chosen = contactBody(contactCall($scene, ['name' => 'Nováková', 'person_id' => $jana]));
 
     expect(array_column($candidates['candidates'], 'name'))->toBe(['Eva Nováková', 'Jana Nováková'])
-        ->and($chosen['name'])->toBe('Jana Nováková');
+        ->and($chosen['name'])->toBe('Jana Nováková')
+        ->and($chosen['identifiers'])->toBe([['type' => 'phone', 'value' => '+420 777 555 444']]);
+});
+
+it('po doptání: znovu jméno s person_id z kandidátů vrátí jen vybraného člověka', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+    People::create($scene->company, 'Eva Nováková', '+420777555333');
+    $candidates = contactBody(contactCall($scene, ['name' => 'Nováková']))['candidates'];
+    $eva = $candidates[array_search('Eva Nováková', array_column($candidates, 'name'), true)]['person_id'];
+
+    $result = contactCall($scene, ['name' => 'Nováková', 'person_id' => $eva]);
+
+    expect($result['error'])->toBeFalse()
+        ->and(contactBody($result))->toBe(['name' => 'Eva Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 333']]]);
 });
 
 it('shod nad limit: model dostane jen limit a pokyn doptat se; přesně limit bez pokynu', function () {
@@ -100,7 +114,7 @@ it('„ukaž všechny“: bez jména nevydá nikoho a řekne Báře, ať se zept
     $result = contactCall($scene, ['name' => '  ']);
 
     expect($result['error'])->toBeFalse()
-        ->and($result['text'])->toContain('celý seznam lidí nečteš')
+        ->and($result['text'])->toContain('koho hledá')
         ->and($result['text'])->not->toContain('+420');
 });
 

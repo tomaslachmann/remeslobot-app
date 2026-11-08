@@ -18,7 +18,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Čtecí nástroj `person_contact(name, person_id)` (#704, „Jaký má telefon Nováková?“): telefon
- * a e-mail člověka ve firmě tahu, nic dalšího (ADR 0040). Člověka najde podle jména
+ * a e-mail člověka ve firmě tahu, nic dalšího. Člověka najde podle jména
  * ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod vrátí modelu a ten
  * se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
  * konkrétně neptal. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
@@ -30,10 +30,10 @@ final readonly class PersonContactTool implements Free, TurnTool
     /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `visits`). */
     public const int LIMIT = 5;
 
-    private const string DESCRIPTION = 'Telefon a e-mail zákazníka podle jména. Pošli jméno v 1. pádě (Nováková, ne Novákovou). '
-        .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli jeho person_id. '
+    private const string DESCRIPTION = 'Telefon a e-mail člověka podle jména. Pošli jméno v 1. pádě a s háčky a čárkami (Nováková, ne Novákovou ani Novakova). '
+        .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli znovu jméno spolu s jeho person_id. '
         .'Řekni mu celé jméno a to, na co se ptal: číslo uvidí jen ve tvé odpovědi. '
-        .'Díváš se vždy po jednom člověku. Když chce všechny najednou, řekni mu, že celý seznam mu číst nebudeš, a zeptej se, koho hledá.';
+        .'Když chce všechny najednou, zeptej se, koho hledá.';
 
     /** Pro model, když jménu odpovídá víc lidí, než dostal na výběr. */
     private const string MORE_PEOPLE = 'Takových lidí je víc, než je tady. Zeptej se řemeslníka na celé jméno.';
@@ -71,10 +71,11 @@ final readonly class PersonContactTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         if (self::withoutPerson($call)) {
-            return new ToolOutcome('Bez jména nikoho nedohledáš a celý seznam lidí nečteš. Zeptej se řemeslníka, koho hledá.');
+            return new ToolOutcome('Bez jména nikoho nedohledáš. Zeptej se řemeslníka, koho hledá.');
         }
 
         return CompanyContext::run($run->turn->companyId, function () use ($call): ToolOutcome {
+            // TODO(#596): člen vidí jen lidi ze svých zakázek.
             // O jednoho víc, než model dostane: jen tak se pozná, že na výběr nejsou všichni.
             $people = PersonTargets::of($call, self::LIMIT + 1);
 

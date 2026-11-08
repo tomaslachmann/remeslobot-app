@@ -11,7 +11,7 @@
   ],
   "$defs": {
     "turn_event": {
-      "description": "Průběh odpovědi parťáka v tahu turn_id: přemýšlení (thinking_delta), text odpovědi (text_delta), konec volání modelu (done) nebo selhání (error); text_delta, done a error jsou ze slovníku událostí modelu. Text jednoho volání modelu relé drží a pošle ho celý, až se rozhodne, co je zač: po začátku volání nástroje jako thinking_delta, po konci volání (done nebo error) jako text_delta; tah bez nástroje thinking_delta nepošle. Text odpovědi platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a text tahu nahradí, s přemýšlením v poli thinking záznamu. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě, stream může skončit bez textu i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
+      "description": "Průběh odpovědi parťáka v tahu turn_id: přemýšlení (thinking_delta), text odpovědi (text_delta), konec volání modelu (done) nebo selhání (error); text_delta, done a error jsou ze slovníku událostí modelu. Text jednoho volání modelu relé drží a pošle ho celý až při konci volání: před done se stop_reason tool_call jako thinking_delta, před jiným done jako text_delta; při error se držený text zahodí a přijde jen error. Tah bez nástroje thinking_delta nepošle. Text odpovědi platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a text tahu nahradí, s přemýšlením v poli thinking záznamu. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě, stream může skončit bez textu i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
       "type": "object",
       "properties": {
         "type": { "const": "turn_event" },
@@ -29,7 +29,7 @@
       "additionalProperties": false
     },
     "thinking_delta": {
-      "description": "Text, který parťák napsal před voláním nástroje (přemýšlení, #705); co je přemýšlení, rozhoduje volání nástroje po textu, ne jeho obsah. V tahu může přijít víckrát: každé volání modelu, které volá nástroj, má vlastní. Tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nepošle.",
+      "description": "Text volání modelu, které skončilo voláním nástroje (přemýšlení, #705); co je přemýšlení, rozhoduje volání nástroje, ne obsah textu. Text je oříznutý a neprázdný. V tahu může přijít víckrát: každé volání modelu, které volá nástroj, má vlastní. Tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nepošle.",
       "type": "object",
       "properties": {
         "type": { "const": "thinking_delta" },

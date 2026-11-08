@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Tradesman\Thinking;
 
 use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\Calls\RecordedCall;
+use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Conversation\Kinds\EntryThinking;
@@ -12,7 +13,7 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Co si parťák v tahu promýšlel (#705): text, který napsal před voláním nástrojů, a jak dlouho to
  * trvalo, od začátku tahu do začátku posledního volání modelu. Skládá se z deníku tahu, takže obnovený
- * tah dostane totéž. O tom, co je přemýšlení, rozhoduje jen volání nástroje po textu, ne obsah textu
+ * tah dostane totéž. O tom, co je přemýšlení, rozhoduje jen volání nástroje, ne obsah textu
  * (ADR 0041). Záznam volání, který nejde přečíst, ve stopě chybí, odpověď tím neutrpí.
  */
 final readonly class TurnThinking
@@ -37,9 +38,9 @@ final readonly class TurnThinking
         return new EntryThinking(implode(self::SEPARATOR, $texts), max(0, (int) round($turn->startedAt->diffInMilliseconds($until))));
     }
 
-    /** Text napsaný před voláním nástroje; prázdný řetězec, když ho volání nemá. */
+    /** Text volání, které skončilo voláním nástroje (stejné kritérium jako relé); jinak prázdný. */
     private function text(RecordedCall $call): string
     {
-        return $call->reply === null || $call->reply->toolCalls() === [] ? '' : trim($call->reply->text());
+        return $call->reply?->stopReason === StopReason::ToolCall ? trim($call->reply->text()) : '';
     }
 }

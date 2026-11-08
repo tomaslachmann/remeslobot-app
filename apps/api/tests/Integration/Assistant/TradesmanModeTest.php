@@ -121,8 +121,8 @@ it('text volání jde gateway jako jedna zpráva, ne po slovech', function () {
     $long = implode(' ', array_fill(0, 200, 'slovo'));
     TradesmanTurns::ask($scene, 'Řekni mi něco dlouhého.', [Reply::withText($long)]);
 
-    expect(RecordingStream::streamedText())->toBe($long)
-        ->and(count(RecordingStream::$published))->toBeLessThan(10);
+    expect(array_values(array_filter(RecordingStream::messages(), fn (string $message) => ! str_starts_with($message, 'entry_added:'))))
+        ->toBe(["text_delta:{$long}", 'done:end_turn']);
 });
 
 it('gateway zprávu nepřevezme: relé konec volání pošle a tah odpověď stejně zapíše do rozhovoru', function () {

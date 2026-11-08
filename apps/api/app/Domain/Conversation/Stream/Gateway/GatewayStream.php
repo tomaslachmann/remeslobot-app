@@ -11,7 +11,7 @@ use Throwable;
  * Stream přes gateway (ADR 0034): zprávu pošle interním požadavkem
  * `POST {GATEWAY_URL}/internal/conversation/{firma}/{uživatel}` se sdíleným tajemstvím a gateway
  * ji předá otevřeným spojením aplikací uživatele. Krátký timeout: tah na gateway nečeká déle než
- * {@see self::TIMEOUT} na jedno předání a relé tahu po selhání nebo pomalém předání umlkne.
+ * {@see self::TIMEOUT} na jedno předání a co se nepředá, aplikace dočte po kurzoru `seq`.
  */
 final readonly class GatewayStream implements ConversationStream
 {

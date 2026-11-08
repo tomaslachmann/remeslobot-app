@@ -23,8 +23,8 @@ final class StreamMessage
     }
 
     /**
-     * Text, který parťák napsal před voláním nástroje (#705). Model tenhle druh nezná: relé ho pozná
-     * až podle volání nástroje po textu, proto ve slovníku událostí modelu není.
+     * Text volání modelu, které skončilo voláním nástroje (#705). Model tenhle druh nezná: relé ho
+     * pozná až podle konce volání, proto ve slovníku událostí modelu není.
      *
      * @return array{type: string, turn_id: string, event: array{type: string, text: string}}
      */

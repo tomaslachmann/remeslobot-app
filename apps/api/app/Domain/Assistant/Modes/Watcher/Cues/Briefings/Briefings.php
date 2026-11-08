@@ -26,6 +26,12 @@ final readonly class Briefings
 {
     private const array TIMES = ['morning' => '07:00', 'evening' => '18:00'];
 
+    /**
+     * Jak dlouho po svém čase se porada ještě dožene (rozhodnutí manažera 8. 11. 2026). Krátký výpadek
+     * se dožene, ale ranní poradu nikdo nedělá ve 23:30.
+     */
+    private const int CATCH_UP_HOURS = 2;
+
     public function __construct(private HolidayCalendar $holidays) {}
 
     public function morning(CarbonImmutable $now): RecordCue
@@ -43,16 +49,29 @@ final readonly class Briefings
         return $cue->kind === CueKind::Clock && $cue->source_ref === self::sourceRef('morning', $cue->local_date);
     }
 
-    /** @return list<RecordCue> Porady dne firmy, včetně dnešní porady po jejím čase. */
+    /**
+     * Porady, na které teď v pracovní den řemeslníka přišel čas, nejdéle {@see self::CATCH_UP_HOURS}
+     * hodiny po něm. Porada se sloučenými podněty vzniká dřív ({@see self::next()}) a probudí se vždy.
+     *
+     * @return list<RecordCue>
+     */
     public function forToday(CarbonImmutable $now): array
     {
         $company = Company::current();
         $date = $company->timezone->localDate($now);
 
-        return $this->isOpen($this->hours($company), $date) ? [
-            $this->record($company, $date, 'morning'),
-            $this->record($company, $date, 'evening'),
-        ] : [];
+        if ($this->hours($company)->on($date, $this->holidays) === []) {
+            return [];
+        }
+        $records = array_map(fn (string $period) => $this->record($company, $date, $period), array_keys(self::TIMES));
+
+        return array_values(array_filter($records, fn (RecordCue $record) => self::isTimeFor($record, $now)));
+    }
+
+    /** Kolik porad má firma za den. */
+    public static function perDay(): int
+    {
+        return count(self::TIMES);
     }
 
     private function next(string $period, CarbonImmutable $now): RecordCue
@@ -82,6 +101,13 @@ final readonly class Briefings
         return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, self::sourceRef($period, (string) $date), $dueAt->toIso8601ZuluString('microsecond'), (string) $date);
     }
 
+    private static function isTimeFor(RecordCue $record, CarbonImmutable $now): bool
+    {
+        $dueAt = CarbonImmutable::parse($record->dueAt);
+
+        return $dueAt <= $now && $now <= $dueAt->addHours(self::CATCH_UP_HOURS);
+    }
+
     private function hours(Company $company): WorkingHours
     {
         $week = CalendarSettings::query()->first()?->working_hours;
@@ -89,7 +115,7 @@ final readonly class Briefings
         return $week === null ? WorkingHours::default($company->timezone) : WorkingHours::fromArray($company->timezone, $week);
     }
 
-    /** Pracovní den. Bez pracovního dne do roka (prázdný týden) stačí kalendářní: konzument firmy se kvůli tomu nesmí zastavit (ADR 0038). */
+    /** Cíl sloučení je pracovní den. Bez pracovního dne do roka (prázdný týden) stačí kalendářní: konzument firmy se kvůli tomu nesmí zastavit (ADR 0038). */
     private function isOpen(WorkingHours $hours, LocalDate $date): bool
     {
         return $hours->on($date, $this->holidays) !== [] || WorkingDays::next($hours, $date, $this->holidays) === null;

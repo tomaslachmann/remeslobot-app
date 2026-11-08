@@ -23,7 +23,7 @@ final readonly class WakeCue implements Action, Free
         CueGuards::lockCompany($context);
         $cue = AggregateLookup::find(AssistantCue::class, $this->cueId);
         $now = now()->toImmutable();
-        $ready = AssistantCue::awaitingTurn($cue->subject_type, $cue->subject_id, $now)->whereNull('wake_requested_at');
+        $ready = AssistantCue::awaitingWake($cue->subject_type, $cue->subject_id, $now);
 
         if (! (clone $ready)->whereKey($cue->id)->exists()) {
             return ['queued' => false];

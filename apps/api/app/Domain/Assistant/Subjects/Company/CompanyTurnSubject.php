@@ -8,7 +8,11 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Events\CueSubject;
 use LogicException;
 
-/** Kostra subjektu porady. Složku a chování porady dodá #263. */
+/**
+ * Kostra subjektu porady: job nad firmou zatím doběhne bez tahu a bez volání modelu.
+ *
+ * TODO(#263): složka a chování porady. Skutečný myslící tah a převzetí podnětů zapojí #224.
+ */
 final readonly class CompanyTurnSubject implements TurnSubject
 {
     public function name(): string

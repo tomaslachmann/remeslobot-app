@@ -28,7 +28,7 @@ final class CuesCommand extends Command
 
         do {
             /** @var list<object{company_id: string}> $companies */
-            $companies = DB::select('select company_id from assistant_briefing_companies(?, ?, ?)', [$before, $after, $limit]);
+            $companies = DB::select('select company_id from assistant_briefing_companies(?, ?, ?, ?)', [$before, $after, Briefings::perDay(), $limit]);
             foreach ($companies as $row) {
                 $after = $row->company_id;
                 try {
@@ -44,9 +44,7 @@ final class CuesCommand extends Command
             }
         } while (count($companies) === $limit);
 
-        /** @var list<object{company_id: string, id: string}> $due */
-        $due = DB::select('select company_id, id from assistant_cues_due(?, ?)', [$before, $limit]);
-        foreach ($due as $row) {
+        foreach (AssistantCue::dueForWake($now, $limit) as $row) {
             try {
                 $actions->run(Actor::system($row->company_id), new WakeCue($row->id));
             } catch (Throwable $error) {

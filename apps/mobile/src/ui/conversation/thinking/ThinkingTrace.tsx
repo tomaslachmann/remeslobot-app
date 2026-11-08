@@ -23,7 +23,7 @@ type Props = {
  */
 export function ThinkingTrace({ label, showHint, thought, arriving }: Props) {
   const [open, setOpen] = useState(false);
-  const arrival = useFadeIn(arriving, motion.thinking.traceFadeIn, 0);
+  const arrival = useFadeIn(arriving, motion.thinking.traceFadeIn, spacing.ml);
   const tint = open ? colors.text.ink : colors.text.gray;
 
   return (

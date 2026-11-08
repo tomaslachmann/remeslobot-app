@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { plainRun } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
+import { ArrivingWord, type WordLook } from '@/ui/conversation/assistantSentence/spoken/ArrivingWord';
+import { useReduceMotionAnswer } from '@/ui/motion/useReduceMotion';
 import { colors, motion, spacing, typography } from '@/ui/theme';
 import type { ThoughtWord } from './thoughtWords';
-import { useArrivalProgress, useFadeIn } from './useFadeIn';
+import { useArrivalProgress } from './useFadeIn';
 
 const { thinking: pace } = motion;
 
@@ -21,50 +24,46 @@ function useVisibleWords(words: readonly ThoughtWord[]) {
   return useMemo(() => words.filter((word) => word.at <= now), [now, words]);
 }
 
-/** Slovo jednou vyjede (`brIn .9s`). Co už stálo na předchozím řádku, nepřichází znovu. */
-function Word({ word, arriving }: { word: string; arriving: boolean }) {
-  const arrival = useFadeIn(arriving, pace.wordFade, 0);
+const thoughtLook: WordLook = { textStyle: { ...typography.callout, color: colors.text.gray }, duration: pace.wordFade, rise: 0 };
 
-  return (
-    <Animated.View style={arrival}>
-      <Text style={styles.word}>{word}</Text>
-    </Animated.View>
-  );
-}
+type WordsProps = { words: readonly ThoughtWord[]; shown: boolean; still: boolean };
 
-function Words({ words, arriving }: { words: readonly ThoughtWord[]; arriving: boolean }) {
+/** Klíč podle pozice v řádku jako ve větě Báry: čas ani slovo nejsou jedinečné. */
+function Words({ words, shown, still }: WordsProps) {
   const { fontScale } = useWindowDimensions();
 
   return (
     <View style={[styles.words, { columnGap: spacing.xxs * fontScale }]}>
-      {words.map(({ word, at }) => (
-        <Word key={`${at}:${word}`} word={word} arriving={arriving} />
+      {words.map(({ word }, position) => (
+        <ArrivingWord key={`${position}:${word}`} runs={plainRun(word)} shown={shown} still={still} look={thoughtLook} />
       ))}
     </View>
   );
 }
 
-type ChangeProps = { current: readonly ThoughtWord[]; previous: readonly ThoughtWord[]; height: number };
+type ChangeProps = { current: readonly ThoughtWord[]; previous: readonly ThoughtWord[]; height: number; reduceMotion: boolean | null };
 
 /** Nová myšlenka vyjede zespodu, stará zmizí nahoru (35a, `brRise`). Klíč podle řádku: nová výměna od začátku. */
-function LineChange({ current, previous, height }: ChangeProps) {
-  const value = useArrivalProgress(true, pace.lineSwap);
-
-  const entering = { opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] };
-  const leaving = {
-    opacity: value.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-    transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [0, -height] }) }],
-  };
+function LineChange({ current, previous, height, reduceMotion }: ChangeProps) {
+  const value = useArrivalProgress(true, pace.lineSwap, reduceMotion);
+  const entering = useMemo(() => ({ opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }] }), [height, value]);
+  const leaving = useMemo(
+    () => ({
+      opacity: value.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+      transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [0, -height] }) }],
+    }),
+    [height, value],
+  );
 
   return (
     <>
       {previous.length > 0 ? (
         <Animated.View style={[styles.layer, leaving]}>
-          <Words words={previous} arriving={false} />
+          <Words words={previous} shown still />
         </Animated.View>
       ) : null}
       <Animated.View style={[styles.layer, entering]}>
-        <Words words={current} arriving />
+        <Words words={current} shown={reduceMotion !== null} still={reduceMotion === true} />
       </Animated.View>
     </>
   );
@@ -79,6 +78,8 @@ type Props = { words: readonly ThoughtWord[] };
  */
 export function ThoughtLine({ words }: Props) {
   const visible = useVisibleWords(words);
+  // Jedna odpověď pro celý řádek, ne za každé slovo.
+  const reduceMotion = useReduceMotionAnswer();
   const { fontScale } = useWindowDimensions();
   const height = typography.callout.lineHeight * fontScale;
   const line = visible.at(-1)?.line;
@@ -87,7 +88,7 @@ export function ThoughtLine({ words }: Props) {
 
   return (
     <View style={[styles.window, { height }]}>
-      {line === undefined ? null : <LineChange key={line} current={current} previous={previous} height={height} />}
+      {line === undefined ? null : <LineChange key={line} current={current} previous={previous} height={height} reduceMotion={reduceMotion} />}
     </View>
   );
 }
@@ -96,5 +97,4 @@ const styles = StyleSheet.create({
   window: { overflow: 'hidden' },
   layer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   words: { flexDirection: 'row', flexWrap: 'wrap' },
-  word: { ...typography.callout, color: colors.text.gray },
 });

@@ -64,8 +64,11 @@ export const motion = {
     settle: 1500,
     traceFadeIn: 500,
   },
-  /** Halo kolem přemýšlející koule (`bwHalo`): 2.6 s, z 1× na 2.1×, pak zmizí, druhá vlna o 1.3 s později. */
-  thinkingHalo: { duration: 2600, scale: 2.1, stagger: 1300, curve: [0.2, 0.6, 0.3, 1] },
+  /**
+   * Halo kolem přemýšlející koule (`bwHalo`): 2.6 s, z 1× na 2.1×, průhlednost 0.55 → 0, druhá vlna
+   * o 1.3 s později. Nejdřív neviditelné: v klidu před startem vlny nemá být vidět nic (`visibleFrom`).
+   */
+  thinkingHalo: { duration: 2600, scale: 2.1, opacity: 0.55, stagger: 1300, curve: [0.2, 0.6, 0.3, 1], visibleFrom: 0.001 },
   /** Spodní list vyjede za 0.55 s (`drUp`, `arrivalCurve`) a rozhovor pod ním ztmavne za 0.35 s (`drFade`). */
   sheetRise: { duration: 550 },
   scrimFade: { duration: 350 },

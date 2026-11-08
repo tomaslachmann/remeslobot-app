@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
-import { renderNative, unmountAll } from '@/testSupport/renderNative';
+import { byType, renderNative, unmountAll } from '@/testSupport/renderNative';
 import { ThinkingOrb } from './ThinkingOrb';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -14,6 +14,14 @@ it('přemýšlející koule dýchá, otáčí se a kolem ní běží dvě vlny h
   await renderNative(<ThinkingOrb />);
 
   expect(nativeSystem.loops.size).toBe(4);
+});
+
+it('před startem vlny kolem koule nic není: vlna začíná průhledná', async () => {
+  const screen = await renderNative(<ThinkingOrb />);
+  const waves = byType(screen, 'Animated.View').filter((node) => node.props.pointerEvents === 'none');
+
+  expect(waves).toHaveLength(2);
+  for (const wave of waves) expect(wave.props.style[1].opacity.current).toBe(0);
 });
 
 it('s „Omezit pohyb“ koule stojí a vlny nejsou', async () => {

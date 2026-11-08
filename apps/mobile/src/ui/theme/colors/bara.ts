@@ -31,6 +31,12 @@ export const orbColors = {
    */
   pulseLine: emberColor('#ff7a5080'),
   pulseFill: emberColor('#ff7a5040'),
+  /** Halo přemýšlející koule (návrh 35, `bwHalo`): od středu teplá 55 %, růžová 25 %, u 72 % poloměru přechodu nic. */
+  halo: [
+    { color: emberColor('#ff8c6e'), opacity: 0.55, at: 0 },
+    { color: emberColor('#f46fa0'), opacity: 0.25, at: 0.55 },
+    { color: emberColor('#f46fa0'), opacity: 0, at: 0.72 },
+  ],
 } as const;
 
 /**

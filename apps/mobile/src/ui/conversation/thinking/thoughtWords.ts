@@ -25,8 +25,8 @@ export function thoughtWords(text: string, startsAt: number, firstLine: number, 
   words.forEach((word, index) => {
     const previous = words[index - 1];
     if (previous !== undefined) {
-      at += moving ? gapAfter(previous, pace) : 0;
-      if (pauseAfter(previous, pace) > 0 && inLine >= lineMinWords) {
+      at += moving ? gapAfter(previous, pace, word) : 0;
+      if (pauseAfter(previous, pace, word) > 0 && inLine >= lineMinWords) {
         line += 1;
         inLine = 0;
       }

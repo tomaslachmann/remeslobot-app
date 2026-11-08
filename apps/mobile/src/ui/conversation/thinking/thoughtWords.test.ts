@@ -28,6 +28,17 @@ it('s „Omezit pohyb“ jsou všechna slova vidět hned', () => {
   expect(thoughtWords('Jedna, dva. Tři', START, 0, false).map(({ at }) => at)).toEqual([START, START, START]);
 });
 
+it('datum drží pohromadě: před číslem není pauza ani nový řádek, za ním ano', () => {
+  const words = thoughtWords('V deníku je má 29. 10., takže to sedí.', START, 0, true);
+  const date = words.findIndex(({ word }) => word === '29.');
+  const [day, month, after] = [words[date], words[date + 1], words[date + 2]];
+
+  expect(month?.at).toBe((day?.at ?? 0) + step);
+  expect(month?.line).toBe(day?.line);
+  expect(after?.at).toBe((month?.at ?? 0) + step + afterClause);
+  expect(after?.line).toBe((month?.line ?? 0) + 1);
+});
+
 it('značky Markdownu se nepřehrají a zalomení se počítá jako mezera', () => {
   expect(thoughtWords('**Tučně** první\n\ndruhá', START, 0, true).map(({ word }) => word)).toEqual(['Tučně', 'první', 'druhá']);
 });

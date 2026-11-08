@@ -71,6 +71,16 @@ it('s „Omezit pohyb“ je text hned a nic se nehýbe', async () => {
   expect(nativeSystem.timings).toBe(0);
 });
 
+it('s „Omezit pohyb“ dvě stejná slova v řádku nevadí: klíč je pozice', async () => {
+  const error = vi.spyOn(console, 'error');
+  nativeSystem.reduceMotion = true;
+  const screen = await render('do do do', false);
+
+  expect(shownWords(screen)).toEqual(['do', 'do', 'do']);
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
+});
+
 it('po odpojení nezůstane žádný běžící časovač ani animace', async () => {
   await render(THOUGHT);
   await unmountAll();

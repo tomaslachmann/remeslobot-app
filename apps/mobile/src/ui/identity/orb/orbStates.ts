@@ -4,7 +4,7 @@ import { motion } from '@/ui/theme';
  * Stav koule: slovo, velikost koule, jestli se koule hýbe a jakým tempem. Slovo je vždy u stavu, koule
  * sama stav neříká (8b, pravidlo 3); je inkoustem jako v kartách 8c (rozhodnutí zakladatele
  * k #424). Velikost podle prototypu návrhu (mluví 1.12, poslouchá 0.92, jinak 1); hýbe se,
- * jen když Bára mluví („Identita“) a když poslouchá nahrávání („Hlas · nahrávání“).
+ * jen když Bára mluví („Identita“), když poslouchá nahrávání („Hlas · nahrávání“) a když přemýšlí (návrh 35).
  */
 export type OrbStateLook = {
   readonly word: string;

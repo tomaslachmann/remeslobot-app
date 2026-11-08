@@ -6,7 +6,7 @@ it.each(orbStateNames)('s „Omezit pohyb“ se koule ve stavu %s nehýbe: neot�
   expect(orbMotion(state, true)).toEqual({ spin: false, breathe: false, animateScale: false });
 });
 
-it('bez „Omezit pohyb“ se koule otáčí a dýchá, jen když Bára mluví nebo poslouchá nahrávání', () => {
+it('bez „Omezit pohyb“ se koule otáčí a dýchá, jen když Bára mluví, přemýšlí nebo poslouchá nahrávání', () => {
   const moving = ['speaking', 'hearing', 'holding', 'thinking'];
   for (const state of moving) {
     expect(orbMotion(state as OrbState, false)).toEqual({ spin: true, breathe: true, animateScale: true });

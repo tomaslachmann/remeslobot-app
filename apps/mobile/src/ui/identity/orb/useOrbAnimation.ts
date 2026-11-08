@@ -44,11 +44,11 @@ export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo)
     return () => animation.stop();
   }, [play.animateScale, scale, stateScale]);
 
-  return useMemo(
-    () => ({
-      rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-      scale: Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [low, high] })),
-    }),
-    [spin, breath, stateScale, low, high],
+  const rotate = useMemo(() => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }), [spin]);
+  const breathing = useMemo(
+    () => Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [low, high] })),
+    [breath, high, low, stateScale],
   );
+
+  return useMemo(() => ({ rotate, scale: breathing }), [breathing, rotate]);
 }

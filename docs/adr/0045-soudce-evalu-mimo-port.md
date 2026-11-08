@@ -73,7 +73,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 
 - Upřesňuje ADR 0041: výjimka z portu platí jen pro tohoto soudce. Věta v `CLAUDE.md` o portu potřebuje doplnit; návrh je v PR a mění ji zakladatel.
 - Upřesňuje ADR 0040: k OpenAI nic z reálných záznamů. Výmaz zákazníka se vymyšlených dat netýká; po pilotu musí rozhodnutí o anonymizaci říct, jak výmaz dosáhne i na to, co odešlo k OpenAI.
-- Vzniká druhý poskytovatel a druhý rozpočet: klíč `OPENAI_API_KEY` jen v kroku promptfoo a jen v CI. Útrata se nezapisuje do deníku Anthropic API. Volání soudce nejsou v `model_calls`.
+- Vzniká druhý poskytovatel a druhý rozpočet: klíč `OPENAI_API_KEY` jen v kroku promptfoo a jen v CI; jedinou výjimkou je krok preflightu, který bez instalace a bez akcí třetích stran ověří, že secret není prázdný, aby se chybějící klíč poznal před útratou (#569). Útrata se nezapisuje do deníku Anthropic API. Volání soudce nejsou v `model_calls`.
 - Změna modelu nebo úsilí znamená nové měření false-pass rate (#567), protože jiný soudce měří jinak.
 - Když by Bára přešla na model od OpenAI, soudce přestane být nezávislý a toto rozhodnutí se musí otevřít znovu.
 - Rizika: změny v promptfoo po koupi (pevná verze, tenká konfigurace), závislostní plocha přes sto balíčků (oddělená instalace, pravidlo dvou týdnů s jedinou výjimkou, instalační skripty vypnuté v `allowBuilds`), logy zneužití u OpenAI až 30 dní (jen vymyšlená data).

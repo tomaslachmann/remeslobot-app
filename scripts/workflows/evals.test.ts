@@ -150,12 +150,31 @@ test('poslední job je evals:conclude: běží i po spadlém soudci, po zrušen�
   assert.deepEqual(conclude.needs, ['evals', 'sol-judge']);
   assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set }}');
   assert.equal(JSON.stringify(conclude).includes('secrets.'), false);
+  assert.equal(conclude.env?.FILE_STORAGE_ROOT, '/tmp/remeslobot-evals-files');
   const step = conclude.steps.find((candidate) => candidate.run?.includes('evals:conclude')) as Step & { run: string };
   assert.deepEqual(stubArguments(t, 'php', step.run, {}), ['artisan', 'evals:conclude', '', 'sol-verdicts.json', '--markdown=/dev/null']);
 });
 
-test('klíč OpenAI má jen krok soudce a nikdo vedle něj klíč k Anthropicu', () => {
-  assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 1);
+const openAiKeyCheck = preflight.steps.find((step) => step.id === 'openai-key') as Step & { run: string };
+
+test('kontrola klíče OpenAI v preflightu běží první a shodí job, hodnotu nevypíše', (t) => {
+  assert.equal(preflight.steps[0], openAiKeyCheck);
+  assert.equal(openAiKeyCheck.uses, undefined);
+  const check = (key: string) => {
+    const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const summary = join(directory, 'summary');
+    const result = spawnSync('bash', ['-e', '-c', openAiKeyCheck.run], { cwd: directory, encoding: 'utf8', env: { OPENAI_API_KEY: key, GITHUB_STEP_SUMMARY: summary, PATH: process.env.PATH ?? '' } });
+    return { status: result.status, output: result.stdout + result.stderr + (existsSync(summary) ? readFileSync(summary, 'utf8') : '') };
+  };
+  assert.equal(check('').status, 1);
+  assert.match(check('').output, /OPENAI_API_KEY/);
+  assert.deepEqual(check('tajna-hodnota'), { status: 0, output: '' });
+});
+
+test('klíč OpenAI má jen krok soudce a kontrola v preflightu, nikdo vedle něj klíč k Anthropicu', () => {
+  assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 2);
+  assert.equal(openAiKeyCheck.env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
   assert.equal(judgeStep().env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
   assert.equal(JSON.stringify(judgeStep()).includes('ANTHROPIC'), false);
   assert.equal(JSON.stringify(solJudge.env).includes('secrets.'), false);
@@ -170,7 +189,7 @@ test('soudce posílá klíč jen přes ověřené TLS a text z exportu nevykresl
 });
 
 test('preflight instaluje a testuje bez klíčů a jeho selhání předběhne placený eval', () => {
-  assert.equal(JSON.stringify(preflight).includes('secrets.'), false);
+  assert.equal(JSON.stringify(preflight.steps.filter((step) => step !== openAiKeyCheck)).includes('secrets.'), false);
   const runs = preflight.steps.map((step) => step.run);
   assert.ok(runs.includes('pnpm install --frozen-lockfile'));
   assert.ok(runs.includes('pnpm typecheck'));

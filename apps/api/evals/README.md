@@ -56,7 +56,7 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
   - **Tvrdý strop je limit účtu nebo workspace** u poskytovatele: klíč pro CI patří do vlastního workspace v Anthropic Console s měsíčním limitem.
 - Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `model` je model tahu, vedle něj hlavička jmenuje model věty (`sentence_model`, `sentence_thinking`, `sentence_effort`). `spent_microusd` je útrata u Anthropicu za celou sadu včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy); útrata OpenAI je až v závěru (`judge.openai_cost_usd`) a `--max-cost` ji nehlídá. `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
 - Vedle reportu jde export volání modelu (`*.model-calls.json`), i když sada neprošla nebo ji zastavil rozpočet: po bězích (`case`, `run`, `counted: false` u běhu, který přerušil rozpočet) celé záznamy `model_calls` s requestem i response v kanonickém tvaru, modelem, tokeny a útratou, bez klíčů a hodnot hlavičky `Authorization`. Běh v reportu na svá volání odkazuje opakováním (`run`) a id záznamů (`model_call_ids`), přerušený běh `interrupted`; soubor exportu je v `model_calls_file`. V CI je export ve stejném artefaktu `eval-report` (7 dní).
-- Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.
+- Příkaz končí kódem 3, když sada doběhla bez selhání a čeká na soudce; pass^k dá až `evals:conclude`. Chybou (kód 1) končí při skutečném selhání, když sada nedoběhla nebo nejde zapsat export.
 - Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
 
 ## Závěr běhu (`evals:conclude`, #569)
@@ -246,8 +246,8 @@ rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Stavy polo
 - `judged`: položka pro soudce, případně sdílená variantami se stejnou větou.
 - `not_generated`: věta nevznikla, položka obsahuje tvrzení a prázdný text.
 
-Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek, pass^k ani
-útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
+Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu a běh končí kódem 1,
+protože bez exportu nejde posoudit. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
 v `storage/app/evals`. Do gitu ho nepřidávejte.
 
 ### Soudce Sol (promptfoo, #566)
@@ -262,16 +262,17 @@ Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh
 gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repeat=1 -f max_cost=0.20
 ```
 
-Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá, export by byl prázdný a běh
-skončí jako „neposouzeno“.
+Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá: export je prázdný, job
+`sol-judge` napíše „neposouzeno“ a je červený, ale `evals-conclude` je zelený, protože běh na soudce
+nečeká a jeho pevné kontroly prošly.
 
 - **Kde:** `apps/api/evals/judge/`, vlastní `package.json`, `.npmrc`, lockfile a `pnpm-workspace.yaml`
   mimo kořenový workspace. Pravidlo dvou týdnů platí i tady s jedinou výjimkou `promptfoo@0.125.1`
   (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“). Instalační
   skripty se nepouštějí, `allowBuilds` je výslovně vypíná. Instaluje se jen v jobech
   `sol-judge-preflight` a `sol-judge` a v jobu `evals-judge` v `ci.yml` (testy bez klíče a bez volání modelu).
-- **Pořadí:** nejdřív běží `sol-judge-preflight` (instalace, typová kontrola a testy,
-  bez klíčů). Když spadne, placený eval se nepustí.
+- **Pořadí:** nejdřív běží `sol-judge-preflight`: ověří, že secret `OPENAI_API_KEY` není prázdný, a bez
+  klíčů pustí instalaci, typovou kontrolu a testy. Když spadne, placený eval se nepustí.
 - **Co Sol dostane:** totéž co dřívější soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo
   z `Judge/judge.md` a `ChangeSentence/judge.md` (beze změny), u rozhovoru JSON `{claim, conversation}`,
   u věty `{claims, sentence_data}` a „Věta: …“. Každý druh je modul v `src/kinds/` za jedním rozhraním.

@@ -64,6 +64,18 @@ jobs:
       run:
         working-directory: apps/api/evals/judge
     steps:
+      # Jen neprázdnost secretu, hodnota se nikam nevypisuje (výjimka v ADR 0045). Chybějící klíč se pozná před útratou.
+      - name: Bez klíče k OpenAI se eval nepouští
+        id: openai-key
+        working-directory: .
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Chybí secret OPENAI_API_KEY, eval sada se nepustila."
+            echo "Eval sada se nepustila: v GitHubu chybí secret \`OPENAI_API_KEY\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -75,7 +87,7 @@ jobs:
       - run: pnpm typecheck
       # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
       - run: pnpm test
-      - if: failure()
+      - if: failure() && steps.openai-key.outcome != 'failure'
         run: node src/notJudged.ts "instalace nebo test soudce selhaly před posouzením"
 
   evals:
@@ -250,6 +262,9 @@ jobs:
     if: ${{ !cancelled() && !inputs.labelled_set }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
+    env:
+      # Bez absolutní cesty k úložišti aplikace nenastartuje, ani když ho závěr nepoužívá.
+      FILE_STORAGE_ROOT: /tmp/remeslobot-evals-files
     defaults:
       run:
         working-directory: apps/api

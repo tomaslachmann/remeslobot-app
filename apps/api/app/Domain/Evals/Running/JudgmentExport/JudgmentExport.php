@@ -8,6 +8,7 @@ use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\SuiteReport;
 use App\Support\Logging\SafeLog;
 use Closure;
+use LogicException;
 use stdClass;
 use Throwable;
 
@@ -85,6 +86,7 @@ final class JudgmentExport
         if ($this->current !== null) {
             $this->runs[$this->current]['status'] = $status === 'completed' && $this->incomplete ? 'incomplete' : $status;
             $this->current = null;
+            $this->itemIds = [];
         }
     }
 
@@ -120,9 +122,6 @@ final class JudgmentExport
     {
         $id = $sameAs === null ? null : ($this->itemIds[$sameAs] ?? null);
         $id ??= $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText);
-        if ($id === null) {
-            return;
-        }
         if ($sameAs !== null) {
             $this->itemIds[$sameAs] = $id;
         }
@@ -146,9 +145,8 @@ final class JudgmentExport
      */
     public function skipped(string $kind, string $companyId, array $claims, array $text, array $context, string $status): void
     {
-        if ($this->add($kind, $companyId, $claims, $text, $context, $status) !== null) {
-            $this->incomplete = true;
-        }
+        $this->add($kind, $companyId, $claims, $text, $context, $status);
+        $this->incomplete = true;
     }
 
     /**
@@ -157,10 +155,11 @@ final class JudgmentExport
      * @param  array<string, mixed>  $context
      * @param  list<string>|null  $shownText
      */
-    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): ?string
+    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): string
     {
+        // Export je povinný: položka mimo běh by zmizela a běh by tiše neměl co čekat na soudce.
         if ($this->current === null) {
-            return null;
+            throw new LogicException('Položka pro soudce mimo běh evalu.');
         }
 
         $run = $this->runs[$this->current];

@@ -87,6 +87,20 @@ it('stejná věta má v běhu jednu položku a každá varianta na ni čeká; da
         ->and($items[0]['evidence']['contexts'][0]['purpose'])->toBe('change_sentence');
 });
 
+it('položka pro soudce mimo běh je chyba, i když stejná věta v předchozím běhu už položku měla', function () {
+    $export = app(JudgmentExport::class);
+    $submit = fn () => $export->submit('change_sentence', 'firma', ['Tvrzení.'], [$this->same], ['waiting_total' => 1], sameAs: 'klic');
+
+    expect($submit)->toThrow(LogicException::class, 'mimo běh');
+
+    $export->start(app(CaseLoader::class)->load($this->cases, ['veta']), 1);
+    $export->begin('veta', 1);
+    $submit();
+    $export->finish('completed');
+
+    expect($submit)->toThrow(LogicException::class, 'mimo běh');
+});
+
 it('stejná věta nad jinými daty nebo s jinými tvrzeními je jiné posouzení', function () {
     $export = app(JudgmentExport::class);
     $export->start(app(CaseLoader::class)->load($this->cases, ['veta']), 1);

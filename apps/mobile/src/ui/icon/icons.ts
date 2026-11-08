@@ -20,6 +20,7 @@ import { CoinsIcon } from 'phosphor-react-native/src/icons/Coins';
 import { DownloadSimpleIcon } from 'phosphor-react-native/src/icons/DownloadSimple';
 import { EnvelopeSimpleIcon } from 'phosphor-react-native/src/icons/EnvelopeSimple';
 import { EyeIcon } from 'phosphor-react-native/src/icons/Eye';
+import { FingerprintIcon } from 'phosphor-react-native/src/icons/Fingerprint';
 import { GearIcon } from 'phosphor-react-native/src/icons/Gear';
 import { HammerIcon } from 'phosphor-react-native/src/icons/Hammer';
 import { HandshakeIcon } from 'phosphor-react-native/src/icons/Handshake';
@@ -32,6 +33,7 @@ import { NotepadIcon } from 'phosphor-react-native/src/icons/Notepad';
 import { PhoneIcon } from 'phosphor-react-native/src/icons/Phone';
 import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming';
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
+import { ScanSmileyIcon } from 'phosphor-react-native/src/icons/ScanSmiley';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
 import { StorefrontIcon } from 'phosphor-react-native/src/icons/Storefront';
@@ -96,11 +98,13 @@ export const icons = {
   coinsLine: { glyph: CoinsIcon, weight: 'regular' },
   downloadLine: { glyph: DownloadSimpleIcon, weight: 'regular' },
   hammerLine: { glyph: HammerIcon, weight: 'regular' },
+  fingerprintLine: { glyph: FingerprintIcon, weight: 'regular' },
   handshakeLine: { glyph: HandshakeIcon, weight: 'regular' },
   keyboardLine: { glyph: KeyboardIcon, weight: 'regular' },
   notebookLine: { glyph: NotebookIcon, weight: 'regular' },
   notepadLine: { glyph: NotepadIcon, weight: 'regular' },
   receiptLine: { glyph: ReceiptIcon, weight: 'regular' },
+  scanSmileyLine: { glyph: ScanSmileyIcon, weight: 'regular' },
   tagLine: { glyph: TagIcon, weight: 'regular' },
   usersLine: { glyph: UsersIcon, weight: 'regular' },
 } as const satisfies Record<string, IconEntry>;

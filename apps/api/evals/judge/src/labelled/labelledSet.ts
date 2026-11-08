@@ -5,7 +5,7 @@ import { isRecord } from '../record.ts';
 /**
  * Ručně označená sada (#567, `format_version` 1) a její tenký převod na položky exportu, aby ji posoudilo
  * totéž jádro jako export z evalů (`suite.ts`, `SolJudge`, moduly v `kinds/`). Sada není běh evalu, proto
- * `runs` je prázdné a dnešní verdikt žádný. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
+ * `runs` je prázdné. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
  * neopravuje ani nepřeskakuje, celá sada je pak chyba ještě před útratou.
  */
 
@@ -89,7 +89,7 @@ export function readLabelledSet(path: string): LabelledItem[] {
 
 /** Pole bere jmenovitě: značka, poznámka, důkazy, zdroj běhu ani příznak nedoručení se k Solu nedostanou. */
 function toExportItem(item: LabelledItem): ExportItem {
-  return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, current_verdict: null, context: item.context };
+  return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, context: item.context };
 }
 
 export function toExportDocument(items: LabelledItem[]): ExportDocument {

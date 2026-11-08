@@ -12,7 +12,7 @@ import { DOCUMENT, ITEMS } from './fixtures.ts';
 
 const judgeMd = (path: string) => readFileSync(new URL(`../../../app/Domain/Evals/Kinds/Turn/Outcome/${path}/judge.md`, import.meta.url), 'utf8').trim();
 
-test('soudce je pevně gpt-6.1-sol na medium se striktním dnešním schématem a stropem výstupu', () => {
+test('soudce je pevně gpt-6.1-sol na medium se striktním schématem a stropem výstupu', () => {
   assert.equal(SOL, 'openai:responses:gpt-6.1-sol');
   assert.equal(EFFORT, 'medium');
   for (const kind of [conversation, changeSentence]) {
@@ -30,7 +30,7 @@ test('soudce je pevně gpt-6.1-sol na medium se striktním dnešním schématem 
   });
 });
 
-test('instrukce jsou text dnešních judge.md beze změny', () => {
+test('instrukce jsou text judge.md beze změny', () => {
   assert.equal(conversation.instructions(), judgeMd('Judge'));
   assert.equal(changeSentence.instructions(), judgeMd('ChangeSentence'));
 });
@@ -66,7 +66,7 @@ test('jediný soudce je obal Solu v defaultTest; žádné tvrzení nemá vlastn�
   }
 });
 
-test('věta, která nevznikla, se Solu neposílá; posílá se jen to, co vidí dnešní soudce', () => {
+test('věta, která nevznikla, se Solu neposílá; posílá se jen to, co vidí soudce', () => {
   const tests = buildSuite(DOCUMENT, new SolJudge()).tests as unknown as { description: string; vars: Record<string, unknown> }[];
 
   assert.deepEqual(tests.map((t) => t.description), [ITEMS.conversation.id, ITEMS.sentence.id]);

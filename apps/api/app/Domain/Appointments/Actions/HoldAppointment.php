@@ -66,7 +66,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Reques
         if (Membership::activeFor($this->workerUserId) === null) {
             throw (new ModelNotFoundException)->setModel(Membership::class, [$this->workerUserId]);
         }
-        [$times, $deadline] = app(OfferedTimes::class)->check($party, $this->workerUserId, $this->kind, $this->during);
+        $offered = app(OfferedTimes::class);
+        [$times, $deadline] = $offered->check($party, $this->workerUserId, $this->kind, $this->during, offeredTo: $job->customer_person_id, awaitsConfirmation: $offered->awaitsConfirmation($party, $context->actor));
 
         [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
         // Podržení je zároveň domluva, když aktér smí potvrdit i za stranu, na kterou termín čeká:
@@ -78,8 +79,13 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Reques
         // Čte se po zápisu částí pod zámkem pracovníka, takže souběžný termín téhož času uvidí.
         // TODO(#352): místo otázky řemeslníkovi parťák navrhne řešení; řemeslník souhlasí, nebo ho změní.
         $side = $party->side($context->actor);
-        if ($side?->awaiting() === $appointment->state && ! app(LostHolds::class)->collidesIfAgreed($appointment)) {
-            AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
+        if ($side?->awaiting() === $appointment->state) {
+            if (app(LostHolds::class)->collidesIfAgreed($appointment)) {
+                // Srážka vrací termín do čekání, takže platí strop večera před termínem (#714).
+                $offered->check($party, $this->workerUserId, $this->kind, $this->during, offeredTo: $job->customer_person_id);
+            } else {
+                AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
+            }
         }
 
         return [

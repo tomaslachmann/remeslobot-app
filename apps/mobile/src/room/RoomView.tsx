@@ -1,4 +1,4 @@
-import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/ui/controls/button/Button';
 import { FilterPills } from '@/ui/controls/filterPills/FilterPills';
@@ -6,6 +6,7 @@ import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { RoomHeader } from '@/ui/headers/room/RoomHeader';
 import { RoomWash } from '@/ui/headers/room/RoomWash';
+import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
 import { RoomComposer } from './composer/RoomComposer';
@@ -33,7 +34,8 @@ type Props = {
  * chyba řekne, co se stalo.
  * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
  * systémech, aplikace je na Androidu edge-to-edge a okno se pro klávesnici nezmenšuje (Expo,
- * Keyboard handling); hlavička navigace nad místností není, posun proto netřeba.
+ * Keyboard handling); hlavička navigace nad místností není, posun pod lištou „nejsi online“ řeší
+ * `ScreenKeyboardAvoidingView`.
  */
 export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
@@ -61,7 +63,7 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
             <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
           </View>
         ) : null}
-        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        <ScreenKeyboardAvoidingView behavior="padding" style={styles.fill}>
           {messages === null ? (
             <View style={styles.center}>{loading ? <ActivityIndicator accessibilityLabel={roomTexts.loading} color={colors.text.ink} size="large" /> : null}</View>
           ) : messages.length === 0 ? (
@@ -72,7 +74,7 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
             <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoPhases={composer.undoPhases} sending={composer.sending} sent={composer.sent} onUndo={composer.undo} />
           )}
           {room ? <RoomComposer room={room} composer={composer} /> : null}
-        </KeyboardAvoidingView>
+        </ScreenKeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

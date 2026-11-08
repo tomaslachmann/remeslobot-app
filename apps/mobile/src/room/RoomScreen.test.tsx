@@ -34,6 +34,14 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 
 setUpRoomScreen();
 
+it('pod lištou „nejsi online“ klávesnice počítá s odsunem obrazovky', async () => {
+  nativeSystem.screenTop = 46;
+  serve();
+  const screen = await open();
+
+  expect(byType(screen, 'KeyboardAvoidingView')[0]?.props.keyboardVerticalOffset).toBe(46);
+});
+
 it('u každé zprávy je vidět autor a kanál a čtečka je přečte se zprávou', async () => {
   serve();
   const screen = await open();

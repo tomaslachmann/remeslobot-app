@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -202,6 +203,16 @@ it('karta bez známého tahu zůstane, ta z rozhovoru Báry není', function () 
 
     expect(withdrawToolAsk($this->scene, $card))->toBe([[WithdrawProposalTool::NOT_YOURS, true]])
         ->and(Proposals::load($this->scene->company, $card)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('karta, která v žádném tahu nevznikla, zůstane, Bára ji nenavrhovala', function () {
+    $company = $this->scene->company;
+    $card = Proposals::id(Proposals::send($company, new RaiseProposal('approval', 'room', Proposals::room($company), WITHDRAW_TOOL_CARD, (string) Str::uuid7())));
+    withdrawToolDrain();
+
+    expect(Proposals::load($company, $card)->turn_id)->toBeNull()
+        ->and(withdrawToolAsk($this->scene, $card))->toBe([[WithdrawProposalTool::NOT_YOURS, true]])
+        ->and(Proposals::load($company, $card)->status)->toBe(ProposalStatus::Pending);
 });
 
 it('firemní karta z rozhovoru kolegy zůstane, Bára ji nenavrhovala tady', function () {

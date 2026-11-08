@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\WithdrawProposal;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -14,6 +13,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnOrigins;
@@ -29,7 +29,7 @@ use Illuminate\Support\Str;
  *
  * Bez `reason`: důvod stažení se nikam neukládá. Příkaz nic neposílá ani nepřevádí a o stažení Báry
  * nikdo nerozhodoval, takže navazující tah nevznikne (`WithdrawnBy`, #761).
- * Obnovu tahu řeší klíč v `Actions::run`: původ a viditelnost karty stažení nemění.
+ * Obnovu tahu řeší klíč příkazu: původ a viditelnost karty stažení nemění.
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class WithdrawProposalTool implements TurnTool
@@ -58,7 +58,7 @@ final readonly class WithdrawProposalTool implements TurnTool
     public const string NOT_FOUND = 'Tohle tu nevidím, takže jsi nic zpátky nevzala.';
 
     public function __construct(
-        private Actions $actions,
+        private Proposals $proposals,
         private ProposalSubjects $subjects,
         private TurnOrigins $origins,
     ) {}
@@ -110,7 +110,7 @@ final readonly class WithdrawProposalTool implements TurnTool
             return ToolOutcome::error(self::NOT_YOURS);
         }
 
-        $result = $this->actions->run($run->actor(), new WithdrawProposal($card->id), $run->idempotencyKey);
+        $result = $this->proposals->withdraw($run->actor(), $card->id, $run->idempotencyKey);
 
         return ToolOutcome::fromAction($result, $result->ok() ? self::WITHDRAWN : $this->refused($result));
     }

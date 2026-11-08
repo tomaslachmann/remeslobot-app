@@ -37,7 +37,11 @@ export function useStartAtNewest<Item>(onReachTop: () => void, writing?: { reado
   useEffect(() => {
     if (!followsKeyboard) return undefined;
     const shown = Keyboard.addListener('keyboardDidShow', () => {
-      if (shrankForKeyboard.current && following.current) scrollToNewest();
+      // Rozhoduje stav při zmenšení: `following` mezitím shodí `onScroll` z animace bez gesta.
+      if (shrankForKeyboard.current) {
+        following.current = true;
+        scrollToNewest();
+      }
       shrankForKeyboard.current = false;
     });
     // Na Androidu zmenšení přijde až po `keyboardDidShow`: příznak nesmí přežít do dalšího otevření.
@@ -68,6 +72,10 @@ export function useStartAtNewest<Item>(onReachTop: () => void, writing?: { reado
         shrankForKeyboard.current = true;
         scrollToNewest();
       }
+    },
+    // Kdo seznam táhne prstem, ten si pozici určil sám a dojetí klávesnice ho nestrhne.
+    onScrollBeginDrag: () => {
+      shrankForKeyboard.current = false;
     },
     onContentSizeChange: (_width: number, height: number) => {
       size.current.content = height;

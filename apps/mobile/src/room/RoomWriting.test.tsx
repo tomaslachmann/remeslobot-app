@@ -406,11 +406,25 @@ it('kdo odjel nahoru, než klávesnice dojela, toho to dolů nestrhne', async ()
   const screen = await open();
 
   await shrinkViewport(screen);
+  await act(async () => byType(screen, 'FlatList')[0]?.props.onScrollBeginDrag());
   await scrollTo(screen, 1500);
   const before = nativeSystem.scrollsToEnd;
   await act(async () => keyboardDidShow());
 
   expect(nativeSystem.scrollsToEnd).toBe(before);
+});
+
+it('posun z animace klávesnice bez gesta krátký seznam nezastaví, po dojetí sjede k nejnovější zprávě', async () => {
+  serve();
+  const screen = await open();
+  await layOut(screen, 300);
+
+  await shrinkViewport(screen);
+  await scrollTo(screen, 0);
+  const before = nativeSystem.scrollsToEnd;
+  await act(async () => keyboardDidShow());
+
+  expect(nativeSystem.scrollsToEnd).toBe(before + 1);
 });
 
 it('seznam, do kterého se nepíše (rozhovor), klávesnici nesleduje', async () => {

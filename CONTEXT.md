@@ -609,6 +609,11 @@ Jedna reakce parťáka: na zprávu zákazníka, diktát, otázku řemeslníka ne
 _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
+**Navazující tah**:
+Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání. Vstupem jsou ta slova, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
+_Kód_: CustomerFollowUp
+_Avoid_: vrácený tah, znovuotevřený tah
+
 **Krok tahu**:
 Jedna vnitřní událost tahu: odpověď modelu, rozhodnutí brány nástrojů, volání nástroje, jeho výsledek, návrh. Není to krok deníku.
 _Kód_: AssistantTurnStep
@@ -645,7 +650,7 @@ _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, nebo diktát řemeslníka. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka, nebo cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
 

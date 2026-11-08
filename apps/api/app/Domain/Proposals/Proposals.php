@@ -97,24 +97,44 @@ final readonly class Proposals
      */
     public function wasAsked(string $type, array $payload): bool
     {
-        return Proposal::query()->where('type', $type)->whereIn('status', [...ProposalStatus::open(), ProposalStatus::Answered])
-            ->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)])->exists();
+        return $this->withPayload($type, $payload)->whereIn('status', [...ProposalStatus::open(), ProposalStatus::Answered])->exists();
     }
 
     /**
-     * Vstup odloženého příkazu `$command` ze schváleného návrhu `$proposalId` k subjektu, nebo
-     * `null` (návrh není, není schválený nebo žádá jiný příkaz či subjekt). Pro obranu do hloubky
+     * Čeká ve firmě z kontextu k subjektu na odpověď návrh typu `$type`, jehož obsah obsahuje `$payload`?
+     * Pro moduly, které se na totéž ptají znovu až po odpovědi.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function isWaiting(string $type, string $subjectType, string $subjectId, array $payload): bool
+    {
+        return $this->withPayload($type, $payload)->whereIn('status', ProposalStatus::open())
+            ->where('subject_type', $subjectType)->where('subject_id', $subjectId)->exists();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return Builder<Proposal>
+     */
+    private function withPayload(string $type, array $payload): Builder
+    {
+        return Proposal::query()->where('type', $type)->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)]);
+    }
+
+    /**
+     * Vstup odloženého příkazu `$command` ze schváleného návrhu `$proposalId` typu `$proposalType`
+     * k subjektu, nebo `null` (návrh není, není schválený, je jiného typu nebo žádá jiný příkaz či subjekt). Pro obranu do hloubky
      * v akcích jiných modulů, které smí běžet jen po souhlasu; tvar návrhu zná jen typ schválení.
      *
      * @return array<string, mixed>|null
      *
      * @throws Rejection
      */
-    public function approvedInput(string $proposalId, string $subjectType, string $subjectId, string $command, ?string $proposalType = null): ?array
+    public function approvedInput(string $proposalId, string $subjectType, string $subjectId, string $command, string $proposalType): ?array
     {
         $proposal = Str::isUuid($proposalId) ? Proposal::query()->whereKey($proposalId)->first() : null;
 
-        if ($proposal === null || $proposal->status !== ProposalStatus::Answered || ($proposalType !== null && $proposal->type !== $proposalType) || $proposal->subject_type !== $subjectType || $proposal->subject_id !== $subjectId) {
+        if ($proposal === null || $proposal->status !== ProposalStatus::Answered || $proposal->type !== $proposalType || $proposal->subject_type !== $subjectType || $proposal->subject_id !== $subjectId) {
             return null;
         }
         // Vyřízení zná tvar návrhu svého typu: příkaz vrátí jen u souhlasu.

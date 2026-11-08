@@ -9,10 +9,9 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
-use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
@@ -32,11 +31,7 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
     public function handle(ActionContext $context): array
     {
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
-        $proposals = app(Proposals::class);
-        $input = $proposals->approvedInput($this->proposalId, RoomSubject::NAME, $message->room_id, SendOverInitiatedLimitCommand::NAME, QuestionType::NAME);
-        if ($input === null && $message->origin_room_id !== null) {
-            $input = $proposals->approvedInput($this->proposalId, RoomSubject::NAME, $message->origin_room_id, SendOverInitiatedLimitCommand::NAME, QuestionType::NAME);
-        }
+        $input = MessageApproval::input($message, $this->proposalId, SendOverInitiatedLimitCommand::NAME, QuestionType::NAME);
         if (($input['message_id'] ?? null) !== $message->id || ($input['attempt'] ?? null) !== $this->withdrawnAttempt) {
             throw new Rejection('not_approved', 'Odeslání mimo strop vyžaduje výslovný souhlas k tomuto pokusu.');
         }
@@ -44,13 +39,12 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
             throw new Rejection('not_resendable', 'Zpráva už nečeká na toto rozhodnutí o stropu.');
         }
 
-        // Původní čas ve frontě zůstává pro kontrolu stáří. Předchozí souhlas se stářím
-        // nebo přeověřením se nepřenáší: řemeslník teď povolil pouze výjimku ze stropu.
+        // Původní čas ve frontě zůstává pro kontrolu stáří. Dřívější „Poslat i tak“ (`confirmed_at`)
+        // platí dál jako v `RequeueMessage`: řemeslník teď povolil výjimku ze stropu, nic neodvolal.
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
             'status_reason' => null,
-            'confirmed_at' => null,
             'initiated_limit_override' => true,
         ]);
 

@@ -3,15 +3,20 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
+use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -175,6 +180,77 @@ it('další den založí otázku až nové stažení, stará otázka dál odkazu
         ->and($old->payload['withdrawal']['message_id'])->toBe($message->id)
         ->and($new->payload['local_date'])->toBe('2026-11-04')
         ->and($new->payload['withdrawal']['message_id'])->not->toBe($message->id);
+});
+
+it('po odpovědi dostane další stažení téhož dne vlastní kartu, otevřená karta další nezaloží a opakované zpracování ji nezdvojí', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:03');
+    settleLimitOverride();
+    expect(Outbound::message($company, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::proposals($company))->toHaveCount(1);
+
+    $next = Outbound::queued($company, Outbound::send($company, $message->room_id, new ReminderTemplate, InitiatedBy::Assistant));
+    Outbound::dispatch('2026-11-03 10:10');
+    settleLimitOverride();
+    [, $card] = Outbound::proposals($company);
+    expect(Outbound::proposals($company))->toHaveCount(2)
+        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $next->id, 'attempt' => 1]);
+
+    Outbound::send($company, $message->room_id, new ReminderTemplate, InitiatedBy::Assistant);
+    Outbound::dispatch('2026-11-03 10:20');
+    settleLimitOverride();
+    expect(Outbound::proposals($company))->toHaveCount(2);
+
+    expect(Proposals::answer($company, $user, $card->id, ['option' => 'do_not_send'])->ok())->toBeTrue();
+    CompanyContext::run($company->id, fn () => DB::transaction(fn () => app(LimitQuestion::class)->ask(Outbound::message($company, $next->id), 1, 'initiated_limit', '2026-11-03')));
+    expect(Outbound::proposals($company))->toHaveCount(2);
+});
+
+it('strop, přeověření, „Poslat i tak?“ a znovu strop: zpráva dostane novou kartu a po souhlasu odejde', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    PaidRecheck::$paid = [$message->id];
+    Outbound::dispatch('2026-11-03 10:03');
+    settleLimitOverride();
+    [, $resend] = Outbound::proposals($company);
+    expect(Outbound::message($company, $message->id)->status_reason)->toBe('test_paid')
+        ->and($resend->type)->toBe('approval');
+
+    expect(Proposals::answer($company, $user, $resend->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:04');
+    settleLimitOverride();
+    [, , $card] = Outbound::proposals($company);
+    expect(Outbound::message($company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(3)
+        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $message->id, 'attempt' => 3]);
+
+    expect(Proposals::answer($company, $user, $card->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:05');
+    settleLimitOverride();
+    $sent = Outbound::message($company, $message->id);
+    expect($sent->status)->toBe(OutboundStatus::Sent)
+        ->and($sent->attempt)->toBe(4)
+        ->and($sent->confirmed_at)->not->toBeNull()
+        ->and($sent->initiated_limit_override)->toBeFalse()
+        ->and(Outbound::sms())->toHaveCount(4)
+        ->and(Outbound::proposals($company))->toHaveCount(3);
+});
+
+it('sdílená kontrola souhlasu pustí jen návrh daného typu a najde ho i v původní místnosti', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    $moved = new RoomMessage(['room_id' => (string) Str::uuid7()]);
+    $moved->origin_room_id = $message->room_id;
+
+    $input = fn (RoomMessage $at, string $type): ?array => CompanyContext::run($company->id, fn () => MessageApproval::input($at, $question->id, SendOverInitiatedLimitCommand::NAME, $type));
+
+    expect($input($message, 'question'))->toBe(['message_id' => $message->id, 'attempt' => 1])
+        ->and($input($moved, 'question'))->toBe(['message_id' => $message->id, 'attempt' => 1])
+        ->and($input($message, 'approval'))->toBeNull();
 });
 
 it('dva telefony souběžně potvrdí jen jeden pokus', function () {

@@ -62,7 +62,7 @@ use LogicException;
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
  * nebo `skipped`. Potvrzený pokus (`confirmed_at`: řemeslník řekl „pošli i tak“) stáří ani
  * přeověření znovu nezastaví; tiché hodiny a strop platí dál. Souhlas u stropu (#665)
- *   platí pro jediný pokus a vynechá pouze kontrolu stropu.
+ * platí pro jediný pokus a vynechá pouze kontrolu stropu.
  */
 final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
@@ -122,6 +122,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($stopped !== null) {
             return $this->withdraw($context, $message, ...$stopped, localDate: $today);
         }
+        // TODO(#235): obecný kód důvodu, který souhlas promíjí, místo sloupce pro každý strop.
         if (! $message->initiated_limit_override && app(InitiatedLimit::class)->reached($message, $today)) {
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }

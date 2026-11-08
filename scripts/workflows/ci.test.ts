@@ -56,8 +56,8 @@ function filter(cwd: string, output: string, base: string, head: string): string
   return readFileSync(output, 'utf8');
 }
 
-function flags(api: boolean, compose: boolean, js: boolean): string {
-  return `api=${api}\ncompose=${compose}\njs=${js}\n`;
+function flags(api: boolean, compose: boolean, js: boolean, evalsJudge = false): string {
+  return `api=${api}\ncompose=${compose}\njs=${js}\nevals-judge=${evalsJudge}\n`;
 }
 
 test('filtr skutečného kroku rozliší známé cesty a u ostatních spustí všechny joby', async (t) => {
@@ -70,17 +70,18 @@ test('filtr skutečného kroku rozliší známé cesty a u ostatních spustí v�
     ['apps/gateway/src/foo.ts', flags(false, true, true)],
     ['README.md', flags(false, false, false)],
     ['docs/fable/notes.md', flags(false, false, false)],
-    ['docs/design/app.tsx', flags(true, true, true)],
-    ['docs/vize/tool.ts', flags(true, true, true)],
+    ['docs/design/app.tsx', flags(true, true, true, true)],
+    ['docs/vize/tool.ts', flags(true, true, true, true)],
     ['docs/fable/sub/tool.ts', flags(false, false, true)],
-    ['.github/workflows/evals.yml', flags(false, false, true)],
-    ['.github/workflows/ci.yml', flags(true, true, true)],
-    ['packages/contracts/openapi.json', flags(true, true, true)],
-    ['pnpm-lock.yaml', flags(true, true, true)],
-    ['.dockerignore', flags(true, true, true)],
-    ['.gitignore', flags(true, true, true)],
-    ['other/notes.md', flags(true, true, true)],
-    ['unknown path\nwith a newline', flags(true, true, true)],
+    ['apps/api/evals/judge/src/run.ts', flags(true, true, false, true)],
+    ['.github/workflows/evals.yml', flags(false, false, true, true)],
+    ['.github/workflows/ci.yml', flags(true, true, true, true)],
+    ['packages/contracts/openapi.json', flags(true, true, true, true)],
+    ['pnpm-lock.yaml', flags(true, true, true, true)],
+    ['.dockerignore', flags(true, true, true, true)],
+    ['.gitignore', flags(true, true, true, true)],
+    ['other/notes.md', flags(true, true, true, true)],
+    ['unknown path\nwith a newline', flags(true, true, true, true)],
   ] as const;
 
   for (const [path, expected] of cases) {

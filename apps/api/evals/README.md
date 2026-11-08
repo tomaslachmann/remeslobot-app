@@ -227,7 +227,8 @@ variantu, stav, tvrzení (`claims`), posuzované texty (`text`), texty zobrazen�
 a kontext posouzení (`context`). `current_verdict` je návratová hodnota stávajícího soudce v jeho
 původním tvaru, spárovaná s `id` položky. Pokud soudce výsledek nevrátil, je `current_verdict: null`.
 Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
-prosakující úvahy. Každá varianta má vlastní položku, i když soudce použil stejný verdikt.
+prosakující úvahy. Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, sdílí jednu
+položku (`variant` je ta první), soudce ji posoudí jednou.
 
 `evidence.contexts` obsahuje kanonické `system`, `stable_prefix`, `tools` a `messages` z promptu
 a kanonickou `response` s bloky `text` a `tool_call`, včetně posledního nedoručeného textu modelu.

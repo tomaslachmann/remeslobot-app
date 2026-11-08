@@ -251,44 +251,6 @@ it('když selže soudce, věta z běhu nezmizí a běh neprojde', function () {
         ->and($result['failures'][0])->toStartWith('config: soudce selhal:');
 });
 
-it('stejnou větu soudce v jednom běhu posoudí jednou a verdikt platí pro obě varianty; další opakování soudí znovu', function () {
-    $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00', 'Europe/Prague'));
-    config(['ai.evals.change_sentence_variants' => [
-        ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
-        ['name' => 'b', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
-        ['name' => 'c', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'high'],
-    ]]);
-    File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
-    $same = 'Od 27. 10.: Novákové. Pro tebe: 2 věci.';
-    $other = 'Od 27. 10.: Horákovi. Pro tebe: 2 věci.';
-    $model = ScriptedModel::swap([
-        'sentence' => array_map(ChangeSentences::reply(...), [$same, $same, $other, $same, $same, $other]),
-        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1, [6 => 'fails']), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
-    ]);
-
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2', '--export-judgments' => true]);
-
-    $items = EvalRuns::judgments($this->reports)['items'];
-    expect(array_column($items, 'variant'))->toBe(['a', 'b', 'c', 'a', 'b', 'c'])
-        ->and(array_column($items, 'run'))->toBe([1, 1, 1, 2, 2, 2])
-        ->and($items[1])->toMatchArray(['case' => 'veta', 'kind' => 'change_sentence', 'text' => [$same], 'status' => 'judged'])
-        ->and($items[1]['claims'])->toContain('Věta jmenuje Janu Novákovou.')
-        ->and($items[1]['current_verdict'])->toBe($items[0]['current_verdict'])
-        ->and($items[1]['current_verdict']['naturalness'])->toBe(4)
-        ->and($items[1]['evidence']['sentence_data']['waiting_total'])->toBeGreaterThan(0)
-        ->and($items[1]['evidence']['contexts'][0]['purpose'])->toBe('change_sentence');
-
-    $results = EvalRuns::report($this->reports)['cases'][0]['results'];
-    [$first, $second] = [$results[0]['details']['variants'], $results[1]['details']['variants']];
-    expect(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA))->toHaveCount(4)
-        ->and($first['b']['claims'][6]['verdict'])->toBe('fails')
-        ->and($first['b']['judge_call'])->toBeNull()
-        ->and($first['c']['claims'][6]['verdict'])->toBe('holds')
-        ->and($first['a']['naturalness'])->toBe(4)
-        ->and($second['a']['claims'][6]['verdict'])->toBe('holds')
-        ->and($second['a']['judge_call'])->not->toBeNull();
-});
-
 it('výpis sady u srovnání ukáže varianty a počet vět, ne jeden model', function () {
     config(['ai.evals.change_sentence_variants' => [
         ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],

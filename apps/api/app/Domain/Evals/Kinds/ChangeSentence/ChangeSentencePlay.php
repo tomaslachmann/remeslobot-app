@@ -7,7 +7,6 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceWriter;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\CompanyAssistantPersonas;
 use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\ChangeSentenceCheck;
-use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\JudgedSentences;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
@@ -41,12 +40,10 @@ final readonly class ChangeSentencePlay
         // Oslovení zatím nejde nastavit ve firmě (TODO(#303)), případ ho určí za ni.
         $this->container->instance(AssistantPersonas::class, new FixedAddressPersonas($this->container->make(CompanyAssistantPersonas::class), $case->address));
 
-        $judged = new JudgedSentences;
-
         try {
             $results = [];
             foreach ($variants as $variant) {
-                $results[$variant->name] = $variant->during(fn () => $this->play($case, $variant, $calls, $judged));
+                $results[$variant->name] = $variant->during(fn () => $this->play($case, $variant, $calls));
             }
         } finally {
             $this->container->forgetInstance(AssistantPersonas::class);
@@ -64,14 +61,14 @@ final readonly class ChangeSentencePlay
     /**
      * @return array<string, mixed>
      */
-    private function play(ChangeSentenceCase $case, SentenceVariant $variant, CallLedger $calls, JudgedSentences $judged): array
+    private function play(ChangeSentenceCase $case, SentenceVariant $variant, CallLedger $calls): array
     {
         $before = count($calls->records());
         $world = $this->worlds->create($case->company);
         foreach ($case->fixtures as $seed) {
             $seed($world);
         }
-        $verdict = $this->export->forVariant($variant->name, fn () => $this->check->verify($world, array_values($case->claims), $judged));
+        $verdict = $this->export->forVariant($variant->name, fn () => $this->check->verify($world, array_values($case->claims)));
         $ids = array_keys($case->claims);
         $facts = $verdict->sentence === null ? null : SentenceFacts::of($verdict->sentence, $case->names);
         $records = array_slice($calls->records(), $before);

@@ -16,13 +16,22 @@ use App\Support\Registry\Named;
  * - `reason`: kód důvodu (modul zálohy tahu, třeba `retries_exhausted`);
  * - `after_input_id`, `last_input_id`: rozsah vstupů subjektu, kdo co chtěl;
  * - `pending_tools`: volání nástrojů bez výsledku, co se mělo stát;
- * - `customer_notified`: dostane zákazník šablonu předání.
+ * - `customer_notified`: dostane zákazník šablonu předání;
+ * - `topic_kind`, `requested_discount_bp`, `quote_id`: nepovinné, když to Bára předala sama tvrzením
+ *   `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta).
  *
  * Tah je v `proposals.turn_id`.
+ *
+ * TODO(#64): volby s částkami složí až #64; téma a slevu ukáže karta v aplikaci s #712.
  */
 final readonly class HandoffContent extends QuestionContentModule
 {
     public const string NAME = 'handoff';
+
+    /** O čem má řemeslník rozhodnout (návrh §2.2). */
+    public const array TOPICS = ['discount', 'complaint', 'work_date', 'other'];
+
+    private const int MAX_DISCOUNT_BP = 10000;
 
     public function name(): string
     {
@@ -38,7 +47,17 @@ final readonly class HandoffContent extends QuestionContentModule
             'last_input_id' => PayloadSchema::ID,
             'pending_tools' => PayloadSchema::listOf(self::tool()),
             'customer_notified' => ['type' => 'boolean'],
+        ], [
+            'topic_kind' => PayloadSchema::names(...self::TOPICS),
+            'requested_discount_bp' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP],
+            'quote_id' => PayloadSchema::NULLABLE_ID,
         ]);
+    }
+
+    /** Sleva, kterou zákazník chce: `null` (částku neřekl), nebo 0,01 % až 100 % v setinách procenta. */
+    public static function validDiscount(mixed $discount): bool
+    {
+        return $discount === null || (is_int($discount) && $discount >= 1 && $discount <= self::MAX_DISCOUNT_BP);
     }
 
     /**
@@ -61,6 +80,7 @@ final readonly class HandoffContent extends QuestionContentModule
         PayloadFields::id($payload, 'after_input_id', $code, nullable: true);
         PayloadFields::id($payload, 'last_input_id', $code);
         PayloadFields::flag($payload, 'customer_notified', $code);
+        $this->validateTopic($payload, $code);
         $tools = $payload['pending_tools'];
 
         if (preg_match('/'.Named::PATTERN.'/', $reason) !== 1 || ! is_array($tools) || ! array_is_list($tools)) {
@@ -73,6 +93,26 @@ final readonly class HandoffContent extends QuestionContentModule
             PayloadFields::count($tool, 'reply_seq', $code);
             PayloadFields::count($tool, 'tool_index', $code);
             PayloadFields::text($tool, 'tool_name', $code);
+        }
+    }
+
+    /**
+     * Pole tématu, když je předání nese.
+     *
+     * @param  array<string, mixed>  $payload
+     *
+     * @throws Rejection
+     */
+    private function validateTopic(array $payload, string $code): void
+    {
+        if (array_key_exists('topic_kind', $payload)) {
+            PayloadFields::oneOf($payload, 'topic_kind', self::TOPICS, $code);
+        }
+        if (array_key_exists('quote_id', $payload)) {
+            PayloadFields::id($payload, 'quote_id', $code, nullable: true);
+        }
+        if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
+            throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
         }
     }
 

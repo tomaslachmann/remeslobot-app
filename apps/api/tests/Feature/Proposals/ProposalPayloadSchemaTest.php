@@ -44,6 +44,7 @@ function payloadSamples(): array
         'handoff' => ['question', [
             'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => $id,
             'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'day_schedule']], 'customer_notified' => false,
+            'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null,
         ]],
         'appointment_request' => ['question', ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => 1]],
         'appointment_unconfirmed' => ['question', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => 1]],

@@ -68,6 +68,12 @@ final readonly class Briefings
         return array_values(array_filter($records, fn (RecordCue $record) => self::isTimeFor($record, $now)));
     }
 
+    /** Je na poradu s tímhle časem už pozdě? */
+    public static function isPastCatchUp(CarbonImmutable $dueAt, CarbonImmutable $now): bool
+    {
+        return $now > $dueAt->addHours(self::CATCH_UP_HOURS);
+    }
+
     /** Kolik porad má firma za den. */
     public static function perDay(): int
     {
@@ -105,7 +111,7 @@ final readonly class Briefings
     {
         $dueAt = CarbonImmutable::parse($record->dueAt);
 
-        return $dueAt <= $now && $now <= $dueAt->addHours(self::CATCH_UP_HOURS);
+        return $dueAt <= $now && ! self::isPastCatchUp($dueAt, $now);
     }
 
     private function hours(Company $company): WorkingHours

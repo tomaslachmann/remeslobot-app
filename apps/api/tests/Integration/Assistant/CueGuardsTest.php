@@ -180,7 +180,7 @@ it('revisit nad stropem jde do dávky a po ní ho tah vezme', function () {
 
 it('strop poradu nezdrží', function () {
     $company = (string) Str::uuid7();
-    $clock = fn (string $ref) => CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, $ref, '2026-11-09T06:00:00Z', '2026-11-09'))->data['cue_id'];
+    $clock = fn (string $ref) => CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, $ref, '2026-11-09T08:00:00Z', '2026-11-09'))->data['cue_id'];
     foreach (range(1, 20) as $i) {
         CompanyActions::run($this->company, new InsertRow('assistant_cues', [
             'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'subject_type' => 'company', 'subject_id' => $company,

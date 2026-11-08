@@ -7,6 +7,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
@@ -210,13 +211,56 @@ it('firma založená ve 23:30 dnešní poradu nedostane', function () {
 
 it('porada se sloučenými podněty se probudí i po toleranci', function () {
     $company = Companies::create('Hájek podlahy');
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    config(['assistant.cues.company_daily_turns' => 0]);
+    $timer = schedulerCue($company, (string) Str::uuid7(), CueKind::Timer, '2026-11-09 10:00');
+    $this->artisan('assistant:cues')->assertSuccessful();
+    $evening = CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($timer['cue_id'])->merged_into);
+    expect($evening)->not->toBeNull()
+        ->and(schedulerJobs($company, 'company', $company->id))->toBe(0);
+
+    $this->travelTo(Appointments::at('2026-11-09 21:00'));
+    $this->artisan('assistant:cues')->assertSuccessful();
+
+    expect(schedulerJobs($company, 'company', $company->id))->toBe(1)
+        ->and(CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($evening)->status))->toBe(CueStatus::Pending);
+});
+
+it('prázdná porada bez značky se po toleranci zahodí a nikoho nevzbudí', function () {
+    $company = Companies::create('Hájek podlahy');
     $this->travelTo(Appointments::at('2026-11-09 06:00'));
-    CompanyActions::run($company, CompanyContext::run($company->id, fn () => app(Briefings::class)->morning(now()->toImmutable())));
+    $record = CompanyContext::run($company->id, fn () => app(Briefings::class)->morning(now()->toImmutable()));
+    $briefing = CompanyActions::run($company, $record)->data['cue_id'];
 
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $this->artisan('assistant:cues')->assertSuccessful();
 
+    $cue = CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($briefing));
+    expect($cue->status)->toBe(CueStatus::Dropped)
+        ->and($cue->drop_reason)->toBe(CueDropReason::BriefingMissed)
+        ->and(schedulerJobs($company, 'company', $company->id))->toBe(0)
+        ->and(CompanyActions::events($company, 'assistant.cue_updated')[0]['payload']['guard'])->toBe('missed_briefing');
+});
+
+it('prázdnou poradu po ztraceném jobu budí jen do dvou hodin, pak ji zahodí', function () {
+    $company = Companies::create('Hájek podlahy');
+    $this->travelTo(Appointments::at('2026-11-09 07:00'));
+    $this->artisan('assistant:cues')->assertSuccessful();
     expect(schedulerJobs($company, 'company', $company->id))->toBe(1);
+
+    $this->travelTo(Appointments::at('2026-11-09 09:00'));
+    $this->artisan('assistant:cues')->assertSuccessful();
+    expect(schedulerJobs($company, 'company', $company->id))->toBe(2);
+
+    $this->travelTo(Appointments::at('2026-11-09 09:15:01'));
+    $this->artisan('assistant:cues')->assertSuccessful();
+    $this->travelTo(Appointments::at('2026-11-09 09:31'));
+    $this->artisan('assistant:cues')->assertSuccessful();
+
+    $cue = CompanyContext::run($company->id, fn () => AssistantCue::query()->where('kind', CueKind::Clock)->sole());
+    expect($cue->status)->toBe(CueStatus::Dropped)
+        ->and($cue->drop_reason)->toBe(CueDropReason::BriefingMissed)
+        ->and(schedulerJobs($company, 'company', $company->id))->toBe(2);
 });
 
 it('firma s prázdným týdnem poradu od plánovače nedostane', function () {

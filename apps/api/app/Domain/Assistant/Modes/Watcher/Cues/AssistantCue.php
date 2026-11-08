@@ -78,6 +78,9 @@ final class AssistantCue extends Model
      * ztratil. Značka `wake_requested_at` platí jen po dobu života jobu; podnět, který se od svého
      * `due_at` nedočkal ani za {@see self::REWAKE_WITHIN_HOURS} hodin, se znovu nebudí.
      *
+     * TODO(#224): dokud tah podněty nepřebírá, zůstávají `pending` a plánovač pro každý posílá
+     * prázdný job, jakmile značka propadne. Převzetím ({@see Actions\TakeCues}) to skončí.
+     *
      * @return Builder<self>
      */
     public static function awaitingWake(string $subjectType, string $subjectId, CarbonInterface $now): Builder

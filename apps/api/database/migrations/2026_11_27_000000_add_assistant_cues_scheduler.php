@@ -14,6 +14,7 @@ return new class extends Migration
             $table->timestampTz('wake_requested_at', 6)->nullable();
         });
         DB::statement("create index assistant_cues_due_idx on assistant_cues (due_at, id) where status = 'pending'");
+        DB::statement("create index assistant_cues_clock_day_idx on assistant_cues (company_id, local_date) where kind = 'clock'");
         DB::statement(<<<'SQL'
             create function assistant_cues_due(due_before timestamptz, waking_kinds text[], wake_expired_before timestamptz, oldest_rewake timestamptz, max_rows integer)
             returns table (company_id uuid, id uuid)
@@ -56,6 +57,7 @@ return new class extends Migration
     {
         DB::statement('drop function assistant_briefing_companies(timestamptz, uuid, integer, integer)');
         DB::statement('drop function assistant_cues_due(timestamptz, text[], timestamptz, timestamptz, integer)');
+        DB::statement('drop index assistant_cues_clock_day_idx');
         DB::statement('drop index assistant_cues_due_idx');
 
         Schema::table('assistant_cues', function (Blueprint $table) {

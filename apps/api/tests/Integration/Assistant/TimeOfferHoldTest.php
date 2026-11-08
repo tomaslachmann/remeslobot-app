@@ -7,8 +7,8 @@ use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Offers\RecordTimeOffers;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
+use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -186,7 +186,8 @@ it('čas v minulosti nejde podržet ani s nabídkou', function () {
     offerTime($scene, $during);
     $this->travelTo(Appointments::at('2026-11-12 09:00'));
 
-    expect(refusalCode($scene, $during))->toBe('before_hold_deadline');
+    expect(refusalCode($scene, $during))->toBe('before_hold_deadline')
+        ->and($scene->hold($scene->assistant(), $during)->reason)->toContain('už je pryč');
 });
 
 it('nabídka jinému zákazníkovi tomuhle neplatí', function () {
@@ -416,21 +417,46 @@ it('když srážka vrátí podržení do čekání, strop platí i s povolenou o
     }
 })->with(['před stropem' => ['2026-11-10 17:00', true], 'po stropu' => ['2026-11-10 18:30', false]]);
 
-it('kontrola odpovědi vidí odmítnuté podržení jen v tahu, kde opravdu bylo', function (bool $refused) {
+it('věta, že chtěný čas nejde, projde kontrolou s oporou jen pro druhý čas', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: SlotClaim::class);
+    $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots[1];
+    $model = FakeModel::swap([ReplyTurns::call('Ve čtvrtek v 10 to nejde, ale mám {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot->id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($scene->company, $room);
+    $check = ReplyTurns::checkCalls($model)[0];
+
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Ve čtvrtek v 10 to nejde, ale mám ve středu 11. listopadu v 8:00.'])
+        ->and(array_column(ReplyTurns::checkedClaims($check), 'kind'))->toBe(['slot'])
+        ->and($check->stablePrefix[0]->text)->toContain('nejde nebo se nestihne ověřit, nic neslibuje a oporu nepotřebuje; jiné časy a dostupnost ji potřebují dál');
+});
+
+it('jiný čas bez opory neodejde, ani vedle věty, že chtěný čas nejde', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: SlotClaim::class);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Ve čtvrtek v 10 to nejde, ale mám v pátek v 10.'), ReplyTurns::checkFinds('v pátek v 10'),
+        ReplyTurns::call('Ve čtvrtek v 10 to nejde, ale v pátek ano.', [], 'call_second'), ReplyTurns::checkFinds('v pátek'),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    [$text, $isError] = ReplyTurns::results($model)[0];
+
+    expect($isError)->toBeTrue()
+        ->and($text)->toContain('v pátek v 10')
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
+it('pozdější změna pracovní doby pondělní nabídku nepřepočítá', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot(OFFERED_WEDNESDAY);
-    GrantedAreas::install(true, onlyFor: $scene->customerId);
-    if ($refused) {
-        $scene->agreed($during);
-    }
-    Rooms::sms($scene->company, '777123456', 'Středa v 8 super.');
-    $hold = HoldTurns::call(HoldTurns::input($during, $scene->jobId));
-    $model = FakeModel::swap($refused
-        ? [$hold, ReplyTurns::call('Ten čas už bohužel není.'), ReplyTurns::checkPasses()]
-        : [ReplyTurns::call('Ozvu se vám.'), ReplyTurns::checkPasses()]);
+    offerTime($scene, $during);
+    $hours = [['08:00', '16:00']];
+    Appointments::ok(CompanyActions::run($scene->company, new SetCalendarSettings([1 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, 1)));
+    $this->travelTo(Appointments::at('2026-11-09 11:00'));
 
-    Turns::run($scene->company, HoldTurns::room($scene));
-    $kinds = array_column(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), 'kind');
-
-    expect(in_array(ClaimCheck::REFUSED_HOLD, $kinds, true))->toBe($refused);
-})->with(['odmítnuté' => true, 'žádné podržení' => false]);
+    expect($scene->hold($scene->assistant(), $during)->ok())->toBeTrue();
+});

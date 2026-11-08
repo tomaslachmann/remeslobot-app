@@ -9,7 +9,6 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
@@ -279,8 +278,7 @@ final readonly class ReplyDraft
     private function afterCheck(AssistantTurn $turn, array $reply, array $supports): array|ToolOutcome
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
-        $refused = $this->journal->steps($turn)->hasFailedResult(HoldAppointmentTool::NAME) ? [['kind' => ClaimCheck::REFUSED_HOLD]] : [];
-        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$refused]);
+        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions]);
 
         if ($findings === []) {
             return $reply;

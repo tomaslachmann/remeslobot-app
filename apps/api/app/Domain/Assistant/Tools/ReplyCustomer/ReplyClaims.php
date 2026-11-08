@@ -59,7 +59,7 @@ final readonly class ReplyClaims implements ApprovedClaims
             if (! is_string($channel)) {
                 return null;
             }
-            [$script, $resolved] = $this->resolved($this->script->for($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now()), self::listed($reply['claims'] ?? null));
+            [$script, $resolved] = $this->resolved($this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now()), self::listed($reply['claims'] ?? null));
             $phrases = [];
 
             foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {

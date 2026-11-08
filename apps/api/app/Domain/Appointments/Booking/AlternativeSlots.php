@@ -99,6 +99,22 @@ final readonly class AlternativeSlots
     }
 
     /**
+     * Je čas zaměření, který už parťák zákazníkovi nabídl, pořád volný a v budoucnu? Ptá se jen na
+     * tenhle čas: ne na lhůtu ani na to, jestli patří mezi první časy, ty se s hodinami posouvají
+     * (zakladatel 8. 11. 2026: „Dokud je volný (Recommended)“).
+     */
+    public function stillFree(string $workerUserId, TimeRange $during, CarbonImmutable $now): bool
+    {
+        if ($during->start <= $now || ! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
+            return false;
+        }
+        $snapshot = $this->calendar->snapshot($workerUserId, $during);
+
+        return ! $snapshot instanceof CalendarNotConfigured
+            && array_filter($this->availability->slots($snapshot, $during), fn (TimeRange $window) => $window->contains($during)) !== [];
+    }
+
+    /**
      * Volná okna člena za období `$period` (celé místní dny), která smí parťák ukázat zákazníkovi
      * (#435). Stejné zdroje a lhůta jako u volných časů výše: čekající i domluvené termíny blokují
      * (zákazníkovi se nenabízí čas, který se s jiným čekajícím termínem kryje), okno začíná až po

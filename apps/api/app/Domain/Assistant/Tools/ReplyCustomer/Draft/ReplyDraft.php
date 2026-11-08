@@ -9,6 +9,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -114,7 +115,9 @@ final readonly class ReplyDraft
 
         foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             if ($kind === null || $support === null) {
-                return $this->unsupported($turn, $index + 1, $kind);
+                $advice = $kind instanceof GuidesRetry ? CompanyContext::run($turn->companyId, fn () => $kind->retryAdvice($claim, $script)) : null;
+
+                return $advice === null ? $this->unsupported($turn, $index + 1, $kind) : $this->failed($turn, $advice);
             }
             $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
             $phrases[] = $phrase;

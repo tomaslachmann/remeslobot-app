@@ -25,19 +25,21 @@ final class SpokenTime
         return (string) $formatter->format($at->toDateTimeImmutable());
     }
 
-    /** Okamžik do věty s předložkou, v pásmu firmy („ve středu 11. 11. ve 14:00“). */
+    /** Okamžik do věty s předložkou, v pásmu firmy („ve středu 11. listopadu ve 14:00“). */
     public static function on(CarbonImmutable $at, Timezone $timezone): string
     {
         $local = $at->setTimezone($timezone->name);
         $hour = in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v';
 
-        return self::ON_WEEKDAY[$local->isoWeekday()].$local->format(' j. n. ').$hour.$local->format(' G:i');
+        return self::onDay($timezone->localDate($at))." {$hour} ".$local->format('G:i');
     }
 
-    /** Kalendářní den do věty s předložkou („v pátek 13. 11.“), bez času a pásma. */
+    /** Den do věty s předložkou („v pátek 13. listopadu“); měsíc slovem, aby věta mohla pokračovat i skončit. */
     public static function onDay(LocalDate $date): string
     {
-        return self::ON_WEEKDAY[$date->dayOfWeek()]." {$date->day}. {$date->month}.";
+        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'd. MMMM');
+
+        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.$formatter->format($date->utcMidnight());
     }
 
     /** Kalendářní den česky pro text člověku („pondělí 2. 11.“), bez času a pásma. */

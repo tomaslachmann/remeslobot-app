@@ -2,6 +2,8 @@
 
 namespace App\Domain\Assistant\Script;
 
+use Closure;
+
 /**
  * Scénář jedné firmy v jednom okamžiku: model z něj dostane {@see promptText()}, tvrzení v odpovědi
  * (#214) se podle `id` vyhledají tady. Co tu není, se zákazníkovi jako fakt neřekne.
@@ -21,6 +23,7 @@ final readonly class ScriptContent
      * @param  list<ScriptEntry>  $topics
      * @param  list<ScriptEntry>  $templates
      * @param  string|null  $personId  člověk, se kterým Bára mluví; tvrzení o jeho termínu se o něj opírá
+     * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer  čas z nabídky, kterou Bára už dala a řemeslník ji schvaluje ({@see Script::forApproval()})
      */
     public function __construct(
         public array $quickChoices,
@@ -29,6 +32,7 @@ final readonly class ScriptContent
         public array $topics,
         public array $templates,
         public ?string $personId = null,
+        private ?Closure $earlierOffer = null,
     ) {}
 
     public function price(string $id): ?ScriptPrice
@@ -38,7 +42,7 @@ final readonly class ScriptContent
 
     public function slot(string $id): ?ScriptSlot
     {
-        return array_find($this->slots, fn (ScriptSlot $slot) => $slot->id === $id);
+        return array_find($this->slots, fn (ScriptSlot $slot) => $slot->id === $id) ?? ($this->earlierOffer === null ? null : ($this->earlierOffer)($id));
     }
 
     public function topic(string $id): ?ScriptEntry

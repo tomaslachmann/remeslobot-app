@@ -7,8 +7,10 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\JobLookup;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Str;
 
@@ -18,13 +20,21 @@ use Illuminate\Support\Str;
  * vždy z tahu. Termín, který skončil (uvolněný, zrušený), oporu nedá: zákazníkovi by se řekl čas,
  * který už neplatí (moje volba k #628). Kontrola dostane i stav termínu.
  *
+ * Termín, který čeká na řemeslníka, oporu taky nedá. Zakladatel v #673: „Karta, až pak potvrdí
+ * (Recommended)“: zákazníkovi Bára řekne, že to ověří, a řemeslník má k tomu jedinou otázku z podržení.
+ * Bára proto dostane další pokus se sdělením, ať čas neříká (rozhodnutí manažera z review #706).
+ *
  * Do věty kód doplní začátek termínu tak, jak by ho řekl člověk, u práce o víc dnech začátek první
- * části (moje volba k #628). Třída rizika a konec tahu bez opory jako u volného času
- * * (`slot`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“.
+ * části (moje volba k #628). Třída rizika a konec tahu bez opory jako u volného času (`slot`):
+ * zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“.
  */
-final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry
 {
     public const string NAME = 'appointment';
+
+    private const string AWAITING_TRADESMAN = 'Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Napiš mu vlastními slovy, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
+
+    public function __construct(private JobLookup $jobs) {}
 
     public function name(): string
     {
@@ -35,20 +45,25 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'appointment_id' => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment nebo job_status). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. 11. v 9:00“.'],
+            'appointment_id' => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment nebo job_status). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
         ]);
     }
 
     public function support(array $claim, ScriptContent $script): ?array
     {
-        return $this->appointment($claim, $script)?->facts(Company::current()->timezone);
+        return $this->standing($claim, $script)?->facts(Company::current()->timezone);
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string
     {
-        $appointment = $this->appointment($claim, $script);
+        $appointment = $this->standing($claim, $script);
 
         return $appointment === null ? null : SpokenTime::on($appointment->startsAt(), Company::current()->timezone);
+    }
+
+    public function retryAdvice(array $claim, ScriptContent $script): ?string
+    {
+        return $this->ofCustomer($claim, $script)?->state === AppointmentState::AwaitingTradesman ? self::AWAITING_TRADESMAN : null;
     }
 
     public function riskType(): string
@@ -61,12 +76,28 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted
         return true;
     }
 
-    /** @param  array<string, mixed>  $claim */
-    private function appointment(array $claim, ScriptContent $script): ?Appointment
+    /**
+     * Termín, jehož čas Bára zákazníkovi smí říct: neskončil a nečeká na řemeslníka.
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    private function standing(array $claim, ScriptContent $script): ?Appointment
+    {
+        $appointment = $this->ofCustomer($claim, $script);
+
+        return $appointment !== null && $appointment->state->occupiesTime() && $appointment->state !== AppointmentState::AwaitingTradesman ? $appointment : null;
+    }
+
+    /**
+     * Termín zákazníka místnosti v jakémkoli stavu; cizí zákazník ani cizí firma ho nenajdou.
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    private function ofCustomer(array $claim, ScriptContent $script): ?Appointment
     {
         $id = $claim['appointment_id'] ?? null;
         $appointment = is_string($id) && Str::isUuid($id) ? Appointment::query()->whereKey($id)->first() : null;
 
-        return $appointment !== null && $appointment->state->occupiesTime() && JobCustomer::of($appointment->job_id) === $script->personId ? $appointment : null;
+        return $appointment !== null && $script->personId !== null && $this->jobs->ofPerson($script->personId, $appointment->job_id) !== null ? $appointment : null;
     }
 }

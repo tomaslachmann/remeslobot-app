@@ -12,7 +12,7 @@ use App\Support\Time\SpokenTime;
 
 /**
  * Tvrzení `slot` (návrh §2.2, #628): Bára zákazníkovi nabídne volný čas na zaměření ze scénáře.
- * Den a hodinu do věty doplní kód tak, jak by je řekl člověk („ve středu 11. 11. v 9:00“), v pásmu
+ * Den a hodinu do věty doplní kód tak, jak by je řekl člověk („ve středu 11. listopadu v 9:00“), v pásmu
  * firmy; Bára je sama nepíše.
  *
  * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“ (zakladatel 7. 11. 2026: „Bez ceny
@@ -33,7 +33,7 @@ final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'slot_id' => ['type' => 'string', 'description' => 'id volného času na zaměření ze scénáře (survey_slots), který zákazníkovi nabízíš. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. 11. v 9:00“.'],
+            'slot_id' => ['type' => 'string', 'description' => 'id volného času na zaměření ze scénáře (survey_slots), který zákazníkovi nabízíš. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
         ]);
     }
 

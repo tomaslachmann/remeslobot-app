@@ -15,4 +15,11 @@ interface Script
      * @param  string  $channel  kanál, kterým tah odpovídá (jméno z registru kanálů)
      */
     public function for(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent;
+
+    /**
+     * Scénář pro chvíli, kdy řemeslník schvaluje odpověď z karty. Jako {@see for()}, ale čas, který Bára
+     * už nabídla, platí, dokud je volný a v budoucnu, i když mezitím vypadl z prvních časů (posunula
+     * se lhůta, uvolnil se dřívější den).
+     */
+    public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent;
 }

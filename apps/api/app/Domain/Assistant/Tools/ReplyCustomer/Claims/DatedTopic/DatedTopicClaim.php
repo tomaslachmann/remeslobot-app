@@ -12,7 +12,7 @@ use App\Support\Time\SpokenTime;
 
 /**
  * Tvrzení `dated_topic` (#628, z review #640): téma scénáře, které říká den, dnes den návratu
- * řemeslníka. Den do věty doplní kód tak, jak by ho řekl člověk („v pátek 13. 11.“). Zákazník ho
+ * řemeslníka. Den do věty doplní kód tak, jak by ho řekl člověk („v pátek 13. listopadu“). Zákazník ho
  * bere jako termín, proto platí totéž co u volného času (`slot`): zakladatel 7. 11. 2026:
  * „Bez ceny a termínu sama (Recommended)“. Téma bez dne je věc tvrzení `info`.
  */
@@ -29,7 +29,7 @@ final readonly class DatedTopicClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'topic_id' => ['type' => 'string', 'description' => 'id tématu ze scénáře (topics), které říká den, třeba kdy je řemeslník zpátky. Místo dne dej do textu {claim:n}: doplní se sám i s předložkou, třeba „v pátek 13. 11.“.'],
+            'topic_id' => ['type' => 'string', 'description' => 'id tématu ze scénáře (topics), které říká den, třeba kdy je řemeslník zpátky. Místo dne dej do textu {claim:n}: doplní se sám i s předložkou, třeba „v pátek 13. listopadu“.'],
         ]);
     }
 

@@ -14,10 +14,11 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Proposals\WithdrawnBy;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Log;
 
@@ -34,7 +35,7 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class ProposalEntries implements Consumer
 {
-    public function __construct(private Conversation $conversation, private ProposalTypes $types, private TurnOrigins $origins) {}
+    public function __construct(private Conversation $conversation, private ProposalTypes $types, private TurnOrigins $origins, private ProposalSubjects $subjects, private WithdrawnBy $withdrawnBy) {}
 
     public function name(): string
     {
@@ -63,17 +64,23 @@ final readonly class ProposalEntries implements Consumer
     }
 
     /**
-     * Čí rozhovor je místem návrhu: subjekt, když je to rozhovor, jinak rozhovor tahu, který návrh založil.
+     * Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil.
      * TODO(#631): kartu se subjektem věci (místnost, termín) z tahu `tradesman` zatím nezakládá žádný
      * nástroj; první budou zápisové nástroje řemeslníka.
      */
     private function owner(Proposal $proposal): ?string
     {
-        if ($proposal->subject_type === ConversationSubject::NAME) {
+        if ($this->privateSubject($proposal)) {
             return strtolower($proposal->subject_id);
         }
 
         return $proposal->turn_id === null ? null : $this->origins->conversationOwner($proposal->turn_id);
+    }
+
+    /** Patří návrh jen uživateli subjektu, takže o něm nikdo jiný rozhodnout nemohl? */
+    private function privateSubject(Proposal $proposal): bool
+    {
+        return $this->subjects->find($proposal->subject_type)?->ownedBySubjectUser() === true;
     }
 
     private function reference(StoredEvent $event, Proposal $proposal, string $userId): void
@@ -90,7 +97,8 @@ final readonly class ProposalEntries implements Consumer
             return;
         }
         // Kartu nad společnou věcí může vyřídit i kolega: jeho rozhodnutí nejsou slova vlastníka rozhovoru.
-        if ($proposal->subject_type !== ConversationSubject::NAME && strtolower((string) $proposal->answered_by) !== $userId) {
+        // Stažení `answered_by` nemá, kdo kartu zrušil, říká událost.
+        if (! $this->privateSubject($proposal) && strtolower((string) ($proposal->answered_by ?? $this->withdrawnBy->person($proposal->id))) !== $userId) {
             Log::info('Kartu vyřídil někdo jiný než vlastník rozhovoru.', ['proposal_id' => $proposal->id]);
 
             return;

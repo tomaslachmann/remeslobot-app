@@ -17,6 +17,7 @@ use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Steps\Steps;
 
 /**
@@ -36,7 +37,7 @@ final readonly class ApprovalType implements SpokenAnswerType
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private Steps $steps) {}
+    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy) {}
 
     public function name(): string
     {
@@ -160,15 +161,17 @@ final readonly class ApprovalType implements SpokenAnswerType
     }
 
     /**
-     * Jak rozhodnutí dopadlo, jako by to napsal. Karta, o které nerozhodl (Bára si ji vzala zpět, #762,
-     * nebo se zavřela sama), jeho zprávou není a tah nespustí.
+     * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
+     * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
+     * zavřela sama), jeho zprávou není a tah nespustí.
      */
     public function spokenAnswer(Proposal $proposal): ?string
     {
         return match ($proposal->outcome) {
-            SettlementOutcome::Approved => 'Schválil jsem, je to hotové.',
+            SettlementOutcome::Approved => 'Schváleno, je to hotové.',
             SettlementOutcome::Failed => $this->notDone($proposal),
             SettlementOutcome::Declined => 'Nechci to.',
+            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
             default => null,
         };
     }
@@ -176,13 +179,16 @@ final readonly class ApprovalType implements SpokenAnswerType
     /**
      * Důvod skládá modul příkazu, ne Bára. Konflikt verze žádnou větu nemá, jen technickou zprávu
      * s názvem třídy a ID, a ta do rozhovoru nepatří.
+     *
+     * TODO(#631): některé důvody mluví k Báře (`ExtendAppointmentHold`: „Uvolni ho…“), jako slova
+     * řemeslníka se čtou špatně; první zápisové nástroje to musí pohlídat.
      */
     private function notDone(Proposal $proposal): string
     {
         $result = $this->steps->discardedResult($proposal->id);
         $reason = ($result['outcome'] ?? null) === Outcome::Conflict->value ? 'mezitím se to změnilo.' : ($result['reason'] ?? null);
 
-        return is_string($reason) ? "Schválil jsem, ale nešlo to: {$reason}" : 'Schválil jsem, ale nešlo to.';
+        return is_string($reason) ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
     }
 
     /** Schválení z vrácených zpráv už nemá nad čím stát. */

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
@@ -10,6 +11,7 @@ use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -138,7 +140,7 @@ it('schváleno a provedeno: jedna jeho zpráva, nový tah a Bára ví, co schvá
     decide($this->scene, $card, 'approve');
 
     expect(TestCommand::$executed)->toHaveCount(1)
-        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Schválil jsem, je to hotové.']]);
+        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Schváleno, je to hotové.']]);
     expectConversationTurns(1);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $this->scene->workerId);
 });
@@ -152,7 +154,7 @@ it('Bára ve vstupu nového tahu vidí, co schválil a jak to dopadlo, a ne svů
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
     expect($inputs)->toHaveCount(1)
-        ->and($inputs[0])->toMatchArray(['body' => 'Schválil jsem, je to hotové.', 'in_reply_to' => ['question' => CARD_TEXT, 'asked_at' => '2026-11-09T10:00:00+01:00']]);
+        ->and($inputs[0])->toMatchArray(['body' => 'Schváleno, je to hotové.', 'in_reply_to' => ['question' => CARD_TEXT, 'asked_at' => '2026-11-09T10:00:00+01:00']]);
 });
 
 it('zamítnuto: jeho zpráva a tah, příkaz se neprovede', function () {
@@ -171,7 +173,7 @@ it('schváleno a odmítnuté akcí: zpráva nese důvod z příkazu a tah vznikn
     decide($this->scene, $card, 'approve');
 
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Schválil jsem, ale nešlo to: Testovací příkaz odmítnut.']]);
+        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.']]);
     expectConversationTurns(1);
 });
 
@@ -185,7 +187,7 @@ it('schváleno, ale termín se mezitím změnil: zpráva řekne proč, bez techn
     decide($scene, $card, 'approve');
 
     expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(TradesmanTurns::entries($scene)[1])->toEqual(['text_user', ['text' => 'Schválil jsem, ale nešlo to: mezitím se to změnilo.']]);
+        ->and(TradesmanTurns::entries($scene)[1])->toEqual(['text_user', ['text' => 'Schváleno, ale nešlo to: mezitím se to změnilo.']]);
     expectConversationTurns(1);
 });
 
@@ -201,6 +203,64 @@ it('stažená karta odpověď do rozhovoru nepíše a tah nespustí', function (
         ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
     expectConversationTurns(0);
 })->with(['místnost' => 'room', 'rozhovor' => 'conversation']);
+
+/** Řemeslník po 24 hodinách ťukne na nabídnuté zrušení. */
+function cancelCard(Appointments $scene, string $card, string $userId): void
+{
+    test()->travel(25)->hours();
+    Proposals::followUp();
+    expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($scene->company->id, $userId), $card, (string) Str::uuid7())->ok())->toBeTrue();
+    cardDrain();
+}
+
+it('ťuknutí řemeslníka na zrušení je jeho zpráva a Bára pokračuje, příkaz se neprovede', function () {
+    $card = roomCard($this->scene);
+
+    cancelCard($this->scene, $card, $this->scene->workerId);
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(TestCommand::$executed)->toBe([])
+        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Zrušeno, už to nechci.']]);
+    expectConversationTurns(1);
+});
+
+it('zrušení kolegou se do rozhovoru vlastníka nezapíše', function () {
+    $card = roomCard($this->scene);
+
+    cancelCard($this->scene, $card, Proposals::tradesman($this->scene->company));
+
+    expect(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+    expectConversationTurns(0);
+});
+
+it('karta s nabídkou zrušení, kterou zavřel návrat přiřazení, tah nespustí', function () {
+    $card = roomCard($this->scene);
+    $this->travel(25)->hours();
+    Proposals::followUp();
+
+    $closed = app(Actions::class)->run(Actor::assistant($this->scene->company->id), new WithdrawProposal($card, anyOpen: true), (string) Str::uuid7());
+    cardDrain();
+
+    expect($closed->ok())->toBeTrue()
+        ->and(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+    expectConversationTurns(0);
+});
+
+it('otázka v rozhovoru zavřená jinak než odpovědí vlastníka se do rozhovoru zapíše (#703)', function () {
+    $worker = $this->scene->workerId;
+    $company = $this->scene->company;
+    $question = Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Čí číslo?', 'options' => ['Jany', 'Petra']], $worker, subjectType: 'conversation'));
+    cardDrain();
+    Proposals::answer($company, $worker, $question, ['option' => 'Jany']);
+    // Odpověď bez ID vlastníka, jak ji nese zavření jinou cestou.
+    CompanyContext::run($company->id, fn () => DB::connection(Connections::OWNER)->table('proposals')->where('id', $question)->update(['answered_by' => null]));
+
+    cardDrain();
+
+    expect(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_user', ['text' => 'Jany']]]);
+    expectConversationTurns(1);
+});
 
 it('karta z tahu pro zákazníka v rozhovoru řemeslníka nic nezaloží', function () {
     $company = $this->scene->company;
@@ -250,7 +310,7 @@ it('karta bez textu: Bára dostane rozhodnutí bez odkazu na znění', function 
     TradesmanTurns::run($this->scene);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
-    expect($inputs[0]['body'])->toBe('Schválil jsem, je to hotové.')
+    expect($inputs[0]['body'])->toBe('Schváleno, je to hotové.')
         ->and($inputs[0])->not->toHaveKey('in_reply_to');
 });
 

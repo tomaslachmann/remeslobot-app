@@ -4,6 +4,8 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
@@ -15,6 +17,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -33,6 +36,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 
 /*
  * Tvrzení `slot`, `appointment` a `dated_topic` přes šev tahu s fake modelem (#628). Zakladatel
@@ -231,6 +235,32 @@ it('termín čekající na řemeslníka Bára neřekne: další pokus s radou, b
         ->and(HoldTurns::questions($scene))->toBe(['appointment_request'])
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Ověřím to a ozvu se vám.']);
+});
+
+it('termín podržený v dřívějším tahu: Bára odkáže na čekající otázku, odpoví a druhá otázka nevznikne', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.')]);
+    Turns::run($scene->company, $room);
+    $sentBefore = count(Turns::outbound($scene->company, $room));
+    $appointment = HoldTurns::appointments($scene)[0]->id;
+    $question = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->sole()->id);
+    Rooms::sms($scene->company, '777123456', 'Tak platí to?');
+    $model = FakeModel::swap([
+        ReplyTurns::call('Platí to {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment]]),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $question], id: 'call_wait'),
+        ReplyTurns::call('Ověřím to a ozvu se vám.', [], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain('waiting_for')
+        ->and(array_column(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), 'kind'))->toBe([ClaimCheck::TRADESMAN_QUESTION])
+        ->and(HoldTurns::questions($scene))->toBe(['appointment_request'])
+        ->and(timeClaimCards($scene->company))->toBe([])
+        ->and(array_slice(array_column(Turns::outbound($scene->company, $room), 'body'), $sentBefore))->toBe(['Ověřím to a ozvu se vám.']);
 });
 
 it('Bára termín čekající na řemeslníka zkusí říct podruhé: tah skončí bez karty a bez druhé otázky', function () {

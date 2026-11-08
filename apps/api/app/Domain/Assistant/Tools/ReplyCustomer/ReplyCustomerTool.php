@@ -64,7 +64,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         .'Odpověď s cenou může počkat na souhlas řemeslníka. Cenu, která v ceníku není, neříkej, tu řekne řemeslník. '
         .'Čas říkáš stejně: volný čas na zaměření ze scénáře tvrzením slot, termín tohoto zákazníka tvrzením appointment, den ze scénáře (třeba kdy je řemeslník zpátky) tvrzením dated_topic. '
         .'Místo času napiš {claim:n}, doplní se sám i s předložkou, třeba „Můžu vám nabídnout {claim:1}.“ Odpověď s časem může počkat na souhlas řemeslníka. '
-        .'Termín, který čeká na potvrzení řemeslníka, neříkej, řekni zákazníkovi, že to ověříš. Okna a časy pro práci ani další volné časy z free_slots zatím říct neumíš: takový dotaz předej řemeslníkovi přes ask_tradesman. '
+        .'Termín, který čeká na potvrzení řemeslníka, neříkej, řekni zákazníkovi, že to ověříš. Další volné časy a časy na práci řekne řemeslník, zeptej se ho přes ask_tradesman. '
         .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';
 
     public const string SENT = 'Odpověď odešla zákazníkovi.';

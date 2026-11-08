@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\AskForDecision;
+
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\PersonaBrief;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\TextQuestion;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
+use App\Domain\Proposals\Actions\RaiseProposal;
+
+/**
+ * Otázka v rozhovoru s řemeslníkem `ask_for_decision(question, options)` (#715): parťák se ho zeptá
+ * jako člověk, který pro něj pracuje, když potřebuje jeho rozhodnutí a stačí, aby ťukl na odpověď. Bez řeči
+ * o zákazníkovi a bez odkazů na čekající otázky; ty patří do rozhovoru se zákazníkem (`ask_tradesman`).
+ *
+ * Režim řemeslníka a zákazníka nástroje nesdílejí (zakladatel, #707; hlídá `ToolModeSidesTest`).
+ *
+ * TODO(#707): instrukce režimu řemeslníka (`Modes/Tradesman/instructions.md`) zatím jmenují
+ * `ask_tradesman`; při ladění textů s promptfoo je přepsat na tento nástroj.
+ */
+final readonly class AskForDecisionTool implements TradesmanQuestionTool
+{
+    public const string NAME = 'ask_for_decision';
+
+    private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí a stačí mu ťuknout na odpověď. '
+        .'Obyčejný doplňující dotaz napiš rovnou do odpovědi. '
+        .'Každé rozhodnutí je samostatná otázka.';
+
+    /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
+    private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, krátce a přímo, jako když se ho ptáš osobně. '
+        .'Oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“.';
+
+    public function __construct(private TextQuestion $question) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).'},"required":["question"]}');
+    }
+
+    public function riskType(): string
+    {
+        return RaiseProposal::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return null;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Tradesman];
+    }
+
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        return $this->question->ask($call, $run);
+    }
+}

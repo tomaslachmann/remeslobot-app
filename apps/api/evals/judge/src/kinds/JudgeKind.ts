@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ExportItem } from '../exportDocument.ts';
+import { isRecord } from '../record.ts';
 import type { Judged } from '../verdicts.ts';
 
 /**
@@ -8,21 +9,32 @@ import type { Judged } from '../verdicts.ts';
  */
 export type JudgeKind = {
   readonly name: string;
-  /** Striktní schéma dnešního soudce. */
+  /** Striktní schéma soudce. */
   readonly schema: { name: string; schema: object };
-  /** Zprávy v pořadí dnešního soudce, jako šablona pro `llm-rubric`. */
+  /** Zprávy pro soudce ve správném pořadí, jako šablona pro `llm-rubric`. */
   readonly rubricPrompt: string;
-  /** Text dnešního `judge.md`, jediný zdroj instrukcí. */
+  /** Text `judge.md`, jediný zdroj instrukcí. */
   instructions(): string;
   /** Co soudce dostane navíc k instrukcím. */
   vars(item: ExportItem): Record<string, string>;
   /** Odpověď Solu na verdikt. `null` = nejde přečíst. */
   read(claims: string[], answer: unknown): Judged | null;
-  /** Prošel dnešní soudce? `null` = verdikt nemá. */
-  currentPass(verdict: unknown): boolean | null;
 };
 
 const API = new URL('../../../../', import.meta.url);
+
+/**
+ * Důkazy položky pro soudce (#601), `{}` = nejsou a prompt je stejný jako bez nich. Export v důkazech
+ * znovu nese data, která soudce dostane jinde (`copyKey`); jen přesně shodná kopie se vynechá.
+ */
+export function evidenceField(item: ExportItem, copyKey: string, original: unknown): { evidence?: Record<string, unknown> } {
+  if (!isRecord(item.evidence)) {
+    return {};
+  }
+  const { [copyKey]: copy, ...rest } = item.evidence;
+
+  return { evidence: JSON.stringify(copy) === JSON.stringify(original) ? rest : item.evidence };
+}
 
 export function readInstructions(path: string): string {
   return readFileSync(new URL(path, API), 'utf8').trim();

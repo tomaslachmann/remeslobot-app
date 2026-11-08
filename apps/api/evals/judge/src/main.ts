@@ -18,10 +18,10 @@ export type Env = Record<string, string | undefined>;
 /** Bez nich promptfoo klíč pošle i bez ověření certifikátu a text exportu vykreslí jako šablonu (ADR 0045). */
 const KEY_GUARDS = { PROMPTFOO_INSECURE_SSL: 'false', PROMPTFOO_DISABLE_TEMPLATING: 'true' };
 
-/** Posudky Solu k položkám dokumentu. Prázdná sada se do promptfoo neposílá, není co posoudit. */
+/** Posudky Solu k položkám dokumentu. Prázdná sada se do promptfoo neposílá, není co posoudit. Zápis do databáze promptfoo je podklad pro prohlížeč (#717). */
 export async function judgeRows(document: ExportDocument, judge: SolJudge): Promise<Row[]> {
   const suite = buildSuite(document, judge);
-  const results = suite.tests.length === 0 ? [] : (await (await evaluate(suite, { cache: false, maxConcurrency: 4 })).toEvaluateSummary()).results;
+  const results = suite.tests.length === 0 ? [] : (await (await evaluate({ ...suite, writeLatestResults: true }, { cache: false, maxConcurrency: 4 })).toEvaluateSummary()).results;
 
   return rows(document.items, results as ResultLike[]);
 }

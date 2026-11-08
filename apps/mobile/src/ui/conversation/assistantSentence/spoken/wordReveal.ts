@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { LineMark } from '@/ui/conversation/assistantSentence/markup/lineKind';
+import { sentenceLines, type TextRun } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
 import { motion } from '@/ui/theme';
 
 const { sentenceWord: pace } = motion;
@@ -21,18 +23,34 @@ const samePrefix = (a: readonly string[], b: readonly string[]) => {
 
 const gapAfter = (word: string) => pace.step + (pauseAfter[word.at(-1) ?? ''] ?? 0);
 
+/** Slovo věty: `plain` řídí tempo, `runs` říká, co je v něm tučné (i jen kus: „11:00“ tučně, „:“ ne). */
+export type SpokenWord = { readonly plain: string; readonly runs: readonly TextRun[] };
+
+export type SpokenLine = { readonly mark: LineMark | null; readonly words: readonly SpokenWord[] };
+
+/** Kousky stejné váhy rozsekané na slova; slovo může přes hranici váhy přecházet. */
+function wordsOf(runs: readonly TextRun[]): readonly SpokenWord[] {
+  const words: TextRun[][] = [[]];
+  for (const { text, emphasis } of runs) {
+    text.split(' ').forEach((piece, index) => {
+      if (index > 0) words.push([]);
+      if (piece !== '') words.at(-1)?.push({ text: piece, emphasis });
+    });
+  }
+
+  return words.filter((word) => word.length > 0).map((word) => ({ plain: word.map((run) => run.text).join(''), runs: word }));
+}
+
 /**
- * Řádky celých slov. Dokud text neskončil, poslední slovo bez mezery za ním se ještě nepočítá:
- * ze streamu chodí kousky uprostřed slova a rozepsané slovo by při doplnění poskočilo.
+ * Řádky celých slov bez značek. Dokud text neskončil, poslední slovo bez mezery za ním se ještě
+ * nepočítá: ze streamu chodí kousky uprostřed slova a rozepsané slovo by při doplnění poskočilo.
+ * Kousek bez mezery tak nikdy nebude holá značka; po něm už značky převede `sentenceLines`.
  */
-export function wordLines(text: string, complete: boolean): readonly (readonly string[])[] {
+export function wordLines(text: string, complete: boolean): readonly SpokenLine[] {
   const end = Math.max(text.lastIndexOf(' '), text.lastIndexOf('\n'));
   const whole = complete ? text : text.slice(0, end + 1);
 
-  return whole
-    .trim()
-    .split('\n')
-    .map((line) => line.split(' ').filter((word) => word !== ''));
+  return sentenceLines(whole).map(({ mark, runs }) => ({ mark, words: wordsOf(runs) }));
 }
 
 /**

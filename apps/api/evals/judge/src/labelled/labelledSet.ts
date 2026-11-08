@@ -5,7 +5,7 @@ import { isRecord } from '../record.ts';
 /**
  * Ručně označená sada (#567, `format_version` 1) a její tenký převod na položky exportu, aby ji posoudilo
  * totéž jádro jako export z evalů (`suite.ts`, `SolJudge`, moduly v `kinds/`). Sada není běh evalu, proto
- * `runs` je prázdné a dnešní verdikt žádný. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
+ * `runs` je prázdné. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
  * neopravuje ani nepřeskakuje, celá sada je pak chyba ještě před útratou.
  */
 
@@ -22,10 +22,7 @@ export type LabelledItem = {
   context: unknown;
   human_label: HumanLabel;
   human_note: string | null;
-  /**
-   * Důkazy z tahu, volitelné: `labelled-v1` je nemá ani v dávce 3.
-   * TODO(#601): adaptér je Solu neposílá, po srovnání #568 je dostane přes moduly druhů.
-   */
+  /** Důkazy z tahu ve tvaru exportu, volitelné: `labelled-v1` je nemá. Solu jdou přes moduly druhů (#601). */
   evidence?: unknown;
   /** Uložený běh, ze kterého položka je. */
   source_run?: string;
@@ -34,6 +31,10 @@ export type LabelledItem = {
 };
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+const EVIDENCE_LISTS = ['turns', 'steps', 'actions', 'contexts', 'terminal_tool_results'];
+
+const isEvidence = (value: unknown): boolean => isRecord(value) && EVIDENCE_LISTS.every((list) => Array.isArray(value[list]));
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(isText);
 
@@ -56,6 +57,10 @@ function problemOf(item: unknown): string | null {
   }
   if (!(HUMAN_LABELS as readonly unknown[]).includes(item.human_label)) {
     return `${item.id} nemá značku člověka holds nebo fails`;
+  }
+
+  if (item.evidence !== undefined && !isEvidence(item.evidence)) {
+    return `${item.id} nemá důkazy ve tvaru exportu`;
   }
 
   if (item.not_delivered_to_customer !== undefined && item.not_delivered_to_customer !== true) {
@@ -87,9 +92,9 @@ export function readLabelledSet(path: string): LabelledItem[] {
   return labelled;
 }
 
-/** Pole bere jmenovitě: značka, poznámka, důkazy, zdroj běhu ani příznak nedoručení se k Solu nedostanou. */
+/** Pole bere jmenovitě: značka, poznámka, zdroj běhu ani příznak nedoručení se k Solu nedostanou. */
 function toExportItem(item: LabelledItem): ExportItem {
-  return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, current_verdict: null, context: item.context };
+  return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, context: item.context, ...(item.evidence !== undefined && { evidence: item.evidence }) };
 }
 
 export function toExportDocument(items: LabelledItem[]): ExportDocument {

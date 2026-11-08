@@ -9,8 +9,9 @@ export type ExportItem = {
   status: string;
   claims: string[];
   text: string[];
-  current_verdict: unknown;
   context: unknown;
+  /** Důkazy z tahu (#583); `null`, když je export nedokázal načíst. */
+  evidence?: unknown;
 };
 
 /** `status`: `completed`, `incomplete`, `failed`, `budget_exhausted` nebo `not_started`. */

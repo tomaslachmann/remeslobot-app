@@ -9,6 +9,7 @@ use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Support\Time\IsoTimeRange;
@@ -33,7 +34,7 @@ use Carbon\CarbonImmutable;
  * Třída rizika a konec tahu bez opory jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama
  * (Recommended)“, bez povolení jde odpověď na kartu, dokud není #58.
  */
-final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry
+final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry, OffersTime
 {
     public const string NAME = 'free_window';
 
@@ -75,6 +76,14 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         $timezone = Company::current()->timezone;
 
         return ($claim['starts_at'] ?? null) === null ? SpokenTime::between($during, $timezone) : SpokenTime::on($during->start, $timezone);
+    }
+
+    public function offeredTimes(array $claim, ScriptContent $script): array
+    {
+        $window = $this->window($claim);
+        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
+
+        return $window === null || $during === null ? [] : [['worker_user_id' => $window->workerUserId, 'kind' => $window->kind, 'during' => $during]];
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string

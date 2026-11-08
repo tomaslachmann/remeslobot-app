@@ -5,6 +5,8 @@ import { apiBaseUrl } from '@/api/baseUrl';
 import { createApi } from '@/api/createApi';
 import { gatewayUrl } from '@/api/gatewayUrl';
 import { uuidv7 } from '@/api/idempotency/uuidv7';
+import { BiometricLock } from '@/biometrics/BiometricLock';
+import { expoBiometrics } from '@/biometrics/expoBiometrics';
 import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
 import type { RegistrationTextsSource } from '@/consents/RegistrationTexts';
 import { conversationSocket, type OpenConversationSocket, type SocketLike } from '@/conversation/stream/conversationSocket';
@@ -17,6 +19,8 @@ import { secureStore } from '@/storage/secureStore';
 export type Services = {
   api: ApiClient;
   session: Session;
+  /** Odemykání obličejem nebo otiskem při otevření aplikace (#210). */
+  biometricLock: BiometricLock;
   device: DeviceIdentity;
   pending: PendingRegistration;
   registrationTexts: RegistrationTextsSource;
@@ -48,6 +52,7 @@ export function createServices(): Services {
   return {
     api,
     session,
+    biometricLock: new BiometricLock(secureStore, expoBiometrics, session),
     device: new DeviceIdentity(secureStore, newUuid, Platform.OS === 'android' ? 'android' : 'ios'),
     pending: new PendingRegistration(),
     registrationTexts: apiRegistrationTexts(api),

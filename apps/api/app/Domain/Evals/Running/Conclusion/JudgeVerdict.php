@@ -4,7 +4,7 @@ namespace App\Domain\Evals\Running\Conclusion;
 
 /**
  * Verdikt soudce k jedné položce (řádek `sol-verdicts.json`). Úspěch je jen `holds` u každého
- * tvrzení; `unsure` je selhání jako u dnešních soudců. Položka bez verdiktu je „neposouzeno“,
+ * tvrzení; `unsure` je selhání. Položka bez verdiktu je „neposouzeno“,
  * selhání a nikdy úspěch (ADR 0045, #569).
  */
 final readonly class JudgeVerdict

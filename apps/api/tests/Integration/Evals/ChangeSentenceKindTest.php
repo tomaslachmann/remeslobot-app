@@ -387,7 +387,7 @@ it('export označí variantu bez věty a zaznamená přesně větu ze vstupu sou
     $export = EvalRuns::judgments($this->reports);
     [$judged, $missing] = $export['items'];
     expect($judged)->toMatchArray(['variant' => 'a', 'status' => 'judged', 'text' => [$sentence], 'shown_text' => ['Jiný text zobrazený v aplikaci.']])
-        ->and($missing)->toMatchArray(['variant' => 'b', 'status' => 'not_generated', 'text' => [], 'shown_text' => [], 'current_verdict' => null])
+        ->and($missing)->toMatchArray(['variant' => 'b', 'status' => 'not_generated', 'text' => [], 'shown_text' => []])
         ->and($missing['claims'])->toBe($judged['claims'])
         ->and($export['runs'][0]['status'])->toBe('incomplete')
         ->and(implode(' ', EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures']))->toContain('aplikace dostala jinou větu');

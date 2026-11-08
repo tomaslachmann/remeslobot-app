@@ -254,6 +254,19 @@ jobs:
           if-no-files-found: ignore
           # Verdikty a důvody Solu nad texty z evalů a označené sady s vymyšlenými daty.
           retention-days: 7
+      # Podklad pro prohlížeč promptfoo (#717): bez klíče, z běhu, který už proběhl. Výsledek běhu na něm nezávisí.
+      - name: Export pro prohlížeč promptfoo
+        if: always()
+        continue-on-error: true
+        run: pnpm exec promptfoo export eval latest -o sol-results.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol-results
+          path: apps/api/evals/judge/sol-results.json
+          if-no-files-found: ignore
+          # Stejná data jako `sol-verdicts`, po sedmi dnech běh otevřít nejde.
+          retention-days: 7
 
   # Závěr běhu (ADR 0045, #569): verdikty Solu do výsledku a pass^k. Bez klíčů a bez databáze.
   # `!cancelled()`: i po spadlém soudci, chybějící verdikty dají „neposouzeno“, nikdy úspěch.

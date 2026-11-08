@@ -14,7 +14,10 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CheckedReply implements OutboundContent
 {
-    public function __construct(private string $text) {}
+    /**
+     * @param  list<array<string, mixed>>  $claims  tvrzení odpovědi, jak je poslal model; zůstanou u ní, ať je kdo odešle zná
+     */
+    public function __construct(private string $text, public array $claims = []) {}
 
     public function text(AssistantPersona $persona): string
     {

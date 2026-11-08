@@ -8,7 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Actions\RecordTimeOffers;
+use App\Domain\Appointments\Offers\RecordTimeOffers;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\Script;
@@ -87,14 +87,14 @@ final readonly class ReplyClaims implements ApprovedClaims
      *
      * @param  list<array<string, mixed>>  $claims
      */
-    public function recordOffers(Actor $actor, AssistantTurn $turn, array $claims, Result $sent, string $idempotencyKey): void
+    public function recordOffers(AssistantTurn $turn, array $claims, Result $sent, string $idempotencyKey): void
     {
-        $this->record($actor, $turn->companyId, $turn->subjectId, $claims, $sent, $idempotencyKey, fn (?string $personId): ScriptContent => $this->script->for($turn->companyId, $personId, TurnChannel::of($turn), $turn->startedAt));
+        $this->record($turn->companyId, $turn->subjectId, $claims, $sent, $idempotencyKey, fn (?string $personId): ScriptContent => $this->script->for($turn->companyId, $personId, TurnChannel::of($turn), $turn->startedAt));
     }
 
-    public function recordApprovedOffers(Actor $actor, string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void
+    public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void
     {
-        $this->record($actor, $companyId, $roomId, self::listed($reply['claims'] ?? null), $sent, $idempotencyKey, function (?string $personId) use ($companyId, $inputId): ScriptContent {
+        $this->record($companyId, $roomId, self::listed($reply['claims'] ?? null), $sent, $idempotencyKey, function (?string $personId) use ($companyId, $inputId): ScriptContent {
             $channel = RoomMessage::query()->whereKey($inputId)->value('channel');
 
             return $this->script->forApproval($companyId, $personId, is_string($channel) ? $channel : '', CarbonImmutable::now());
@@ -108,13 +108,13 @@ final readonly class ReplyClaims implements ApprovedClaims
      * @param  list<array<string, mixed>>  $claims
      * @param  Closure(?string): ScriptContent  $scriptOf
      */
-    private function record(Actor $actor, string $companyId, string $roomId, array $claims, Result $sent, string $idempotencyKey, Closure $scriptOf): void
+    private function record(string $companyId, string $roomId, array $claims, Result $sent, string $idempotencyKey, Closure $scriptOf): void
     {
         if (! $sent->ok() || $sent->replayed || ! array_any($claims, fn (array $claim): bool => $this->kindOf($claim) instanceof OffersTime)) {
             return;
         }
         $messageId = $sent->data['message_id'] ?? null;
-        CompanyContext::run($companyId, function () use ($actor, $roomId, $claims, $idempotencyKey, $scriptOf, $messageId): void {
+        CompanyContext::run($companyId, function () use ($companyId, $roomId, $claims, $idempotencyKey, $scriptOf, $messageId): void {
             $personId = RoomCustomer::of($roomId);
             [$script, $resolved] = $this->resolved($scriptOf($personId), $claims);
             $offers = [];
@@ -126,7 +126,7 @@ final readonly class ReplyClaims implements ApprovedClaims
             if ($personId === null || ! is_string($messageId) || $offers === []) {
                 return;
             }
-            $recorded = app(Actions::class)->run($actor, new RecordTimeOffers($personId, $messageId, array_map(fn (array $offer): array => [
+            $recorded = app(Actions::class)->run(Actor::system($companyId), new RecordTimeOffers($personId, $messageId, array_map(fn (array $offer): array => [
                 'worker_user_id' => $offer['worker_user_id'],
                 'kind' => $offer['kind']->value,
                 'starts_at' => $offer['during']->start->toIso8601String(),

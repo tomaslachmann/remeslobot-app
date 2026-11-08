@@ -122,7 +122,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             $input['channel'] ?? null,
         );
         if (self::hasClaims($input['reply'])) {
-            app(ApprovedClaims::class)->recordApprovedOffers($actor, $command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply'], $sent, "{$command->idempotencyKey}:offers");
+            app(ApprovedClaims::class)->recordApprovedOffers($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply'], $sent, "{$command->idempotencyKey}:offers");
         }
 
         return $sent;

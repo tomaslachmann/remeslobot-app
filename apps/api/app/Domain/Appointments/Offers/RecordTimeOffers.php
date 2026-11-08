@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Domain\Appointments\Actions;
+namespace App\Domain\Appointments\Offers;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Support\Tenancy\CompanyContext;
@@ -14,10 +15,11 @@ use Illuminate\Support\Str;
 
 /**
  * Zapíše časy, které Bára zákazníkovi nabídla ve zprávě `$messageId` (#714). Nic neslibuje ani
- * nemění, jen si pamatuje, co už zákazníkovi řekla ({@see OfferedTimes}), proto třída rizika čtení.
- * Volá se po přijetí zprávy odchozími zprávami, v jedné transakci s nimi.
+ * neposílá, jen si pamatuje, co už zákazníkovi řekla ({@see OfferedTimes}), proto volná třída rizika.
+ * Strana zákazníka ji provést nesmí (`customer_never`): vlastní nabídkou by si zákazník posunul lhůtu.
+ * Zapisuje systém firmy po přijetí zprávy odchozími zprávami, v jedné transakci s nimi.
  */
-final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Free
+final readonly class RecordTimeOffers implements Action, ConcernsCustomer, CustomerNever, Free
 {
     /**
      * @param  list<array{worker_user_id: string, kind: string, starts_at: string, ends_at: string}>  $offers

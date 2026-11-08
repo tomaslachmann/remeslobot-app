@@ -2,7 +2,6 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
-use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 
 /**
@@ -28,5 +27,5 @@ interface ApprovedClaims
      *
      * @param  array<string, mixed>  $reply
      */
-    public function recordApprovedOffers(Actor $actor, string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void;
+    public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void;
 }

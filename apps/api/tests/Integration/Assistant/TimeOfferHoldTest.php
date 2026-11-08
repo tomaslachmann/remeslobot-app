@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Appointments\Actions\RecordTimeOffers;
+use App\Domain\Appointments\Offers\RecordTimeOffers;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
@@ -212,6 +212,25 @@ it('nabídka ve zprávě, která neodešla, neplatí', function (string $status)
 
     expect(refusalCode($scene, $during))->toBe('before_hold_deadline');
 })->with(['queued', 'undone', 'failed', 'withdrawn']);
+
+it('strana zákazníka si nabídku sama nezapíše', function (Closure $actor) {
+    $scene = Appointments::scene();
+    $during = Appointments::slot(OFFERED_WEDNESDAY);
+    $message = RecordingOutbound::write($scene->company, HoldTurns::room($scene));
+
+    $result = CompanyActions::run($scene->company, new RecordTimeOffers($scene->customerId, $message, [[
+        'worker_user_id' => $scene->workerId,
+        'kind' => AppointmentKind::Survey->value,
+        'starts_at' => $during->start->toIso8601String(),
+        'ends_at' => $during->end->toIso8601String(),
+    ]]), actor: $actor($scene));
+
+    expect($result->ok())->toBeFalse()
+        ->and(CompanyActions::count($scene->company, 'time_offers'))->toBe(0);
+})->with([
+    'zákazník přes odkaz' => [fn (Appointments $scene) => $scene->customer()],
+    'parťák v rozhovoru se zákazníkem' => [fn (Appointments $scene) => $scene->assistant()],
+]);
 
 /** Bára v tahu nabídne první čas ze scénáře; vrátí ho jako ID a rozsah. */
 function offerInTurn(Appointments $scene): array

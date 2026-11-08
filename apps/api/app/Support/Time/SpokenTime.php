@@ -7,15 +7,39 @@ use IntlDateFormatter;
 
 /**
  * Okamžik česky pro text člověku, v pásmu firmy („úterý 10. 11. v 10:00“, ICU), a den bez času
- * („pondělí 2. 11.“): jediné místo těch formátů pro šablony zpráv i zprávy řemeslníkovi.
+ * („pondělí 2. 11.“): jediné místo těch formátů pro šablony zpráv i zprávy řemeslníkovi. Do věty
+ * s předložkou, jak ho řekne člověk, jdou {@see on()} a {@see onDay()}.
  */
 final class SpokenTime
 {
+    /** Den v týdnu s předložkou podle ISO čísla dne. */
+    private const array ON_WEEKDAY = [1 => 'v pondělí', 2 => 'v úterý', 3 => 've středu', 4 => 've čtvrtek', 5 => 'v pátek', 6 => 'v sobotu', 7 => 'v neděli'];
+
+    /** Hodiny, před kterými se říká „ve“ („ve dvě“, „ve čtrnáct“, „ve dvacet“). */
+    private const array HOURS_WITH_VE = [2, 3, 4, 12, 13, 14, 20, 21, 22, 23];
+
     public static function of(CarbonImmutable $at, Timezone $timezone): string
     {
         $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone->name, null, "EEEE d. M. 'v' H:mm");
 
         return (string) $formatter->format($at->toDateTimeImmutable());
+    }
+
+    /** Okamžik do věty s předložkou, v pásmu firmy („ve středu 11. listopadu ve 14:00“). */
+    public static function on(CarbonImmutable $at, Timezone $timezone): string
+    {
+        $local = $at->setTimezone($timezone->name);
+        $hour = in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v';
+
+        return self::onDay($timezone->localDate($at))." {$hour} ".$local->format('G:i');
+    }
+
+    /** Den do věty s předložkou („v pátek 13. listopadu“); měsíc slovem, aby věta mohla pokračovat i skončit. */
+    public static function onDay(LocalDate $date): string
+    {
+        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'd. MMMM');
+
+        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.$formatter->format($date->utcMidnight());
     }
 
     /** Kalendářní den česky pro text člověku („pondělí 2. 11.“), bez času a pásma. */

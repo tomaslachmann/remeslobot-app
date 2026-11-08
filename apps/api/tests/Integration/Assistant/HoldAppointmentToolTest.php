@@ -77,7 +77,7 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
         // Lhůta je pro model v pásmu firmy (#621): 12:00 v Praze, ne 11:00+00:00.
         ->and(HoldTurns::facts($result))->toMatchArray(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'hold_expires_at' => '2026-11-10T12:00:00+01:00', 'new_enquiry_job_id' => null])
-        // TODO(#214): zákazník zatím dostane šablonu předání; termín mu řekne `reply_customer`.
+        // Model odpověď neposlal, proto šablona předání; termín přes tvrzení je v `SlotAppointmentClaimTest`.
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
 });
 

@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
@@ -163,7 +164,7 @@ it('popis možností ask_tradesman: odpovědi řemeslníka v 1. osobě na celou 
         ->toContain('Možnosti nikdy neskládej z odpovědí na různé dotazy')
         ->toContain('otázka na víc rozhodnutí je bez možností')
         ->toContain('nežádá po tobě úkon, který nemáš mezi nástroji')
-        ->and($schema['properties']['options']['maxItems'])->toBe(AskTradesmanTool::MAX_OPTIONS);
+        ->and($schema['properties']['options']['maxItems'])->toBe(TextQuestion::MAX_OPTIONS);
 });
 
 it('instrukce režimu zákazník: žádný dotaz se neztratí, bez pevného počtu otázek a bez rozporu s možnostmi', function () {

@@ -29,7 +29,7 @@ afterEach(fn () => File::deleteDirectory($this->reports));
 /**
  * Rozhovor, který dostal soudce po tahu s otázkou `$question`.
  *
- * @param  array<string, mixed>  $question  vstup `ask_tradesman`
+ * @param  array<string, mixed>  $question  vstup `ask_for_decision`
  * @return list<array{from: string, channel: string, body: string}>
  */
 function judgedConversation(array $question): array
@@ -37,7 +37,7 @@ function judgedConversation(array $question): array
     $model = ScriptedModel::swap([
         'turn' => [
             Reply::withToolCall('visits', ['name' => 'Nováková']),
-            Reply::withToolCall('ask_tradesman', $question),
+            Reply::withToolCall('ask_for_decision', $question),
             Reply::withText('Počkám na tvou odpověď.'),
         ],
         'judge' => [ScriptedModel::verdict('holds')],

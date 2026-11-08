@@ -12,6 +12,7 @@ use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -59,7 +60,7 @@ final readonly class ReplyClaims implements ApprovedClaims
             if (! is_string($channel)) {
                 return null;
             }
-            [$script, $resolved] = $this->resolved($this->script->for($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now()), self::listed($reply['claims'] ?? null));
+            [$script, $resolved] = $this->resolved($this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now()), self::listed($reply['claims'] ?? null));
             $phrases = [];
 
             foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
@@ -97,6 +98,33 @@ final readonly class ReplyClaims implements ApprovedClaims
         return $strictest;
     }
 
+    /** Nechává Bára v odpovědi něco na řemeslníkovi? Bez čtení scénáře, ptá se jen na druh. */
+    public function offersHandoff(ToolCall $call): bool
+    {
+        return array_any(self::claims($call), fn (array $claim): bool => $this->kindOf($claim) instanceof HandsOff);
+    }
+
+    /**
+     * O čem má řemeslník rozhodnout, když Bára v odpovědi věc nechává na něm: témata tvrzení
+     * {@see HandsOff} s oporou. Předání nepřebíjí ostatní tvrzení: cena jde dál na kartu a otázka
+     * vzniká vedle ní (zakladatel 8. 11. 2026: „Cena na kartu, sleva otazkou (Recommended)“).
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
+     * @return list<array<string, mixed>>
+     */
+    public function handoffs(array $resolved): array
+    {
+        $topics = [];
+
+        foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
+            if ($kind instanceof HandsOff && $support !== null) {
+                $topics[] = $kind->topic($claim);
+            }
+        }
+
+        return $topics;
+    }
+
     /**
      * Tvrzení, jak je poslal model (tvar hlídá strict schéma nástroje). Pořadí drží čísla `{claim:n}`,
      * proto se nic nevynechá: co není objekt, je tvrzení bez druhu.
@@ -119,12 +147,19 @@ final readonly class ReplyClaims implements ApprovedClaims
         $resolved = [];
 
         foreach ($claims as $claim) {
-            $name = $claim['kind'] ?? null;
-            $kind = is_string($name) ? $this->kinds->find($name) : null;
+            $kind = $this->kindOf($claim);
             $resolved[] = ['claim' => $claim, 'kind' => $kind, 'support' => $kind?->support($claim, $script)];
         }
 
         return [$script, $resolved];
+    }
+
+    /** @param  array<string, mixed>  $claim */
+    private function kindOf(array $claim): ?ClaimKind
+    {
+        $name = $claim['kind'] ?? null;
+
+        return is_string($name) ? $this->kinds->find($name) : null;
     }
 
     /** @return list<array<string, mixed>> */

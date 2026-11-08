@@ -288,7 +288,7 @@ it('odkaz na čekající otázku musí být text a smí ho jen režim, který č
     'replaces číslo' => [['question' => 'Otázka?', 'replaces' => 123], AssistantMode::Customer, 'ID otázky jako text'],
     'replaces seznam' => [['question' => 'Otázka?', 'replaces' => ['a']], AssistantMode::Customer, 'ID otázky jako text'],
     'waiting_for číslo' => [['waiting_for' => 123], AssistantMode::Customer, 'ID otázky jako text'],
-    'replaces v tahu řemeslníka' => [['question' => 'Otázka?', 'replaces' => '00000000-0000-4000-8000-000000000001'], AssistantMode::Tradesman, 'jen v tahu zákazníka'],
+    'replaces v Hlídači' => [['question' => 'Otázka?', 'replaces' => '00000000-0000-4000-8000-000000000001'], AssistantMode::Watcher, 'jen v tahu zákazníka'],
     'waiting_for v Hlídači' => [['waiting_for' => '00000000-0000-4000-8000-000000000001'], AssistantMode::Watcher, 'jen v tahu zákazníka'],
 ]);
 

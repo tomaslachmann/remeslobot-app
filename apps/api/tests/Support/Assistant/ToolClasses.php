@@ -32,6 +32,9 @@ final class ToolClasses
     /** Třídy, které režimy zákazníka smějí mít; zápis bez dopadu ven jen z allowlistu. */
     public const array CUSTOMER_CLASSES = ['read', 'ask', 'outbound'];
 
+    /** Režimy strany zákazníka. */
+    public const array CUSTOMER_MODES = [AssistantMode::Customer, AssistantMode::Phone];
+
     public static function of(TurnTool $tool): string
     {
         $type = $tool->riskType();
@@ -56,7 +59,7 @@ final class ToolClasses
     {
         $violations = [];
 
-        foreach ([AssistantMode::Customer, AssistantMode::Phone] as $mode) {
+        foreach (self::CUSTOMER_MODES as $mode) {
             foreach ($tools->forMode($mode) as $tool) {
                 $class = self::of($tool);
                 if (! in_array($class, self::CUSTOMER_CLASSES, true) && ! ($class === 'write_internal' && in_array($tool->name(), self::CUSTOMER_WRITE_INTERNAL, true))) {

@@ -44,8 +44,7 @@ final readonly class Conclusion
      */
     private function concluded(array $run, JudgeVerdicts $verdicts): array
     {
-        // Položky s týmž id se počítají a účtují jednou. TODO(#569): export zatím dá každé variantě
-        // vlastní id i nad stejnou větou, soudce ji tak posoudí vícekrát; spojí je krok 3.
+        // Varianty se stejnou větou sdílí položku exportu: počítá a účtuje se jednou.
         $charged = [];
         foreach ($run['judgments'] as $judgment) {
             $verdict = $verdicts->of($judgment['id'], $judgment['claims']);

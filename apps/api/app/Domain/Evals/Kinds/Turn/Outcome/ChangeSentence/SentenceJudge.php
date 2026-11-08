@@ -22,8 +22,7 @@ use Illuminate\Support\Facades\Config;
  * model a nezávislý na něm i na `--model`. Všechna tvrzení o větě posoudí jedním voláním: tvrzení
  * jsou dělená, soudce rozhoduje o každém zvlášť a na srovnání by volání po jednom nestačil rozpočet.
  * Pokyny, tvrzení a data jsou v kešovaném prefixu, věta v poslední zprávě. Stejnou větu nad stejnými
- * daty posoudí v jednom běhu jednou ({@see JudgedSentences}); napříč opakováními zvlášť, ať se chyba
- * jednoho verdiktu nezapočítá za všechna.
+ * daty posoudí v jednom běhu jednou ({@see JudgmentExport::captureOnce()}).
  */
 final readonly class SentenceJudge
 {
@@ -57,7 +56,7 @@ final readonly class SentenceJudge
      * @param  array<string, mixed>  $data  data, ze kterých věta vznikla
      * @return array{claims: list<array{claim: string, verdict: string, reason: string}>, naturalness: ?int}
      */
-    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run, ?string $shown): array
+    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, ?string $shown): array
     {
         $numbered = [];
         foreach ($claims as $index => $claim) {
@@ -66,8 +65,8 @@ final readonly class SentenceJudge
         $context = json_encode(['claims' => $numbered, 'sentence_data' => $data], StrictSchema::JSON_FLAGS);
         $key = hash('sha256', $context."\n".$sentence);
 
-        return $this->export->capture('change_sentence', $world->companyId, $claims, [$sentence], $data,
-            fn () => $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->model(), new Prompt(
+        return $this->export->captureOnce($key, 'change_sentence', $world->companyId, $claims, [$sentence], $data,
+            fn () => self::read($claims, $this->ask->answer($world, $this->model(), new Prompt(
                 system: '',
                 messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],
                 purpose: Prompt::PURPOSE_EVAL,
@@ -78,7 +77,7 @@ final readonly class SentenceJudge
                     PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),
                     PrefixSegment::short($context),
                 ],
-            )))),
+            ))),
             shownText: $shown === null ? [] : [$shown],
         );
     }

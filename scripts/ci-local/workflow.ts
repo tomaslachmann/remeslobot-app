@@ -150,13 +150,13 @@ function job(name: string, value: unknown, context: ExpressionContext): Job {
 }
 
 // Lokální režim nepoužívá GitHub kontext ani výstupy filtru. Pro tento známý filtr
-// zvolí bezpečný výsledek: všech pět původních jobů běží, stejně jako při chybě filtru.
+// zvolí bezpečný výsledek: všechny joby běží, stejně jako při chybě filtru.
 function localJobs(jobs: Raw): [string, unknown][] {
   if (jobs.changes === undefined) return Object.entries(jobs);
   const changes = object(jobs.changes, 'jobs.changes');
   const outputs = object(changes.outputs, 'jobs.changes.outputs');
-  if (changes.if !== "github.event_name == 'pull_request'" || Object.keys(outputs).sort().join(',') !== 'api,compose,js') {
-    throw new Error('jobs.changes: lokální CI zná jen filtr cest pro api, compose a js.');
+  if (changes.if !== "github.event_name == 'pull_request'" || Object.keys(outputs).sort().join(',') !== 'api,compose,evals-judge,js') {
+    throw new Error('jobs.changes: lokální CI zná jen filtr cest pro api, compose, js a evals-judge.');
   }
 
   return Object.entries(jobs).filter(([name]) => name !== 'changes').map(([name, value]) => {

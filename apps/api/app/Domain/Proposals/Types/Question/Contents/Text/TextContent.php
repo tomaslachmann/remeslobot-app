@@ -56,7 +56,8 @@ final readonly class TextContent extends QuestionContentModule
 
     /**
      * Otázka z `ask_tradesman` nese, co zákazník chce a na co čeká, takže zálohu předání nahrazuje
-     * (#345 S3 „otázka z nástroje nahrazuje předání“, Q2).
+     * (#345 S3 „otázka z nástroje nahrazuje předání“, Q2). V rozhovoru s řemeslníkem ji stejně
+     * nahrazuje otázka z `ask_for_decision`.
      */
     public function replacesHandoff(): bool
     {

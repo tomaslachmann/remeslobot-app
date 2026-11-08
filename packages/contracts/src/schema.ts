@@ -1025,9 +1025,9 @@ export interface components {
                 customer: string | null;
                 text: string;
                 truncated: boolean;
+                channel: string;
+                received_at: string;
                 customer_short?: string;
-                channel?: string;
-                received_at?: string;
             };
         };
         /** OpenProposalsResource */

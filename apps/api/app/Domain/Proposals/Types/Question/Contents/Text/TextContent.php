@@ -44,7 +44,7 @@ final readonly class TextContent extends QuestionContentModule
     }
 
     /**
-     * Odpověď kód neprovede: v rozhovoru ji parťák dostane jako řemeslníkovu zprávu ({@see self::answerIsMessage()}).
+     * Odpověď kód neprovede: v rozhovoru ji parťák dostane jako řemeslníkovu zprávu ({@see self::spokenQuestion()}).
      *
      * TODO(#216): pokračování tahu po odpovědi v místnosti (`proposal.settled`), i na otázku z
      * `ask_tradesman`; zákazník slyšel „napíšu mu to“, ale odpověď řemeslníka k němu dnes nedojde.
@@ -69,8 +69,10 @@ final readonly class TextContent extends QuestionContentModule
     }
 
     /** Zeptala se ho a čeká: odpověď tlačítkem je totéž co odeslaný text (zakladatel 8. 11. 2026, #703). */
-    public function answerIsMessage(): bool
+    public function spokenQuestion(array $payload): ?string
     {
-        return true;
+        $text = $payload['text'] ?? null;
+
+        return is_string($text) ? $text : null;
     }
 }

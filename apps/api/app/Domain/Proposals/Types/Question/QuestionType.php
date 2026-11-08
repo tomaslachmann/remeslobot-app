@@ -66,9 +66,7 @@ final readonly class QuestionType implements SpokenAnswerType, SupersedableType
 
     public function canSupersede(array $payload): bool
     {
-        $kind = $payload['kind'] ?? null;
-
-        return is_string($kind) && $this->contents->find($kind)?->supersedable() === true;
+        return $this->contents->tryOf($payload)?->supersedable() === true;
     }
 
     public function signable(): bool
@@ -96,7 +94,7 @@ final readonly class QuestionType implements SpokenAnswerType, SupersedableType
 
         PayloadFields::only($answer, ['text'], [], 'invalid_answer');
 
-        return new Answer(['text' => PayloadFields::text($answer, 'text', 'invalid_answer')]);
+        return new Answer(['text' => PayloadFields::message($answer, 'text', 'invalid_answer')]);
     }
 
     /** Možnosti z obsahu (`{"option": …}`) a vždy i odpověď vlastními slovy (`{"text": …}`). */
@@ -129,11 +127,16 @@ final readonly class QuestionType implements SpokenAnswerType, SupersedableType
         return $this->contents->of($proposal->payload, $code)->options($proposal->payload);
     }
 
-    /** Vybraná možnost, nebo jeho vlastní slova; neznámý obsah odpovědí zprávou není. */
+    /** Znění říká obsah otázky; obsah, který registr nezná, znění nemá. */
+    public function spokenQuestion(Proposal $proposal): ?string
+    {
+        return $this->contents->tryOf($proposal->payload)?->spokenQuestion($proposal->payload);
+    }
+
+    /** Vybraná možnost, nebo jeho vlastní slova. */
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        $kind = $proposal->payload['kind'] ?? null;
-        if (! is_string($kind) || $this->contents->find($kind)?->answerIsMessage() !== true) {
+        if ($this->spokenQuestion($proposal) === null) {
             return null;
         }
         $said = $proposal->answer['option'] ?? $proposal->answer['text'] ?? null;

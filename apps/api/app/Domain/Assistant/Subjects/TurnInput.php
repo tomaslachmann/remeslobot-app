@@ -16,15 +16,22 @@ final readonly class TurnInput
         public string $source,
         public string $body,
         public CarbonImmutable $receivedAt,
+        /** Na co vstup odpovídá: znění otázky, kterou parťák položil (#703). */
+        public ?string $inReplyTo = null,
     ) {}
 
     /**
      * Obal pro model.
      *
-     * @return array{source: string, received_at: string, body: string}
+     * @return array{source: string, received_at: string, body: string, in_reply_to?: string}
      */
     public function envelope(): array
     {
-        return ['source' => $this->source, 'received_at' => $this->receivedAt->utc()->format(DATE_ATOM), 'body' => $this->body];
+        return [
+            'source' => $this->source,
+            'received_at' => $this->receivedAt->utc()->format(DATE_ATOM),
+            'body' => $this->body,
+            ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
+        ];
     }
 }

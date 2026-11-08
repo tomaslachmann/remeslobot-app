@@ -26,7 +26,7 @@ final readonly class AnsweredMessages
 
     /**
      * @param  list<ConversationEntry>  $changes  změny od Minule, od nejstarší
-     * @return list<array{source: string, received_at: string, body: string}> od nejstarší
+     * @return list<array{source: string, received_at: string, body: string, in_reply_to?: string}> od nejstarší
      */
     public function of(array $changes): array
     {

@@ -8,7 +8,6 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\Changes\ChangesSince;
-use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
@@ -35,7 +34,6 @@ final readonly class ChangesDigest
     {
         $timezone = Company::current()->timezone->name;
         $seenAt = $changes->seenAt?->setTimezone($timezone);
-        $proposals = $this->entries->referenced($changes->entries);
 
         $name = TradesmanProfile::accountName(UserContext::active());
         $messages = $this->answered->of($changes->entries);
@@ -49,9 +47,7 @@ final readonly class ChangesDigest
             'seen_weekday' => $seenAt === null ? null : TurnClock::weekday($seenAt),
             'seen_days_ago' => $changes->seenOn === null ? null : (int) self::day($changes->seenOn, $timezone)->diffInDays(self::day($today, $timezone)),
             'changes_total' => $changes->things,
-            'changes' => array_map(fn (ConversationEntry $entry) => $this->entries->full(
-                $entry, $timezone, $proposals[$entry->proposal_id ?? ''] ?? null,
-            ), $changes->entries),
+            'changes' => $this->entries->fulls($changes->entries, $timezone),
             // Jeho zprávy nejsou změny (#590): mimo `changes` i počty, bez nich klíč chybí a data jsou jako dřív.
             ...($messages === [] ? [] : ['tradesman_messages' => $messages]),
             'waiting_total' => $changes->waiting,

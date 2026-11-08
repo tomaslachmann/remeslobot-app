@@ -29,9 +29,9 @@ abstract readonly class QuestionContentModule implements QuestionContent
     }
 
     /** Výchozí: odpověď žádná zpráva parťákovi není. */
-    public function answerIsMessage(): bool
+    public function spokenQuestion(array $payload): ?string
     {
-        return false;
+        return null;
     }
 
     /** Výchozí: obsah na žádný termín neodkazuje. */

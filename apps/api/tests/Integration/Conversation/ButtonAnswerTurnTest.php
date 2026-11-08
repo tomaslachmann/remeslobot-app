@@ -1,10 +1,10 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Events\EventConsumers;
@@ -62,6 +62,12 @@ function conversationQuestion(Company $company, string $userId, array $payload =
     return $proposal;
 }
 
+/** @return list<array<string, mixed>> vstupy prvního volání modelu, jak je dostane Bára */
+function answerInputs(FakeModel $model): array
+{
+    return json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+}
+
 /** @return list<array{string, array<string, mixed>}> druh a obsah záznamů rozhovoru */
 function answerEntries(Appointments $scene): array
 {
@@ -89,27 +95,89 @@ it('odpověď vlastními slovy je taky jeho zpráva', function () {
 });
 
 it('Bára dostane odpověď jako jeho zprávu, ví, na co se ptala, a dokončí, co rozdělala', function () {
-    TradesmanTurns::ask($this->scene, 'Jaké má číslo Nováková?', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => ANSWER_QUESTION, 'options' => ['Jany Novákové', 'Petra Nováka']], id: 'call_ask'),
-        Reply::withText('Zeptám se tě.'),
-    ]);
+    // Otázka se zakládá přímo: nezáleží na tom, kterým nástrojem ji Bára položila (#715).
+    TradesmanTurns::ask($this->scene, 'Jaké má číslo Nováková?', [Reply::withText('Zeptám se tě.')]);
     answerDrain();
-    $proposal = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('proposals')->where('type', 'question')->value('id'));
+    $proposal = conversationQuestion($this->scene->company, $this->scene->workerId);
     Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Jany Novákové']);
     answerDrain();
 
     $model = FakeModel::swap([Reply::withText('Jana má číslo 777 123 456.')]);
     TradesmanTurns::run($this->scene);
 
-    $conversation = json_decode(explode("\n", $model->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation'];
-    $asked = array_values(array_filter($conversation['history'], fn (array $said) => isset($said['proposal'])));
-    expect(Turns::inputsOf($model->prompts()[0]))->toContain('Jany Novákové')
-        ->and($asked)->toHaveCount(1)
-        ->and($asked[0]['author'])->toBe('assistant')
-        ->and($asked[0]['proposal_id'])->toBe($proposal)
-        ->and($asked[0]['proposal']['payload'])->toBe(['kind' => 'text', 'text' => ANSWER_QUESTION, 'options' => ['Jany Novákové', 'Petra Nováka']])
+    expect(answerInputs($model))->toHaveCount(1)
+        ->and(answerInputs($model)[0])->toMatchArray(['body' => 'Jany Novákové', 'in_reply_to' => ANSWER_QUESTION])
         ->and(array_column(answerEntries($this->scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user', 'text_assistant'])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+
+    // Další tah: v historii je odpověď s tím, na co odpovídala, a žádný obsah návrhů (ani jeho ID u odpovědi).
+    $next = TradesmanTurns::ask($this->scene, 'Díky.', [Reply::withText('Není zač.')]);
+    $history = json_decode(explode("\n", $next->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
+    $answer = array_values(array_filter($history, fn (array $said) => isset($said['in_reply_to'])));
+
+    expect($answer)->toHaveCount(1)
+        ->and($answer[0])->toMatchArray(['author' => 'tradesman', 'text' => 'Jany Novákové', 'in_reply_to' => ANSWER_QUESTION])
+        ->and($answer[0])->not->toHaveKey('proposal_id')
+        ->and(array_column($history, 'proposal'))->toBe([])
+        ->and(array_column($history, 'proposal_id'))->toBe([$proposal]);
+});
+
+it('otázku starší než okno historie si Bára pamatuje: odpověď ji nese s sebou', function () {
+    $proposal = conversationQuestion($this->scene->company, $this->scene->workerId, ['kind' => 'text', 'text' => 'Mám Novákové potvrdit středu?', 'options' => ['Ano', 'Ne']]);
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 25);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
+    answerDrain();
+
+    $model = FakeModel::swap([Reply::withText('Potvrzuju středu.')]);
+    TradesmanTurns::run($this->scene);
+
+    expect(answerInputs($model)[0])->toMatchArray(['body' => 'Ano', 'in_reply_to' => 'Mám Novákové potvrdit středu?']);
+});
+
+it('otázka položená až po jeho zprávě: k odpovědi patří, k dřívější zprávě ne', function () {
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Napiš Novákové.']);
+    $proposal = conversationQuestion($this->scene->company, $this->scene->workerId, ['kind' => 'text', 'text' => 'Kterou Novákovou?', 'options' => ['Janu', 'Marii']]);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Janu']);
+    answerDrain();
+
+    $model = FakeModel::swap([Reply::withText('Dobře, Janě.')]);
+    TradesmanTurns::run($this->scene);
+    [$message, $answer] = answerInputs($model);
+
+    expect($message)->toMatchArray(['body' => 'Napiš Novákové.'])->not->toHaveKey('in_reply_to')
+        ->and($answer)->toMatchArray(['body' => 'Janu', 'in_reply_to' => 'Kterou Novákovou?']);
+});
+
+it('dvě otázky zodpovězené v opačném pořadí: každá odpověď ví, ke které patří', function () {
+    $company = $this->scene->company;
+    $worker = $this->scene->workerId;
+    $first = conversationQuestion($company, $worker, ['kind' => 'text', 'text' => 'Potvrdit Novákové středu?', 'options' => ['Ano', 'Ne']]);
+    $second = conversationQuestion($company, $worker, ['kind' => 'text', 'text' => 'Poslat Horákovi fakturu?', 'options' => ['Ano', 'Ne']]);
+    Proposals::answer($company, $worker, $second, ['option' => 'Ne']);
+    answerDrain();
+    Proposals::answer($company, $worker, $first, ['option' => 'Ano']);
+    answerDrain();
+
+    $model = FakeModel::swap([Reply::withText('Středu potvrzuju, fakturu neposílám.')]);
+    TradesmanTurns::run($this->scene);
+
+    expect(array_map(fn (array $input) => [$input['body'], $input['in_reply_to']], answerInputs($model)))->toBe([
+        ['Ne', 'Poslat Horákovi fakturu?'],
+        ['Ano', 'Potvrdit Novákové středu?'],
+    ]);
+});
+
+it('odpověď vlastními slovy má stejný limit jako odeslaná zpráva', function () {
+    $company = $this->scene->company;
+    $worker = $this->scene->workerId;
+    $tooLong = conversationQuestion($company, $worker);
+    $longest = conversationQuestion($company, $worker);
+
+    $refused = Proposals::answer($company, $worker, $tooLong, ['text' => str_repeat('ž', PayloadFields::MESSAGE_MAX_LENGTH + 1)]);
+
+    expect($refused->ok())->toBeFalse()
+        ->and($refused->data['code'] ?? null)->toBe('invalid_answer')
+        ->and(Proposals::answer($company, $worker, $longest, ['text' => str_repeat('ž', PayloadFields::MESSAGE_MAX_LENGTH)])->ok())->toBeTrue();
 });
 
 it('otázka bez tahu v rozhovoru: odpověď tah spustí stejně', function () {

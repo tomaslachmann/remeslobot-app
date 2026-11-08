@@ -163,10 +163,6 @@ final readonly class TurnQuestion
         $questions = CompanyContext::run($turn->companyId, fn () => Proposal::query()
             ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->orderBy('created_at')->orderBy('id')->get()->all());
 
-        return array_values(array_filter($questions, function (Proposal $question): bool {
-            $kind = $question->payload['kind'] ?? null;
-
-            return is_string($kind) && $this->contents->find($kind)?->replacesHandoff() === true;
-        }));
+        return array_values(array_filter($questions, fn (Proposal $question): bool => $this->contents->tryOf($question->payload)?->replacesHandoff() === true));
     }
 }

@@ -28,6 +28,18 @@ final class QuestionContents extends NamedRegistry
         return $this->find($kind) ?? throw new Rejection($code, "Neznámý obsah otázky {$kind}.");
     }
 
+    /**
+     * Modul obsahu podle diskriminátoru `kind`; obsah, který registr nezná, je `null` (fail-closed).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function tryOf(array $payload): ?QuestionContent
+    {
+        $kind = $payload['kind'] ?? null;
+
+        return is_string($kind) ? $this->find($kind) : null;
+    }
+
     protected function kind(): string
     {
         return 'Obsah otázky';

@@ -10,7 +10,8 @@ use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\TextBody;
 
 /**
- * Zpráva řemeslníka parťákovi: `{"text": …}`. Píše ji jen řemeslník sám do svého rozhovoru.
+ * Zpráva řemeslníka parťákovi: `{"text": …}`. Píše ji jen řemeslník sám do svého rozhovoru. Když
+ * je odpovědí na otázku parťáka, nese odkaz `proposal_id` na tu otázku (#703); jinak bez odkazů.
  */
 final readonly class TextUserKind implements EntryKind
 {
@@ -28,7 +29,8 @@ final readonly class TextUserKind implements EntryKind
 
     public function validate(EntryContent $content): void
     {
-        TextBody::validate($content);
+        $content->assertRefs($content->proposalId === null ? [] : ['proposal']);
+        TextBody::validateBody($content);
     }
 
     public function view(ConversationEntry $entry): EntryView

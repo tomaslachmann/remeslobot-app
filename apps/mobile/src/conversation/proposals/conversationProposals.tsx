@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Button } from '@/ui/controls/button/Button';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { Widget } from '@/ui/conversation/widget/Widget';
@@ -66,18 +67,24 @@ type Props = {
   /** Návrh přišel, když je rozhovor otevřený: karta vyjede a zazáří. */
   readonly arriving: boolean;
   readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
+  /** Otevře místnost zákazníka podle `room_id` návrhu. */
+  readonly onOpenRoom: (roomId: string) => void;
 };
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
- * Vyřízený návrh se složí do stopy. TODO(#547): „Otevřít místnost“ a „Napíšu sám“ (`room_id`).
+ * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
+ * (#547): jedno místo pro všechny druhy, moduly o ní nevědí. Nic neposílá, jen přejde na obrazovku,
+ * takže nečeká na signál ani na rozběhlou odpověď (ADR 0043).
+ * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }: Props) {
   const face = faceOf(proposal);
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
   if (face === null) return null;
   const working = state.busy !== null;
+  const { room_id: roomId } = proposal;
   const { sentence, note, widget, approval, replies } = face;
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -109,6 +116,11 @@ export function ProposalCard({ proposal, state, arriving, onChoose }: Props) {
         <SuggestedReplies replies={options} onReply={onReply} disabled={working} />
       ) : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
+      {roomId === null ? null : (
+        <View style={styles.room}>
+          <Button variant="secondary" size="M" icon="usersThree" label={proposalTexts.openRoom} onPress={() => onOpenRoom(roomId)} />
+        </View>
+      )}
     </View>
   );
 }
@@ -116,4 +128,5 @@ export function ProposalCard({ proposal, state, arriving, onChoose }: Props) {
 const styles = StyleSheet.create({
   proposal: { gap: spacing.m },
   note: { ...typography.footnote, ...textColorStyle(colors.text.inkSoft) },
+  room: { alignItems: 'flex-start' },
 });

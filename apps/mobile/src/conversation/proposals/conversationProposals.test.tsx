@@ -67,7 +67,7 @@ const rowsOf = (card: Awaited<ReturnType<typeof renderNative>>) => {
 const spokenRowsOf = (card: Awaited<ReturnType<typeof renderNative>>) => spokenOf(card).filter((label) => /od \d/.test(label));
 
 const showCard = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined) =>
-  renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} />);
+  renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
 const request = (appointments: OpenProposal['appointments'], appointment_id = 'a'): OpenProposal => ({
   ...question({ kind: 'appointment_request', appointment_id, version: 1 }, ['confirm', 'propose', 'decline']),
@@ -243,7 +243,7 @@ it('vypnuté schválení ťuknutí nepustí', async () => {
   const onChoose = vi.fn();
   const proposal: OpenProposal = { ...approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }), requires_signature: true };
 
-  const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} />);
+  const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
   await tap(buttonNamed(card, 'Schválit'));
 
   expect(onChoose).not.toHaveBeenCalled();
@@ -252,7 +252,7 @@ it('vypnuté schválení ťuknutí nepustí', async () => {
 it('chyba volby se ukáže a čtečka ji ohlásí', async () => {
   const proposal = question({ kind: 'text', text: 'Dobře?', options: ['Jo.'] }, ['Jo.']);
 
-  const card = await renderNative(<ProposalCard proposal={proposal} state={{ ...idle, failure: 'Nejde to.' }} arriving={false} onChoose={() => undefined} />);
+  const card = await renderNative(<ProposalCard proposal={proposal} state={{ ...idle, failure: 'Nejde to.' }} arriving={false} onChoose={() => undefined} onOpenRoom={() => undefined} />);
 
   expect(textsOf(card)).toContain('Nejde to.');
   expect(nativeSystem.announcements).toEqual(['Nejde to.']);

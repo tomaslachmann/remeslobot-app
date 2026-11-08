@@ -176,14 +176,28 @@ const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
 const Shown = ({ proposal, state = idle, arriving = false }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean }) => (
-  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} />
+  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} />
 );
 
-const meta = { title: 'Rozhovor/Návrhy', component: ProposalCard, args: { proposal: appointmentRequest, state: idle, arriving: false, onChoose: noop } } satisfies Meta<typeof ProposalCard>;
+const meta = { title: 'Rozhovor/Návrhy', component: ProposalCard, args: { proposal: appointmentRequest, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
+
+export const WithRoom: Story = {
+  name: 'S místností',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Návrh termínu" layout="column">
+        <Shown proposal={{ ...appointmentRequest, room_id: 'r-1' }} />
+      </StorySection>
+      <StorySection title="Oznámení" layout="column">
+        <Shown proposal={{ ...notice, room_id: 'r-1' }} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
 
 /** Karty podle druhu, jak je Bára podá v rozhovoru (#171; 7j, 9a, 16b, 16e, 28a). */
 export const Design: Story = {
@@ -280,7 +294,7 @@ function Interactive() {
 
   return (
     <StoryPage>
-      <ProposalCard proposal={appointmentRequest} state={state} arriving onChoose={(_, { label }) => setState({ ...idle, outcome: proposalTexts.answered(label) })} />
+      <ProposalCard proposal={appointmentRequest} state={state} arriving onChoose={(_, { label }) => setState({ ...idle, outcome: proposalTexts.answered(label) })} onOpenRoom={noop} />
     </StoryPage>
   );
 }

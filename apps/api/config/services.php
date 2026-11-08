@@ -51,6 +51,7 @@ return [
     'gateway' => [
         'url' => env('GATEWAY_URL'),
         'secret' => env('GATEWAY_RELAY_SECRET'),
+        'storefront_url' => env('STOREFRONT_GATEWAY_URL'),
     ],
 
 ];

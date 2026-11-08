@@ -2147,6 +2147,83 @@
                     }
                 }
             }
+        },
+        "/storefront/{slug}/live": {
+            "get": {
+                "operationId": "storefront.live",
+                "summary": "Stav v\u00fdlohy pro gateway. P\u0159\u00edstup ur\u010duje podepsan\u00e1 cookie v\u00fdlohy",
+                "tags": [
+                    "StorefrontLive"
+                ],
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9]{1,18}:[0-9]{1,18}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "typing": {
+                                            "type": "boolean"
+                                        },
+                                        "messages": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "text": {
+                                                        "type": "string"
+                                                    },
+                                                    "cursor": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "text",
+                                                    "cursor"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "typing",
+                                        "messages"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "security": []
+            }
         }
     },
     "components": {

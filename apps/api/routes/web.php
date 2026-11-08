@@ -1,7 +1,11 @@
 <?php
 
 use App\Http\Controllers\Storefront\StorefrontController;
+use App\Http\Controllers\Storefront\StorefrontLiveController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/api/storefront/{slug}/live', StorefrontLiveController::class)
+    ->middleware('cache.headers:private;no_store')->name('storefront.live');
 
 // Výloha je záložní trasa: `/{slug}` se zkouší až po všech ostatních, takže jednosegmentové
 // trasy registrované později (`then:`, testy) nepřebírá.

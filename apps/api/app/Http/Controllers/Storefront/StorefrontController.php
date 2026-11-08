@@ -48,8 +48,14 @@ final readonly class StorefrontController
 
     private function page(Request $request, string $slug, PublicStorefront $profile, ?string $error = null): Response
     {
+        $gateway = config('services.gateway.storefront_url');
+        if (is_string($gateway) && $gateway !== '') {
+            $request->session()->put('storefront_live', true);
+        }
+
         return response()->view('storefront.page', [
             'slug' => $slug,
+            'gateway' => is_string($gateway) ? $gateway : '',
             'profile' => $profile,
             'token' => $request->session()->token(),
             'sent' => $request->session()->get('storefront_sent') === $profile->companyId,

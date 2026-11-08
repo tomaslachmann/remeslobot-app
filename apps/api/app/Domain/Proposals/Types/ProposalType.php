@@ -88,4 +88,11 @@ interface ProposalType extends Named
      * @throws Rejection
      */
     public function settle(Proposal $proposal): Settlement;
+
+    /**
+     * Co s otevřeným návrhem, když se vrátí přiřazení místnosti, ze které vznikl (#692).
+     *
+     * @throws Rejection
+     */
+    public function onRoomReturn(Proposal $proposal): RoomReturn;
 }

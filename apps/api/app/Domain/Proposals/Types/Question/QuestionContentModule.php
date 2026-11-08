@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types\Question;
 
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\RoomReturn;
 
 /**
  * Společný základ modulů obsahu otázky: výchozí vlastnosti, které modul přebije, jen když je
@@ -44,6 +45,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
     public function customerInputId(array $payload): ?string
     {
         return null;
+    }
+
+    /** Výchozí: otázka z vrácených zpráv se zavře. */
+    public function onRoomReturn(array $payload): RoomReturn
+    {
+        return RoomReturn::close();
     }
 
     /**

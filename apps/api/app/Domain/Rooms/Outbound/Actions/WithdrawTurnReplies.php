@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
@@ -28,7 +29,7 @@ final readonly class WithdrawTurnReplies implements Action, Free
         $room = AggregateLookup::find(Room::class, $this->roomId);
         RoomRecords::lock($context, $room);
         $messages = RoomMessage::query()->where('room_id', $room->id)->where('direction', MessageDirection::Outbound)
-            ->where('status', OutboundStatus::Queued)->where('idempotency_key', 'like', "turn:{$this->turnId}:%")
+            ->where('status', OutboundStatus::Queued)->where('idempotency_key', 'like', TurnKey::ofTurn($this->turnId).'%')
             ->orderBy('id')->lock('for no key update')->get();
 
         foreach ($messages as $message) {

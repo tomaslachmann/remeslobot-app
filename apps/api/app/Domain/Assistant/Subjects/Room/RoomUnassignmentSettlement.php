@@ -8,7 +8,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
@@ -20,10 +19,15 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
+use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -34,11 +38,11 @@ use Illuminate\Database\Eloquent\Builder;
  * (Petr; rozhodnutí zakladatele 8. 11. 2026, #692). Tah nad Petrovou místností spouští
  * {@see RoomTurnTrigger}; tady se řeší Janina strana:
  *
- * - tah, který vzal i Petrův vstup a jeho odpověď se zastavila nebo ještě neběžela, přestane platit
- *   a Bára Janě odpoví znovu novým tahem jen nad tím, co v její místnosti zbylo;
- * - karty z vrácených zpráv Bára zavře a v rozhovoru po nich zůstane krátká věta (Petrovi se
- *   případně zeptá znovu v jeho místnosti); stejně „Poslat znovu?“, kde jde věta o tom, že zpráva
- *   možná odešla.
+ * - tah, který běžel ve chvíli vrácení, vzal Petrův vstup nebo jehož odpověď ještě čekala ve frontě,
+ *   přestane platit a Bára Janě odpoví znovu novým tahem jen nad tím, co v její místnosti zbylo;
+ * - karty z vrácených zpráv Bára zavře, o tom, co s kartou, rozhoduje její modul, a v rozhovoru po
+ *   nich zůstane krátká věta (Petrovi se případně zeptá znovu v jeho místnosti);
+ * - „Poslat znovu?“ se zavře stejně, věta řekne, že zpráva možná odešla.
  *
  * Konzument logu, takže i po pádu workeru: stažení i věta mají klíč události, opakování nic nezdvojí.
  * Tah nad Janou se spouští jobem, který bez nezodpovězených vstupů nic neudělá.
@@ -47,9 +51,12 @@ final readonly class RoomUnassignmentSettlement implements Consumer
 {
     public function __construct(
         private TurnJournal $journal,
+        private ReturnedTurns $turns,
         private Actions $actions,
         private Proposals $proposals,
         private AssistantPersonas $personas,
+        private ProposalTypes $types,
+        private WithdrawalQuestions $questions,
     ) {}
 
     public function name(): string
@@ -67,66 +74,72 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         if (! $event->is(RoomUnassigned::class)) {
             return;
         }
-        /** @var array{target_room_id: string, reopened_input_ids: list<string>, turn_input_ids?: list<string>, message_ids?: list<string>, unassigned_at_ms?: int} $payload */
+        /** @var array{target_room_id: string, reopened_input_ids: list<string>, turn_input_ids?: list<string>, message_ids?: list<string>, unassigned_at_ms?: int, assigned_at_ms?: int|null} $payload */
         $payload = $event->payload;
         $target = $payload['target_room_id'];
-        $running = $this->journal->running($event->companyId, RoomTurnSubject::NAME, $target);
-        $unassignedAt = isset($payload['unassigned_at_ms']) ? CarbonImmutable::createFromTimestampMsUTC($payload['unassigned_at_ms']) : $event->occurredAt;
-        $turns = $this->journal->coveringInputs($event->companyId, RoomTurnSubject::NAME, $target, $payload['turn_input_ids'] ?? [], $unassignedAt);
+        $at = isset($payload['unassigned_at_ms']) ? CarbonImmutable::createFromTimestampMsUTC($payload['unassigned_at_ms']) : $event->occurredAt;
+        $assignedAt = isset($payload['assigned_at_ms']) ? CarbonImmutable::createFromTimestampMsUTC($payload['assigned_at_ms']) : null;
 
-        $closedCards = 0;
+        $covering = $this->byId($this->turns->covering($event->companyId, $target, $payload['turn_input_ids'] ?? [], $at));
+        $active = $this->byId($this->turns->activeAt($event->companyId, $target, $at));
+        $queued = $this->byId($this->turns->withQueuedReplies($event->companyId, $target, $assignedAt, $at));
+
+        $cardsClosed = 0;
         /** @var array<string, AssistantMode> $modes */
         $modes = [];
-        foreach ($turns as $turn) {
+        foreach ($covering + $active + $queued as $id => $turn) {
             // Karty zavřít dřív, než se Jana dočká nového tahu: ten je pak v kontextu nevidí.
-            $closedCards += $this->close($event, fn (Builder $cards) => $cards->where('turn_id', $turn->id));
-            if ($this->stopReply($event, $turn, $payload['reopened_input_ids']) || $turn->id === $running?->id) {
-                if (! $this->replyLeft($turn)) {
-                    $this->journal->reopenTurn($turn);
-                    $modes[$turn->mode->value] = $turn->mode;
-                }
+            $closed = isset($covering[$id]) ? $this->close($event, fn (Builder $cards) => $cards->where('turn_id', $id)) : 0;
+            $cardsClosed += $closed;
+            $stopped = $this->stopReply($event, $turn, $payload['reopened_input_ids']);
+            if (($closed > 0 || $stopped || isset($active[$id])) && ! $this->replyLeft($turn)) {
+                $this->journal->reopenTurn($turn);
+                $modes[$turn->mode->value] = $turn->mode;
             }
         }
 
-        $messages = $payload['message_ids'] ?? [];
-        /** @var list<string> $unknown */
-        $unknown = $messages === [] ? [] : RoomMessage::query()->whereKey($messages)->where('status', OutboundStatus::Unknown)->pluck('id')->all();
-        $closedCards += $this->close($event, $this->aboutMessages(array_values(array_diff($messages, $unknown))));
-        $closedUnknown = $this->close($event, $this->aboutMessages($unknown));
+        $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed], ...$this->closeMessageCards($event, $payload['message_ids'] ?? [])]);
 
-        if ($closedCards > 0) {
-            $this->tell($event, $target, 'cards', fn ($persona) => 'Vrácením přiřazení tahle věc padla, tak jsem ji '.$persona->gender->pick('zavřela', 'zavřel').'. '
-                .$persona->tradesmanAddress->pick('Kdyby bylo potřeba, zeptám se tě znovu.', 'Kdyby bylo potřeba, zeptám se vás znovu.'));
-        }
-        if ($closedUnknown > 0) {
-            $this->tell($event, $target, 'unknown', fn ($persona) => 'Vrácením přiřazení se to změnilo, tak tu zprávu znovu posílat nebudu. Možná odešla, jistě to nevím. '
-                .$persona->tradesmanAddress->pick('Když budeš chtít, napiš to po svém.', 'Když budete chtít, napište to po svém.'));
-        }
         foreach ($modes as $mode) {
             dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $target, $mode));
         }
     }
 
-    /** @param list<string> $messageIds */
-    private function aboutMessages(array $messageIds): ?Closure
+    /**
+     * @param  list<AssistantTurn>  $turns
+     * @return array<string, AssistantTurn>
+     */
+    private function byId(array $turns): array
     {
-        return $messageIds === [] ? null : fn (Builder $cards) => $cards->where(function (Builder $query) use ($messageIds) {
-            foreach ($messageIds as $id) {
-                // Karty zpráv (`WithdrawalQuestion`) mají klíč z ID zprávy, jiné karty takový klíč nemají.
-                $query->orWhere('idempotency_key', 'like', "outbound:%{$id}:%");
-            }
-        });
+        return array_column($turns, null, 'id');
     }
 
     /**
-     * Zavře otevřené karty v místnosti, kterých se vrácení týká. Souběh s ťuknutím rozhodne podmíněný
-     * zápis: zavřená karta dostane odpověď „už vyřízeno“, zodpovězená se nezavře.
+     * Zavře karty, které se ptají na vrácené odchozí zprávy; klíč a větu dává modul otázky.
+     *
+     * @param  list<string>  $messageIds
+     * @return list<array{ClosingNote, int}>
      */
-    private function close(StoredEvent $event, ?Closure $scope): int
+    private function closeMessageCards(StoredEvent $event, array $messageIds): array
     {
-        if ($scope === null) {
-            return 0;
+        $closed = [];
+        foreach (RoomMessage::query()->whereKey($messageIds)->orderBy('id')->get() as $message) {
+            foreach ($this->questions->all() as $question) {
+                $prefix = $question->keyPrefix($message->id);
+                $closed[] = [$question->closingNote($message), $this->close($event, fn (Builder $cards) => $cards->where('idempotency_key', 'like', "{$prefix}%"))];
+            }
         }
+
+        return $closed;
+    }
+
+    /**
+     * Zavře otevřené karty v místnosti, kterých se vrácení týká, a jen ty, které se podle svého modulu
+     * mají zavřít. Souběh s ťuknutím rozhodne podmíněný zápis: zavřená karta dostane odpověď „už
+     * vyřízeno“, zodpovězená se nezavře.
+     */
+    private function close(StoredEvent $event, Closure $scope): int
+    {
         $query = Proposal::query()->where('subject_type', RoomSubject::NAME)
             ->where('subject_id', $event->payload['target_room_id'])
             ->whereIn('status', ProposalStatus::open());
@@ -134,8 +147,17 @@ final readonly class RoomUnassignmentSettlement implements Consumer
 
         $closed = 0;
         foreach ($query->orderBy('id')->get() as $card) {
+            $return = $this->types->get($card->type)->onRoomReturn($card);
+            if (! $return->closes) {
+                continue;
+            }
             $result = $this->actions->run(Actor::assistant($event->companyId), new WithdrawProposal($card->id, anyOpen: true), "room.unassigned:{$event->id}:withdraw:{$card->id}");
-            $closed += $result->ok() ? 1 : 0;
+            if ($result->ok()) {
+                $closed++;
+                if ($return->then !== null) {
+                    $this->actions->run(Actor::system($event->companyId), $return->then, "room.unassigned:{$event->id}:then:{$card->id}");
+                }
+            }
         }
 
         return $closed;
@@ -154,26 +176,37 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         return $withdrawn > 0 || in_array($turn->lastInputId, $reopenedInputIds, true);
     }
 
-    /** Odešla Janě z tahu odpověď (nebo se k tomu chystá)? Pak ji už dostala, druhá by byla navíc. */
+    /**
+     * Odešla Janě z tahu skutečná odpověď (nebo se k tomu chystá)? Pak ji už dostala, druhá by byla
+     * navíc. Šablona „ozvu se“ odpovědí není: slib by jinak zůstal viset.
+     */
     private function replyLeft(AssistantTurn $turn): bool
     {
-        return RoomMessage::query()->where('idempotency_key', 'like', "turn:{$turn->id}:%")
+        return RoomMessage::query()->where('idempotency_key', 'like', TurnKey::ofTurn($turn->id).'%')->whereNull('template')
             ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::left()))->exists();
     }
 
     /**
-     * Věta od Báry v rozhovoru, ať řemeslník ví, proč karta zmizela. Klíč z události: opakování
-     * ji nezdvojí; nejde-li založit, konzument transakci vrátí a událost se zpracuje znovu.
+     * Věta od Báry v rozhovoru, ať řemeslník ví, proč karta zmizela: jedna na vrácení a druh. Klíč
+     * z události: opakování ji nezdvojí; nejde-li založit, konzument transakci vrátí a událost se
+     * zpracuje znovu.
      *
-     * @param  callable(AssistantPersona): string  $text
+     * @param  list<array{ClosingNote, int}>  $closed
      */
-    private function tell(StoredEvent $event, string $target, string $what, callable $text): void
+    private function tell(StoredEvent $event, string $target, array $closed): void
     {
-        $key = "room.unassigned:{$event->id}:notice:{$what}";
-
-        RaisedProposal::require(
-            $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $target, ['text' => $text($this->personas->of($event->companyId))], $key)),
-            "Zpráva řemeslníkovi po vrácení přiřazení ({$key})",
-        );
+        $notes = [];
+        $counts = [];
+        foreach ($closed as [$note, $count]) {
+            $notes[$note->group()] = $note;
+            $counts[$note->group()] = ($counts[$note->group()] ?? 0) + $count;
+        }
+        foreach (array_filter($counts) as $group => $count) {
+            $key = "room.unassigned:{$event->id}:notice:{$group}";
+            RaisedProposal::require(
+                $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $target, ['text' => $notes[$group]->sentence($this->personas->of($event->companyId), $count)], $key)),
+                "Zpráva řemeslníkovi po vrácení přiřazení ({$key})",
+            );
+        }
     }
 }

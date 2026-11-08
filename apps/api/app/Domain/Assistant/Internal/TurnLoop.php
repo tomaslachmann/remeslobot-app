@@ -15,7 +15,6 @@ use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -50,6 +49,7 @@ final readonly class TurnLoop
         private ToolCalls $calls,
         private TurnHandoff $handoff,
         private TurnQuestion $questions,
+        private TurnStop $stop,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -62,7 +62,9 @@ final readonly class TurnLoop
 
             return;
         }
-        if ($this->stopped($turn, $subject, $inputs)) {
+        if ($this->journal->reopened($turn)) {
+            $this->journal->finish($turn, TurnState::Done);
+
             return;
         }
         $steps = $this->journal->steps($turn);
@@ -83,7 +85,7 @@ final readonly class TurnLoop
         }
 
         while ($reply->toolCalls() !== []) {
-            if ($this->stopped($turn, $subject, $inputs)) {
+            if ($this->stopped($turn)) {
                 return;
             }
             [$results, $endsTurn] = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
@@ -166,7 +168,7 @@ final readonly class TurnLoop
      */
     private function fallBack(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {
-        if ($this->stopped($turn, $subject, $inputs)) {
+        if ($this->stopped($turn)) {
             return;
         }
         $fallback = $this->fallbacks->of($reason);
@@ -184,20 +186,17 @@ final readonly class TurnLoop
     }
 
     /**
-     * Vrácení přiřazení odstěhovalo vstup tahu, nebo tah přestal platit: tah skončí bez odpovědi
-     * i bez předání a jeho vstupy zase čekají, ať je vezme nový tah jen nad tím, co v místnosti zbylo
-     * (rozhodnutí zakladatele 8. 11. 2026, #692). Rozpracovaný tah se tak nedodělá nad cizími zprávami.
+     * Tah přestal platit ({@see TurnStop}): skončí bez odpovědi i bez předání. Znovu ho otevře konzument
+     * vrácení přiřazení, až zavře karty, ať nový tah nad tím, co v místnosti zbylo, kartu z cizích
+     * zpráv nevidí a odpověď, která mezitím odešla, se neopakuje.
      *
      * @phpstan-impure
      */
-    private function stopped(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): bool
+    private function stopped(AssistantTurn $turn): bool
     {
-        $ids = fn (TurnInputs $list) => array_map(fn (TurnInput $input) => $input->id, $list->items);
-
-        if (array_diff($ids($inputs), $ids($this->inputs($turn, $subject))) === [] && ! $this->journal->reopened($turn)) {
+        if (! $this->stop->applies($turn)) {
             return false;
         }
-        $this->journal->reopenTurn($turn);
         $this->journal->finish($turn, TurnState::Done);
 
         return true;

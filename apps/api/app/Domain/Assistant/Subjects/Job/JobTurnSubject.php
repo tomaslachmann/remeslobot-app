@@ -49,6 +49,12 @@ final readonly class JobTurnSubject implements CueSubjectState, TurnSubject
     }
 
     /** Registr návrhů zakázku nezná a bez tahu se na ni nikdo neptá; TODO(#224). */
+    /** Nic, co by tah předběhlo, tu nevzniká. */
+    public function overtaken(AssistantTurn $turn): bool
+    {
+        return false;
+    }
+
     public function proposalSubject(): string
     {
         throw new LogicException('Návrh nad zakázkou zatím nejde založit.');

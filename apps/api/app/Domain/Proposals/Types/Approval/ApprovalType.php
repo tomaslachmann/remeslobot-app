@@ -14,6 +14,7 @@ use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 
 /**
@@ -145,5 +146,11 @@ final readonly class ApprovalType implements ProposalType
         PayloadSchema::only($command, self::commandShape(['type' => 'object']), 'invalid_payload');
 
         return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
+    }
+
+    /** Schválení z vrácených zpráv už nemá nad čím stát. */
+    public function onRoomReturn(Proposal $proposal): RoomReturn
+    {
+        return RoomReturn::close();
     }
 }

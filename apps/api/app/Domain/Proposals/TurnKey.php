@@ -10,9 +10,23 @@ namespace App\Domain\Proposals;
  */
 final class TurnKey
 {
+    /** Začátek klíčů všeho, co vzniklo v tahu: odpovědi, šablony i návrhy. */
+    public static function ofTurn(string $turnId): string
+    {
+        return "turn:{$turnId}:";
+    }
+
+    /** Tah, ze kterého klíč pochází; `null`, když je klíč odjinud. */
+    public static function turnId(string $key): ?string
+    {
+        $parts = explode(':', $key, 3);
+
+        return count($parts) === 3 && $parts[0] === 'turn' ? $parts[1] : null;
+    }
+
     public static function call(string $turnId, int $step, int $index): string
     {
-        return "turn:{$turnId}:{$step}:{$index}";
+        return self::ofTurn($turnId)."{$step}:{$index}";
     }
 
     /** Zpráva řemeslníkovi z volání: akce provedená s povolenou oblastí (#212), nová poptávka (#445), `waiting_for` (#397). */
@@ -44,18 +58,18 @@ final class TurnKey
 
     public static function final(string $turnId): string
     {
-        return "turn:{$turnId}:final";
+        return self::ofTurn($turnId).'final';
     }
 
     /** Předání řemeslníkovi, co tah sám nezvládl (záloha tahu). Jedno na tah. */
     public static function handoff(string $turnId): string
     {
-        return "turn:{$turnId}:handoff";
+        return self::ofTurn($turnId).'handoff';
     }
 
     /** Poslední pojistka: předání v jednoduchém tvaru, když se to plné založit nepovedlo. */
     public static function lastResort(string $turnId): string
     {
-        return "turn:{$turnId}:handoff:last-resort";
+        return self::ofTurn($turnId).'handoff:last-resort';
     }
 }

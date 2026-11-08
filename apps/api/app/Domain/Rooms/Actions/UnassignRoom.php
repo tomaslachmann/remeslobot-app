@@ -21,6 +21,7 @@ use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Vrácení přiřazení původní místnosti, pouze na pokyn vlastníka. */
@@ -62,6 +63,9 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             ->update(['room_id' => $source->id, 'origin_room_id' => null, 'excluded_from_turn' => false]);
         $source->update(['assigned_room_id' => null]);
         $timeline = app(RoomTimeline::class);
+        $returnedAt = $timeline->clock();
+        // Každý tah založený dřív psal nad zprávami, které tu už nejsou, i kdyby je měl jen v historii (#692).
+        $target->update(['assignment_returned_at' => $returnedAt->format('Y-m-d H:i:s.uP')]);
         $context->record(RoomUnassigned::class, $source->id, [
             'target_room_id' => $target->id,
             'reopened_input_ids' => $reopened,
@@ -69,7 +73,9 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             // Zprávy, které původní místnost dostala zpátky a nikdo na ně neodpověděl (rozhodnutí zakladatele 8. 11. 2026).
             'unanswered_input_ids' => $timeline->assignmentSummary($source->id)['unanswered_ids'],
             // Hodiny databáze v milisekundách: `occurred_at` má jen sekundy, a tah těsně po vrácení by se s ním spletl.
-            'unassigned_at_ms' => $timeline->clock()->getTimestampMs(),
+            'unassigned_at_ms' => $returnedAt->getTimestampMs(),
+            // Tahy založené od přiřazení mohly mít vrácené zprávy v historii; přiřazení starší než sloupec čas nemá.
+            'assigned_at_ms' => $source->assigned_at === null ? null : CarbonImmutable::parse($source->assigned_at)->getTimestampMs(),
             'message_ids' => $settled,
         ]);
 

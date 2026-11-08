@@ -9,6 +9,8 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
+use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Domain\Rooms\RoomMessage;
@@ -30,6 +32,16 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
         return self::NAME;
     }
 
+    public function keyPrefix(string $messageId): string
+    {
+        return "outbound:weekend_reminders:{$messageId}:";
+    }
+
+    public function closingNote(RoomMessage $message): ClosingNote
+    {
+        return new CardsClosedNote;
+    }
+
     public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): ?Result
     {
         // Jedna otázka na firmu hlídaná doménově: klíč je za zprávu, druhá místnost by s pevným
@@ -44,7 +56,7 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
             RoomSubject::NAME,
             $message->room_id,
             ['kind' => WeekendRemindersContent::NAME],
-            "outbound:weekend_reminders:{$message->id}:{$attempt}",
+            $this->keyPrefix($message->id).$attempt,
         ));
     }
 }

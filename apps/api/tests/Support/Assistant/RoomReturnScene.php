@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Prompt;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Room\RoomUnassignmentSettlement;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Actions\UnassignRoom;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\People;
+use Tests\Support\Rooms;
+
+/**
+ * Scéna k vrácení přiřazení (#692): Petr je člověk z původní místnosti, Jana ta, ke které se jeho
+ * zpráva omylem přiřadila. Jeho první dotaz je v Janině místnosti jen historií, další zpráva vstupem.
+ */
+final class RoomReturnScene
+{
+    public static function build(mixed $test): void
+    {
+        Queue::fake();
+        Turns::registerTestModules();
+        app()->bind(OutboundMessages::class, OutboundQueue::class);
+        app(EventConsumers::class)->run();
+        [$test->company] = Companies::two();
+        $test->owner = Companies::user();
+        Companies::addMember($test->company, $test->owner);
+        $person = People::create($test->company, 'Jana', '+420731000111');
+        $test->jana = Rooms::sms($test->company, '+420731000111', 'Zpráva Jany.');
+        $test->petr = Rooms::receive($test->company, new IncomingMessage('sms', 'test', 'first', 'První dotaz Petra.', conversationKey: 'petr'));
+        expect(CompanyActions::run($test->company, new AssignRoom($test->petr->roomId, $person))->ok())->toBeTrue();
+        $test->later = Rooms::receive($test->company, new IncomingMessage('sms', 'test', 'later', 'Petr píše dál.', conversationKey: 'petr'));
+        expect($test->later->roomId)->toBe($test->jana->roomId);
+        app(EventConsumers::class)->run();
+    }
+
+    public static function undo(mixed $test): void
+    {
+        expect(CompanyActions::run($test->company, new UnassignRoom($test->petr->roomId), (string) Str::uuid7(), Actor::tradesman($test->company->id, $test->owner->id))->ok())->toBeTrue();
+    }
+
+    /** @return list<string> místnosti, nad kterými po událostech čeká nový tah Báry */
+    public static function turnJobs(mixed $test): array
+    {
+        Queue::fake();
+        app(EventConsumers::class)->run();
+
+        return Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Customer && $job->companyId === $test->company->id)
+            ->map(fn (RunAssistantTurn $job) => $job->subjectId)->values()->all();
+    }
+
+    /** @return list<Proposal> */
+    public static function cards(mixed $test, string $type): array
+    {
+        return CompanyContext::run($test->company->id, fn () => array_values(Proposal::query()->where('type', $type)->orderBy('id')->get()->all()));
+    }
+
+    /** Zpráva Báry v Janině místnosti ve stavu „možná došla“, jako po výpadku poskytovatele. */
+    public static function outboundUnknown(mixed $test, string $replyTo): RoomMessage
+    {
+        $id = (string) Str::uuid7();
+        People::run($test->company, new InsertRow('room_messages', [
+            'id' => $id, 'company_id' => $test->company->id, 'room_id' => $test->jana->roomId,
+            'direction' => 'outbound', 'author_kind' => 'assistant', 'channel' => 'sms',
+            'body' => 'Odpověď, u které se neví, jestli došla.', 'status' => 'unknown', 'initiated_by' => 'reply',
+            'reply_to_id' => $replyTo, 'dispatch_after' => now()->subMinute(), 'local_date' => '2026-11-05', 'send_window' => 'company',
+            'dispatched_room_id' => $test->jana->roomId,
+        ]));
+
+        return Rooms::message($test->company, $id);
+    }
+
+    /** @return list<RoomMessage> odchozí zprávy Janiny místnosti od nejstarší */
+    public static function outbound(mixed $test): array
+    {
+        return CompanyContext::run($test->company->id, fn () => array_values(RoomMessage::query()->where('room_id', $test->jana->roomId)->where('direction', 'outbound')->orderBy('created_at')->orderBy('id')->get()->all()));
+    }
+
+    public static function replay(mixed $test): void
+    {
+        CompanyContext::run($test->company->id, function () {
+            $row = DB::table('domain_events')->where('type', 'room.unassigned')->orderByDesc('seq')->first();
+            app(RoomUnassignmentSettlement::class)->handle(StoredEvent::fromRow($row, app(EventTypes::class)));
+        });
+    }
+
+    /** Celý prompt jako text: i historie, kterou `Turns::inputsOf` nevidí. */
+    public static function wholePrompt(Prompt $prompt): string
+    {
+        return print_r($prompt, true);
+    }
+}

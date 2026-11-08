@@ -9,9 +9,7 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -84,25 +82,6 @@ final class TurnJournal
     public function reopened(AssistantTurn $turn): bool
     {
         return CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->whereNotNull('reopened_at')->exists());
-    }
-
-    /**
-     * Tahy subjektu založené nejpozději v `$before`, které vzaly některý ze vstupů `$inputIds`
-     * (pozice vstupu leží v rozsahu tahu), od nejstaršího. I znovu otevřené: opakované zpracování
-     * musí dojít ke stejnému výsledku.
-     *
-     * @param  list<string>  $inputIds
-     * @return list<AssistantTurn>
-     */
-    public function coveringInputs(string $companyId, string $subjectType, string $subjectId, array $inputIds, CarbonImmutable $before): array
-    {
-        return $inputIds === [] ? [] : CompanyContext::run($companyId, fn () => array_values(TurnRecord::query()
-            ->where(['subject_type' => $subjectType, 'subject_id' => $subjectId])
-            ->where('created_at', '<=', $before->format('Y-m-d H:i:s.uP'))
-            ->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('room_messages as input')->whereIn('input.id', $inputIds)
-                ->whereRaw('(input.created_at, input.id) <= (select created_at, id from room_messages where id = assistant_turns.last_input_id)')
-                ->whereRaw('(assistant_turns.after_input_id is null or (input.created_at, input.id) > (select created_at, id from room_messages where id = assistant_turns.after_input_id))'))
-            ->orderBy('created_at')->orderBy('id')->get()->map(fn (TurnRecord $record) => $record->turn())->all()));
     }
 
     /**

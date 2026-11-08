@@ -104,6 +104,17 @@ final readonly class RoomTurnSubject implements TurnSubject
             .json_encode(['room' => $room], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
     }
 
+    /**
+     * Vrátilo se přiřazení z této místnosti po založení tahu? Tah pak psal nad cizími zprávami, i když
+     * byly jen v historii a jeho vstupy zůstaly. Porovnává databáze, ať platí plná přesnost času.
+     */
+    public function overtaken(AssistantTurn $turn): bool
+    {
+        return Room::query()->whereKey($turn->subjectId)
+            ->whereRaw('assignment_returned_at >= (select created_at from assistant_turns where id = ?)', [$turn->id])
+            ->exists();
+    }
+
     public function proposalSubject(): string
     {
         return RoomSubject::NAME;

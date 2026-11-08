@@ -10,7 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
@@ -42,7 +42,7 @@ use Illuminate\Support\Facades\Log;
  */
 final readonly class CustomerMode implements ScriptedMode
 {
-    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply, private TurnJournal $journal) {}
+    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
 
     public function name(): string
     {
@@ -138,19 +138,19 @@ final readonly class CustomerMode implements ScriptedMode
     {
         $card = $this->reply->awaitsApproval($turn, $callKey, $outcome) ? $outcome->proposalId : null;
 
-        // Tah zastavený vrácením přiřazení (#692) už nic nepředá: odpověď psal nad cizími zprávami.
-        if ($this->journal->reopened($turn)) {
-            if ($card !== null) {
-                app(Proposals::class)->withdraw($this->actor($turn), $card, "{$callKey}:stopped");
+        if ($card === null && $outcome->reply === null) {
+            return $outcome;
+        }
+        // Těsně před odesláním: tah, který psal nad cizími zprávami, nic nepředá (#692). Stáhne se karta i zpráva „rovnou odpověděla“.
+        if (app(TurnStop::class)->applies($turn)) {
+            if ($outcome->proposalId !== null) {
+                app(Proposals::class)->withdraw($this->actor($turn), $outcome->proposalId, "{$callKey}:stopped");
             }
 
             return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
         }
         if ($card !== null) {
             return $this->meanwhile($turn, $callKey, $outcome);
-        }
-        if ($outcome->reply === null) {
-            return $outcome;
         }
         $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $outcome->reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
 

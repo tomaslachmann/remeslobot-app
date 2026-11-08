@@ -38,6 +38,7 @@ final readonly class RoomUnassigned implements StartsRoomTurn
             'turn_input_ids' => Field::ids(),
             'unanswered_input_ids' => Field::ids(),
             'unassigned_at_ms' => Field::integer(),
+            'assigned_at_ms' => Field::integer()->nullable(),
             'message_ids' => Field::ids(),
         ];
     }

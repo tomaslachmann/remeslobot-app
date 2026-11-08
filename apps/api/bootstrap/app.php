@@ -5,6 +5,7 @@ use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
 use App\Http\Middleware\RequireIdempotencyKey;
+use App\Http\Middleware\StartStorefrontSession;
 use App\Http\Middleware\TrackHttpRequest;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Responses\GenericErrorMessages;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(replace: [StartSession::class => StartStorefrontSession::class]);
         // Na začátku řetězu, ať pokryje výjimky ze všech middlewarů i kontroleru (#356).
         $middleware->prepend(TrackHttpRequest::class);
         // `user` ověří token a pustí požadavek v kontextu uživatele, `company` za ním otevře

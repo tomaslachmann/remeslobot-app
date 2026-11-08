@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
@@ -118,6 +119,44 @@ it('„ukaž všechny“: bez jména nevydá nikoho a řekne Báře, ať se zept
         ->and($result['text'])->not->toContain('+420');
 });
 
+it('person_id bez jména je chyba vstupu: model volání opraví', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['person_id' => $jana]);
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toStartWith(ToolInputStep::INVALID_INPUT);
+});
+
+it('person_id, které není UUID, nikoho nenajde a není to chyba', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['name' => 'Jana Nováková', 'person_id' => 'neni-uuid']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toContain('Nikoho takového');
+});
+
+it('prázdné jméno s platným person_id vrátí kontakt', function () {
+    $scene = Appointments::scene();
+    $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    expect(contactBody(contactCall($scene, ['name' => '', 'person_id' => $jana])))
+        ->toBe(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']]]);
+});
+
+it('prázdné jméno i prázdné person_id: Bára se zeptá, koho hledá', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    $result = contactCall($scene, ['name' => '', 'person_id' => '']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toStartWith('Bez jména nikoho nedohledáš.');
+});
+
 it('člověk jiné firmy: nenajde ho jméno ani person_id', function () {
     $scene = Appointments::scene();
     $other = Companies::create('Cizí firma');
@@ -126,7 +165,8 @@ it('člověk jiné firmy: nenajde ho jméno ani person_id', function () {
     foreach ([['name' => 'Jana Nováková'], ['name' => 'Jana Nováková', 'person_id' => $foreign]] as $input) {
         $result = contactCall($scene, $input);
 
-        expect($result['text'])->toContain('Nikoho takového')
+        expect($result['error'])->toBeFalse()
+            ->and($result['text'])->toContain('Nikoho takového')
             ->and($result['text'])->not->toContain('777');
     }
 });

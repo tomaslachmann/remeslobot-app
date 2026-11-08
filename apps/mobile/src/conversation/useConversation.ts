@@ -34,8 +34,16 @@ export function useConversation(userId: string, companyId: string) {
   const [sendError, setSendError] = useState<string | null>(null);
   // Poslední záznam z otevření rozhovoru: co přijde po něm, Bára říká právě teď.
   const [settledSeq, setSettledSeq] = useState<number | null>(null);
-  const [endedTurns, setEndedTurns] = useState<ReadonlySet<string>>(new Set());
-  const endTurn = useCallback((turnId: string) => setEndedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
+  const [streamEnded, setStreamEnded] = useState<ReadonlySet<string>>(new Set());
+  const endTurn = useCallback((turnId: string) => setStreamEnded((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
+  // Po výpadku `done` nedokazuje, že věta je vidět: text z výpadku utekl a rozepsanou větu smazal `onOpen`.
+  // Konec platí jen u tahu, který od obnovení spojení ukázal, jestli věta přijde: textem, voláním nástroje
+  // nebo chybou. Karta ostatních čeká na záznam věty, a když nepřijde, na ticho (`useCardReveal`, #678).
+  // `null`: výpadek nebyl a platí každý konec.
+  const [heardTurns, setHeardTurns] = useState<ReadonlySet<string> | null>(null);
+  const turnHeard = useCallback((turnId: string) => setHeardTurns((current) => (current === null || current.has(turnId) ? current : new Set(current).add(turnId))), []);
+  const connectedBefore = useRef(false);
+  const endedTurns = useMemo(() => (heardTurns === null ? streamEnded : new Set([...streamEnded].filter((turnId) => heardTurns.has(turnId)))), [heardTurns, streamEnded]);
   // Tahy, které aplikace viděla ve streamu, z jakékoli události tahu: tah může začít voláním nástroje
   // bez textu a rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu. Karta tahu na
   // větu čeká dál (`conversationRows`).
@@ -65,8 +73,8 @@ export function useConversation(userId: string, companyId: string) {
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, endTurn, refreshProposals }),
-    [catchUp, endTurn, refreshProposals, today, turnSeen],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, refreshProposals }),
+    [catchUp, endTurn, refreshProposals, today, turnHeard, turnSeen],
   );
 
   useEffect(
@@ -74,6 +82,9 @@ export function useConversation(userId: string, companyId: string) {
       openConversationSocket(companyId, {
         onMessage,
         onOpen: () => {
+          // První otevření spojení výpadek není, každé další ano (i návrat z pozadí).
+          if (connectedBefore.current) setHeardTurns(new Set());
+          connectedBefore.current = true;
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam. Smazat hned, ne až po
           // dočtení: tah po obnovení může mluvit dál a nový text by se přilepil k useknuté větě.
           setDraft(null);
@@ -81,8 +92,8 @@ export function useConversation(userId: string, companyId: string) {
           // zná z řádku dneška, z rozepsané věty nebo ze streamu (`liveTurns`, `conversationRows`),
           // jinak je to tah u zákazníka nebo Hlídače, na jehož větu se nečeká. Rozepsaná věta je teď
           // pryč a tah zná jen `liveTurns`: karta pod ní čeká dál, i když výpis předběhne záznamy tahu
-          // z výpadku nebo další text tahu (`isHeld`). Konec tahu z výpadku stream nepošle: když nepřijde
-          // ani věta, kartu po tichu ukáže `useCardReveal`.
+          // z výpadku nebo další text tahu (`isHeld`). Konec tahu z výpadku stream nepošle a ten po něm kartu
+          // nepustí (`heardTurns`): když nepřijde ani věta, kartu po tichu ukáže `useCardReveal`.
           void reconnected().then(refreshProposals);
         },
         onClose: () => setDraft(closeDraft),
@@ -132,7 +143,7 @@ export function useConversation(userId: string, companyId: string) {
     settledSeq: settledSeq ?? 0,
     /** Nejnovější záznam dneška; `null`, dokud nic nedorazilo. */
     newestSeq,
-    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useCardReveal`. */
+    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`), a po výpadku jen ty, jejichž konci jde věřit; ticho si hlídá `useCardReveal`. */
     endedTurns,
     /** Tahy, které aplikace viděla ve streamu a které neskončily; i bez textu a i když rozepsaná věta zmizela. */
     liveTurns,

@@ -55,9 +55,18 @@ export const proposalTexts = {
   },
   /**
    * `unnamed`: popisek karty kdo a co chtěl u zákazníka bez jména, volba agenta k #171. `truncated`:
-   * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026.
+   * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání
+   * (sleva, stížnost, termín práce) jsou volba agenta k #712.
    */
-  handoff: { sentence: 'Tady si nevím rady a potřebuju tebe.', unnamed: 'Od zákazníka', truncated: 'Zpráva je zkrácená, celá je v historii.' },
+  handoff: {
+    sentence: 'Tady si nevím rady a potřebuju tebe.',
+    unnamed: 'Od zákazníka',
+    truncated: 'Zpráva je zkrácená, celá je v historii.',
+    discount: 'Zákazník chce slevu. Dáš mu ji?',
+    discountOf: (percent: string) => `Zákazník chce slevu ${percent}. Dáš mu ji?`,
+    complaint: 'Zákazník si stěžuje. Tady potřebuju tebe.',
+    workDate: 'Zákazník řeší termín práce. Tady potřebuju tebe.',
+  },
   appointmentUnconfirmed: {
     sentence: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
     title: 'Nepotvrzený termín',

@@ -3,6 +3,7 @@ import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { CustomerMessage, OpenProposal } from '@/conversation/proposals/proposalModule';
+import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -33,12 +34,15 @@ const received = { channel: 'sms', received_at: receivedAt() };
 
 const STAMP = 'SMS dnes 11:02';
 
-/** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti, pokud test neřekne jinak. */
-const handoff = (message?: CustomerMessage, room: string | null = null): OpenProposal => ({
+/** Téma a požadovaná sleva; obě pole server posílá, jen když Bára předala tvrzením (#629). */
+type Topic = Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp'>;
+
+/** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti a tématu, pokud test neřekne jinak. */
+const handoff = (message?: CustomerMessage, room: string | null = null, topic: Topic = {}): OpenProposal => ({
   id: 'p-handoff',
   type: 'question',
   status: 'pending',
-  payload: { kind: 'handoff', reason: 'retries_exhausted', after_input_id: 'i-1', last_input_id: 'i-2', pending_tools: [], customer_notified: true },
+  payload: { kind: 'handoff', reason: 'retries_exhausted', after_input_id: 'i-1', last_input_id: 'i-2', pending_tools: [], customer_notified: true, ...topic },
   appointments: [],
   answer_options: [],
   free_text_field: 'text',
@@ -193,4 +197,61 @@ it('předání z místnosti bez karty kdo a co chtěl volbu má taky, jediné tl
 
   expect(textsOf(card)).toEqual([SENTENCE, 'Otevřít místnost']);
   expect(visibleToReaderOf(card).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel)).toEqual(['Otevřít místnost']);
+});
+
+const about = (topic: Topic) => showCard(handoff(undefined, null, topic));
+
+it.each([
+  ['celá procenta', 2000, 'Zákazník chce slevu 20 %. Dáš mu ji?'],
+  ['půl procenta s desetinnou čárkou', 1250, 'Zákazník chce slevu 12,5 %. Dáš mu ji?'],
+  ['setiny procenta', 1234, 'Zákazník chce slevu 12,34 %. Dáš mu ji?'],
+  ['nejmenší sleva', 1, 'Zákazník chce slevu 0,01 %. Dáš mu ji?'],
+  ['nejvyšší sleva', 10000, 'Zákazník chce slevu 100 %. Dáš mu ji?'],
+])('sleva s výší, %s: věta řekne požadovanou výši česky', async (_case, requested_discount_bp, sentence) => {
+  const card = await about({ topic_kind: 'discount', requested_discount_bp });
+
+  expect(textsOf(card)).toEqual([sentence]);
+});
+
+it.each([
+  ['výše je `null`', { topic_kind: 'discount', requested_discount_bp: null }],
+  ['výše chybí', { topic_kind: 'discount' }],
+] as const)('sleva bez výše (%s): věta o slevě bez čísla', async (_case, topic) => {
+  const card = await about(topic);
+
+  expect(textsOf(card)).toEqual(['Zákazník chce slevu. Dáš mu ji?']);
+});
+
+it.each([
+  ['complaint', 'Zákazník si stěžuje. Tady potřebuju tebe.'],
+  ['work_date', 'Zákazník řeší termín práce. Tady potřebuju tebe.'],
+  ['other', SENTENCE],
+] as const)('téma %s má svou větu', async (topic_kind, sentence) => {
+  const card = await about({ topic_kind });
+
+  expect(textsOf(card)).toEqual([sentence]);
+});
+
+it('výše slevy patří jen ke slevě: u stížnosti se číslo neukáže', async () => {
+  const card = await about({ topic_kind: 'complaint', requested_discount_bp: 2000 });
+
+  expect(textsOf(card)).toEqual(['Zákazník si stěžuje. Tady potřebuju tebe.']);
+});
+
+it('bez tématu zůstane obecná věta, i když výše přišla', async () => {
+  const card = await about({ requested_discount_bp: 2000 });
+
+  expect(textsOf(card)).toEqual([SENTENCE]);
+});
+
+it('téma, které aplikace nezná: obecná věta, nic nespadne', async () => {
+  const card = await about({ topic_kind: 'holub' as never });
+
+  expect(textsOf(card)).toEqual([SENTENCE]);
+});
+
+it('poslední zpráva nic neříká: o slevě mluví věta a pod ní zůstane karta se slovy zákazníka', async () => {
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'díky', truncated: false, ...received }, null, { topic_kind: 'discount', requested_discount_bp: 2000 }));
+
+  expect(textsOf(card)).toEqual(['Zákazník chce slevu 20 %. Dáš mu ji?', `Horáková · ${STAMP}`, '„díky“']);
 });

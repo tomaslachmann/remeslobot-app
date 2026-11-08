@@ -44,7 +44,9 @@ use App\Support\Tenancy\CompanyContext;
  * nepustí: podle druhu dostane model další pokus, nebo tah skončí předáním
  * ({@see ClaimKind::endsTurnWithoutSupport()}). Když brána rozhodne „navrhni“, odpověď jde na kartu
  * schválení ({@see defer()}, #630); zákazník mezitím dostane šablonu a tah končí (režim,
- * {@see TurnMode::handOver()}).
+ * {@see TurnMode::handOver()}). Když Bára věc nechává na řemeslníkovi (tvrzení `handoff`, #629), položí
+ * mu otázku ({@see ReplyDraft::handedOff()}): samotné předání končí tah a šablonu zákazníkovi pošle
+ * záloha režimu, vedle jiných tvrzení odpověď pokračuje a otázka vznikne vedle ní.
  *
  * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
  * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
@@ -65,6 +67,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         .'Čas říkáš stejně: volný čas na zaměření ze scénáře tvrzením slot, termín tohoto zákazníka tvrzením appointment, den ze scénáře (třeba kdy je řemeslník zpátky) tvrzením dated_topic. '
         .'Místo času napiš {claim:n}, doplní se sám i s předložkou, třeba „Můžu vám nabídnout {claim:1}.“ Odpověď s časem může počkat na souhlas řemeslníka. '
         .'Termín, který čeká na potvrzení řemeslníka, neříkej, řekni zákazníkovi, že to ověříš. Další volné časy a časy na práci řekne řemeslník, zeptej se ho přes ask_tradesman. '
+        .'Když o něčem musí rozhodnout řemeslník (sleva, reklamace, termín práce, který nejde domluvit přes volné časy), nic neslibuj a přidej tvrzení handoff: řekneš mu to ty. Když je to jediné tvrzení, tvůj text se neposílá a zákazník dostane krátkou větu, že mu to řekne řemeslník sám. Když zákazníkovi říkáš i něco jiného (třeba cenu), dej do textu {claim:n} za tvrzení handoff: doplní se tam část věty, že se zeptáš, třeba „Vyjde to {claim:1}, {claim:2}.“ Otázku přes ask_tradesman k tomu nepokládej. Co už u řemeslníka čeká (pending_questions), znovu nepředávej a pošli ask_tradesman jen s waiting_for. '
         .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';
 
     public const string SENT = 'Odpověď odešla zákazníkovi.';
@@ -76,6 +79,10 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const string CANNOT_REPLY = 'Tady odpověď neodejde.';
 
     public const string NOT_SENT = 'Odpověď neodešla, přepiš ji a zavolej nástroj znovu.';
+
+    public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
+
+    public const string ONE_HANDOFF = 'Řemeslníkovi předej v jedné odpovědi jen jednu věc, nic neodešlo. Pošli jedno tvrzení handoff: vyber, o čem má rozhodnout, a slevu, kterou zákazník chce, dej do requested_discount_bp.';
 
     /** Zpráva řemeslníkovi u odpovědi, která odešla bez ptaní, podle rodu persony: ženský, mužský tvar. */
     private const array NOTICE = ['Zákazníkovi jsem rovnou odpověděla: „%s“', 'Zákazníkovi jsem rovnou odpověděl: „%s“'];
@@ -140,6 +147,10 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         // řemeslníkovi u „proveď a oznam“ vznikla před odesláním a pod svým klíčem už je (`TurnNotice`).
         if ($this->holds($turn, [$run->idempotencyKey])) {
             return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true);
+        }
+        $handedOff = app(ReplyDraft::class)->handedOff($call, $run);
+        if ($handedOff !== null) {
+            return $handedOff;
         }
         $draft = $this->draft($call, $run, sends: true);
 

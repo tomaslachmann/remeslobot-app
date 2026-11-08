@@ -32,21 +32,48 @@ final readonly class TurnHandoff
     ) {}
 
     /**
-     * Předání z tahu (klíč `turn:{turn_id}:handoff`). Vrátí ID návrhu.
+     * Předání z tahu (klíč `turn:{turn_id}:handoff`). Vrátí ID návrhu. `$topic` jsou pole z tvrzení
+     * `handoff` (#629): o čem má řemeslník rozhodnout; záloha je nemá.
      *
      * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
+     * @param  array<string, mixed>  $topic
      */
-    public function ask(AssistantTurn $turn, FallbackReason $reason, bool $customerNotified, array $pendingTools): string
+    public function ask(AssistantTurn $turn, FallbackReason $reason, bool $customerNotified, array $pendingTools, array $topic = []): string
     {
         $key = TurnKey::handoff($turn->id);
         $proposalId = $this->existing($turn->companyId, $key)
-            ?? $this->raise($turn, $key, $this->refs($turn, $reason, $pendingTools, $customerNotified));
+            ?? $this->raise($turn, $key, [...$this->refs($turn, $reason, $pendingTools, $customerNotified), ...$topic]);
 
         if (! $this->journal->steps($turn)->hasProposal($proposalId)) {
             $this->journal->recordProposal($turn, $proposalId);
         }
 
         return $proposalId;
+    }
+
+    /**
+     * Otázka předání téhož tématu a částky, která z dřívějšího tahu v místnosti ještě čeká na
+     * řemeslníka (#629); `null`, když nečeká. Nová částka, kterou zákazník řekl, musí k řemeslníkovi
+     * dojít, proto jiná částka založí novou otázku; `null` žádnou novou částku nepřináší. Rozlišuje se
+     * jen podle polí tvrzení, jazyk kód nečte (ADR 0041). Předání z tohoto tahu se nepočítá: to je
+     * obnova, ne zákazník, který se ptá znovu.
+     *
+     * @param  array<string, mixed>  $topic
+     */
+    public function waiting(AssistantTurn $turn, array $topic): ?string
+    {
+        $subject = $this->subjects->proposalSubjectOf($turn);
+        $discount = $topic['requested_discount_bp'] ?? null;
+
+        foreach (CompanyContext::run($turn->companyId, fn () => $this->proposals->pendingFor($subject, QuestionType::NAME)) as $question) {
+            $payload = $question->payload;
+            if ($question->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
+                && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {
+                return $question->id;
+            }
+        }
+
+        return null;
     }
 
     /**

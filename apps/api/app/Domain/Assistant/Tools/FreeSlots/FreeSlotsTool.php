@@ -129,7 +129,7 @@ final readonly class FreeSlotsTool implements Free, TurnTool
             'to' => (string) $input->to,
             'earliest_start' => IsoTimeRange::instantIn($free->earliest, $timezone),
             'minutes' => $free->minutes,
-            'windows' => array_map(fn (TimeRange $window) => ['id' => new FreeWindow($company->id, $worker, $window, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window, $timezone)], $free->windows),
+            'windows' => array_map(fn (TimeRange $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window, $timezone)], $free->windows),
         ]);
     }
 }

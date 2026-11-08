@@ -4,21 +4,24 @@ namespace App\Domain\Proposals\Types\Question\Contents\InitiatedLimit;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
 /**
- * Otázka po stropu zahajovaných zpráv (#36, rozhodnutí zakladatele 3. 11. 2026, bod 3:
- * „Odmítnout + zeptat se“): `{"kind": "initiated_limit", "local_date": …, "limit": 3}`.
- * Parťák zákazníkovi místnosti (subjekt návrhu) ten den sám napsal už `limit` zpráv a další
- * neposlal. Jen odkazy a čísla, větu složí aplikace. Řemeslník odpovídá vlastními slovy;
- * jeho pokyn („napiš mu“) je pak zpráva na pokyn řemeslníka a do stropu se nepočítá.
+ * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus.
+ * Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
  */
 final readonly class InitiatedLimitContent extends QuestionContentModule
 {
     public const string NAME = 'initiated_limit';
+
+    private const string SEND = 'send_anyway';
+
+    private const string SKIP = 'do_not_send';
 
     public function name(): string
     {
@@ -31,6 +34,8 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
             'kind' => PayloadSchema::names($this->name()),
             'local_date' => PayloadSchema::DATE,
             'limit' => PayloadSchema::COUNT,
+        ], [
+            'withdrawal' => self::withdrawalShape(),
         ]);
     }
 
@@ -38,6 +43,14 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
     {
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::count($payload, 'limit', $code);
+        if (array_key_exists('withdrawal', $payload)) {
+            $withdrawal = PayloadFields::object($payload, 'withdrawal', $code);
+            PayloadSchema::only($withdrawal, self::withdrawalShape(), $code);
+            PayloadFields::id($withdrawal, 'message_id', $code);
+            if (PayloadFields::count($withdrawal, 'attempt', $code) < 1) {
+                throw new Rejection($code, 'Pokus o odeslání musí být kladný.');
+            }
+        }
 
         try {
             LocalDate::fromString(PayloadFields::text($payload, 'local_date', $code));
@@ -48,12 +61,28 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
 
     public function options(array $payload): array
     {
-        return [];
+        return isset($payload['withdrawal']) ? [self::SEND, self::SKIP] : [];
     }
 
-    /** Odpověď vlastními slovy dostane parťák v dalším tahu; kód jí nerozumí. */
-    public function command(array $payload, array $answer): null
+    public function command(array $payload, array $answer): ?CommandCall
     {
-        return null;
+        $withdrawal = $payload['withdrawal'] ?? null;
+        if (($answer['option'] ?? null) !== self::SEND || ! is_array($withdrawal)) {
+            return null;
+        }
+
+        return new CommandCall(SendOverInitiatedLimitCommand::NAME, [
+            'message_id' => $withdrawal['message_id'],
+            'attempt' => $withdrawal['attempt'],
+        ]);
+    }
+
+    /** @return array{type: string, properties: array<string, mixed>, required: list<string>, additionalProperties: false} */
+    private static function withdrawalShape(): array
+    {
+        return PayloadSchema::object([
+            'message_id' => PayloadSchema::ID,
+            'attempt' => ['type' => 'integer', 'minimum' => 1],
+        ]);
     }
 }

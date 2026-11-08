@@ -40,7 +40,7 @@ function payloadSamples(): array
         'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek']]],
         'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.']],
         'weekend_reminders' => ['question', ['kind' => 'weekend_reminders']],
-        'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3]],
+        'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => $id, 'attempt' => 1]]],
         'handoff' => ['question', [
             'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => $id,
             'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'day_schedule']], 'customer_notified' => false,

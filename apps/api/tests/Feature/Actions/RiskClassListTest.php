@@ -114,6 +114,7 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordLookup' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,
+        'App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\UndoMessage' => $settings,
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,

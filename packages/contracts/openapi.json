@@ -3563,6 +3563,24 @@
                                             "limit": {
                                                 "type": "integer",
                                                 "minimum": 0
+                                            },
+                                            "withdrawal": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "message_id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "attempt": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                    }
+                                                },
+                                                "required": [
+                                                    "message_id",
+                                                    "attempt"
+                                                ],
+                                                "additionalProperties": false
                                             }
                                         },
                                         "required": [

@@ -110,11 +110,11 @@ final readonly class Proposals
      *
      * @throws Rejection
      */
-    public function approvedInput(string $proposalId, string $subjectType, string $subjectId, string $command): ?array
+    public function approvedInput(string $proposalId, string $subjectType, string $subjectId, string $command, ?string $proposalType = null): ?array
     {
         $proposal = Str::isUuid($proposalId) ? Proposal::query()->whereKey($proposalId)->first() : null;
 
-        if ($proposal === null || $proposal->status !== ProposalStatus::Answered || $proposal->subject_type !== $subjectType || $proposal->subject_id !== $subjectId) {
+        if ($proposal === null || $proposal->status !== ProposalStatus::Answered || ($proposalType !== null && $proposal->type !== $proposalType) || $proposal->subject_type !== $subjectType || $proposal->subject_id !== $subjectId) {
             return null;
         }
         // Vyřízení zná tvar návrhu svého typu: příkaz vrátí jen u souhlasu.

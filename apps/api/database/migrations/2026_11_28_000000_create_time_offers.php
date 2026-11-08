@@ -10,7 +10,10 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Časy, které Bára zákazníkovi nabídla (#714): komu, kdy, kterého člena a jaký druh termínu.
  * Řádek vzniká, až když odpověď přijaly odchozí zprávy; platí jen, dokud zpráva zákazníkovi opravdu
- * odešla (`message_id`, stav čte {@see OfferedTimes}).
+ * odešla (`message_id`, stav čte {@see OfferedTimes}). `hold_deadline` je lhůta vypočtená při zápisu.
+ *
+ * TODO(#296): retence a výmaz člověka: řádky odkazují na člověka a zprávu přes `restrictOnDelete` (ADR 0040).
+ * TODO(#240): sloučení lidí musí převést `person_id` na výsledný záznam.
  */
 return new class extends Migration
 {
@@ -27,6 +30,7 @@ return new class extends Migration
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
             $table->timestampTz('offered_at');
+            $table->timestampTz('hold_deadline');
             $table->index(['company_id', 'person_id', 'starts_at']);
         });
         DB::statement("alter table time_offers add constraint time_offers_kind_check check (kind in ('survey', 'work'))");

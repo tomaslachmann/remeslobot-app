@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
 use App\Domain\Actions\Result;
+use Carbon\CarbonImmutable;
 
 /**
  * Port: tvrzení schválené odpovědi zákazníkovi ověřená znovu při schválení (#630). Řemeslník
@@ -23,9 +24,10 @@ interface ApprovedClaims
 
     /**
      * Schválená odpověď přijatá odchozími zprávami (`$sent`) nese čas pro zákazníka: zapíše se pod
-     * `$idempotencyKey`, jako by odešel přímo z tahu (#714). Volá se v transakci exekutora.
+     * `$idempotencyKey`, jako by odešel přímo z tahu (#714). `$offeredAt` je vznik návrhu: tehdy čas
+     * prošel lhůtou, ne až při schválení. Volá se v transakci exekutora.
      *
      * @param  array<string, mixed>  $reply
      */
-    public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey): void;
+    public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey, CarbonImmutable $offeredAt): void;
 }

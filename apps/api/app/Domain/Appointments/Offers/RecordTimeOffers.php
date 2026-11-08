@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -22,11 +23,13 @@ use Illuminate\Support\Str;
 final readonly class RecordTimeOffers implements Action, ConcernsCustomer, CustomerNever, Free
 {
     /**
+     * @param  string  $offeredAt  chvíle, kdy čas prošel lhůtou při sestavení nabídky (ISO 8601)
      * @param  list<array{worker_user_id: string, kind: string, starts_at: string, ends_at: string}>  $offers
      */
     public function __construct(
         public string $personId,
         public string $messageId,
+        public string $offeredAt,
         public array $offers,
     ) {}
 
@@ -37,7 +40,8 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
 
     public function handle(ActionContext $context): array
     {
-        $now = CarbonImmutable::now();
+        // Lhůta z chvíle nabídky se ukládá: pondělní nabídku nepřepočítá dnešní pracovní doba.
+        $holdDeadline = app(HoldDeadline::class)->after(CarbonImmutable::parse($this->offeredAt))->toIso8601String();
 
         foreach ($this->offers as $offer) {
             DB::table('time_offers')->insert([
@@ -46,7 +50,8 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
                 'company_id' => CompanyContext::current(),
                 'person_id' => $this->personId,
                 'message_id' => $this->messageId,
-                'offered_at' => $now->toIso8601String(),
+                'offered_at' => $this->offeredAt,
+                'hold_deadline' => $holdDeadline,
             ]);
         }
 

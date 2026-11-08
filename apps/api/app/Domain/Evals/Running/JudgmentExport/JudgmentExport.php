@@ -5,15 +5,17 @@ namespace App\Domain\Evals\Running\JudgmentExport;
 use App\Domain\Ai\Calls\Secrets;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Evals\Cases\EvalCase;
-use App\Domain\Evals\Running\BudgetExhausted;
+use App\Domain\Evals\Running\SuiteReport;
 use App\Support\Logging\SafeLog;
 use Closure;
+use LogicException;
 use stdClass;
 use Throwable;
 
 /**
- * Stav jednoho exportu, sdílený mezi spouštěčem a oběma soudci pouze po dobu příkazu. Paměť verdiktů
- * běhu ({@see self::captureOnce()}) platí i bez exportu, {@see self::begin()} ji maže v každém běhu.
+ * Stav jednoho exportu pro soudce (ADR 0045), sdílený mezi spouštěčem a kontrolami po dobu příkazu.
+ *
+ * @phpstan-import-type Judgment from SuiteReport
  */
 final class JudgmentExport
 {
@@ -39,8 +41,11 @@ final class JudgmentExport
 
     private ?string $variant = null;
 
-    /** @var array<string, mixed> */
-    private array $verdicts = [];
+    /** @var array<string, string> id položky běhu podle obsahu posouzení */
+    private array $itemIds = [];
+
+    /** @var list<Judgment> */
+    private array $judgments = [];
 
     public function __construct(private readonly JudgmentKinds $kinds) {}
 
@@ -60,7 +65,8 @@ final class JudgmentExport
         $this->current = isset($this->runs[$key]) ? $key : null;
         $this->incomplete = false;
         $this->toolResults = [];
-        $this->verdicts = [];
+        $this->itemIds = [];
+        $this->judgments = [];
     }
 
     public function recordToolResult(ToolResult $result, string $turn, int $replySeq, int $index): void
@@ -80,6 +86,7 @@ final class JudgmentExport
         if ($this->current !== null) {
             $this->runs[$this->current]['status'] = $status === 'completed' && $this->incomplete ? 'incomplete' : $status;
             $this->current = null;
+            $this->itemIds = [];
         }
     }
 
@@ -103,58 +110,32 @@ final class JudgmentExport
     }
 
     /**
-     * @template T
+     * Položka pro soudce a záznam, že běh na ni čeká. Stejné posouzení (`$sameAs`) má v jednom běhu
+     * jednu položku a soudce ho posoudí jednou; každá varianta dostane záznam s id té položky.
      *
      * @param  list<string>  $claims
      * @param  list<string>  $text
      * @param  array<string, mixed>  $context
-     * @param  Closure(): T  $judge
      * @param  list<string>|null  $shownText  výchozí je shodný s posuzovaným textem
-     * @return T
-     *
-     * @param-immediately-invoked-callable $judge
      */
-    public function capture(string $kind, string $companyId, array $claims, array $text, array $context, Closure $judge, ?array $shownText = null): mixed
+    public function submit(string $kind, string $companyId, array $claims, array $text, array $context, ?array $shownText = null, ?string $sameAs = null): void
     {
-        $index = $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText);
-
-        try {
-            $verdict = $judge();
-            if ($index !== null) {
-                $this->items[$index]['current_verdict'] = $verdict;
-            }
-
-            return $verdict;
-        } catch (Throwable $e) {
-            if ($index !== null) {
-                $this->items[$index]['status'] = BudgetExhausted::in($e) === null ? 'failed' : 'budget_exhausted';
-                $this->incomplete = true;
-            }
-
-            throw $e;
+        $id = $sameAs === null ? null : ($this->itemIds[$sameAs] ?? null);
+        $id ??= $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText);
+        if ($sameAs !== null) {
+            $this->itemIds[$sameAs] = $id;
         }
+        $this->judgments[] = ['id' => $id, 'kind' => $kind, 'variant' => $this->variant, 'claims' => count($claims)];
     }
 
     /**
-     * Stejné posouzení (`$key`) se v jednom běhu vyžádá jednou a má jednu položku exportu, i když ho
-     * chce víc variant. Další opakování se soudí znovu, jinak by se chyba jednoho verdiktu započítala
-     * za všechna. Posouzení, které selhalo, se nepamatuje.
+     * Na co čeká právě přehraný běh; platí do dalšího {@see self::begin()}.
      *
-     * @template T
-     *
-     * @param  list<string>  $claims
-     * @param  list<string>  $text
-     * @param  array<string, mixed>  $context
-     * @param  Closure(): T  $judge
-     * @param  list<string>|null  $shownText  výchozí je shodný s posuzovaným textem
-     * @return T
-     *
-     * @param-immediately-invoked-callable $judge
+     * @return list<Judgment>
      */
-    public function captureOnce(string $key, string $kind, string $companyId, array $claims, array $text, array $context, Closure $judge, ?array $shownText = null): mixed
+    public function judgments(): array
     {
-        /** @var T */
-        return $this->verdicts[$key] ??= $this->capture($kind, $companyId, $claims, $text, $context, $judge, $shownText);
+        return $this->judgments;
     }
 
     /**
@@ -164,9 +145,8 @@ final class JudgmentExport
      */
     public function skipped(string $kind, string $companyId, array $claims, array $text, array $context, string $status): void
     {
-        if ($this->add($kind, $companyId, $claims, $text, $context, $status) !== null) {
-            $this->incomplete = true;
-        }
+        $this->add($kind, $companyId, $claims, $text, $context, $status);
+        $this->incomplete = true;
     }
 
     /**
@@ -175,10 +155,11 @@ final class JudgmentExport
      * @param  array<string, mixed>  $context
      * @param  list<string>|null  $shownText
      */
-    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): ?int
+    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): string
     {
+        // Export je povinný: položka mimo běh by zmizela a běh by tiše neměl co čekat na soudce.
         if ($this->current === null) {
-            return null;
+            throw new LogicException('Položka pro soudce mimo běh evalu.');
         }
 
         $run = $this->runs[$this->current];
@@ -201,14 +182,14 @@ final class JudgmentExport
         }
 
         $this->items[] = [
-            'id' => $prefix.':'.$ordinal,
+            'id' => $id = $prefix.':'.$ordinal,
             'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
             'status' => $status, 'claims' => $claims, 'text' => $text, 'shown_text' => $shownText ?? $text,
             'current_verdict' => null, 'context' => $context,
             'evidence' => $evidence, 'evidence_status' => $evidenceStatus,
         ];
 
-        return array_key_last($this->items);
+        return $id;
     }
 
     /** @return array{format_version: int, runs: list<array{case: string, run: int, status: string}>, items: list<array<array-key, mixed>>} */
@@ -252,6 +233,7 @@ final class JudgmentExport
         $this->incomplete = false;
         $this->variant = null;
         $this->toolResults = [];
-        $this->verdicts = [];
+        $this->itemIds = [];
+        $this->judgments = [];
     }
 }

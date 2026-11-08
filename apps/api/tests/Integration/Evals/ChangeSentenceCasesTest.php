@@ -1,9 +1,7 @@
 <?php
 
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Evals\Cases\CaseLoader;
-use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\SentenceJudge;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
@@ -36,48 +34,39 @@ function sentenceRunTomorrow(): string
     return CarbonImmutable::now('Europe/Prague')->modify('+1 day')->format('Y-m-d');
 }
 
-/** @return list<Prompt> */
-function judgePrompts(array $prompts): array
-{
-    return array_values(array_filter($prompts, fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
-}
-
 it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, otázka řemeslníka jde zvlášť a soudce dostane větu a data, ze kterých vznikla', function () {
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
-        'judge' => [ScriptedModel::sentenceVerdicts(6)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertExitCode(3);
 
     [$sentence] = ChangeSentences::prompts($model);
     $data = ChangeSentences::data($sentence);
-    $prompt = judgePrompts($model->prompts())[0];
-    $judge = json_decode($prompt->stablePrefix[1]->text, true);
+    $item = EvalRuns::judgments($this->reports)['items'][0];
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
-        ->and($prompt->stablePrefix[0]->text)->toStartWith('Posuzuješ jednu větu')
         // Jeho otázka je před Minule, ale odpovědi na ni jsou ve změnách: model ji dostane zvlášť, v obalu se zdrojem.
         ->and(array_column($data['tradesman_messages'], 'body'))->toBe(['Co mám zítra? A kdy jsem byl naposledy u Horáka?'])
         ->and(array_column($data['tradesman_messages'], 'source'))->toBe(['app'])
         // Změnou ani věcí není: změny a jejich počet jsou jen to, co napsal parťák.
         ->and(array_column($data['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
         ->and($data['changes_total'])->toBe(3)
-        ->and($prompt->messages[0]->content[0]->text)->toContain('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')
+        ->and($item['text'])->toBe(['Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.'])
         // Soudce má táž data jako model věty, i s jeho otázkou, ne kontext tahu.
-        ->and(array_diff_key($judge['sentence_data'], ['now' => 0]))->toBe(array_diff_key($data, ['now' => 0]))
-        ->and($judge['sentence_data']['tradesman_messages'])->toBe($data['tradesman_messages'])
-        ->and($judge)->not->toHaveKey('conversation');
+        ->and(array_diff_key($item['context'], ['now' => 0]))->toBe(array_diff_key($data, ['now' => 0]))
+        ->and($item['context']['tradesman_messages'])->toBe($data['tradesman_messages'])
+        ->and($item['context'])->not->toHaveKey('conversation');
 });
 
-it('když věta z tahu nevznikne, běh neprojde a soudce se neptá', function () {
+it('když věta z tahu nevznikne, běh neprojde a soudce nedostane co posoudit', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00', 'Europe/Prague'));
-    $model = ScriptedModel::swap([
+    ScriptedModel::swap([
         'turn' => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')],
         'sentence' => [ChangeSentences::reply('')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka'], '--export-judgments' => true])->assertFailed();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka']])->assertExitCode(1);
 
     $export = EvalRuns::judgments($this->reports);
     expect($export['runs'][0]['status'])->toBe('incomplete')
@@ -85,14 +74,13 @@ it('když věta z tahu nevznikne, běh neprojde a soudce se neptá', function ()
         ->and($export['items'][0]['claims'])->not->toBeEmpty();
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe(['věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu'])
-        ->and(judgePrompts($model->prompts()))->toBe([]);
+        ->and(EvalRuns::report($this->reports)['cases'][0]['results'][0]['judgments'])->toBe([]);
 });
 
 it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty běh neprojde', function (string $sentence, array $failures) {
     ScriptedModel::swap([
         'turn' => [Reply::withText('Zítra máš tři schůzky, u Horáka, Dvořákové a Malého jsi byl minulý týden.')],
         'sentence' => [ChangeSentences::reply($sentence)],
-        'judge' => [ScriptedModel::sentenceVerdicts(7)],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);

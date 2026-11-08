@@ -2,7 +2,6 @@
 
 namespace App\Domain\Evals\Kinds\ChangeSentence;
 
-use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceWriter;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\CompanyAssistantPersonas;
@@ -16,7 +15,8 @@ use Illuminate\Contracts\Container\Container;
 /**
  * Jeden běh případu `change_sentence`: pro každou variantu modelu nový svět se situací z případu,
  * věta touž přípravou jako v aplikaci ({@see ChangeSentenceCheck}), kontroly kódem
- * ({@see SentenceFacts}) a soudce. Do reportu jde za variantu věta, verdikty, cena a latence.
+ * ({@see SentenceFacts}) a položka pro soudce. Do reportu jde za variantu věta, cena a latence;
+ * `claims`, `naturalness` a `judge_call` doplní `evals:conclude`.
  */
 final readonly class ChangeSentencePlay
 {
@@ -81,12 +81,12 @@ final readonly class ChangeSentencePlay
             'sentence' => $verdict->sentence,
             'facts' => $facts,
             'waiting_total' => $verdict->data['waiting_total'] ?? 0,
-            'naturalness' => $verdict->naturalness,
+            'naturalness' => null,
             'claim_ids' => $ids,
-            'claims' => array_map(fn (array $claim, int $index) => ['id' => $ids[$index], 'verdict' => $claim['verdict'], 'reason' => $claim['reason']], $verdict->claims, array_keys($verdict->claims)),
-            'failures' => [...$verdict->failures(), ...($facts?->failures() ?? [])],
+            'claims' => [],
+            'failures' => [...$verdict->problems, ...($facts?->failures() ?? [])],
             'sentence_call' => self::measured($sentenceCall),
-            'judge_call' => self::measured(self::call($records, Prompt::PURPOSE_EVAL)),
+            'judge_call' => null,
         ];
     }
 

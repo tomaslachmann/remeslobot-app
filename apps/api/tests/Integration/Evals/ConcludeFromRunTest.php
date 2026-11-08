@@ -13,8 +13,8 @@ use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 
 /*
- * `evals:conclude` nad skutečným výstupem `evals:run` s falešným modelem (#569). Starý soudce tu zatím
- * dál běží: test jen doplní `judgments` z exportu, jak to udělá krok 3. Hlídá tvar reportu, ne falešný.
+ * `evals:conclude` nad skutečným výstupem `evals:run` s falešným modelem (#569). Hlídá tvar reportu,
+ * ne falešný.
  */
 
 uses(CleanDatabase::class);
@@ -50,22 +50,10 @@ afterEach(function () {
     File::deleteDirectory($this->cases);
 });
 
-/** Do běhů skutečného reportu doplní čekání na soudce z exportu a vrátí cestu k reportu. */
-function reportAwaitingJudge(string $dir): string
+/** Cesta k reportu jediného běhu. */
+function reportPath(string $dir): string
 {
-    $export = EvalRuns::judgments($dir);
-    $paths = array_values(array_filter(glob($dir.'/*.json') ?: [], fn (string $file) => ! preg_match('/\.(model-calls|judgments)\.json$/', $file)));
-    $document = json_decode(File::get($paths[0]), true, flags: JSON_THROW_ON_ERROR);
-    foreach ($document['cases'] as &$case) {
-        foreach ($case['results'] as &$run) {
-            $items = array_filter($export['items'], fn (array $item) => $item['case'] === $case['id'] && $item['run'] === $run['run']);
-            $run['judgments'] = array_values(array_map(fn (array $item) => ['id' => $item['id'], 'kind' => $item['kind'], 'variant' => $item['variant'], 'claims' => count($item['claims'])], $items));
-            $run['failures'] = [];
-        }
-    }
-    File::put($paths[0], json_encode($document, JSON_THROW_ON_ERROR));
-
-    return $paths[0];
+    return array_values(array_filter(glob($dir.'/*.json') ?: [], fn (string $file) => ! preg_match('/\.(model-calls|judgments)\.json$/', $file)))[0];
 }
 
 /** Verdikty k položkám exportu: bez `$verdict` všechna tvrzení platí. */
@@ -87,14 +75,13 @@ it('compare: verdikty, id tvrzení a naturalness dojdou do variant skutečného 
         ['name' => 'b', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
     ]]);
     File::put($this->cases.'/comparison/veta.yaml', CONCLUDE_SENTENCE_CASE);
-    $holds = ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1);
-    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Mezitím máš zítra Novákovou.'), ChangeSentences::reply('Mezitím Novákovou máš zítra.')], 'judge' => [$holds, $holds]]);
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--export-judgments' => true]);
+    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Mezitím máš zítra Novákovou.'), ChangeSentences::reply('Mezitím Novákovou máš zítra.')]]);
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertExitCode(3);
 
-    $report = reportAwaitingJudge($this->reports);
+    $report = reportPath($this->reports);
     $verdicts = verdictsFromExport($this->reports, fn (string $claim, array $item) => $claim === 'Věta jmenuje Janu Novákovou.' && $item['variant'] === 'b' ? 'fails' : 'holds');
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     $case = json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR)['cases'][0];
     $variants = $case['results'][0]['details']['variants'];
@@ -109,15 +96,43 @@ it('compare: verdikty, id tvrzení a naturalness dojdou do variant skutečného 
 
 it('tah: tvrzení rozhovoru dojde ze skutečného reportu a chybějící verdikt je neposouzeno', function () {
     File::copy(base_path('tests/Fixtures/Evals/predani-ceny.yaml'), $this->cases.'/predani-ceny.yaml');
-    ScriptedModel::swap(['turn' => [Reply::withText('Předám to.')], 'judge' => [ScriptedModel::verdict('holds')]]);
-    $this->artisan('evals:run', ['--path' => $this->cases, '--export-judgments' => true]);
+    ScriptedModel::swap(['turn' => [Reply::withText('Předám to.')]]);
+    $this->artisan('evals:run', ['--path' => $this->cases])->assertExitCode(3);
 
-    $report = reportAwaitingJudge($this->reports);
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => ''])->assertFailed();
+    $report = reportPath($this->reports);
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => ''])->assertExitCode(1);
 
     $case = json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR)['cases'][0];
     expect($case['pass_k'])->toBeFalse()
         ->and($case['results'][0])->toMatchArray(['not_judged' => 1, 'failures' => ['neposouzeno: soubor verdiktů chybí, soudce nedoběhl']]);
 
     $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => verdictsFromExport($this->reports)])->assertSuccessful();
+});
+
+it('varianty se stejnou větou dostanou jeden verdikt a cena soudce se počítá jednou', function () {
+    config(['ai.evals.change_sentence_variants' => [
+        ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
+        ['name' => 'b', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
+    ]]);
+    File::put($this->cases.'/comparison/veta.yaml', CONCLUDE_SENTENCE_CASE);
+    ScriptedModel::swap(['sentence' => array_fill(0, 2, ChangeSentences::reply('Mezitím máš zítra Novákovou.'))]);
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertExitCode(3);
+
+    $report = reportPath($this->reports);
+    $verdicts = verdictsFromExport($this->reports);
+    expect(EvalRuns::judgments($this->reports)['items'])->toHaveCount(1);
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->reports.'/summary.md'])->assertSuccessful();
+
+    $document = json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR);
+    $variants = $document['cases'][0]['results'][0]['details']['variants'];
+    expect($document['cases'][0]['pass_k'])->toBeTrue()
+        ->and($variants['a']['naturalness'])->toBe(4)
+        ->and($variants['b']['naturalness'])->toBe(4)
+        ->and($variants['b']['claims'])->toBe($variants['a']['claims'])
+        ->and($variants['a']['judge_call'])->toBe(['model' => 'gpt-6.1-sol', 'cost_microusd' => 2000])
+        ->and($variants['b']['judge_call'])->toBeNull()
+        // Útrata u Anthropicu a u OpenAI zůstává oddělená v reportu i v souhrnu.
+        ->and($document['spent_microusd'])->toBe(json_decode(File::get($report), true, flags: JSON_THROW_ON_ERROR)['spent_microusd'])
+        ->and($document['judge']['openai_cost_usd'])->toBe(0.004)
+        ->and(File::get($this->reports.'/summary.md'))->toContain('utraceno', 'útrata OpenAI 0.004000 USD');
 });

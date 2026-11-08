@@ -35,7 +35,6 @@ final readonly class JudgeVerdict
 
     /**
      * Popis každého tvrzení, které neprošlo, nebo jedno „neposouzeno“.
-     * TODO(#569): stejný text skládají `JudgeCheck` a `SentenceVerdict`, krok 3 je o něj připraví.
      *
      * @return list<string>
      */

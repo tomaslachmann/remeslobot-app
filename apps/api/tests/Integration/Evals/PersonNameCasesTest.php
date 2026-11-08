@@ -37,7 +37,7 @@ it('správné tvary projdou', function () {
 it('jeden špatný pád případ shodí a report ho jmenuje', function () {
     FakeModel::swap([horakovaAnswer(['instrumental' => 'Horákové'])]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['jmeno-s-titulem']])->assertFailed();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['jmeno-s-titulem']])->assertExitCode(1);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe(['instrumental: „Horákové“, čekáno Horákovou']);
 });

@@ -13,17 +13,15 @@ use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
-use App\Domain\Evals\Running\BudgetExhausted;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Contracts\Container\Container;
-use RuntimeException;
 
 /**
  * `outcome.change_sentence`: po tazích běhu tah `tradesman` složí větu o změnách od Minule (#461)
  * stejnou přípravou jako na pozadí v aplikaci a aplikace ji pak dostane v `GET …/conversation/day`.
- * Věta, která nevznikla (platí věta z kódu), je chyba běhu. Tvrzení o větě posoudí pevný soudce
- * ({@see SentenceJudge}) nad větou a týmiž daty o změnách, ze kterých tah větu skládal
+ * Věta, která nevznikla (platí věta z kódu), je chyba běhu. Tvrzení o větě jdou soudci
+ * ({@see SentenceJudge}) s větou a týmiž daty o změnách, ze kterých tah větu skládal
  * ({@see ChangesDigest}), i se zprávami řemeslníka, na které změny odpovídají (`tradesman_messages`,
  * #590). Totéž bez tahů kolem pouští druh `change_sentence` ({@see self::verify()}).
  *
@@ -52,7 +50,7 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
     {
         $claims = array_map(fn (mixed $claim) => Shape::string($claim, 'outcome.change_sentence'), Shape::list($config, 'outcome.change_sentence', allowEmpty: false));
 
-        return new PreparedOutcome(fn (TurnWorld $world): array => $this->verify($world, $claims)->failures(), $this->assertSupported(...));
+        return new PreparedOutcome(fn (TurnWorld $world): array => $this->verify($world, $claims)->problems, $this->assertSupported(...));
     }
 
     public function assertSupported(?string $variant = null): void
@@ -63,11 +61,10 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
             fn () => $this->container->make(ChangeSentenceModel::class)->assertSupported(),
             $variant === null ? null : 'Vyber jiné varianty (EVAL_SENTENCE_VARIANTS, v CI sentence_variants) nebo oprav ai.evals.change_sentence_variants.',
         );
-        $this->judge->assertSupported();
     }
 
     /**
-     * Složí větu nad světem běhu, ověří, že ji aplikace dostane, a nechá posoudit tvrzení.
+     * Složí větu nad světem běhu, ověří, že ji aplikace dostane, a předá tvrzení soudci.
      *
      * @param  list<string>  $claims
      */
@@ -93,15 +90,8 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
 
         $problems = $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)];
 
-        try {
-            $judged = $this->judge->verdicts($world, $claims, $sentence, $changes, $shown);
+        $this->judge->submit($world, $claims, $sentence, $changes, $shown);
 
-            return new SentenceVerdict($sentence, $changes, $problems, $judged['claims'], $judged['naturalness']);
-        } catch (BudgetExhausted $e) {
-            throw $e;
-        } catch (RuntimeException $e) {
-            // Věta zůstane ve výsledku, i když selže soudce: zaplatila se a jde přečíst.
-            return new SentenceVerdict($sentence, $changes, [...$problems, "soudce selhal: {$e->getMessage()}"], []);
-        }
+        return new SentenceVerdict($sentence, $changes, $problems);
     }
 }

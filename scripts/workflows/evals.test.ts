@@ -107,14 +107,25 @@ test('model věty ze vstupů dojde do prostředí kroku a prázdný vstup nechá
   assert.equal(resolved(evalsStep().env, {}).AI_CHANGE_SENTENCE_MODEL, '');
 });
 
-// Soudce Sol (#566): export posudků jen se vstupem `sol_judge`, ve výchozím stavu ne. Actions
-// předá vstup typu boolean jako text `true` nebo `false`.
-test('vstup sol_judge přidá export posudků a výchozí stav ho nepřidá', (t) => {
-  assert.deepEqual(addedByInputs(t, { sol_judge: 'true' }), ['--export-judgments']);
-  assert.equal(phpArguments(t, '', { sol_judge: 'false' }).includes('--export-judgments'), false);
-  assert.equal(phpArguments(t, '').includes('--export-judgments'), false);
-});
+// Kód 3 z `evals:run` znamená „čeká na soudce“: krok ho propustí, jiný neúspěch ne.
+function evalsStepExit(t: TestContext, phpExit: number): number | null {
+  const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(join(directory, 'php'), `#!/bin/sh\nexit ${phpExit}\n`);
+  chmodSync(join(directory, 'php'), 0o755);
 
+  return spawnSync('bash', ['-e', '-c', evalsStep().run], {
+    cwd: directory,
+    env: { GITHUB_STEP_SUMMARY: '/dev/null', PATH: `${directory}${delimiter}${process.env.PATH ?? ''}` },
+  }).status;
+}
+
+test('krok evalů propustí jen kód 3, jiný neúspěch shodí job s tímtéž kódem', (t) => {
+  assert.equal(evalsStepExit(t, 0), 0);
+  assert.equal(evalsStepExit(t, 3), 0);
+  assert.equal(evalsStepExit(t, 1), 1);
+  assert.equal(evalsStepExit(t, 2), 2);
+});
 
 const preflight = workflow.jobs['sol-judge-preflight']!;
 const solJudge = workflow.jobs['sol-judge']!;
@@ -125,17 +136,45 @@ function judgeStep(): Step & { run: string } {
   return steps[0] as Step & { run: string };
 }
 
-test('soudce Sol: vstup je ve výchozím stavu vypnutý a běh jen ručně, ne na PR ani v noci', () => {
-  const input = workflow.on.workflow_dispatch.inputs.sol_judge!;
-  assert.equal(input.type, 'boolean');
-  assert.equal(input.default, false);
+test('soudce Sol běží vždy, vstup sol_judge ani volba exportu nejsou; běh jen ručně, ne na PR ani v noci', () => {
+  assert.equal(workflow.on.workflow_dispatch.inputs.sol_judge, undefined);
+  assert.equal(source.includes('export-judgments'), false);
   assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
-  assert.equal(solJudge.if?.includes('inputs.sol_judge'), true);
-  assert.equal(preflight.if, '${{ inputs.sol_judge || inputs.labelled_set }}');
+  assert.equal(preflight.if, undefined);
 });
 
-test('klíč OpenAI má jen krok soudce a nikdo vedle něj klíč k Anthropicu', () => {
-  assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 1);
+const conclude = workflow.jobs['evals-conclude']!;
+
+test('poslední job je evals:conclude: běží i po spadlém soudci, po zrušení ne a bez klíčů', (t) => {
+  assert.equal(Object.keys(workflow.jobs).at(-1), 'evals-conclude');
+  assert.deepEqual(conclude.needs, ['evals', 'sol-judge']);
+  assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set }}');
+  assert.equal(JSON.stringify(conclude).includes('secrets.'), false);
+  assert.equal(conclude.env?.FILE_STORAGE_ROOT, '/tmp/remeslobot-evals-files');
+  const step = conclude.steps.find((candidate) => candidate.run?.includes('evals:conclude')) as Step & { run: string };
+  assert.deepEqual(stubArguments(t, 'php', step.run, {}), ['artisan', 'evals:conclude', '', 'sol-verdicts.json', '--markdown=/dev/null']);
+});
+
+const openAiKeyCheck = preflight.steps.find((step) => step.id === 'openai-key') as Step & { run: string };
+
+test('kontrola klíče OpenAI v preflightu běží první a shodí job, hodnotu nevypíše', (t) => {
+  assert.equal(preflight.steps[0], openAiKeyCheck);
+  assert.equal(openAiKeyCheck.uses, undefined);
+  const check = (key: string) => {
+    const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const summary = join(directory, 'summary');
+    const result = spawnSync('bash', ['-e', '-c', openAiKeyCheck.run], { cwd: directory, encoding: 'utf8', env: { OPENAI_API_KEY: key, GITHUB_STEP_SUMMARY: summary, PATH: process.env.PATH ?? '' } });
+    return { status: result.status, output: result.stdout + result.stderr + (existsSync(summary) ? readFileSync(summary, 'utf8') : '') };
+  };
+  assert.equal(check('').status, 1);
+  assert.match(check('').output, /OPENAI_API_KEY/);
+  assert.deepEqual(check('tajna-hodnota'), { status: 0, output: '' });
+});
+
+test('klíč OpenAI má jen krok soudce a kontrola v preflightu, nikdo vedle něj klíč k Anthropicu', () => {
+  assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 2);
+  assert.equal(openAiKeyCheck.env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
   assert.equal(judgeStep().env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
   assert.equal(JSON.stringify(judgeStep()).includes('ANTHROPIC'), false);
   assert.equal(JSON.stringify(solJudge.env).includes('secrets.'), false);
@@ -150,21 +189,19 @@ test('soudce posílá klíč jen přes ověřené TLS a text z exportu nevykresl
 });
 
 test('preflight instaluje a testuje bez klíčů a jeho selhání předběhne placený eval', () => {
-  assert.equal(JSON.stringify(preflight).includes('secrets.'), false);
+  assert.equal(JSON.stringify(preflight.steps.filter((step) => step !== openAiKeyCheck)).includes('secrets.'), false);
   const runs = preflight.steps.map((step) => step.run);
   assert.ok(runs.includes('pnpm install --frozen-lockfile'));
   assert.ok(runs.includes('pnpm typecheck'));
   assert.ok(runs.includes('pnpm test'));
   assert.equal(job.needs, 'sol-judge-preflight');
   assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
-  assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'skipped'/);
   assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
   assert.match(solJudge.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
 });
 
 test('soudce běží i po neúspěšném evalu, po zrušení ne', () => {
   assert.match(solJudge.if ?? '', /^\$\{\{ !cancelled\(\) && /);
-  assert.equal(source.includes('always() && inputs.sol_judge'), false);
 });
 
 test('bez exportu předá krok soudce prázdnou cestu a „neposouzeno“ napíše run.ts, ne workflow', (t) => {
@@ -179,7 +216,7 @@ test('spadlá instalace nebo test napíše stejné „neposouzeno“ přes notJu
   }
 });
 
-// Označená sada (#567): běh Solu bez evalů. Stejný job jako `sol_judge`, takže nastavení není kde rozejít.
+// Označená sada (#567): běh Solu bez evalů. Stejný job jako běh evalů, takže nastavení není kde rozejít.
 
 test('označená sada: vstup je ve výchozím stavu vypnutý', () => {
   const input = workflow.on.workflow_dispatch.inputs.labelled_set!;
@@ -190,7 +227,7 @@ test('označená sada: vstup je ve výchozím stavu vypnutý', () => {
 test('označená sada nepustí job evals: podmínka začíná její negací a jinak se nemění', () => {
   assert.equal(
     job.if,
-    "${{ !inputs.labelled_set && !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}",
+    "${{ !inputs.labelled_set && !cancelled() && needs.sol-judge-preflight.result == 'success' }}",
   );
 });
 
@@ -200,7 +237,7 @@ test('klíč k Anthropicu má jen job evals, který se sadou neběží', () => {
 });
 
 test('označená sada běží stejným preflightem a stejným jobem soudce, po přeskočených evalech i bez nich', () => {
-  assert.equal(solJudge.if, "${{ !cancelled() && (inputs.sol_judge || inputs.labelled_set) && needs.sol-judge-preflight.result == 'success' }}");
+  assert.equal(solJudge.if, "${{ !cancelled() && needs.sol-judge-preflight.result == 'success' }}");
   assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
 });
 

@@ -37,7 +37,7 @@ it('opakuje každý případ k-krát a pass^k má jen případ, který prošel v
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '3'])
         ->expectsOutputToContain('pass^3: 1 z 2 případů')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     expect($report['summary'])->toBe([
@@ -65,7 +65,7 @@ it('rozpočet zastaví sadu dřív, než by ho další běh mohl přesáhnout; n
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '3', '--max-cost' => '0.0005'])
         ->expectsOutputToContain('Sada skončila dřív')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     expect($fake->remaining())->toBe(1)
@@ -96,7 +96,7 @@ it('model bez ceníku rozpočet hlídat nedovolí: po prvním volání sada skon
     config(['ai.model' => 'neznamy-model']);
     $fake = FakeModel::swap([costlyReply('Ahoj'), costlyReply('Ahoj')]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '2', '--max-cost' => '1'])->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '2', '--max-cost' => '1'])->assertExitCode(1);
 
     expect($fake->remaining())->toBe(1)
         ->and(EvalRuns::report($this->reports)['stopped'])->toContain('nemá v `ai.prices` ceník');
@@ -105,7 +105,7 @@ it('model bez ceníku rozpočet hlídat nedovolí: po prvním volání sada skon
 it('odmítne neplatné opakování a rozpočet dřív, než zavolá model', function (array $options, string $message) {
     $fake = FakeModel::swap([costlyReply('Ahoj')]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, ...$options])->expectsOutputToContain($message)->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases, ...$options])->expectsOutputToContain($message)->assertExitCode(1);
 
     expect($fake->remaining())->toBe(1);
 })->with([
@@ -118,7 +118,7 @@ it('neznámý druh případu a překlep v kontrole odmítne s cestou k souboru',
     File::put($this->cases.'/a.yaml', $yaml);
     FakeModel::swap([]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases])->expectsOutputToContain($message)->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases])->expectsOutputToContain($message)->assertExitCode(1);
 })->with([
     'bez druhu' => ["id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect: {}\n", 'a.yaml: `kind` má být neprázdný řetězec'],
     'neznámý druh' => ["kind: chat\nid: a\n", 'Neznámý `kind` „chat“'],

@@ -58,7 +58,7 @@ final readonly class ReturnedTurns
     public function withQueuedReplies(string $companyId, string $roomId, ?CarbonImmutable $assignedAt, CarbonImmutable $before): array
     {
         $keys = RoomMessage::query()->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)->where('status', OutboundStatus::Queued)->pluck('idempotency_key');
-        $ids = $keys->map(fn (?string $key) => $key === null ? null : TurnKey::turnId($key))->filter()->unique()->values()->all();
+        $ids = $keys->map(fn (mixed $key) => is_string($key) ? TurnKey::turnId($key) : null)->filter()->unique()->values()->all();
 
         if ($ids === []) {
             return [];

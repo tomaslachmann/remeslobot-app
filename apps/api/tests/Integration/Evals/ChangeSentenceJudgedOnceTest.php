@@ -3,8 +3,11 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
 use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\SentenceJudge;
+use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
@@ -121,4 +124,21 @@ it('posouzení, které selhalo, se nepamatuje: další varianta se stejnou věto
     expect(sentenceJudgeCalls($model))->toHaveCount(3)
         ->and(array_column($items, 'variant'))->toBe(['a', 'b', 'c'])
         ->and(array_column($items, 'status'))->toBe(['failed', 'judged', 'judged']);
+});
+
+it('stejná věta nad jinými daty nebo s jinými tvrzeními je jiné posouzení', function () {
+    $model = ScriptedModel::swap(['judge' => array_fill(0, 3, ScriptedModel::sentenceVerdicts(1))]);
+    $export = app(JudgmentExport::class);
+    $export->start(app(CaseLoader::class)->load($this->cases, ['veta']), 1);
+    $export->begin('veta', 1);
+    $world = app(TurnWorlds::class)->create('Hájek podlahy');
+    $judge = app(SentenceJudge::class);
+
+    $judge->verdicts($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 1], $this->same);
+    $judge->verdicts($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 2], $this->same);
+    $judge->verdicts($world, ['Věta jmenuje Petra.'], $this->same, ['waiting_total' => 1], $this->same);
+    $judge->verdicts($world, ['Věta jmenuje Janu.'], $this->same, ['waiting_total' => 1], $this->same);
+
+    expect(sentenceJudgeCalls($model))->toHaveCount(3)
+        ->and($export->document()['items'])->toHaveCount(3);
 });

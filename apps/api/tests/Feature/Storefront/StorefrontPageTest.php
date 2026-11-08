@@ -56,6 +56,11 @@ it('stránka bez JavaScriptu ukáže řemeslníka a formulář, zprávy ze stejn
     $returned = $this->get($url)->assertOk()
         ->assertSee('Zpráva byla přijata.')
         ->assertDontSee('Potřebuji opravit podlahu.');
+    // Stránka s CSRF tokenem a potvrzením se nesmí uložit do žádné cache.
+    foreach ([$form, $returned] as $page) {
+        expect($page->headers->hasCacheControlDirective('no-store'))->toBeTrue()
+            ->and($page->headers->hasCacheControlDirective('private'))->toBeTrue();
+    }
     $this->withUnencryptedCookies(storefrontCookies($returned));
     $this->post($url, ['_token' => storefrontToken($returned), 'text' => 'Jde o kuchyň.'])->assertStatus(303);
 
@@ -160,4 +165,35 @@ it('neexistující výloha vrátí obecnou 404 bez jména jiné firmy', function
     Companies::create('Podlahy Hájek');
 
     $this->get('/neexistujici-vyloha')->assertNotFound()->assertDontSee('Podlahy Hájek');
+});
+
+it('dva prohlížeče u stejné výlohy mají každý svou místnost a svého člověka', function () {
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    foreach (['Zpráva z prvního prohlížeče.', 'Zpráva z druhého prohlížeče.'] as $text) {
+        // Každý prohlížeč začíná bez cookies.
+        $this->unencryptedCookies = [];
+        $form = $this->get($url)->assertOk();
+        $this->withUnencryptedCookies(storefrontCookies($form));
+        $this->post($url, ['_token' => storefrontToken($form), 'text' => $text])->assertStatus(303);
+    }
+
+    $messages = CompanyContext::run($company->id, fn () => RoomMessage::query()->orderBy('id')->get());
+    expect($messages)->toHaveCount(2)
+        ->and($messages[1]->room_id)->not->toBe($messages[0]->room_id)
+        ->and($messages[0]->author_person_id)->not->toBeNull()
+        ->and($messages[1]->author_person_id)->not->toBeNull()->not->toBe($messages[0]->author_person_id);
+});
+
+it('slug se zástupným znakem neotevře výlohu žádné firmy a nic nezapíše', function () {
+    [$first, $second] = Companies::two();
+    $form = $this->get('/'.$first->slug)->assertOk();
+    $this->withUnencryptedCookies(storefrontCookies($form));
+
+    foreach (['/%', '/%25', '/_', '/'.substr($first->slug, 0, 3).'%25', '/_'.substr($first->slug, 1)] as $path) {
+        $this->get($path)->assertNotFound()->assertDontSee($first->name)->assertDontSee($second->name);
+        $this->post($path, ['_token' => storefrontToken($form), 'text' => 'Přes zástupný znak.'])->assertNotFound();
+    }
+    expect(CompanyActions::count($first, 'room_messages'))->toBe(0)
+        ->and(CompanyActions::count($second, 'room_messages'))->toBe(0);
 });

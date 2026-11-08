@@ -17,7 +17,7 @@ export const nativeSystem = {
   /** Kolik přechodů se kdy spustilo. */
   timings: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
-  navigations: [] as { method: 'push' | 'replace' | 'back'; href?: unknown }[],
+  navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'back'; href?: unknown }[],
   /** Stav aplikace, jak ho čte `AppState.currentState`. */
   appState: 'active' as 'active' | 'background',
   /** Kdo poslouchá změny stavu aplikace (`AppState`). */
@@ -232,6 +232,7 @@ export const navigationMock = { HeaderHeightContext: createContext<number | unde
 
 const router = {
   push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
+  navigate: (href: unknown) => nativeSystem.navigations.push({ method: 'navigate', href }),
   replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
   back: () => nativeSystem.navigations.push({ method: 'back' }),
 };

@@ -16,7 +16,7 @@ const labelOf = labelsFrom({ send_anyway: texts.sendAnyway, do_not_send: texts.d
  * Otázka založená před #682 odkaz ani možnosti nemá a odeslat nic neumí. Zůstává oznámením: „Dobře.“
  * ji jako odpověď vlastními slovy zavře bez odeslání, jinak by otevřená zůstala navždy (otázka nemá
  * nabídku zrušení ani platnost).
- * TODO(#547): komu to je a „Otevřít místnost“; výpis nese jen `room_id`, ne jméno zákazníka.
+ * TODO(#547): komu to je; výpis nese jen `room_id`, jméno zákazníka u návrhu je první bod #547 (API).
  * TODO(#698): karta s textem zprávy, se kterou řemeslník souhlasí; výpis ho zatím nenese.
  */
 export const initiatedLimitContent: QuestionContent<'initiated_limit'> = ({ local_date, limit, withdrawal }) => {

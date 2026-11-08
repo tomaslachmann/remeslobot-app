@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -49,6 +50,9 @@ function Conversation({ userId, companyId }: Props) {
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
   const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
+  const router = useRouter();
+  // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
+  const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
   useSentenceAnnouncement(rows, announcedCards);
   useEffect(() => noteShown(shownProposals(rows)), [noteShown, rows]);
 
@@ -78,7 +82,7 @@ function Conversation({ userId, companyId }: Props) {
               style={[styles.fill, startAtNewest.style]}
               data={rows}
               keyExtractor={(row) => row.key}
-              renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards })}
+              renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom })}
               ListHeaderComponent={
                 previous ? (
                   <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

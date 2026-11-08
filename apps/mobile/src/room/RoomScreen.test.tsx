@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { networkFailure } from '@/api/rejection';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, tap, textsOf, visibleToReaderOf } from '@/testSupport/renderNative';
@@ -178,6 +179,19 @@ it('bez signálu zůstanou poslední zprávy a proužek řekne, že nejsi online
 
   expect(textsOf(screen)).toContain('Nejsi online. Ukazuju poslední stav.');
   expect(heardMessages(screen)).toHaveLength(50);
+});
+
+it('otevřená bez signálu nic nečeká: proužek řekne proč, „Zpět k Báře“ i „Zkusit znovu“ jdou hned', async () => {
+  const { services } = fakeServices(() => 'network');
+  provideServices(services);
+  const screen = await open();
+
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(byLabel(screen, 'Načítám historii místnosti')).toBeUndefined();
+  expect(buttonNamed(screen, 'Zkusit znovu')).toBeDefined();
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
 it('pilulka Báry je tlačítko „Zpět k Báře“, které vrátí zpět', async () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, labelledOf, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { CustomerMessage, OpenProposal } from '@/conversation/proposals/proposalModule';
 
@@ -33,8 +33,8 @@ const received = { channel: 'sms', received_at: receivedAt() };
 
 const STAMP = 'SMS dnes 11:02';
 
-/** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). */
-const handoff = (message?: CustomerMessage): OpenProposal => ({
+/** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti, pokud test neřekne jinak. */
+const handoff = (message?: CustomerMessage, room: string | null = null): OpenProposal => ({
   id: 'p-handoff',
   type: 'question',
   status: 'pending',
@@ -44,12 +44,13 @@ const handoff = (message?: CustomerMessage): OpenProposal => ({
   free_text_field: 'text',
   requires_signature: false,
   created_at: '2026-11-07T09:00:00Z',
-  room_id: 'r-1',
+  room_id: room,
   turn_id: null,
   ...(message ? { customer_message: message } : {}),
 });
 
-const showCard = (proposal: OpenProposal) => renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={() => undefined} />);
+const showCard = (proposal: OpenProposal, onOpenRoom: (roomId: string) => void = () => undefined) =>
+  renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={() => undefined} onOpenRoom={onOpenRoom} />);
 
 type Card = Awaited<ReturnType<typeof showCard>>;
 
@@ -172,4 +173,22 @@ it('předání nemá tlačítka, odpovídá se vlastními slovy', async () => {
 
   expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'button')).toBe(false);
   expect(buttonNamed(card, 'Dobrý den.')).toBeUndefined();
+});
+
+it('zkrácená zpráva vede do místnosti, kde je celá; čtečka větu o historii řekne dřív, než volba přijde na řadu', async () => {
+  const onOpenRoom = vi.fn<(roomId: string) => void>();
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie a taky ', truncated: true, ...received }, 'r-1'), onOpenRoom);
+  const heard = visibleToReaderOf(card).map((node) => node.props.accessibilityLabel);
+
+  expect(heard.indexOf('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.')).toBeLessThan(heard.indexOf('Otevřít místnost'));
+  await tap(buttonNamed(card, 'Otevřít místnost'));
+
+  expect(onOpenRoom).toHaveBeenCalledExactlyOnceWith('r-1');
+});
+
+it('předání z místnosti bez karty kdo a co chtěl volbu má taky, jediné tlačítko je ona', async () => {
+  const card = await showCard(handoff(undefined, 'r-1'));
+
+  expect(textsOf(card)).toEqual([SENTENCE, 'Otevřít místnost']);
+  expect(visibleToReaderOf(card).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel)).toEqual(['Otevřít místnost']);
 });

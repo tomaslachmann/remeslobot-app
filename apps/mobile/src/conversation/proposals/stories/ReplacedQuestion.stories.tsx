@@ -24,7 +24,7 @@ const successor = question('p-successor', 'Teď chce radši pondělí. Potvrdit?
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
-const meta = { title: 'Rozhovor/Nahrazená otázka', component: ProposalCard, args: { proposal: replaced, state: idle, arriving: false, onChoose: noop } } satisfies Meta<typeof ProposalCard>;
+const meta = { title: 'Rozhovor/Nahrazená otázka', component: ProposalCard, args: { proposal: replaced, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
 
 export default meta;
 
@@ -36,8 +36,8 @@ export const ReplacedQuestion: Story = {
   render: () => (
     <StoryPage>
       <StorySection title="Pozdní odpověď na nahrazenou otázku" layout="column">
-        <ProposalCard proposal={replaced} state={{ ...idle, outcome: proposalTexts.replaced }} arriving={false} onChoose={noop} />
-        <ProposalCard proposal={successor} state={idle} arriving={false} onChoose={noop} />
+        <ProposalCard proposal={replaced} state={{ ...idle, outcome: proposalTexts.replaced }} arriving={false} onChoose={noop} onOpenRoom={noop} />
+        <ProposalCard proposal={successor} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />
       </StorySection>
     </StoryPage>
   ),

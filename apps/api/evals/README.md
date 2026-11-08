@@ -398,8 +398,8 @@ se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední u
 **Běh B** (TODO(#569), smaže se s `--labelled-set` a vstupem `old_judge_set`): oba staří soudci posoudí položky
 sady na dnešních instrukcích, po jednom tvrzení a nad přesně stejnou odpovědí a daty jako Sol, bez nové odpovědi
 modelu. `JudgeCheck` běží na `model` (prázdné = `ai.model`), `SentenceJudge` na `ai.evals.change_sentence_judge`.
-Spouští se ručně v Eval sadě s `old_judge_set=true` a `repeat=1` (stojí peníze u Anthropicu, hlídá `max_cost`);
-lokálně `php artisan evals:run --labelled-set=evals/judge/labels/labelled-v1.json --repeat=1 --export-judgments`.
+Spouští se ručně v Eval sadě s `old_judge_set=true` a `repeat=1` (stojí peníze u Anthropicu, hlídá `max_cost`).
+Jiné `repeat`, `cases`, `sol_judge` nebo `labelled_set` běh odmítne dřív, než se cokoli utratí. Lokálně `php artisan evals:run --labelled-set=evals/judge/labels/labelled-v1.json --repeat=1 --export-judgments`.
 Výsledek běhu ukazuje shodu se značkou člověka, pro srovnání se Solem se artefakt `eval-report` zmrazí a porovná
 stejnými příkazy:
 

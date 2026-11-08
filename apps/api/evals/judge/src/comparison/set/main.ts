@@ -16,14 +16,31 @@ import { instructionsSha, readStoredFile, type StoredFile, type StoredVerdict } 
  * s kým měřit a výstup to řekne, nedopočítává se nic.
  */
 
+/** Výřez bez `claims_in_call` je z uložených artefaktů před během B, kde `SentenceJudge` soudil celou větu. */
+const WHOLE_SENTENCE = '- `SentenceJudge` posuzoval celou větu se všemi tvrzeními jedním voláním, Sol u položky sady dostal jen jedno tvrzení. Odpověď je stejná, otázka ne; týká se to i `naturalness`.';
+
 const CAVEAT = [
-  '**Co se z toho vyvozovat nesmí:**',
-  '- Starý soudce běžel na instrukcích a modelech své doby, Sol později a na novějších.',
-  '- `SentenceJudge` posuzoval celou větu se všemi tvrzeními jedním voláním, Sol u položky sady dostal jen jedno tvrzení. Odpověď je stejná, otázka ne; týká se to i `naturalness`.',
+  '- U verdiktů mimo dnešní instrukce běžel starý soudce na instrukcích a modelech své doby, Sol později a na novějších; kolik jich je, říká u soudce věta „Dnešní instrukce má N z M verdiktů“.',
   '- U položky s víc uloženými verdikty se bere poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání), ostatní jsou jen v počtu „různé uložené verdikty“. Opakování jednoho běhu mají stejné číslo běhu, rozhoduje u nich pořadí volání.',
   '- Položky dávek 1 a 2 se vybíraly i podle verdiktů starého soudce: tvrzení, kde se opakované běhy lišily, a tvrzení se špatným verdiktem (PR #600). Jeho čísla jsou tím zatížená v jeho neprospěch, u Solu to neplatí.',
   '- Verdikt je jeden běh, oba soudci kolísají, viz stabilita.',
 ];
+
+/** Kolik verdiktů dostal starý soudce s víc tvrzeními v jednom volání, podle výřezu, ne podle pevného textu. */
+function callsCaveat(items: LabelledItem[], stored: StoredFile): string {
+  if (Object.values(stored.items).flat().every((verdict) => verdict.claims_in_call === undefined)) {
+    return WHOLE_SENTENCE;
+  }
+  const judges = OLD_JUDGES.map((judge) => {
+    const verdicts = items.filter((item) => item.kind === judge.kind.name).flatMap((item) => stored.items[item.id] ?? []);
+    const several = verdicts.filter((verdict) => (verdict.claims_in_call ?? 0) > 1).length;
+    const unknown = verdicts.filter((verdict) => verdict.claims_in_call === undefined).length;
+
+    return `\`${judge.name}\` u ${several} z ${verdicts.length} verdiktů${unknown === 0 ? '' : ` (u ${unknown} výřez počet neříká)`}`;
+  });
+
+  return `- Víc tvrzení jedním voláním dostal ${judges.join(', ')}; Sol u položky sady vždy jen jedno. Kde jich starý dostal víc, je odpověď stejná, otázka ne; týká se to i \`naturalness\`.`;
+}
 
 /** Poslední uložený verdikt: `storedVerdicts` řadí podle čísla běhu a v rámci běhu nechá pořadí volání. */
 const latest = (stored: StoredVerdict[]) => stored[stored.length - 1]!;
@@ -75,7 +92,8 @@ function solStability(files: { file: SolFile; rows: LabelledRow[] }[]): string[]
   });
 }
 
-export function setMarkdown(items: LabelledItem[], stored: StoredFile, files: (SolFile & { name: string })[]): { text: string; complete: boolean } {
+/** `source` je jméno výřezu starého soudce, nadepisuje jeho řádek tabulky. */
+export function setMarkdown(items: LabelledItem[], stored: StoredFile, source: string, files: (SolFile & { name: string })[]): { text: string; complete: boolean } {
   if (files.length === 0) {
     throw new Error('chybí verdikty Solu nad sadou');
   }
@@ -113,7 +131,7 @@ export function setMarkdown(items: LabelledItem[], stored: StoredFile, files: (S
       ...(ofLabel(judged, 'fails') === 0 ? [`**False-pass soudce ${judge.name} se z uložených verdiktů spočítat nedá:** žádná položka se značkou \`fails\` jeho verdikt nemá.`, ''] : []),
       '| Soudce | False-pass | Falešně odmítnuto | `unsure` | Různých odpovědí (`fails` / všech) |',
       '|---|---|---|---|---|',
-      scopeCells(`${judge.name} (uložené)`, oldScope),
+      scopeCells(`${judge.name} (${source})`, oldScope),
       ...solScopes.map(({ file, scope, missing }) => scopeCells(`Sol \`${file.judge}\`, běh ${file.name}`, scope, missing)),
       '',
     ];
@@ -134,7 +152,10 @@ export function setMarkdown(items: LabelledItem[], stored: StoredFile, files: (S
     ...(reason === '' ? [] : [`**Srovnání není úplné:** ${reason}. Nic z toho není shoda.`, '']),
     READING,
     '',
-    ...CAVEAT,
+    '**Co se z toho vyvozovat nesmí:**',
+    CAVEAT[0]!,
+    callsCaveat(items, stored),
+    ...CAVEAT.slice(1),
     '',
     ...judgeSections,
     '### Stabilita',
@@ -159,7 +180,7 @@ export function setMain(argv: string[], summaryFile?: string): number {
     if (!setPath || !storedPath) {
       throw new Error('chybí sada nebo uložené verdikty');
     }
-    const { text, complete } = setMarkdown(readLabelledSet(setPath), readStoredFile(storedPath), solPaths.map((path) => ({ ...readSolFile(path), name: runName(path) })));
+    const { text, complete } = setMarkdown(readLabelledSet(setPath), readStoredFile(storedPath), basename(storedPath), solPaths.map((path) => ({ ...readSolFile(path), name: runName(path) })));
     report(text, summaryFile);
 
     return complete ? 0 : 1;

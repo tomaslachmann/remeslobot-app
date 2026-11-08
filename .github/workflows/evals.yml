@@ -52,7 +52,7 @@ on:
         default: false
       # TODO(#569): po přepnutí na promptfoo se vstup smaže.
       old_judge_set:
-        description: "Posoudit označenou sadu starými soudci JudgeCheck a SentenceJudge místo případů (běh B #568): stojí peníze u Anthropicu, bez sol_judge a cases; repeat 1"
+        description: "Posoudit označenou sadu starými soudci JudgeCheck a SentenceJudge místo případů (běh B #568): stojí peníze u Anthropicu; jen s repeat 1 a bez cases, sol_judge a labelled_set, jinak se běh odmítne před útratou"
         type: boolean
         required: false
         default: false
@@ -76,6 +76,14 @@ jobs:
       run:
         working-directory: apps/api/evals/judge
     steps:
+      # Běh B (#568, TODO(#569)) se se Solem nekombinuje: spadlý preflight zastaví evals i sol-judge dřív, než se cokoli utratí.
+      - name: Běh B jen bez sol_judge a labelled_set
+        if: ${{ inputs.old_judge_set }}
+        working-directory: .
+        run: |
+          echo "::error::old_judge_set nejde se sol_judge ani labelled_set, nic se neutratilo."
+          echo "Běh odmítnut: \`old_judge_set\` nejde se \`sol_judge\` ani \`labelled_set\`, nic se neutratilo." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -87,7 +95,7 @@ jobs:
       - run: pnpm typecheck
       # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
       - run: pnpm test
-      - if: failure()
+      - if: failure() && !inputs.old_judge_set
         run: node src/notJudged.ts "instalace nebo test soudce selhaly před posouzením"
 
   evals:

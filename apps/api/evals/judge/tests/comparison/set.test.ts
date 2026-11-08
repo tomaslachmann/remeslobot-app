@@ -42,9 +42,9 @@ test('freeze páruje jen přesnou shodu tvrzení, textu a dat pro soudce a pamat
 
   assert.equal(freezeMain([join(w.root, 'artifacts'), w.set, output]), 0);
   const file = JSON.parse(readFileSync(output, 'utf8')) as StoredFile;
-  assert.deepEqual(file.items[item.id]!.map(({ run, verdict, naturalness, instructions_sha, model }) => ({ run, verdict, naturalness, instructions_sha, model })), [
-    { run: '99', verdict: 'holds', naturalness: 4, instructions_sha: sentenceSha(), model: 'claude-opus-5-5' },
-    { run: '100', verdict: 'fails', naturalness: 2, instructions_sha: sentenceSha(), model: 'claude-opus-5-5' },
+  assert.deepEqual(file.items[item.id]!.map(({ run, verdict, naturalness, instructions_sha, model, claims_in_call }) => ({ run, verdict, naturalness, instructions_sha, model, claims_in_call })), [
+    { run: '99', verdict: 'holds', naturalness: 4, instructions_sha: sentenceSha(), model: 'claude-opus-5-5', claims_in_call: 1 },
+    { run: '100', verdict: 'fails', naturalness: 2, instructions_sha: sentenceSha(), model: 'claude-opus-5-5', claims_in_call: 2 },
   ]);
   assert.equal(file.items[talkItem.id]![0]!.instructions_sha, instructionsSha('Starší instrukce.'));
   assert.equal(file.items[neverItem.id], undefined);
@@ -114,13 +114,42 @@ test('false-pass obou soudců jen nad posouzenými položkami; bez fails to výs
   assert.equal(setMain([w.set, storedPath, solPath], w.summary), 0);
   const text = w.summaryText();
   assert.ok(text.includes('Starý soudce má uložený verdikt u 3 z 3 položek: značka `fails` 2 z 2, `holds` 1 z 1.'), text);
-  assert.ok(text.includes('| SentenceJudge (uložené) | 1 z 2 | 1 z 1 | 0 |'), text);
+  assert.ok(text.includes('| SentenceJudge (stored.json) | 1 z 2 | 1 z 1 | 0 |'), text);
   assert.ok(text.includes('| Sol `gpt-6-sol`, běh 555 | 1 z 2 | 0 z 1 | 0 |'), text);
   assert.ok(text.includes('**False-pass soudce JudgeCheck se z uložených verdiktů spočítat nedá:**'), text);
-  assert.ok(text.includes('| JudgeCheck (uložené) | nejde spočítat, jmenovatel 0 | 0 z 1 | 0 |'), text);
+  assert.ok(text.includes('| JudgeCheck (stored.json) | nejde spočítat, jmenovatel 0 | 0 z 1 | 0 |'), text);
   assert.ok(text.includes('JudgeCheck nemá verdikt (1)'), text);
   assert.ok(text.includes('vybíraly i podle verdiktů starého soudce'), 'výběr položek se musí říct');
+  // Výřez bez `claims_in_call` je ze starých artefaktů: věta o celé větě zůstává.
+  assert.ok(text.includes('- `SentenceJudge` posuzoval celou větu se všemi tvrzeními jedním voláním'), text);
   assert.ok(text.includes('Sol `gpt-6-sol`: jeden běh, stabilita se nedá říct.'), text);
+});
+
+test('zdroj s jedním tvrzením na volání (běh B): výstup to řekne z dat a o celé větě nemluví', (t) => {
+  const w = workspace(t);
+  const sentence = sentenceItem({ claims: [CLAIM] });
+  const talk = conversationItem();
+  const items = [labelled(sentence, 'fails'), labelled(talk, 'holds')];
+  w.writeSet(items);
+  w.write(join(w.root, 'artifacts', '42999', 'eval-report', 'r.model-calls.json'), {
+    runs: [
+      { case: items[0]!.id, run: 1, model_calls: [sentenceCall([CLAIM], sentence.text[0]!, sentence.context, { holds: [0], others: [], naturalness: 4 })] },
+      { case: items[1]!.id, run: 1, model_calls: [conversationCall(talk.claims[0]!, (talk.context as { conversation: unknown }).conversation, { verdict: 'holds', reason: 'Řekl.' })] },
+    ],
+  });
+  const storedPath = join(w.root, 'old-judge-run-b.json');
+  assert.equal(freezeMain([join(w.root, 'artifacts'), w.set, storedPath]), 0);
+  const solPath = join(w.root, '3', 'sol-verdicts', 'sol-verdicts.json');
+  w.write(solPath, { judge: 'gpt-6.1-sol', openai_cost_usd: 0.1, rows: items.map((item) => solRow({ ...(item.kind === 'conversation' ? talk : sentence), id: item.id, claims: item.claims, current_verdict: null }, ['fails'])) });
+
+  assert.equal(setMain([w.set, storedPath, solPath], w.summary), 0);
+  const text = w.summaryText();
+  assert.ok(text.includes('- Víc tvrzení jedním voláním dostal `JudgeCheck` u 0 z 1 verdiktů, `SentenceJudge` u 0 z 1 verdiktů; Sol u položky sady vždy jen jedno.'), text);
+  assert.ok(!text.includes('posuzoval celou větu'), text);
+  assert.ok(text.includes('Dnešní instrukce má 1 z 1 verdiktů.'), text);
+  assert.ok(text.includes('| SentenceJudge (old-judge-run-b.json) | 1 z 1 |'), text);
+  assert.ok(!text.includes('(uložené)'), text);
+  assert.ok(!(JSON.parse(readFileSync(storedPath, 'utf8')) as StoredFile).description.includes('celou větu'));
 });
 
 test('stabilita: změna verdiktu mezi běhy téhož modelu se ukáže, jiný model se s ním nesrovnává', (t) => {
@@ -201,7 +230,7 @@ test('poslední uložený verdikt rozhoduje, falešně odmítnuto má jmenovatel
 
   assert.equal(setMain([w.set, storedPath, solPath], w.summary), 0);
   const text = w.summaryText();
-  assert.ok(text.includes('| SentenceJudge (uložené) | 1 z 1 | 1 z 2 | 1 |'), text);
+  assert.ok(text.includes('| SentenceJudge (stored.json) | 1 z 1 | 1 z 2 | 1 |'), text);
   assert.ok(text.includes('Dnešní instrukce má 1 z 5 verdiktů.'), text);
 });
 

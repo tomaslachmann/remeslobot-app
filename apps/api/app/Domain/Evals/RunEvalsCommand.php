@@ -46,6 +46,7 @@ final class RunEvalsCommand extends Command
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
+    // TODO(#569): `LabelledSet $labelled` a větev `--labelled-set` (běh B #568) se po přepnutí smažou.
     public function handle(CaseLoader $loader, LabelledSet $labelled, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
     {
         $refusal = $database->refusal();
@@ -60,12 +61,13 @@ final class RunEvalsCommand extends Command
         }
         $path = $this->option('path');
         $path = is_string($path) && $path !== '' ? $path : Config::string('ai.evals.cases');
-        $set = $this->option('labelled-set');
+        $set = $this->option('labelled-set'); // TODO(#569)
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
-            if (is_string($set) && ($this->option('case') !== [] || $this->option('path') !== null)) {
-                throw new InvalidArgumentException('`--labelled-set` posoudí celou sadu, `--case` ani `--path` s ním nejdou.');
+            // TODO(#569): běh B posoudí celou sadu jednou, opakování by útratu násobilo.
+            if (is_string($set) && ($this->option('case') !== [] || $this->option('path') !== null || $repeat !== 1)) {
+                throw new InvalidArgumentException('`--labelled-set` posoudí celou sadu jednou: `--case`, `--path` ani `--repeat` jiné než 1 s ním nejdou.');
             }
             $cases = is_string($set) ? $labelled->load($set) : $loader->load($path, $this->selectedCases());
             $target = self::target($cases, $repeat);

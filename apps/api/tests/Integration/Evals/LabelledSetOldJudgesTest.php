@@ -107,10 +107,16 @@ it('odmítne vadnou sadu dřív, než zavolá model', function (Closure $change,
     }, 'dvě položky mají stejné id'],
 ]);
 
-it('nepustí sadu s výběrem případů', function () {
+it('nepustí sadu s výběrem případů, jinou složkou ani víc opakováními', function (array $options) {
     FakeModel::swap([]);
 
-    $this->artisan('evals:run', ['--labelled-set' => ($this->write)($this->items), '--case' => ['aa11']])
-        ->expectsOutputToContain('`--case` ani `--path` s ním nejdou')
+    $this->artisan('evals:run', ['--labelled-set' => ($this->write)($this->items), ...$options])
+        ->expectsOutputToContain('`--case`, `--path` ani `--repeat` jiné než 1 s ním nejdou')
         ->assertFailed();
-});
+
+    expect(glob($this->reports.'/*.json') ?: [])->toBe([]);
+})->with([
+    'case' => [['--case' => ['aa11']]],
+    'path' => [['--path' => '/tmp']],
+    'repeat 3' => [['--repeat' => '3']],
+]);

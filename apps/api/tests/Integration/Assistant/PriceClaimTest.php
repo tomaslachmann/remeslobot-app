@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
@@ -12,6 +13,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Company\Actions\SetTradeAndRegion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -263,3 +265,25 @@ it('cena, která dostala oporu až po rozhodnutí brány, neodejde nad strop ver
     'brána pustila bez názoru' => [fn () => VerdictCeiling::gate(Verdict::Execute, null, false)],
     'bez stropu' => [null],
 ]);
+
+it('bez povolení rozhodne nejpřísnější tvrzení: cena vedle volného tvrzení jde na návrh v obou pořadích', function (array $free, bool $priceFirst) {
+    $company = Companies::create('Hájek podlahy');
+    $owner = Companies::user();
+    Companies::addMember($company, $owner);
+    $version = CompanyContext::run($company->id, fn () => Company::current()->version);
+    expect(app(Actions::class)->run(Actor::tradesman($company->id, $owner->id), new SetTradeAndRegion('podlahy', 'Praha', $version))->ok())->toBeTrue();
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    $claims = $priceFirst ? [priceClaim($id, 12), $free] : [$free, priceClaim($id, 12)];
+    $place = $priceFirst ? 1 : 2;
+    FakeModel::swap([ReplyTurns::call("Podlahy děláme, pokládka vyjde {claim:{$place}}.", $claims), Reply::withText('Konec.')]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute')
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+})->with([
+    'info' => [['kind' => 'info', 'topic_id' => 'work_intake']],
+    'public_profile' => [['kind' => 'public_profile', 'field' => 'trade']],
+])->with(['cena první' => true, 'cena druhá' => false]);

@@ -5,7 +5,8 @@ import { RoomScreen } from '@/room/RoomScreen';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
 import type { Recorded } from './fakeServer';
 import { fakeServices } from './fakeServices';
-import { listGeometry, resetNativeSystem, scrollEventAt } from './nativeMock';
+import { listGeometry, scrollEventAt } from './flatListMock';
+import { resetNativeSystem } from './nativeMock';
 import { byType, readableOf, renderNative, tap, unmountAll, visibleToReaderOf } from './renderNative';
 import { provideServices } from './servicesMock';
 

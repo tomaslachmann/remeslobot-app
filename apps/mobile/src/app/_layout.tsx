@@ -1,5 +1,8 @@
 import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { OfflineBar } from '@/connectivity/offlineBar/OfflineBar';
 import { AppQueryProvider } from '@/query/AppQueryProvider';
 import { ServicesProvider, useServices } from '@/services/ServicesContext';
 import { navigationGuards } from '@/session/navigationGuards';
@@ -11,7 +14,13 @@ export default function RootLayout() {
   return (
     <ServicesProvider>
       <AppQueryProvider>
-        <RootNavigator />
+        <View style={styles.root}>
+          <OfflineBar />
+          {/* Vlastní měření výřezů: pod lištou už obrazovky pod stavový řádek nezasahují a horní okraj nezdvojí. */}
+          <SafeAreaProvider>
+            <RootNavigator />
+          </SafeAreaProvider>
+        </View>
       </AppQueryProvider>
     </ServicesProvider>
   );
@@ -56,3 +65,7 @@ function RootNavigator() {
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});

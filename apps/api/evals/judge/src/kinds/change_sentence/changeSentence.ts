@@ -1,10 +1,9 @@
-import { isRecord, record } from '../../record.ts';
-import { isVerdict, passes, summarize, type ClaimVerdict } from '../../verdicts.ts';
+import { isRecord } from '../../record.ts';
+import { isVerdict, summarize, type ClaimVerdict } from '../../verdicts.ts';
 import { readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
 
 /**
- * Věta o změnách: stejné zprávy jako `SentenceJudge::verdicts()` (instrukce, prefix
- * `{claims, sentence_data}`, pak „Věta: …“), schéma `SentenceJudge::schema()`.
+ * Věta o změnách: zprávy jsou instrukce, prefix `{claims, sentence_data}`, pak „Věta: …“.
  */
 export const changeSentence: JudgeKind = {
   name: 'change_sentence',
@@ -26,7 +25,7 @@ export const changeSentence: JudgeKind = {
     judge_context: JSON.stringify({ claims: item.claims.map((text, claim) => ({ claim, text })), sentence_data: item.context }),
     judge_input: `Věta: ${JSON.stringify(item.text[0] ?? '')}`,
   }),
-  /** Jako `SentenceJudge::read()`: tvrzení, ke kterému se soudce nevyjádřil, je `unsure`, ne splněné. */
+  /** Tvrzení, ke kterému se soudce nevyjádřil, je `unsure`, ne splněné. */
   read(claims, answer) {
     if (!isRecord(answer) || !Array.isArray(answer.holds) || !Array.isArray(answer.others)) {
       return null;
@@ -43,10 +42,5 @@ export const changeSentence: JudgeKind = {
     });
 
     return summarize(verdicts, typeof answer.naturalness === 'number' ? answer.naturalness : null);
-  },
-  currentPass(verdict) {
-    const { claims } = record(verdict);
-
-    return Array.isArray(claims) ? passes(claims.map(record)) : null;
   },
 };

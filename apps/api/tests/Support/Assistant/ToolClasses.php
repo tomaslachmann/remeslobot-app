@@ -15,7 +15,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 /**
  * Třída nástroje odvozená z typu, který nástroj bráně deklaruje (návrh §2.1, ADR 0041: ručně se
  * neuvádí): čtení (typ není akce), peníze a nevratné (`RequiresSignature`), co zákazník nikdy
- * nesmí (třídy `customer_never`, `always_confirm`), zápis bez dopadu ven (akce jen třídy `free`)
+ * nesmí (třídy `customer_never`, `always_confirm`), zápis bez dopadu ven (akce jen třídy `free` nebo jen `free_for_user`)
  * a ostatní úkony vůči zákazníkovi (na povolení: termíny, zakázky, zprávy).
  *
  * Otázku řemeslníkovi (`ask`, návrh §1.4) říká nástroj sám ({@see TradesmanQuestionTool}), ne typ výstupu:
@@ -45,7 +45,7 @@ final class ToolClasses
             $tool instanceof TradesmanQuestionTool && is_a($type, RaiseProposal::class, true) => 'ask',
             is_a($type, RequiresSignature::class, true) => 'money_or_irreversible',
             array_intersect($risk, ['customer_never', 'always_confirm']) !== [] => 'forbidden_for_customer',
-            $risk === ['free'] => 'write_internal',
+            $risk === ['free'], $risk === ['free_for_user'] => 'write_internal',
             default => 'outbound',
         };
     }

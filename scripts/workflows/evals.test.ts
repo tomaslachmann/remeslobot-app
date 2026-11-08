@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { PROMPTFOO_GUARDS } from '../../apps/api/evals/judge/src/viewer/viewer.ts';
 
 // Napojení vstupu `cases` z evals.yml na `evals:run` (#450): chyba by tiše pustila celou placenou
 // sadu. Skutečný řádek `run` a `env` běží v `bash -e` jako v Actions, jen místo `php` je stub,
 // který vypíše své argumenty. Prostředí se nedědí, takže model ani klíč se ke kroku nedostanou.
 
 type Env = Record<string, string>;
-type Step = { name?: string; id?: string; if?: string; run?: string; uses?: string; env?: Env };
+type Step = { name?: string; id?: string; if?: string; run?: string; uses?: string; env?: Env; with?: Record<string, unknown>; 'continue-on-error'?: boolean };
 type Job = { needs?: string | string[]; if?: string; env?: Env; steps: Step[] };
 type Workflow = {
   on: { workflow_dispatch: { inputs: Record<string, { type?: string; default?: string | boolean }> } } & Record<string, unknown>;
@@ -239,6 +240,26 @@ test('klíč k Anthropicu má jen job evals, který se sadou neběží', () => {
 test('označená sada běží stejným preflightem a stejným jobem soudce, po přeskočených evalech i bez nich', () => {
   assert.equal(solJudge.if, "${{ !cancelled() && needs.sol-judge-preflight.result == 'success' }}");
   assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
+});
+
+test('artefakt pro prohlížeč: export bez klíče po kroku soudce, neshodí job a nahraje se i po pádu', (t) => {
+  const position = (step: Step | undefined) => solJudge.steps.indexOf(step as Step);
+  const exportStep = solJudge.steps.find((step) => step.run?.includes('promptfoo export'));
+  const upload = solJudge.steps.find((step) => step.with?.name === 'sol-results');
+
+  assert.ok(exportStep && upload);
+  assert.deepEqual(stubArguments(t, 'pnpm', exportStep.run!, {}), ['exec', 'promptfoo', 'export', 'eval', 'latest', '-o', 'sol-results.json']);
+  assert.equal(exportStep.env, undefined);
+  assert.equal(exportStep.if, 'always()');
+  assert.equal(exportStep['continue-on-error'], true);
+  assert.ok(position(judgeStep()) < position(exportStep) && position(exportStep) < position(upload));
+  assert.equal(upload.if, 'always()');
+  assert.equal(upload.with?.path, 'apps/api/evals/judge/sol-results.json');
+  assert.equal(upload.with?.['if-no-files-found'], 'ignore');
+});
+
+test('lokální prohlížeč má stejné ochrany promptfoo jako job soudce', () => {
+  assert.deepEqual(PROMPTFOO_GUARDS, Object.fromEntries(Object.entries(solJudge.env ?? {}).filter(([name]) => name.startsWith('PROMPTFOO_'))));
 });
 
 test('nastavení soudce je v souboru jen jednou, druhá kopie by se mohla rozejít', () => {

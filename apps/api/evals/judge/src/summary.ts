@@ -1,10 +1,9 @@
 import { appendFileSync } from 'node:fs';
 import type { ExportDocument, ExportItem } from './exportDocument.ts';
-import { judgeKind } from './kinds/registry.ts';
 import { record } from './record.ts';
 import { redact } from './redact.ts';
 import { itemState } from './suite.ts';
-import { passes, type ClaimVerdict } from './verdicts.ts';
+import { failureReason, passes, type ClaimVerdict } from './verdicts.ts';
 
 /**
  * Verdikty Solu (#566). „Neposouzeno“ je položka bez verdiktu Solu (chybějící klíč, limit útraty,
@@ -21,7 +20,6 @@ export type Row = {
   sol_verdicts: ClaimVerdict[];
   sol_reason: string;
   naturalness: number | null;
-  current_pass: boolean | null;
   cost: number | null;
 };
 
@@ -29,15 +27,11 @@ type GradingLike = { reason?: string; metadata?: Record<string, unknown>; compon
 
 export type ResultLike = { vars?: Record<string, unknown>; error?: string | null; gradingResult?: GradingLike | null };
 
-export function currentPass(item: ExportItem): boolean | null {
-  return judgeKind(item.kind)?.currentPass(item.current_verdict) ?? null;
-}
-
 export function rows(items: ExportItem[], results: ResultLike[]): Row[] {
   const byId = new Map<unknown, ResultLike>(results.map((result) => [result.vars?.item_id, result]));
 
   return items.map((item): Row => {
-    const base = { id: item.id, case: item.case, kind: item.kind, current_pass: currentPass(item), sol_pass: null, sol_verdicts: [], naturalness: null, cost: null };
+    const base = { id: item.id, case: item.case, kind: item.kind, sol_pass: null, sol_verdicts: [], naturalness: null, cost: null };
     const state = itemState(item);
     if (state === 'not_generated') {
       return { ...base, status: 'not_generated', sol_reason: 'věta nevznikla' };
@@ -59,7 +53,7 @@ export function rows(items: ExportItem[], results: ResultLike[]): Row[] {
       status: 'judged',
       sol_pass: passes(verdicts),
       sol_verdicts: verdicts,
-      sol_reason: reason,
+      sol_reason: redact(failureReason(verdicts)),
       naturalness: typeof sol.naturalness === 'number' ? sol.naturalness : null,
       cost: typeof sol.cost === 'number' ? sol.cost : null,
     };

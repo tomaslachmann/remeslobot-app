@@ -8,18 +8,16 @@ import type { Judged } from '../verdicts.ts';
  */
 export type JudgeKind = {
   readonly name: string;
-  /** Striktní schéma dnešního soudce. */
+  /** Striktní schéma soudce. */
   readonly schema: { name: string; schema: object };
-  /** Zprávy v pořadí dnešního soudce, jako šablona pro `llm-rubric`. */
+  /** Zprávy pro soudce ve správném pořadí, jako šablona pro `llm-rubric`. */
   readonly rubricPrompt: string;
-  /** Text dnešního `judge.md`, jediný zdroj instrukcí. */
+  /** Text `judge.md`, jediný zdroj instrukcí. */
   instructions(): string;
   /** Co soudce dostane navíc k instrukcím. */
   vars(item: ExportItem): Record<string, string>;
   /** Odpověď Solu na verdikt. `null` = nejde přečíst. */
   read(claims: string[], answer: unknown): Judged | null;
-  /** Prošel dnešní soudce? `null` = verdikt nemá. */
-  currentPass(verdict: unknown): boolean | null;
 };
 
 const API = new URL('../../../../', import.meta.url);

@@ -3,8 +3,8 @@ import { VERDICTS, isVerdict, summarize } from '../../verdicts.ts';
 import { readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
 
 /**
- * Rozhovor: stejné zprávy jako `StructuredAsk::ask()` (instrukce, pak JSON `{claim, conversation}`),
- * schéma `JudgeCheck::schema()` a jedno tvrzení na položku.
+ * Rozhovor: zprávy jsou instrukce, pak JSON `{claim, conversation}`,
+ * a jedno tvrzení na položku.
  */
 export const conversation: JudgeKind = {
   name: 'conversation',
@@ -26,10 +26,5 @@ export const conversation: JudgeKind = {
     }
 
     return summarize([{ claim: claims[0] ?? '', verdict: answer.verdict, reason: typeof answer.reason === 'string' ? answer.reason : '' }], null);
-  },
-  currentPass(verdict) {
-    const { verdict: current } = record(verdict);
-
-    return typeof current === 'string' ? current === 'holds' : null;
   },
 };

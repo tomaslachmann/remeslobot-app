@@ -32,6 +32,9 @@ uses(CleanDatabase::class);
 const TOOL_ARGUMENTS = [
     'ask_for_decision' => ['options', 'question'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'waiting_for'],
+    // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
+    // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
+    'close_handoff' => ['proposal_id', 'said'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
     'day_schedule' => ['date'],

@@ -9,7 +9,6 @@ export type ExportItem = {
   status: string;
   claims: string[];
   text: string[];
-  current_verdict: unknown;
   context: unknown;
 };
 

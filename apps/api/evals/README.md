@@ -226,8 +226,7 @@ expect:                        # povinné, aspoň jedna kontrola
 Každá položka v `items` má stabilní `id` ve tvaru `case:run:kind:variant:index`. Index začíná od 1
 a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation` nebo `change_sentence`),
 variantu, stav, tvrzení (`claims`), posuzované texty (`text`), texty zobrazené příjemci (`shown_text`)
-a kontext posouzení (`context`). `current_verdict` je od přepnutí na Sola vždy `null`, TODO(#569): pole
-zmizí se srovnáním starého soudce.
+a kontext posouzení (`context`).
 Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
 prosakující úvahy. Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, sdílí jednu
 položku (`variant` je ta první), soudce ji posoudí jednou.
@@ -305,6 +304,23 @@ nečeká a jeho pevné kontroly prošly.
 - **Test** s falešným Solem, bez klíče a bez volání modelu:
   `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test` v `apps/api/evals/judge/`.
   Síť to úplně nevypne, promptfoo zkouší `r.promptfoo.app` a `169.254.169.254` (ADR 0045).
+
+#### Výsledek v prohlížeči promptfoo (#717)
+
+```bash
+cd apps/api/evals/judge
+pnpm results <id běhu evals.yml> [port]
+```
+
+Příkaz přes `gh` stáhne artefakt `sol-results`, naimportuje ho do `~/.remeslobot/promptfoo-view` a otevře rozhraní na
+`http://127.0.0.1:15500`. U položky je odpověď (bez ní „(žádná odpověď)“), tvrzení ve sloupci `claims`, verdikt a důvod
+selhání přímo v buňce; verdikty a důvody všech tvrzení, i splněných, jsou v detailu položky na záložce Evaluation. Běhy v jedné databázi jde filtrovat a porovnávat, znovu otevřený běh se
+neimportuje, aby zůstalo místní hodnocení. Artefakt GitHub drží 7 dní.
+
+Žádné volání modelu ani klíč: promptfoo dostane jen základ prostředí a stejné `PROMPTFOO_*` jako job soudce. Stejně jako v CI promptfoo i s vypnutou telemetrií zkouší `r.promptfoo.app` (ADR 0045). `promptfoo view`
+v 0.125.1 volbu hostitele nemá a poslouchá na všech rozhraních, proto ho spouští preload `src/viewer/loopbackPreload.ts`, který
+poslech vnutí na `127.0.0.1`. Bez potvrzení adresy příkaz skončí chybou a prohlížeč neotevře. Hlídá to `tests/viewer.test.ts`
+proti nainstalované verzi.
 
 ### Označená sada a false-pass rate (#567)
 
@@ -384,26 +400,3 @@ gh workflow run evals.yml -f labelled_set=true
   tvrzení dojdou do promptu a značka, poznámka ani `evidence` ne. Částečně prázdná data (třeba jen `today`
   u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
 - **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, strop je limit projektu v OpenAI.
-
-### Srovnání starého soudce a Solu (#568)
-
-Bez klíče a bez volání modelu, jen čte artefakty. Nic nevypíná a nepřepíná, rozdíly jen ukazuje. TODO(#569): po
-přepnutí smazat `apps/api/evals/judge/src/comparison/`, `tests/comparison/` a `labels/old-judge-stored-v1.json`.
-
-```bash
-# v apps/api/evals/judge, <id> je běh se sol_judge=true; složka reports/ je v .gitignore
-gh run download <id> -D reports/<id>
-node src/comparison/run.ts export reports/<id> labels/labelled-v1.json
-```
-
-Výstup je tabulka do PR: `JudgeCheck` a `SentenceJudge` zvlášť, shody a rozdíly po tvrzeních s důvody obou,
-`naturalness` zvlášť, útrata obou. Model Solu se bere z pole `judge` v `sol-verdicts.json`. Kdo měl pravdu, určí
-jen značka člověka u stejného tvrzení a textu, ostatní je „neurčeno“. Běh nedokončený, zastavený rozpočtem nebo
-s neposouzenou položkou dostane výstrahu a kód 1, nikdy nevypadá jako shoda.
-
-Nad označenou sadou (`run.ts set`) se starý soudce bere z `labels/old-judge-stored-v1.json`: verdikty z uložených
-artefaktů (`run.ts freeze`), jen přesná shoda tvrzení, textu a dat pro soudce. Běžely na instrukcích své doby
-(jestli jsou dnešní, se počítá při srovnání z otisku `judge.md`), `SentenceJudge` posuzoval celou větu se všemi
-tvrzeními najednou a položky dávek 1 a 2 se vybíraly i podle nich. Výstup to říká a false-pass `JudgeCheck`
-se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání).
-

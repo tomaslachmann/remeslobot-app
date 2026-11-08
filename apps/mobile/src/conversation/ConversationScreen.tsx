@@ -1,12 +1,13 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
 import { Button } from '@/ui/controls/button/Button';
 import { ConversationHeader } from '@/ui/headers/conversation/ConversationHeader';
 import { Aura } from '@/ui/identity/aura/Aura';
+import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '@/ui/theme';
 import { useComposer } from './composer/useComposer';
@@ -69,7 +70,7 @@ function Conversation({ userId, companyId }: Props) {
     <View style={styles.screen}>
       <Aura at={now} />
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+        <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           <ConversationHeader
             baraState={rows.some(speaking) ? 'speaking' : 'silent'}
             action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: noop }}
@@ -120,7 +121,7 @@ function Conversation({ userId, companyId }: Props) {
               onLockRecording={noop}
             />
           </View>
-        </KeyboardAvoidingView>
+        </ScreenKeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

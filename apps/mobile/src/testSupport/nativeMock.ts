@@ -30,12 +30,14 @@ export const nativeSystem = {
   scrollsToEnd: 0,
   /** Kdo poslouchá klávesnici (`Keyboard.addListener`). */
   keyboardListeners: [] as { event: string; listener: () => void }[],
+  /** O kolik je obrazovka odsunutá od horního okraje okna (`useSafeAreaFrame`). */
+  screenTop: 0,
 };
 
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [] });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [], screenTop: 0 });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -190,7 +192,7 @@ export const reactNativeMock = {
   FlatList,
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
-  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
+  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {}, hairlineWidth: 0.33 },
   Text: 'Text',
   TextInput: 'TextInput',
   View: 'View',
@@ -258,6 +260,7 @@ export const iconMock = { Icon: (props: object) => createElement('Icon', props) 
 export const safeAreaMock = {
   SafeAreaView: 'SafeAreaView',
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  useSafeAreaFrame: () => ({ x: 0, y: nativeSystem.screenTop, width: 390, height: 844 }),
 };
 
 /** `expo-router/react-navigation` pro `vi.mock`: obrazovka mimo navigaci, bez hlavičky. */

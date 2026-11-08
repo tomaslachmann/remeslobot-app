@@ -5,13 +5,14 @@ import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { judgeKind } from '../src/kinds/registry.ts';
 import SolJudge, { EFFORT, MAX_OUTPUT_TOKENS, PROVIDER_ID, SOL, solOptions } from '../src/SolJudge.ts';
-import { buildSuite, itemState } from '../src/suite.ts';
+import type { ApiProvider } from 'promptfoo';
+import { ANSWER_PROVIDER_ID, NO_ANSWER, buildSuite, itemState } from '../src/suite.ts';
 import { rows } from '../src/summary.ts';
 import { DOCUMENT, ITEMS } from './fixtures.ts';
 
 const judgeMd = (path: string) => readFileSync(new URL(`../../../app/Domain/Evals/Kinds/Turn/Outcome/${path}/judge.md`, import.meta.url), 'utf8').trim();
 
-test('soudce je pevně gpt-6.1-sol na medium se striktním dnešním schématem a stropem výstupu', () => {
+test('soudce je pevně gpt-6.1-sol na medium se striktním schématem a stropem výstupu', () => {
   assert.equal(SOL, 'openai:responses:gpt-6.1-sol');
   assert.equal(EFFORT, 'medium');
   for (const kind of [conversation, changeSentence]) {
@@ -29,7 +30,7 @@ test('soudce je pevně gpt-6.1-sol na medium se striktním dnešním schématem 
   });
 });
 
-test('instrukce jsou text dnešních judge.md beze změny', () => {
+test('instrukce jsou text judge.md beze změny', () => {
   assert.equal(conversation.instructions(), judgeMd('Judge'));
   assert.equal(changeSentence.instructions(), judgeMd('ChangeSentence'));
 });
@@ -40,14 +41,23 @@ test('registr najde každý druh podle jména, neznámý druh nezná', () => {
   assert.equal(judgeKind('unknown'), undefined);
 });
 
+test('výstup je odpověď z položky podle item_id; prázdná i neznámá položka má náhradní text', async () => {
+  const silent = { ...ITEMS.conversation, id: 'silent', text: [] };
+  const [provider] = buildSuite({ format_version: 1, runs: [], items: [ITEMS.sentence, silent] }, new SolJudge()).providers as ApiProvider[];
+  const answer = async (id: string) => (await provider!.callApi('', { vars: { item_id: id }, prompt: { raw: '', label: '' } }))?.output;
+
+  assert.equal(provider!.id(), ANSWER_PROVIDER_ID);
+  assert.equal(await answer(ITEMS.sentence.id), ITEMS.sentence.text[0]);
+  assert.equal(await answer('silent'), NO_ANSWER);
+  assert.equal(await answer('neexistuje'), NO_ANSWER);
+});
+
 test('jediný soudce je obal Solu v defaultTest; žádné tvrzení nemá vlastního soudce', () => {
   const judge = new SolJudge();
   const suite = buildSuite(DOCUMENT, judge);
 
   assert.equal(suite.defaultTest && typeof suite.defaultTest === 'object' ? suite.defaultTest.options?.provider : null, judge);
   assert.equal(judge.id(), PROVIDER_ID);
-  assert.deepEqual(suite.providers, ['echo']);
-  // Echo vrací jen ID: prázdný posuzovaný text nesmí zablokovat posouzení.
   assert.deepEqual(suite.prompts, ['{{ item_id }}']);
   for (const testCase of suite.tests as { assert: { type: string; provider?: unknown }[]; options: { provider?: unknown } }[]) {
     assert.deepEqual(testCase.assert.map((a) => a.type), ['llm-rubric']);
@@ -56,7 +66,7 @@ test('jediný soudce je obal Solu v defaultTest; žádné tvrzení nemá vlastn�
   }
 });
 
-test('věta, která nevznikla, se Solu neposílá; posílá se jen to, co vidí dnešní soudce', () => {
+test('věta, která nevznikla, se Solu neposílá; posílá se jen to, co vidí soudce', () => {
   const tests = buildSuite(DOCUMENT, new SolJudge()).tests as unknown as { description: string; vars: Record<string, unknown> }[];
 
   assert.deepEqual(tests.map((t) => t.description), [ITEMS.conversation.id, ITEMS.sentence.id]);

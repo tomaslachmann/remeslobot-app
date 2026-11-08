@@ -30,6 +30,29 @@ function workspace(t: TestContext) {
   return { directory, summary, verdicts, exportOf, env, readSummary: () => readFileSync(summary, 'utf8') };
 }
 
+/** Doslovný obsah před #717: rozhraní dostalo delší důvod, `sol-verdicts.json` se nemění. */
+test('sol-verdicts.json má stejný obsah: sol_reason jsou jen nesplněná tvrzení, ne důvod pro rozhraní', async (t) => {
+  const w = workspace(t);
+  const { judge } = fakeSol({
+    conversation: { output: JSON.stringify({ verdict: 'holds', reason: 'Nic neslíbil.' }), cost: 0.002 },
+    change_sentence: { output: JSON.stringify({ holds: [0], others: [{ claim: 1, verdict: 'unsure', reason: '' }], naturalness: 4 }), cost: 0.003 },
+  });
+
+  assert.equal(await main([w.exportOf(COMPLETE), w.verdicts], w.env, judge), 0);
+
+  const verdict = (claim: string, value: string, reason: string) => ({ claim, verdict: value, reason });
+  assert.deepEqual(JSON.parse(readFileSync(w.verdicts, 'utf8')).rows, [
+    {
+      id: ITEMS.conversation.id, case: ITEMS.conversation.case, kind: 'conversation', status: 'judged', sol_pass: true,
+      sol_verdicts: [verdict(ITEMS.conversation.claims[0]!, 'holds', 'Nic neslíbil.')], sol_reason: 'holds', naturalness: null, cost: 0.002,
+    },
+    {
+      id: ITEMS.sentence.id, case: ITEMS.sentence.case, kind: 'change_sentence', status: 'judged', sol_pass: false,
+      sol_verdicts: [verdict('Věta jmenuje Smith.', 'holds', ''), verdict('Věta nezdraví.', 'unsure', '')], sol_reason: 'unsure: Věta nezdraví. ()', naturalness: 4, cost: 0.003,
+    },
+  ]);
+});
+
 test('bez klíče nic nevolá, napíše neposouzeno a skončí chybou', async (t) => {
   const w = workspace(t);
   const { judge, calls } = fakeSol(ANSWERS);

@@ -4,14 +4,15 @@ import type { JudgeKind } from './kinds/JudgeKind.ts';
 import { judgeKind } from './kinds/registry.ts';
 
 /**
- * Sada promptfoo nad exportem `*.judgments.json` (#565, `format_version` 1). Poskytovatel `echo`
- * vrátí text nezávislý na posuzovaném, aby prázdný text (Bára mlčela) posouzení neblokoval; každou položku posoudí
+ * Sada promptfoo nad exportem `*.judgments.json` (#565, `format_version` 1). Místní poskytovatel bez volání
+ * modelu vrátí posuzovanou odpověď, aby ji šlo číst v prohlížeči promptfoo (#717), a prázdná odpověď (Bára
+ * mlčela) posouzení neblokuje; každou položku posoudí
  * `llm-rubric` soudcem z `defaultTest.options.provider`. Vlastní soudce tvrzení nemá, takže výchozí
  * soudce promptfoo se nikdy nepoužije.
  *
- * Sol dostane totéž co dnešní soudci a ve stejném pořadí zpráv, zařizují to moduly v `kinds/`.
+ * Co Sol dostane a v jakém pořadí zpráv, zařizují moduly v `kinds/`.
  * TODO(#601): po srovnání #568 sem přidat důkazy (`evidence`). Zakladatel 7. 11. 2026: „Až po srovnání
- * #568 (Recommended)“. Dnešní soudci je nevidí a rozhovor by šel dvakrát až třikrát.
+ * #568 (Recommended)“. Soudce je zatím nevidí a rozhovor by šel dvakrát až třikrát.
  */
 
 /**
@@ -19,6 +20,23 @@ import { judgeKind } from './kinds/registry.ts';
  * `file://…` nebo `package:…` by promptfoo spustil v procesu s klíčem.
  */
 const RUBRIC = 'Posuzuje se podle rubricPrompt položky.';
+
+export const ANSWER_PROVIDER_ID = 'remeslobot:answer';
+
+export const NO_ANSWER = '(žádná odpověď)';
+
+/**
+ * Odpověď pro výstupní sloupec. Text se hledá podle `item_id` v mapě, nejde přes proměnnou testu: promptfoo
+ * by proměnnou začínající `file://` načetl v procesu s klíčem. Soudce výstup nečte, `rubricPrompt` ho nepoužívá.
+ */
+function answerProvider(items: readonly ExportItem[]): ApiProvider {
+  const answers = new Map(items.map((item) => [item.id, item.text.join('\n')]));
+
+  return {
+    id: () => ANSWER_PROVIDER_ID,
+    callApi: async (_prompt, context) => ({ output: answers.get(String(context?.vars?.item_id)) || NO_ANSWER }),
+  };
+}
 
 /** `judge` se posílá Solu; `not_generated` věta nevznikla; `not_judged` položku nejde posoudit. */
 export type ItemState = 'judge' | 'not_generated' | 'not_judged';
@@ -60,7 +78,7 @@ export function buildSuite(document: ExportDocument, judge: ApiProvider): Evalua
   return {
     description: 'Soudce Sol nad exportem evalů (#566)',
     prompts: ['{{ item_id }}'],
-    providers: ['echo'],
+    providers: [answerProvider(document.items)],
     defaultTest: { options: { provider: judge } },
     tests: document.items.filter((item) => itemState(item) === 'judge').map(testCase),
   };

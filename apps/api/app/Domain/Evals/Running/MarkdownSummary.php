@@ -3,15 +3,18 @@
 namespace App\Domain\Evals\Running;
 
 use App\Domain\Ai\Calls\MicroUsd;
+use App\Domain\Evals\Running\Conclusion\JudgeVerdicts;
+use Illuminate\Support\Facades\File;
 
 /**
  * Souhrn sady v Markdownu pro shrnutí běhu v CI (`$GITHUB_STEP_SUMMARY`): úspěšnost pass^k,
  * pass@1, útrata celé sady (i běhu, který přerušil rozpočet) a cena započtených běhů po
- * případech. Texty odpovědí modelu v něm nejsou (ty jsou jen v reportu).
+ * případech. S verdikty soudce (`evals:conclude`) i soudce, „neposouzeno“ a útrata OpenAI.
+ * Texty odpovědí modelu v něm nejsou (ty jsou jen v reportu).
  */
 final class MarkdownSummary
 {
-    public static function of(SuiteReport $report, string $model): string
+    public static function of(SuiteReport $report, string $model, ?JudgeVerdicts $judge = null): string
     {
         $summary = $report->summary();
         $lines = [
@@ -22,6 +25,7 @@ final class MarkdownSummary
                 $summary['k'], $summary['cases_pass_k'], $summary['cases'],
                 self::percent($summary['pass_1']), self::cost($report->spentMicroUsd),
             ),
+            ...self::judgeLines($summary['awaiting_judge'], $summary['not_judged'], $judge),
         ];
 
         if ($report->stopped !== null) {
@@ -41,7 +45,7 @@ final class MarkdownSummary
             $lines[] = sprintf(
                 '| %s | %s | %d/%d | %s | %s |',
                 $case['id'],
-                $case['pass_k'] === null ? 'nedoběhl' : ($case['pass_k'] ? 'ano' : 'ne'),
+                $report->passKText($case),
                 $case['passed_runs'], $case['runs'],
                 self::cost($case['cost_microusd']),
                 str_replace(['|', "\n"], ['\|', ' '], $failure),
@@ -49,6 +53,33 @@ final class MarkdownSummary
         }
 
         return implode("\n", $lines)."\n";
+    }
+
+    /** Na konec `$target` připíše souhrn; bez cíle nic (lokální běh bez `--markdown`). */
+    public static function append(mixed $target, string $markdown): void
+    {
+        if (is_string($target) && $target !== '') {
+            File::append($target, $markdown);
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function judgeLines(int $awaiting, int $notJudged, ?JudgeVerdicts $judge): array
+    {
+        $lines = [];
+        if ($awaiting > 0) {
+            array_push($lines, '', "> Čeká na soudce: **{$awaiting}** položek. Nic z toho zatím není úspěch, výsledek je až po `evals:conclude`.");
+        }
+        if ($judge !== null) {
+            array_push($lines, '', sprintf('Soudce: %s · útrata OpenAI %s USD', $judge->model ?? '?', $judge->spendUsd === null ? 'neznámá' : MicroUsd::format((int) round($judge->spendUsd * 1_000_000))));
+            if ($notJudged > 0) {
+                array_push($lines, '', sprintf('> **Neposouzeno: %d položek%s.** Nic z toho není úspěch.', $notJudged, $judge->missing === null ? '' : " ({$judge->missing})"));
+            }
+        }
+
+        return $lines;
     }
 
     private static function percent(?float $ratio): string

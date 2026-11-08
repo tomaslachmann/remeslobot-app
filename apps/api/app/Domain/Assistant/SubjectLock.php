@@ -8,8 +8,8 @@ use Closure;
 
 /**
  * Zámek subjektu tahu pro joby fronty `assistant` (souběh H4, #118): na jednom subjektu firmy
- * běží nejvýš jeden job tahu ({@see RunAssistantTurn}) nebo jeho ukončení
- * (úklid {@see RecoverAssistantTurn}), oba pod stejným klíčem. Zámek je ve sdílené databázové
+ * běží nejvýš jeden job ({@see SubjectTurnJob}: tah, navazující tah nebo úklid), všechny
+ * pod stejným klíčem. Zámek je ve sdílené databázové
  * cache ({@see SharedLocks}), jinak by dva workery vzaly tentýž tah zároveň.
  *
  * Job, který zámek nedostane, se vrátí do fronty a zkusí to znovu, nezahodí se. Zámek vyprší
@@ -29,9 +29,9 @@ final readonly class SubjectLock
     }
 
     /**
-     * @param  Closure(RunAssistantTurn|RecoverAssistantTurn): mixed  $next
+     * @param  Closure(SubjectTurnJob): mixed  $next
      */
-    public function handle(RunAssistantTurn|RecoverAssistantTurn $job, Closure $next): void
+    public function handle(SubjectTurnJob $job, Closure $next): void
     {
         if (! $this->attempt(fn () => $next($job))) {
             $job->release(self::WAIT);

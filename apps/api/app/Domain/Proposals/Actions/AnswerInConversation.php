@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ClosableInConversationType;
@@ -23,9 +24,14 @@ use App\Domain\Proposals\Types\ProposalTypes;
  */
 final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, FreeForUser
 {
+    /** Klíč výsledku: vznikl slib zákazníkovi? Podle něj se řídí obnova tahu. */
+    public const string RELAY_PROMISED = 'relay_promised';
+
     public function __construct(
         public string $proposalId,
         public string $said,
+        /** Slíbila Bára, že to zákazníkovi předá? Model chtěl vzkaz (`tell_customer`, #731) a při zavření mu nic nebránilo. */
+        public bool $tellCustomer = false,
     ) {}
 
     /** @throws Rejection */
@@ -39,6 +45,12 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
             throw new Rejection('not_closable_in_conversation', 'Tenhle návrh se odpovědí v rozhovoru nezavírá.');
         }
 
-        return Decisions::answerInConversation($context, $proposal->id, $this->said);
+        $answered = Decisions::answerInConversation($context, $proposal->id, $this->said);
+
+        if ($this->tellCustomer) {
+            $context->record(AnswerRelayRequested::class, $proposal->id, []);
+        }
+
+        return [...$answered, self::RELAY_PROMISED => $this->tellCustomer];
     }
 }

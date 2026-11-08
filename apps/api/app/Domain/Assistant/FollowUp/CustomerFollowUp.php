@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Domain\Assistant\FollowUp;
+
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Events\CueSubject;
+use App\Domain\People\Person;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Navazující tah (CONTEXT: Navazující tah; #731, zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“):
+ * zákazník dostane jeden nový tah, jehož vstupem je to, co řemeslník řekl. Starý tah se nevrací: vyřízené
+ * zprávy jsou jen historie, kurzor vstupů se neposouvá a nové zprávy zákazníka jdou běžnou cestou.
+ *
+ * Tahle třída rozhoduje, jestli a kde tah vznikne; co tah dostane, je ve zdroji tahu (`Sources/FollowUp`).
+ * Čte ve firmě z `CompanyContext::run()` volajícího, kromě metod s firmou v parametru.
+ */
+final readonly class CustomerFollowUp
+{
+    public const string NOT_A_CUSTOMER = 'Tahle věc se netýká žádného zákazníka, nikomu se nic neposílá.';
+
+    public const string NO_PERSON = 'Tohle se ale zákazník nedozví: v téhle místnosti není konkrétní člověk, kterému bych mohla napsat. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
+
+    public const string SILENT = 'Tohle se ale zákazník nedozví: u tohohle zákazníka má řemeslník nastavené, že s ním mluví jen on sám. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
+
+    /** Slib při zavření nevznikl a přesný důvod už při obnově tahu neznáme. */
+    public const string NOT_RELAYED = 'Tohle se ale zákazník nedozví: teď mu napsat nešlo. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
+
+    public const string NO_INPUT = 'Tohle se ale zákazník nedozví: nemám zprávu zákazníka, na kterou bych mohla odpovědět. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
+
+    public function __construct(
+        private TurnJournal $journal,
+        private TurnFollowUps $followUps,
+        private RoomTimeline $timeline,
+        private ProposalSubjects $subjects,
+        private TurnModes $modes,
+    ) {}
+
+    /** Aktuální místnost zákazníka návrhu (i po přesměrování); `null` = návrh žádného zákazníka nemá. */
+    public function room(Proposal $proposal): ?string
+    {
+        $cue = $this->subjects->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
+
+        return $cue?->type === CueSubject::ROOM ? $cue->id : null;
+    }
+
+    /** Jméno zákazníka návrhu; `null` = návrh zákazníka nemá, nebo o něm jméno nevíme. */
+    public function customerName(Proposal $proposal): ?string
+    {
+        $room = $this->room($proposal);
+        $personId = $room === null ? null : RoomCustomer::of($room);
+
+        return $personId === null ? null : Person::query()->find($personId)?->display_name;
+    }
+
+    /** Proč navazující tah nevznikne (věta pro Báru, aby to řemeslníkovi řekla po pravdě); `null` = vznikne. */
+    public function obstacle(Proposal $proposal, AssistantMode $mode): ?string
+    {
+        $room = $this->room($proposal);
+
+        if ($room === null) {
+            return self::NOT_A_CUSTOMER;
+        }
+        if (RoomCustomer::of($room) === null) {
+            return self::NO_PERSON;
+        }
+        if (! RoomCustomer::reachable($room)) {
+            return self::SILENT;
+        }
+
+        return $this->input($room, $proposal, $mode) === null ? self::NO_INPUT : null;
+    }
+
+    /** Místnost, ve které je zákazník návrhu právě teď; `null` = návrh zmizel, nebo žádného zákazníka nemá. */
+    public function roomNow(string $companyId, string $proposalId): ?string
+    {
+        return CompanyContext::run($companyId, function () use ($proposalId): ?string {
+            $proposal = Proposal::query()->find($proposalId);
+
+            return $proposal === null ? null : $this->room($proposal);
+        });
+    }
+
+    /**
+     * Založí tah k návrhu `$proposalId` nad místností `$roomId` (subjekt `$subjectType`). `false` = teď to nejde,
+     * v místnosti běží jiný tah a job to zkusí znovu. Tah vznikne nejvýš jeden. Když mezitím odpadl důvod
+     * ({@see self::obstacle()}) nebo se job vzdal (`$giveUp`), tah se hned ukončí zálohou bez modelu: Bára
+     * řemeslníkovi slíbila, že to předá, a teď se musí dozvědět, že se to zákazník nedozví.
+     *
+     * TurnContext a AssistantTurns se berou až tady: drží katalog nástrojů a v něm je nástroj, který tuhle třídu potřebuje.
+     */
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $roomId, string $proposalId, bool $giveUp = false): bool
+    {
+        if ($this->followUps->exists($companyId, $proposalId)) {
+            return true;
+        }
+        if ($this->journal->running($companyId, $subjectType, $roomId) !== null) {
+            return false;
+        }
+        [$proposal, $obstacle] = CompanyContext::run($companyId, function () use ($proposalId, $mode): array {
+            $proposal = Proposal::query()->find($proposalId);
+
+            return [$proposal, $proposal === null ? null : $this->obstacle($proposal, $mode)];
+        });
+        $input = $proposal?->payload['last_input_id'] ?? null;
+
+        if (! is_string($input)) {
+            Log::warning('Navazující tah nevznikl, návrh ani zpráva k němu nejsou.', ['company_id' => $companyId, 'proposal_id' => $proposalId, 'room_id' => $roomId]);
+
+            return true;
+        }
+        $after = $proposal->payload['after_input_id'] ?? null;
+        $turn = $this->followUps->start(
+            $companyId, $mode, $subjectType, $roomId, is_string($after) ? $after : null, $input,
+            app(TurnContext::class)->agentVersion($mode), $proposalId,
+        );
+
+        if ($turn === null) {
+            return false;
+        }
+        if ($obstacle !== null || $giveUp) {
+            app(AssistantTurns::class)->abandon($companyId, $subjectType, $roomId, $mode, $turn->id, $this->journal->attempts($turn), FallbackReason::NotStarted);
+        }
+
+        return true;
+    }
+
+    /**
+     * Zpráva zákazníka, na kterou Bára odpoví: ta, kvůli které předání vzniklo, v místnosti `$roomId`
+     * (po přesměrování se s ní přesunula). `null`, když zmizela nebo přišla kanálem, kterým tah neodpovídá.
+     */
+    private function input(string $roomId, Proposal $proposal, AssistantMode $mode): ?RoomMessage
+    {
+        $id = $proposal->payload['last_input_id'] ?? null;
+        $input = is_string($id) ? $this->timeline->replyInput(RoomRedirect::resolve($roomId)->id, $id) : null;
+
+        return $input !== null && in_array($input->channel, $this->modes->of($mode)->sources(), true) ? $input : null;
+    }
+}

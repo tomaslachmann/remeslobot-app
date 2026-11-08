@@ -14,6 +14,7 @@ use App\Domain\Proposals\Commands\ReleaseLostCollision\ReleaseLostCollisionComma
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
+use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCancelOffered;
 use App\Domain\Proposals\Events\ProposalRaised;
@@ -90,7 +91,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 
         $this->app->tag([
-            ProposalRaised::class, ProposalAnswered::class, ProposalWithdrawn::class,
+            ProposalRaised::class, ProposalAnswered::class, AnswerRelayRequested::class, ProposalWithdrawn::class,
             ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([ProposalExecutor::class], EventsServiceProvider::CONSUMERS);

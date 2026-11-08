@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\UndeliveredFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Persona\AssistantPersonas;
@@ -59,6 +60,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         private AssistantPersonas $personas,
         private ProposalTypes $types,
         private WithdrawalQuestions $questions,
+        private UndeliveredFollowUps $undelivered,
     ) {}
 
     public function name(): string
@@ -99,6 +101,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             $stopped = $this->stopReply($event, $turn, $payload['reopened_input_ids']);
             if (($closed > 0 || $stopped || isset($active[$id])) && ! $this->replyLeft($turn)) {
                 $this->journal->reopenTurn($turn);
+                $this->undelivered->turnStopped($turn, $event->aggregateId);
                 $modes[$turn->mode->value] = $turn->mode;
             }
         }

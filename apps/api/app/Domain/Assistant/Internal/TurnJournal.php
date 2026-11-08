@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class TurnJournal
 {
+    /** Podnět běžného tahu (`assistant_turns.trigger`). */
+    public const string MESSAGE = 'message';
+
     /** Rozpracovaný tah subjektu (i po pádu workeru), nebo `null`. */
     public function running(string $companyId, string $subjectType, string $subjectId): ?AssistantTurn
     {
@@ -39,35 +42,6 @@ final class TurnJournal
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'state' => TurnState::Running])
             ->whereRaw('updated_at > now() - make_interval(secs => ?)', [$maxAgeSeconds])
             ->exists());
-    }
-
-    /**
-     * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
-     * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:
-     * vstupy jiného režimu (jiné kanály) nepřeskočí.
-     */
-    public function answeredUntil(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?string
-    {
-        return CompanyContext::run($companyId, fn () => TurnRecord::query()
-            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
-            ->where('state', '<>', TurnState::Running)
-            ->whereNull('reopened_at')
-            ->orderByDesc('created_at')->orderByDesc('id')
-            ->first()?->last_input_id);
-    }
-
-    /**
-     * Tahy režimu `$mode`, které končily na `$inputIds`, přestanou platit jako odpověď: odpověď na
-     * vstup neodešla a kurzor se vrátí před ně. Opakování nic nezmění.
-     *
-     * @param  list<string>  $inputIds
-     */
-    public function reopen(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, array $inputIds): void
-    {
-        $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
-            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
-            ->whereIn('last_input_id', $inputIds)->whereNull('reopened_at')
-            ->update(['reopened_at' => now()]));
     }
 
     /** Tah přestane platit jako odpověď a jeho vstupy zase čekají (vrácení přiřazení, #692). */
@@ -88,7 +62,7 @@ final class TurnJournal
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
      * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.
      */
-    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion, string $trigger = 'message'): ?AssistantTurn
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion, string $trigger = self::MESSAGE): ?AssistantTurn
     {
         try {
             return $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)->create([

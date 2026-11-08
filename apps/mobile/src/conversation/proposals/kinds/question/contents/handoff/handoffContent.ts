@@ -19,7 +19,10 @@ const topicSentences: { readonly [Topic in NonNullable<HandoffPayload['topic_kin
   other: () => texts.sentence,
 };
 
-/** Bez tématu (předání zálohou tahu) a u tématu, které tahle verze aplikace nezná, zůstane obecná věta. */
+/**
+ * Bez tématu (předání zálohou tahu) a u tématu, které tahle verze aplikace nezná, zůstane obecná věta.
+ * TODO(#171): věta pro customer_notified: false
+ */
 const sentenceOf: SentenceOf = (payload) => {
   const { topic_kind: topic } = payload;
 

@@ -93,6 +93,16 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Stáhla se odpověď na vstup `$inputId` novější než `$afterId` (ID jsou časově řazená)? Čte ve firmě
+     * z `CompanyContext::run()` volajícího.
+     */
+    public function withdrawnSince(string $inputId, string $afterId): bool
+    {
+        return RoomMessage::query()->where('reply_to_id', $inputId)->where('direction', MessageDirection::Outbound)
+            ->where('status', OutboundStatus::Withdrawn)->where('id', '>', $afterId)->exists();
+    }
+
+    /**
      * Jde odchozí zprávu `$messageId` místnosti `$roomId` po souhlasu řemeslníka poslat znovu
      * ({@see RequeueMessage::resendable()}; `$reason` = důvod, proč ji dispečer stáhl)?
      */

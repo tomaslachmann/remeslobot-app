@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant;
 
 use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnState;
@@ -45,6 +46,7 @@ final readonly class AssistantTurns
     public function __construct(
         private TurnSubjects $subjects,
         private TurnJournal $journal,
+        private TurnCursor $cursor,
         private TurnModes $modes,
         private TurnContext $context,
         private TurnLoop $loop,
@@ -225,7 +227,7 @@ final readonly class AssistantTurns
      */
     private function unanswered(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode, ?string $untilInputId = null): array
     {
-        $after = $this->journal->answeredUntil($companyId, $mode, $subject->name(), $subjectId);
+        $after = $this->cursor->answeredUntil($companyId, $mode, $subject->name(), $subjectId);
         $sources = $this->modes->of($mode)->sources();
 
         return [$after, CompanyContext::run($companyId, fn () => $subject->inputs($subjectId, $sources, $after, $untilInputId))];

@@ -26,8 +26,8 @@ final readonly class TurnThinking
     public function of(AssistantTurn $turn): ?EntryThinking
     {
         $steps = $this->journal->steps($turn);
-        // Poslední odpověď modelu je odpověď řemeslníkovi, přemýšlení jsou jen ty před ní.
-        $calls = array_slice($steps->replyCallIds(), 0, -1);
+        // I poslední odpověď: tah, který došel na strop nástrojů, končí voláním nástroje a její text je přemýšlení.
+        $calls = $steps->replyCallIds();
         $texts = $calls === [] ? [] : CompanyContext::run($turn->companyId, fn () => array_filter(array_map($this->text(...), ModelCalls::readable(...$calls)), fn (string $text) => $text !== ''));
 
         if ($texts === []) {

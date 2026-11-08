@@ -123,4 +123,6 @@ final readonly class WatcherMode implements TurnMode
     }
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+
+    public function afterFallback(AssistantTurn $turn): void {}
 }

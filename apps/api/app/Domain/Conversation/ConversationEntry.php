@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Záznam rozhovoru řemeslníka s parťákem (CONTEXT: Záznam rozhovoru). Vzniká jen přes
- * {@see Conversation}; po zápisu se nemění. Čte se v kontextu firmy i uživatele, jemuž patří.
+ * {@see Conversation}; po zápisu se mění jen doplněním přemýšlení k bloku (#760). Čte se v kontextu
+ * firmy i uživatele, jemuž patří.
  *
  * @property string $id
  * @property string $company_id

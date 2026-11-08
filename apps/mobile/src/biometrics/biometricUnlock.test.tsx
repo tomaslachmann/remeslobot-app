@@ -163,6 +163,15 @@ describe('otevření aplikace se zapnutou biometrikou', () => {
     expect(lock.getGate()).toBe('open');
   });
 
+  it('nativní chyba při odemykání aplikaci otevře', async () => {
+    const biometrics: Biometrics = { availableKind: async () => 'faceId', authenticate: () => Promise.reject(new Error('native')) };
+    const { lock } = await opened(biometrics, enabled);
+
+    await lock.unlock();
+
+    expect(lock.getGate()).toBe('open');
+  });
+
   it('telefon, kde biometrika mezitím zmizela, aplikaci otevře bez ověření', async () => {
     const { lock } = await opened(fakeBiometrics(null), enabled);
 

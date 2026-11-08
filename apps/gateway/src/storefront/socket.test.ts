@@ -203,15 +203,17 @@ describe('stropy veřejného kanálu', () => {
 
   it('odmítnuté spojení zabírá místo ve stropu a nepotvrzené zavření ho nedrží', async () => {
     const { api } = laravel();
-    const { app } = await running(api, { connectionsPerAddress: 1, deniedCloseMs: 20, activePollMs: 60_000, idlePollMs: 60_000 });
+    const { app } = await running(api, { connectionsPerAddress: 1, deniedCloseMs: 200, activePollMs: 60_000, idlePollMs: 60_000 });
 
     // Klient bez potvrzení zavření: dostane 101 a 1008, ale sám nic neudělá.
-    const silent = createConnection(app, '127.0.0.1').resume();
+    const silent = createConnection(app, '127.0.0.1');
+    const answered = new Promise((done) => silent.once('data', done));
+    const closed = new Promise((done) => silent.once('close', done));
     silent.write(`GET /storefront/live/podlahy HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: https://cizi.test\r\n\r\n`);
-    await tick(5);
+    await answered;
     expect(await connect(app).opened).toBe(503);
 
-    await new Promise((done) => silent.once('close', done));
+    await closed;
     await expect.poll(async () => connect(app).opened).toBe(101);
   });
 

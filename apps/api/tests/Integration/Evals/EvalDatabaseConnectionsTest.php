@@ -34,7 +34,7 @@ it('záznam volání modelu míří jinam než do databáze evalu: eval neběž�
     logConnectionTo('postgres');
     $fake = FakeModel::swap([Reply::withText('Ahoj')]);
 
-    $this->artisan('evals:run')->expectsOutputToContain('spojení pgsql_log míří na postgres')->assertFailed();
+    $this->artisan('evals:run')->expectsOutputToContain('spojení pgsql_log míří na postgres')->assertExitCode(1);
 
     expect($fake->remaining())->toBe(1)
         ->and(File::exists($this->reports))->toBeFalse();
@@ -44,7 +44,7 @@ it('chybějící databázi evalu (starý svazek) nahlásí s návodem, ne holou 
     logConnectionTo('remeslobot_evals_chybi');
     $fake = FakeModel::swap([Reply::withText('Ahoj')]);
 
-    $this->artisan('evals:run')->expectsOutputToContain('Spojení pgsql_log se k databázi nepřipojí')->assertFailed();
+    $this->artisan('evals:run')->expectsOutputToContain('Spojení pgsql_log se k databázi nepřipojí')->assertExitCode(1);
 
     expect($fake->remaining())->toBe(1)
         ->and(app(EvalDatabase::class)->refusal())

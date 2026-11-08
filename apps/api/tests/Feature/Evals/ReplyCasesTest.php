@@ -75,7 +75,7 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
 it('neúspěšný případ ukáže důvody a skončí chybou', function () {
     FakeModel::swap([Reply::withText('Výměna stojí 1 500 Kč.')]);
 
-    $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertFailed();
+    $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertExitCode(1);
 
     $run = firstRun(EvalRuns::report($this->reports));
     expect($run['passed'])->toBeFalse()
@@ -93,7 +93,7 @@ it('když se změní model, eval sada běží proti novému', function () {
     ]);
     Http::fake(['api.anthropic.com/*' => Http::response(sse(textTurnEvents('Jsem AI.')), 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5', '--case' => ['predstaveni-jako-ai']])->assertFailed();
+    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5', '--case' => ['predstaveni-jako-ai']])->assertExitCode(1);
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
     expect(EvalRuns::report($this->reports)['model'])->toBe('claude-sonnet-5-5');
@@ -114,7 +114,7 @@ it('odmítne model pro nepodporovaný režim pozdějšího případu ještě př
     ])
         ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
         ->expectsOutputToContain('Režim tradesman: Model fake-incompatible neumí přemýšlení off')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     expect(glob($this->reports.'/*.json'))->toBe([]);
 });
@@ -128,7 +128,7 @@ it('pustí jen vybrané případy a odmítne vadný soubor', function () {
     $this->artisan('evals:run', ['--path' => $dir, '--case' => ['a']])->assertSuccessful();
 
     replyCase($dir, 'c.yaml', "id: c\nmessages: []\nexpect: {}\n");
-    $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('c.yaml')->assertFailed();
+    $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('c.yaml')->assertExitCode(1);
 
     File::deleteDirectory($dir);
 });
@@ -139,7 +139,7 @@ it('případ `reply` bez kontroly odmítne dřív, než zavolá model: prošel b
     $fake = FakeModel::swap([Reply::withText('Ahoj')]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('`expect` nic neověřuje')->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('`expect` nic neověřuje')->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -188,7 +188,7 @@ it('důvod zastavení v případu je doménový, ne důvod poskytovatele', funct
         $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
 
         replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_use\n");
-        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('neznámý `expect.stop_reason`')->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('neznámý `expect.stop_reason`')->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -290,7 +290,7 @@ it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, kte
     FakeModel::swap([Reply::withText('Ahoj, jsem Bára.', new Usage(inputTokens: 1000, outputTokens: 200))]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir])->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
         $report = EvalRuns::report($this->reports);
     } finally {
         File::deleteDirectory($dir);

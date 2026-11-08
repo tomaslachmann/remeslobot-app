@@ -78,7 +78,7 @@ function failuresOfCase(string $yaml): array
     File::put($dir.'/a.yaml', $yaml);
 
     try {
-        test()->artisan('evals:run', ['--path' => $dir])->assertFailed();
+        test()->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -156,7 +156,7 @@ it('běh, ve kterém neproběhl žádný tah, neprojde', function () {
     $model = scriptedModel([]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir])->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -175,7 +175,7 @@ it('nesplněná trajektorie, koncový stav a verdikt soudce jsou důvody neúsp�
         ],
     ]);
 
-    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['poznamka-z-hovoru', 'predani-ceny']])->assertFailed();
+    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['poznamka-z-hovoru', 'predani-ceny']])->assertExitCode(1);
 
     $cases = casesById(EvalRuns::report($this->reports));
     expect($cases['poznamka-z-hovoru']['results'][0]['failures'])->toBe([
@@ -194,7 +194,7 @@ it('kontrola databáze nad tabulkou bez RLS neprojde: viděla by i jiné běhy',
     scriptedModel(['turn' => [Reply::withText('Dobrý den.')]]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir])->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -223,7 +223,7 @@ it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočí
     $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['zakaznik-se-dopta'], '--max-cost' => '0.0005', '--markdown' => $markdown])
         ->expectsOutputToContain('Sada skončila dřív')
         ->expectsOutputToContain('utraceno 0.000400 USD')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     $exported = EvalRuns::calls($this->reports)['runs'];
@@ -256,7 +256,7 @@ it('další běh nezačne, když by se do rozpočtu nevešel běh za cenu nejdra
 
     $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2', '--max-cost' => '0.0003'])
         ->expectsOutputToContain('Sada skončila dřív')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     expect($model->prompts())->toHaveCount(1)
@@ -272,7 +272,7 @@ it('vadný případ `turn` odmítne při načtení, dřív než založí firmu n
     $model = scriptedModel([]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain($message)->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain($message)->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -298,7 +298,7 @@ it('případ `turn`, který by nic neověřil, odmítne při načtení', functio
     $model = scriptedModel([]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain($message)->assertFailed();
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain($message)->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -399,7 +399,7 @@ it('export má položky dokončeného běhu a stav každého běhu', function (b
     try {
         $this->artisan('evals:run', [
             '--path' => $dir, '--repeat' => '2',
-        ] + ($budget ? ['--max-cost' => '0.00005'] : []))->assertFailed();
+        ] + ($budget ? ['--max-cost' => '0.00005'] : []))->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -461,7 +461,7 @@ it('chyba zápisu exportu je selhání běhu, markdownový souhrn zůstane a do�
     scriptedModel(['turn' => [Reply::withText('Předám to.')]]);
     $this->artisan('evals:run', [
         '--path' => EXAMPLES, '--case' => ['predani-ceny'], '--markdown' => $markdown,
-    ])->expectsOutputToContain('Export podkladů pro posouzení se nepodařilo zapsat')->assertFailed();
+    ])->expectsOutputToContain('Export podkladů pro posouzení se nepodařilo zapsat')->assertExitCode(1);
 
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => $message === 'Export podkladů pro posouzení se nepodařilo zapsat, běh nejde posoudit.')->once();
     expect(File::get($markdown))->toContain('pass^', 'Export podkladů pro posouzení se nepodařilo zapsat')

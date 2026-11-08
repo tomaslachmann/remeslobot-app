@@ -81,7 +81,7 @@ it('compare: verdikty, id tvrzení a naturalness dojdou do variant skutečného 
     $report = reportPath($this->reports);
     $verdicts = verdictsFromExport($this->reports, fn (string $claim, array $item) => $claim === 'Věta jmenuje Janu Novákovou.' && $item['variant'] === 'b' ? 'fails' : 'holds');
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     $case = json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR)['cases'][0];
     $variants = $case['results'][0]['details']['variants'];
@@ -100,7 +100,7 @@ it('tah: tvrzení rozhovoru dojde ze skutečného reportu a chybějící verdikt
     $this->artisan('evals:run', ['--path' => $this->cases])->assertExitCode(3);
 
     $report = reportPath($this->reports);
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => ''])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => ''])->assertExitCode(1);
 
     $case = json_decode(File::get(substr($report, 0, -5).'.concluded.json'), true, flags: JSON_THROW_ON_ERROR)['cases'][0];
     expect($case['pass_k'])->toBeFalse()

@@ -54,7 +54,7 @@ it('uloží vedle reportu volání každého běhu i neúspěšného případu a
     // Po kolech: a, b, a, b; b ve druhém kole neprojde.
     FakeModel::swap([exportReply('Ahoj A1'), exportReply('Ahoj B1'), exportReply('Ahoj A2'), exportReply('Nazdar B2')]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '2'])->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '2'])->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     $calls = EvalRuns::calls($this->reports);
@@ -84,7 +84,7 @@ it('uloží volání i sady, kterou zastavil rozpočet', function () {
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '2', '--max-cost' => '0.0005'])
         ->expectsOutputToContain('Sada skončila dřív')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     expect(array_map(fn (array $run) => [$run['case'], $run['run'], $run['model_calls'][0]['response']['content'][0]['text']], EvalRuns::calls($this->reports)['runs']))

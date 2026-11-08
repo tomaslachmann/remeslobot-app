@@ -66,7 +66,7 @@ it('když věta z tahu nevznikne, běh neprojde a soudce nedostane co posoudit',
         'sentence' => [ChangeSentences::reply('')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka']])->assertFailed();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka']])->assertExitCode(1);
 
     $export = EvalRuns::judgments($this->reports);
     expect($export['runs'][0]['status'])->toBe('incomplete')

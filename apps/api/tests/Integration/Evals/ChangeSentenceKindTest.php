@@ -86,7 +86,7 @@ it('ověří i pozdější vybranou variantu věty před voláním a obnoví kon
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--markdown' => $markdown])
         ->expectsOutputToContain('Věta o změnách (varianta b): Neznámé přemýšlení modelu')
-        ->assertFailed();
+        ->assertExitCode(1);
     expect(File::get($markdown))
         ->toContain('Vyber jiné varianty (EVAL_SENTENCE_VARIANTS, v CI sentence_variants) nebo oprav ai.evals.change_sentence_variants.')
         ->not->toContain('--model');
@@ -142,7 +142,7 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
         $this->artisan('evals:run', ['--model' => $model, '--path' => $this->cases, '--markdown' => $markdown])
             ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
             ->expectsOutputToContain($reason)
-            ->assertFailed();
+            ->assertExitCode(1);
 
         expect(File::get($markdown))->toContain($reason, $fix);
     }
@@ -227,7 +227,7 @@ it('běh jde omezit na vybrané varianty a neznámou odmítne před voláním mo
     config(['ai.evals.change_sentence_only' => ['preklep']]);
     $model = ScriptedModel::swap([]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->expectsOutputToContain('Neznámá varianta věty: preklep.')->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->expectsOutputToContain('Neznámá varianta věty: preklep.')->assertExitCode(1);
 
     expect($model->prompts())->toBe([]);
 });
@@ -244,7 +244,7 @@ it('`--max-cost` uprostřed běhu zastaví sadu: běh se nepočítá a soudce ne
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--max-cost' => '0.00015'])
         ->expectsOutputToContain('Sada skončila dřív')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
     expect($report['stopped'])->toContain('Rozpočet')
@@ -382,7 +382,7 @@ it('export označí variantu bez věty a zaznamená přesně větu ze vstupu sou
         'sentence' => [ChangeSentences::reply($sentence), Reply::withText('neplatný JSON')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertFailed();
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertExitCode(1);
 
     $export = EvalRuns::judgments($this->reports);
     [$judged, $missing] = $export['items'];

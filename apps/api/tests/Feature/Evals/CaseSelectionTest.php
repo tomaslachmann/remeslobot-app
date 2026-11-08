@@ -85,7 +85,7 @@ it('bez výběru běží všechny případy', function () {
 it('neznámý případ odmítne dřív, než zavolá model, i vedle známého', function (string $value) {
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => [$value]])
         ->expectsOutputToContain('Neznámé případy: neni-tu')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     expect($this->model->remaining())->toBe(3)
         ->and(File::exists($this->reports))->toBeFalse();
@@ -98,7 +98,7 @@ it('neznámý případ odmítne dřív, než zavolá model, i vedle známého', 
 it('prázdné id ve výběru odmítne dřív, než zavolá model', function (?string $value) {
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => [$value]])
         ->expectsOutputToContain('`--case` obsahuje prázdné id')
-        ->assertFailed();
+        ->assertExitCode(1);
 
     expect($this->model->remaining())->toBe(3)
         ->and(File::exists($this->reports))->toBeFalse();

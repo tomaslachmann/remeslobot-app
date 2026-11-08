@@ -16,6 +16,8 @@ export const proposalTexts = {
     approval: 'Potřebuju od tebe schválení.',
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
+  /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
+  replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
   notice: { acknowledge: 'Dobře.' },
   approval: {

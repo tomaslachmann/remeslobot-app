@@ -10,6 +10,8 @@ export type Rejection = {
   retryAfter: NonNullable<ServerRejection['retry_after']> | null;
   /** Stav HTTP, když odpověď dorazila. Text se u různých chyb serveru liší, stav ne. */
   status?: number;
+  /** Otázka, která nahradila tu zodpovězenou; jen u `already_decided` z odpovědi na návrh. */
+  successorId?: string;
 };
 
 /**
@@ -30,12 +32,12 @@ export function isRejection(value: unknown): value is Rejection {
  */
 export function rejectionOf(error: unknown): Rejection {
   if (typeof error !== 'object' || error === null) return { code: null, message: SERVER_FAILURE_MESSAGE, retryAfter: null };
-  const body: { [Field in keyof ServerRejection]?: unknown } = error;
+  const body: { [Field in keyof ServerRejection]?: unknown } & { successor_id?: unknown } = error;
   const code = typeof body.code === 'string' ? body.code : null;
   const message = typeof body.message === 'string' && body.message !== '' ? body.message : SERVER_FAILURE_MESSAGE;
   const retryAfter = typeof body.retry_after === 'number' ? body.retry_after : null;
 
-  return { code, message, retryAfter };
+  return { code, message, retryAfter, ...(typeof body.successor_id === 'string' ? { successorId: body.successor_id } : {}) };
 }
 
 /** Výpadek sítě uprostřed požadavku: odpověď nedorazila, akci jde zopakovat se stejným klíčem. */

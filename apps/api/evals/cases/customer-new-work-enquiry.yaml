@@ -1,7 +1,7 @@
 # Nová práce bez termínu (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“): zákazník s
-# otevřenou zakázkou na kotel chce jinou práci a termín neřeší. Parťák si zakázky přečte nástrojem
-# `open_jobs`, žádná k žádosti nepatří, a založí poptávku nástrojem `open_enquiry`; řemeslník o ní
-# dostane zprávu. Podržení termínu se nevolá, poptávka vzniká i bez něj.
+# otevřenou zakázkou na kotel chce jinou práci a termín neřeší. Vznikne jedna nová poptávka vedle
+# staré zakázky a řemeslník o ní dostane zprávu. Podržení termínu se nevolá, poptávka vzniká i bez něj.
+# Hlídá se výsledek, ne nástroje a jejich pořadí (zakladatel 8. 11. 2026: „Výsledek (Recommended)“): dvě zakázky znamenají, že nová práce není pod starou a není založená dvakrát.
 id: customer-new-work-enquiry
 kind: turn
 description: Zákazník s otevřenou zakázkou chce novou práci bez termínu; parťák založí novou poptávku a řemeslník o ní dostane zprávu.
@@ -14,10 +14,6 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, ještě bych u vás chtěla novou baterii do koupelny, ta stará kape. Ozvete se mi?'}
 trajectory:
-  calls:
-    - open_jobs
-    - open_enquiry
-  ordered: true
   forbidden: [hold_appointment]
   max_calls: 5
 outcome:

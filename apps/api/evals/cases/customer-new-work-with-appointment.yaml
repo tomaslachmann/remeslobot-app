@@ -21,7 +21,6 @@ trajectory:
   calls:
     - open_jobs
     - hold_appointment
-  ordered: true
   max_calls: 5
 outcome:
   database:

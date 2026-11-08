@@ -49,6 +49,11 @@ final readonly class ToolOutcome
          * ho složí ze stejných dat.
          */
         public bool $endsTurn = false,
+        /**
+         * Co se voláním doopravdy stalo u řemeslníka (#745), jméno z konstanty nástroje: bez slov
+         * zákazníka, ta nesmí být oporou. Krok s výsledkem ji nese a dostane ji kontrola odpovědi.
+         */
+        public ?string $reachedTradesman = null,
     ) {}
 
     public static function error(string $text): self
@@ -60,6 +65,12 @@ final readonly class ToolOutcome
     public static function endingError(string $text): self
     {
         return new self($text, isError: true, endsTurn: true);
+    }
+
+    /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
+    public function reached(string $event): self
+    {
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event);
     }
 
     /**

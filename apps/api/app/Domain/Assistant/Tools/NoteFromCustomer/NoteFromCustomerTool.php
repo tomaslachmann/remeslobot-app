@@ -35,6 +35,9 @@ final readonly class NoteFromCustomerTool implements TurnTool
 {
     public const string NAME = 'note_from_customer';
 
+    /** Událost u řemeslníka pro kontrolu odpovědi (#745); text poznámky je od zákazníka a oporou není. */
+    public const string REACHED = 'customer_note_delivered';
+
     public const int MAX_TEXT_LENGTH = 500;
 
     private const string DESCRIPTION = 'Předá řemeslníkovi, co si podle zákazníka máš pamatovat '
@@ -85,6 +88,6 @@ final readonly class NoteFromCustomerTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return $this->question->ask($call, $run, ['kind' => CustomerNoteContent::NAME, 'text' => $call->input['text'] ?? null], self::NOTED);
+        return $this->question->ask($call, $run, ['kind' => CustomerNoteContent::NAME, 'text' => $call->input['text'] ?? null], self::NOTED)->reached(self::REACHED);
     }
 }

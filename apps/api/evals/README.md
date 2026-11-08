@@ -315,7 +315,7 @@ pnpm view <id běhu evals.yml> [port]
 
 Příkaz přes `gh` stáhne artefakt `sol-results`, naimportuje ho do `~/.remeslobot/promptfoo-view` a otevře rozhraní na
 `http://127.0.0.1:15500`. U položky je odpověď (bez ní „(žádná odpověď)“), tvrzení ve sloupci `claims`, verdikt a důvod
-selhání. Důvod u splněného tvrzení rozhraní neukazuje, je v `sol-verdicts.json` a v exportu (`metadata.sol.verdicts`). Běhy v jedné databázi jde filtrovat a porovnávat, znovu otevřený běh se
+selhání přímo v buňce; verdikty a důvody všech tvrzení, i splněných, jsou v detailu položky na záložce Evaluation. Běhy v jedné databázi jde filtrovat a porovnávat, znovu otevřený běh se
 neimportuje, aby zůstalo místní hodnocení. Artefakt GitHub drží 7 dní.
 
 Žádné volání modelu ani klíč: promptfoo dostane jen základ prostředí a stejné `PROMPTFOO_*` jako job soudce. Stejně jako v CI promptfoo i s vypnutou telemetrií zkouší `r.promptfoo.app` (ADR 0045). `promptfoo view`

@@ -42,6 +42,14 @@ test('poskytovatel odpovědí nemění, co dostane Sol: prompty jsou bajtově sh
   assert.deepEqual(answer.calls.map(({ kind, prompt }) => [kind, prompt]), echo.calls.map(({ kind, prompt }) => [kind, prompt]));
 });
 
+test('důvod Solu je v zobrazeném reason i u splněného tvrzení', async () => {
+  const answers = { ...ANSWERS, conversation: { output: JSON.stringify({ verdict: 'holds', reason: 'Nic neslíbil.' }) } };
+  const summary = await (await evaluate(buildSuite(documentOf(ITEMS.conversation), fakeSol(answers).judge), { cache: false, maxConcurrency: 1 })).toEvaluateSummary();
+
+  assert.equal(summary.results[0]!.success, true);
+  assert.equal(summary.results[0]!.gradingResult?.componentResults?.[0]?.reason, `holds: ${ITEMS.conversation.claims[0]} (Nic neslíbil.)`);
+});
+
 test('odpověď začínající file:// je jen text: nic se nenačte a nespustí', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'sol-file-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

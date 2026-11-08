@@ -27,7 +27,7 @@ it('před hodinou se říká „ve“, kde to člověk řekne', function (int $h
     expect(SpokenTime::on($at, Timezone::fromName('Europe/Prague')))->toBe("ve středu 11. listopadu {$preposition} {$hour}:00");
 })->with([
     [1, 'v'], [2, 've'], [3, 've'], [4, 've'], [5, 'v'], [11, 'v'],
-    [12, 've'], [13, 've'], [14, 've'], [15, 'v'], [19, 'v'], [20, 've'], [23, 've'],
+    [12, 've'], [13, 've'], [14, 've'], [15, 'v'], [19, 'v'], [20, 've'], [21, 've'], [22, 've'], [23, 've'],
 ]);
 
 it('okamžik je v pásmu firmy, ne v UTC', function () {

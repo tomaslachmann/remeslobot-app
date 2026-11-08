@@ -36,7 +36,7 @@ final readonly class OfferedTimes
         $times = AppointmentTimes::of($during, Company::current()->timezone);
         $rule->validate($times->ranges());
         // TODO(#714): čas, který už Bára zákazníkovi nabídla, tu po posunu lhůty padne na
-        // `before_hold_deadline`; lhůta se má počítat od chvíle nabídky.
+        // `before_hold_deadline`; lhůta se má počítat od chvíle nabídky, nejpozději 18:00 den před termínem.
         $deadline = $this->deadline->after(CarbonImmutable::now());
         if ($party->offersFromCalendar()) {
             $this->fit->check($workerUserId, $rule, $times, $deadline, $except);

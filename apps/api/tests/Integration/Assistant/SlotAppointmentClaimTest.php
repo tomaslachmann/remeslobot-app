@@ -367,6 +367,14 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
         fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]],
         fn (Appointments $scene) => $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-10 12:00+01,2026-11-10 16:00+01)']),
     ],
+    'řemeslník si zapsal jen část času' => [
+        fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[1]],
+        fn (Appointments $scene) => $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 08:30+01,2026-11-11 10:00+01)']),
+    ],
+    'kalendář přestal být napojený' => [
+        fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]],
+        fn () => app()->offsetUnset(AbsenceSource::class),
+    ],
     'čas už minul' => [
         fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]],
         fn () => test()->travelTo(Appointments::at('2026-11-10 13:00')),

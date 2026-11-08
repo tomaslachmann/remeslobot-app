@@ -38,7 +38,7 @@ function heading(message: CustomerMessage): Pick<NonNullable<CardContent['header
  * Karta kdo a co chtěl (návrh 20a): v hlavičce zákazník, kanál a čas, pod ní jeho slova jako prostý text,
  * žádný markdown ani odkaz. Jméno stojí samo jako popisek, nic se neskloňuje: krátké jméno ze
  * serveru, bez něj celé ({@link customerOf}, stejně jako u termínů). Bez jména obecný popisek.
- * Prázdný text (i jen mezery) karta vynechá a ukáže jen jméno. Text karta nezkracuje (`CardText` nemá
+ * Prázdný text (i jen mezery) karta vynechá a ukáže jen hlavičku. Text karta nezkracuje (`CardText` nemá
  * `numberOfLines`), při velkém písmu se zalomí celý.
  */
 export function customerMessageCard(message: CustomerMessage): ProposalWidget {

@@ -81,7 +81,7 @@ it('zákazník bez jména: karta má obecný popisek místo jména, slova zůsta
   expect(textsOf(card)).toEqual([SENTENCE, `Od zákazníka · ${STAMP}`, 'Čeká na tebe', '„Kdy přijedete?“']);
 });
 
-it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen jméno, žádné prázdné uvozovky', async (text) => {
+it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen hlavičku, žádné prázdné uvozovky', async (text) => {
   const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false, ...received }));
 
   expect(textsOf(card)).toEqual([SENTENCE, `Dvořák · ${STAMP}`, 'Čeká na tebe']);

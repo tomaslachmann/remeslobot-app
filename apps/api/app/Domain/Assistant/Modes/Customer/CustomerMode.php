@@ -13,6 +13,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -31,8 +32,9 @@ use Illuminate\Support\Facades\Log;
  * strop 5 volání ostatních nástrojů, provedená odpověď se do něj nepočítá.
  *
  * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
- * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá. Tah bez odeslané odpovědi
- * končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
+ * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá; odpovědí na kartě schválení
+ * taky (zákazník mezitím šablonu, #630). Tah bez odeslané odpovědi končí zálohou invariantu: zákazník
+ * dostane šablonu předání a řemeslník návrh předání.
  *
  * TODO(#216): model, který skončí textem bez nástroje, zatím dostane zálohu místo vynuceného volání.
  */
@@ -132,6 +134,9 @@ final readonly class CustomerMode implements ScriptedMode
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
+        if ($this->reply->awaitsApproval($turn, $callKey, $outcome)) {
+            return $this->meanwhile($turn, $callKey, $outcome);
+        }
         if ($outcome->reply === null) {
             return $outcome;
         }
@@ -143,6 +148,24 @@ final readonly class CustomerMode implements ScriptedMode
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /**
+     * Odpověď čeká na kartě schválení (#630): zákazník hned dostane šablonu bez ceny pod klíčem
+     * odvozeným z klíče volání, takže je to jediná zpráva tahu a záloha předání po ní nevznikne
+     * ({@see answered()}); řemeslník má jen kartu. Tah končí (rozhodnutí manažera 7. 11. 2026:
+     * zákazník v tahu nejvýš jednu odpověď), i když odchozí zprávy šablonu odmítnou: druhá odpověď by
+     * šla mimo kartu. Pak tah skončí zálohou.
+     */
+    private function meanwhile(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, new ReplyPendingTemplate, InitiatedBy::Reply, TurnKey::pending($callKey), $turn->lastInputId);
+
+        if (! $result->ok()) {
+            Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        }
+
+        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $outcome->proposalId, endsTurn: true);
     }
 
     public function finish(TurnEnd $end): ?FallbackReason

@@ -2,7 +2,9 @@
 
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
@@ -52,6 +54,11 @@ arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
 arch('odpověď po kontrole skládá jen nástroj reply_customer')
     ->expect(CheckedReply::class)
     ->toOnlyBeUsedIn([ReplyCustomerTool::class, ToolOutcome::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+
+// Schválenou odpověď skládá jen odložený příkaz, který před tím ověří tvrzení karty (#630).
+arch('schválenou odpověď skládá jen příkaz customer_reply')
+    ->expect(ApprovedReply::class)
+    ->toOnlyBeUsedIn([CustomerReplyCommand::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
 
 // Volný text jde zákazníkovi jen od řemeslníka, který píše sám (#180); parťák ho složit nemůže.
 arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')

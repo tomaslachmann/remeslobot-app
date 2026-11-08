@@ -159,7 +159,7 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
     [$a] = Companies::two();
     $room = Proposals::room($a);
     Proposals::room($a, '+420777000111');
-    $reply = ['claims' => [['kind' => 'slot', 'id' => 'slot-1']], 'text' => 'Můžu v pátek v {claim:0}.'];
+    $reply = ['text' => 'Můžu v pátek.'];
     $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => $initiatedBy->value, 'reply' => $reply, 'reply_to_input_id' => null]]);
     $user = Proposals::tradesman($a);
     Proposals::answer($a, $user, $approval, ['decision' => 'approve']);

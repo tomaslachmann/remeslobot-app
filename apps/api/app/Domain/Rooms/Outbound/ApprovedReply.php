@@ -9,13 +9,13 @@ use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use Carbon\CarbonImmutable;
 
 /**
- * Odpověď zákazníkovi v tvaru `reply_customer` (tvrzení, #104), kterou schválil řemeslník
- * návrhem (#31). Na text ji rozloží odchozí zprávy při zařazení, takže řemeslník v okně na
- * vrácení vidí přesně to, co odejde.
+ * Odpověď zákazníkovi, kterou schválil řemeslník návrhem (#31). Na text ji rozloží odchozí zprávy
+ * při zařazení, takže řemeslník v okně na vrácení vidí přesně to, co odejde.
  *
- * Do #104 (tvrzení a jejich fráze) umí jen odpověď bez tvrzení: pole `text` beze změny.
- * Odpověď s tvrzeními zatím odmítne (`unrenderable_reply`), aby zákazník nedostal zástupná
- * místa `{claim:n}` (moje rozhodnutí, implementace #36).
+ * Text je pole `text` beze změny: u odpovědi s tvrzeními (karta z `reply_customer`, #630) je to text
+ * s doplněnými frázemi, který řemeslník na kartě viděl; tvrzení ověří odložený příkaz při schválení
+ * znovu proti aktuálnímu scénáři dřív, než odpověď předá (`CustomerReplyCommand`). Prázdný text
+ * odmítne (`unrenderable_reply`).
  */
 final readonly class ApprovedReply implements OutboundContent
 {
@@ -32,8 +32,8 @@ final readonly class ApprovedReply implements OutboundContent
     {
         $text = $this->reply['text'] ?? null;
 
-        if (! is_string($text) || trim($text) === '' || ($this->reply['claims'] ?? []) !== []) {
-            throw new Rejection('unrenderable_reply', 'Odpověď s tvrzeními zatím nejde složit do textu (#104).');
+        if (! is_string($text) || trim($text) === '') {
+            throw new Rejection('unrenderable_reply', 'Odpověď nemá text.');
         }
 
         return $text;

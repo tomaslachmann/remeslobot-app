@@ -24,9 +24,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
  * scénář tak zákazník neuslyší ani s povolením oblasti (zakladatel 7. 11. 2026: „Nikdy, kritérium
  * přepsat (Recommended)“). Ostatní nástroje krok pustí bez názoru, tvrzení nemají.
  *
- * TODO(#630): „navrhni“ zatím kartu nezaloží: `ReplyCustomerTool::defer()` vrací `null`, takže model
- * dostane chybu, že nástroj jde jen provést, a smí odpověď s cenou zkoušet znovu až do stropu volání
- * režimu. Zákazník cenu bez povolení nedostane ani tak. Kartu a konec tahu po ní přinese #630.
+ * „Navrhni“ založí kartu s odpovědí, kterou nástroj složil a zkontroloval stejně jako při odeslání
+ * ({@see ReplyCustomerTool::defer()}, #630); zákazník mezitím dostane šablonu a tah končí.
  */
 final readonly class ClaimsStep implements GateStep
 {

@@ -13,16 +13,23 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\TurnChannel;
+use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 
 /**
  * Tvrzení volání `reply_customer` ověřená proti scénáři firmy tahu: jediné místo, kde se druh
- * tvrzení najde a dá oporu. Čte ho krok brány ({@see ClaimsStep}) i nástroj ({@see ReplyCustomerTool}),
- * aby oba rozhodovaly o týchž tvrzeních. Firma je vždy z tahu, nikdy z tvrzení modelu.
+ * tvrzení najde a dá oporu. Čte ho krok brány ({@see ClaimsStep}), nástroj ({@see ReplyCustomerTool})
+ * i schválení karty s odpovědí ({@see ApprovedClaims}, #630), aby všichni rozhodovali o týchž
+ * tvrzeních. Firma je vždy z tahu nebo z návrhu, nikdy z tvrzení modelu.
  */
-final readonly class ReplyClaims
+final readonly class ReplyClaims implements ApprovedClaims
 {
+    /** Proč schválená odpověď neodešla: řemeslník to uvidí u karty. */
+    public const string CHANGED = 'Odpověď neodešla: údaj z karty mezitím přestal platit nebo se změnil. Napiš zákazníkovi znovu.';
+
     public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk) {}
 
     /**
@@ -34,17 +41,36 @@ final readonly class ReplyClaims
     public function of(ToolCall $call, AssistantTurn $turn): array
     {
         // Druh smí číst i data firmy mimo scénář (#624), proto běží v kontextu firmy tahu.
-        return CompanyContext::run($turn->companyId, function () use ($call, $turn): array {
-            $script = $this->script->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt);
-            $resolved = [];
+        return CompanyContext::run($turn->companyId, fn (): array => $this->resolved(
+            $this->script->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt),
+            self::claims($call),
+        ));
+    }
 
-            foreach (self::claims($call) as $claim) {
-                $name = $claim['kind'] ?? null;
-                $kind = is_string($name) ? $this->kinds->find($name) : null;
-                $resolved[] = ['claim' => $claim, 'kind' => $kind, 'support' => $kind?->support($claim, $script)];
+    /**
+     * Schválená odpověď z karty (#630): tvrzení ověří znovu nad aktuálním scénářem stejně jako nástroj
+     * a text složí z aktuálních frází stejným kontraktem ({@see ClaimText}). Odejde jen beze změny.
+     */
+    public function refusal(string $companyId, string $roomId, string $inputId, array $reply): ?string
+    {
+        return CompanyContext::run($companyId, function () use ($companyId, $roomId, $inputId, $reply): ?string {
+            $channel = RoomMessage::query()->whereKey($inputId)->value('channel');
+            if (! is_string($channel)) {
+                return null;
             }
+            [$script, $resolved] = $this->resolved($this->script->for($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now()), self::listed($reply['claims'] ?? null));
+            $phrases = [];
 
-            return [$script, $resolved];
+            foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
+                if ($kind === null || $support === null) {
+                    return self::CHANGED;
+                }
+                $phrases[] = $kind->phrase($claim, $script);
+            }
+            $draft = $reply['draft'] ?? null;
+            $text = new ClaimText(is_string($draft) ? $draft : '', $phrases);
+
+            return $text->violation() === null && $text->rendered() === ($reply['text'] ?? null) ? null : self::CHANGED;
         });
     }
 
@@ -78,8 +104,31 @@ final readonly class ReplyClaims
      */
     public static function claims(ToolCall $call): array
     {
-        $claims = $call->input['claims'] ?? null;
+        return self::listed($call->input['claims'] ?? null);
+    }
 
+    /**
+     * Druh a opora každého tvrzení nad scénářem `$script`; podle druhu se nevětví.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return array{ScriptContent, list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>}
+     */
+    private function resolved(ScriptContent $script, array $claims): array
+    {
+        $resolved = [];
+
+        foreach ($claims as $claim) {
+            $name = $claim['kind'] ?? null;
+            $kind = is_string($name) ? $this->kinds->find($name) : null;
+            $resolved[] = ['claim' => $claim, 'kind' => $kind, 'support' => $kind?->support($claim, $script)];
+        }
+
+        return [$script, $resolved];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function listed(mixed $claims): array
+    {
         /** @var list<array<string, mixed>> */
         return is_array($claims) ? array_values(array_map(fn (mixed $claim): array => is_array($claim) ? $claim : [], $claims)) : [];
     }

@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
@@ -39,14 +40,26 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
  * skončí `failed`. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
+ *
+ * Odpověď s tvrzeními (karta z `reply_customer`, #630) nese text, který řemeslník viděl, text modelu
+ * se zástupnými místy a tvrzení. Před odesláním je port ({@see ApprovedClaims}) ověří znovu proti
+ * aktuálnímu scénáři: když položka mezitím přestala platit nebo by text vyšel jinak, zpráva
+ * neodejde, příkaz vrátí odmítnutí `claims_changed` s důvodem a návrh skončí „neprovedeno“, takže to
+ * řemeslník u karty uvidí. Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
+ * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
 {
+    public const string NAME = 'customer_reply';
+
+    /** Kód odmítnutí odpovědi, jejíž tvrzení mezi kartou a schválením přestala platit (#630). */
+    public const string CLAIMS_CHANGED = 'claims_changed';
+
     public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels) {}
 
     public function name(): string
     {
-        return 'customer_reply';
+        return self::NAME;
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -67,6 +80,9 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         if (is_string($replyTo) && ! $this->outbox->canReplyTo($subject->id, $replyTo)) {
             throw new Rejection('invalid_payload', 'Vstup, na který odpověď odpovídá, není příchozí zpráva místnosti.');
         }
+        if ($replyTo === null && self::hasClaims($input['reply'])) {
+            throw new Rejection('invalid_payload', 'Odpověď s tvrzeními odpovídá na zprávu zákazníka.');
+        }
     }
 
     public function requiresSignature(): bool
@@ -83,6 +99,11 @@ final readonly class CustomerReplyCommand implements DeferredCommand
     {
         /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null, channel?: string} $input */
         $input = $command->input;
+        $refusal = self::hasClaims($input['reply']) ? app(ApprovedClaims::class)->refusal($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply']) : null;
+
+        if ($refusal !== null) {
+            return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
+        }
 
         return $this->outbox->send(
             $actor,
@@ -93,6 +114,11 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             $input['reply_to_input_id'],
             $input['channel'] ?? null,
         );
+    }
+
+    private static function hasClaims(mixed $reply): bool
+    {
+        return is_array($reply) && ($reply['claims'] ?? []) !== [];
     }
 
     /** Tvrzený původ, pokud ho dovolí tah návrhu; jinak `assistant` (nejpřísnější hranice). */

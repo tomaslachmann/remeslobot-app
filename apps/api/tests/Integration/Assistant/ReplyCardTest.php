@@ -1,0 +1,246 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\TurnFailed;
+use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Steps\AssistantStep;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\PriceList;
+use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Karta s odpovědí přes šev tahu s fake modelem (#630). Zakladatel 7. 11. 2026: „Bez ceny a termínu
+ * sama (Recommended)“ (cena jde na kartu, dokud není #58); 8. 11. 2026: „„Ověřím to a ozvu se“
+ * (Recommended)“ (zákazník hned krátkou šablonu bez ceny, řemeslník jen kartu, po schválení odpověď
+ * s cenou). Manažer 7. 11. 2026: po kartě tah končí, zákazník v tahu nejvýš jednu odpověď.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    PriceList::acceptSignatures();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    GrantedAreas::install(false);
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** Místnost se zákazníkem, který se ptá na cenu vinylu (vyzkoušení člověkem z #630). */
+function replyCardRoom(Company $company): string
+{
+    return (string) Rooms::sms($company, '+420777123456', 'Kolik stojí vinyl na 12 m²?')->roomId;
+}
+
+/** Odpověď modelu s cenou položky `$id` za 12 m². */
+function replyCardCall(string $id, string $callId = 'call_reply'): Reply
+{
+    return ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]], $callId);
+}
+
+/** @return list<object> karty schválení firmy */
+function replyCards(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()->all());
+}
+
+/** @return list<string> texty zpráv řemeslníkovi (oznámení) */
+function replyCardNotices(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->pluck('payload')
+        ->map(fn (string $payload) => (string) (json_decode($payload, true)['text'] ?? ''))->all());
+}
+
+/** Karta s cenou za firmu `$company`; vrátí místnost a ID karty. */
+function replyCardRaised(Company $company, string $id): array
+{
+    $room = replyCardRoom($company);
+    FakeModel::swap([replyCardCall($id), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+
+    return [$room, replyCards($company)[0]->id];
+}
+
+function replyCardApprove(Company $company, string $card): void
+{
+    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+}
+
+it('bez povolení oblasti: karta s orientační cenou, zákazník hned „ověřím a ozvu se“, tah končí bez předání', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = replyCardRoom($company);
+    $model = FakeModel::swap([replyCardCall($id), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, $room);
+    $card = replyCards($company)[0];
+    $payload = json_decode($card->payload, true);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and($model->remaining())->toBe(1)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(replyCards($company))->toHaveCount(1)
+        ->and($payload['text'])->toBe('Zákazníkovi bych odpověděla takhle. Můžu to poslat?')
+        ->and($payload['command']['type'])->toBe('customer_reply')
+        ->and($payload['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')
+        ->and($payload['command']['input']['initiated_by'])->toBe('reply')
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
+        ->and(Turns::handoffs($company))->toBe([])
+        ->and(replyCardNotices($company))->toBe([])
+        ->and(Turns::all($company)[0]->state)->toBe('done');
+});
+
+it('šablona i věta karty jsou v rodě persony', function () {
+    app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
+    {
+        public function of(string $companyId): AssistantPersona
+        {
+            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
+        }
+    });
+    $company = Companies::create('Hájek podlahy');
+
+    [$room, $card] = replyCardRaised($company, PriceList::confirmedItem($company));
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Rád to pro vás ověřím a ozvu se vám.'])
+        ->and(json_decode(replyCards($company)[0]->payload, true)['text'])->toBe('Zákazníkovi bych odpověděl takhle. Můžu to poslat?');
+});
+
+it('po schválení odejde odpověď s cenou, kterou řemeslník na kartě viděl', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$room, $card] = replyCardRaised($company, PriceList::confirmedItem($company));
+
+    replyCardApprove($company, $card);
+
+    expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.']);
+});
+
+it('cena se mezi kartou a schválením změnila: odpověď neodejde a řemeslník u karty vidí proč', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    [$room, $card] = replyCardRaised($company, $id);
+    expect(PriceList::changePrice($company, $id, 90000)->ok())->toBeTrue();
+
+    replyCardApprove($company, $card);
+    $settled = CompanyContext::run($company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+
+    expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+});
+
+it('kontrola u karty najde slib bez tvrzení: karta nevznikne, model má další pokus, druhý projde na kartu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = replyCardRoom($company);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Vyjde to {claim:1} a sleva 20 % je jistá.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]),
+        ReplyTurns::checkFinds('sleva 20 %'),
+        replyCardCall($id, 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith('Odpověď neodešla, tohle v ní nemá tvrzení: sleva 20 %.')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(replyCards($company))->toHaveCount(1)
+        ->and(json_decode(replyCards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+});
+
+it('dva neúspěšné pokusy o kartu spotřebují pokusy jako odeslání: tah skončí předáním bez karty', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = replyCardRoom($company);
+    $model = FakeModel::swap([
+        replyCardCall($id), ReplyTurns::checkFinds('sleva'),
+        replyCardCall($id, 'call_second'), ReplyTurns::checkFinds('sleva'),
+        Reply::withText('Tohle se už nezavolá.'),
+    ]);
+
+    Turns::run($company, $room);
+    $turn = Turns::all($company)[0];
+
+    expect($model->remaining())->toBe(1)
+        ->and(replyCards($company))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)]);
+});
+
+it('obnova tahu po kartě: druhá karta, druhá šablona ani druhá kontrola nevzniknou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = replyCardRoom($company);
+    $model = FakeModel::swap([replyCardCall($id), ReplyTurns::checkPasses()]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    Turns::run($company, $room);
+
+    expect(replyCards($company))->toHaveCount(1)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
+        ->and(Turns::handoffs($company))->toBe([])
+        ->and(Turns::all($company)[0]->state)->toBe('done');
+});
+
+it('odchozí zprávy šablonu odmítnou: tah přesto končí, model se nevolá a zákazník dostane šablonu předání', function () {
+    app()->bind(OutboundMessages::class, RecordingOutbound::class);
+    RecordingOutbound::reset();
+    RecordingOutbound::$rejectWith = 'limit';
+    RecordingOutbound::$rejectOnly = ReplyPendingTemplate::class;
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $model = FakeModel::swap([replyCardCall($id), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, replyCardRoom($company));
+    $turn = Turns::all($company)[0];
+
+    expect($model->remaining())->toBe(1)
+        ->and(replyCards($company))->toHaveCount(1)
+        ->and(array_map(fn (array $sent) => $sent['message']->content::class, RecordingOutbound::$sent))->toBe([ReplyPendingTemplate::class, HandoffTemplate::class])
+        ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)])
+        ->and($turn->state)->toBe('done');
+});
+
+it('izolace firem: karta firmy A se ověří proti scénáři A a firma B ji ověřit neumí', function () {
+    $a = Companies::create('Hájek podlahy');
+    $b = Companies::create('Malíři');
+    PriceList::confirmedItem($b, 'Pokládka vinylu', 90000);
+    [$room, $card] = replyCardRaised($a, PriceList::confirmedItem($a));
+    $input = json_decode(replyCards($a)[0]->payload, true)['command']['input'];
+
+    expect(app(ApprovedClaims::class)->refusal($b->id, $room, $input['reply_to_input_id'], $input['reply']))->toBeNull()
+        ->and(Turns::outbound($b, $room))->toBe([]);
+    replyCardApprove($a, $card);
+
+    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.']);
+});

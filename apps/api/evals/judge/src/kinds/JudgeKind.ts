@@ -18,8 +18,6 @@ export type JudgeKind = {
   vars(item: ExportItem): Record<string, string>;
   /** Odpověď Solu na verdikt. `null` = nejde přečíst. */
   read(claims: string[], answer: unknown): Judged | null;
-  /** Prošel dnešní soudce? `null` = verdikt nemá. */
-  currentPass(verdict: unknown): boolean | null;
 };
 
 const API = new URL('../../../../', import.meta.url);

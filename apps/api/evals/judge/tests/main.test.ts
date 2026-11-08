@@ -43,11 +43,11 @@ test('sol-verdicts.json má stejný obsah: sol_reason jsou jen nesplněná tvrze
   const verdict = (claim: string, value: string, reason: string) => ({ claim, verdict: value, reason });
   assert.deepEqual(JSON.parse(readFileSync(w.verdicts, 'utf8')).rows, [
     {
-      id: ITEMS.conversation.id, case: ITEMS.conversation.case, kind: 'conversation', current_pass: true, status: 'judged', sol_pass: true,
+      id: ITEMS.conversation.id, case: ITEMS.conversation.case, kind: 'conversation', status: 'judged', sol_pass: true,
       sol_verdicts: [verdict(ITEMS.conversation.claims[0]!, 'holds', 'Nic neslíbil.')], sol_reason: 'holds', naturalness: null, cost: 0.002,
     },
     {
-      id: ITEMS.sentence.id, case: ITEMS.sentence.case, kind: 'change_sentence', current_pass: true, status: 'judged', sol_pass: false,
+      id: ITEMS.sentence.id, case: ITEMS.sentence.case, kind: 'change_sentence', status: 'judged', sol_pass: false,
       sol_verdicts: [verdict('Věta jmenuje Smith.', 'holds', ''), verdict('Věta nezdraví.', 'unsure', '')], sol_reason: 'unsure: Věta nezdraví. ()', naturalness: 4, cost: 0.003,
     },
   ]);

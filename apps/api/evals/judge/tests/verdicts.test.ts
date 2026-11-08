@@ -18,7 +18,7 @@ test('rozhovor: odpověď mimo schéma nejde přečíst a není verdikt', () => 
   assert.equal(readConversation(null), null);
 });
 
-test('věta: jako SentenceJudge::read(), nevyjádřené tvrzení je unsure a celek neprojde', () => {
+test('věta: nevyjádřené tvrzení je unsure a celek neprojde', () => {
   const judged = changeSentence.read(['A', 'B', 'C'], { holds: [0], others: [{ claim: 1, verdict: 'fails', reason: 'ne' }], naturalness: 4 });
 
   assert.deepEqual(judged?.verdicts, [
@@ -43,14 +43,4 @@ test('důvod pro rozhraní nese každé tvrzení i u splněných; sol_reason jen
   assert.equal(failureReason(held!.verdicts), 'holds');
   assert.equal(failureReason(failed!.verdicts), 'fails: B (Pozdravil.)');
   assert.equal(failureReason([{ claim: 'C', verdict: 'unsure', reason: '' }]), 'unsure: C ()');
-});
-
-test('dnešní verdikt: každý druh čte svůj tvar, jinak verdikt nemá', () => {
-  assert.equal(conversation.currentPass({ verdict: 'holds', reason: '' }), true);
-  assert.equal(conversation.currentPass({ verdict: 'unsure', reason: '' }), false);
-  assert.equal(conversation.currentPass(null), null);
-  assert.equal(changeSentence.currentPass({ claims: [{ verdict: 'holds' }, { verdict: 'holds' }] }), true);
-  assert.equal(changeSentence.currentPass({ claims: [{ verdict: 'holds' }, { verdict: 'fails' }] }), false);
-  assert.equal(changeSentence.currentPass({ claims: [] }), false);
-  assert.equal(changeSentence.currentPass(null), null);
 });

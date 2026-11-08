@@ -89,7 +89,7 @@ export function readLabelledSet(path: string): LabelledItem[] {
 
 /** Pole bere jmenovitě: značka, poznámka, důkazy, zdroj běhu ani příznak nedoručení se k Solu nedostanou. */
 function toExportItem(item: LabelledItem): ExportItem {
-  return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, current_verdict: null, context: item.context };
+  return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, context: item.context };
 }
 
 export function toExportDocument(items: LabelledItem[]): ExportDocument {

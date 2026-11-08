@@ -44,7 +44,7 @@ final readonly class CloseHandoffTool implements TurnTool
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle věci, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle.';
 
     /** TODO(#731): až se Bára vrátí k zákazníkovi sama, věta se změní. */
-    public const string CLOSED = 'Vyřízeno, tahle věc na něj už nečeká. Zákazník se to ale sám nedozví: řekni to řemeslníkovi po pravdě a nabídni mu, že to zákazníkovi může napsat sám v jeho místnosti.';
+    public const string CLOSED = 'Vyřízeno, tahle věc na něj už nečeká. Tímhle se nikomu nic neposílá: když se to týká zákazníka, řekni řemeslníkovi po pravdě, že se to zákazník sám nedozví a ať se mu ozve sám.';
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 

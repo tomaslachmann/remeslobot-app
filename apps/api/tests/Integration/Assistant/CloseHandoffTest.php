@@ -82,7 +82,7 @@ function readProposal(Company $company, string $id): Proposal
     return CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($id));
 }
 
-it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a řemeslníkovi po pravdě řekne, že zákazník se to sám nedozví', function () {
+it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, že se tím nikomu nic neposílá', function () {
     $handoff = raisedHandoff($this->scene);
 
     $model = TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);

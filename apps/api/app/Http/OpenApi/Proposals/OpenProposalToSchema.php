@@ -61,9 +61,14 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'customer_message' => [
                 ...PayloadSchema::object(
                     ['customer' => ['type' => ['string', 'null']], 'text' => ['type' => 'string'], 'truncated' => ['type' => 'boolean']],
-                    ['customer_short' => ['type' => 'string']],
+                    [
+                        'customer_short' => ['type' => 'string'],
+                        // TODO(#674): až mobil doplní fixtury, přesunout do povinných; API je posílá vždy
+                        'channel' => ['type' => 'string'],
+                        'received_at' => ['type' => 'string'],
+                    ],
                 ),
-                'description' => 'Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
+                'description' => 'Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. `channel`: kanál, kterým zpráva přišla, stejný jako `channel` zprávy v historii místnosti. `received_at`: okamžik přijetí jako ISO 8601 v UTC, stejně jako `created_at` zprávy v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
             ],
         ]));
         $mapping = [];

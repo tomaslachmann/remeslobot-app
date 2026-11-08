@@ -5,7 +5,8 @@ namespace App\Domain\Rooms\CustomerMessages;
 /**
  * Kdo a co chtěl: příchozí zpráva se zákazníkem. `text` je od zákazníka, je to
  * nedůvěryhodný obsah a osobní údaj; do modelu smí jen jako data se zdrojem. `truncated` říká, že
- * je zkrácený ({@see CustomerMessages::MAX_LENGTH}); celá zpráva je v historii místnosti.
+ * je zkrácený ({@see CustomerMessages::MAX_LENGTH}); celá zpráva je v historii místnosti. `channel` je
+ * kanál místnosti, kterým zpráva přišla: zdroj textu pro model (#644); API ho neukazuje.
  */
 final readonly class CustomerMessage
 {
@@ -16,6 +17,7 @@ final readonly class CustomerMessage
         public ?string $customerShort,
         public string $text,
         public bool $truncated,
+        public string $channel,
     ) {}
 
     /**

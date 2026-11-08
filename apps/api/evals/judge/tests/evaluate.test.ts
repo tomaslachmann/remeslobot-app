@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -28,6 +28,39 @@ async function run(answers: Record<string, ProviderResponse>, document: ExportDo
 }
 
 const documentOf = (...items: ExportItem[]): ExportDocument => ({ format_version: 1, runs: [], items });
+
+test('poskytovatel odpovědí nemění, co dostane Sol: prompty jsou bajtově shodné s echo', async () => {
+  const silent = { ...ITEMS.conversation, id: 'silent:1:conversation::1', text: [] };
+  const document = documentOf(ITEMS.conversation, ITEMS.sentence, silent);
+  const echo = fakeSol(ANSWERS);
+  const answer = fakeSol(ANSWERS);
+
+  await evaluate({ ...buildSuite(document, echo.judge), providers: ['echo'] }, { cache: false, maxConcurrency: 1 });
+  await evaluate(buildSuite(document, answer.judge), { cache: false, maxConcurrency: 1 });
+
+  assert.equal(answer.calls.length, 3);
+  assert.deepEqual(answer.calls.map(({ kind, prompt }) => [kind, prompt]), echo.calls.map(({ kind, prompt }) => [kind, prompt]));
+});
+
+test('odpověď začínající file:// je jen text: nic se nenačte a nespustí', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'sol-file-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const marker = join(directory, 'spustilo-se');
+  const script = join(directory, 'canary.cjs');
+  writeFileSync(script, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'x'); module.exports = 'CANARY-OBSAH';`);
+  const secret = join(directory, 'secret.txt');
+  writeFileSync(secret, 'TAJNY-OBSAH-SOUBORU');
+  const texts = { conversation: `file://${script}`, sentence: `file://${secret}` };
+  const document = documentOf({ ...ITEMS.conversation, text: [texts.conversation] }, { ...ITEMS.sentence, text: [texts.sentence] });
+  const { judge, calls } = fakeSol(ANSWERS);
+
+  const summary = await (await evaluate(buildSuite(document, judge), { cache: false, maxConcurrency: 1 })).toEvaluateSummary();
+
+  assert.deepEqual(summary.results.map((result) => result.response?.output), [texts.conversation, texts.sentence]);
+  assert.equal(existsSync(marker), false);
+  assert.equal(JSON.stringify([summary.results, calls]).includes('TAJNY-OBSAH-SOUBORU'), false);
+  assert.equal(JSON.stringify([summary.results, calls]).includes('CANARY-OBSAH'), false);
+});
 
 test('každé posouzení jde na Sol s našimi instrukcemi v pořadí zpráv dnešních soudců', async () => {
   const { calls, list } = await run(ANSWERS);

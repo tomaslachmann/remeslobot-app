@@ -306,6 +306,23 @@ nečeká a jeho pevné kontroly prošly.
   `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test` v `apps/api/evals/judge/`.
   Síť to úplně nevypne, promptfoo zkouší `r.promptfoo.app` a `169.254.169.254` (ADR 0045).
 
+#### Výsledek v prohlížeči promptfoo (#717)
+
+```bash
+cd apps/api/evals/judge
+pnpm view <id běhu evals.yml> [port]
+```
+
+Příkaz přes `gh` stáhne artefakt `sol-results`, naimportuje ho do `~/.remeslobot/promptfoo-view` a otevře rozhraní na
+`http://127.0.0.1:15500`. U položky je odpověď (bez ní „(žádná odpověď)“), tvrzení ve sloupci `claims`, verdikt a důvod
+selhání. Důvod u splněného tvrzení rozhraní neukazuje, je v `sol-verdicts.json` a v exportu (`metadata.sol.verdicts`). Běhy v jedné databázi jde filtrovat a porovnávat, znovu otevřený běh se
+neimportuje, aby zůstalo místní hodnocení. Artefakt GitHub drží 7 dní.
+
+Žádné volání modelu ani klíč: promptfoo dostane jen základ prostředí a stejné `PROMPTFOO_*` jako job soudce. Stejně jako v CI promptfoo i s vypnutou telemetrií zkouší `r.promptfoo.app` (ADR 0045). `promptfoo view`
+v 0.125.1 volbu hostitele nemá a poslouchá na všech rozhraních, proto ho spouští preload `src/viewer/loopbackPreload.ts`, který
+poslech vnutí na `127.0.0.1`. Bez potvrzení adresy příkaz skončí chybou a prohlížeč neotevře. Hlídá to `tests/viewer.test.ts`
+proti nainstalované verzi.
+
 ### Označená sada a false-pass rate (#567)
 
 `apps/api/evals/judge/labels/labelled-v1.json` je ručně označená sada: odpověď, tvrzení, data pro soudce

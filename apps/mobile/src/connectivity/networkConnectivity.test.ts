@@ -1,5 +1,6 @@
 import type { NetworkState } from 'expo-network';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { nativeSystem, resetNativeSystem, setAppState } from '@/testSupport/nativeMock';
 import { networkConnectivity } from './networkConnectivity';
 
 const network = vi.hoisted(() => ({
@@ -8,6 +9,7 @@ const network = vi.hoisted(() => ({
   read: (): Promise<NetworkState> => Promise.resolve({ isInternetReachable: true }),
 }));
 
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('expo-network', () => ({
   addNetworkStateListener: (listener: (state: NetworkState) => void) => {
     network.listener = listener;
@@ -18,6 +20,7 @@ vi.mock('expo-network', () => ({
 }));
 
 beforeEach(() => {
+  resetNativeSystem();
   network.listener = null;
   network.removed = 0;
   network.read = () => Promise.resolve({ isInternetReachable: true });
@@ -85,4 +88,47 @@ it('po odhlášení mlčí a nativní posluchač skončí', async () => {
 
   expect(heard).toEqual([]);
   expect(network.removed).toBe(1);
+  expect(nativeSystem.appStateListeners).toEqual([]);
+});
+
+it('po návratu do aplikace přečte stav znovu', async () => {
+  const heard: boolean[] = [];
+  networkConnectivity.subscribe((online) => heard.push(online));
+  await flush();
+  network.read = () => Promise.resolve({ isInternetReachable: false });
+  setAppState('background');
+  await flush();
+  setAppState('active');
+  await flush();
+
+  expect(heard).toEqual([true, false]);
+});
+
+it('starší čtení po návratu nepřepíše novější událost', async () => {
+  const heard: boolean[] = [];
+  networkConnectivity.subscribe((online) => heard.push(online));
+  await flush();
+  let finishRead: (state: NetworkState) => void = () => undefined;
+  network.read = () => new Promise((resolve) => (finishRead = resolve));
+  setAppState('active');
+  network.listener?.({ isInternetReachable: false });
+  finishRead({ isInternetReachable: true });
+  await flush();
+
+  expect(heard).toEqual([true, false]);
+});
+
+it('ze dvou čtení po sobě platí to novější', async () => {
+  const heard: boolean[] = [];
+  networkConnectivity.subscribe((online) => heard.push(online));
+  await flush();
+  const finishes: ((state: NetworkState) => void)[] = [];
+  network.read = () => new Promise((resolve) => finishes.push(resolve));
+  setAppState('active');
+  setAppState('active');
+  finishes[1]?.({ isInternetReachable: false });
+  finishes[0]?.({ isInternetReachable: true });
+  await flush();
+
+  expect(heard).toEqual([true, false]);
 });

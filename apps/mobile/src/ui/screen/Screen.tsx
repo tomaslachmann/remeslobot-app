@@ -1,10 +1,11 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { use, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { screenHeadings, type ScreenHeadingName } from './screenHeadings';
+import { ScreenKeyboardAvoidingView } from './ScreenKeyboardAvoidingView';
 
 type Props = {
   title?: string;
@@ -32,7 +33,7 @@ export function Screen({ title, subtitle, heading = 'step', error, children, act
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.safe, { paddingTop: Math.max(headerHeight, top) }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+      <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <ScrollView contentContainerStyle={[styles.content, look.content]} keyboardShouldPersistTaps="handled">
           {title || subtitle ? (
             <View style={styles.heading}>
@@ -48,7 +49,7 @@ export function Screen({ title, subtitle, heading = 'step', error, children, act
           {error ? <Text style={styles.error}>{error}</Text> : null}
         </ScrollView>
         {actions ? <View style={styles.actions}>{actions}</View> : null}
-      </KeyboardAvoidingView>
+      </ScreenKeyboardAvoidingView>
     </SafeAreaView>
   );
 }

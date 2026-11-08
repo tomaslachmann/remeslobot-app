@@ -18,7 +18,9 @@ export const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * Po stropu požadavek přeruší, volající dostane stejné selhání jako při výpadku sítě. Přeruší ho
- * i signál volajícího. `AbortController`, protože `AbortSignal.timeout` a `any` React Native nemá.
+ * i signál volajícího. Vlastní `AbortController`: `AbortSignal.timeout` neumí zrušit časovač
+ * a `AbortSignal.any` nechává na signálu volajícího posluchače. `expo/fetch` se splní už po
+ * hlavičkách, strop proto trvá do přečtení těla, na kopii, originál si přečte klient API.
  */
 function withTimeout(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
   return async (input, init) => {
@@ -29,7 +31,10 @@ function withTimeout(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
     callerSignal?.addEventListener('abort', abort);
     const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
     try {
-      return await fetch(input, { ...init, signal: controller.signal });
+      const response = await fetch(input, { ...init, signal: controller.signal });
+      await response.clone().arrayBuffer();
+
+      return response;
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', abort);

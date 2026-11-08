@@ -1,4 +1,5 @@
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from 'expo-network';
+import { AppState } from 'react-native';
 
 /** Šev stavu připojení: `subscribe` hlásí změny a vrací odhlášení. V testech ho nahradí falešný. */
 export type Connectivity = {
@@ -11,25 +12,36 @@ export type Connectivity = {
  */
 const isOnline = ({ isInternetReachable }: NetworkState) => isInternetReachable !== false;
 
-/** Stav sítě z telefonu (`expo-network`). Než se první stav přečte, platí, že je aplikace online. */
+/**
+ * Stav sítě z telefonu (`expo-network`). Než se první stav přečte, platí, že je aplikace online.
+ * V pozadí události nechodí, po návratu do aplikace se proto stav přečte znovu.
+ */
 export const networkConnectivity: Connectivity = {
   subscribe(onChange) {
-    // Čtení stavu je pomalejší než první událost a nesmí ji přepsat starší hodnotou.
-    let settled = false;
-    const subscription = addNetworkStateListener((state) => {
-      settled = true;
+    // Každé čtení i událost dostane pořadí; čtení, které mezitím předběhlo něco novějšího, se zahodí.
+    let latest = 0;
+    const read = () => {
+      const order = ++latest;
+      getNetworkStateAsync().then(
+        (state) => {
+          if (order === latest) onChange(isOnline(state));
+        },
+        () => undefined,
+      );
+    };
+    const network = addNetworkStateListener((state) => {
+      latest++;
       onChange(isOnline(state));
     });
-    getNetworkStateAsync().then(
-      (state) => {
-        if (!settled) onChange(isOnline(state));
-      },
-      () => undefined,
-    );
+    const app = AppState.addEventListener('change', (status) => {
+      if (status === 'active') read();
+    });
+    read();
 
     return () => {
-      settled = true;
-      subscription.remove();
+      latest++;
+      network.remove();
+      app.remove();
     };
   },
 };

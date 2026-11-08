@@ -37,6 +37,21 @@ describe('časový strop požadavku', () => {
     expect(await outcome).toEqual(networkFailure);
   });
 
+  it('tělo odpovědi, které se nedočte, skončí po stropu jako výpadek sítě', async () => {
+    const stuckBody = async (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start: (controller) => init?.signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError'))),
+        }),
+      );
+    const settled = vi.fn();
+    void answer(api(stuckBody).GET('/health')).then(settled, settled);
+
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+    expect(settled).toHaveBeenCalledWith(networkFailure);
+  });
+
   it('před stropem požadavek běží dál', async () => {
     const settled = vi.fn();
     void api(silentFetch).GET('/health').catch(settled);

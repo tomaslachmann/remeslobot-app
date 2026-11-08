@@ -367,6 +367,13 @@ Běh stojí peníze u OpenAI, spouští ho zakladatel nebo agent s jeho souhlase
 gh workflow run evals.yml -f labelled_set=true
 ```
 
+**Srovnání s důkazy a bez nich (#601):** `gh workflow run evals.yml -f labelled_set=true -f evidence_comparison=true`
+posoudí `labels/labelled-evidence-v1.json` (29 položek s důkazy, 27 platí a 2 neplatí) dvakrát, bez `evidence` a s ním,
+stejnými instrukcemi. Shrnutí ukáže pro obě varianty false-pass, falešná odmítnutí a útratu, rozdíl útraty a kolik verdiktů důkazy změnily;
+`sol-verdicts.json` má `variants` (každá s `openai_cost_usd`), `spend_difference_usd` a `changes`. Položka bez důkazů je chyba před útratou
+a `evidence_comparison` bez `labelled_set` odmítne `sol-judge-preflight`. Se dvěma značkami `fails` je to orientační.
+Kód: `src/labelled/evidence_comparison/`, varianty ve `variants/`.
+
 - **Co běží:** `sol-judge-preflight` a `sol-judge`, stejné joby a stejné nastavení jako běh evalů
   (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá
   Anthropic a nedostane jeho klíč. Ostatní vstupy se neuplatní.

@@ -46,6 +46,11 @@ on:
         type: boolean
         required: false
         default: false
+      evidence_comparison:
+        description: "Jen s labelled_set: srovnat soudce s důkazy a bez nich nad sadou s důkazy (#601), Sol posoudí každou položku dvakrát, stojí peníze u OpenAI"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -76,6 +81,19 @@ jobs:
             echo "Eval sada se nepustila: v GitHubu chybí secret \`OPENAI_API_KEY\`." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+      # Srovnání s důkazy patří k označené sadě (#601); samotné by pustilo celý placený eval.
+      - name: Srovnání s důkazy bez označené sady se nepouští
+        id: evidence-comparison-input
+        working-directory: .
+        env:
+          LABELLED_SET: ${{ inputs.labelled_set }}
+          EVIDENCE_COMPARISON: ${{ inputs.evidence_comparison }}
+        run: |
+          if [ "$EVIDENCE_COMPARISON" = true ] && [ "$LABELLED_SET" != true ]; then
+            echo "::error::Vstup evidence_comparison platí jen s labelled_set, eval sada se nepustila."
+            echo "Eval sada se nepustila: \`evidence_comparison\` platí jen s \`labelled_set\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -87,7 +105,7 @@ jobs:
       - run: pnpm typecheck
       # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
       - run: pnpm test
-      - if: failure() && steps.openai-key.outcome != 'failure'
+      - if: failure() && steps.openai-key.outcome != 'failure' && steps.evidence-comparison-input.outcome != 'failure'
         run: node src/notJudged.ts "instalace nebo test soudce selhaly před posouzením"
 
   evals:
@@ -235,9 +253,12 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           LABELLED_SET: ${{ inputs.labelled_set }}
+          EVIDENCE_COMPARISON: ${{ inputs.evidence_comparison }}
         # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.
         run: |
-          if [ "$LABELLED_SET" = true ]; then
+          if [ "$LABELLED_SET" = true ] && [ "$EVIDENCE_COMPARISON" = true ]; then
+            node src/labelled/evidence_comparison/run.ts labels/labelled-evidence-v1.json sol-verdicts.json
+          elif [ "$LABELLED_SET" = true ]; then
             node src/labelled/run.ts labels/labelled-v1.json sol-verdicts.json
           else
             export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)

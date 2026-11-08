@@ -90,7 +90,9 @@ const HEADING = '## Soudce Sol (promptfoo)';
 
 export const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
 
-export const spendText = (spend: number | null) => `Útrata OpenAI: ${spend === null ? 'neznámá' : `${spend.toFixed(6)} USD`}.`;
+export const usdText = (amount: number | null) => (amount === null ? 'neznámá' : `${amount.toFixed(6)} USD`);
+
+export const spendText = (spend: number | null) => `Útrata OpenAI: ${usdText(spend)}.`;
 
 export const cell = (text: string, limit = 200) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, limit);
 

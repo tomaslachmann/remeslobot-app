@@ -5,10 +5,13 @@ namespace App\Domain\Rooms\Outbound\Questions\Limit;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\RoomMessage;
@@ -17,13 +20,16 @@ use LogicException;
 
 /**
  * Strop zahajovaných zpráv stáhl zprávu do místnosti: otázka řemeslníkovi (rozhodnutí
- * zakladatele 3. 11. 2026, bod 3). Moje rozhodnutí (implementace): jedna otevřená otázka na
- * zákazníka a den firmy, ne na každou staženou zprávu. Po odpovědi (#665) dostane další
- * stažení téhož dne vlastní otázku; klíč za zprávu a pokus drží opakované zpracování téhož
- * stažení na jediné otázce. Den je ten, za který převzetí počítalo strop; nese ho událost
- * stažení (review #186, kolo 3, O2).
+ * zakladatele 3. 11. 2026, bod 3). V jedné místnosti je nejvýš jedna otevřená karta (#685):
+ * otevřená karta téhož dne zůstává a míří dál na svou zprávu, karta z dřívějšího dne se stáhne
+ * a nahradí ji nová, takže včerejší zpráva už odejít nemůže (stažená karta nemá souhlas,
+ * {@see RequeueOverInitiatedLimit}). Moje rozhodnutí (implementace, #685): obyčejné stažení
+ * a nová karta, ne {@see Proposals::supersede()}: kartu s příkazem nesmí nahradit otázka parťáka
+ * (`QuestionContent::supersedable`). Po odpovědi (#665) dostane další stažení vlastní otázku;
+ * klíč za zprávu a pokus drží opakované zpracování téhož stažení na jediné otázce. Den je ten,
+ * za který převzetí počítalo strop; nese ho událost stažení (review #186, kolo 3, O2).
  *
- * TODO(#685): nová otázka v místnosti zavře nebo nahradí otevřenou otázku z jiného dne a karta ukáže text zprávy.
+ * Karta nese text zprávy (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí.
  */
 final readonly class LimitQuestion implements WithdrawalQuestion
 {
@@ -39,20 +45,44 @@ final readonly class LimitQuestion implements WithdrawalQuestion
     public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): ?Result
     {
         $day = $localDate ?? throw new LogicException("Stažení zprávy {$message->id} stropem nenese den.");
-        $asked = ['kind' => InitiatedLimitContent::NAME, 'local_date' => $day];
-        // Cílem zůstane zpráva z otevřené otázky, i když konzument zpracuje další stažení.
-        TransactionLock::acquire('outbound_limit_question', "{$message->company_id}:{$message->room_id}:{$day}");
+        // Zámek na místnost, ne na den: souběžná stažení z různých dnů by jinak nechala dvě karty.
+        TransactionLock::acquire('outbound_limit_question', "{$message->company_id}:{$message->room_id}");
+        $key = "outbound:limit:{$message->id}:{$attempt}";
+        $actor = Actor::assistant($message->company_id);
+        $waiting = false;
 
-        if ($this->proposals->isWaiting(QuestionType::NAME, RoomSubject::NAME, $message->room_id, $asked)) {
+        foreach ($this->openCards($message->room_id) as $card) {
+            if ($card->payload['local_date'] >= $day) {
+                $waiting = true;
+
+                continue;
+            }
+            // Odpověď, která kartu předběhla, stažení odmítne (`already_decided`): karta už otevřená není.
+            $this->proposals->withdraw($actor, $card->id, "{$key}:replaces:{$card->id}");
+        }
+        if ($waiting) {
             return null;
         }
 
-        return $this->proposals->raise(Actor::assistant($message->company_id), new RaiseProposal(
+        return $this->proposals->raise($actor, new RaiseProposal(
             QuestionType::NAME,
             RoomSubject::NAME,
             $message->room_id,
-            [...$asked, 'limit' => InitiatedLimit::PER_DAY, 'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt]],
-            "outbound:limit:{$message->id}:{$attempt}",
+            [
+                'kind' => InitiatedLimitContent::NAME,
+                'local_date' => $day,
+                'limit' => InitiatedLimit::PER_DAY,
+                'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt, 'text' => $message->body],
+            ],
+            $key,
         ));
+    }
+
+    /** @return list<Proposal> otevřené karty stropu v místnosti */
+    private function openCards(string $roomId): array
+    {
+        $questions = $this->proposals->pendingFor(new SubjectRef(RoomSubject::NAME, $roomId), QuestionType::NAME);
+
+        return array_values(array_filter($questions, fn (Proposal $question) => ($question->payload['kind'] ?? null) === InitiatedLimitContent::NAME));
     }
 }

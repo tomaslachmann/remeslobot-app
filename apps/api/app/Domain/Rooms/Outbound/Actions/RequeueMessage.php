@@ -15,6 +15,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Zprávu znovu zařadí jako nový pokus jen po souhlasu řemeslníka (odložený příkaz
@@ -24,7 +25,8 @@ use App\Domain\Rooms\RoomMessage;
  *   `ask = resend`): e-mail starší 24 h (rozhodnutí zakladatele 3. 11. 2026: „24 hodin, pak
  *   otázka“), nebo opakované odeslání, když přeověření neprošlo (zákazník mezitím napsal).
  *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
- *   pokus označí `confirmed_at` a stáří ani přeověření ho znovu nezastaví.
+ *   pokus označí `confirmed_at` (hodiny databáze, jako `created_at` zpráv): stáří ho znovu
+ *   nezastaví a přeověření počítá jen to, co přišlo po souhlasu (#685).
  *
  * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
  * vrácení už nemá (řemeslník právě řekl „pošli“), tiché hodiny a strop platí dál. Akci smí
@@ -73,7 +75,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             'dispatch_after' => now(),
             'held_until' => null,
             'status_reason' => null,
-            'confirmed_at' => $reason === null ? $message->confirmed_at : now(),
+            'confirmed_at' => $reason === null ? $message->confirmed_at : app(RoomTimeline::class)->clock(),
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt];

@@ -53,6 +53,7 @@ function limitOverrideScene(string $channel = 'sms'): array
     expect($question->payload)->toMatchArray(['kind' => 'initiated_limit', 'limit' => 3]);
     expect($question->payload['withdrawal']['attempt'])->toBe(1);
     $message = Outbound::message($company, $question->payload['withdrawal']['message_id']);
+    expect($question->payload['withdrawal']['text'])->toBe($message->body);
     expect($message->status)->toBe(OutboundStatus::Withdrawn)->and($message->status_reason)->toBe('initiated_limit');
 
     return [$company, $user, $question, $message];
@@ -207,7 +208,7 @@ it('přímá akce: souhlas k pokusu nezařadí zprávu, která už na rozhodnut�
     'novější pokus' => [['attempt' => 2]],
 ]);
 
-it('další den založí otázku až nové stažení, stará otázka dál odkazuje na svou zprávu', function () {
+it('další den založí otázku až nové stažení, stažená stará karta dál odkazuje na svou zprávu', function () {
     [$company, , $question, $message] = limitOverrideScene();
     Outbound::dispatch('2026-11-04 10:00');
     settleLimitOverride();
@@ -221,6 +222,7 @@ it('další den založí otázku až nové stažení, stará otázka dál odkazu
     [$old, $new] = Outbound::proposals($company);
 
     expect($old->id)->toBe($question->id)
+        ->and($old->status)->toBe(ProposalStatus::Withdrawn)
         ->and($old->payload['withdrawal']['message_id'])->toBe($message->id)
         ->and($new->payload['local_date'])->toBe('2026-11-04')
         ->and($new->payload['withdrawal']['message_id'])->not->toBe($message->id);
@@ -240,7 +242,7 @@ it('po odpovědi dostane další stažení téhož dne vlastní kartu, otevřen�
     settleLimitOverride();
     [, $card] = Outbound::proposals($company);
     expect(Outbound::proposals($company))->toHaveCount(2)
-        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $next->id, 'attempt' => 1]);
+        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $next->id, 'attempt' => 1, 'text' => $next->body]);
 
     Outbound::send($company, $message->room_id, new ReminderTemplate, InitiatedBy::Assistant);
     Outbound::dispatch('2026-11-03 10:20');
@@ -269,7 +271,7 @@ it('strop, přeověření, „Poslat i tak?“ a znovu strop: zpráva dostane no
     settleLimitOverride();
     [, , $card] = Outbound::proposals($company);
     expect(Outbound::message($company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(3)
-        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $message->id, 'attempt' => 3]);
+        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $message->id, 'attempt' => 3, 'text' => $message->body]);
 
     expect(Proposals::answer($company, $user, $card->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
     settleLimitOverride();
@@ -282,6 +284,113 @@ it('strop, přeověření, „Poslat i tak?“ a znovu strop: zpráva dostane no
         ->and($sent->initiated_limit_override)->toBeFalse()
         ->and(Outbound::sms())->toHaveCount(4)
         ->and(Outbound::proposals($company))->toHaveCount(3);
+});
+
+/**
+ * Řetězec z ticketu #685 až po druhou kartu stropu: strop → „Poslat i tak“ → zákazník napsal a
+ * přeověření zprávu stáhlo → „Poslat i tak?“ (`confirmed_at`) → znovu strop.
+ */
+function limitCardAfterConfirmation(): array
+{
+    [$company, $user, $question, $message] = limitOverrideScene();
+    $customer = ['room' => $message->room_id, 'input' => '', 'person' => (string) Outbound::roomPerson($company, $message->room_id)];
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::write($company, $customer, 'sms');
+    Outbound::dispatch('2026-11-03 10:03');
+    settleLimitOverride();
+    [, $resend] = Outbound::proposals($company);
+    expect(Outbound::message($company, $message->id)->status_reason)->toBe('customer_wrote');
+    expect(Proposals::answer($company, $user, $resend->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:04');
+    settleLimitOverride();
+    [, , $card] = Outbound::proposals($company);
+    expect(Outbound::message($company, $message->id)->status_reason)->toBe('initiated_limit')
+        ->and(Outbound::message($company, $message->id)->confirmed_at)->not->toBeNull()
+        ->and($card->payload['withdrawal']['attempt'])->toBe(3);
+
+    return [$company, $user, $card, $message, $customer];
+}
+
+it('zákazník napsal před souhlasem: starší událost potvrzenou zprávu nezastaví', function () {
+    [$company, $user, $card, $message] = limitCardAfterConfirmation();
+
+    expect(Proposals::answer($company, $user, $card->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:05');
+
+    expect(Outbound::message($company, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::sms())->toHaveCount(4);
+});
+
+it('zákazník napsal po souhlasu: potvrzená zpráva neodejde bez nové otázky', function () {
+    [$company, $user, $card, $message, $customer] = limitCardAfterConfirmation();
+    Outbound::write($company, $customer, 'sms');
+
+    expect(Proposals::answer($company, $user, $card->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-03 10:05');
+    settleLimitOverride();
+
+    $stopped = Outbound::message($company, $message->id);
+    $asked = array_values(array_filter(Outbound::proposals($company), fn ($proposal) => $proposal->status === ProposalStatus::Pending));
+    expect($stopped->status)->toBe(OutboundStatus::Withdrawn)
+        ->and($stopped->status_reason)->toBe('customer_wrote')
+        ->and($stopped->attempt)->toBe(4)
+        ->and(Outbound::sms())->toHaveCount(3)
+        ->and($asked)->toHaveCount(1)
+        ->and($asked[0]->payload['command']['input'])->toMatchArray(['message_id' => $message->id, 'reason' => 'customer_wrote']);
+});
+
+it('karta z dalšího dne nahradí otevřenou včerejší a včerejší zpráva už odejít nemůže', function () {
+    [$company, $user, $yesterday, $old] = limitOverrideScene();
+    Outbound::at('2026-11-04 10:00');
+    foreach (range(1, 4) as $ignored) {
+        expect(Outbound::send($company, $old->room_id, new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
+    }
+    Outbound::dispatch('2026-11-04 10:01');
+    settleLimitOverride();
+
+    $open = array_values(array_filter(Outbound::proposals($company), fn ($proposal) => $proposal->status === ProposalStatus::Pending));
+    $withdrawn = Outbound::message($company, $open[0]->payload['withdrawal']['message_id']);
+    expect($open)->toHaveCount(1)
+        ->and($open[0]->id)->not->toBe($yesterday->id)
+        ->and($open[0]->payload)->toMatchArray(['kind' => 'initiated_limit', 'local_date' => '2026-11-04'])
+        ->and($withdrawn->id)->not->toBe($old->id)
+        ->and($open[0]->payload['withdrawal']['text'])->toBe($withdrawn->body)
+        ->and(Proposals::load($company, $yesterday->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(Proposals::answer($company, $user, $yesterday->id, ['option' => 'send_anyway'])->ok())->toBeFalse();
+
+    settleLimitOverride();
+    Outbound::dispatch('2026-11-04 10:03');
+    expect(Outbound::message($company, $old->id))->status->toBe(OutboundStatus::Withdrawn)->attempt->toBe(1)
+        ->and(Outbound::sms())->toHaveCount(6);
+});
+
+it('další stažení téhož dne otevřenou kartu nenahradí a karta míří dál na svou zprávu', function () {
+    [$company, , $question, $message] = limitOverrideScene();
+    expect(Outbound::send($company, $message->room_id, new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-03 10:02');
+    settleLimitOverride();
+
+    $proposals = Outbound::proposals($company);
+    expect($proposals)->toHaveCount(1)
+        ->and($proposals[0]->id)->toBe($question->id)
+        ->and($proposals[0]->status)->toBe(ProposalStatus::Pending)
+        ->and($proposals[0]->payload['withdrawal']['message_id'])->toBe($message->id);
+});
+
+it('obsah karty s prázdným textem zprávy neprojde', function () {
+    [$company, , , $message] = limitOverrideScene();
+    $raise = fn (array $withdrawal, string $key) => app(DomainProposals::class)->raise(Actor::assistant($company->id), new RaiseProposal(
+        'question', 'room', $message->room_id,
+        ['kind' => 'initiated_limit', 'local_date' => '2026-11-02', 'limit' => 3, 'withdrawal' => ['message_id' => $message->id, 'attempt' => 1, ...$withdrawal]],
+        $key,
+    ));
+
+    expect($raise(['text' => '  '], 'blank-text')->data['code'])->toBe('invalid_payload')
+        ->and($raise([], 'card-before-685')->ok())->toBeTrue();
 });
 
 it('sdílená kontrola souhlasu pustí jen návrh daného typu a najde ho i v původní místnosti', function () {

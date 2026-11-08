@@ -3,8 +3,11 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Čtení zpráv místnosti v jejím pořadí (`created_at`, `id`) pro tah parťáka (#29) a historii
@@ -32,6 +35,25 @@ final readonly class RoomTimeline
     public function inbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20): array
     {
         return $this->oldestInbound($this->inboundOf($roomId, $channels), $afterId, $untilId, $limit);
+    }
+
+    /**
+     * Přišla do místnosti po okamžiku `$since` příchozí zpráva z kanálů `$channels`? `$since` je
+     * z hodin databáze ({@see self::clock()}), jinak nejde s `created_at` porovnat.
+     *
+     * @param  list<string>  $channels
+     */
+    public function inboundSince(string $roomId, array $channels, CarbonImmutable $since): bool
+    {
+        return $this->inboundOf($roomId, $channels)->where('created_at', '>', $since->format('Y-m-d H:i:s.uP'))->exists();
+    }
+
+    /** Teď na hodinách databáze, stejných jako `created_at` zpráv místnosti. */
+    public function clock(): CarbonImmutable
+    {
+        $now = DB::scalar('select clock_timestamp()');
+
+        return CarbonImmutable::parse(is_string($now) ? $now : throw new LogicException('Databáze nevrátila čas.'));
     }
 
     /**

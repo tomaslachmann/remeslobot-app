@@ -85,7 +85,7 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
         ->and(array_map(fn ($step) => $step->result['reason'], $discarded))->toBe(['expired', 'initiated_limit'])
         ->and($limit)->toHaveCount(1)
         ->and($limit[0])->type->toBe('question')->subject_id->toBe($customer['room'])
-        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3, 'withdrawal' => ['message_id' => $old->id, 'attempt' => 2]])
+        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3, 'withdrawal' => ['message_id' => $old->id, 'attempt' => 2, 'text' => $old->body]])
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('company_id', $a->id)->count())->toBe(0);
 });
 

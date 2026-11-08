@@ -291,9 +291,10 @@ jobs:
 
   # Závěr běhu (ADR 0045, #569): verdikty Solu do výsledku a pass^k. Bez klíčů a bez databáze.
   # `!cancelled()`: i po spadlém soudci, chybějící verdikty dají „neposouzeno“, nikdy úspěch.
+  # Odmítnuté `evidence_comparison` bez `labelled_set` (#601) žádný běh nemá, není co uzavírat.
   evals-conclude:
     needs: [evals, sol-judge]
-    if: ${{ !cancelled() && !inputs.labelled_set }}
+    if: ${{ !cancelled() && !inputs.labelled_set && !inputs.evidence_comparison }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
     env:

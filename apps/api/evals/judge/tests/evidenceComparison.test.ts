@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { evidenceComparisonMain } from '../src/labelled/evidence_comparison/main.ts';
 import SolJudge from '../src/SolJudge.ts';
-import { conversationItem, everythingHoldsSol, scriptedSol, sentenceItem, workspace, type Answer } from './labelledFixtures.ts';
+import { conversationAnswer, conversationItem, everythingHoldsSol, scriptedSol, sentenceItem, workspace, type Answer } from './labelledFixtures.ts';
 
 const REAL_EVIDENCE_SET = new URL('../labels/labelled-evidence-v1.json', import.meta.url).pathname;
 
@@ -97,6 +97,21 @@ test('srovnání: spočítá false-pass, falešná odmítnutí a verdikty, kter�
   assert.match(summary, /malý jmenovatel/);
 });
 
+test('srovnání: řádek shrnutí počítá falešná odmítnutí ze značky holds, unsure a neposouzené z obou značek', async (t) => {
+  const w = workspace(t);
+  const answers: [string, Answer][] = [
+    ['fails', 'fails'], ['fails', 'fails'], ['fails', 'fails'], ['fails', 'holds'], ['fails', 'unsure'], ['fails', 'unsure'], ['fails', 'error'],
+    ['holds', 'fails'], ['holds', 'holds'], ['holds', 'holds'], ['holds', 'unsure'], ['holds', 'error'], ['holds', 'error'],
+  ];
+  w.write(answers.map(([label, answer]) => withEvidence(conversationItem(label, answer))));
+
+  assert.equal(await evidenceComparisonMain([w.set, w.verdicts], w.env, scriptedSol().judge), 1);
+
+  for (const variant of ['bez důkazů', 's důkazy']) {
+    assert.ok(w.readSummary().includes(`| ${variant} | celkem | **1 z 4** | **1 z 3** | 3 | 3 |\n`), variant);
+  }
+});
+
 test('srovnání: stejné verdikty hlásí jako nulu změn', async (t) => {
   const w = workspace(t);
   w.write([withEvidence(conversationItem('holds', 'holds'))]);
@@ -164,6 +179,20 @@ test('srovnání: neposouzená položka není změna verdiktu a běh skončí ch
   assert.deepEqual(w.output().changes, { compared: 1, not_compared: 1, changed: [] });
   assert.match(w.readSummary(), /Neposouzeno/i);
   assert.match(w.readSummary(), /1 položek nešlo porovnat/);
+});
+
+test('srovnání: chyba jen v běhu bez důkazů není změna verdiktu a běh skončí chybou', async (t) => {
+  const w = workspace(t);
+  const failing = withEvidence(conversationItem('holds', 'holds'));
+  w.write([failing, withEvidence(conversationItem('holds', 'holds'))]);
+  const judge = new SolJudge({}, async () => ({
+    callApi: async (prompt: string) => conversationAnswer(prompt.includes(failing.id) && !prompt.includes('důkaz-z-tahu') ? 'error' : 'holds'),
+  }));
+
+  assert.equal(await evidenceComparisonMain([w.set, w.verdicts], w.env, judge), 1);
+
+  assert.deepEqual(w.output().changes, { compared: 1, not_compared: 1, changed: [] });
+  assert.match(w.readSummary(), /Neposouzeno/i);
 });
 
 test('skutečná sada s důkazy: 29 položek, 27 platí, 2 neplatí, každá má důkazy a jde srovnáním celá', async (t) => {

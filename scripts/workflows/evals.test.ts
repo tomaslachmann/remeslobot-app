@@ -149,7 +149,7 @@ const conclude = workflow.jobs['evals-conclude']!;
 test('poslední job je evals:conclude: běží i po spadlém soudci, po zrušení ne a bez klíčů', (t) => {
   assert.equal(Object.keys(workflow.jobs).at(-1), 'evals-conclude');
   assert.deepEqual(conclude.needs, ['evals', 'sol-judge']);
-  assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set }}');
+  assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set && !inputs.evidence_comparison }}');
   assert.equal(JSON.stringify(conclude).includes('secrets.'), false);
   assert.equal(conclude.env?.FILE_STORAGE_ROOT, '/tmp/remeslobot-evals-files');
   const step = conclude.steps.find((candidate) => candidate.run?.includes('evals:conclude')) as Step & { run: string };
@@ -287,6 +287,7 @@ test('srovnání s důkazy bez označené sady (#601): preflight ho odmítne př
     return { status: result.status, stdout: result.stdout, summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' };
   };
 
+  assert.equal(evidenceComparisonCheck.if, undefined, 'kontrola běží vždy, nejde ji vypnout podmínkou');
   const refused = check('false', 'true');
   assert.equal(refused.status, 1);
   assert.match(refused.stdout, /^::error::.*evidence_comparison.*labelled_set/m);

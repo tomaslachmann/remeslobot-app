@@ -5,13 +5,7 @@ namespace App\Domain\Evals;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
-use App\Domain\Evals\Cases\LabelledSet;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
-use App\Domain\Evals\Kinds\LabelledJudge\Judges\ChangeSentence\SentenceOldJudge;
-use App\Domain\Evals\Kinds\LabelledJudge\Judges\Conversation\ConversationOldJudge;
-use App\Domain\Evals\Kinds\LabelledJudge\Judges\OldJudge;
-use App\Domain\Evals\Kinds\LabelledJudge\Judges\OldJudges;
-use App\Domain\Evals\Kinds\LabelledJudge\LabelledSetCases;
 use App\Domain\Evals\Kinds\PersonName\PersonNameKind;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
@@ -57,9 +51,6 @@ final class EvalsServiceProvider extends ServiceProvider
 
     public const string JUDGMENTS = 'evals.judgments';
 
-    /** Staří soudci položek označené sady ({@see OldJudge}). */
-    public const string OLD_JUDGES = 'evals.old_judges';
-
     public function register(): void
     {
         $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class], self::KINDS);
@@ -70,11 +61,6 @@ final class EvalsServiceProvider extends ServiceProvider
             AppointmentsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, SeenFixture::class, ChangesFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
-
-        // TODO(#569): staří soudci nad označenou sadou (běh B, #568) se po přepnutí na promptfoo smažou.
-        $this->app->tag([ConversationOldJudge::class, SentenceOldJudge::class], self::OLD_JUDGES);
-        OldJudges::bind($this->app, self::OLD_JUDGES);
-        $this->app->bind(LabelledSet::class, LabelledSetCases::class);
 
         $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], self::JUDGMENTS);
         JudgmentKinds::bind($this->app, self::JUDGMENTS);

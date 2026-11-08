@@ -24,6 +24,7 @@ const approval = (id: string, text: string, createdAt = '2026-11-05T09:00:00Z') 
   requires_signature: false,
   created_at: createdAt,
   room_id: null,
+  turn_id: null,
   appointments: [],
   payload: { text, command: { type: 'customer_reply', input: { reply: { text: `Odpověď ${id}`, claims: [] } } } },
   answer_options: [{ decision: 'approve' }, { decision: 'decline' }],

@@ -33,6 +33,7 @@ const appointment = {
   requires_signature: false,
   created_at: '2026-11-06T09:00:00Z',
   room_id: null,
+  turn_id: TURN,
   appointments: [],
   payload: { kind: 'appointment_request', appointment_id: 'a-1', version: 3 },
   answer_options: [{ option: 'confirm' }, { option: 'propose' }, { option: 'decline' }],
@@ -63,8 +64,12 @@ async function conversation(stored: () => readonly ConversationEntry[], shown: (
     await act(async () => socket.emit({ type: 'turn_event', turn_id: TURN, event: { type, ...fields } as never }));
     await elapse(50);
   };
+  const raised = async () => {
+    await act(async () => socket.emit({ type: 'proposal_raised' }));
+    await elapse(50);
+  };
 
-  return { screen, server, added, event };
+  return { screen, server, socket, added, event, raised };
 }
 
 const cardOf = (screen: TestInstance) => buttonNamed(screen, 'Potvrdit');
@@ -266,19 +271,115 @@ it('návrh bez tahu nečeká', async () => {
     () => shown,
   );
 
-  shown = [appointment];
+  shown = [{ ...appointment, turn_id: null }];
   stored = [reference(2, null)];
   await added(2);
   expect(cardOf(screen)).toBeDefined();
 });
 
-it('návrh bez záznamu v rozhovoru nečeká', async () => {
-  const { screen } = await conversation(
+it('návrh z tahu, který rozhovor nezná (zákazník, Hlídač), nečeká: věta k němu nepřijde', async () => {
+  let shown: unknown[] = [];
+  const { screen, raised } = await conversation(
     () => [],
-    () => [appointment],
+    () => shown,
   );
 
+  shown = [appointment];
+  await raised();
+
   expect(cardOf(screen)).toBeDefined();
+  expect(nativeSystem.announcements).toEqual([ARRIVED]);
+});
+
+it('karta tahu bez záznamu v rozhovoru čeká pod rozepsanou větou svého tahu, dokud ji Bára nedořekne (#651)', async () => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, added, event, raised } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('text_delta', { text: 'Zákazník napsal ' });
+
+  shown = [appointment];
+  await raised();
+  expect(cardOf(screen)).toBeUndefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await event('text_delta', { text: 'kvůli pátku.' });
+  await event('done', { stop_reason: 'end_turn' });
+  stored = [sentence];
+  await added(3);
+  expect(cardOf(screen)).toBeUndefined();
+
+  await elapse(10_000, 40);
+  const texts = textsOf(screen);
+  expect(cardOf(screen)).toBeDefined();
+  expect(texts.lastIndexOf('pátku.')).toBeLessThan(texts.indexOf('Žádost o termín'));
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+});
+
+it('tah začne voláním nástroje bez textu: karta bez záznamu čeká na větu a stojí pod ní (#651)', async () => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, added, event, raised } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('done', { stop_reason: 'tool_call' });
+
+  shown = [appointment];
+  await raised();
+  await elapse(10_000, 40);
+  expect(cardOf(screen)).toBeUndefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await event('text_delta', { text: SENTENCE });
+  await event('done', { stop_reason: 'end_turn' });
+  stored = [sentence];
+  await added(3);
+  expect(cardOf(screen)).toBeUndefined();
+
+  await elapse(10_000, 40);
+  const texts = textsOf(screen);
+  expect(cardOf(screen)).toBeDefined();
+  expect(texts.lastIndexOf('pátku.')).toBeLessThan(texts.indexOf('Žádost o termín'));
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+});
+
+it.each([
+  ['záznam věty přijde', false],
+  ['tah dál streamuje', true],
+])('karta držená pod rozepsanou větou se po obnovení spojení neukáže ani neohlásí dřív než věta (%s)', async (_case, streams) => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, socket, added, event, raised } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('text_delta', { text: 'Zákazník napsal ' });
+  shown = [appointment];
+  await raised();
+  expect(cardOf(screen)).toBeUndefined();
+
+  await act(async () => socket.opened());
+  await elapse(50);
+  expect(cardOf(screen)).toBeUndefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  if (streams) {
+    await event('text_delta', { text: SENTENCE });
+    expect(cardOf(screen)).toBeUndefined();
+    await event('done', { stop_reason: 'end_turn' });
+  }
+  stored = [sentence];
+  await added(3);
+  expect(nativeSystem.announcements).toEqual([SENTENCE]);
+
+  await elapse(10_000, 40);
+  const texts = textsOf(screen);
+  expect(cardOf(screen)).toBeDefined();
+  expect(texts.lastIndexOf('pátku.')).toBeLessThan(texts.indexOf('Žádost o termín'));
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
 });
 
 it('návrh z otevření rozhovoru na větu nečeká a čtečka ho neohlásí', async () => {

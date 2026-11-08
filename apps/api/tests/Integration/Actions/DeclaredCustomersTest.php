@@ -28,6 +28,7 @@ use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RecordLookup;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomMessage;
@@ -98,6 +99,7 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'rezervace souboru k zakázce' => [fn (array $a) => new ReserveFile(hash('sha256', 'x'), 'image/png', 1, 'job', $a['scene']->jobId, 'communication', Origin::System)],
     'smazání souboru' => [fn (array $a) => new DeleteFile($a['file'])],
     'dokončení souboru' => [fn (array $a) => new FinishFile($a['object'], $a['file'])],
+    'poslat mimo strop' => [fn (array $a) => new RequeueOverInitiatedLimit($a['message'], 1, $a['proposal'])],
     'poslat znovu' => [fn (array $a) => new RequeueMessage($a['message'], $a['proposal'])],
     'převzetí dispečerem' => [fn (array $a) => new ClaimMessage($a['message'])],
     'výsledek odeslání' => [fn (array $a) => new RecordDispatch($a['message'], 1, OutboundStatus::Sent)],

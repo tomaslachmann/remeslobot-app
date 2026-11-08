@@ -19,6 +19,7 @@ const question = (payload: Extract<OpenProposal, { type: 'question' }>['payload'
   requires_signature: false,
   created_at: '2026-11-06T09:00:00Z',
   room_id: 'r-1',
+  turn_id: null,
   id: 'p-1',
   type: 'question',
   payload,

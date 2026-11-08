@@ -16,8 +16,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * odmítne (`signature_required`, #275). `cancel_offered` je schválení, ke kterému parťák po lhůtě
  * nabídl zrušení; odpovědět na ně jde dál. `appointments` jsou termíny, na které návrh odkazuje,
  * ve stejném tvaru jako termín v bloku kalendáře (kdo a kdy, #614); `payload` se kvůli nim nemění.
- * `customer_message` je kdo a co chtěl (#645): zákazník a text poslední zprávy z rozsahu vstupů.
- * Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
+ * `customer_message` je kdo a co chtěl (#645): zákazník a text poslední zprávy z rozsahu vstupů,
+ * s kanálem, kterým přišla (`channel`, jako u zprávy v historii místnosti), a okamžikem přijetí
+ * (`received_at`, #674). Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
  * `turn_id` je tah parťáka, ve kterém návrh vznikl (`null` mimo tah): aplikace podle něj drží kartu
  * u věty toho tahu, i když záznam návrhu v rozhovoru ještě nedorazil (#651).
  *
@@ -44,6 +45,8 @@ final class OpenProposalResource extends JsonResource
                 'customer_short' => $message->customerShort,
                 'text' => $message->text,
                 'truncated' => $message->truncated,
+                'channel' => $message->channel,
+                'received_at' => $message->receivedAt->toIso8601ZuluString('microsecond'),
             ])]),
             'answer_options' => $this->resource->options->choices,
             'free_text_field' => $this->resource->options->freeTextField,

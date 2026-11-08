@@ -39,6 +39,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $reply_to_id příchozí zpráva, na kterou odchozí odpovídá
  * @property string|null $status_reason kód důvodu, proč odchozí zpráva neodešla
  * @property bool $ai_disclosure začíná text odchozí zprávy oznámením AI
+ * @property bool $initiated_limit_override výslovně schválená výjimka pro čekající pokus
  * @property CarbonImmutable|null $confirmed_at řemeslník potvrdil „Poslat i tak?“
  * @property string|null $template šablona zprávy
  * @property string|null $proposal_id návrh, kterým odpověď schválil řemeslník
@@ -109,6 +110,7 @@ final class RoomMessage extends Model
             'read_at' => 'immutable_datetime',
             'ai_disclosure' => 'boolean',
             'confirmed_at' => 'immutable_datetime',
+            'initiated_limit_override' => 'boolean',
             'attempt' => 'integer',
             'lookups' => 'integer',
             'version' => 'integer',

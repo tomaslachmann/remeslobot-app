@@ -55,15 +55,20 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
             'room_id' => PayloadSchema::NULLABLE_ID,
-        ], [
-            // TODO(#651): až mobil doplní fixtury, přesunout do povinných
             'turn_id' => PayloadSchema::NULLABLE_ID,
+        ], [
             'customer_message' => [
                 ...PayloadSchema::object(
-                    ['customer' => ['type' => ['string', 'null']], 'text' => ['type' => 'string'], 'truncated' => ['type' => 'boolean']],
+                    [
+                        'customer' => ['type' => ['string', 'null']],
+                        'text' => ['type' => 'string'],
+                        'truncated' => ['type' => 'boolean'],
+                        'channel' => ['type' => 'string'],
+                        'received_at' => ['type' => 'string'],
+                    ],
                     ['customer_short' => ['type' => 'string']],
                 ),
-                'description' => 'Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
+                'description' => 'Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. `channel`: kanál, kterým zpráva přišla, stejný jako `channel` zprávy v historii místnosti. `received_at`: okamžik přijetí jako ISO 8601 v UTC, stejně jako `created_at` zprávy v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
             ],
         ]));
         $mapping = [];

@@ -8,12 +8,30 @@ vi.mock('react-native', async () => (await import('../../../../../../testSupport
 vi.mock('react-native-svg', async () => (await import('../../../../../../testSupport/nativeMock')).svgMock);
 vi.mock('../../../../../../ui/icon/Icon', async () => (await import('../../../../../../testSupport/nativeMock')).iconMock);
 
-beforeEach(() => resetNativeSystem());
-afterEach(unmountAll);
+/** Neděle 8. 11. 2026 odpoledne v časovém pásmu telefonu. */
+const NOW = new Date(2026, 10, 8, 16, 0);
+
+beforeEach(() => {
+  resetNativeSystem();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.useRealTimers();
+});
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 
 const SENTENCE = 'Tady si nevím rady a potřebuju tebe.';
+
+/** Okamžik ze serveru (UTC s mikrosekundami) pro čas telefonu; dnes v 11:02, když se nezadá jiný. */
+const receivedAt = (at = new Date(2026, 10, 8, 11, 2)) => at.toISOString().replace('Z', '456Z');
+
+/** Kanál a čas zprávy, jak je server posílá vždy. */
+const received = { channel: 'sms', received_at: receivedAt() };
+
+const STAMP = 'SMS dnes 11:02';
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). */
 const handoff = (message?: CustomerMessage): OpenProposal => ({
@@ -27,6 +45,7 @@ const handoff = (message?: CustomerMessage): OpenProposal => ({
   requires_signature: false,
   created_at: '2026-11-07T09:00:00Z',
   room_id: 'r-1',
+  turn_id: null,
   ...(message ? { customer_message: message } : {}),
 });
 
@@ -41,29 +60,31 @@ const readerTextsOf = (card: Card) => visibleToReaderOf(card).filter((node) => n
 const textNode = (card: Card, text: string) => visibleToReaderOf(card).find((node) => node.type === 'Text' && node.children.includes(text));
 
 it('předání se zprávou: pod větou karta se jménem zákazníka a jeho slovy, čtečka přečte obojí ve stejném pořadí', async () => {
-  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie pod umyvadlem.', truncated: false }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie pod umyvadlem.', truncated: false, ...received }));
 
-  expect(textsOf(card)).toEqual([SENTENCE, 'Horáková', 'Čeká na tebe', '„Kape mi baterie pod umyvadlem.“']);
-  expect(readerTextsOf(card)).toEqual(expect.arrayContaining(['Horáková', '„Kape mi baterie pod umyvadlem.“']));
-  expect(readerTextsOf(card).indexOf('Horáková')).toBeLessThan(readerTextsOf(card).indexOf('„Kape mi baterie pod umyvadlem.“'));
+  const title = `Horáková · ${STAMP}`;
+
+  expect(textsOf(card)).toEqual([SENTENCE, title, '„Kape mi baterie pod umyvadlem.“']);
+  expect(readerTextsOf(card)).toEqual(expect.arrayContaining([title, '„Kape mi baterie pod umyvadlem.“']));
+  expect(readerTextsOf(card).indexOf(title)).toBeLessThan(readerTextsOf(card).indexOf('„Kape mi baterie pod umyvadlem.“'));
 });
 
 it('bez krátkého jména ukáže celé jméno tak, jak ho server poslal', async () => {
-  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Dobrý den.', truncated: false }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Dobrý den.', truncated: false, ...received }));
 
-  expect(textsOf(card)).toContain('Jana Horáková');
+  expect(textsOf(card)).toContain(`Jana Horáková · ${STAMP}`);
 });
 
 it('zákazník bez jména: karta má obecný popisek místo jména, slova zůstanou', async () => {
-  const card = await showCard(handoff({ customer: null, text: 'Kdy přijedete?', truncated: false }));
+  const card = await showCard(handoff({ customer: null, text: 'Kdy přijedete?', truncated: false, ...received }));
 
-  expect(textsOf(card)).toEqual([SENTENCE, 'Od zákazníka', 'Čeká na tebe', '„Kdy přijedete?“']);
+  expect(textsOf(card)).toEqual([SENTENCE, `Od zákazníka · ${STAMP}`, '„Kdy přijedete?“']);
 });
 
-it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen jméno, žádné prázdné uvozovky', async (text) => {
-  const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false }));
+it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen hlavičku, žádné prázdné uvozovky', async (text) => {
+  const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false, ...received }));
 
-  expect(textsOf(card)).toEqual([SENTENCE, 'Dvořák', 'Čeká na tebe']);
+  expect(textsOf(card)).toEqual([SENTENCE, `Dvořák · ${STAMP}`]);
 });
 
 it('bez pole `customer_message` je předání jen obecná věta jako dřív, nic se neťuká', async () => {
@@ -71,6 +92,39 @@ it('bez pole `customer_message` je předání jen obecná věta jako dřív, nic
 
   expect(textsOf(card)).toEqual([SENTENCE]);
   expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'button')).toBe(false);
+});
+
+it.each([
+  ['dnešní', new Date(2026, 10, 8, 7, 30), 'SMS dnes 7:30'],
+  ['včerejší zkratkou dne jako v historii místnosti', new Date(2026, 10, 7, 21, 5), 'SMS so 21:05'],
+  ['starší než týden datem', new Date(2026, 9, 29, 9, 38), 'SMS 29. 10. 9:38'],
+])('čas zprávy: %s', async (_case, at, stamp) => {
+  const card = await showCard(handoff({ customer: 'Petr Novák', customer_short: 'Novák', text: 'Dobrý den.', truncated: false, channel: 'sms', received_at: receivedAt(at) }));
+
+  expect(textsOf(card)).toContain(`Novák · ${stamp}`);
+});
+
+it.each([
+  ['storefront', 'výloha'],
+  ['email', 'e-mail'],
+  ['phone', 'telefon'],
+])('kanál %s má stejné slovo jako v historii místnosti', async (channel, word) => {
+  const card = await showCard(handoff({ customer: 'Petr Novák', customer_short: 'Novák', text: 'Dobrý den.', truncated: false, ...received, channel }));
+
+  expect(textsOf(card)).toContain(`Novák · ${word} dnes 11:02`);
+});
+
+it('kanál, který aplikace nezná: karta ukáže jen čas, nic nespadne', async () => {
+  const card = await showCard(handoff({ customer: 'Petr Novák', customer_short: 'Novák', text: 'Dobrý den.', truncated: false, ...received, channel: 'holub' }));
+
+  expect(textsOf(card)).toContain('Novák · dnes 11:02');
+  expect(textNode(card, 'Novák · dnes 11:02')?.props.accessibilityLabel).toBe('Novák, dnes 11:02');
+});
+
+it('čtečka přečte kdo, kanál a kdy ve stejném pořadí jako oko, bez tečky mezi nimi', async () => {
+  const card = await showCard(handoff({ customer: 'Petr Novák', customer_short: 'Novák', text: 'Dobrý den.', truncated: false, ...received }));
+
+  expect(textNode(card, `Novák · ${STAMP}`)?.props.accessibilityLabel).toBe('Novák, SMS, dnes 11:02');
 });
 
 /** Zpráva uříznutá serverem na 500 znaků přesně za mezerou, jak ji pošle `customer_message`. */
@@ -82,7 +136,7 @@ it('fixtura zkrácené zprávy má 500 znaků a řez končí mezerou', () => {
 });
 
 it('zkrácená zpráva: tři tečky hned za posledním slovem bez mezery z řezu, text se v kartě dál nezkracuje', async () => {
-  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: CUT, truncated: true }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: CUT, truncated: true, ...received }));
   const quote = `„${'Podlaha v chodbě se zvedá u dveří. '.repeat(14)}A taky ji…“`;
 
   expect(textsOf(card)).toContain(quote);
@@ -91,14 +145,14 @@ it('zkrácená zpráva: tři tečky hned za posledním slovem bez mezery z řezu
 });
 
 it('zkrácená zpráva: čtečka za citátem bez teček řekne, že je zkrácená a celá je v historii', async () => {
-  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie a taky ', truncated: true }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kape mi baterie a taky ', truncated: true, ...received }));
 
   expect(textNode(card, '„Kape mi baterie a taky…“')?.props.accessibilityLabel).toBe('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.');
   expect(readableOf(card).map((node) => node.props.accessibilityLabel)).toContain('„Kape mi baterie a taky“. Zpráva je zkrácená, celá je v historii.');
 });
 
 it('nezkrácená zpráva tři tečky nedostane a čtečka přečte jen citát, nic navíc', async () => {
-  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Hotovo?', truncated: false }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Hotovo?', truncated: false, ...received }));
 
   expect(textsOf(card)).toContain('„Hotovo?“');
   expect(readerTextsOf(card)).toContain('„Hotovo?“');
@@ -107,14 +161,14 @@ it('nezkrácená zpráva tři tečky nedostane a čtečka přečte jen citát, n
 
 it('slova zákazníka jsou jen text: hvězdičky ani adresa se nekreslí jako markdown ani odkaz', async () => {
   const words = '**Pozor** [klikni](https://example.cz) <b>hned</b>';
-  const card = await showCard(handoff({ customer: 'Jana Horáková', text: words, truncated: false }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', text: words, truncated: false, ...received }));
 
   expect(textsOf(card)).toContain(`„${words}“`);
   expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'link')).toBe(false);
 });
 
 it('předání nemá tlačítka, odpovídá se vlastními slovy', async () => {
-  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Dobrý den.', truncated: false }));
+  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Dobrý den.', truncated: false, ...received }));
 
   expect(visibleToReaderOf(card).some((node) => node.props.accessibilityRole === 'button')).toBe(false);
   expect(buttonNamed(card, 'Dobrý den.')).toBeUndefined();

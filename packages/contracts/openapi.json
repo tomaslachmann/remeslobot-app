@@ -3503,6 +3503,12 @@
                             "truncated": {
                                 "type": "boolean"
                             },
+                            "channel": {
+                                "type": "string"
+                            },
+                            "received_at": {
+                                "type": "string"
+                            },
                             "customer_short": {
                                 "type": "string"
                             }
@@ -3510,10 +3516,12 @@
                         "required": [
                             "customer",
                             "text",
-                            "truncated"
+                            "truncated",
+                            "channel",
+                            "received_at"
                         ],
                         "additionalProperties": false,
-                        "description": "Kdo a co cht\u011bl: z\u00e1kazn\u00edk (\u010dlov\u011bk m\u00edstnosti, i kdy\u017e za n\u011bj p\u00ed\u0161e kontaktn\u00ed osoba) a text posledn\u00ed zpr\u00e1vy z rozsahu vstup\u016f. `truncated`: text je zkr\u00e1cen\u00fd, cel\u00e1 zpr\u00e1va je v historii m\u00edstnosti. Chyb\u00ed, kdy\u017e na ni n\u00e1vrh neodkazuje nebo kdy\u017e zpr\u00e1va v m\u00edstnosti n\u00e1vrhu nen\u00ed."
+                        "description": "Kdo a co cht\u011bl: z\u00e1kazn\u00edk (\u010dlov\u011bk m\u00edstnosti, i kdy\u017e za n\u011bj p\u00ed\u0161e kontaktn\u00ed osoba) a text posledn\u00ed zpr\u00e1vy z rozsahu vstup\u016f. `truncated`: text je zkr\u00e1cen\u00fd, cel\u00e1 zpr\u00e1va je v historii m\u00edstnosti. `channel`: kan\u00e1l, kter\u00fdm zpr\u00e1va p\u0159i\u0161la, stejn\u00fd jako `channel` zpr\u00e1vy v historii m\u00edstnosti. `received_at`: okam\u017eik p\u0159ijet\u00ed jako ISO 8601 v UTC, stejn\u011b jako `created_at` zpr\u00e1vy v historii m\u00edstnosti. Chyb\u00ed, kdy\u017e na ni n\u00e1vrh neodkazuje nebo kdy\u017e zpr\u00e1va v m\u00edstnosti n\u00e1vrhu nen\u00ed."
                     }
                 },
                 "required": [
@@ -3524,7 +3532,8 @@
                     "free_text_field",
                     "requires_signature",
                     "created_at",
-                    "room_id"
+                    "room_id",
+                    "turn_id"
                 ],
                 "title": "OpenProposalBase"
             },
@@ -3634,6 +3643,24 @@
                                             "limit": {
                                                 "type": "integer",
                                                 "minimum": 0
+                                            },
+                                            "withdrawal": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "message_id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "attempt": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                    }
+                                                },
+                                                "required": [
+                                                    "message_id",
+                                                    "attempt"
+                                                ],
+                                                "additionalProperties": false
                                             }
                                         },
                                         "required": [

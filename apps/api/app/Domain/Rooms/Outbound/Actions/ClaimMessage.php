@@ -60,7 +60,8 @@ use LogicException;
  * Zprávu, kterou mezitím někdo vrátil nebo vzal, nechá být. Výsledek `outcome`:
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
  * nebo `skipped`. Potvrzený pokus (`confirmed_at`: řemeslník řekl „pošli i tak“) stáří ani
- * přeověření znovu nezastaví; tiché hodiny a strop platí dál.
+ * přeověření znovu nezastaví; tiché hodiny a strop platí dál. Souhlas u stropu (#665)
+ * platí pro jediný pokus a vynechá pouze kontrolu stropu.
  */
 final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
@@ -121,7 +122,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($stopped !== null) {
             return $this->withdraw($context, $message, ...$stopped, localDate: $today);
         }
-        if (app(InitiatedLimit::class)->reached($message, $today)) {
+        // TODO(#235): obecný kód důvodu, který souhlas promíjí, místo sloupce pro každý strop.
+        if (! $message->initiated_limit_override && app(InitiatedLimit::class)->reached($message, $today)) {
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }
         // Opakovaný pokus (`resend_message`) už oznámení nese, podruhé se nepřidá. Zpráva, kterou
@@ -130,6 +132,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             && ! app(RoomTimeline::class)->assistantReached($message->room_id, $message->channel);
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
+            'initiated_limit_override' => false,
             // Místnost je zamčená: vrácení přiřazení podle ní pozná, komu zpráva odešla (#479).
             'dispatched_room_id' => $message->room_id,
             ...($disclose ? [
@@ -157,6 +160,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      */
     private function stopped(RoomMessage $message, MessageOrigin $origin, CarbonImmutable $now): ?array
     {
+        // TODO(#685): přeověření má u potvrzené zprávy počítat jen události po `confirmed_at`, aby po
+        // řetězci strop → přeověření → strop nic neodešlo bez kontroly, když zákazník mezitím napsal.
         if ($message->confirmed_at !== null) {
             return null;
         }
@@ -165,7 +170,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $maxHours = app(Channels::class)->get($message->channel)->maxQueueHours();
         $since = $message->dueAt();
 
-        if ($message->attempt === 1 && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
+        if (($message->attempt === 1 || $message->initiated_limit_override) && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
             return [self::EXPIRED, ResendQuestion::NAME];
         }
         if (! $origin->rechecked()) {
@@ -186,7 +191,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      */
     private function withdraw(ActionContext $context, RoomMessage $message, string $reason, ?string $ask, string $localDate): array
     {
-        StatusChange::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => $reason], $ask, $localDate);
+        StatusChange::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => $reason, 'initiated_limit_override' => false], $ask, $localDate);
 
         return ['outcome' => 'withdrawn', 'reason' => $reason, 'ask' => $ask];
     }

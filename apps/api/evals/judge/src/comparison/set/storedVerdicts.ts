@@ -24,6 +24,8 @@ export type StoredVerdict = {
   reason: string;
   naturalness: number | null;
   cost_microusd: number | null;
+  /** Kolik tvrzení soudce dostal v tom volání. Starší výřez pole nemá, pak se to neví. */
+  claims_in_call?: number;
 };
 
 /**
@@ -71,6 +73,7 @@ export function storedVerdicts(runs: { run: string; modelCalls: unknown }[], ite
             reason: verdict.reason,
             naturalness: read!.naturalness,
             cost_microusd: typeof call.cost_microusd === 'number' ? call.cost_microusd : null,
+            claims_in_call: asked!.claims.length,
           });
         }
       }
@@ -122,7 +125,7 @@ export function freezeMain(argv: string[]): number {
     return 1;
   }
   const description =
-    'Verdikty starého soudce nad položkami labelled-v1 z uložených artefaktů eval-report (#568), přesná shoda tvrzení, textu a dat pro soudce. Běžely na instrukcích a modelech své doby, viz instructions_sha a model. SentenceJudge posuzoval celou větu se všemi tvrzeními jedním voláním. Položky dávek 1 a 2 se vybíraly i podle těchto verdiktů (PR #600).';
+    'Verdikty starého soudce nad položkami labelled-v1 z artefaktů eval-report (#568), přesná shoda tvrzení, textu a dat pro soudce. U každého verdiktu je model, otisk instrukcí (instructions_sha) a počet tvrzení v tom volání (claims_in_call).';
   writeFileSync(output, `${JSON.stringify(storedVerdicts(runs, readLabelledSet(set), description, new Date().toISOString()), null, 2)}\n`);
 
   return 0;

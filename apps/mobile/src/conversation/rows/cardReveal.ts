@@ -21,6 +21,8 @@ const isFreshProposal = (row: ConversationRow): row is ProposalRow => row.view =
  * svého tahu, a když věta nepřijde vůbec, do konce tahu. Platí pro bloky i návrhy (rozhodnutí
  * zakladatele k #613). Karta z otevření rozhovoru nečeká, stejně jako karta mimo tah: ta nemá na co čekat.
  */
+// TODO(#678): po výpadku spojení může `done(end_turn)` přijít dřív než záznam věty; konec tahu kartu
+// pustí a ta se ukáže a ohlásí před větou.
 function isHeld(card: CardRow, rows: readonly ConversationRow[], said: ReadonlyMap<string, string>, overTurns: ReadonlySet<string>): boolean {
   if (!card.fresh || card.turnId === null) return false;
   const sentence = sentenceOf(card, rows);

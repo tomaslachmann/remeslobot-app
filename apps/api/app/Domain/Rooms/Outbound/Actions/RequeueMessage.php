@@ -9,8 +9,8 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
-use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
@@ -80,17 +80,13 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
     }
 
     /**
-     * Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu. Návrh mohl
-     * vzniknout ještě v původní místnosti, než se zpráva přiřazením přesunula.
+     * Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu.
      *
      * @throws Rejection
      */
     private function approved(RoomMessage $message): bool
     {
-        $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->room_id, ResendMessageCommand::NAME);
-        if ($input === null && $message->origin_room_id !== null) {
-            $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->origin_room_id, ResendMessageCommand::NAME);
-        }
+        $input = MessageApproval::input($message, $this->proposalId, ResendMessageCommand::NAME, ApprovalType::NAME);
 
         return ($input['message_id'] ?? null) === $message->id;
     }

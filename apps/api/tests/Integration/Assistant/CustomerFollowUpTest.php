@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -246,10 +247,39 @@ it('přesměrovaná místnost: tah běží v cílové místnosti a odpověď jde
     $job = FollowUpTurns::job();
     FollowUpTurns::run($job, [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
 
-    expect($result)->toBe(CloseHandoffTool::CLOSED)
+    expect($result)->toBe(CloseHandoffTool::closedFor('Jana'))
         ->and($job->subjectId)->toBe($target)
         ->and(FollowUpTurns::turns($company)[0]->subject_id)->toBe($target)
         ->and(FollowUpTurns::outbound($company, $target))->toContain('Řemeslník se ozve.');
+});
+
+it('vzkaz jde: věta řemeslníkovi nese jméno zákazníka a tah vznikne', function () {
+    $company = $this->scene->company;
+    People::create($company, 'Jana Nováková', '+420602111222');
+    $handoff = FollowUpTurns::handoff($company, FollowUpTurns::room($company));
+
+    $result = FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+
+    expect($result)->toBe(CloseHandoffTool::closedFor('Jana Nováková'))->toContain('Jana Nováková')
+        ->and(FollowUpTurns::job()->proposalId)->toBe($handoff);
+});
+
+it('„nic mu nepiš“: zavře se, tah nevznikne, kurzor se nezmění a řemeslník ví, koho se to týkalo', function () {
+    $company = $this->scene->company;
+    People::create($company, 'Jana Nováková', '+420602111222');
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    $before = app(TurnJournal::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room);
+
+    $result = FollowUpTurns::close($this->scene, $handoff, 'Nic mu nepiš.', tell: false);
+
+    FollowUpTurns::assertNoJob();
+    expect($result)->toBe(CloseHandoffTool::keptFor('Jana Nováková'))->toContain('Jana Nováková')
+        ->and(Proposals::load($company, $handoff)->status)->toBe(ProposalStatus::Answered)
+        ->and(FollowUpTurns::turns($company))->toBe([])
+        ->and(app(TurnJournal::class)->answeredUntil($company->id, AssistantMode::Customer, 'room', $room))->toBe($before)
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'proposal.answer_relay_requested')->count()))->toBe(0);
 });
 
 it('POST …/answer žádný tah nespustí a událost nese aktéra řemeslníka', function () {

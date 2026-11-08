@@ -9,6 +9,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Events\CueSubject;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Rooms\RoomCustomer;
@@ -49,6 +50,15 @@ final readonly class CustomerFollowUp
         $cue = $this->subjects->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
 
         return $cue?->type === CueSubject::ROOM ? $cue->id : null;
+    }
+
+    /** Jméno zákazníka návrhu; `null` = návrh zákazníka nemá, nebo o něm jméno nevíme. */
+    public function customerName(Proposal $proposal): ?string
+    {
+        $room = $this->room($proposal);
+        $personId = $room === null ? null : RoomCustomer::of($room);
+
+        return $personId === null ? null : Person::query()->find($personId)?->display_name;
     }
 
     /** Proč navazující tah nevznikne (věta pro Báru, aby to řemeslníkovi řekla po pravdě); `null` = vznikne. */

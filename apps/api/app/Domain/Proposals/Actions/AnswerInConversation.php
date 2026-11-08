@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ClosableInConversationType;
@@ -26,6 +27,8 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
     public function __construct(
         public string $proposalId,
         public string $said,
+        /** Má se to zákazník dozvědět? Posoudil model ze slov řemeslníka (#731). */
+        public bool $tellCustomer = false,
     ) {}
 
     /** @throws Rejection */
@@ -39,6 +42,12 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
             throw new Rejection('not_closable_in_conversation', 'Tenhle návrh se odpovědí v rozhovoru nezavírá.');
         }
 
-        return Decisions::answerInConversation($context, $proposal->id, $this->said);
+        $answered = Decisions::answerInConversation($context, $proposal->id, $this->said);
+
+        if ($this->tellCustomer) {
+            $context->record(AnswerRelayRequested::class, $proposal->id, []);
+        }
+
+        return $answered;
     }
 }

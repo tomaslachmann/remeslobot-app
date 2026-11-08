@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
 /**
  * Předání, které Bára zavře sama podle odpovědi řemeslníka v rozhovoru (#616, zakladatel 7. 11. 2026:
  * „Bára ji zavře sama (Recommended)“; 8. 11. 2026: „Jen předání (Recommended)“): `close_handoff(proposal_id, said)`.
- * Že je to odpověď, posoudí model (ADR 0041). Kód hlídá jen to, co je jeho: že věc patří firmě a čeká,
+ * Že je to odpověď a jestli se to má zákazník dozvědět (`tell_customer`), posoudí model (ADR 0041). Kód hlídá jen to, co je jeho: že věc patří firmě a čeká,
  * že ji jde v rozhovoru zavřít ({@see AnswerInConversation}) a že `said` jsou doslova řemeslníkova slova
  * z tohoto tahu, takže se do odpovědi nedostane to, co řekl někdo jiný (třeba zákazník v obsahu).
  *
@@ -39,7 +39,7 @@ final readonly class CloseHandoffTool implements TurnTool
     public const string NAME = 'close_handoff';
 
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpověděl na věc od zákazníka, která na něj čekala (mezi open_proposals s kind handoff, je u ní, co zákazník chtěl). '
-        .'Věc se tím u něj vyřídí a výsledek ti řekne, jestli se to zákazník dozví. '
+        .'Věc se tím u něj vyřídí a zákazníkovi to pak samostatně napíšeš, pokud v tell_customer neřekneš, že ne; výsledek ti řekne, co bude dál. '
         .'Posuď, jestli je to opravdu odpověď na tuhle věc: když se jen ptá, přemýšlí nahlas nebo mluví o něčem jiném, nevolej to. '
         .'Jiné věci než handoff si vyřizuje sám ťuknutím, ty takhle zavřít nejde.';
 
@@ -47,10 +47,18 @@ final readonly class CloseHandoffTool implements TurnTool
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle věci, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle.';
 
+    private const string TELL_DESCRIPTION = 'Má se to zákazník dozvědět? true: napíšeš mu to samostatně podle jeho slov. false: když z jeho slov plyne, že zákazníkovi nic poslat nechce; věc se jen zavře a zákazník nic nedostane.';
+
     public const string SETTLED = 'Vyřízeno, tahle věc na řemeslníka už nečeká.';
 
     /** Zákazník se to dozví v samostatném tahu; cena, termín, dostupnost a sleva jdou přes kartu (#731). */
-    public const string CLOSED = self::SETTLED.' Zákazníkovi to hned napíšeš podle slov řemeslníka, samostatně. Řekni řemeslníkovi po pravdě, že to zákazníkovi předáš, a když v tom je cena, termín, dostupnost nebo sleva, že řemeslníkovi přijde karta ke schválení.';
+    public const string CLOSED = self::SETTLED.' Zákazník: %s. Zákazníkovi to hned napíšeš podle slov řemeslníka, samostatně. Řekni řemeslníkovi po pravdě, že to předáš, a komu, ať pozná případnou záměnu, a když v tom je cena, termín, dostupnost nebo sleva, že řemeslníkovi přijde karta ke schválení.';
+
+    /** Řemeslník vzkaz nechce (zakladatel 8. 11. 2026: „Respektovat (Recommended)“). */
+    public const string KEPT = self::SETTLED.' Zákazník: %s. Zákazníkovi nic nenapíšeš, řemeslník to tak chce. Řekni mu, koho se to týkalo, ať pozná případnou záměnu.';
+
+    /** Zákazník, o kterém jméno nevíme; Bára ho neskloňuje, stojí samostatně za dvojtečkou. */
+    private const string UNNAMED = 'jméno neznám';
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 
@@ -81,8 +89,9 @@ final readonly class CloseHandoffTool implements TurnTool
             'properties' => [
                 'proposal_id' => ['type' => 'string', 'description' => self::PROPOSAL_DESCRIPTION],
                 'said' => ['type' => 'string', 'minLength' => self::MIN_SAID_LENGTH, 'description' => self::SAID_DESCRIPTION],
+                'tell_customer' => ['type' => 'boolean', 'description' => self::TELL_DESCRIPTION],
             ],
-            'required' => ['proposal_id', 'said'],
+            'required' => ['proposal_id', 'said', 'tell_customer'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
@@ -111,11 +120,12 @@ final readonly class CloseHandoffTool implements TurnTool
     {
         $id = $call->input['proposal_id'] ?? null;
         $said = $call->input['said'] ?? null;
+        $tell = ($call->input['tell_customer'] ?? null) === true;
 
         // Obnova tahu kontroly stavu přeskočí: akce pod tímto klíčem už proběhla.
         $done = $this->actions->completed($run->actor(), AnswerInConversation::class, $run->idempotencyKey);
         if ($done !== null && is_string($id)) {
-            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id)));
+            return ToolOutcome::fromAction($done, $this->closed($run, strtolower($id), $tell));
         }
 
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
@@ -125,24 +135,44 @@ final readonly class CloseHandoffTool implements TurnTool
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
-        return $this->outcome($run, strtolower($id), $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said)), $run->idempotencyKey));
+        return $this->outcome($run, strtolower($id), $tell, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell), $run->idempotencyKey));
     }
 
-    private function outcome(ToolRun $run, string $id, Result $result): ToolOutcome
+    private function outcome(ToolRun $run, string $id, bool $tell, Result $result): ToolOutcome
     {
         if ($result->ok()) {
-            return ToolOutcome::fromAction($result, $this->closed($run, $id));
+            return ToolOutcome::fromAction($result, $this->closed($run, $id, $tell));
         }
 
         return ToolOutcome::fromAction($result, $result->rejectionCode('') === 'not_closable_in_conversation' ? self::NOT_CLOSABLE : self::NOT_WAITING);
     }
 
-    /** Co po zavření Bára řemeslníkovi po pravdě řekne: předá to zákazníkovi, nebo proč ne. */
-    private function closed(ToolRun $run, string $id): string
+    /** Věta po zavření: komu to Bára předá. */
+    public static function closedFor(?string $customer): string
     {
-        $obstacle = CompanyContext::run($run->turn->companyId, fn (): ?string => $this->followUps->obstacle(Proposal::query()->findOrFail($id), AssistantMode::Customer));
+        return sprintf(self::CLOSED, $customer ?? self::UNNAMED);
+    }
 
-        return $obstacle === null ? self::CLOSED : self::SETTLED.' '.$obstacle;
+    /** Věta po zavření bez vzkazu: koho se to týkalo. */
+    public static function keptFor(?string $customer): string
+    {
+        return sprintf(self::KEPT, $customer ?? self::UNNAMED);
+    }
+
+    /** Co po zavření Bára řemeslníkovi po pravdě řekne: předá to zákazníkovi, nechá to být, nebo proč to nejde. */
+    private function closed(ToolRun $run, string $id, bool $tell): string
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($id, $tell): string {
+            $proposal = Proposal::query()->findOrFail($id);
+            $obstacle = $this->followUps->obstacle($proposal, AssistantMode::Customer);
+
+            if ($obstacle !== null && ($tell || $obstacle === CustomerFollowUp::NOT_A_CUSTOMER)) {
+                return self::SETTLED.' '.$obstacle;
+            }
+            $customer = $this->followUps->customerName($proposal);
+
+            return $tell ? self::closedFor($customer) : self::keptFor($customer);
+        });
     }
 
     /** Čeká ta věc na uživatele tahu, vidí ji ve své firmě a nepatří do cizího rozhovoru? */

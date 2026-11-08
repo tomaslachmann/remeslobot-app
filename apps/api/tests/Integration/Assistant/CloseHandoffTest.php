@@ -74,9 +74,9 @@ function conversationHandoff(Appointments $scene, string $userId): string
     return Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'handoff', 'reason' => 'retries_exhausted', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(), 'pending_tools' => [], 'customer_notified' => false], $userId, subjectType: 'conversation'));
 }
 
-function closeHandoffCall(string $proposalId, string $said = TRADESMAN_SAID, string $id = 'call_close'): Reply
+function closeHandoffCall(string $proposalId, string $said = TRADESMAN_SAID, string $id = 'call_close', bool $tell = true): Reply
 {
-    return Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $proposalId, 'said' => $said], id: $id);
+    return Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $proposalId, 'said' => $said, 'tell_customer' => $tell], id: $id);
 }
 
 function closeResults(FakeModel $model): array
@@ -114,7 +114,7 @@ function runCloseHandoff(Appointments $scene, string $proposalId, string $said):
     $record = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->findOrFail($turn->id))->turn();
     $run = new ToolRun($record, TurnKey::call($record->id, 1, 0), userAssistant($scene));
 
-    return app(CloseHandoffTool::class)->run(new ToolCall('call_close', CloseHandoffTool::NAME, json_encode(['proposal_id' => $proposalId, 'said' => $said], JSON_THROW_ON_ERROR)), $run);
+    return app(CloseHandoffTool::class)->run(new ToolCall('call_close', CloseHandoffTool::NAME, json_encode(['proposal_id' => $proposalId, 'said' => $said, 'tell_customer' => true], JSON_THROW_ON_ERROR)), $run);
 }
 
 function expectNotClosable(Appointments $scene, string $id, string $said = 'Můžu v pátek.'): void
@@ -134,7 +134,7 @@ it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, �
     expect($proposal->status)->toBe(ProposalStatus::Answered)
         ->and($proposal->answer)->toBe(['text' => TRADESMAN_SAID])
         ->and($proposal->answered_by)->toBe($this->scene->workerId)
-        ->and(closeResults($model))->toBe([[CloseHandoffTool::CLOSED, false]]);
+        ->and(closeResults($model))->toBe([[CloseHandoffTool::closedFor(null), false]]);
 });
 
 it('zavřením vznikne pro zákazníka právě jeden navazující job', function () {
@@ -166,7 +166,7 @@ it('obnova tahu po pádu návrh znovu nezavře a řekne totéž co poprvé', fun
     TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
     $outcome = runCloseHandoff($this->scene, $handoff, TRADESMAN_SAID);
 
-    expect($outcome->text)->toBe(CloseHandoffTool::CLOSED)->and($outcome->isError)->toBeFalse();
+    expect($outcome->text)->toBe(CloseHandoffTool::closedFor(null))->and($outcome->isError)->toBeFalse();
 });
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou a předání dál čeká', function () {

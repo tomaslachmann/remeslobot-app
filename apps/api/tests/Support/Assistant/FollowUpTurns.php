@@ -40,9 +40,9 @@ final class FollowUpTurns
     }
 
     /** Řemeslník v rozhovoru odpoví a Bára předání zavře; události projdou konzumenty. Vrátí výsledek nástroje. */
-    public static function close(Appointments $scene, string $handoff, string $said = self::DISCOUNT): string
+    public static function close(Appointments $scene, string $handoff, string $said = self::DISCOUNT, bool $tell = true): string
     {
-        $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => $said], id: 'call_close'), Reply::withText('Hotovo.')]);
+        $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => $said, 'tell_customer' => $tell], id: 'call_close'), Reply::withText('Hotovo.')]);
         app(EventConsumers::class)->run();
 
         return explode("\n\n", ReplyTurns::results($model)[0][0])[0];

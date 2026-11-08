@@ -117,6 +117,17 @@ jobs:
           --health-retries 30
     steps:
       - uses: actions/checkout@v4
+      # setup-php jinak stahuje archiv z GitHub Releases na URL s nezakódovaným „+“, která
+      # přerušovaně vrací 504, a chybovou stránku rozbalí jako archiv. Když PHP 8.5 na stroji
+      # už je, stahování přeskočí. V lokálním CI je PHP v image runneru.
+      - name: PHP 8.5 z balíčků
+        run: |
+          php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          for attempt in 1 2 3; do
+            sudo add-apt-repository -y ppa:ondrej/php && sudo apt-get install -y php8.5-cli php8.5-dev && exit 0
+            sleep 20
+          done
+          exit 1
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"

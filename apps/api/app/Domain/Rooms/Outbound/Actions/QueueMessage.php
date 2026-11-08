@@ -21,6 +21,7 @@ use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
@@ -82,7 +83,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
 
         // Po vrácení přiřazení už vstup nemusí patřit místnosti, kterou před zámkem vybral outbox.
         if (app(RoomTimeline::class)->replyInput($room->id, $this->replyToId) === null) {
-            throw new Rejection('no_reply_input', 'Příchozí zpráva už v této místnosti není.');
+            throw new Rejection(RefuseOutbound::INPUT_GONE, 'Příchozí zpráva už v této místnosti není.');
         }
 
         if (! $this->allowedWhenSilent && $room->person_id !== null

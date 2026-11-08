@@ -8,6 +8,7 @@ use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\RefuseOutbound;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -33,7 +34,7 @@ it('vrácení během běžícího tahu zachová jeho vstup a další zprávu vez
             // Výběr cíle před vrácením nemůže do starého cíle pod zámkem zapsat odpověď na vrácený vstup.
             $late = CompanyActions::run($company, new QueueMessage($assigned->data['room_id'], 'sms', $source->messageId,
                 'Pozdní odpověď.', InitiatedBy::Reply, true, 'stale-target', 'company'));
-            expect($late->rejectionCode('none'))->toBe('no_reply_input');
+            expect($late->rejectionCode('none'))->toBe(RefuseOutbound::INPUT_GONE);
 
             return Reply::withText('Předám.');
         },

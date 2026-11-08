@@ -110,7 +110,7 @@ final class RoomAssignmentController extends Controller
     /**
      * Vrátí přiřazení původní místnosti.
      *
-     * Odeslané a možná odeslané zprávy zůstanou v cílové místnosti. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
+     * Zprávy odeslané z cílové místnosti (i možná odeslané) v ní zůstanou. Zařazené odpovědi na vracené vstupy se zastaví a ukáže je `withdrawn_messages`. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
      *
      * @throws Rejection
      */
@@ -122,7 +122,7 @@ final class RoomAssignmentController extends Controller
             throw ActionFailure::rejection($result);
         }
 
-        /** @var array{room_id: string, target_room_id: string, moved_count: int, sent_ids: list<string>, possibly_sent_ids: list<string>} $data */
+        /** @var array{room_id: string, target_room_id: string, moved_count: int, sent_ids: list<string>, possibly_sent_ids: list<string>, withdrawn_ids: list<string>} $data */
         $data = $result->data;
 
         return new RoomUnassignmentResource($data);

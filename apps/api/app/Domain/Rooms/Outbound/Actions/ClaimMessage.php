@@ -130,6 +130,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             && ! app(RoomTimeline::class)->assistantReached($message->room_id, $message->channel);
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
+            // Místnost je zamčená: vrácení přiřazení podle ní pozná, komu zpráva odešla (#479).
+            'dispatched_room_id' => $message->room_id,
             ...($disclose ? [
                 'body' => AiDisclosure::text(app(AssistantPersonas::class)->of($message->company_id))." {$message->body}",
                 'ai_disclosure' => true,

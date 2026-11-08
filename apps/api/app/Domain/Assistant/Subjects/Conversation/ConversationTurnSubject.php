@@ -16,7 +16,6 @@ use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Support\Tenancy\UserContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -96,12 +95,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function proposalSubject(): string
     {
         return ConversationSubject::NAME;
-    }
-
-    /** Den v týdnu česky; počítá ho {@see TurnClock::weekday()}, tady zůstává pro věty o změnách režimu řemeslníka. */
-    public static function weekday(CarbonImmutable $now): string
-    {
-        return TurnClock::weekday($now);
     }
 
     /** @param  Builder<ConversationEntry>  $query */

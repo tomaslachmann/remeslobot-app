@@ -70,8 +70,10 @@ export function useConversation(userId: string, companyId: string) {
         onOpen: () => {
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam.
           setDraft(null);
-          // Výpis až po dočtení: karta z výpisu bez svého záznamu by nečekala na větu tahu (`isHeld`).
-          // TODO(#651): až návrh ponese tah, pořadí přestane být potřeba a `reconnected` nemusí vracet promise.
+          // Výpis až po dočtení. `turn_id` návrhu (#651) samo nestačí: tah platí, jen když ho rozhovor
+          // zná ze záznamu nebo rozepsané věty (`conversationRows`), jinak je to tah u zákazníka nebo
+          // Hlídače, na jehož větu se nečeká. Rozepsaná věta je teď pryč, a kdyby výpis předběhl záznamy
+          // tahu z výpadku, karta by se ukázala dřív než věta nad ní (`isHeld`).
           void reconnected().then(refreshProposals);
         },
         onClose: () => setDraft(closeDraft),

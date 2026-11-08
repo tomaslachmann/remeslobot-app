@@ -3453,7 +3453,8 @@
                     "free_text_field",
                     "requires_signature",
                     "created_at",
-                    "room_id"
+                    "room_id",
+                    "turn_id"
                 ],
                 "title": "OpenProposalBase"
             },

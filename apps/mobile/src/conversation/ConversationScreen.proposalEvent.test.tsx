@@ -34,6 +34,7 @@ const appointment = {
   requires_signature: false,
   created_at: '2026-11-06T09:00:00Z',
   room_id: null,
+  turn_id: 'turn-1',
   appointments: [],
   payload: { kind: 'appointment_request', appointment_id: 'a-1', version: 3 },
   answer_options: [{ option: 'confirm' }, { option: 'propose' }, { option: 'decline' }],

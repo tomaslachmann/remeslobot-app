@@ -123,13 +123,14 @@ it('hlásit se smí jen to, co je před nejstarší drženou kartou', () => {
   expect(seenLimit([])).toBe(Number.POSITIVE_INFINITY);
 });
 
-const proposalAt = (id: string, createdAt: string): OpenProposal => ({
+const proposalAt = (id: string, createdAt: string, turn: string | null = null): OpenProposal => ({
   id,
   status: 'pending',
   free_text_field: null,
   requires_signature: false,
   created_at: createdAt,
   room_id: null,
+  turn_id: turn,
   appointments: [],
   type: 'notice',
   payload: { text: `Návrh ${id}` },
@@ -219,11 +220,11 @@ it('návrh se záznamem stojí na místě záznamu, jeho čas ho nepřesune', ()
   expect(order(rows)).toEqual([1, 'p:a', 3]);
 });
 
-it('záznam ze starší stránky místo nedává: karta po načtení historie zůstane na začátku dneška', () => {
-  const reference = { ...said(1, 'assistant', '09:00:00'), date: '2026-11-05', created_at: '2026-11-05T09:00:00.123456Z', text: null, kind: 'proposal_ref', proposal_id: 'a' };
+it('záznam ani tah ze starší stránky místo nedává: karta po načtení historie zůstane na začátku dneška', () => {
+  const reference = { ...said(1, 'assistant', '09:00:00', 'turn-old'), date: '2026-11-05', created_at: '2026-11-05T09:00:00.123456Z', text: null, kind: 'proposal_ref', proposal_id: 'a' };
   const older = page([reference, { ...said(2, 'tradesman', '10:00:00'), date: '2026-11-05', created_at: '2026-11-05T10:00:00.123456Z' }], { date: '2026-11-05', changes: null });
   const today = page([said(3, 'tradesman', '09:00:00')]);
-  const open = [proposalAt('a', '2026-11-05T09:00:00Z')];
+  const open = [proposalAt('a', '2026-11-05T09:00:00Z', 'turn-old')];
 
   expect(order(conversationRows([today], null, 3, open))).toEqual(['changes', 'p:a', 3]);
   expect(order(conversationRows([today, older], null, 3, open))).toEqual([2, 'changes', 'p:a', 3]);
@@ -234,4 +235,47 @@ it('návrh bez záznamu se nevejde mezi větu a kartu jejího tahu a odpověď u
   const rows = conversationRows([page(stored, noChanges)], null, 3, [proposalAt('during', '2026-11-06T09:00:05Z'), proposalAt('after', '2026-11-06T09:00:10Z')]);
 
   expect(order(rows)).toEqual([1, 'p:during', 3, 2, 'p:after']);
+});
+
+const heldKeys = (rows: ReturnType<typeof conversationRows>, spoken: ReadonlyMap<string, string> = nothingSaid) => heldCards(rows, spoken, noneEnded).map(({ key }) => key);
+
+it('návrh bez záznamu z tahu dneška stojí pod větou svého tahu a za jeho kartami, ne podle času (#651)', () => {
+  const stored = [
+    said(1, 'tradesman', '09:00:00'),
+    { ...blockEntry(2, 'turn-1'), created_at: '2026-11-06T09:00:02.123456Z' },
+    said(3, 'assistant', '09:00:08', 'turn-1'),
+    said(4, 'tradesman', '09:00:20'),
+  ];
+  const rows = conversationRows([page(stored, noChanges)], null, 4, [proposalAt('a', '2026-11-06T09:00:05Z', 'turn-1')]);
+
+  expect(order(rows)).toEqual([1, 3, 2, 'p:a', 4]);
+});
+
+it('karta tahu bez záznamu stojí pod rozepsanou větou a čeká, než ji Bára dořekne; pak stojí pod uloženou větou (#651)', () => {
+  const draft = { turnId: 'turn-1', text: 'Zákazník napsal', afterSeq: 1, closed: false };
+  const open = [proposalAt('a', '2026-11-06T09:30:00Z', 'turn-1')];
+  const writing = conversationRows([page([said(1, 'tradesman', '09:00:00')], noChanges)], draft, 1, open, () => true);
+  const stored = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'assistant', '09:31:00', 'turn-1')], noChanges)], null, 1, open, () => true);
+  const sentence = stored.find((row) => row.view === 'assistant');
+
+  expect(order(writing)).toEqual([1, 'draft', 'p:a']);
+  expect(heldKeys(writing)).toEqual(['proposal-a']);
+  expect(order(stored)).toEqual([1, 2, 'p:a']);
+  expect(heldKeys(stored)).toEqual(['proposal-a']);
+  expect(heldKeys(stored, new Map([[sentence?.key ?? '', 'Zpráva 2']]))).toEqual([]);
+});
+
+it('karta z tahu, který rozhovor nezná (zákazník, Hlídač), stojí podle času a nečeká', () => {
+  const rows = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'tradesman', '10:00:00')], noChanges)], null, 2, [proposalAt('a', '2026-11-06T09:30:00Z', 'turn-customer')], () => true);
+
+  expect(order(rows)).toEqual([1, 'p:a', 2]);
+  expect(heldKeys(rows)).toEqual([]);
+});
+
+it('karta jiného tahu zůstává pod větou svého tahu, nad rozepsanou větou dalšího', () => {
+  const draft = { turnId: 'turn-2', text: 'A ještě', afterSeq: 3, closed: false };
+  const stored = [said(1, 'tradesman', '09:00:00'), said(2, 'assistant', '09:00:08', 'turn-1'), said(3, 'tradesman', '09:10:00')];
+  const rows = conversationRows([page(stored, noChanges)], draft, 3, [proposalAt('a', '2026-11-06T09:00:05Z', 'turn-1')]);
+
+  expect(order(rows)).toEqual([1, 2, 'p:a', 3, 'draft']);
 });

@@ -39,6 +39,13 @@ it('otázka ze serveru: věta se ptá a pod ní jsou jen „Poslat i tak“ a �
   for (const label of ['Poslat i tak', 'Neposílat']) expect(buttonNamed(shown, label)?.props.accessibilityRole).toBe('button');
 });
 
+it('věta uvede výšku stropu, kterou poslal server', async () => {
+  const proposal = asked();
+  const shown = await showCard({ ...proposal, payload: { ...proposal.payload, limit: 5 } as OpenProposal['payload'] });
+
+  expect(textsOf(shown)[0]).toBe(ASKED.replace('(3 za den)', '(5 za den)'));
+});
+
 it('čtečka přečte otázku před tlačítky a obě volby jsou rovnocenné, žádná není schválení', async () => {
   const shown = await showCard(asked());
   const spoken = labelledOf(shown).map((node) => node.props.accessibilityLabel);

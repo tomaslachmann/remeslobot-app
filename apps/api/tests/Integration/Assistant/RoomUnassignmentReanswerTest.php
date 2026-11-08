@@ -102,6 +102,37 @@ it('zastavená odpověď spustí právě jeden tah nad původní místností a t
         ->and(Turns::all($this->company))->toHaveCount(2);
 });
 
+it('druhý cyklus přiřazení a vrácení otevře jen nový tah, první zůstane beze změny', function () {
+    app(EventConsumers::class)->run();
+    queueReplyDuringAssignment($this);
+    app(EventConsumers::class)->run();
+    unassignRoom($this->company, $this->source->roomId, $this->owner);
+    expect(reanswerJobs($this->company))->toBe([$this->source->roomId]);
+    FakeModel::swap([
+        function () {
+            expect(CompanyActions::run($this->company, new AssignRoom($this->source->roomId, $this->person))->ok())->toBeTrue();
+
+            return ReplyTurns::call('Odpověď z druhého přiřazení.');
+        },
+        ReplyTurns::checkPasses(),
+        ReplyTurns::call('Odpověď po druhém vrácení.'),
+    ]);
+    Turns::run($this->company, $this->source->roomId);
+    app(EventConsumers::class)->run();
+    $reopenedFirst = Turns::all($this->company)[0]->reopened_at;
+
+    unassignRoom($this->company, $this->source->roomId, $this->owner);
+
+    expect(reanswerJobs($this->company))->toBe([$this->source->roomId]);
+    [$first, $second] = Turns::all($this->company);
+    expect($reopenedFirst)->not->toBeNull()
+        ->and($first->reopened_at)->toBe($reopenedFirst)
+        ->and($second->reopened_at)->not->toBeNull();
+    Turns::run($this->company, $this->source->roomId);
+    expect(Turns::all($this->company))->toHaveCount(3)
+        ->and(Turns::all($this->company)[2]->last_input_id)->toBe($this->source->messageId);
+});
+
 it('nad místností přiřazeného člověka zastavení podnět nezaloží', function () {
     app(EventConsumers::class)->run();
     $stopped = queueReplyDuringAssignment($this);

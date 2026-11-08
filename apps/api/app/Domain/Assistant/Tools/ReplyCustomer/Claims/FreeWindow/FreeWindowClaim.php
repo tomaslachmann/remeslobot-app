@@ -8,6 +8,7 @@ use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Support\Time\IsoTimeRange;
@@ -22,7 +23,9 @@ use Carbon\CarbonImmutable;
  * Oporu dá jen okno z výsledku `free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
  * v kalendáři pořád volné a v budoucnu: stejná otázka jako u času, který Bára už nabídla (zakladatel
  * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
- * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím.
+ * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
+ * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728);
+ * neplatné, cizí nebo obsazené okno končí předáním jako u `slot`.
  *
  * Kalendář se bere z kontejneru až při ověření: modul žije v katalogu nástrojů celý běh workeru a svátky
  * jsou scoped služba, která by se mezi joby nesměla podržet.
@@ -30,9 +33,11 @@ use Carbon\CarbonImmutable;
  * Třída rizika a konec tahu bez opory jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama
  * (Recommended)“, bez povolení jde odpověď na kartu, dokud není #58.
  */
-final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry
 {
     public const string NAME = 'free_window';
+
+    private const string DOES_NOT_FIT = 'Tenhle čas se do okna nevejde, nic neodešlo. Podívej se přes free_slots znovu a řekni čas, který se do okna vejde celý, nebo celé okno.';
 
     public function name(): string
     {
@@ -50,20 +55,31 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted
 
     public function support(array $claim, ScriptContent $script): ?array
     {
-        $during = $this->said($claim);
+        $window = $this->window($claim);
+        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
 
-        return $during === null ? null : ['id' => $claim['window_id'], ...IsoTimeRange::toFieldsIn($during, Company::current()->timezone)];
+        return $window !== null && $during !== null && app(AlternativeSlots::class)->stillFree($window->workerUserId, $during, CarbonImmutable::now())
+            ? ['id' => $window->id, ...IsoTimeRange::toFieldsIn($during, Company::current()->timezone)]
+            : null;
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string
     {
-        $during = $this->said($claim);
+        $window = $this->window($claim);
+        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
         if ($during === null) {
             return null;
         }
         $timezone = Company::current()->timezone;
 
         return ($claim['starts_at'] ?? null) === null ? SpokenTime::between($during, $timezone) : SpokenTime::on($during->start, $timezone);
+    }
+
+    public function retryAdvice(array $claim, ScriptContent $script): ?string
+    {
+        $window = $this->window($claim);
+
+        return $window !== null && self::during($window, $claim['starts_at'] ?? null) === null ? self::DOES_NOT_FIT : null;
     }
 
     public function riskType(): string
@@ -77,21 +93,16 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted
     }
 
     /**
-     * Čas, který tvrzení říká, když ho kalendář pořád dovolí; jinak `null`.
+     * Okno z `id` tvrzení: jen okno této firmy a jejího řemeslníka; kalendář se tu neptá ({@see support()}).
      *
      * @param  array<string, mixed>  $claim
      */
-    private function said(array $claim): ?TimeRange
+    private function window(array $claim): ?FreeWindow
     {
         $id = $claim['window_id'] ?? null;
         $worker = TurnWorker::userId();
-        if (! is_string($id) || $worker === null) {
-            return null;
-        }
-        $window = FreeWindow::fromId($id, Company::current()->id, $worker);
-        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
 
-        return $during !== null && app(AlternativeSlots::class)->stillFree($worker, $during, CarbonImmutable::now()) ? $during : null;
+        return is_string($id) && $worker !== null ? FreeWindow::fromId($id, Company::current()->id, $worker) : null;
     }
 
     /** Celé okno, nebo čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */

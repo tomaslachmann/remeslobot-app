@@ -45,7 +45,7 @@ export function customerMessageCard(message: CustomerMessage): ProposalWidget {
   return {
     kind: 'card',
     content: {
-      header: { icon: 'chatText', ...heading(message), badge: 'waitingForYou' },
+      header: { icon: 'chatText', ...heading(message) },
       ...(message.text.trim() === '' ? {} : { text: words(message) }),
     },
   };

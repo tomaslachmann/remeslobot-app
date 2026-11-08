@@ -64,7 +64,7 @@ it('předání se zprávou: pod větou karta se jménem zákazníka a jeho slovy
 
   const title = `Horáková · ${STAMP}`;
 
-  expect(textsOf(card)).toEqual([SENTENCE, title, 'Čeká na tebe', '„Kape mi baterie pod umyvadlem.“']);
+  expect(textsOf(card)).toEqual([SENTENCE, title, '„Kape mi baterie pod umyvadlem.“']);
   expect(readerTextsOf(card)).toEqual(expect.arrayContaining([title, '„Kape mi baterie pod umyvadlem.“']));
   expect(readerTextsOf(card).indexOf(title)).toBeLessThan(readerTextsOf(card).indexOf('„Kape mi baterie pod umyvadlem.“'));
 });
@@ -78,13 +78,13 @@ it('bez krátkého jména ukáže celé jméno tak, jak ho server poslal', async
 it('zákazník bez jména: karta má obecný popisek místo jména, slova zůstanou', async () => {
   const card = await showCard(handoff({ customer: null, text: 'Kdy přijedete?', truncated: false, ...received }));
 
-  expect(textsOf(card)).toEqual([SENTENCE, `Od zákazníka · ${STAMP}`, 'Čeká na tebe', '„Kdy přijedete?“']);
+  expect(textsOf(card)).toEqual([SENTENCE, `Od zákazníka · ${STAMP}`, '„Kdy přijedete?“']);
 });
 
 it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen hlavičku, žádné prázdné uvozovky', async (text) => {
   const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false, ...received }));
 
-  expect(textsOf(card)).toEqual([SENTENCE, `Dvořák · ${STAMP}`, 'Čeká na tebe']);
+  expect(textsOf(card)).toEqual([SENTENCE, `Dvořák · ${STAMP}`]);
 });
 
 it('bez pole `customer_message` je předání jen obecná věta jako dřív, nic se neťuká', async () => {

@@ -1,4 +1,4 @@
-import { navigationGuards, type NavigationGuards } from '@/session/navigationGuards';
+import { navigationGuards } from '@/session/navigationGuards';
 import type { Session } from '@/session/Session';
 import type { SecretStore } from '@/storage/SecretStore';
 
@@ -20,8 +20,6 @@ export interface Biometrics {
  * přihlášení, `locked` odemknutí, `open` běžné části aplikace.
  */
 export type BiometricGate = 'checking' | 'open' | 'offer' | 'locked';
-
-export type BiometricRoutes = NavigationGuards & { biometricOffer: boolean; biometricUnlock: boolean };
 
 type Preference = 'enabled' | 'declined';
 
@@ -133,18 +131,4 @@ export class BiometricLock {
   private notify(): void {
     this.listeners.forEach((listener) => listener());
   }
-}
-
-const closedRoutes: BiometricRoutes = { signedOut: false, unreachable: false, missingPhone: false, ready: false, biometricOffer: false, biometricUnlock: false };
-
-/** Pod splash screenem zůstává `(auth)` jako při obnově sezení: skupina bez dat a bez registrace zařízení. */
-const gatedRoutes: Record<Exclude<BiometricGate, 'open'>, BiometricRoutes> = {
-  checking: { ...closedRoutes, signedOut: true },
-  offer: { ...closedRoutes, biometricOffer: true },
-  locked: { ...closedRoutes, biometricUnlock: true },
-};
-
-/** Zavřená brána schová všechny části aplikace; otevřená nechá trasy podle stavu přihlášení. */
-export function biometricRoutes(guards: NavigationGuards, gate: BiometricGate): BiometricRoutes {
-  return gate === 'open' ? { ...closedRoutes, ...guards } : gatedRoutes[gate];
 }

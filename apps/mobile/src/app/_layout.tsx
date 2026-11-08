@@ -2,7 +2,7 @@ import { SplashScreen, Stack } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { biometricRoutes } from '@/biometrics/BiometricLock';
+import { biometricRoutes } from '@/biometrics/biometricRoutes';
 import { OfflineBar } from '@/connectivity/offlineBar/OfflineBar';
 import { AppQueryProvider } from '@/query/AppQueryProvider';
 import { ServicesProvider, useServices } from '@/services/ServicesContext';

@@ -35,12 +35,12 @@ export function BiometricOfferScreen() {
     >
       <View style={styles.content}>
         <View style={styles.tile}>
-          <Icon name="scanSmileyLine" size={ICON_SIZE} tint={colors.text.ink} />
+          <Icon name={texts.icon} size={ICON_SIZE} tint={colors.text.ink} />
         </View>
         <Text accessibilityRole="header" style={[screenHeadings.display.title, textColorStyle(colors.text.ink)]}>
           {texts.offerTitle}
         </Text>
-        <Text style={[screenHeadings.display.subtitle, textColorStyle(colors.text.ink)]}>{biometricOfferTexts.subtitle}</Text>
+        <Text style={[screenHeadings.display.subtitle, textColorStyle(colors.text.ink)]}>{texts.offerSubtitle}</Text>
       </View>
     </Screen>
   );

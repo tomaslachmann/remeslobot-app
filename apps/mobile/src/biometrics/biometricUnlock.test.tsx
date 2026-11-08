@@ -3,11 +3,13 @@ import { act } from 'react';
 import { fakeServer, me, memoryStore } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, renderNative, tap, textsOf } from '@/testSupport/renderNative';
+import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { navigationGuards } from '@/session/navigationGuards';
 import { Session, type SessionState } from '@/session/Session';
-import { BiometricLock, biometricRoutes, type BiometricGate, type BiometricOutcome, type Biometrics } from './BiometricLock';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { BiometricLock, type BiometricGate, type BiometricOutcome, type Biometrics } from './BiometricLock';
+import { biometricRoutes } from './biometricRoutes';
 import { BiometricOfferScreen } from './offer/BiometricOfferScreen';
 import { BiometricUnlockScreen } from './unlock/BiometricUnlockScreen';
 
@@ -202,6 +204,18 @@ describe('otevření aplikace se zapnutou biometrikou', () => {
     expect(lock.getGate()).toBe('checking');
   });
 
+  it('odemknout, odhlásit a přihlásit znovu: další přihlášení dostane nabídku, ne otevřenou aplikaci', async () => {
+    const { store, session, lock } = await opened(fakeBiometrics(), enabled, (r) => (r.method === 'DELETE' ? { status: 204 } : { status: 200, body: me }));
+    await lock.unlock();
+    expect(lock.getGate()).toBe('open');
+
+    await session.signOut(requestKey(() => 'tap-1'));
+    expect(store.values.has(PREFERENCE)).toBe(false);
+    await session.signedIn('t-2');
+
+    expect(lock.getGate()).toBe('offer');
+  });
+
   it('odhlášení během načítání nenechá starou volbu: další přihlášení nezamkne', async () => {
     let finishDetection: (kind: 'faceId') => void = () => undefined;
     const biometrics: Biometrics = {
@@ -229,20 +243,20 @@ describe('otevření aplikace se zapnutou biometrikou', () => {
 describe('obrazovky', () => {
   beforeEach(resetNativeSystem);
 
-  function servicesWith(biometrics: Biometrics, opening: Awaited<ReturnType<typeof opened>>) {
+  function servicesWith(opening: Awaited<ReturnType<typeof opened>>) {
     const { services } = fakeServices(() => ({ status: 204 }));
     provideServices({ ...services, session: opening.session, api: opening.server.api, biometricLock: opening.lock });
-
-    return biometrics;
   }
 
   it('nabídka ukáže texty podle Face ID a ťuknutí na Zapnout ověří', async () => {
     const biometrics = fakeBiometrics();
     const opening = await opened(biometrics);
-    servicesWith(biometrics, opening);
+    servicesWith(opening);
     const screen = await renderNative(<BiometricOfferScreen />);
 
     expect(textsOf(screen)).toContain('Příště se přihlásíš obličejem?');
+    expect(textsOf(screen)).toContain('Nebudeš čekat na SMS, ani v rukavicích na stavbě.');
+    expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(['scanSmileyLine']);
     await tap(buttonNamed(screen, 'Zapnout Face ID'));
 
     expect(biometrics.prompts).toBe(1);
@@ -252,10 +266,12 @@ describe('obrazovky', () => {
   it('nabídka na telefonu s otiskem mluví o otisku a Teď ne neověřuje', async () => {
     const biometrics = fakeBiometrics('fingerprint');
     const opening = await opened(biometrics);
-    servicesWith(biometrics, opening);
+    servicesWith(opening);
     const screen = await renderNative(<BiometricOfferScreen />);
 
     expect(textsOf(screen)).toContain('Příště se přihlásíš otiskem?');
+    expect(textsOf(screen)).toContain('Nebudeš čekat na SMS.');
+    expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(['fingerprintLine']);
     await tap(buttonNamed(screen, 'Teď ne'));
 
     expect(biometrics.prompts).toBe(0);
@@ -265,7 +281,7 @@ describe('obrazovky', () => {
   it('odemknutí se spustí ťuknutím a po úspěchu otevře aplikaci', async () => {
     const biometrics = fakeBiometrics();
     const opening = await opened(biometrics, { [TOKEN]: 't-1', [PREFERENCE]: 'enabled' });
-    servicesWith(biometrics, opening);
+    servicesWith(opening);
     const screen = await renderNative(<BiometricUnlockScreen />);
 
     expect(biometrics.prompts).toBe(0);
@@ -275,10 +291,20 @@ describe('obrazovky', () => {
     expect(opening.lock.getGate()).toBe('open');
   });
 
+  it('odemknutí na telefonu s otiskem mluví o otisku a ukáže ikonu otisku', async () => {
+    const biometrics = fakeBiometrics('fingerprint');
+    const opening = await opened(biometrics, { [TOKEN]: 't-1', [PREFERENCE]: 'enabled' });
+    servicesWith(opening);
+    const screen = await renderNative(<BiometricUnlockScreen />);
+
+    expect(buttonNamed(screen, 'Přihlásit otiskem')).toBeDefined();
+    expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(['fingerprintLine']);
+  });
+
   it('Použít telefonní číslo odhlásí na serveru, zapomene token i volbu a vrátí přihlášení', async () => {
     const biometrics = fakeBiometrics('faceId', 'failed');
     const opening = await opened(biometrics, { [TOKEN]: 't-1', [PREFERENCE]: 'enabled' }, (r) => (r.method === 'DELETE' ? { status: 204 } : { status: 200, body: me }));
-    servicesWith(biometrics, opening);
+    servicesWith(opening);
     const screen = await renderNative(<BiometricUnlockScreen />);
 
     await tap(buttonNamed(screen, 'Použít telefonní číslo'));
@@ -295,7 +321,7 @@ describe('obrazovky', () => {
   it('bez signálu zůstane zamčeno, řekne proč a odemknout jde dál', async () => {
     const biometrics = fakeBiometrics();
     const opening = await opened(biometrics, { [TOKEN]: 't-1', [PREFERENCE]: 'enabled' }, (r) => (r.method === 'DELETE' ? 'network' : { status: 200, body: me }));
-    servicesWith(biometrics, opening);
+    servicesWith(opening);
     const screen = await renderNative(<BiometricUnlockScreen />);
 
     await tap(buttonNamed(screen, 'Použít telefonní číslo'));
@@ -311,15 +337,19 @@ describe('obrazovky', () => {
 
 describe('trasy', () => {
   const ready: SessionState = { status: 'signedIn', me };
-  const guards = navigationGuards(ready);
+  const missingPhone: SessionState = { status: 'signedIn', me: { ...me, missing: ['phone'] } };
 
-  it.each<[BiometricGate, keyof ReturnType<typeof biometricRoutes>]>([
-    ['locked', 'biometricUnlock'],
-    ['offer', 'biometricOffer'],
-    ['checking', 'signedOut'],
-    ['open', 'ready'],
-  ])('brána %s otevře právě jednu část aplikace', (gate, route) => {
-    const routes = biometricRoutes(guards, gate);
+  it.each<[SessionState, BiometricGate, keyof ReturnType<typeof biometricRoutes>]>([
+    [ready, 'locked', 'biometricUnlock'],
+    [{ status: 'unreachable' }, 'locked', 'biometricUnlock'],
+    [ready, 'offer', 'biometricOffer'],
+    [ready, 'checking', 'signedOut'],
+    [ready, 'open', 'ready'],
+    [{ status: 'signedOut' }, 'open', 'signedOut'],
+    [{ status: 'unreachable' }, 'open', 'unreachable'],
+    [missingPhone, 'open', 'missingPhone'],
+  ])('stav %o s bránou %s otevře právě jednu část aplikace', (state, gate, route) => {
+    const routes = biometricRoutes(navigationGuards(state), gate);
 
     expect(Object.entries(routes).filter(([, open]) => open).map(([name]) => name)).toEqual([route]);
   });

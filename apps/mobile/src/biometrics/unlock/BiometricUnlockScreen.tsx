@@ -35,7 +35,7 @@ export function BiometricUnlockScreen() {
       error={error}
       actions={
         <>
-          <Button label={texts.unlock} icon="scanSmileyLine" onPress={() => void unlock()} busy={verifying} disabled={leaving} />
+          <Button label={texts.unlock} icon={texts.icon} onPress={() => void unlock()} busy={verifying} disabled={leaving} />
           <Button label={biometricUnlockTexts.usePhone} variant="link" onPress={() => void signOut()} busy={leaving} disabled={verifying} />
         </>
       }
@@ -47,7 +47,7 @@ export function BiometricUnlockScreen() {
         </Text>
         {verifying ? (
           <View style={styles.verifying}>
-            <Icon name="scanSmileyLine" size={VERIFYING_ICON_SIZE} tint={colors.text.ink} />
+            <Icon name={texts.icon} size={VERIFYING_ICON_SIZE} tint={colors.text.ink} />
             <Text style={[typography.calloutStrong, textColorStyle(colors.text.ink)]}>{biometricUnlockTexts.verifying}</Text>
           </View>
         ) : null}

@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Booking\CollisionGuard;
+use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\Cueing;
@@ -44,7 +45,7 @@ final class AppointmentRequested implements ChangeNotice, Cueing, LinksAggregate
         ];
     }
 
-    public function noticeText(array $payload): string
+    public function noticeText(array $payload, ?NoticedAppointment $appointment): string
     {
         return match (true) {
             $payload['replaces_appointment_id'] !== null => 'Zákazník chce domluvený termín přesunout. Původní termín platí, dokud přesun nepotvrdíš.',

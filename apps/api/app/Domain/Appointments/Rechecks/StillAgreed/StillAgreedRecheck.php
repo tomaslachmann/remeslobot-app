@@ -10,8 +10,8 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Potvrzení termínu čeká na odeslání (okno na vrácení, tiché hodiny) a termín mezitím skončil
- * (zrušený, nahrazený přesunem): zákazníkovi by přišel čas, který už neplatí. Zpráva neodejde
- * (#673). Ostatních zpráv se to netýká.
+ * (zrušený, nahrazený přesunem), nebo se o něm jedná znovu (čekající přesun): zákazníkovi by přišel
+ * čas, který už neplatí nebo možná platit nebude. Zpráva neodejde (#673). Ostatních zpráv se to netýká.
  */
 final readonly class StillAgreedRecheck implements Recheck
 {
@@ -24,6 +24,7 @@ final readonly class StillAgreedRecheck implements Recheck
     {
         $appointmentId = ConfirmationKey::appointmentId((string) $message->idempotency_key);
 
-        return $appointmentId === null || Appointment::query()->find($appointmentId)?->state === AppointmentState::Agreed;
+        return $appointmentId === null
+            || (Appointment::query()->find($appointmentId)?->state === AppointmentState::Agreed && Appointment::pendingRescheduleOf($appointmentId)->doesntExist());
     }
 }

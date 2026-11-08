@@ -7,7 +7,6 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
-use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Actions\AssignRoom;
@@ -19,6 +18,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -118,8 +118,16 @@ it('opakované zpracování události druhou zprávu nepošle', function () {
     expect(confirmations($scene))->toHaveCount(1);
 });
 
-it('konzument začíná od nasazení: starším domluveným termínům potvrzení nepatří', function () {
-    expect(app(CustomerConfirmations::class)->startsAt())->toBe(StartFrom::Now);
+it('termín domluvený před prvním během konzumenta potvrzení nedostane', function () {
+    $scene = Appointments::scene();
+    $id = heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    Appointments::ok($scene->confirm($scene->tradesman(), $id));
+    // Nasazení: konzument ještě nikdy neběžel a kurzor nemá.
+    DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'appointments.customer_confirmations')->delete();
+
+    HoldTurns::consumers();
+
+    expect(confirmations($scene))->toBe([]);
 });
 
 it('termín, který Bára nepodržela, se zákazníkovi nepotvrzuje', function () {
@@ -150,7 +158,8 @@ it('zákazník v režimu „mluvím jen já“ potvrzení nedostane', function (
 
     confirmOnCard($scene);
 
-    expect(confirmations($scene))->toBe([]);
+    expect(confirmations($scene))->toBe([])
+        ->and(app(EventConsumers::class)->blocked())->toBe([]);
 });
 
 it('termín zrušený dřív, než konzument doběhne, se zákazníkovi nepotvrdí', function () {
@@ -178,7 +187,41 @@ it('termín zrušený v okně na vrácení zpráva neopustí', function () {
         ->status_reason->toBe('appointment_not_agreed');
 });
 
-it('potvrzení mimo tiché hodiny čeká na ráno', function () {
+it('čekající přesun zastaví potvrzení původního času', function () {
+    $scene = Appointments::scene();
+    $id = heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    confirmOnCard($scene);
+    [$confirmation] = confirmations($scene);
+
+    Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-13 09:00')));
+    Outbound::dispatch('2026-11-09 10:02');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and(Rooms::message($scene->company, $confirmation->id))
+        ->status->toBe(OutboundStatus::Withdrawn)
+        ->status_reason->toBe('appointment_not_agreed');
+});
+
+it('potvrzení, které do začátku termínu odejít nemůže, se stáhne a zákazníkovi nic neodejde', function () {
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
+    // Okno otevře až v pátek, termín začíná ve čtvrtek ráno.
+    Outbound::window($scene->company, [5 => [['08:00', '18:00']]], $scene->tradesman());
+    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+
+    confirmOnCard($scene);
+    [$confirmation] = confirmations($scene);
+    expect(Outbound::zulu($confirmation->held_until))->toBe('2026-11-12 07:00');
+
+    Outbound::dispatch('2026-11-12 08:00');
+
+    expect(Rooms::message($scene->company, $confirmation->id))
+        ->status->toBe(OutboundStatus::Withdrawn)
+        ->status_reason->toBe('past_valid_until')
+        ->and(array_filter(Outbound::sms(), fn (array $sms) => str_contains($sms['text'], 'platí to')))->toBe([]);
+});
+
+it('potvrzení v tichých hodinách čeká na ráno', function () {
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
     $this->travelTo(Appointments::at('2026-11-09 19:00'));

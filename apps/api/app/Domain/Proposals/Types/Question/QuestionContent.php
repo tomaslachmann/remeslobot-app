@@ -66,6 +66,14 @@ interface QuestionContent extends Named
     public function supersedable(): bool;
 
     /**
+     * Znění otázky, kterou parťák řemeslníkovi položil a na odpověď čeká (#703); odpověď na ni je
+     * řemeslníkova zpráva, jako by ji napsal. Výchozí `null`: odpověď na tento obsah zprávou není.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function spokenQuestion(array $payload): ?string;
+
+    /**
      * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah

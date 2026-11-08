@@ -5,7 +5,7 @@ import { isRecord } from '../record.ts';
 /**
  * Ručně označená sada (#567, `format_version` 1) a její tenký převod na položky exportu, aby ji posoudilo
  * totéž jádro jako export z evalů (`suite.ts`, `SolJudge`, moduly v `kinds/`). Sada není běh evalu, proto
- * `runs` je prázdné a dnešní verdikt žádný. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
+ * `runs` je prázdné. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
  * neopravuje ani nepřeskakuje, celá sada je pak chyba ještě před útratou.
  */
 

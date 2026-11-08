@@ -2,7 +2,7 @@
 
 namespace App\Domain\Jobs\Events;
 
-use App\Domain\Events\EventType;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Jobs\CloseReason;
@@ -15,9 +15,9 @@ use App\Domain\Jobs\JobStatus;
  * zrušené zakázky) a zdroj. Zdroje jsou {@see JobSources}, takže nový kanál nevyžaduje změnu
  * schématu události.
  */
-final class JobCreated implements EventType, LinksAggregates
+final class JobCreated implements Cueing, LinksAggregates
 {
-    use BelongsToJob;
+    use BelongsToJob, CuesJob;
 
     public function __construct(private JobSources $sources) {}
 

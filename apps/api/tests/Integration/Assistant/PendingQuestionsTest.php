@@ -23,7 +23,6 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -51,18 +50,6 @@ function boilerTurn(Company $company, string $text, array $replies): FakeModel
 function boilerProposals(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => Proposal::query()->orderBy('created_at')->orderBy('id')->get()->all());
-}
-
-/** Záznam hotového tahu v režimu `$mode`; otázky z něj nesou jeho ID. Vstupy místnosti nebere, další tah je zpracuje. */
-function finishedTurn(Company $company, AssistantMode $mode): string
-{
-    $id = (string) Str::uuid7();
-    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
-        'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => RoomSubject::NAME, 'subject_id' => (string) Str::uuid7(),
-        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
-    ]);
-
-    return $id;
 }
 
 /** @param array<string, mixed> $payload */
@@ -169,11 +156,11 @@ it('nahrazení respektuje vyřízenou, cizí a nenahraditelnou otázku a vrátí
 it('kontext tahu zákazníka nese text jen z otázek tahů zákazníka, bez možností a vnitřních druhů', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $customerTurn = finishedTurn($company, AssistantMode::Customer);
+    $customerTurn = Turns::finished($company, AssistantMode::Customer);
     $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']], $customerTurn);
     $internal = [
-        questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva? Naše marže je 30 %.', 'options' => ['Sleva ano']], finishedTurn($company, AssistantMode::Tradesman)),
-        questionFrom($company, $room, ['kind' => 'text', 'text' => 'Hlídač: sleva pro dlužníka?'], finishedTurn($company, AssistantMode::Watcher)),
+        questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva? Naše marže je 30 %.', 'options' => ['Sleva ano']], Turns::finished($company, AssistantMode::Tradesman)),
+        questionFrom($company, $room, ['kind' => 'text', 'text' => 'Hlídač: sleva pro dlužníka?'], Turns::finished($company, AssistantMode::Watcher)),
         questionFrom($company, $room, ['kind' => 'text', 'text' => 'Bez záznamu tahu: marže?'], (string) Str::uuid7()),
         questionFrom($company, $room, ['kind' => 'text', 'text' => 'Bez tahu: sleva?'], null),
         questionFrom($company, $room, ['kind' => 'customer_note', 'text' => 'Soused říkal, že mu dal slevu.'], $customerTurn),
@@ -205,10 +192,10 @@ it('otázku odjinud tah nenahradí: zůstane čekat a nová nevznikne', function
         ->and(Proposals::load($company, $question)->status)->toBe(ProposalStatus::Pending)
         ->and(boilerProposals($company))->toHaveCount(1);
 })->with([
-    'tah řemeslníka' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'text', 'text' => 'Sleva?'], finishedTurn($c, AssistantMode::Tradesman))],
+    'tah řemeslníka' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'text', 'text' => 'Sleva?'], Turns::finished($c, AssistantMode::Tradesman))],
     'chybí záznam tahu' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'text', 'text' => 'Sleva?'], (string) Str::uuid7())],
-    'poznámka z tahu zákazníka' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'customer_note', 'text' => 'Poznámka'], finishedTurn($c, AssistantMode::Customer))],
-    'předání z tahu zákazníka' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'handoff', 'reason' => 'tool_limit', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(), 'pending_tools' => [], 'customer_notified' => false], finishedTurn($c, AssistantMode::Customer))],
+    'poznámka z tahu zákazníka' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'customer_note', 'text' => 'Poznámka'], Turns::finished($c, AssistantMode::Customer))],
+    'předání z tahu zákazníka' => [fn (Company $c, string $r) => questionFrom($c, $r, ['kind' => 'handoff', 'reason' => 'tool_limit', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(), 'pending_tools' => [], 'customer_notified' => false], Turns::finished($c, AssistantMode::Customer))],
 ]);
 
 it('waiting_for na jakoukoli čekající otázku nezaloží novou otázku ani předání', function (array $payload) {
@@ -234,7 +221,7 @@ it('waiting_for na jakoukoli čekající otázku nezaloží novou otázku ani p�
 it('tah s waiting_for nechá řemeslníkovi oznámení o místnosti, jedno, dokud ho nevezme na vědomí', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
     $back = fn (string $text) => boilerTurn($company, $text, [
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
         Reply::withText('Čekám.'),
@@ -272,7 +259,7 @@ it('jiné oznámení k místnosti ani oznámení z jiné místnosti to své nena
 it('smíšená zpráva: po waiting_for model slyší, že další rozhodnutí má položit hned, a smí to', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
     $another = 'Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.';
 
     $model = boilerTurn($company, 'Tak co? A kolik bude stát montáž?', [
@@ -324,7 +311,7 @@ it('čekající otázky jsou v kontextu jen u režimu, který je vidí', functio
 it('nahrazení přes nástroj: otázka mezitím vyřízená je pro model chyba a nová nevznikne', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
     expect(Proposals::answer($company, Proposals::tradesman($company), $question, ['text' => 'Odvezu.'])->ok())->toBeTrue();
 
     $outcome = askDirectly($company, $room, ['question' => 'Odvezeš kotel Junkers?', 'replaces' => $question]);
@@ -338,7 +325,7 @@ it('nahrazení přes nástroj: otázka mezitím vyřízená je pro model chyba a
 it('nástupce po připomenutí předchůdce znovu nepřipomíná', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
     $this->travel(2)->hours();
     $this->travel(1)->seconds();
     Proposals::followUp();
@@ -359,8 +346,8 @@ it('nástupce po připomenutí předchůdce znovu nepřipomíná', function () {
 it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastní najdou', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $foreign = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva?'], finishedTurn($company, AssistantMode::Tradesman));
-    $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+    $foreign = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva?'], Turns::finished($company, AssistantMode::Tradesman));
+    $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
 
     $refused = askDirectly($company, $room, ['question' => 'Nová informace.', 'replaces' => strtoupper($foreign)]);
     expect($refused->isError)->toBeTrue()
@@ -377,7 +364,7 @@ it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastn
 it('waiting_for spolu s další otázkou je chyba: model se to dozví a otázka se neztratí potichu', function (array $extra) {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
 
     $outcome = askDirectly($company, $room, ['waiting_for' => $waiting, ...$extra]);
 

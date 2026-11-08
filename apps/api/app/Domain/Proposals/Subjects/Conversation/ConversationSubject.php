@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Subjects\Conversation;
 
 use App\Domain\Company\Membership;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -37,5 +38,11 @@ final readonly class ConversationSubject implements ProposalSubject
     public function ownedBySubjectUser(): bool
     {
         return true;
+    }
+
+    /** Rozhovor řemeslníka subjekt podnětu není (podnět je člověk, zakázka nebo firma, ADR 0044). */
+    public function cueSubject(string $id): ?CueSubject
+    {
+        return null;
     }
 }

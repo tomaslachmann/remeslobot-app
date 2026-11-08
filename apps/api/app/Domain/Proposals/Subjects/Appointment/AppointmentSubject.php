@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Subjects\Appointment;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 
 /**
@@ -33,5 +34,11 @@ final readonly class AppointmentSubject implements ProposalSubject
     public function ownedBySubjectUser(): bool
     {
         return false;
+    }
+
+    /** K termínu budí místnost zákazníka už událost termínu (`appointment.*`), návrh nad termínem podnět nezakládá. */
+    public function cueSubject(string $id): ?CueSubject
+    {
+        return null;
     }
 }

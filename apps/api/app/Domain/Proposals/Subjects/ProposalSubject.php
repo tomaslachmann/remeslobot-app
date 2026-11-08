@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Subjects;
 
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Support\Registry\Named;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -34,4 +35,11 @@ interface ProposalSubject extends Named
      * řemeslníka, #219), ne každý člen firmy.
      */
     public function ownedBySubjectUser(): bool;
+
+    /**
+     * Nad kým se parťák zamyslí, když návrh nad subjektem nevyšel nebo když ho založilo předání tahu
+     * (`proposal.settled`, `proposal.raised`, #522). Subjekt s ID ve firmě z kontextu už nemusí
+     * existovat, to je `null`, ne výjimka. `null` = subjekt podnět nemá.
+     */
+    public function cueSubject(string $id): ?CueSubject;
 }

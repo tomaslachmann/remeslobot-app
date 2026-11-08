@@ -115,4 +115,18 @@ final class EventLog
             ? StoredEvent::fromRow($row, $this->types)
             : throw new LogicException("Událost {$seq} v logu firmy není.");
     }
+
+    /**
+     * Poslední událost typu `$type` nad agregátem `$aggregateId` ve firmě z `CompanyContext::run()`,
+     * nebo `null`, když v logu není.
+     *
+     * @param  class-string<EventType>  $type
+     */
+    public function latest(string $type, string $aggregateId): ?StoredEvent
+    {
+        CompanyContext::active();
+        $row = DB::table(self::TABLE)->where('type', $this->types->get($type)->name())->where('aggregate_id', $aggregateId)->orderByDesc('seq')->first();
+
+        return $row instanceof stdClass ? StoredEvent::fromRow($row, $this->types) : null;
+    }
 }

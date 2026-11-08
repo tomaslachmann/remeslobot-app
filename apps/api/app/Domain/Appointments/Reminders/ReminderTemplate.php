@@ -5,7 +5,6 @@ namespace App\Domain\Appointments\Reminders;
 use App\Domain\Appointments\Timers\HoldExpiring\HoldExpiring;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\MessageTemplate;
-use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
@@ -24,9 +23,6 @@ final readonly class ReminderTemplate extends MessageTemplate
 {
     public const string NAME = 'appointment_reminder';
 
-    /** Okno připomínky; z něj počítá čas události i časovač {@see HoldExpiring}. */
-    public const string WINDOW = WeekendWindow::NAME;
-
     public function __construct(
         private TimeRange $during,
         private Timezone $timezone,
@@ -38,9 +34,10 @@ final readonly class ReminderTemplate extends MessageTemplate
         return self::NAME;
     }
 
+    /** Okno časovače {@see HoldExpiring}, ze kterého připomínka vzniká. */
     public function sendWindow(): string
     {
-        return self::WINDOW;
+        return HoldExpiring::WINDOW;
     }
 
     /**

@@ -55,6 +55,27 @@ it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledníh
         ->and(RecordingOutbound::$sent)->toHaveCount(1);
 });
 
+it('poslední okno začalo už před nabídkou: appointment.hold_expiring ani připomínka nevznikne', function () {
+    // Pondělí 10:00 nabídne úterý 7:00: lhůta je začátek termínu, okno v úterý otevře až v 8:00 a
+    // poslední okno před ní (pondělí 8–18) začalo před nabídkou, zákazník nabídku dostal v něm.
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 07:00'));
+
+    expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-10 04:00')))->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-11-09 10:01'));
+    Appointments::timers();
+    $this->travelTo(Appointments::at('2026-11-10 04:00'));
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect($scene->events('appointment.hold_expiring'))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and($scene->load($id)->reminded_at)->toBeNull()
+        ->and($scene->load($id)->timer)->toBe('escalate_unconfirmed');
+});
+
 it('domluvený termín 10 minut po konci zapíše appointment.ended a stav nemění', function () {
     $scene = Appointments::scene();
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
@@ -82,4 +103,19 @@ it('zrušený termín appointment.ended nezapíše', function () {
     Appointments::timers();
 
     expect($scene->events('appointment.ended'))->toBe([]);
+});
+
+it('přesunutý domluvený termín: appointment.ended zapíše jen náhradní termín po svém konci', function () {
+    $scene = Appointments::scene();
+    $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->tradesman(), $original, Appointments::slot('2026-11-12 09:00'))));
+    Appointments::ok($scene->confirm($scene->customer(), $moved));
+
+    $this->travelTo(Appointments::at('2026-11-11 12:00'));
+    Appointments::timers();
+    $this->travelTo(Appointments::at('2026-11-12 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+
+    expect(array_column($scene->events('appointment.ended'), 'aggregate_id'))->toBe([$moved]);
 });

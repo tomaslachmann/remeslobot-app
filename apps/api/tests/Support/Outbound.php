@@ -10,6 +10,7 @@ use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -21,12 +22,14 @@ use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -83,6 +86,12 @@ final class Outbound
         $received = Rooms::receive($company, $message);
 
         return ['room' => (string) $received->roomId, 'input' => (string) $received->messageId, 'person' => $received->senderPersonId ?? $person];
+    }
+
+    /** Hodiny databáze v testu běží dál od zmrazených: dosavadní zprávy zákazníka dostanou čas scény, před souhlasem řemeslníka. */
+    public static function backdateCustomerMessages(string $roomId, string $at): void
+    {
+        DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $roomId)->where('direction', MessageDirection::Inbound->value)->update(['created_at' => $at]);
     }
 
     /**

@@ -10,28 +10,26 @@ use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 
 /**
- * Otázka řemeslníkovi `ask_tradesman(question, options)` (návrh §1.4, #345, #226): z volání vznikne
- * otázka větou parťáka (`{"kind": "text", "text", "options"?}`) k subjektu tahu přes
- * {@see TurnQuestion}. Subjekt dává tah, nikdy argument modelu.
+ * Otázka řemeslníkovi z rozhovoru se zákazníkem `ask_tradesman(question, options)` (návrh §1.4, #345,
+ * #226): z volání vznikne otázka větou parťáka (`{"kind": "text", "text", "options"?}`) k subjektu
+ * tahu přes {@see TextQuestion}. Subjekt dává tah, nikdy argument modelu. V rozhovoru s řemeslníkem
+ * má vlastní nástroj `ask_for_decision` (#715).
  *
  * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see TradesmanQuestionTool}), ne `write_internal`
- * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je ve všech režimech,
- * kde ji návrh má (řemeslník, zákazník, telefon, Hlídač). V zákaznických režimech zákazník dostane
+ * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je v režimech
+ * zákazník, telefon a Hlídač. V zákaznických režimech zákazník dostane
  * „ozvu se“; `write_internal` je v nich jen `note_from_customer` a `open_enquiry` (#445).
  *
- * Meze vstupu (review #379 S2): obsah otázky v zákaznických režimech řídí i zákazník, takže délku
- * a počet hlídá schéma. Otázka je jedna věta na displeji telefonu (≤ 500 znaků), možnosti jsou
- * tlačítka odpovědi (≤ 6, aby se vešly na obrazovku bez posouvání, každá ≤ 80 znaků, nejvýš dva
- * řádky tlačítka). Schéma není strict, takže meze ověří brána (krok `tool_input`) a do rozpočtu
- * strict schémat se nepočítají.
+ * Obsah otázky v zákaznických režimech řídí i zákazník, proto meze délky a počtu hlídá schéma
+ * ({@see TextQuestion}).
  *
  * Popis nástroje nese pravidla otázky (#398, #399): různá rozhodnutí jsou samostatné otázky
  * (#345 Q1, bez pevného počtu v kódu), související dotazy smí sloučit a žádný se neztratí;
@@ -50,12 +48,6 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 final readonly class AskTradesmanTool implements TradesmanQuestionTool
 {
     public const string NAME = 'ask_tradesman';
-
-    public const int MAX_QUESTION_LENGTH = 500;
-
-    public const int MAX_OPTIONS = 6;
-
-    public const int MAX_OPTION_LENGTH = 80;
 
     /**
      * Pravidla otázky (#399; zakladatel: „může otázky logicky slučovat, ale nesmí se ztratit“):
@@ -76,20 +68,9 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“, ne podle zprávy zákazníka. '
         .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.';
 
-    /** Možnosti jsou tlačítka odpovědi řemeslníka (#398, #399). */
-    private const string OPTIONS_DESCRIPTION = 'Odpovědi, ze kterých řemeslník vybere ťuknutím. Každá je jeho odpověď v 1. osobě, '
-        .'jak by ji řekl on sám (třeba „Ano, ve čtvrtek můžu“, „Ne“), a odpovídá na celou otázku. '
-        .'Možnosti nikdy neskládej z odpovědí na různé dotazy (třeba „Ano a kartou“, „Ano a hotově“, „Ne a kartou“): '
-        .'otázka na víc rozhodnutí je bez možností. '
-        .'Žádná možnost není z tvého pohledu a nežádá po tobě úkon, který nemáš mezi nástroji. '
-        .'Řemeslník smí vždy odpovědět i vlastními slovy, proto možnost „jiná odpověď“ nepřidávej.';
-
-    private const string SCHEMA = '{"type":"object","properties":{'
-        .'"question":{"type":"string","maxLength":'.self::MAX_QUESTION_LENGTH.',"description":"'.self::QUESTION_DESCRIPTION.'"},'
-        .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"},'
-        .'"replaces":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, u které vidíš její text: tu nová otázka nahradí. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové. Otázku bez textu nahradit nejde a jiná věc je samostatná otázka."},'
-        .'"waiting_for":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, na kterou se zákazník jen ptá a nic nového nepřinesl. Pošli samostatně, bez question a replaces."}'
-        .'}}';
+    /** Odkazy na čekající otázku (#397), jen v rozhovoru se zákazníkem. */
+    private const string PENDING_PROPERTIES = '"replaces":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, u které vidíš její text: tu nová otázka nahradí. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové. Otázku bez textu nahradit nejde a jiná věc je samostatná otázka."},'
+        .'"waiting_for":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, na kterou se zákazník jen ptá a nic nového nepřinesl. Pošli samostatně, bez question a replaces."}';
 
     /** Stejná věta v popisu i ve výsledcích: odkaz na čekající otázku nesmí spolknout další dotaz (#397). */
     private const string ANOTHER = 'Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.';
@@ -99,7 +80,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public const string ALREADY_WAITING = 'Otázka už čeká na řemeslníka. Znovu ji nepokládej a nic neslibuj. '.self::ANOTHER;
 
-    public function __construct(private TurnQuestion $question, private TurnModes $modes) {}
+    public function __construct(private TurnQuestion $question, private TextQuestion $text, private TurnModes $modes) {}
 
     public function name(): string
     {
@@ -108,7 +89,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, self::SCHEMA);
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).','.self::PENDING_PROPERTIES.'}}');
     }
 
     public function riskType(): string
@@ -128,7 +109,8 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman, AssistantMode::Customer, AssistantMode::Phone, AssistantMode::Watcher];
+        // TODO(#224): Hlídač potřebuje vlastní variantu nebo `ask_for_decision`; tenhle nástroj mluví o rozhovoru se zákazníkem.
+        return [AssistantMode::Customer, AssistantMode::Phone, AssistantMode::Watcher];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -150,14 +132,6 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
             return $this->question->waiting($call, $run, $waiting, self::ALREADY_WAITING);
         }
 
-        $question = $call->input['question'] ?? null;
-        if (! is_string($question)) {
-            return ToolOutcome::error('Pro novou otázku pošli question.');
-        }
-
-        $options = $call->input['options'] ?? [];
-        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options])];
-
-        return $this->question->ask($call, $run, $content, self::ASKED, replaces: is_string($replaces) ? $replaces : null);
+        return $this->text->ask($call, $run, self::ASKED, is_string($replaces) ? $replaces : null);
     }
 }

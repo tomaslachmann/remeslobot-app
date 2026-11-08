@@ -3,6 +3,7 @@
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
@@ -61,7 +62,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * řemeslníka #631.
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'person_contact', 'visits', 'week_schedule'],
+    'tradesman' => ['ask_for_decision', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'person_contact', 'visits', 'week_schedule'],
     'customer' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs', 'reply_customer'],
     'phone' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
     'watcher' => ['ask_tradesman'],
@@ -110,10 +111,10 @@ it('čtecí nástroje subjektu open_jobs, job_status a free_slots mají třídu 
         ->and(ToolClasses::of($tools->get(FreeSlotsTool::NAME)))->toBe('read');
 });
 
-it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {
+it('ask_tradesman i ask_for_decision jsou třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function (string $tool) {
     // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `note_from_customer` a `open_enquiry` (#445).
-    expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)))->toBe('ask');
-});
+    expect(ToolClasses::of(app(TurnTools::class)->get($tool)))->toBe('ask');
+})->with([AskTradesmanTool::NAME, AskForDecisionTool::NAME]);
 
 it('nástroj se značkou otázky řemeslníkovi má typ rizika RaiseProposal; značka s jiným typem třídu otázky nedá (review #379 L1)', function () {
     $marked = array_filter(app(TurnTools::class)->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool);

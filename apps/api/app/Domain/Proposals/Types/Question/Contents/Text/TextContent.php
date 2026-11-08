@@ -46,7 +46,7 @@ final readonly class TextContent extends QuestionContentModule
     /**
      * Odpověď kód neprovede: dostane ji parťák v dalším tahu.
      *
-     * TODO(#216): pokračování tahu po odpovědi (`proposal.settled`), i na otázku z `ask_tradesman`;
+     * TODO(#216): pokračování tahu po odpovědi (`proposal.settled`), i na otázku z `ask_tradesman` a `ask_for_decision`;
      * zákazník slyšel „napíšu mu to“, ale odpověď řemeslníka k němu dnes nedojde.
      */
     public function command(array $payload, array $answer): null
@@ -56,7 +56,8 @@ final readonly class TextContent extends QuestionContentModule
 
     /**
      * Otázka z `ask_tradesman` nese, co zákazník chce a na co čeká, takže zálohu předání nahrazuje
-     * (#345 S3 „otázka z nástroje nahrazuje předání“, Q2).
+     * (#345 S3 „otázka z nástroje nahrazuje předání“, Q2). V rozhovoru s řemeslníkem ji stejně
+     * nahrazuje otázka z `ask_for_decision`.
      */
     public function replacesHandoff(): bool
     {

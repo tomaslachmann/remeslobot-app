@@ -21,6 +21,7 @@ final class PaidRecheck implements Recheck
 
     public function stillValid(RoomMessage $message): bool
     {
-        return ! in_array($message->id, self::$paid, true);
+        // Platba v testu nemá čas: bere se jako starší než souhlas řemeslníka, který ji tedy překoná (#685).
+        return $message->confirmed_at !== null || ! in_array($message->id, self::$paid, true);
     }
 }

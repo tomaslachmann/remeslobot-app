@@ -3739,6 +3739,9 @@
                                                     "attempt": {
                                                         "type": "integer",
                                                         "minimum": 1
+                                                    },
+                                                    "text": {
+                                                        "type": "string"
                                                     }
                                                 },
                                                 "required": [

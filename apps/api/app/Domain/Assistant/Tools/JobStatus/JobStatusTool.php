@@ -19,8 +19,6 @@ use App\Domain\Company\Company;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
 
 /**
  * Čtecí nástroj subjektu `job_status(job_id)` (#345, část 4c; zakladatel 4. 11. 2026: „Nástroje
@@ -94,11 +92,7 @@ final readonly class JobStatusTool implements Free, TurnTool
 
             return SourcedResult::of(self::NAME, [
                 ...CustomerJobs::facts($job),
-                'appointments' => array_map(fn (Appointment $appointment) => [
-                    'id' => $appointment->id,
-                    'state' => $appointment->state->value,
-                    'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $appointment->parts()),
-                ], Appointment::ofJob($job->id)->get()->all()),
+                'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($timezone), Appointment::ofJob($job->id)->get()->all()),
             ]);
         });
     }

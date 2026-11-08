@@ -12,8 +12,9 @@ use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
 /**
- * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus.
- * Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
+ * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus a nese její
+ * text (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí; karta založená před #685
+ * ho nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
  */
 final readonly class InitiatedLimitContent extends QuestionContentModule
 {
@@ -50,6 +51,9 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
             if (PayloadFields::count($withdrawal, 'attempt', $code) < 1) {
                 throw new Rejection($code, 'Pokus o odeslání musí být kladný.');
             }
+            if (array_key_exists('text', $withdrawal)) {
+                PayloadFields::text($withdrawal, 'text', $code);
+            }
         }
 
         try {
@@ -83,6 +87,8 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
         return PayloadSchema::object([
             'message_id' => PayloadSchema::ID,
             'attempt' => ['type' => 'integer', 'minimum' => 1],
+        ], [
+            'text' => PayloadSchema::TEXT,
         ]);
     }
 }

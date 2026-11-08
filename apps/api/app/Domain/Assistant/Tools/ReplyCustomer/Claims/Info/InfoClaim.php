@@ -6,14 +6,15 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
 
 /**
  * Tvrzení `info` (návrh §2.2): odpověď se opírá o téma scénáře. Je to opora pro kontrolu, ne věta
  * z kódu: Bára to řekne vlastními slovy (rozhodnutí manažera k #623), proto nemá frázi.
  *
  * Téma s datem (den návratu) oporou není: že ho zákazník bere jako termín, je rozhodnutí manažera
- * k #623. Důvod je volba zakladatele 7. 11. 2026 „Bez ceny a termínu sama (Recommended)“.
- * TODO(#628): den návratu patří k tvrzením o termínu.
+ * k #623. Důvod je volba zakladatele 7. 11. 2026 „Bez ceny a termínu sama (Recommended)“. Den řekne
+ * Bára tvrzením `dated_topic` ({@see DatedTopicClaim}, #628).
  */
 final readonly class InfoClaim implements ClaimKind, Free
 {

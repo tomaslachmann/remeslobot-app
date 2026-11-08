@@ -1081,6 +1081,7 @@ export interface components {
                     /** Format: uuid */
                     message_id: string;
                     attempt: number;
+                    text?: string;
                 };
             } | {
                 /** @enum {string} */

@@ -4,7 +4,7 @@ import { judgeKind } from './kinds/registry.ts';
 import { record } from './record.ts';
 import { redact } from './redact.ts';
 import { itemState } from './suite.ts';
-import { passes, type ClaimVerdict } from './verdicts.ts';
+import { failureReason, passes, type ClaimVerdict } from './verdicts.ts';
 
 /**
  * Verdikty Solu (#566). „Neposouzeno“ je položka bez verdiktu Solu (chybějící klíč, limit útraty,
@@ -59,7 +59,7 @@ export function rows(items: ExportItem[], results: ResultLike[]): Row[] {
       status: 'judged',
       sol_pass: passes(verdicts),
       sol_verdicts: verdicts,
-      sol_reason: reason,
+      sol_reason: redact(failureReason(verdicts)),
       naturalness: typeof sol.naturalness === 'number' ? sol.naturalness : null,
       cost: typeof sol.cost === 'number' ? sol.cost : null,
     };

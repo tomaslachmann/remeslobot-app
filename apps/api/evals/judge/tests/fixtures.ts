@@ -70,6 +70,9 @@ export const KEY_GUARDS = { PROMPTFOO_INSECURE_SSL: 'false', PROMPTFOO_DISABLE_T
 /** Promptfoo nastavený jako job v evals.yml, jen bez klíče. */
 export function jobPromptfoo(): void {
   delete process.env.OPENAI_API_KEY;
+  if (process.env.PROMPTFOO_CONFIG_DIR === undefined) {
+    throw new Error('Testy soudce pouštěj přes `pnpm test`, jinak by promptfoo psal do domovské složky.');
+  }
   process.env.PROMPTFOO_DISABLE_TELEMETRY = '1';
   process.env.PROMPTFOO_DISABLE_UPDATE = '1';
   process.env.PROMPTFOO_DISABLE_REMOTE_GENERATION = 'true';

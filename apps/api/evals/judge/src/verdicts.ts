@@ -21,9 +21,20 @@ export function passes(verdicts: readonly { verdict?: unknown }[]): boolean {
   return verdicts.length > 0 && verdicts.every((v) => v.verdict === 'holds');
 }
 
-export function summarize(verdicts: ClaimVerdict[], naturalness: number | null): Judged {
-  const pass = passes(verdicts);
+/** `sol_reason` v `sol-verdicts.json`: jen nesplněná tvrzení, jinak `holds`. */
+export function failureReason(verdicts: readonly ClaimVerdict[]): string {
   const others = verdicts.filter((v) => v.verdict !== 'holds').map((v) => `${v.verdict}: ${v.claim} (${v.reason})`);
 
-  return { pass, score: pass ? 1 : 0, reason: others.length === 0 ? 'holds' : others.join('; '), verdicts, naturalness };
+  return others.length === 0 ? 'holds' : others.join('; ');
+}
+
+/** Důvod pro rozhraní promptfoo: každé tvrzení s důvodem Solu, i u splněného (#717). */
+function claimsReason(verdicts: readonly ClaimVerdict[]): string {
+  return verdicts.map((v) => `${v.verdict}: ${v.claim}${v.reason === '' ? '' : ` (${v.reason})`}`).join('; ');
+}
+
+export function summarize(verdicts: ClaimVerdict[], naturalness: number | null): Judged {
+  const pass = passes(verdicts);
+
+  return { pass, score: pass ? 1 : 0, reason: claimsReason(verdicts), verdicts, naturalness };
 }

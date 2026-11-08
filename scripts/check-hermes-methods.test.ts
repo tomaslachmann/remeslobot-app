@@ -23,14 +23,35 @@ test('volání metody ze seznamu shodí kontrolu s cestou, řádkem a náhradou,
   add('apps/mobile/src/a.ts', 'const sorted = items.toSorted();\n');
   add('apps/mobile/src/room/b.tsx', 'export const B = () => {\n  const x = list?.toSorted((a, b) => a - b);\n  return <View>{x}</View>;\n};\n');
   add('apps/mobile/src/c.ts', "// komentář\nconst y = items['toSorted']();\nconst f = items.toSorted;\n");
+  add(
+    'apps/mobile/src/d.ts',
+    [
+      'const { toSorted } = Array.prototype;',
+      'const { toSorted: sort } = items;',
+      "const { 'toSorted': quoted, ['toSorted']: computed } = items;",
+      'const pick = ({ toSorted: own = fallback }) => own;',
+      '',
+    ].join('\n'),
+  );
+  add('packages/contracts/src/catalog/e.ts', 'export const sorted = units.toSorted();\n');
   const result = run();
   assert.equal(result.status, 1);
-  for (const location of ['apps/mobile/src/a.ts:1', 'apps/mobile/src/room/b.tsx:2', 'apps/mobile/src/c.ts:2', 'apps/mobile/src/c.ts:3']) {
+  for (const location of [
+    'apps/mobile/src/a.ts:1',
+    'apps/mobile/src/room/b.tsx:2',
+    'apps/mobile/src/c.ts:2',
+    'apps/mobile/src/c.ts:3',
+    'apps/mobile/src/d.ts:1',
+    'apps/mobile/src/d.ts:2',
+    'apps/mobile/src/d.ts:4',
+    'packages/contracts/src/catalog/e.ts:1',
+  ]) {
     assert.ok(result.stderr.includes(`${location}: toSorted Hermes v aplikaci nemá; použij [...pole].sort(…).`), location);
   }
+  assert.equal(result.stderr.match(/apps\/mobile\/src\/d\.ts:3: toSorted/g)?.length, 2);
 });
 
-test('komentář, řetězec, šablona, vlastní metoda jiného jména a klíč objektu kontrolu neshodí', (t) => {
+test('komentář, řetězec, šablona, vlastní metoda jiného jména, klíč objektu a rozbalení pole kontrolu neshodí', (t) => {
   const { add, run } = fixture(t);
   add(
     'apps/mobile/src/clean.tsx',
@@ -41,16 +62,18 @@ test('komentář, řetězec, šablona, vlastní metoda jiného jména a klíč o
       'const template = `items.toSorted()`;',
       'const sorted = [...items].sort();',
       'const options = { toSorted: true };',
+      'const { sorted: toSorted } = items;',
+      'const [toSorted] = items;',
       'const text = <Text>items.toSorted()</Text>;',
       '',
     ].join('\n'),
   );
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Produkční kód mobilu nepoužívá metody, které Hermes nemá\./);
+  assert.match(result.stdout, /Kód, který běží v aplikaci \(apps\/mobile\/src, packages\/contracts\/src\), nepoužívá metody, které Hermes nemá\./);
 });
 
-test('testy, příběhy, jejich pomocníci a kód mimo apps/mobile/src se nekontrolují', (t) => {
+test('testy, příběhy, jejich pomocníci a kód mimo apps/mobile/src a packages/contracts/src se nekontrolují', (t) => {
   const { add, write, run } = fixture(t);
   const call = 'items.toSorted();\n';
   for (const path of [
@@ -63,6 +86,10 @@ test('testy, příběhy, jejich pomocníci a kód mimo apps/mobile/src se nekont
     'apps/mobile/metro/storybook.ts',
     'apps/mobile/app.config.ts',
     'apps/gateway/src/main.ts',
+    'packages/contracts/src/unit-catalog.test.ts',
+    'packages/contracts/src/testSupport/fixtures.ts',
+    'packages/contracts/scripts/generate-unit-catalog.ts',
+    'packages/other/src/index.ts',
     'scripts/tool.ts',
   ]) {
     add(path, call);

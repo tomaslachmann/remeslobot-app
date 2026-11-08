@@ -106,7 +106,7 @@ Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build 
 
 - `node scripts/check-file-length.ts`: délka zdrojových souborů v celém repu (index i nové nesledované soubory) mimo `docs/design/`, `node_modules` a `apps/api/vendor/`; navíc se neberou migrace a konfigurace Laravelu (`apps/api/database/migrations/`, `apps/api/config/`) a generovaný `packages/contracts/src/schema.ts` (výjimky s důvodem v `scripts/file-length-exceptions.json`),
 - `node scripts/check-typescript-only.ts`: mimo PHP jen TypeScript; JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`, i velkými písmeny) v gitu mimo `docs/design/`, `node_modules` a `apps/api/vendor/` shodí CI (výjimky s důvodem a odkazem na dokumentaci v `scripts/typescript-only-exceptions.json`),
-- `node scripts/check-hermes-methods.ts`: produkční kód `apps/mobile/src` (bez testů, příběhů, `testSupport/` a složek `stories/`) nepoužívá metody, které Hermes v aplikaci nemá; seznam s náhradou a způsobem ověření je v `scripts/hermes-missing-methods.json` (běží v jobu `js`, potřebuje `pnpm install`),
+- `node scripts/check-hermes-methods.ts`: kód, který běží v aplikaci, tedy `apps/mobile/src` a `packages/contracts/src` (mobil ho importuje ze zdrojů), bez testů, příběhů, `testSupport/` a složek `stories/`, nepoužívá metody, které Hermes v aplikaci nemá; seznam s náhradou a způsobem ověření je v `scripts/hermes-missing-methods.json` (běží v jobu `js`, potřebuje `pnpm install`),
 - `node scripts/check-published-legal-texts.ts <základní revize>`: vydaná znění právních textů se nemění.
 
 ### Lokální CI se statusy v PR (#402)

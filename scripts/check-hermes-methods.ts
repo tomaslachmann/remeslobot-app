@@ -7,7 +7,8 @@ import { isTypeScriptTest, readRepoFile } from './shared/source-files.ts';
 
 // Hermes v aplikaci nemá některé metody, které Node má (#679): testy běží na Node, takže
 // je neodhalí a aplikace spadne až v telefonu (PR #613 tak shodil Rozhovor). Kontrola projde
-// produkční kód mobilu a selže na přístupu k metodě ze seznamu hermes-missing-methods.json;
+// kód, který běží v aplikaci (mobil a balíček contracts, který mobil importuje ze zdrojů),
+// a selže na přístupu k metodě ze seznamu hermes-missing-methods.json;
 // u každé metody je tam náhrada a jak se nepřítomnost ověřila. Nová metoda = nový záznam.
 // Hledá se v syntaxi (TypeScript compiler API), ne v textu: komentář ani řetězec kontrolu neshodí.
 // Použití: node scripts/check-hermes-methods.ts [kořen repa]
@@ -16,9 +17,12 @@ const LIST = 'scripts/hermes-missing-methods.json';
 
 type Method = { instead: string; verified: string };
 
+// Kód, který běží v aplikaci: mobil a workspace balíčky, které mobil importuje ze zdrojů
+// (@remeslobot/contracts exportuje přímo src/index.ts, Metro ho balí do aplikace).
+const app = String.raw`^(apps/mobile|packages/contracts)/src/`;
 // Testy a příběhy (Storybook) se nekontrolují, stejně jako pomocníci, které používají jen ony.
-const excluded = [/\.stories\.tsx?$/i, /^apps\/mobile\/src\/(.*\/)?(testSupport|stories)\//];
-const source = /^apps\/mobile\/src\/.*\.(tsx?|mts|cts)$/i;
+const excluded = [/\.stories\.tsx?$/i, new RegExp(String.raw`${app}(.*/)?(testSupport|stories)/`)];
+const source = new RegExp(String.raw`${app}.*\.(tsx?|mts|cts)$`, 'i');
 
 function loadMethods(): { methods: Map<string, Method>; problems: string[] } {
   let entries: unknown;
@@ -43,17 +47,24 @@ function loadMethods(): { methods: Map<string, Method>; problems: string[] } {
   return { methods, problems };
 }
 
-// Jméno vlastnosti, ke které výraz přistupuje: x.m, x?.m, x['m'], x?.['m'].
+// Jméno vlastnosti, ke které výraz přistupuje: x.m, x?.m, x['m'], x?.['m'] i rozbalení
+// const { m } = x, const { m: y } = x, const { 'm': y } = x a const { ['m']: y } = x.
 function accessedName(node: ts.Node): ts.Identifier | ts.PrivateIdentifier | ts.StringLiteralLike | null {
   if (ts.isPropertyAccessExpression(node)) return node.name;
   if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) return node.argumentExpression;
+  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    const key = node.propertyName ?? node.name;
+    if (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) return key;
+    if (ts.isComputedPropertyName(key) && ts.isStringLiteralLike(key.expression)) return key.expression;
+  }
   return null;
 }
 
 // Přístup k metodě stačí: i odkaz bez volání (x.toSorted.call(…), předání dál) v Hermesu selže.
 function findAccesses(path: string, content: string, methods: Map<string, Method>): string[] {
   const kind = /\.tsx$/i.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const file = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, false, kind);
+  // Rodiče uzlů potřebuje rozpoznání rozbalení objektu (node.parent u BindingElement).
+  const file = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true, kind);
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
     const name = accessedName(node);
@@ -74,4 +85,4 @@ for (const path of repoFiles(repo, { untracked: true, excluded })) {
   const content = readRepoFile(repo, path);
   if (content !== null) problems.push(...findAccesses(path, content, methods));
 }
-report(problems, 'Produkční kód mobilu nepoužívá metody, které Hermes nemá.');
+report(problems, 'Kód, který běží v aplikaci (apps/mobile/src, packages/contracts/src), nepoužívá metody, které Hermes nemá.');

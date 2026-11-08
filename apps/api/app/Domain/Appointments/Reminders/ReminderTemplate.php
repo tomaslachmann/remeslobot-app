@@ -34,6 +34,10 @@ final readonly class ReminderTemplate extends MessageTemplate
         return self::NAME;
     }
 
+    /**
+     * Stejné okno, se kterým počítá časovač `hold_expiring`. Jádro domény na časovač odkazovat
+     * nesmí (`NamedRegistryModulesTest`), shodu proto hlídá `AppointmentEventTimersTest`.
+     */
     public function sendWindow(): string
     {
         return WeekendWindow::NAME;

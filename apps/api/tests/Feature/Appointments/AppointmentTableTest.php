@@ -189,14 +189,14 @@ it('systém zákazníkovi, který nepotvrdil, připomene termín jednou, v 9:00 
 
     $this->travelTo(Appointments::at('2026-11-10 08:59'));
     Appointments::timers();
-    expect($scene->events('appointment.reminded'))->toBe([]);
+    expect($scene->events('appointment.hold_expiring'))->toBe([]);
 
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
     Appointments::timers();
     $this->travelTo(Appointments::at('2026-11-10 11:59'));
     Appointments::timers();
 
-    expect($scene->events('appointment.reminded'))->toHaveCount(1)
+    expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
         ->and($scene->load($id)->reminded_at?->equalTo(Appointments::at('2026-11-10 09:00')))->toBeTrue();
 });
 
@@ -212,5 +212,5 @@ it('systém po lhůtě termín čekající na zákazníka neuvolní, jen se jedn
     Appointments::timers();
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
-        ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.reminded', 'appointment.unconfirmed']);
+        ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.hold_expiring', 'appointment.unconfirmed']);
 });

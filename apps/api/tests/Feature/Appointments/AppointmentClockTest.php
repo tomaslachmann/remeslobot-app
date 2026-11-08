@@ -11,9 +11,9 @@ it('připomínka před koncem lhůty zapíše stejný okamžik, ve kterém rozho
     $id = $scene->held($scene->tradesman(), Appointments::slot($slot->format('Y-m-d H:i')));
     $deadline = $scene->load($id)->hold_expires_at;
     expect($deadline)->not->toBeNull();
-    Appointments::ok(CompanyActions::run($scene->company, new TickingTimer($id, 'remind_customer', $deadline)));
+    Appointments::ok(CompanyActions::run($scene->company, new TickingTimer($id, 'hold_expiring', $deadline)));
     expect($scene->load($id)->reminded_at?->equalTo($deadline->subSecond()))->toBeTrue()
-        ->and(array_column($scene->events(), 'type'))->toContain('appointment.reminded');
+        ->and(array_column($scene->events(), 'type'))->toContain('appointment.hold_expiring');
 });
 
 it('eskalace před začátkem zapíše stejný okamžik, ve kterém rozhodla', function () {

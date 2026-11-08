@@ -145,12 +145,17 @@ it('událost termínu u Nováka: podnět event k místnosti Nováka a job watche
     'appointment.agreed' => ['appointment.agreed', fn (Appointments $s) => $s->agreed(Appointments::slot('2026-11-11 09:00'))],
     'appointment.cancelled' => ['appointment.cancelled', fn (Appointments $s) => Appointments::ok($s->cancel($s->customer(), $s->agreed(Appointments::slot('2026-11-11 09:00'))))],
     'appointment.released' => ['appointment.released', fn (Appointments $s) => Appointments::ok($s->release($s->tradesman(), $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'))))],
-    'appointment.reminded' => ['appointment.reminded', function (Appointments $s) {
+    'appointment.hold_expiring' => ['appointment.hold_expiring', function (Appointments $s) {
         $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'));
         test()->travelTo(Appointments::at('2026-11-10 09:00'));
         Appointments::timers();
     }],
     'appointment.unconfirmed' => ['appointment.unconfirmed', fn (Appointments $s) => appointmentLeftUnconfirmed($s)],
+    'appointment.ended' => ['appointment.ended', function (Appointments $s) {
+        $s->agreed(Appointments::slot('2026-11-11 09:00'));
+        test()->travelTo(Appointments::at('2026-11-11 12:00'));
+        Appointments::timers();
+    }],
     'appointment.hold_extended' => ['appointment.hold_extended', function (Appointments $s) {
         appointmentLeftUnconfirmed($s);
         runCueConsumers();

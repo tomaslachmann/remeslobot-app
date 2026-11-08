@@ -107,7 +107,7 @@ it('zákazník bez místnosti: připomínka se neodešle a konzument firmu neodl
 
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
     Appointments::timers();
-    expect(array_column($withoutRoom->events('appointment.reminded'), 'aggregate_id'))->toBe([$id]);
+    expect(array_column($withoutRoom->events('appointment.hold_expiring'), 'aggregate_id'))->toBe([$id]);
 
     runAppointmentConsumers();
 

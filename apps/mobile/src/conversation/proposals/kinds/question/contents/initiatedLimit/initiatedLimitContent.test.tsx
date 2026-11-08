@@ -16,7 +16,7 @@ const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const STATED = 'Strop zpráv zákazníkovi (3 za den) byl 6. listopadu plný, další jsem neposlala.';
 const ASKED = `${STATED} Poslat ji i tak?`;
 
-const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: 'r-1', turn_id: null } as const;
+const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: null, turn_id: null } as const;
 
 /** Otázka, jak ji po #682 posílá server: odkaz na staženou zprávu a možnosti. */
 const asked = (options: readonly string[] = ['send_anyway', 'do_not_send'], limit = 3): OpenProposal => ({
@@ -29,7 +29,7 @@ const asked = (options: readonly string[] = ['send_anyway', 'do_not_send'], limi
 const legacy: OpenProposal = { ...card, payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, answer_options: [] };
 
 const showCard = (proposal: OpenProposal, { state = idle, onChoose = () => undefined }: { state?: ProposalState; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
-  renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} />);
+  renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
 it('otázka ze serveru: věta se ptá a pod ní jsou jen „Poslat i tak“ a „Neposílat“, žádné „Dobře.“', async () => {
   const shown = await showCard(asked());
@@ -97,4 +97,14 @@ it('starší karta bez odpovědi vlastními slovy na serveru „Dobře.“ nenab
 
   expect(textsOf(shown)).toEqual([STATED]);
   expect(buttonNamed(shown, 'Dobře.')).toBeUndefined();
+});
+
+it('strop zpráv v místnosti: pod možnostmi je „Otevřít místnost“ a vede do místnosti té zprávy', async () => {
+  const onOpenRoom = vi.fn<(roomId: string) => void>();
+  const shown = await renderNative(<ProposalCard proposal={{ ...asked(), room_id: 'r-9' }} state={idle} arriving={false} onChoose={() => undefined} onOpenRoom={onOpenRoom} />);
+
+  expect(textsOf(shown)).toEqual([ASKED, 'Poslat i tak', 'Neposílat', 'Otevřít místnost']);
+  await tap(buttonNamed(shown, 'Otevřít místnost'));
+
+  expect(onOpenRoom).toHaveBeenCalledExactlyOnceWith('r-9');
 });

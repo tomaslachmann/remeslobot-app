@@ -58,7 +58,7 @@ export const isCard = (row: ConversationRow): row is CardRow => belowItsSentence
 export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenProposal[] => rows.flatMap((row) => (row.view === 'proposal' ? [row.proposal] : []));
 
 /** Co řádek potřebuje od obrazovky. */
-export type RowActions = { readonly onSpoken: (key: string, text: string) => void; readonly proposals: ProposalCards };
+export type RowActions = { readonly onSpoken: (key: string, text: string) => void; readonly proposals: ProposalCards; readonly openRoom: (roomId: string) => void };
 
 type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
 
@@ -73,8 +73,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
     />
   ),
   block: ({ block, today }) => <BlockView block={block} today={today} />,
-  proposal: ({ proposal, fresh }, _speaking, { proposals }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} />
+  proposal: ({ proposal, fresh }, _speaking, { proposals, openRoom }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} />
   ),
 };
 

@@ -56,6 +56,8 @@ const TOOL_ARGUMENTS = [
     'reply_customer' => ['claims', 'text'],
     'visits' => ['name', 'person_id'],
     'week_schedule' => ['date'],
+    // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
+    'withdraw_proposal' => ['proposal_id'],
 ];
 
 /**

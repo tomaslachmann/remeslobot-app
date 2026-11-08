@@ -43,6 +43,7 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ReleaseAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
+        'App\Domain\Appointments\Actions\ReleaseReturnedHold' => $untilGranted,
         'App\Domain\Appointments\Actions\RunAppointmentTimer' => $untilGranted,
         // Nabídnutý čas (#714): zápis bez dopadu ven, ale strana zákazníka si nabídku sama nezapíše.
         'App\Domain\Appointments\Offers\RecordTimeOffers' => ['customer_never', 'free'],
@@ -114,6 +115,7 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
+        'App\Domain\Rooms\Actions\SettleAssignmentReturn' => $free,
         'App\Domain\Rooms\Actions\UnassignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
@@ -122,6 +124,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\UndoMessage' => $settings,
+        // Zastavení zařazených odpovědí tahu po vrácení přiřazení (#692): nic neodešle, jen stáhne.
+        'App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies' => $free,
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,

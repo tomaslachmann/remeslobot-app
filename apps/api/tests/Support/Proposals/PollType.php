@@ -10,6 +10,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 
 /**
@@ -77,5 +78,10 @@ final class PollType implements ProposalType
     public function settle(Proposal $proposal): Settlement
     {
         return new Settlement(SettlementOutcome::Answered);
+    }
+
+    public function onRoomReturn(Proposal $proposal): RoomReturn
+    {
+        return RoomReturn::close();
     }
 }

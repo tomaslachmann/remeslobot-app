@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\RoomReturn;
 use App\Support\Registry\Named;
 
 /**
@@ -94,4 +95,11 @@ interface QuestionContent extends Named
      * @param  array<string, mixed>  $payload  ověřený obsah
      */
     public function customerInputId(array $payload): ?string;
+
+    /**
+     * Co s otázkou, když se vrátí přiřazení místnosti, ze které vznikla (#692). Výchozí: zavře se.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function onRoomReturn(array $payload): RoomReturn;
 }

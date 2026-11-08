@@ -70,6 +70,20 @@ final class TurnJournal
             ->update(['reopened_at' => now()]));
     }
 
+    /** Tah přestane platit jako odpověď a jeho vstupy zase čekají (vrácení přiřazení, #692). */
+    public function reopenTurn(AssistantTurn $turn): void
+    {
+        $this->write($turn->companyId, fn () => TurnRecord::on(Connections::LOG)
+            ->whereKey($turn->id)->whereNull('reopened_at')
+            ->update(['reopened_at' => now()]));
+    }
+
+    /** Přestal běžící tah platit (třeba ho vrácení přiřazení zastavilo)? */
+    public function reopened(AssistantTurn $turn): bool
+    {
+        return CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->whereNotNull('reopened_at')->exists());
+    }
+
     /**
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
      * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.

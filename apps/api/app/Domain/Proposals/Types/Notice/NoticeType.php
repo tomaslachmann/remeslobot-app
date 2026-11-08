@@ -12,6 +12,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 
 /**
@@ -91,5 +92,11 @@ final readonly class NoticeType implements ProposalType
     public function settle(Proposal $proposal): Settlement
     {
         return new Settlement(SettlementOutcome::Answered);
+    }
+
+    /** Oznámení říká, co se stalo, a to platí dál. */
+    public function onRoomReturn(Proposal $proposal): RoomReturn
+    {
+        return RoomReturn::keep();
     }
 }

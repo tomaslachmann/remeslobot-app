@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
@@ -20,6 +21,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -150,11 +152,17 @@ final readonly class CustomerMode implements ScriptedMode
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($this->reply->awaitsApproval($turn, $callKey, $outcome)) {
-            return $this->meanwhile($turn, $callKey, $outcome);
-        }
-        if ($outcome->reply === null) {
+        $card = $this->reply->awaitsApproval($turn, $callKey, $outcome) ? $outcome->proposalId : null;
+
+        if ($card === null && $outcome->reply === null) {
             return $outcome;
+        }
+        // Těsně před odesláním: tah, který psal nad cizími zprávami, nic nepředá (#692).
+        if ($this->stopped($turn, $callKey, $outcome)) {
+            return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+        }
+        if ($card !== null) {
+            return $this->meanwhile($turn, $callKey, $outcome);
         }
         // Odpověď a nabídnuté časy v ní (#714) v jedné transakci: odešla zpráva, nabídka je zapsaná, obnovený
         // tah už ani jedno nepředává. Tvrzení se berou z kontejneru až tady (scoped služby).
@@ -172,7 +180,23 @@ final readonly class CustomerMode implements ScriptedMode
         }
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
+        // Vrácení přiřazení mohlo přijít až během zařazení; slib „rovnou odpověděla“ pak neplatí.
+        $this->stopped($turn, $callKey, $outcome);
+
         return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /** Přestal tah platit? Pak se stáhne i karta nebo zpráva „rovnou odpověděla“, kterou volání založilo. */
+    private function stopped(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): bool
+    {
+        if (! app(TurnStop::class)->applies($turn)) {
+            return false;
+        }
+        if ($outcome->proposalId !== null) {
+            app(Proposals::class)->withdraw($this->actor($turn), $outcome->proposalId, "{$callKey}:stopped");
+        }
+
+        return true;
     }
 
     /**

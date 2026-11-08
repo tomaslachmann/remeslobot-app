@@ -21,6 +21,7 @@ import { conversationRows, renderRow, shownProposals, type ConversationRow } fro
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
+import { placeThinking } from './thinking/placeThinking';
 import { useConversation } from './useConversation';
 
 const noop = () => undefined;
@@ -40,7 +41,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -50,8 +51,8 @@ function Conversation({ userId, companyId }: Props) {
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused);
   const allRows = useMemo(
-    () => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns) : []),
-    [pages, draft, settledSeq, proposals, isNew, liveTurns],
+    () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
+    [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
   );
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
   const reportSeen = useReportSeen(seen, rows, seenLimit, focused);

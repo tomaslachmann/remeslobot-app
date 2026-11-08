@@ -1,6 +1,6 @@
 import { memo, useId } from 'react';
 import Svg, { Defs, FeGaussianBlur, Filter, G, Path } from 'react-native-svg';
-import { colors, emberPlaces } from '../../theme';
+import { colors, emberPlaces } from '@/ui/theme';
 import { conicWedges } from './conicWedges';
 import { wedgePath } from './orbGeometry';
 

@@ -1,20 +1,20 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENTRIES_PATH, entry, open, page, requests, SEEN_PATH } from '../testSupport/conversationScreen';
-import { nativeSystem, resetNativeSystem, setReduceMotion } from '../testSupport/nativeMock';
-import { buttonNamed, byType, tap, textsOf, unmountAll } from '../testSupport/renderNative';
+import { ENTRIES_PATH, entry, open, page, requests, SEEN_PATH } from '@/testSupport/conversationScreen';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { SEEN_AFTER_MS } from './seen/useReportSeen';
 import { DRAFT_SILENCE_MS } from './useConversation';
 
-vi.mock('react-native', async () => (await import('../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../testSupport/nativeMock')).svgMock);
-vi.mock('react-native-safe-area-context', async () => (await import('../testSupport/nativeMock')).safeAreaMock);
-vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).routerMock);
-vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
-vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(() => resetNativeSystem());
 afterEach(async () => {

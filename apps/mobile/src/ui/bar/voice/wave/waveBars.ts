@@ -1,4 +1,4 @@
-import { barSizes } from '../../../theme';
+import { barSizes } from '@/ui/theme';
 
 /**
  * Tvar vlnky v klidu (s „Omezit pohyb“): sloupky nejsou stejně vysoké, ať vlnka vypadá jako

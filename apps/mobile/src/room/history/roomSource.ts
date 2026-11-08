@@ -1,5 +1,5 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
-import { answer } from '../../api/answer';
+import { answer } from '@/api/answer';
 
 export type Room = components['schemas']['RoomResource'];
 export type RoomJob = components['schemas']['RoomJobResource'];

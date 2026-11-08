@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { AskBarInput } from '../askBarProps';
+import type { AskBarInput } from '@/ui/bar/askBarProps';
 import { ListeningGlow, NoGlow } from './glow/ListeningGlow';
 import { HoldToTalkBar } from './holdToTalk/HoldToTalkBar';
 import { IdleBar } from './idle/IdleBar';

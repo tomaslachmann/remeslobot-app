@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Badge } from '../../../../status/badge/Badge';
-import { badgeKinds, type BadgeKindName } from '../../../../status/badge/badgeKinds';
-import { colors, spacing, typography } from '../../../../theme';
-import type { TrailingKind } from '../trailingKind';
+import { Badge } from '@/ui/status/badge/Badge';
+import { badgeKinds, type BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import { colors, spacing, typography } from '@/ui/theme';
+import type { TrailingKind } from '@/ui/drawer/listRow/trailing/trailingKind';
 
 /** Částka vpravo a pod ní stav slovem (doklad „2 375“ · „Po splatnosti“). */
 export const amountTrailing: TrailingKind<{ readonly amount: string; readonly badge: BadgeKindName }> = {

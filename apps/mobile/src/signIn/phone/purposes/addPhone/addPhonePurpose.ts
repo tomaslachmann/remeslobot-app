@@ -1,5 +1,5 @@
-import { rejected, rejectionOf } from '../../../../api/rejection';
-import type { PhonePurpose } from '../PhonePurpose';
+import { rejected, rejectionOf } from '@/api/rejection';
+import type { PhonePurpose } from '@/signIn/phone/purposes/PhonePurpose';
 
 /** Doplnění telefonu přihlášenému uživateli (`POST /me/identities/phone`), typicky po Apple či Google. */
 export const addPhonePurpose: PhonePurpose = {

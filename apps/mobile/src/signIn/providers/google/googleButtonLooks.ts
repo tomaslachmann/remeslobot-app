@@ -1,5 +1,5 @@
-import { brandColors, outlineWidths } from '../../../ui/theme';
-import type { FrameLook } from '../../../ui/controls/frame/frameStyle';
+import { brandColors, outlineWidths } from '@/ui/theme';
+import type { FrameLook } from '@/ui/controls/frame/frameStyle';
 
 const { fill, line } = brandColors.google;
 

@@ -1,6 +1,6 @@
 import type { ApiClient } from '@remeslobot/contracts';
-import { createApi } from '../api/createApi';
-import type { SecretStore } from '../storage/SecretStore';
+import { createApi } from '@/api/createApi';
+import type { SecretStore } from '@/storage/SecretStore';
 
 /** Zaznamenaný požadavek; `query` jsou parametry adresy (`job_id=…&limit=50`). */
 export type Recorded = { method: string; path: string; query: Record<string, string>; headers: Headers; body: unknown };

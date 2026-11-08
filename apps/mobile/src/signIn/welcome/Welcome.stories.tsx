@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { Button } from '../../ui/controls/button/Button';
-import { Screen } from '../../ui/screen/Screen';
-import { AppleSignInButton } from '../providers/apple/AppleSignInButton';
-import { appleShown } from '../providers/appleShown';
-import { GoogleSignInButton } from '../providers/google/GoogleSignInButton';
+import { Button } from '@/ui/controls/button/Button';
+import { Screen } from '@/ui/screen/Screen';
+import { AppleSignInButton } from '@/signIn/providers/apple/AppleSignInButton';
+import { appleShown } from '@/signIn/providers/appleShown';
+import { GoogleSignInButton } from '@/signIn/providers/google/GoogleSignInButton';
 import { welcomeTexts } from './welcomeTexts';
 
 /**

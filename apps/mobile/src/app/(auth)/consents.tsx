@@ -1,1 +1,1 @@
-export { ConsentsScreen as default } from '../../consents/ConsentsScreen';
+export { ConsentsScreen as default } from '@/consents/ConsentsScreen';

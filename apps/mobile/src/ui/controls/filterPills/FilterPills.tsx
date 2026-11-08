@@ -1,8 +1,8 @@
 import { ScrollView, StyleSheet } from 'react-native';
-import { controlSizes, radii, spacing } from '../../theme';
-import { touchSlop } from '../button/buttonShapes';
-import { ChoiceRadio } from '../choice/ChoiceRadio';
-import type { SegmentOption } from '../segment/Segment';
+import { controlSizes, radii, spacing } from '@/ui/theme';
+import { touchSlop } from '@/ui/controls/button/buttonShapes';
+import { ChoiceRadio } from '@/ui/controls/choice/ChoiceRadio';
+import type { SegmentOption } from '@/ui/controls/segment/Segment';
 import { filterLooks } from './filterLooks';
 
 type Props<Value extends string> = {

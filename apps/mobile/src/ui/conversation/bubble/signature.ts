@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { TextColor } from '../../theme';
+import type { TextColor } from '@/ui/theme';
 
 /**
  * Kdo mluví, jak ho bublina podepíše. Mluvčí jsou části podpisu („Bára“, „AI za tebe“):

@@ -1,5 +1,5 @@
 import type { ConversationStreamMessage, ConversationTurnEvent } from '@remeslobot/contracts';
-import type { ConversationEntry } from '../conversationSource';
+import type { ConversationEntry } from '@/conversation/conversationSource';
 
 /**
  * Rozepsaná odpověď Báry je jen náhled, platí záznam: ten ji nahradí, jakmile přijde novější než

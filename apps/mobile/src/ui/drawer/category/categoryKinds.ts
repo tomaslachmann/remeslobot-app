@@ -1,5 +1,5 @@
-import type { IconName } from '../../icon/icons';
-import { colors, type ColorPair } from '../../theme';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, type ColorPair } from '@/ui/theme';
 
 /** Kategorie dlaždice: ikona a barva podkladu s ikonou. */
 export type CategoryKind = { readonly icon: IconName; readonly look: ColorPair };

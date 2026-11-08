@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { spacing } from '../../theme';
-import { StorySection } from '../../stories/StorySection';
-import { identitySizeNames } from '../identitySize';
-import { BaraPresence } from '../presence/BaraPresence';
+import { spacing } from '@/ui/theme';
+import { StorySection } from '@/ui/stories/StorySection';
+import { identitySizeNames } from '@/ui/identity/identitySize';
+import { BaraPresence } from '@/ui/identity/presence/BaraPresence';
 import { Orb } from './Orb';
 import { orbStateNames, orbStates } from './orbStates';
 

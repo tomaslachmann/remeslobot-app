@@ -2,8 +2,8 @@ import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { use, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAnnouncement } from '../accessibility/useAnnouncement';
-import { colors, spacing, textColorStyle, typography } from '../theme';
+import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
+import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { screenHeadings, type ScreenHeadingName } from './screenHeadings';
 
 type Props = {

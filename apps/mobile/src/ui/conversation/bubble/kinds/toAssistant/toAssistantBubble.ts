@@ -1,5 +1,5 @@
-import { colors } from '../../../../theme';
-import type { BubbleKind } from '../../bubbleKind';
+import { colors } from '@/ui/theme';
+import type { BubbleKind } from '@/ui/conversation/bubble/bubbleKind';
 
 /**
  * Tvoje zpráva Báře v rozhovoru (návrh „Odeslaná uživatelem · text / hlasem“): tmavá bublina

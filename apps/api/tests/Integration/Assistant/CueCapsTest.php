@@ -305,6 +305,17 @@ test('pořadí stráží: nad tvrdým stropem i nad stropem firmy jde podnět do
         ->and(cueUpdateGuards($this->company))->toBe(['spending_cap']);
 });
 
+test('pořadí stráží: prázdná večerní porada po toleranci nad tvrdým stropem propadne a ranní nezaloží', function () {
+    $evening = CompanyActions::run($this->company, capBriefing($this->company, false))->data['cue_id'];
+    $this->cap->state = SpendingCapState::Hard;
+    $this->travelTo(Appointments::at('2026-11-09 20:00:01'));
+
+    expect(capTake($this->company, 'company', $this->company->id))->toBe([])
+        ->and(loadCapCue($this->company, $evening)->drop_reason)->toBe(CueDropReason::BriefingMissed)
+        ->and(cueUpdateGuards($this->company))->toBe(['missed_briefing'])
+        ->and(CompanyContext::run($this->company->id, fn () => AssistantCue::query()->where('kind', CueKind::Clock)->count()))->toBe(1);
+});
+
 test('pořadí stráží: subjekt nad 20 ve firmě nad 200 se sloučí do večerní porady', function () {
     $room = (string) Str::uuid7();
     thoughtCues($this->company, 20, $room);

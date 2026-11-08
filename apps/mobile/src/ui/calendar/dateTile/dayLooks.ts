@@ -1,4 +1,4 @@
-import { colors, type FillColor, type TextColor } from '../../theme';
+import { colors, type FillColor, type TextColor } from '@/ui/theme';
 
 /** Vzhled dlaždice s datem: podklad, zkratka dne a číslo dne. */
 export type DayLook = { readonly background: FillColor; readonly dayName: TextColor; readonly dayNumber: TextColor };

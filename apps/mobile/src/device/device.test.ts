@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { requestKey } from '../api/idempotency/RequestKey';
-import { fakeServer, memoryStore } from '../testSupport/fakeServer';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { fakeServer, memoryStore } from '@/testSupport/fakeServer';
 import { DeviceIdentity } from './DeviceIdentity';
 import { registerDevice } from './registerDevice';
 

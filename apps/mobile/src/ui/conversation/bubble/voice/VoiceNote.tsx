@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../../icon/Icon';
-import { bubbleSizes, colors, spacing, typography } from '../../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { bubbleSizes, colors, spacing, typography } from '@/ui/theme';
 import { voiceNote, type Voice } from './voiceText';
 
 /** Šedá poznámka nad bublinou s vlnkou: zpráva přišla hlasem, případně jak dlouhá byla nahrávka. */

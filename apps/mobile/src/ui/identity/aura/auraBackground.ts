@@ -1,5 +1,5 @@
 import type { ViewStyle } from 'react-native';
-import { auraShape, type AuraSky } from '../../theme';
+import { auraShape, type AuraSky } from '@/ui/theme';
 
 /**
  * Obloha jako `backgroundImage` Reactu Native: eliptický přechod od horního okraje, CSS

@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { useReduceMotion } from '../../../motion/useReduceMotion';
-import { barSizes } from '../../../theme';
+import { useReduceMotion } from '@/ui/motion/useReduceMotion';
+import { barSizes } from '@/ui/theme';
 import { WaveBar } from './WaveBar';
 
 const bars = Array.from({ length: barSizes.wave.count }, (_, index) => index);

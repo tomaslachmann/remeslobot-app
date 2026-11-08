@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
-import { RegistrationFlowProvider } from '../../consents/RegistrationFlow';
-import { backOnlyHeader } from '../../ui/screen/stackOptions';
+import { RegistrationFlowProvider } from '@/consents/RegistrationFlow';
+import { backOnlyHeader } from '@/ui/screen/stackOptions';
 
 export const unstable_settings = { anchor: 'index' };
 

@@ -159,6 +159,7 @@ it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (strin
     'odpověď zákazníkovi s cizím polem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['room_id' => 'x', 'initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => null]]], 'invalid_payload'],
     'odpověď zákazníkovi bez vstupu, na který odpovídá' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => []]]], 'invalid_payload'],
     'odpověď zákazníkovi s neplatným vstupem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => 'zprava-1']]], 'invalid_payload'],
+    'odpověď s tvrzeními bez zprávy, na kterou odpovídá' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Vyjde to od 350 Kč/m².', 'claims' => [['kind' => 'price']]], 'reply_to_input_id' => null]]], 'invalid_payload'],
 ]);
 
 it('podpis určuje příkaz: příkaz s penězi ho vyžaduje, i když ho volající nežádá; příznak volajícího podpis jen přidá', function (string $command, bool $requested, bool $required) {

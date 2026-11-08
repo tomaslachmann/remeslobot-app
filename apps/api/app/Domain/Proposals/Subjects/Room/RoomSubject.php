@@ -3,9 +3,11 @@
 namespace App\Domain\Proposals\Subjects\Room;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomRedirect;
 
 /**
  * Návrh v místnosti (CONTEXT: Místnost): odpověď zákazníkovi, předání, otázka k zákazníkovi.
@@ -33,5 +35,13 @@ final readonly class RoomSubject implements ProposalSubject
     public function ownedBySubjectUser(): bool
     {
         return false;
+    }
+
+    /** Místnost návrhu, i když ji mezitím sloučili do jiné. */
+    public function cueSubject(string $id): ?CueSubject
+    {
+        $room = RoomRedirect::find($id);
+
+        return $room === null ? null : CueSubject::room($room->id);
     }
 }

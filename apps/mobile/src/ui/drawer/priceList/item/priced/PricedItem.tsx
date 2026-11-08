@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
-import { colors, typography } from '../../../../theme';
-import { PriceItemFrame } from '../frame/PriceItemFrame';
+import { colors, typography } from '@/ui/theme';
+import { PriceItemFrame } from '@/ui/drawer/priceList/item/frame/PriceItemFrame';
 
 export type PricedItemProps = {
   /** Název položky ceníku („Pokládka vinylu“). */

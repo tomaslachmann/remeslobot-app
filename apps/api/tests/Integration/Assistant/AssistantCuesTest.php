@@ -145,12 +145,17 @@ it('událost termínu u Nováka: podnět event k místnosti Nováka a job watche
     'appointment.agreed' => ['appointment.agreed', fn (Appointments $s) => $s->agreed(Appointments::slot('2026-11-11 09:00'))],
     'appointment.cancelled' => ['appointment.cancelled', fn (Appointments $s) => Appointments::ok($s->cancel($s->customer(), $s->agreed(Appointments::slot('2026-11-11 09:00'))))],
     'appointment.released' => ['appointment.released', fn (Appointments $s) => Appointments::ok($s->release($s->tradesman(), $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'))))],
-    'appointment.reminded' => ['appointment.reminded', function (Appointments $s) {
+    'appointment.hold_expiring' => ['appointment.hold_expiring', function (Appointments $s) {
         $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'));
         test()->travelTo(Appointments::at('2026-11-10 09:00'));
         Appointments::timers();
     }],
     'appointment.unconfirmed' => ['appointment.unconfirmed', fn (Appointments $s) => appointmentLeftUnconfirmed($s)],
+    'appointment.ended' => ['appointment.ended', function (Appointments $s) {
+        $s->agreed(Appointments::slot('2026-11-11 09:00'));
+        test()->travelTo(Appointments::at('2026-11-11 12:00'));
+        Appointments::timers();
+    }],
     'appointment.hold_extended' => ['appointment.hold_extended', function (Appointments $s) {
         appointmentLeftUnconfirmed($s);
         runCueConsumers();
@@ -227,7 +232,6 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode] === [$room, AssistantMode::Customer]);
     expect(cuesOf($a))->toBe([])->and(thinkingTurns($a))->toBe([]);
 
-    // TODO(#522): tah customer, který skončil předáním.
     // Řádek #222 „tah customer odpověděl“: skutečný tah s `reply_customer`, pak konzumenti.
     FakeModel::swap([
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde vám kape?', 'claims' => []]),
@@ -239,6 +243,26 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
     expect(array_column(Turns::outbound($a, (string) $room), 'body'))->toBe(['Kde vám kape?'])
         ->and(cuesOf($a))->toBe([])
         ->and(thinkingTurns($a))->toBe([]);
+});
+
+it('tah customer skončil předáním: podnět event k místnosti z proposal.raised a job watcher', function () {
+    $a = Companies::create('Hájek podlahy');
+    runCueConsumers();
+    $room = (string) Rooms::sms($a, '+420777123456', 'Kolik stojí výměna baterie?')->roomId;
+    // Odpověď bez `reply_customer`: tah skončí zálohou a řemeslník dostane předání.
+    FakeModel::swap([Reply::withText('Tohle předám řemeslníkovi.')]);
+
+    app(AssistantTurns::class)->run($a->id, RoomTurnSubject::NAME, $room, AssistantMode::Customer);
+    runCueConsumers();
+    runCueConsumers();
+    $cues = cuesOf($a);
+
+    expect(Turns::handoffs($a))->toHaveCount(1)
+        ->and($cues)->toHaveCount(1)
+        ->and($cues[0]->only(['subject_type', 'subject_id', 'kind', 'source_ref']))->toBe([
+            'subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'source_ref' => lastEvent($a, 'proposal.raised')->id,
+        ])
+        ->and(thinkingTurns($a))->toBe([['room', $room]]);
 });
 
 it('zpráva zákazníka v místnosti „mluvím jen já“: podnět vzniká', function () {

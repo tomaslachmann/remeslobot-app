@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../../theme';
-import { HeaderPill } from '../pill/HeaderPill';
+import { colors, spacing, typography } from '@/ui/theme';
+import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 
 type Props = {
   title: string;

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { brandColors, outlineWidths } from '../../../ui/theme';
+import { brandColors, outlineWidths } from '@/ui/theme';
 import { googleButtonForm, googleButtonSpec } from './googleButtonForm';
 import { googleButtonLook, googleButtonLooks } from './googleButtonLooks';
 

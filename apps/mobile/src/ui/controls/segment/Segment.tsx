@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import { choiceSizes, radii, spacing, typography } from '../../theme';
-import { ChoiceRadio } from '../choice/ChoiceRadio';
-import { choiceLooks } from '../choice/choiceLooks';
+import { choiceSizes, radii, spacing, typography } from '@/ui/theme';
+import { ChoiceRadio } from '@/ui/controls/choice/ChoiceRadio';
+import { choiceLooks } from '@/ui/controls/choice/choiceLooks';
 
 export type SegmentOption<Value extends string> = { readonly value: Value; readonly label: string };
 

@@ -3,7 +3,7 @@
   "$id": "https://kontrakt.remeslobot/events/model.json",
   "$comment": "TODO(#507): doména kontraktu kontrakt.remeslobot se přejmenuje s packages/contracts.",
   "title": "ModelEvent",
-  "description": "Události streamu odpovědi modelu (port App\\Domain\\Ai, návrh §1.7). Jeden slovník pro port, tah a gateway; události tahu (block, proposal, message, typing) doplní #24. Odpověď platí až po done: nástroj se smí provést až po done, ne po tool_call_end.",
+  "description": "Události streamu odpovědi modelu (port App\\Domain\\Ai, návrh §1.7). Události tahu (block, proposal, message, typing) jsou v turn.json. Odpověď platí až po done: nástroj se smí provést až po done, ne po tool_call_end.",
   "oneOf": [
     { "$ref": "#/$defs/text_delta" },
     { "$ref": "#/$defs/tool_call_start" },

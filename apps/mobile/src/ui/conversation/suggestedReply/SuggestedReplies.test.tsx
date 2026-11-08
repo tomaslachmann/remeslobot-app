@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { buttonNamed, renderNative, tap, unmountAll } from '../../../testSupport/renderNative';
+import { buttonNamed, renderNative, tap, unmountAll } from '@/testSupport/renderNative';
 import { SuggestedReplies, type SuggestedReply } from './SuggestedReplies';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

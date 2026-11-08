@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { useAnnouncement } from '../../accessibility/useAnnouncement';
-import { Icon } from '../../icon/Icon';
-import { colors, radii, spacing, stripSizes, textColorStyle, typography } from '../../theme';
+import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
+import { Icon } from '@/ui/icon/Icon';
+import { colors, radii, spacing, stripSizes, textColorStyle, typography } from '@/ui/theme';
 import { stripKinds, type StripKindName } from './stripKinds';
 
 type Props = { kind: StripKindName; message: string };

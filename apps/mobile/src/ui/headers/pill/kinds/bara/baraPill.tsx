@@ -1,6 +1,6 @@
-import { Orb } from '../../../../identity/orb/Orb';
-import { colors, headerPillSizes } from '../../../../theme';
-import type { HeaderPillKind } from '../../headerPillKind';
+import { Orb } from '@/ui/identity/orb/Orb';
+import { colors, headerPillSizes } from '@/ui/theme';
+import type { HeaderPillKind } from '@/ui/headers/pill/headerPillKind';
 
 /**
  * Bára v hlavičce místnosti (17a): koule 32 a její jméno na papíru 90 % nad podkladem v barvě

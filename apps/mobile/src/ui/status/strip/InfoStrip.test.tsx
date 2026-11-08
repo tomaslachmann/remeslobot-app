@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem } from '../../../testSupport/nativeMock';
-import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { InfoStrip } from './InfoStrip';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

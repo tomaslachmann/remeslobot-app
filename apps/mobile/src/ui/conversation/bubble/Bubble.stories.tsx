@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { spacing } from '../../theme';
-import { storyPeople } from '../../identity/stories/people';
-import { StoryPage, StorySection } from '../../stories/StorySection';
-import { AssistantSentence } from '../assistantSentence/AssistantSentence';
+import { spacing } from '@/ui/theme';
+import { storyPeople } from '@/ui/identity/stories/people';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from './Bubble';
 
 const horakova = storyPeople[3];

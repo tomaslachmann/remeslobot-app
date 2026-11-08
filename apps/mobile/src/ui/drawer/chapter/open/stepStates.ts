@@ -1,5 +1,5 @@
-import type { IconName } from '../../../icon/icons';
-import { colors, type TextColor } from '../../../theme';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, type TextColor } from '@/ui/theme';
 
 /** Krok kapitoly: co se stalo a kdy (hotový krok), nebo na co čeká (čekající krok). */
 export type ChapterStep = {

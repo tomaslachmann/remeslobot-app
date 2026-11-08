@@ -30,6 +30,13 @@ final readonly class Field
         return new self(fn (mixed $value) => is_string($value) && Str::isUuid($value), reference: true);
     }
 
+    /** Seznam ID záznamů (UUID). */
+    public static function ids(): self
+    {
+        return new self(fn (mixed $value) => is_array($value) && array_is_list($value)
+            && array_filter($value, fn (mixed $id) => ! is_string($id) || ! Str::isUuid($id)) === [], reference: true);
+    }
+
     public static function integer(): self
     {
         return new self(fn (mixed $value) => is_int($value));

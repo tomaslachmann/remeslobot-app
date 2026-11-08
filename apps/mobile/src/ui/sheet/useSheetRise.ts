@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, useWindowDimensions } from 'react-native';
-import { useReduceMotionAnswer } from '../motion/useReduceMotion';
-import { motion } from '../theme';
+import { useReduceMotionAnswer } from '@/ui/motion/useReduceMotion';
+import { motion } from '@/ui/theme';
 
 const [x1, y1, x2, y2] = motion.arrivalCurve;
 

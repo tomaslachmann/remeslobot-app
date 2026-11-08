@@ -21,6 +21,7 @@ use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
@@ -28,6 +29,7 @@ use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 
 /**
@@ -77,6 +79,11 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($room->assigned_room_id !== null) {
             $room = RoomRedirect::resolve($room->assigned_room_id);
             RoomRecords::lock($context, $room);
+        }
+
+        // Po vrácení přiřazení už vstup nemusí patřit místnosti, kterou před zámkem vybral outbox.
+        if (app(RoomTimeline::class)->replyInput($room->id, $this->replyToId) === null) {
+            throw new Rejection(RefuseOutbound::INPUT_GONE, 'Příchozí zpráva už v této místnosti není.');
         }
 
         if (! $this->allowedWhenSilent && $room->person_id !== null

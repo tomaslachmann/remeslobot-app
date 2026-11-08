@@ -1,13 +1,13 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { barProps, renderBar, rerenderBar } from '../../../testSupport/askBar';
-import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { buttonNamed, byType, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { barProps, renderBar, rerenderBar } from '@/testSupport/askBar';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { voiceStateNames, voiceStates, type VoiceStateName } from './voiceStates';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../../testSupport/nativeMock')).svgMock);
-vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

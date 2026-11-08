@@ -32,6 +32,9 @@ final class RunAssistantTurn implements ShouldQueue
 {
     use Queueable;
 
+    /** Jak dlouho od odeslání smí job čekat a opakovat se. */
+    public const int RETRY_MINUTES = 10;
+
     public function __construct(
         public string $companyId,
         public string $subjectType,
@@ -55,7 +58,7 @@ final class RunAssistantTurn implements ShouldQueue
 
     public function retryUntil(): DateTimeInterface
     {
-        return now()->addMinutes(10);
+        return now()->addMinutes(self::RETRY_MINUTES);
     }
 
     public function handle(AssistantTurns $turns): void

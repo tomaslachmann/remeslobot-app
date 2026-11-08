@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Subjects\File;
 
+use App\Domain\Events\CueSubject;
 use App\Domain\Files\FileCustomer;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Proposals\Subjects\ProposalSubject;
@@ -32,5 +33,11 @@ final readonly class FileSubject implements ProposalSubject
     public function ownedBySubjectUser(): bool
     {
         return false;
+    }
+
+    /** Soubory jsou technické přechody (tabulka testů #522), podnět nemají. */
+    public function cueSubject(string $id): ?CueSubject
+    {
+        return null;
     }
 }

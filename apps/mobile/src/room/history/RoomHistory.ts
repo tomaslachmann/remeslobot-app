@@ -1,4 +1,4 @@
-import { isRejection, type Rejection } from '../../api/rejection';
+import { isRejection, type Rejection } from '@/api/rejection';
 import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomSource';
 
 /**

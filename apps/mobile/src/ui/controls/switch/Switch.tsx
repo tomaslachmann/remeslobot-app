@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { colors, radii, switchSizes } from '../../theme';
-import { ToggleRow } from '../toggleRow/ToggleRow';
+import { colors, radii, switchSizes } from '@/ui/theme';
+import { ToggleRow } from '@/ui/controls/toggleRow/ToggleRow';
 import { switchLook } from './switchLooks';
 
 type Props = { label: string; value: boolean; disabled?: boolean; onToggle: () => void };

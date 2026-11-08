@@ -1,7 +1,7 @@
-import { proposalTexts } from '../../../../proposalTexts';
-import type { QuestionContent } from '../../questionProposal';
-import { heldAppointmentCard } from '../appointmentRows/heldAppointmentCard';
-import { labelsFrom } from '../optionLabels/labelsFrom';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
+import { heldAppointmentCard } from '@/conversation/proposals/kinds/question/contents/appointmentRows/heldAppointmentCard';
+import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/optionLabels/labelsFrom';
 
 const texts = proposalTexts.appointmentRequest;
 

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Icon } from '../../../icon/Icon';
-import { colors, drawerSizes, spacing, textColorStyle, typography } from '../../../theme';
+import { Icon } from '@/ui/icon/Icon';
+import { colors, drawerSizes, spacing, textColorStyle, typography } from '@/ui/theme';
 import { stepStates, type ChapterStep } from './stepStates';
 
 /** Jeden krok kapitoly: ikona stavu, krok a vpravo datum nebo důvod. Čtečka ho čte jako celek. */

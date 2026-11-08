@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Decisions\ExecuteAndNotify;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
@@ -14,7 +15,8 @@ use LogicException;
 /**
  * Proveď a oznam: řemeslník parťákovi oblast povolil, nástroj se provede a řemeslník dostane
  * zprávu (oznámení), co parťák udělal: text z výsledku nástroje ({@see ToolOutcome::$notice}),
- * jinak shrnutí odloženého volání. Subjekt zprávy je subjekt odloženého volání, jinak subjekt tahu.
+ * jinak shrnutí odloženého volání. Subjekt zprávy je subjekt odloženého volání, u zprávy z výsledku
+ * nástroje a bez odloženého volání subjekt tahu.
  * Pevné hranice, podpis a idempotence dál hlídá `Actions::run` uvnitř nástroje; zprávu zakládá
  * {@see TurnNotice} s klíčem odvozeným z klíče volání.
  */
@@ -40,11 +42,14 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         if ($outcome->isError) {
             return $outcome;
         }
-        $deferral = $tool->defer($call, $run);
-        $text = $outcome->notice ?? ($deferral === null
-            ? throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi.")
-            : "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}");
-        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o provedení', $deferral?->subject);
+        // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
+        // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).
+        $deferral = $outcome->notice === null ? $tool->defer($call, $run) : null;
+        $text = $outcome->notice ?? ($deferral instanceof Deferral
+            ? "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"
+            : throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi."));
+        $subject = $deferral instanceof Deferral ? $deferral->subject : null;
+        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o provedení', $subject);
 
         // Co volání podává (blok, odpověď po kontrole), předá dál režim: zpráva řemeslníkovi to nenahrazuje.
         return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion, block: $outcome->block, reply: $outcome->reply, endsTurn: $outcome->endsTurn);

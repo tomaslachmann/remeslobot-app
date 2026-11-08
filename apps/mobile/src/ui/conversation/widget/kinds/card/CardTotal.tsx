@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography, widgetSizes } from '../../../../theme';
+import { colors, spacing, typography, widgetSizes } from '@/ui/theme';
 import type { CardContent } from './cardContent';
 
 /** Patička karty se součtem: popisek vlevo šedě, velké číslo vpravo. */

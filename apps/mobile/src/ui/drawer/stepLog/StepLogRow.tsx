@@ -1,4 +1,4 @@
-import { stateSwitch } from '../../kinds/stateSwitch';
+import { stateSwitch } from '@/ui/kinds/stateSwitch';
 import { stepLogKinds } from './stepLogKinds';
 
 /**

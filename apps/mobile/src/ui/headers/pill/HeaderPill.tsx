@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, headerPillSizes, radii, typography } from '../../theme';
+import { colors, headerPillSizes, radii, typography } from '@/ui/theme';
 import { headerPillKinds, type HeaderPillKindName } from './headerPillKinds';
 
 /** Pilulka v hlavičce: druh a co se stane po ťuknutí. */

@@ -1,5 +1,5 @@
 import type { TextStyle } from 'react-native';
-import type { FramePadding } from '../../../ui/controls/frame/frameStyle';
+import type { FramePadding } from '@/ui/controls/frame/frameStyle';
 
 /**
  * Tlačítko „Sign in with Google“ pro iOS podle pravidel značky Google (Sign in with Google

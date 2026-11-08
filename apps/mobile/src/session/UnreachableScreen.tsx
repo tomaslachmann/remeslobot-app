@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useServices } from '../services/ServicesContext';
-import { Button } from '../ui/controls/button/Button';
-import { Screen } from '../ui/screen/Screen';
+import { useServices } from '@/services/ServicesContext';
+import { Button } from '@/ui/controls/button/Button';
+import { Screen } from '@/ui/screen/Screen';
 
 /**
  * Uživatel je přihlášený, ale server teď neodpovídá. Moje rozhodnutí (implementace): jen

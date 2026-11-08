@@ -1,4 +1,4 @@
-import type { StateKinds, StateProps } from '../../kinds/stateSwitch';
+import type { StateKinds, StateProps } from '@/ui/kinds/stateSwitch';
 import { ClosedChapter, type ClosedChapterProps } from './closed/ClosedChapter';
 import { OpenChapter, type OpenChapterProps } from './open/OpenChapter';
 

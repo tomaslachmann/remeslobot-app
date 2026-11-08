@@ -2,8 +2,11 @@
 
 namespace App\Domain\Events;
 
+use App\Domain\Events\Internal\Cursor;
+use App\Domain\Events\Internal\Position;
 use App\Support\Database\Jsonb;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -74,6 +77,33 @@ final class EventLog
     }
 
     /**
+     * Čtení pro okrajové čtenáře (třeba výlohu): kde v logu jsou události typu `$type` agregátů
+     * za pozicí `$after` (`tx:seq`, `0:0` = od začátku), ve stejném pravidle jako konzumenti
+     * (ADR 0038), takže později commitnutá starší událost se nepřeskočí.
+     *
+     * Hranici zjistí log dřív, než zavolá `$aggregateIds`: co je pod ní, je commitnuté, a čtenář
+     * to tedy ve své tabulce uvidí. Jeden seznam a jeden dotaz by to s různým snímkem nezaručily.
+     * Vrací ID agregátu a pozici, obsah si čtenář čte ze své tabulky.
+     *
+     * @param  class-string<EventType>  $type
+     * @param  Closure(): list<string>  $aggregateIds
+     * @param  array<string, string>  $payload  přesná shoda polí payloadu
+     * @return list<array{aggregate_id: string, position: string}>
+     */
+    public function settledAfter(string $type, Closure $aggregateIds, array $payload, string $after, int $limit): array
+    {
+        CompanyContext::active();
+        $boundary = Cursor::boundary();
+        $ids = $aggregateIds();
+        if ($ids === []) {
+            return [];
+        }
+        [$txId, $seq] = explode(':', $after, 2);
+
+        return Cursor::settled($this->types->get($type)->name(), $ids, $payload, new Position($txId, (int) $seq), $boundary, $limit);
+    }
+
+    /**
      * Událost firmy z `CompanyContext::run()` podle pořadí v logu.
      */
     public function find(int $seq): StoredEvent
@@ -84,5 +114,19 @@ final class EventLog
         return $row instanceof stdClass
             ? StoredEvent::fromRow($row, $this->types)
             : throw new LogicException("Událost {$seq} v logu firmy není.");
+    }
+
+    /**
+     * Poslední událost typu `$type` nad agregátem `$aggregateId` ve firmě z `CompanyContext::run()`,
+     * nebo `null`, když v logu není.
+     *
+     * @param  class-string<EventType>  $type
+     */
+    public function latest(string $type, string $aggregateId): ?StoredEvent
+    {
+        CompanyContext::active();
+        $row = DB::table(self::TABLE)->where('type', $this->types->get($type)->name())->where('aggregate_id', $aggregateId)->orderByDesc('seq')->first();
+
+        return $row instanceof stdClass ? StoredEvent::fromRow($row, $this->types) : null;
     }
 }

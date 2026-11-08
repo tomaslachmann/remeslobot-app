@@ -1,5 +1,5 @@
-import { bubbleSizes, radii, typography } from '../../../../theme';
-import type { BubbleForm } from '../bubbleForm';
+import { bubbleSizes, radii, typography } from '@/ui/theme';
+import type { BubbleForm } from '@/ui/conversation/bubble/forms/bubbleForm';
 import { RoomLabel } from './RoomLabel';
 import { roomDetails, type RoomStamp } from './roomStamp';
 

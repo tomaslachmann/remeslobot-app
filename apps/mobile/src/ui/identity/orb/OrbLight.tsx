@@ -1,6 +1,6 @@
 import { memo, useId } from 'react';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-import { colors, emberPlaces } from '../../theme';
+import { colors, emberPlaces } from '@/ui/theme';
 
 const highlight = emberPlaces.orb(colors.orb.highlight);
 

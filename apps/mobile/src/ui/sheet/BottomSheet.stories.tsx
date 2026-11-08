@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AskBar } from '../bar/AskBar';
-import { Button } from '../controls/button/Button';
-import { ConversationHeader } from '../headers/conversation/ConversationHeader';
-import { colors, spacing, typography } from '../theme';
+import { AskBar } from '@/ui/bar/AskBar';
+import { Button } from '@/ui/controls/button/Button';
+import { ConversationHeader } from '@/ui/headers/conversation/ConversationHeader';
+import { colors, spacing, typography } from '@/ui/theme';
 import { BottomSheet } from './BottomSheet';
 
 const noop = () => undefined;

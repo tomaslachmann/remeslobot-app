@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import { colors, minimumTouchTarget, spacing, typography } from '../../theme';
+import { Button } from '@/ui/controls/button/Button';
+import { colors, minimumTouchTarget, spacing, typography } from '@/ui/theme';
 import { renderTrailing, spokenTrailing, type RowTrailing } from './trailing/trailingKinds';
 
 type Props = {

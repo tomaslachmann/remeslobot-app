@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useSignOut } from '../../session/useSignOut';
-import { Button } from '../../ui/controls/button/Button';
-import { Screen } from '../../ui/screen/Screen';
-import { addPhonePurpose } from '../phone/purposes/addPhone/addPhonePurpose';
+import { useSignOut } from '@/session/useSignOut';
+import { Button } from '@/ui/controls/button/Button';
+import { Screen } from '@/ui/screen/Screen';
+import { addPhonePurpose } from '@/signIn/phone/purposes/addPhone/addPhonePurpose';
 
 /**
  * Po přihlášení přes Apple či Google chybí telefon; aplikace se na něj doptá (#13, návrh 14a).

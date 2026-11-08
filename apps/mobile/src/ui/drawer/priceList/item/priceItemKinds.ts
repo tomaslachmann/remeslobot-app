@@ -1,4 +1,4 @@
-import type { StateKinds, StateProps } from '../../../kinds/stateSwitch';
+import type { StateKinds, StateProps } from '@/ui/kinds/stateSwitch';
 import { MissingPriceItem, type MissingPriceItemProps } from './missing/MissingPriceItem';
 import { PricedItem, type PricedItemProps } from './priced/PricedItem';
 

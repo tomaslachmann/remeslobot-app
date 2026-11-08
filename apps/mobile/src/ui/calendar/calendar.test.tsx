@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
+import { byLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { DateRow } from './dateRow/DateRow';
 import { MonthGrid } from './month/MonthGrid';
 import { monthWeeks } from './month/monthWeeks';
 import { TimeSlot } from './timeSlot/TimeSlot';
 import { WeekGrid } from './week/WeekGrid';
 
-vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
 afterEach(unmountAll);
 

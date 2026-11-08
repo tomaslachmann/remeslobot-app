@@ -1,5 +1,5 @@
-import { colors } from '../../theme';
-import type { TextPair } from '../../theme/colors/textPairs';
+import { colors } from '@/ui/theme';
+import type { TextPair } from '@/ui/theme/colors/textPairs';
 import { buttonVariants } from './buttonVariants';
 
 /**

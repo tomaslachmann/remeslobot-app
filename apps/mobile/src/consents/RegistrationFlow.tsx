@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { useServices } from '../services/ServicesContext';
+import { useServices } from '@/services/ServicesContext';
 import { DocumentViews } from './documents/DocumentViews';
 import { RegistrationTextsLoader } from './RegistrationTextsLoader';
 

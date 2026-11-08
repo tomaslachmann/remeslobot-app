@@ -32,6 +32,15 @@ final class TurnJournal
             ->first()?->turn());
     }
 
+    /** Běží tah režimu `$mode`, který se naposledy zapsal v posledních sekundách (čas databáze)? */
+    public function runningSince(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, int $maxAgeSeconds): bool
+    {
+        return CompanyContext::run($companyId, fn () => TurnRecord::query()
+            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'state' => TurnState::Running])
+            ->whereRaw('updated_at > now() - make_interval(secs => ?)', [$maxAgeSeconds])
+            ->exists());
+    }
+
     /**
      * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
      * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:
@@ -42,8 +51,23 @@ final class TurnJournal
         return CompanyContext::run($companyId, fn () => TurnRecord::query()
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
             ->where('state', '<>', TurnState::Running)
+            ->whereNull('reopened_at')
             ->orderByDesc('created_at')->orderByDesc('id')
             ->first()?->last_input_id);
+    }
+
+    /**
+     * Tahy režimu `$mode`, které končily na `$inputIds`, přestanou platit jako odpověď: odpověď na
+     * vstup neodešla a kurzor se vrátí před ně. Opakování nic nezmění.
+     *
+     * @param  list<string>  $inputIds
+     */
+    public function reopen(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, array $inputIds): void
+    {
+        $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
+            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
+            ->whereIn('last_input_id', $inputIds)->whereNull('reopened_at')
+            ->update(['reopened_at' => now()]));
     }
 
     /**

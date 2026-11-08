@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colors, opacity, spacing, touchTarget, typography } from '../../theme';
+import { colors, opacity, spacing, touchTarget, typography } from '@/ui/theme';
 
 type Props = {
   label: string;

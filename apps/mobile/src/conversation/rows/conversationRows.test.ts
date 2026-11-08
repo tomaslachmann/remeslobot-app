@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest';
-import { blockSamples } from '../blocks/stories/blockSamples';
-import type { ConversationDay, ConversationEntry } from '../conversationSource';
-import type { OpenProposal } from '../proposals/proposalModule';
+import { blockSamples } from '@/conversation/blocks/stories/blockSamples';
+import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
+import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { heldCards, isSpeaking, seenLimit } from './cardReveal';
 import { conversationRows } from './conversationRows';
 
-vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../testSupport/nativeMock')).svgMock);
-vi.mock('../../ui/icon/Icon', async () => (await import('../../testSupport/nativeMock')).iconMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 const entry = (seq: number, author: ConversationEntry['author'], text: string | null, turn: string | null = null): ConversationEntry => ({
   id: `entry-${seq}`,

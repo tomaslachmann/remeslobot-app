@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readableOf, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { PriceListItemRow } from './item/PriceListItemRow';
 import { RuleNote } from './rule/RuleNote';
 
-vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
 afterEach(unmountAll);
 

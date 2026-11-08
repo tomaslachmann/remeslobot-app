@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { OrbRing } from '../../../identity/orb/OrbRing';
-import { useLoop } from '../../../motion/useLoop';
-import { useReduceMotion } from '../../../motion/useReduceMotion';
-import { barSizes, colors, listeningPaint, motion, radii } from '../../../theme';
+import { OrbRing } from '@/ui/identity/orb/OrbRing';
+import { useLoop } from '@/ui/motion/useLoop';
+import { useReduceMotion } from '@/ui/motion/useReduceMotion';
+import { barSizes, colors, listeningPaint, motion, radii } from '@/ui/theme';
 
 /** Jedna otočka rámečku. */
 const spinOnce = (value: Animated.Value) =>

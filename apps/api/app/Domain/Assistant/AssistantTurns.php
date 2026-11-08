@@ -101,6 +101,15 @@ final readonly class AssistantTurns
     }
 
     /**
+     * Běží na subjektu tah režimu `$mode`, který naposledy žil v posledních `$maxAgeSeconds`?
+     * Tah po pádu workeru zůstává `running`, proto se nehlásí donekonečna.
+     */
+    public function isReplying(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, int $maxAgeSeconds): bool
+    {
+        return $this->journal->runningSince($companyId, $mode, $subjectType, $subjectId, $maxAgeSeconds);
+    }
+
+    /**
      * Rozsah nezodpovězených vstupů subjektu (`after_input_id` výlučně, `last_input_id`), do logu.
      *
      * @return array{after_input_id: ?string, last_input_id: ?string}

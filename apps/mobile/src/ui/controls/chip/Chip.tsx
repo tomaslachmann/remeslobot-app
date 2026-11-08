@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import type { IconName } from '../../icon/icons';
-import { choiceSizes, opacity, radii, spacing, textColorStyle, typography } from '../../theme';
-import { choiceAccessibilityState, choiceLook } from '../choice/choiceLooks';
-import { frameStyle } from '../frame/frameStyle';
+import { Icon } from '@/ui/icon/Icon';
+import type { IconName } from '@/ui/icon/icons';
+import { choiceSizes, opacity, radii, spacing, textColorStyle, typography } from '@/ui/theme';
+import { choiceAccessibilityState, choiceLook } from '@/ui/controls/choice/choiceLooks';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
 
 type Props = { label: string; selected: boolean; onToggle: () => void; icon?: IconName; disabled?: boolean };
 

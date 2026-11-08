@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, Text, View } from 'react-native';
-import { Avatar } from '../../identity/avatar/Avatar';
-import { storyPeople } from '../../identity/stories/people';
-import { colors, spacing, typography } from '../../theme';
-import { StoryPage, StorySection } from '../../stories/StorySection';
-import { CategoryTile } from '../category/CategoryTile';
-import { categoryKinds, type CategoryName } from '../category/categoryKinds';
-import { RowGroup } from '../rowGroup/RowGroup';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
+import { storyPeople } from '@/ui/identity/stories/people';
+import { colors, spacing, typography } from '@/ui/theme';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { CategoryTile } from '@/ui/drawer/category/CategoryTile';
+import { categoryKinds, type CategoryName } from '@/ui/drawer/category/categoryKinds';
+import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { ListRow } from './ListRow';
 
 const noop = () => undefined;

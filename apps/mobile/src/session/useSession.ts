@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { useServices } from '../services/ServicesContext';
+import { useServices } from '@/services/ServicesContext';
 import type { SessionState } from './Session';
 
 export function useSessionState(): SessionState {

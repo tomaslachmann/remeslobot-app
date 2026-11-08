@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fakeServer } from '../testSupport/fakeServer';
+import { fakeServer } from '@/testSupport/fakeServer';
 import { apiRegistrationTexts, RegistrationTextsUnavailable } from './apiRegistrationTexts';
 import { registrationOf, type ConsentName, type RegistrationTexts } from './RegistrationTexts';
 

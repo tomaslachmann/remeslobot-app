@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
-import { rejectionOf } from '../../api/rejection';
-import { useServices } from '../../services/ServicesContext';
-import { announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
+import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
+import { isRejection, rejectionOf } from '@/api/rejection';
+import { useServices } from '@/services/ServicesContext';
+import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
@@ -87,6 +87,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
   // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit. Co už výsledek řeklo,
   // ho neříká znovu: stopa zahozená při změně dne se tu nesmí vrátit jako „Už vyřízeno.“.
+  // TODO(#693): stopu „staženo, nahrazeno novější otázkou“ tu ani po restartu nejde ukázat: výpis
+  // návrhů odkaz na nástupce nenese a krok `discarded` se `successor_id` API do aplikace neposílá.
   useEffect(() => {
     if (open.data === undefined) return;
     const still = new Set(open.data.map(({ id }) => id));
@@ -112,9 +114,11 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         settle(proposal, proposalTexts.answered(label));
         void client.invalidateQueries({ queryKey: key });
       } catch (error) {
-        const { code, message } = rejectionOf(error);
+        const { code, message, successorId } = isRejection(error) ? error : rejectionOf(error);
         if (code === 'already_decided') {
-          settle(proposal, proposalTexts.alreadyDecided);
+          // Nástupce přinese obnovený seznam jako novou kartu. Odpověď se k němu nepřenáší a text
+          // rozepsaný v liště je její věc, tady se ho nic nedotkne.
+          settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
           void client.invalidateQueries({ queryKey: key });
         } else update(proposal.id, { ...IDLE, failure: message });
       } finally {

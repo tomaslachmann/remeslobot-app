@@ -626,7 +626,11 @@ export interface paths {
          * @description Již přiřazenou místnost odmítne s `room_already_assigned`. `moved_count` je počet zpráv v historii; `unanswered_messages` jsou příchozí zprávy po poslední doručené odpovědi. Opakování vrací původní počet a ID, ale aktuální texty zpráv stále dostupných v cílové místnosti.
          */
         post: operations["companies.rooms.assignment"];
-        delete?: never;
+        /**
+         * Vrátí přiřazení původní místnosti
+         * @description Zprávy odeslané z cílové místnosti (i možná odeslané) v ní zůstanou. Zařazené odpovědi parťáka na vracené vstupy se zastaví a ukáže je `withdrawn_messages`. Nový požadavek na nepřiřazenou místnost vrátí `room_not_assigned`.
+         */
+        delete: operations["companies.rooms.assignment.delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -678,6 +682,23 @@ export interface paths {
          * @description Zařízení se tím uvolní a na stejném telefonu se může přihlásit kdokoli další.
          */
         delete: operations["auth.sign-out"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/{slug}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stav výlohy pro gateway. Přístup určuje podepsaná cookie výlohy */
+        get: operations["storefront.live"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1025,9 +1046,9 @@ export interface components {
                 customer: string | null;
                 text: string;
                 truncated: boolean;
+                channel: string;
+                received_at: string;
                 customer_short?: string;
-                channel?: string;
-                received_at?: string;
             };
         };
         /** OpenProposalsResource */
@@ -1056,6 +1077,11 @@ export interface components {
                 /** Format: date */
                 local_date: string;
                 limit: number;
+                withdrawal?: {
+                    /** Format: uuid */
+                    message_id: string;
+                    attempt: number;
+                };
             } | {
                 /** @enum {string} */
                 kind: "handoff";
@@ -1250,6 +1276,15 @@ export interface components {
             jobs: components["schemas"]["RoomJobResource"][];
             channels: string[];
             reply_channel: string | null;
+        };
+        /** RoomUnassignmentResource */
+        RoomUnassignmentResource: {
+            room_id: string;
+            target_room_id: string;
+            moved_count: number;
+            sent_messages: components["schemas"]["RoomMessageResource"][];
+            possibly_sent_messages: components["schemas"]["RoomMessageResource"][];
+            withdrawn_messages: components["schemas"]["RoomMessageResource"][];
         };
         /** ScheduleDayBlock */
         ScheduleDayBlock: {
@@ -2539,6 +2574,43 @@ export interface operations {
             };
         };
     };
+    "companies.rooms.assignment.delete": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomUnassignmentResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomUnassignmentResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "auth.sign-in": {
         parameters: {
             query?: never;
@@ -2618,6 +2690,41 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["AuthenticationException"];
+        };
+    };
+    "storefront.live": {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Píše jen tah, který odpovídá zákazníkovi; Hlídač nad místností jen přemýšlí. */
+                        typing: boolean;
+                        session_key: string;
+                        messages: {
+                            id: string;
+                            text: string;
+                            cursor: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useStartAtNewest } from '../room/messages/scroll/useStartAtNewest';
-import { AskBar } from '../ui/bar/AskBar';
-import { Button } from '../ui/controls/button/Button';
-import { ConversationHeader } from '../ui/headers/conversation/ConversationHeader';
-import { Aura } from '../ui/identity/aura/Aura';
-import { InfoStrip } from '../ui/status/strip/InfoStrip';
-import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
+import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
+import { AskBar } from '@/ui/bar/AskBar';
+import { Button } from '@/ui/controls/button/Button';
+import { ConversationHeader } from '@/ui/headers/conversation/ConversationHeader';
+import { Aura } from '@/ui/identity/aura/Aura';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
+import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '@/ui/theme';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useProposals } from './proposals/useProposals';
@@ -25,7 +25,7 @@ type Props = { userId: string; companyId: string };
 /**
  * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, karty návrhů, průběžně
  * psaná odpověď a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
- * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
+ * TODO(#282): mikrofon. TODO(#287): ťuknutí na pilulku otevře Šuplík.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
   // Jiný účet nebo firma je jiný rozhovor: stav prvního (vyřízené návrhy, věty, ohlášení) do něj nepatří.

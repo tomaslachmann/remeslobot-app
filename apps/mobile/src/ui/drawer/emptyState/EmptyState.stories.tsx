@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StorySection } from '../../stories/StorySection';
+import { StorySection } from '@/ui/stories/StorySection';
 import { EmptyState } from './EmptyState';
 
 const meta = {

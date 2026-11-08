@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { colors } from '../../theme';
+import { colors } from '@/ui/theme';
 import { badgeKind } from './badgeKinds';
 
 it('odznak bez slova nejde vytvořit (typová kontrola, ověřuje `tsc`)', () => {

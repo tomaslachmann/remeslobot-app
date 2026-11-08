@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
-import type { RoomStamp } from '../../../ui/conversation/bubble/forms/room/roomStamp';
-import type { BadgeKindName } from '../../../ui/status/badge/badgeKinds';
-import type { RoomMessage } from '../../history/roomSource';
+import type { RoomStamp } from '@/ui/conversation/bubble/forms/room/roomStamp';
+import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import type { RoomMessage } from '@/room/history/roomSource';
 
 /** Co bublina zprávy potřebuje kromě zprávy samotné: popisek (čas, kanál), místnost a odznak stavu. */
 export type AuthorContext = { readonly stamp: RoomStamp; readonly roomId: string; readonly badge?: BadgeKindName };

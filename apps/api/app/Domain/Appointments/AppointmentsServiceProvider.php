@@ -12,9 +12,10 @@ use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
+use App\Domain\Appointments\Events\AppointmentEnded;
+use App\Domain\Appointments\Events\AppointmentHoldExpiring;
 use App\Domain\Appointments\Events\AppointmentHoldExtended;
 use App\Domain\Appointments\Events\AppointmentReleased;
-use App\Domain\Appointments\Events\AppointmentReminded;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Events\AppointmentUnconfirmed;
 use App\Domain\Appointments\Internal\TimersCommand;
@@ -30,10 +31,11 @@ use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
 use App\Domain\Appointments\Timers\AppointmentTimers;
+use App\Domain\Appointments\Timers\EndAppointment\EndAppointment;
 use App\Domain\Appointments\Timers\EscalateUnconfirmed\EscalateUnconfirmed;
 use App\Domain\Appointments\Timers\ExpireHold\ExpireHold;
+use App\Domain\Appointments\Timers\HoldExpiring\HoldExpiring;
 use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
-use App\Domain\Appointments\Timers\RemindCustomer\RemindCustomer;
 use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
@@ -60,7 +62,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
     {
         $this->app->tag([SurveyRule::class, WorkRule::class], self::KINDS);
         $this->app->tag([TradesmanParty::class, CustomerLinkParty::class, AssistantParty::class, SystemParty::class], self::PARTIES);
-        $this->app->tag([ExpireHold::class, RemindCustomer::class, EscalateUnconfirmed::class, ReleaseUnconfirmed::class], self::TIMERS);
+        $this->app->tag([ExpireHold::class, HoldExpiring::class, EscalateUnconfirmed::class, ReleaseUnconfirmed::class, EndAppointment::class], self::TIMERS);
         AppointmentKinds::bind($this->app, self::KINDS);
         Parties::bind($this->app, self::PARTIES);
         AppointmentTimers::bind($this->app, self::TIMERS);
@@ -70,7 +72,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
 
         $this->app->tag([
             AppointmentRequested::class, AppointmentAgreed::class, AppointmentReleased::class,
-            AppointmentCancelled::class, AppointmentReminded::class, AppointmentUnconfirmed::class,
+            AppointmentCancelled::class, AppointmentHoldExpiring::class, AppointmentEnded::class, AppointmentUnconfirmed::class,
             AppointmentHoldExtended::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([

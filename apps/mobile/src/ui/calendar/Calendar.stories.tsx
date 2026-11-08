@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { weekdaysFromMonday } from '../../time/weekdays';
-import { RowGroup } from '../drawer/rowGroup/RowGroup';
-import { StoryPage, StorySection } from '../stories/StorySection';
+import { weekdaysFromMonday } from '@/time/weekdays';
+import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { DateRow } from './dateRow/DateRow';
 import { MonthGrid } from './month/MonthGrid';
 import { TimeSlot } from './timeSlot/TimeSlot';

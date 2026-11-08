@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { GoogleOneTapSignIn, isCancelledResponse, isNoSavedCredentialFoundResponse, isSuccessResponse } from 'react-native-nitro-google-signin';
-import type { ProviderMethod } from '../ProviderMethod';
+import type { ProviderMethod } from '@/signIn/providers/ProviderMethod';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 /**

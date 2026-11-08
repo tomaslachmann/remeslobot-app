@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import type { RequestKey } from '../../api/idempotency/RequestKey';
-import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
-import { useServices } from '../../services/ServicesContext';
-import type { SignInCredentials } from '../SignInCredentials';
-import type { SignInLock } from '../welcome/SignInLock';
+import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { useIdempotentWrite } from '@/api/idempotency/useIdempotentWrite';
+import { useServices } from '@/services/ServicesContext';
+import type { SignInCredentials } from '@/signIn/SignInCredentials';
+import type { SignInLock } from '@/signIn/welcome/SignInLock';
 import type { ProviderMethod } from './ProviderMethod';
 import { signInWithProvider } from './signInWithProvider';
 

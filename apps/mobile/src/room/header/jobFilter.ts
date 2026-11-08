@@ -1,6 +1,6 @@
-import type { SegmentOption } from '../../ui/controls/segment/Segment';
-import type { Room } from '../history/roomSource';
-import { roomTexts } from '../roomTexts';
+import type { SegmentOption } from '@/ui/controls/segment/Segment';
+import type { Room } from '@/room/history/roomSource';
+import { roomTexts } from '@/room/roomTexts';
 
 /** Volba „Všechno“ ve filtru: historie napříč zakázkami. */
 export const ALL = 'all';

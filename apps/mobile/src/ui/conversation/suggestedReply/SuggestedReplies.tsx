@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import type { IconName } from '../../icon/icons';
-import { spacing } from '../../theme';
+import { Button } from '@/ui/controls/button/Button';
+import type { IconName } from '@/ui/icon/icons';
+import { spacing } from '@/ui/theme';
 
 /** Navrhovaná odpověď: věta, kterou bys Báře řekl, a ikona před ní („Zavolám mu sám.“). */
 export type SuggestedReply = { readonly label: string; readonly icon?: IconName };

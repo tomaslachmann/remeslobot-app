@@ -5,8 +5,9 @@ import type { ProposalType } from './proposalModule';
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
  * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. Popisky řádků srážky
  * rozhodl zakladatel 7. 11. 2026. „Uvolnit“, „Ještě počkat“, „Zapamatovat“ a „Zahodit“ jsou
- * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). Strop zpráv jako oznámení
- * s „Dobře.“ rozhodl zakladatel 7. 11. 2026.
+ * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). „Poslat i tak“ a „Neposílat“
+ * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
+ * `approval.resendAnyway`.
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -16,6 +17,8 @@ export const proposalTexts = {
     approval: 'Potřebuju od tebe schválení.',
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
+  /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
+  replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
   notice: { acknowledge: 'Dobře.' },
   approval: {
@@ -74,5 +77,8 @@ export const proposalTexts = {
   },
   initiatedLimit: {
     sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
+    question: 'Poslat ji i tak?',
+    sendAnyway: 'Poslat i tak',
+    doNotSend: 'Neposílat',
   },
 };

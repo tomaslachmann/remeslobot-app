@@ -1,18 +1,18 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fakeServices } from '../../testSupport/fakeServices';
-import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { buttonNamed, renderNative, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
-import { provideServices } from '../../testSupport/servicesMock';
+import { fakeServices } from '@/testSupport/fakeServices';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, renderNative, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { provideServices } from '@/testSupport/servicesMock';
 import { PhoneCodeScreen } from './PhoneCodeScreen';
 
-vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('react-native-svg', async () => (await import('../../testSupport/nativeMock')).svgMock);
-vi.mock('react-native-safe-area-context', async () => (await import('../../testSupport/nativeMock')).safeAreaMock);
-vi.mock('expo-router/react-navigation', async () => (await import('../../testSupport/nativeMock')).navigationMock);
-vi.mock('expo-router', async () => (await import('../../testSupport/nativeMock')).routerMock);
-vi.mock('../../services/ServicesContext', async () => (await import('../../testSupport/servicesMock')).servicesContextMock);
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router/react-navigation', async () => (await import('@/testSupport/nativeMock')).navigationMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

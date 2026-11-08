@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useReduceMotionAnswer } from '../../../motion/useReduceMotion';
-import { colors, motion, sentenceSizes, typography } from '../../../theme';
+import { useReduceMotionAnswer } from '@/ui/motion/useReduceMotion';
+import { colors, motion, sentenceSizes, typography } from '@/ui/theme';
 import { useWordReveal, wordLines } from './wordReveal';
 
 const { sentenceWord: pace } = motion;

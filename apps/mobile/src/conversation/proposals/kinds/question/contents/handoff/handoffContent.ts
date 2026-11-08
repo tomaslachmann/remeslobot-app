@@ -1,6 +1,6 @@
-import { proposalTexts } from '../../../../proposalTexts';
-import type { QuestionContent } from '../../questionProposal';
-import { customerMessageCard } from '../customerMessage/customerMessageCard';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
+import { customerMessageCard } from '@/conversation/proposals/kinds/question/contents/customerMessage/customerMessageCard';
 
 /**
  * Předání: parťák tah nedokončil a řemeslník to musí vzít na sebe. Server posílá odkazy a kód

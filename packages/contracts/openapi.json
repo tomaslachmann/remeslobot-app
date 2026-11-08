@@ -1999,6 +1999,77 @@
                         "$ref": "#/components/responses/NotFoundHttpException"
                     }
                 }
+            },
+            "delete": {
+                "operationId": "companies.rooms.assignment.delete",
+                "description": "Zpr\u00e1vy odeslan\u00e9 z c\u00edlov\u00e9 m\u00edstnosti (i mo\u017en\u00e1 odeslan\u00e9) v n\u00ed z\u016fstanou. Za\u0159azen\u00e9 odpov\u011bdi par\u0165\u00e1ka na vracen\u00e9 vstupy se zastav\u00ed a uk\u00e1\u017ee je `withdrawn_messages`. Nov\u00fd po\u017eadavek na nep\u0159i\u0159azenou m\u00edstnost vr\u00e1t\u00ed `room_not_assigned`.",
+                "summary": "Vr\u00e1t\u00ed p\u0159i\u0159azen\u00ed p\u016fvodn\u00ed m\u00edstnosti",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomUnassignmentResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomUnassignmentResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/auth/{method}": {
@@ -2146,6 +2217,91 @@
                         "$ref": "#/components/responses/AuthenticationException"
                     }
                 }
+            }
+        },
+        "/storefront/{slug}/live": {
+            "get": {
+                "operationId": "storefront.live",
+                "summary": "Stav v\u00fdlohy pro gateway. P\u0159\u00edstup ur\u010duje podepsan\u00e1 cookie v\u00fdlohy",
+                "tags": [
+                    "StorefrontLive"
+                ],
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9]{1,18}:[0-9]{1,18}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "typing": {
+                                            "type": "boolean",
+                                            "description": "P\u00ed\u0161e jen tah, kter\u00fd odpov\u00edd\u00e1 z\u00e1kazn\u00edkovi; Hl\u00edda\u010d nad m\u00edstnost\u00ed jen p\u0159em\u00fd\u0161l\u00ed."
+                                        },
+                                        "session_key": {
+                                            "type": "string"
+                                        },
+                                        "messages": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "text": {
+                                                        "type": "string"
+                                                    },
+                                                    "cursor": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "text",
+                                                    "cursor"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "typing",
+                                        "session_key",
+                                        "messages"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                },
+                "security": []
             }
         }
     },
@@ -3432,20 +3588,22 @@
                             "truncated": {
                                 "type": "boolean"
                             },
-                            "customer_short": {
-                                "type": "string"
-                            },
                             "channel": {
                                 "type": "string"
                             },
                             "received_at": {
+                                "type": "string"
+                            },
+                            "customer_short": {
                                 "type": "string"
                             }
                         },
                         "required": [
                             "customer",
                             "text",
-                            "truncated"
+                            "truncated",
+                            "channel",
+                            "received_at"
                         ],
                         "additionalProperties": false,
                         "description": "Kdo a co cht\u011bl: z\u00e1kazn\u00edk (\u010dlov\u011bk m\u00edstnosti, i kdy\u017e za n\u011bj p\u00ed\u0161e kontaktn\u00ed osoba) a text posledn\u00ed zpr\u00e1vy z rozsahu vstup\u016f. `truncated`: text je zkr\u00e1cen\u00fd, cel\u00e1 zpr\u00e1va je v historii m\u00edstnosti. `channel`: kan\u00e1l, kter\u00fdm zpr\u00e1va p\u0159i\u0161la, stejn\u00fd jako `channel` zpr\u00e1vy v historii m\u00edstnosti. `received_at`: okam\u017eik p\u0159ijet\u00ed jako ISO 8601 v UTC, stejn\u011b jako `created_at` zpr\u00e1vy v historii m\u00edstnosti. Chyb\u00ed, kdy\u017e na ni n\u00e1vrh neodkazuje nebo kdy\u017e zpr\u00e1va v m\u00edstnosti n\u00e1vrhu nen\u00ed."
@@ -3570,6 +3728,24 @@
                                             "limit": {
                                                 "type": "integer",
                                                 "minimum": 0
+                                            },
+                                            "withdrawal": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "message_id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "attempt": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                    }
+                                                },
+                                                "required": [
+                                                    "message_id",
+                                                    "attempt"
+                                                ],
+                                                "additionalProperties": false
                                             }
                                         },
                                         "required": [
@@ -4290,6 +4466,47 @@
                     "reply_channel"
                 ],
                 "title": "RoomResource"
+            },
+            "RoomUnassignmentResource": {
+                "type": "object",
+                "properties": {
+                    "room_id": {
+                        "type": "string"
+                    },
+                    "target_room_id": {
+                        "type": "string"
+                    },
+                    "moved_count": {
+                        "type": "integer"
+                    },
+                    "sent_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    },
+                    "possibly_sent_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    },
+                    "withdrawn_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    }
+                },
+                "required": [
+                    "room_id",
+                    "target_room_id",
+                    "moved_count",
+                    "sent_messages",
+                    "possibly_sent_messages",
+                    "withdrawn_messages"
+                ],
+                "title": "RoomUnassignmentResource"
             },
             "ScheduleDayBlock": {
                 "type": "object",

@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import { spacing } from '../../theme';
-import { StoryPage, StorySection } from '../../stories/StorySection';
-import { AssistantSentence } from '../assistantSentence/AssistantSentence';
-import { Bubble } from '../bubble/Bubble';
+import { Button } from '@/ui/controls/button/Button';
+import { spacing } from '@/ui/theme';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
+import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
+import { Bubble } from '@/ui/conversation/bubble/Bubble';
 import { SuggestedReplies, type SuggestedReply } from './SuggestedReplies';
 
 const replies: SuggestedReply[] = [{ label: 'Jo, od 1. prosince.' }, { label: 'Zavolám mu sám.', icon: 'phone' }];

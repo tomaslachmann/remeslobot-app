@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { codeSizes, colors, opacity, radii, spacing, typography } from '../../theme';
+import { codeSizes, colors, opacity, radii, spacing, typography } from '@/ui/theme';
 import { codeCells } from './codeCells';
 import { codeInputProps } from './codeInputProps';
 

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { FillColor } from '../../theme';
+import type { FillColor } from '@/ui/theme';
 
 /**
  * Druh pilulky v hlavičce: značka před textem (ikona, nebo koule Báry), odsazení zleva

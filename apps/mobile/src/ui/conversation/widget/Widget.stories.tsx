@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import { CategoryTile } from '../../drawer/category/CategoryTile';
-import { ListRow } from '../../drawer/listRow/ListRow';
-import { spacing } from '../../theme';
-import { StoryPage, StorySection } from '../../stories/StorySection';
+import { Button } from '@/ui/controls/button/Button';
+import { CategoryTile } from '@/ui/drawer/category/CategoryTile';
+import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import { spacing } from '@/ui/theme';
+import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { Widget } from './Widget';
 
 const noop = () => undefined;

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { spacing } from '../../theme';
-import { StorySection } from '../../stories/StorySection';
+import { spacing } from '@/ui/theme';
+import { StorySection } from '@/ui/stories/StorySection';
 import { DrawerTile } from './DrawerTile';
 
 const noop = () => undefined;

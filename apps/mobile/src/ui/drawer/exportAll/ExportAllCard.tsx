@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Button } from '../../controls/button/Button';
-import { Icon } from '../../icon/Icon';
-import { colors, drawerSizes, radii, spacing, typography } from '../../theme';
+import { Button } from '@/ui/controls/button/Button';
+import { Icon } from '@/ui/icon/Icon';
+import { colors, drawerSizes, radii, spacing, typography } from '@/ui/theme';
 
 type Props = {
   /** Stáhnout celý Šuplík. */

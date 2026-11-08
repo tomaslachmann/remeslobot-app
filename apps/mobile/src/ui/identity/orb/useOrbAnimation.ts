@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing } from 'react-native';
-import { useLoop } from '../../motion/useLoop';
-import { motion } from '../../theme';
+import { useLoop } from '@/ui/motion/useLoop';
+import { motion } from '@/ui/theme';
 import type { OrbMotion } from './orbMotion';
 import type { OrbTempo } from './orbStates';
 

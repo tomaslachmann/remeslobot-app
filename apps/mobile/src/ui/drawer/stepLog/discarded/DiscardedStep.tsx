@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
-import { colors } from '../../../theme';
-import { StepLogFrame } from '../frame/StepLogFrame';
+import { colors } from '@/ui/theme';
+import { StepLogFrame } from '@/ui/drawer/stepLog/frame/StepLogFrame';
 
 export type DiscardedStepProps = {
   /** Čas kroku („7:20“). */

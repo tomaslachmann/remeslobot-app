@@ -1,4 +1,4 @@
-import { gradientColorAt } from '../../theme';
+import { gradientColorAt } from '@/ui/theme';
 
 /** Výseč kuželového přechodu: úhly ve stupních po směru hodin od dvanácti a její barva výplně. */
 export type ConicWedge = { readonly from: number; readonly to: number; readonly fill: string };

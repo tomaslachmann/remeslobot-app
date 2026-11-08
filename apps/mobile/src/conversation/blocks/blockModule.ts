@@ -1,5 +1,5 @@
 import type { components } from '@remeslobot/contracts';
-import type { CardContent } from '../../ui/conversation/widget/kinds/card/cardContent';
+import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 
 /** Blok v rozhovoru (`ConversationBlock` z kontraktu); druh je `type`, tvar `slots` určuje druh. */
 export type ConversationBlock = components['schemas']['ConversationBlock'];

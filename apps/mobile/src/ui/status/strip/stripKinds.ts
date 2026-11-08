@@ -1,5 +1,5 @@
-import type { IconName } from '../../icon/icons';
-import { colors, type FillColor, type TextColor } from '../../theme';
+import type { IconName } from '@/ui/icon/icons';
+import { colors, type FillColor, type TextColor } from '@/ui/theme';
 
 /**
  * Vzhled proužku: podklad, ikona a její barva a jestli ho čtečka ohlásí, když se objeví

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { part } from '../../stories/blockSamples';
+import { part } from '@/conversation/blocks/stories/blockSamples';
 import { weekBars } from './weekBars';
 
 it('sloupce mají aspoň pracovní den 7:00 až 17:00 a pruh je podíl jeho výšky', () => {

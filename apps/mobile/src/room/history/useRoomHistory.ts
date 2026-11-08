@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useServices } from '../../services/ServicesContext';
+import { useServices } from '@/services/ServicesContext';
 import { RoomHistory, type RoomHistoryState } from './RoomHistory';
 import { apiRoomSource } from './roomSource';
 

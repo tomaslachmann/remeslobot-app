@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { frameStyle } from '../../controls/frame/frameStyle';
-import { Badge } from '../../status/badge/Badge';
-import { badgeKinds, type BadgeKindName } from '../../status/badge/badgeKinds';
-import { spacing, textColorStyle } from '../../theme';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
+import { Badge } from '@/ui/status/badge/Badge';
+import { badgeKinds, type BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import { spacing, textColorStyle } from '@/ui/theme';
 import { bubbleFor, type BubbleAuthor, type BubbleKindName, type BubbleKindStamp } from './bubbleKinds';
 import { VoiceNote } from './voice/VoiceNote';
 import { voiceNoteForReader, type Voice } from './voice/voiceText';

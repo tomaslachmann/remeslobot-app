@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '../../theme';
-import { slotLooks, slotOutline, type SlotLookName } from '../slotLook/slotLooks';
+import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '@/ui/theme';
+import { slotLooks, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 
 type Props = {
   /** Začátek a konec („7:30“, „14:00“). */

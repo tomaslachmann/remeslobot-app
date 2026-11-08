@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { IconButton } from '../controls/iconButton/IconButton';
-import { colors, sheetSizes, spacing, typography } from '../theme';
+import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { colors, sheetSizes, spacing, typography } from '@/ui/theme';
 
 type Props = { title: string; onClose: () => void };
 

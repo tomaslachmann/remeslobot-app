@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { opacity, spacing, textColorStyle, type TextColor } from '../../theme';
+import { opacity, spacing, textColorStyle, type TextColor } from '@/ui/theme';
 
 type Props = {
   busy: boolean;

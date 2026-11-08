@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import type { IconName } from '../../icon/icons';
-import { useAnnouncement } from '../../accessibility/useAnnouncement';
-import { colors, fieldSizes, placeholderColorProps, radii, spacing, textColorStyle, typography } from '../../theme';
-import { frameStyle } from '../frame/frameStyle';
+import { Icon } from '@/ui/icon/Icon';
+import type { IconName } from '@/ui/icon/icons';
+import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
+import { colors, fieldSizes, placeholderColorProps, radii, spacing, textColorStyle, typography } from '@/ui/theme';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { fieldAccessibility, fieldFont, fieldLooks, fieldState } from './fieldLooks';
 
 type Props = Omit<TextInputProps, 'style'> & {

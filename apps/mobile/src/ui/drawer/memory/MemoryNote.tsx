@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, typography } from '../../theme';
+import { colors, typography } from '@/ui/theme';
 
 type Props = {
   /** Co si Bára pamatuje, jak to řekla nebo zapsala („Zvonit dvakrát, mají psa.“). */

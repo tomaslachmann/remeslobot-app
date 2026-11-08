@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { textColorStyle, type TextColor } from '../theme';
+import { textColorStyle, type TextColor } from '@/ui/theme';
 import { icons, type IconName } from './icons';
 
 type Props = { name: IconName; size: number; tint: TextColor };

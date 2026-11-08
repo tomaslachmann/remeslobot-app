@@ -1,5 +1,5 @@
-import { bubbleSizes, radii, typography } from '../../../../theme';
-import type { BubbleForm } from '../bubbleForm';
+import { bubbleSizes, radii, typography } from '@/ui/theme';
+import type { BubbleForm } from '@/ui/conversation/bubble/forms/bubbleForm';
 
 /**
  * Tvoje zpráva Báře v rozhovoru (návrh „Odpovědi a bubliny“): 15 polotučně, zaoblení 20,

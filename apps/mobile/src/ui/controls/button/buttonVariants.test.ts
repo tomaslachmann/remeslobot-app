@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { colors } from '../../theme';
+import { colors } from '@/ui/theme';
 import { buttonVariants } from './buttonVariants';
 
 /** Tlačítka jsou jen inkoust, šedá a obrys (návrh 8b, pravidlo 4): podklad je z téhle sady. */

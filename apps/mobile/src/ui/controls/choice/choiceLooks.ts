@@ -1,5 +1,5 @@
-import { colors, outlineWidths, type FillColor, type TextColor } from '../../theme';
-import type { FrameLook } from '../frame/frameStyle';
+import { colors, outlineWidths, type FillColor, type TextColor } from '@/ui/theme';
+import type { FrameLook } from '@/ui/controls/frame/frameStyle';
 
 /** Vzhled volby (čip, segment): rám s podkladem vždy a barva textu. */
 export type ChoiceLook = FrameLook & { readonly background: FillColor; readonly label: TextColor };

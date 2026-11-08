@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fakeServer } from '../testSupport/fakeServer';
+import { fakeServer } from '@/testSupport/fakeServer';
 import { IDEMPOTENCY_HEADER } from './idempotency/idempotencyMiddleware';
 
 it('klient aplikace posílá Accept: application/json vedle tokenu a idempotenčního klíče (#382)', async () => {

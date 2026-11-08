@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
-import { requestKey } from '../../api/idempotency/RequestKey';
-import { me, type Recorded } from '../../testSupport/fakeServer';
-import { sha256Hex } from '../../testSupport/sha256Hex';
-import { signInDeps } from '../../testSupport/signInDeps';
+import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
+import { requestKey } from '@/api/idempotency/RequestKey';
+import { me, type Recorded } from '@/testSupport/fakeServer';
+import { sha256Hex } from '@/testSupport/sha256Hex';
+import { signInDeps } from '@/testSupport/signInDeps';
 import type { ProviderCredential, ProviderMethod } from './ProviderMethod';
 import { signInWithProvider, type HeldCredentials } from './signInWithProvider';
 

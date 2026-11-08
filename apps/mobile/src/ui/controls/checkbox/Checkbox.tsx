@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import { Icon } from '../../icon/Icon';
-import { checkboxSizes, colors, radii } from '../../theme';
-import { ToggleRow } from '../toggleRow/ToggleRow';
+import { Icon } from '@/ui/icon/Icon';
+import { checkboxSizes, colors, radii } from '@/ui/theme';
+import { ToggleRow } from '@/ui/controls/toggleRow/ToggleRow';
 
 type Props = { label: string; checked: boolean; disabled?: boolean; onToggle: () => void };
 

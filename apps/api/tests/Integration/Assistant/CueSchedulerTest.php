@@ -15,6 +15,7 @@ use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -81,7 +82,8 @@ it('plánovač probudí zralý timer a zachrání event bez jobu, okamžitý job
     expect($timer['wake'])->toBeFalse()->and($event['wake'])->toBeTrue();
 
     expect(fn () => CompanyActions::run($company, new WakeCue($event['cue_id'])))->toThrow(ModelNotFoundException::class);
-    $due = AssistantCue::dueForWake(now(), 100);
+    // Funkce běží mimo firmu: smí vrátit jen tyhle dva sloupce.
+    $due = DB::select('select * from assistant_cues_due(?, ?::text[], ?, ?, ?)', [now(), '{event}', now()->subHour(), now()->subDay(), 100]);
     expect($due)->toHaveCount(1)
         ->and((array) $due[0])->toBe(['company_id' => $other->id, 'id' => $event['cue_id']]);
 

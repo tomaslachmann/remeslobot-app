@@ -8,6 +8,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -27,6 +28,11 @@ final class PollType implements ProposalType
         if (array_keys($payload) !== ['scale']) {
             throw new Rejection('invalid_payload', 'Hlasování má jen stupnici.');
         }
+    }
+
+    public function payloadSchema(string $object): string
+    {
+        return PayloadSchema::json(PayloadSchema::object(['scale' => ['type' => ['integer', 'string']]]));
     }
 
     public function signable(): bool

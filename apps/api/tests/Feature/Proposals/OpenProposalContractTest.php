@@ -1,16 +1,15 @@
 <?php
 
 use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\Question\QuestionContents;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\AssertionFailedError;
 use Tests\Support\ApiContract;
 use Tests\Support\Contract\ContractFixture;
 use Tests\Support\Contracts;
 
 /*
- * Kontrakt výpisu návrhů proti registrům a uzavřenost variant složených přes `allOf`. Záměrně bez
- * `Proposals::registerTestModules()`: ty do registrů přidávají druhy, které kontrakt neuvádí.
- * TODO(#558): porovnání s registry odpadne, až kontrakt registry sám iteruje.
+ * Kontrakt výpisu návrhů proti modulům druhů a uzavřenost variant složených přes `allOf`. Záměrně
+ * bez `Proposals::registerTestModules()`: ty do registrů přidávají druhy, které kontrakt neuvádí.
  */
 
 const OPEN_PROPOSALS_PATH = '/companies/{company}/proposals';
@@ -39,13 +38,20 @@ function matchOpenProposal(array $override = [], array $without = []): void
     ], array_flip($without))]]), 'GET', OPEN_PROPOSALS_PATH);
 }
 
-it('kontrakt uvádí právě druhy návrhů a obsahy otázky z registrů', function () {
-    $schemas = json_decode(Contracts::read('openapi.json'), true)['components']['schemas'];
-    $questions = $schemas['OpenQuestionProposal']['allOf'][1]['properties']['payload']['oneOf'];
-    $kinds = array_merge(...array_map(fn (array $question) => $question['properties']['kind']['enum'], $questions));
+it('kontrakt má obsah každého druhu návrhu z registru přesně podle schématu modulu (#558)', function () {
+    $schemas = json_decode(Contracts::read('openapi.json'), true, flags: JSON_THROW_ON_ERROR)['components']['schemas'];
+    $object = json_encode(['$ref' => '#/components/schemas/JsonObject'], JSON_THROW_ON_ERROR);
+    $mapping = [];
 
-    expect(array_keys($schemas['OpenProposal']['discriminator']['mapping']))->toEqualCanonicalizing(app(ProposalTypes::class)->names())
-        ->and($kinds)->toEqualCanonicalizing(app(QuestionContents::class)->names());
+    foreach (app(ProposalTypes::class)->all() as $module) {
+        $component = 'Open'.Str::studly($module->name()).'Proposal';
+        $mapping[$module->name()] = "#/components/schemas/{$component}";
+
+        expect($schemas[$component]['allOf'][1]['properties']['payload'] ?? null)
+            ->toBe(json_decode($module->payloadSchema($object), true, flags: JSON_THROW_ON_ERROR), "{$component}: kontrakt se rozešel s modulem druhu návrhu, spusť pnpm contracts.");
+    }
+
+    expect($schemas['OpenProposal']['discriminator']['mapping'])->toBe($mapping);
 });
 
 it('přijme návrh, který odpovídá druhu', function () {

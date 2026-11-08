@@ -84,3 +84,29 @@ test('test větvení otázky umí selhat i na porovnání kind s literálem, kte
     'in_array' => ['in_array($payload[\'kind\'], [\'text\'], true);'],
     'klíč obsahu' => ['if (array_key_exists(\'handoff\', $payload)) {}'],
 ]);
+
+/*
+ * Seznam polí obsahu návrhu je jen ve schématu modulu (#558): validace ho bere přes
+ * `PayloadSchema::only`, takže pole, které kontrakt nezná, validace nepustí. Ruční
+ * `PayloadFields::only` smí v druzích návrhů jen nad odpovědí (`$answer`), která schéma obsahu nemá.
+ */
+const PAYLOAD_FIELD_LIST = '~PayloadFields::only\(\s*\$(?!answer\b)[a-zA-Z]+~';
+
+test('obsah návrhu bere seznam polí ze schématu modulu, ruční seznam je jen u odpovědi', function () {
+    $violations = [];
+
+    foreach (PhpFiles::under(PROPOSALS_DIR.'/Types') as $path => $code) {
+        if (! str_ends_with($path, '/PayloadSchema.php') && preg_match(PAYLOAD_FIELD_LIST, PhpFiles::withoutComments($code)) === 1) {
+            $violations[] = $path;
+        }
+    }
+
+    expect($violations)->toBe([]);
+});
+
+test('pravidlo seznamu polí chytí ruční seznam obsahu i s nepovinným polem, odpověď ne', function () {
+    expect(preg_match(PAYLOAD_FIELD_LIST, "PayloadFields::only(\$payload, ['kind', 'text'], ['options', 'hint'], \$code);"))->toBe(1)
+        ->and(preg_match(PAYLOAD_FIELD_LIST, "PayloadFields::only( \$tool, ['reply_seq'], [], \$code);"))->toBe(1)
+        ->and(preg_match(PAYLOAD_FIELD_LIST, "PayloadFields::only(\$answer, ['decision'], [], 'invalid_answer');"))->toBe(0)
+        ->and(preg_match(PAYLOAD_FIELD_LIST, "PayloadFields::only(\$answers, ['decision'], [], 'invalid_answer');"))->toBe(1);
+});

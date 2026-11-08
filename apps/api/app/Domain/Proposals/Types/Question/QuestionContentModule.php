@@ -2,12 +2,21 @@
 
 namespace App\Domain\Proposals\Types\Question;
 
+use App\Domain\Proposals\Types\PayloadSchema;
+
 /**
  * Společný základ modulů obsahu otázky: výchozí vlastnosti, které modul přebije, jen když je
- * pro jeho obsah jiné. Výchozí hodnoty jsou fail-closed.
+ * pro jeho obsah jiné. Výchozí hodnoty jsou fail-closed. Tvar obsahu ({@see self::shape()}) říká
+ * každý modul sám.
  */
 abstract readonly class QuestionContentModule implements QuestionContent
 {
+    /** Schéma obsahu je jeho tvar ({@see self::shape()}). */
+    public function payloadSchema(): string
+    {
+        return PayloadSchema::json($this->shape());
+    }
+
     /** Výchozí: otázka tohoto obsahu sama předání nenahradí (fail-closed, #345 Q2). */
     public function replacesHandoff(): bool
     {
@@ -30,4 +39,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
     {
         return null;
     }
+
+    /**
+     * Tvar obsahu včetně `kind`: schéma pro kontrakt i seznam polí pro validaci
+     * ({@see PayloadSchema::only()}). Modul ho musí říct sám, výchozí tvar není.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    abstract protected function shape(): array;
 }

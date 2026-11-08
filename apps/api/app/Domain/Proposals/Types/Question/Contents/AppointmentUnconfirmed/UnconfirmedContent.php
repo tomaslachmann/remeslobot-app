@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -23,9 +24,14 @@ final readonly class UnconfirmedContent extends QuestionContentModule
         return 'appointment_unconfirmed';
     }
 
+    protected function shape(): array
+    {
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT]);
+    }
+
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'appointment_id', 'version'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
     }

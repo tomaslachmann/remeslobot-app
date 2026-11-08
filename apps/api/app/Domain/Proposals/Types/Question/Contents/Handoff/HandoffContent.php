@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Registry\Named;
 
@@ -28,12 +29,34 @@ final readonly class HandoffContent extends QuestionContentModule
         return self::NAME;
     }
 
+    protected function shape(): array
+    {
+        return PayloadSchema::object([
+            'kind' => PayloadSchema::names($this->name()),
+            'reason' => PayloadSchema::TEXT,
+            'after_input_id' => PayloadSchema::NULLABLE_ID,
+            'last_input_id' => PayloadSchema::ID,
+            'pending_tools' => PayloadSchema::listOf(self::tool()),
+            'customer_notified' => ['type' => 'boolean'],
+        ]);
+    }
+
+    /**
+     * Čekající volání nástroje v seznamu `pending_tools`.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function tool(): array
+    {
+        return PayloadSchema::object(['reply_seq' => PayloadSchema::COUNT, 'tool_index' => PayloadSchema::COUNT, 'tool_name' => PayloadSchema::TEXT]);
+    }
+
     /**
      * @throws Rejection
      */
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'reason', 'after_input_id', 'last_input_id', 'pending_tools', 'customer_notified'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         $reason = PayloadFields::text($payload, 'reason', $code);
         PayloadFields::id($payload, 'after_input_id', $code, nullable: true);
         PayloadFields::id($payload, 'last_input_id', $code);
@@ -46,7 +69,7 @@ final readonly class HandoffContent extends QuestionContentModule
         foreach ($tools as $tool) {
             /** @var array<string, mixed> $tool */
             $tool = is_array($tool) ? $tool : [];
-            PayloadFields::only($tool, ['reply_seq', 'tool_index', 'tool_name'], [], $code);
+            PayloadSchema::only($tool, self::tool(), $code);
             PayloadFields::count($tool, 'reply_seq', $code);
             PayloadFields::count($tool, 'tool_index', $code);
             PayloadFields::text($tool, 'tool_name', $code);

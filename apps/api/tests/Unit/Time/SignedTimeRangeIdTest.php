@@ -2,6 +2,7 @@
 
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\Script\ScriptSlot;
+use App\Domain\Calendar\AppointmentKind;
 use App\Support\Time\SignedTimeRangeId;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
@@ -30,12 +31,22 @@ it('id volného času ze scénáře má dál stejný tvar, jaký nesou čekajíc
 });
 
 it('okno nese délku času a bez délky se vrátí bez ní', function (?int $minutes) {
-    $window = new FreeWindow(SIGNED_COMPANY, SIGNED_WORKER, signedRange(), $minutes);
+    $window = new FreeWindow(SIGNED_COMPANY, SIGNED_WORKER, AppointmentKind::Survey, signedRange(), $minutes);
     $read = FreeWindow::fromId($window->id, SIGNED_COMPANY, SIGNED_WORKER);
 
     expect($read?->minutes)->toBe($minutes)
         ->and($read?->during)->toEqual(signedRange());
 })->with(['zaměření' => [60], 'práce' => [null]]);
+
+it('okno nese druh termínu nezávisle na délce a upravený druh se nepřečte', function (AppointmentKind $kind, ?int $minutes, AppointmentKind $other) {
+    $window = new FreeWindow(SIGNED_COMPANY, SIGNED_WORKER, $kind, signedRange(), $minutes);
+
+    expect(FreeWindow::fromId($window->id, SIGNED_COMPANY, SIGNED_WORKER)?->kind)->toBe($kind)
+        ->and(FreeWindow::fromId(str_replace(":{$kind->value}:", ":{$other->value}:", $window->id), SIGNED_COMPANY, SIGNED_WORKER))->toBeNull();
+})->with([
+    'práce s délkou' => [AppointmentKind::Work, 60, AppointmentKind::Survey],
+    'zaměření bez délky' => [AppointmentKind::Survey, null, AppointmentKind::Work],
+]);
 
 it('cizí, upravené ani jinak označené id se nepřečte', function (Closure $tamper, string $company, string $worker) {
     $id = SignedTimeRangeId::of('window', SIGNED_COMPANY, SIGNED_WORKER, signedRange(), 60);

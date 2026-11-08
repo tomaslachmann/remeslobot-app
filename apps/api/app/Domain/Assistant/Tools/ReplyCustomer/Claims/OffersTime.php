@@ -10,8 +10,6 @@ use App\Support\Time\TimeRange;
  * Druh tvrzení, kterým Bára zákazníkovi nabízí čas (#714). Co takový druh vydá, si firma zapamatuje,
  * až odpověď doopravdy odejde: nabídnutý čas pak jde podržet, dokud je volný. Nástroj ani odchozí
  * zprávy se neptají, o který druh jde, jen jestli tohle umí.
- *
- * TODO(#711): `free_window` má implementovat tohle rozhraní, až bude v `main`.
  */
 interface OffersTime
 {

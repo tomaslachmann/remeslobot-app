@@ -13,8 +13,8 @@ use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitCo
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
-use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Database\TransactionLock;

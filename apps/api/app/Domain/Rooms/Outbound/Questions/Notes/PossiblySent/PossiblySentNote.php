@@ -3,7 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Questions\Notes\PossiblySent;
 
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 
 /** „Poslat znovu?“ zmizelo a řemeslník musí vědět, že zpráva možná odešla (rozhodnutí zakladatele 8. 11. 2026, #692). */
 final readonly class PossiblySentNote implements ClosingNote

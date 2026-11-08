@@ -4,7 +4,7 @@ namespace Tests\Support\Outbound;
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
-use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;

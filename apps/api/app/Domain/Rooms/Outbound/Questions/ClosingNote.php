@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Rooms\Outbound\Questions\Notes;
+namespace App\Domain\Rooms\Outbound\Questions;
 
 use App\Domain\Company\Persona\AssistantPersona;
 

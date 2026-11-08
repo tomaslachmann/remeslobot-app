@@ -41,9 +41,9 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\HoldAppointment' => ['request_until_granted'],
         'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseAppointment' => $untilGranted,
-        'App\Domain\Appointments\Actions\ReleaseReturnedHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
+        'App\Domain\Appointments\Actions\ReleaseReturnedHold' => $untilGranted,
         'App\Domain\Appointments\Actions\RunAppointmentTimer' => $untilGranted,
         // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,

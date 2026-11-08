@@ -90,6 +90,7 @@ it('vrátí zprávy původní místnosti a další zprávu rozhovoru pošle zase
         'turn_input_ids' => [$during->messageId],
         'unanswered_input_ids' => [$source->messageId, $during->messageId],
         'unassigned_at_ms' => $events[0]['payload']['unassigned_at_ms'],
+        'assigned_at_ms' => $events[0]['payload']['assigned_at_ms'],
         'message_ids' => [$queued, $sentWithoutOrigin],
     ]])
         ->and($events)->toContainNoPersonalData(['Text zprávy', 'Jana', '+420731000111']);

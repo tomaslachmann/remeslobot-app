@@ -4,7 +4,6 @@ namespace App\Domain\Rooms\Outbound\Questions;
 
 use App\Domain\Actions\Result;
 use App\Domain\Rooms\Outbound\Events\AsksTradesman;
-use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;

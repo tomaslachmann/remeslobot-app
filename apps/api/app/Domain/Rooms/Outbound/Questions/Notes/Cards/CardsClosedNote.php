@@ -3,7 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Questions\Notes\Cards;
 
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Rooms\Outbound\Questions\Notes\ClosingNote;
+use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 
 /** Karta z vrácených zpráv zmizela a Bára řekne proč, jak by to řekla člověku. */
 final readonly class CardsClosedNote implements ClosingNote

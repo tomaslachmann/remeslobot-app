@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 /**
- * Odložená práce nad tím, co je na obrazovce: běží, jen když se to řemeslník opravdu dívá. Odchod
+ * Odložená práce nad tím, co je na obrazovce: běží, jen když se na to řemeslník opravdu dívá. Odchod
  * z aplikace nebo překrytí (`onScreen`) čekající práci zruší, i když na iOS časovač běží v pozadí dál.
  * Po návratu se naplánuje znovu: seznam se bez změny řádků sám neozve. `plan` je stálá funkce, dostane
  * poslední viditelné položky a vrátí práci, nebo `null`, když není co dělat. `reschedule`: změnilo se

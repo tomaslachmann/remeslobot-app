@@ -62,7 +62,6 @@ export const waitingCards = (rows: readonly ConversationRow[], stateOf: Proposal
   rows.filter((row): row is ProposalRow => row.view === 'proposal' && stateOf(row.proposal.id).outcome === null);
 
 /** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
-
 export type RowActions = {
   readonly onSpoken: (key: string, text: string) => void;
   readonly proposals: ProposalCards;

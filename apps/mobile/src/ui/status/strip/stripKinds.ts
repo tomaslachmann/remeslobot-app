@@ -11,7 +11,8 @@ export type StripKind = { readonly background: FillColor; readonly icon: IconNam
  * Registr proužků s informací (návrh „Stavy a odznaky“): upozornění na jantarovém podkladu
  * stavu Pozor s ikonou cloud-slash (bez signálu) se ohlásí; neutrální informace na měkké
  * Ploše s okem (kdo vidí zprávy) se jen přečte. Čekající karta (#650) je na podkladu Pozor se
- * zvonkem; neohlašuje se, návrh hlásí karta sama, když přijde (TODO(#652): návrh upozornění).
+ * zvonkem; proužek se sám neohlašuje, připnutí ohlásí `usePinnedCard` jednou a kartu `fresh`
+ * vůbec (TODO(#652): návrh upozornění).
  */
 export const stripKinds = {
   warning: { background: colors.status.attention.background, icon: 'cloudSlash', tint: colors.status.attention.foreground, announce: true },

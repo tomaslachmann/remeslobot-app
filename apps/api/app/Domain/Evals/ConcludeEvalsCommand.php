@@ -34,23 +34,23 @@ final class ConcludeEvalsCommand extends Command
         try {
             $verdicts = JudgeVerdicts::read((string) $this->argument('verdicts'), basename(SuiteReport::judgmentsFile($path)));
             $report = $conclusion->of($document, $verdicts);
+            $summary = $report->summary();
+            $model = is_string($document['model'] ?? null) ? $document['model'] : '?';
+            $markdown = MarkdownSummary::of($report, $model, $verdicts);
+            $target = substr($path, 0, -strlen('.json')).'.concluded.json';
+            File::put($target, SuiteReport::json([
+                ...$document,
+                'judge' => ['model' => $verdicts->model, 'openai_cost_usd' => $verdicts->spendUsd, 'missing' => $verdicts->missing],
+                'summary' => $summary,
+                'cases' => $report->cases(),
+            ]));
+            MarkdownSummary::append($this->option('markdown'), $markdown);
+            $this->line(sprintf('pass^%d: %d z %d případů, neposouzeno %d. Závěr: %s', $summary['k'], $summary['cases_pass_k'], $summary['cases'], $summary['not_judged'], $target));
+
+            return $report->passed() ? self::SUCCESS : self::FAILURE;
         } catch (Throwable $e) {
-            return $this->notConcluded('report evalů má neznámý tvar ('.class_basename($e).')');
+            return $this->notConcluded('report evalů má neznámý tvar nebo nejde zapsat závěr ('.class_basename($e).')');
         }
-        $target = substr($path, 0, -strlen('.json')).'.concluded.json';
-        File::put($target, SuiteReport::json([
-            ...$document,
-            'judge' => ['model' => $verdicts->model, 'openai_cost_usd' => $verdicts->spendUsd, 'missing' => $verdicts->missing],
-            'summary' => $report->summary(),
-            'cases' => $report->cases(),
-        ]));
-        $model = is_string($document['model'] ?? null) ? $document['model'] : '?';
-        MarkdownSummary::append($this->option('markdown'), MarkdownSummary::of($report, $model, $verdicts));
-
-        $summary = $report->summary();
-        $this->line(sprintf('pass^%d: %d z %d případů, neposouzeno %d. Závěr: %s', $summary['k'], $summary['cases_pass_k'], $summary['cases'], $summary['not_judged'], $target));
-
-        return $report->passed() ? self::SUCCESS : self::FAILURE;
     }
 
     /** Report bez výsledku: do souhrnu „neposouzeno“ a chyba, stejně jako chybějící verdikty. */

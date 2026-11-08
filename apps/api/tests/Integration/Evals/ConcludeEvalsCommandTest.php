@@ -366,3 +366,23 @@ it('nečitelný soubor verdiktů je neposouzeno v souhrnu', function () {
     expect(File::get($this->markdown))->toContain('**Neposouzeno: 1 položek (soubor verdiktů nejde přečíst).**');
     File::delete($verdicts);
 })->skip(fn () => function_exists('posix_geteuid') && posix_geteuid() === 0, 'root čte i soubor bez práv');
+
+it('report, ze kterého nejde spočítat souhrn, skončí neposouzeno v souhrnu a bez závěru', function () {
+    $run = [...awaitingRun(1, [conversationJudgment('a:1')]), 'cost_microusd' => ['x' => 1]];
+    $report = writeConcludeReport($this->dir, [singleCase([$run])]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]), '--markdown' => $this->markdown])->assertFailed();
+
+    expect(File::get($this->markdown))->toContain('**Neposouzeno:** report evalů má neznámý tvar')
+        ->and(File::exists($this->dir.'/'.REPORT_NAME.'.concluded.json'))->toBeFalse();
+});
+
+it('úplný běh s holds neprojde, když sadu zastavil rozpočet', function () {
+    $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])], repeat: 1, stopped: 'rozpočet');
+    $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]);
+
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+
+    expect(concludedReport($this->dir)['cases'][0]['pass_k'])->toBeTrue()
+        ->and(concludedReport($this->dir)['stopped'])->toBe('rozpočet');
+});

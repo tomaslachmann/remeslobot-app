@@ -5,10 +5,13 @@ namespace Tests\Support\Proposals;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
 
-/** Tah návrhu v testu: každému tahu dovolí zadaný původ (návrhy v testu nemají skutečný tah). */
+/**
+ * Tah návrhu v testu: každému tahu dovolí zadaný původ a každý je, nebo není tah rozhovoru se
+ * zákazníkem (návrhy v testu nemají skutečný tah).
+ */
 final readonly class FixedTurnOrigins implements TurnOrigins
 {
-    public function __construct(private ?InitiatedBy $origin) {}
+    public function __construct(private ?InitiatedBy $origin, private bool $customer = false) {}
 
     /**
      * Doménové singletony se zapomenou a sestaví znovu s touto implementací: start aplikace je
@@ -17,10 +20,10 @@ final readonly class FixedTurnOrigins implements TurnOrigins
      * singleton na cestě k `TurnOrigins` test nerozbije (review #379 L3). Testovací náhrady
      * (`app()->instance()` s třídou mimo `App\`) zůstanou.
      */
-    public static function allow(?InitiatedBy $origin): void
+    public static function allow(?InitiatedBy $origin, bool $customer = false): void
     {
         $app = app();
-        $app->instance(TurnOrigins::class, new self($origin));
+        $app->instance(TurnOrigins::class, new self($origin, $customer));
 
         foreach (array_keys($app->getBindings()) as $abstract) {
             $domainSingleton = $abstract !== TurnOrigins::class && str_starts_with($abstract, 'App\\Domain\\') && $app->isShared($abstract) && $app->resolved($abstract);
@@ -33,5 +36,10 @@ final readonly class FixedTurnOrigins implements TurnOrigins
     public function allowed(string $turnId): ?InitiatedBy
     {
         return $this->origin;
+    }
+
+    public function fromCustomer(string $turnId): bool
+    {
+        return $this->customer;
     }
 }

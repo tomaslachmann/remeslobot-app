@@ -8,6 +8,12 @@ use App\Domain\Events\Cueing;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Jobs\Events\JobContactAdded;
+use App\Domain\Jobs\Events\JobCreated;
+use App\Domain\Jobs\Events\JobStatusChanged;
+use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -21,6 +27,8 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Proposals\FixedTurnOrigins;
 use Tests\Support\Rooms;
 
 /*
@@ -31,10 +39,10 @@ use Tests\Support\Rooms;
 /**
  * @param  array<string, mixed>  $payload
  */
-function cueOf(Company $company, Cueing $type, array $payload): ?CueSubject
+function cueOf(Company $company, Cueing $type, array $payload, ?string $aggregateId = null): ?CueSubject
 {
     $event = new StoredEvent(
-        (string) Str::uuid7(), $company->id, 1, $type->name(), 1, $type->aggregate(), (string) Str::uuid7(), 'system', null,
+        (string) Str::uuid7(), $company->id, 1, $type->name(), 1, $type->aggregate(), $aggregateId ?? (string) Str::uuid7(), 'system', null,
         (string) Str::uuid7(), CarbonImmutable::now(), LocalDate::fromString('2026-11-09'), $payload,
     );
 
@@ -106,5 +114,83 @@ it('označené typy události jsou právě ty z #222 a #500', function () {
         ->toEqualCanonicalizing([
             'appointment.agreed', 'appointment.cancelled', 'appointment.hold_extended', 'appointment.released', 'appointment.reminded', 'appointment.requested', 'appointment.unconfirmed',
             'room.message_received', 'room.message_status_changed',
+            'job.created', 'job.status_changed', 'job.contact_added', 'proposal.raised', 'proposal.settled',
         ]);
+});
+
+// Tabulka testů #522: technické přechody podnět nemají. Kurzory konzumentů a dočtení rozhovoru
+// událost v logu nezapisují, takže podnět nevzniká už tím, že žádný typ není.
+it('job.contact_removed a soubory nejsou podnět (technické přechody)', function (string $name) {
+    $type = app(EventTypes::class)->named($name);
+
+    expect($type)->not->toBeNull()->and($type)->not->toBeInstanceOf(Cueing::class);
+})->with(['job.contact_removed', 'file.stored', 'file.scanned', 'file.deleted', 'attachment.added', 'attachment.removed']);
+
+it('změna zakázky míří na zakázku, zakázka jiné firmy podnět nezaloží', function (Cueing $type) {
+    [$a, $b] = Companies::two();
+    $job = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
+    $ofOtherCompany = Jobs::create($b, People::create($b, 'Eva Malá', '777123457'));
+    $subject = cueOf($a, $type, [], $job);
+
+    expect([$subject?->type, $subject?->id])->toBe(['job', $job])
+        ->and(cueOf($a, $type, [], $ofOtherCompany))->toBeNull();
+})->with([
+    'job.created' => [fn () => app(JobCreated::class)],
+    'job.status_changed' => [fn () => new JobStatusChanged],
+    'job.contact_added' => [fn () => new JobContactAdded],
+]);
+
+it('vyřízený návrh v místnosti budí jen, když nevyšel', function (SettlementOutcome $outcome, bool $cues) {
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    $question = Proposals::question($a, $room);
+    $subject = cueOf($a, new ProposalSettled, ['subject_id' => $room, 'outcome' => $outcome->value, 'step_id' => null], $question);
+
+    expect([$subject?->type, $subject?->id])->toBe($cues ? ['room', $room] : [null, null]);
+})->with([
+    'declined' => [SettlementOutcome::Declined, true],
+    'withdrawn' => [SettlementOutcome::Withdrawn, true],
+    'failed' => [SettlementOutcome::Failed, true],
+    'approved' => [SettlementOutcome::Approved, false],
+    'answered' => [SettlementOutcome::Answered, false],
+]);
+
+it('zamítnutý návrh mimo místnost (rozhovor řemeslníka) podnět nezaloží', function () {
+    $a = Companies::create('Hájek podlahy');
+    $tradesman = Proposals::tradesman($a);
+    $question = Proposals::id(Proposals::raise($a, 'question', ['kind' => 'text', 'text' => 'Kdy?', 'options' => ['zítra']], $tradesman, subjectType: 'conversation'));
+
+    expect(cueOf($a, new ProposalSettled, ['subject_id' => $tradesman, 'outcome' => 'declined', 'step_id' => null], $question))->toBeNull();
+});
+
+/** Předání nad místností, jak ho založí tah; vrátí ID návrhu a ID tahu. */
+function roomHandoff(Company $company, string $room): array
+{
+    $raised = Proposals::make('question', [
+        'kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
+        'pending_tools' => [], 'customer_notified' => true,
+    ], $room);
+
+    return [Proposals::id(Proposals::send($company, $raised)), (string) $raised->turnId];
+}
+
+it('předání nad místností budí jen po tahu customer', function (bool $customer) {
+    FixedTurnOrigins::allow(null, $customer);
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    [$handoff, $turn] = roomHandoff($a, $room);
+    $subject = cueOf($a, new ProposalRaised, ['subject_id' => $room, 'requires_signature' => false, 'turn_id' => $turn], $handoff);
+
+    expect([$subject?->type, $subject?->id])->toBe($customer ? ['room', $room] : [null, null]);
+})->with(['tah customer' => [true], 'jiný režim nebo neznámý tah' => [false]]);
+
+it('jiný návrh tahu customer a návrh bez tahu podnět nezaloží', function () {
+    FixedTurnOrigins::allow(null, true);
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    $question = Proposals::question($a, $room);
+    [$handoff] = roomHandoff($a, $room);
+
+    expect(cueOf($a, new ProposalRaised, ['subject_id' => $room, 'requires_signature' => false, 'turn_id' => (string) Str::uuid7()], $question))->toBeNull()
+        ->and(cueOf($a, new ProposalRaised, ['subject_id' => $room, 'requires_signature' => false, 'turn_id' => null], $handoff))->toBeNull();
 });

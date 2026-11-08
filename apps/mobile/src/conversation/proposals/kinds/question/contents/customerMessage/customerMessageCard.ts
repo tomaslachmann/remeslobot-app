@@ -1,5 +1,8 @@
-import { customerOf } from '../../../../../blocks/calendar/appointmentParts';
+import { messageTime } from '../../../../../../room/messages/time/messageTime';
+import { roomDetails } from '../../../../../../ui/conversation/bubble/forms/room/roomStamp';
+import { channelNamed } from '../../../../../../ui/conversation/channel/channelKinds';
 import type { CardContent } from '../../../../../../ui/conversation/widget/kinds/card/cardContent';
+import { customerOf } from '../../../../../blocks/calendar/appointmentParts';
 import type { CustomerMessage, ProposalWidget } from '../../../../proposalModule';
 import { proposalTexts } from '../../../../proposalTexts';
 import { customerQuote } from '../customerQuote/customerQuote';
@@ -20,20 +23,29 @@ function words({ text, truncated }: CustomerMessage): NonNullable<CardContent['t
 }
 
 /**
- * Karta kdo a co chtěl (návrh 20a): v hlavičce zákazník a pod ní jeho slova jako prostý text,
+ * Hlavička podle 20a („Novák · SMS dnes 11:02“): kanál a čas stejně jako popisek téže zprávy v historii
+ * místnosti (kanál, který aplikace nezná, vynechá). Čtečka dostane stejné pořadí s čárkami místo tečky,
+ * jako v bublině. TODO(#686): čas v pásmu firmy, teď je v pásmu telefonu jako v historii místnosti.
+ */
+function heading(message: CustomerMessage): Pick<NonNullable<CardContent['header']>, 'title' | 'spoken'> {
+  const who = message.customer === null ? texts.unnamed : customerOf(message);
+  const details = roomDetails({ time: messageTime(new Date(message.received_at), new Date()), channel: channelNamed(message.channel) }).map(({ label }) => label);
+
+  return { title: `${who} · ${details.join(' ')}`, spoken: [who, ...details].join(', ') };
+}
+
+/**
+ * Karta kdo a co chtěl (návrh 20a): v hlavičce zákazník, kanál a čas, pod ní jeho slova jako prostý text,
  * žádný markdown ani odkaz. Jméno stojí samo jako popisek, nic se neskloňuje: krátké jméno ze
  * serveru, bez něj celé ({@link customerOf}, stejně jako u termínů). Bez jména obecný popisek.
  * Prázdný text (i jen mezery) karta vynechá a ukáže jen jméno. Text karta nezkracuje (`CardText` nemá
  * `numberOfLines`), při velkém písmu se zalomí celý.
- * TODO(#674): kanál a čas zprávy („Novák · SMS dnes 11:02“ v 20a), výpis je zatím neposílá.
  */
 export function customerMessageCard(message: CustomerMessage): ProposalWidget {
-  const title = message.customer === null ? texts.unnamed : customerOf(message);
-
   return {
     kind: 'card',
     content: {
-      header: { icon: 'chatText', title, badge: 'waitingForYou' },
+      header: { icon: 'chatText', ...heading(message), badge: 'waitingForYou' },
       ...(message.text.trim() === '' ? {} : { text: words(message) }),
     },
   };

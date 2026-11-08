@@ -122,7 +122,11 @@ export class RoomHistory {
   };
 
   /** Zopakuje načtení, které selhalo: první stránku, nebo starší zprávy. */
-  readonly retry = (): Promise<void> => this.failed();
+  readonly retry = (): Promise<void> => {
+    this.set({ failure: null });
+
+    return this.failed();
+  };
 
   /** Dočtené stránky starší než nejnovější stránka `fresh`; bez navázání na ni (mezera, jiné zúžení) nic. */
   private olderThan(fresh: readonly RoomMessage[]): readonly RoomMessage[] {

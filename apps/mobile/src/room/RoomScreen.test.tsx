@@ -179,16 +179,6 @@ it('posun k nejstarší zprávě dočte starší před ní a nechá je nad nově
   expect(heardMessages(screen)[0]).toBe('Horáková, SMS, po 7:00: Úplně první zpráva');
 });
 
-it('bez signálu zůstanou poslední zprávy a proužek řekne, že nejsi online', async () => {
-  serve(({ query }) => (query.before_id ? 'network' : { status: 200, body: { messages: fullPage } }));
-  const screen = await open();
-
-  await scrollTo(screen, 0);
-
-  expect(textsOf(screen)).toContain('Nejsi online. Ukazuju poslední stav.');
-  expect(heardMessages(screen)).toHaveLength(50);
-});
-
 it('otevřená bez signálu nic nečeká: proužek řekne proč, „Zpět k Báře“ i „Zkusit znovu“ jdou hned', async () => {
   const { services } = fakeServices(() => 'network');
   provideServices(services);

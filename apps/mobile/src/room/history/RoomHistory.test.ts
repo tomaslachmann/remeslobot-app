@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { networkFailure } from '@/api/rejection';
 import { RoomHistory } from './RoomHistory';
 import { ROOM_PAGE, type RoomMessage, type RoomSource } from './roomSource';
 
@@ -159,4 +160,22 @@ it('dávno zapsaná zpráva, která v další odpovědi není, se na konec nepř
   await load;
 
   expect(ids()).toEqual(['a', 'b', 'c']);
+});
+
+it('„Zkusit znovu“ obnovení hlavičky po úspěchu proužek nenechá viset', async () => {
+  const replies = [Promise.reject(networkFailure), Promise.resolve({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null })];
+  const source: RoomSource = {
+    room: () => replies.shift() ?? Promise.reject(networkFailure),
+    messages: async () => [],
+    write: async () => Promise.reject(networkFailure),
+    undo: async () => Promise.reject(networkFailure),
+  };
+  const history = new RoomHistory(source, null);
+
+  await history.refreshRoom();
+  expect(history.state().failure).toBe(networkFailure);
+
+  await history.retry();
+
+  expect(history.state().failure).toBeNull();
 });

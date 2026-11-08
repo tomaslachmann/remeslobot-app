@@ -1,8 +1,6 @@
-import { offlineMessage } from '@/connectivity/offlineTexts';
-
 /**
- * Texty obrazovky místnosti na jednom místě. „Zpět k Báře“, „Všechno“ a proužek bez signálu jsou
- * z návrhu (hlavička, 17a, 27d); prázdné stavy a popisky pro čtečku návrh nekreslí, jsou to volby
+ * Texty obrazovky místnosti na jednom místě. „Zpět k Báře“ a „Všechno“ jsou
+ * z návrhu (hlavička, 17a); prázdné stavy a popisky pro čtečku návrh nekreslí, jsou to volby
  * agenta k #183 (prázdná místnost podle rozhodnutí manažera k #183).
  *
  * TODO(#457): jméno parťáka a jeho tvary („Bára“, „k Báře“, „Bářiny“) z API; zatím výchozí „Bára“.
@@ -15,7 +13,6 @@ export const roomTexts = {
   narrowed: (job: string) => `Místnost · zúženo na ${job}`,
   all: 'Všechno',
   filter: 'Zúžit historii na zakázku',
-  offline: offlineMessage,
   retry: 'Zkusit znovu',
   loading: 'Načítám historii místnosti',
   loadingOlder: 'Načítám starší zprávy',

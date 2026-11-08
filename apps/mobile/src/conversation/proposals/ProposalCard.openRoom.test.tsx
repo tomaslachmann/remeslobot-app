@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { approval, notice, proposalKinds as kinds, question } from '@/testSupport/proposalKinds';
 import { buttonNamed, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from './conversationProposals';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
@@ -13,28 +14,9 @@ afterEach(unmountAll);
 
 const OPEN_ROOM = 'Otevřít místnost';
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
-const base = { status: 'pending', free_text_field: null, requires_signature: false, created_at: '2026-11-08T09:00:00Z', turn_id: null, appointments: [] as OpenProposal['appointments'] } as const;
-
-/** Po jednom z každého druhu, který registr zná: tichá karta, otázka větou bez karty, karta schválení. */
-const notice = (room_id: string | null): OpenProposal => ({ ...base, room_id, id: 'p-notice', type: 'notice', payload: { text: 'Zákazník se znovu ozval.' }, answer_options: [{ acknowledged: true }] });
-const question = (room_id: string | null): OpenProposal => ({ ...base, room_id, id: 'p-question', type: 'question', payload: { kind: 'text', text: 'Dám mu devět, nebo čtyři?', options: ['V devět.', 'Ve čtyři.'] }, answer_options: [{ option: 'V devět.' }, { option: 'Ve čtyři.' }] });
-const approval = (room_id: string | null): OpenProposal => ({
-  ...base,
-  room_id,
-  id: 'p-approval',
-  type: 'approval',
-  payload: { command: { type: 'customer_reply', input: { reply: { text: 'Dobrý den, přijedu ve čtvrtek.' } } }, text: 'Pošlu mu tohle?' },
-  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
-});
-
 const show = (proposal: OpenProposal, { state = idle, onOpenRoom = () => undefined, onChoose = () => undefined }: { state?: ProposalState; onOpenRoom?: (roomId: string) => void; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
   renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} onOpenRoom={onOpenRoom} />);
 
-const kinds = [
-  ['oznámení', notice],
-  ['otázka větou', question],
-  ['schválení', approval],
-] as const;
 
 it.each(kinds)('%s s místností: ťuknutí otevře právě tu místnost a nic neodpoví', async (_kind, proposal) => {
   const onOpenRoom = vi.fn<(roomId: string) => void>();

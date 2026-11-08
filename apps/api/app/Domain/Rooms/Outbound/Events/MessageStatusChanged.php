@@ -6,6 +6,7 @@ use App\Domain\Events\Cueing;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\RoomRedirect;
@@ -22,6 +23,9 @@ use App\Domain\Rooms\RoomRedirect;
  */
 final class MessageStatusChanged implements AsksTradesman, Cueing
 {
+    /** Důvody, u kterých není nad čím se zamýšlet: oprava přiřazení se člověka v místnosti netýká. */
+    private const array QUIET_REASONS = [UnassignRoom::REPLY_WITHDRAWN];
+
     public function name(): string
     {
         return 'room.message_status_changed';
@@ -51,10 +55,11 @@ final class MessageStatusChanged implements AsksTradesman, Cueing
 
     public function cueSubject(StoredEvent $event): ?CueSubject
     {
-        /** @var array{room_id: string, status: string} $payload schéma typu události */
+        /** @var array{room_id: string, status: string, reason?: string|null} $payload schéma typu události */
         $payload = $event->payload;
 
-        if (! in_array(OutboundStatus::from($payload['status']), self::cueingStatuses(), true)) {
+        if (! in_array(OutboundStatus::from($payload['status']), self::cueingStatuses(), true)
+            || in_array($payload['reason'] ?? null, self::QUIET_REASONS, true)) {
             return null;
         }
         $room = RoomRedirect::find($payload['room_id']);

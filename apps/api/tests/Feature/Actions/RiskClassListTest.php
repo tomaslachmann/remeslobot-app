@@ -110,6 +110,7 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
+        'App\Domain\Rooms\Actions\UnassignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,

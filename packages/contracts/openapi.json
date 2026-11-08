@@ -1999,6 +1999,77 @@
                         "$ref": "#/components/responses/NotFoundHttpException"
                     }
                 }
+            },
+            "delete": {
+                "operationId": "companies.rooms.assignment.delete",
+                "description": "Zpr\u00e1vy odeslan\u00e9 z c\u00edlov\u00e9 m\u00edstnosti (i mo\u017en\u00e1 odeslan\u00e9) v n\u00ed z\u016fstanou. Za\u0159azen\u00e9 odpov\u011bdi par\u0165\u00e1ka na vracen\u00e9 vstupy se zastav\u00ed a uk\u00e1\u017ee je `withdrawn_messages`. Nov\u00fd po\u017eadavek na nep\u0159i\u0159azenou m\u00edstnost vr\u00e1t\u00ed `room_not_assigned`.",
+                "summary": "Vr\u00e1t\u00ed p\u0159i\u0159azen\u00ed p\u016fvodn\u00ed m\u00edstnosti",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomUnassignmentResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomUnassignmentResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/auth/{method}": {
@@ -4395,6 +4466,47 @@
                     "reply_channel"
                 ],
                 "title": "RoomResource"
+            },
+            "RoomUnassignmentResource": {
+                "type": "object",
+                "properties": {
+                    "room_id": {
+                        "type": "string"
+                    },
+                    "target_room_id": {
+                        "type": "string"
+                    },
+                    "moved_count": {
+                        "type": "integer"
+                    },
+                    "sent_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    },
+                    "possibly_sent_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    },
+                    "withdrawn_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    }
+                },
+                "required": [
+                    "room_id",
+                    "target_room_id",
+                    "moved_count",
+                    "sent_messages",
+                    "possibly_sent_messages",
+                    "withdrawn_messages"
+                ],
+                "title": "RoomUnassignmentResource"
             },
             "ScheduleDayBlock": {
                 "type": "object",

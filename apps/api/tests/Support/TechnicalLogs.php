@@ -19,6 +19,6 @@ final class TechnicalLogs
      */
     public const array UPDATABLE = [
         'company_spend_days' => ['cost_microusd', 'estimated_calls', 'recovered_call_ids', 'unknown_usage_calls'],
-        'assistant_turns' => ['attempts', 'cost_microusd', 'error', 'input_tokens', 'model', 'output_tokens', 'state', 'updated_at'],
+        'assistant_turns' => ['attempts', 'cost_microusd', 'error', 'input_tokens', 'model', 'output_tokens', 'reopened_at', 'state', 'updated_at'],
     ];
 }

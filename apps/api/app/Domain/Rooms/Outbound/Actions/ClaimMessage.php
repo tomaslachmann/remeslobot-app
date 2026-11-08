@@ -32,7 +32,6 @@ use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -83,13 +82,14 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
     public function handle(ActionContext $context): array
     {
         // Zámky ve stejném pořadí jako zařazení: nastavení (sdílený, okno se čte pod ním), místnost, řádek.
-        $roomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id;
+        $snapshot = AggregateLookup::find(RoomMessage::class, $this->messageId);
         OutboundSettingsLock::shared($context);
-        $room = AggregateLookup::find(Room::class, $roomId);
+        $room = AggregateLookup::find(Room::class, $snapshot->origin_room_id ?? $snapshot->room_id);
         RoomRecords::lock($context, $room);
-        $room->refresh();
-        if ($room->assigned_room_id !== null) {
-            RoomRecords::lock($context, RoomRedirect::resolve($room->assigned_room_id));
+        // Přesun mohl změnit místnost zprávy, zatímco jsme čekali na zámek jejího původu.
+        $currentRoomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id;
+        if ($currentRoomId !== $room->id) {
+            RoomRecords::lock($context, AggregateLookup::find(Room::class, $currentRoomId));
         }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
         $now = now()->toImmutable();
@@ -133,6 +133,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             'initiated_limit_override' => false,
+            // Místnost je zamčená: vrácení přiřazení podle ní pozná, komu zpráva odešla (#479).
+            'dispatched_room_id' => $message->room_id,
             ...($disclose ? [
                 'body' => AiDisclosure::text(app(AssistantPersonas::class)->of($message->company_id))." {$message->body}",
                 'ai_disclosure' => true,

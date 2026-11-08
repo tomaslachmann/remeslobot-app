@@ -17,6 +17,7 @@ use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\RoomAssigned;
+use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
 use App\Domain\Rooms\Outbound\Events\MessageHeld;
@@ -103,7 +104,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
-        $this->app->tag([MessageReceived::class, RoomAssigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([MessageReceived::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

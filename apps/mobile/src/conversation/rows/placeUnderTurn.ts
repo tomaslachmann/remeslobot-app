@@ -1,7 +1,7 @@
 /**
  * Řádky dneška s kartami, které stojí pod svým tahem, ale záznam v rozhovoru nemají (#651): každá jde
- * za poslední řádek svého tahu, tedy pod jeho větu a karty, které už pod ní stojí. Tah bez řádku
- * (zatím jen rozepsaná věta) dá místo na konci, pod rozepsanou větu kartu přesune `conversationRows`.
+ * za poslední řádek svého tahu, tedy pod jeho větu a karty, které už pod ní stojí. Karta, jejíž tah
+ * mezi řádky není, sem nepatří: stojí podle času (`conversationRows`); kdyby přece přišla, jde na konec.
  * Karty jednoho tahu drží pořadí ze vstupu (určuje ho `useProposals`).
  */
 export function placeUnderTurn<Row extends { readonly turnId: string | null }>(rows: readonly Row[], cards: readonly Row[]): readonly Row[] {

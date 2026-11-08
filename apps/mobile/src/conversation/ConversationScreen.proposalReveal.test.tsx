@@ -69,7 +69,7 @@ async function conversation(stored: () => readonly ConversationEntry[], shown: (
     await elapse(50);
   };
 
-  return { screen, server, added, event, raised };
+  return { screen, server, socket, added, event, raised };
 }
 
 const cardOf = (screen: TestInstance) => buttonNamed(screen, 'Potvrdit');
@@ -310,6 +310,42 @@ it('karta tahu bez záznamu v rozhovoru čeká pod rozepsanou větou svého tahu
   stored = [sentence];
   await added(3);
   expect(cardOf(screen)).toBeUndefined();
+
+  await elapse(10_000, 40);
+  const texts = textsOf(screen);
+  expect(cardOf(screen)).toBeDefined();
+  expect(texts.lastIndexOf('pátku.')).toBeLessThan(texts.indexOf('Žádost o termín'));
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+});
+
+it.each([
+  ['záznam věty přijde', false],
+  ['tah dál streamuje', true],
+])('karta držená pod rozepsanou větou se po obnovení spojení neukáže ani neohlásí dřív než věta (%s)', async (_case, streams) => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, socket, added, event, raised } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('text_delta', { text: 'Zákazník napsal ' });
+  shown = [appointment];
+  await raised();
+  expect(cardOf(screen)).toBeUndefined();
+
+  await act(async () => socket.opened());
+  await elapse(50);
+  expect(cardOf(screen)).toBeUndefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  if (streams) {
+    await event('text_delta', { text: SENTENCE });
+    expect(cardOf(screen)).toBeUndefined();
+    await event('done', { stop_reason: 'end_turn' });
+  }
+  stored = [sentence];
+  await added(3);
+  expect(nativeSystem.announcements).toEqual([SENTENCE]);
 
   await elapse(10_000, 40);
   const texts = textsOf(screen);

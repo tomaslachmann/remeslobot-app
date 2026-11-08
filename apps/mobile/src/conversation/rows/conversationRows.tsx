@@ -121,9 +121,10 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * (místnost, termín, starší den) stojí podle času vzniku mezi záznamy dneška a starší na jeho začátku,
  * pod větou o změnách (rozhodnutí zakladatele k #643): nová zpráva je vždy dole. Záznam ze starší
  * stránky místo nedává: karta se po načtení historie nehne, čekající ani vyřízená, a jiné návrhy tu
- * nejsou (`useProposals`). Návrh bez záznamu z tahu, který dnešek zná (záznam nebo rozepsaná věta),
- * stojí pod větou svého tahu a jeho kartami (#651). Návrh, který aplikace neumí ukázat, se přeskočí.
- * `isNew`: návrh přišel až po otevření rozhovoru.
+ * nejsou (`useProposals`). Návrh bez záznamu z tahu, který dnešek zná (řádek dneška, rozepsaná věta
+ * nebo `liveTurns`), na větu svého tahu čeká (#651); stojí pod ní a jejími kartami, a dokud tah řádek
+ * nemá, podle času. Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po
+ * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla mluvit ve streamu a které neskončily.
  */
 export function conversationRows(
   pages: readonly ConversationDay[],
@@ -131,6 +132,7 @@ export function conversationRows(
   settledSeq: number,
   proposals: readonly OpenProposal[] = [],
   isNew: (proposalId: string) => boolean = () => false,
+  liveTurns: ReadonlySet<string> = new Set(),
 ): readonly ConversationRow[] {
   const inTurn = new Map<string, number>();
   const turnKey = (turnId: string) => {
@@ -169,11 +171,7 @@ export function conversationRows(
     final: true,
   });
   const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
-  // Tah návrhu bez záznamu platí, jen když ho rozhovor dneška zná: návrh z tahu u zákazníka nebo
-  // Hlídače tu větu nemá a karta by na ni čekala zbytečně (`isHeld`). Záznam návrhu má přednost.
-  const conversationTurns = new Set([...(pages[0]?.entries ?? []).flatMap(({ turn_id: turnId }) => turnId ?? []), ...(draft ? [draft.turnId] : [])]);
-  const turnOf = ({ turn_id: turnId }: OpenProposal) => (turnId !== null && conversationTurns.has(turnId) ? turnId : null);
-  const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry): ProposalRow => ({
+  const proposalRowOf = (proposal: OpenProposal, turnId: string | null, seq?: number): ProposalRow => ({
     key: `proposal-${proposal.id}`,
     view: 'proposal',
     proposal,
@@ -181,8 +179,8 @@ export function conversationRows(
     arrival: proposalTexts.arrived[proposal.type],
     author: 'assistant',
     text: '',
-    ...(entry ? { seq: entry.seq } : {}),
-    turnId: entry ? entry.turn_id : turnOf(proposal),
+    ...(seq === undefined ? {} : { seq }),
+    turnId,
     arriving: false,
     complete: true,
     final: true,
@@ -193,7 +191,7 @@ export function conversationRows(
     if (proposal && today) {
       shown.delete(proposal.id);
 
-      return [proposalRowOf(proposal, entry)];
+      return [proposalRowOf(proposal, entry.turn_id, entry.seq)];
     }
 
     return entry.block !== null && isKnownBlock(entry.block) ? [blockRowOf(entry, entry.block, today)] : [];
@@ -208,11 +206,21 @@ export function conversationRows(
 
       return { today, changes, entries: sentencesBeforeBlocks(day.entries).map((entry) => ({ createdAt: entry.created_at, rows: entryRows(entry, today) })) };
     });
+  // Tahy z řádků dneška, ne ze surových záznamů: záznam, který řádek nedá (vyřízený návrh, blok
+  // neznámého druhu), větu tahu neukazuje a karta by pod ní neměla kde stát.
+  const rowTurns = new Set(days.flatMap(({ today, entries }) => (today ? entries.flatMap(({ rows }) => rows.flatMap(({ turnId }) => turnId ?? [])) : [])));
+  // Tah návrhu bez záznamu platí, jen když ho rozhovor dneška zná: z řádku, z rozepsané věty, nebo ze
+  // streamu (`liveTurns`: rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu).
+  // Návrh z tahu u zákazníka nebo Hlídače tu větu nemá a karta by na ni čekala zbytečně (`isHeld`).
+  const knownTurns = new Set([...rowTurns, ...liveTurns, ...(draft ? [draft.turnId] : [])]);
+  const turnOf = ({ turn_id: turnId }: OpenProposal) => (turnId !== null && knownTurns.has(turnId) ? turnId : null);
   // Až po záznamech: `entryRows` vyřazuje ze `shown` návrhy, které svůj záznam našly.
   // TODO(#650): karta na začátku dneška může být mimo obrazovku a neohlásí se: proužek „Čeká na tebe“.
-  const placeless = [...shown.values()].map((proposal) => proposalRowOf(proposal));
-  const underTurn = placeless.filter(({ turnId }) => turnId !== null);
-  const byTime = placeless.filter(({ turnId }) => turnId === null).map((row) => ({ createdAt: row.proposal.created_at, rows: [row] }));
+  const placeless = [...shown.values()].map((proposal) => proposalRowOf(proposal, turnOf(proposal)));
+  // Pod větu svého tahu jde karta, jejíž tah má v dnešku řádek; pod rozepsanou větu ji přesune
+  // `belowDraft`. Ostatní stojí podle času, ne na konci pod novějšími zprávami; čekat smí i tak.
+  const underTurn = placeless.filter(({ turnId }) => turnId !== null && rowTurns.has(turnId));
+  const byTime = placeless.filter((row) => !underTurn.includes(row)).map((row) => ({ createdAt: row.proposal.created_at, rows: [row] }));
   const todayRows = (entries: readonly Timed<ConversationRow>[]) => placeUnderTurn<ConversationRow>(placeByTime(entries, byTime), underTurn);
   const timeline =
     days.length === 0 ? todayRows([]) : days.flatMap(({ today, changes, entries }) => [...changes, ...(today ? todayRows(entries) : placeByTime(entries, []))]);

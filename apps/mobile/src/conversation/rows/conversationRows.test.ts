@@ -279,3 +279,25 @@ it('karta jiného tahu zůstává pod větou svého tahu, nad rozepsanou větou 
 
   expect(order(rows)).toEqual([1, 2, 'p:a', 3, 'draft']);
 });
+
+it('tah známý jen ze záznamu bez řádku (vyřízený návrh) místo nedává: karta stojí podle času a nečeká', () => {
+  const resolved = { ...said(2, 'assistant', '09:00:05', 'turn-1'), text: null, kind: 'proposal_ref', proposal_id: 'gone' };
+  const stored = [said(1, 'tradesman', '09:00:00'), resolved, said(3, 'tradesman', '09:10:00')];
+  const rows = conversationRows([page(stored, noChanges)], null, 3, [proposalAt('a', '2026-11-06T09:00:06Z', 'turn-1')], () => true);
+
+  expect(order(rows)).toEqual([1, 'p:a', 3]);
+  expect(heldKeys(rows)).toEqual([]);
+});
+
+it('tah známý jen ze streamu (rozepsaná věta zmizela po obnovení spojení): karta čeká, podle času, a pak stojí pod větou', () => {
+  const open = [proposalAt('a', '2026-11-06T09:30:00Z', 'turn-1')];
+  const live = new Set(['turn-1']);
+  const waiting = conversationRows([page([said(1, 'tradesman', '09:00:00')], noChanges)], null, 1, open, () => true, live);
+  const later = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'tradesman', '09:40:00')], noChanges)], null, 1, open, () => true, live);
+  const stored = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'assistant', '09:31:00', 'turn-1')], noChanges)], null, 1, open, () => true, live);
+
+  expect(order(waiting)).toEqual([1, 'p:a']);
+  expect(heldKeys(waiting)).toEqual(['proposal-a']);
+  expect(order(later)).toEqual([1, 'p:a', 2]);
+  expect(order(stored)).toEqual([1, 2, 'p:a']);
+});

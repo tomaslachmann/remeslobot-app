@@ -202,11 +202,11 @@ it('předání z místnosti bez karty kdo a co chtěl volbu má taky, jediné tl
 const about = (topic: Topic) => showCard(handoff(undefined, null, topic));
 
 it.each([
-  ['celá procenta', 2000, 'Zákazník chce slevu 20 %. Dáš mu ji?'],
-  ['půl procenta s desetinnou čárkou', 1250, 'Zákazník chce slevu 12,5 %. Dáš mu ji?'],
-  ['setiny procenta', 1234, 'Zákazník chce slevu 12,34 %. Dáš mu ji?'],
-  ['nejmenší sleva', 1, 'Zákazník chce slevu 0,01 %. Dáš mu ji?'],
-  ['nejvyšší sleva', 10000, 'Zákazník chce slevu 100 %. Dáš mu ji?'],
+  ['celá procenta', 2000, 'Zákazník chce slevu 20\u00a0%. Dáš mu ji?'],
+  ['půl procenta s desetinnou čárkou', 1250, 'Zákazník chce slevu 12,5\u00a0%. Dáš mu ji?'],
+  ['setiny procenta', 1234, 'Zákazník chce slevu 12,34\u00a0%. Dáš mu ji?'],
+  ['nejmenší sleva', 1, 'Zákazník chce slevu 0,01\u00a0%. Dáš mu ji?'],
+  ['nejvyšší sleva', 10000, 'Zákazník chce slevu 100\u00a0%. Dáš mu ji?'],
 ])('sleva s výší, %s: věta řekne požadovanou výši česky', async (_case, requested_discount_bp, sentence) => {
   const card = await about({ topic_kind: 'discount', requested_discount_bp });
 
@@ -253,5 +253,5 @@ it('téma, které aplikace nezná: obecná věta, nic nespadne', async () => {
 it('poslední zpráva nic neříká: o slevě mluví věta a pod ní zůstane karta se slovy zákazníka', async () => {
   const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'díky', truncated: false, ...received }, null, { topic_kind: 'discount', requested_discount_bp: 2000 }));
 
-  expect(textsOf(card)).toEqual(['Zákazník chce slevu 20 %. Dáš mu ji?', `Horáková · ${STAMP}`, '„díky“']);
+  expect(textsOf(card)).toEqual(['Zákazník chce slevu 20\u00a0%. Dáš mu ji?', `Horáková · ${STAMP}`, '„díky“']);
 });

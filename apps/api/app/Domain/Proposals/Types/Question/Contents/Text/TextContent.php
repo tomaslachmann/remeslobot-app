@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types\Question\Contents\Text;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -18,9 +19,17 @@ final readonly class TextContent extends QuestionContentModule
         return self::NAME;
     }
 
+    protected function shape(): array
+    {
+        return PayloadSchema::object(
+            ['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT],
+            ['options' => PayloadSchema::listOf(PayloadSchema::TEXT)],
+        );
+    }
+
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'text'], ['options'], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::text($payload, 'text', $code);
 
         if (array_key_exists('options', $payload)) {

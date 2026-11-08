@@ -9,6 +9,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SupersedableType;
 
@@ -34,6 +35,32 @@ final readonly class QuestionType implements SupersedableType
     public function validate(array $payload, SubjectRef $subject): void
     {
         $this->contents->of($payload, 'invalid_payload')->validate($payload, 'invalid_payload');
+    }
+
+    /**
+     * `oneOf` obsahů z registru v jeho pořadí. Obsahy se stejným tvarem kromě `kind` jsou jedna
+     * varianta s výčtem `kind`, ať kontrakt každý tvar nese jednou.
+     */
+    public function payloadSchema(string $object): string
+    {
+        $shapes = [];
+        $kinds = [];
+        foreach ($this->contents->all() as $content) {
+            /** @var array{properties: array<string, mixed>} $schema */
+            $schema = json_decode($content->payloadSchema(), true, flags: JSON_THROW_ON_ERROR);
+            $shape = $schema;
+            unset($shape['properties']['kind']);
+            $key = PayloadSchema::json($shape);
+            $shapes[$key] ??= $schema;
+            $kinds[$key][] = $content->name();
+        }
+        $variants = [];
+        foreach ($shapes as $key => $schema) {
+            $schema['properties']['kind'] = PayloadSchema::names(...$kinds[$key]);
+            $variants[] = $schema;
+        }
+
+        return PayloadSchema::json(['oneOf' => $variants]);
     }
 
     public function canSupersede(array $payload): bool

@@ -25,6 +25,14 @@ interface ProposalType extends Named
      */
     public function validate(array $payload, SubjectRef $subject): void;
 
+    /**
+     * JSON Schema obsahu návrhu, jak ho kontrakt API popíše aplikaci ({@see PayloadSchema}).
+     * Obsah, který projde {@see validate()}, mu odpovídá. `$object` je schéma objektu JSON,
+     * jehož tvar určuje jiný modul (vstup odloženého příkazu): kontrakt dá odkaz na sdílené
+     * schéma, ověření obsahu `{"type": "object"}`.
+     */
+    public function payloadSchema(string $object): string;
+
     /** Smí návrh vyžadovat podpis zařízení (peníze, nevratné)? */
     public function signable(): bool;
 

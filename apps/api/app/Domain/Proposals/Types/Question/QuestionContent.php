@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Support\Registry\Named;
 
 /**
@@ -24,6 +25,12 @@ interface QuestionContent extends Named
      * @throws Rejection
      */
     public function validate(array $payload, string $code): void;
+
+    /**
+     * JSON Schema obsahu včetně `kind` (`{"type": "object", …}`), jak ho kontrakt API popíše
+     * aplikaci ({@see PayloadSchema}). Obsah, který projde {@see validate()}, mu odpovídá.
+     */
+    public function payloadSchema(): string;
 
     /**
      * Možnosti, ze kterých řemeslník smí vybrat odpovědí `{"option": …}`; prázdné = jen vlastní slova.

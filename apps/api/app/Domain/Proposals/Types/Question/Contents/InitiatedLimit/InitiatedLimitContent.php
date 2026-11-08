@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\InitiatedLimit;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
@@ -24,9 +25,18 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
         return self::NAME;
     }
 
+    protected function shape(): array
+    {
+        return PayloadSchema::object([
+            'kind' => PayloadSchema::names($this->name()),
+            'local_date' => PayloadSchema::DATE,
+            'limit' => PayloadSchema::COUNT,
+        ]);
+    }
+
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'local_date', 'limit'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::count($payload, 'limit', $code);
 
         try {

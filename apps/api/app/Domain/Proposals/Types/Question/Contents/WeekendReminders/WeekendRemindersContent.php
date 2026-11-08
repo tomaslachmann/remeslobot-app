@@ -2,9 +2,9 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\WeekendReminders;
 
-use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -25,9 +25,14 @@ final readonly class WeekendRemindersContent extends QuestionContentModule
         return self::NAME;
     }
 
+    protected function shape(): array
+    {
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name())]);
+    }
+
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
     }
 
     public function options(array $payload): array

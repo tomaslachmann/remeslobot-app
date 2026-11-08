@@ -10,6 +10,7 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -28,8 +29,23 @@ final readonly class NoticeType implements ProposalType
 
     public function validate(array $payload, SubjectRef $subject): void
     {
-        PayloadFields::only($payload, ['text'], [], 'invalid_payload');
+        PayloadSchema::only($payload, self::shape(), 'invalid_payload');
         PayloadFields::text($payload, 'text', 'invalid_payload');
+    }
+
+    public function payloadSchema(string $object): string
+    {
+        return PayloadSchema::json(self::shape());
+    }
+
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function shape(): array
+    {
+        return PayloadSchema::object(['text' => PayloadSchema::TEXT]);
     }
 
     public function signable(): bool

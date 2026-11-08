@@ -7,7 +7,7 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
-use App\Domain\Assistant\Tools\TextQuestion;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;

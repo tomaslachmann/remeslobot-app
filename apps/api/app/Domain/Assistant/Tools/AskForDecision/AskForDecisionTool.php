@@ -8,7 +8,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\TextQuestion;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
@@ -25,6 +25,10 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 {
     public const string NAME = 'ask_for_decision';
 
+    /**
+     * TODO(#707): k ladění s promptfoo. „Každé rozhodnutí je samostatná otázka“ proti sdílenému textu
+     * možností (otázka na víc rozhodnutí je bez možností) a nepovinné `options` proti slibu ťuknutí.
+     */
     private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí a stačí mu ťuknout na odpověď. '
         .'Obyčejný doplňující dotaz napiš rovnou do odpovědi. '
         .'Každé rozhodnutí je samostatná otázka.';
@@ -32,6 +36,9 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
     private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, krátce a přímo, jako když se ho ptáš osobně. '
         .'Oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“.';
+
+    /** Výsledek pro model: odpověď ještě nemá, tak s ní nepočítá. */
+    public const string ASKED = 'Čeká to na jeho ťuknutí. Odpověď ještě nemáš, tak s ní zatím nepočítej.';
 
     public function __construct(private TextQuestion $question) {}
 
@@ -67,6 +74,6 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return $this->question->ask($call, $run);
+        return $this->question->ask($call, $run, self::ASKED);
     }
 }

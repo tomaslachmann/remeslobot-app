@@ -43,13 +43,24 @@ it('v tahu řemeslníka model dostane ask_for_decision a z volání vznikne otá
         ->and($questions[0]->status)->toBe(ProposalStatus::Pending);
 });
 
+it('po položení otázky dostane model větu svého nástroje, ne větu z rozhovoru se zákazníkem', function () {
+    $scene = Appointments::scene();
+    $model = TradesmanTurns::ask($scene, 'Kdy jsem byl u Novákové?', [Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Kterou myslíš?'], id: 'call_ask'), Reply::withText('Dej vědět.')]);
+
+    expect(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain(AskForDecisionTool::ASKED)->not->toContain(AskTradesmanTool::ASKED)
+        ->and(mb_strtolower(AskForDecisionTool::ASKED))->not->toContain('řemeslník');
+});
+
 it('nástroj nemluví o zákazníkovi a nemá odkazy na čekající otázky', function () {
     $definition = app(TurnTools::class)->get(AskForDecisionTool::NAME)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+    $text = mb_strtolower($definition->description.$definition->parametersSchema);
 
     expect(array_keys($schema['properties']))->toBe(['question', 'options'])
         ->and($schema['required'])->toBe(['question'])
-        ->and($definition->description.$definition->parametersSchema)->not->toContain('zákazn', 'replaces', 'waiting_for');
+        ->and($text)->not->toContain('zákazn')
+        ->and($text)->not->toContain('replaces')
+        ->and($text)->not->toContain('waiting_for');
 });
 
 it('odkaz na čekající otázku v tahu řemeslníka nic nenahradí: vznikne obyčejná otázka', function () {

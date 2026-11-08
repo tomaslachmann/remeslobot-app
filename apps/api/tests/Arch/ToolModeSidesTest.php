@@ -3,6 +3,7 @@
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use Tests\Support\Assistant\ToolClasses;
 use Tests\TestCase;
 
 /*
@@ -26,7 +27,7 @@ function toolsOnBothSides(array $tools): array
 {
     $has = fn (TurnTool $tool, AssistantMode $mode) => in_array($mode, $tool->modes(), true);
     $both = array_filter($tools, fn (TurnTool $tool) => $has($tool, AssistantMode::Tradesman)
-        && ($has($tool, AssistantMode::Customer) || $has($tool, AssistantMode::Phone)));
+        && array_filter(ToolClasses::CUSTOMER_MODES, fn (AssistantMode $mode) => $has($tool, $mode)) !== []);
 
     return array_values(array_map(fn (TurnTool $tool) => $tool->name(), $both));
 }

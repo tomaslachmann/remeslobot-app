@@ -1056,6 +1056,11 @@ export interface components {
                 /** Format: date */
                 local_date: string;
                 limit: number;
+                withdrawal?: {
+                    /** Format: uuid */
+                    message_id: string;
+                    attempt: number;
+                };
             } | {
                 /** @enum {string} */
                 kind: "handoff";

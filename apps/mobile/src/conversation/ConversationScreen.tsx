@@ -25,7 +25,7 @@ type Props = { userId: string; companyId: string };
 /**
  * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, karty návrhů, průběžně
  * psaná odpověď a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
- * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
+ * TODO(#282): mikrofon. TODO(#287): ťuknutí na pilulku otevře Šuplík.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
   // Jiný účet nebo firma je jiný rozhovor: stav prvního (vyřízené návrhy, věty, ohlášení) do něj nepatří.

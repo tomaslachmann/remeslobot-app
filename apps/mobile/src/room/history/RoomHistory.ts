@@ -1,5 +1,6 @@
 import { isNetworkFailure, isRejection, type Rejection } from '@/api/rejection';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
+import { isOnline } from '@/connectivity/onlineSignal';
 import { ROOM_PAGE, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 
 /**
@@ -70,11 +71,19 @@ export class RoomHistory {
     }
   };
 
-  /** Zúží historii na zakázku (`null` = všechno) a načte její nejnovější zprávy. */
+  /**
+   * Zúží historii na zakázku (`null` = všechno) a načte její nejnovější zprávy. Bez signálu zůstane
+   * všechno, jak je (ADR 0043); když výpadek přeruší až čtení, vrátí se zobrazené zprávy i zúžení.
+   */
   readonly narrow = async (jobId: string | null): Promise<void> => {
-    if (jobId === this.current.jobId && this.current.messages !== null) return;
+    const shown = this.current;
+    if (jobId === shown.jobId && shown.messages !== null) return;
+    if (shown.messages !== null && !isOnline()) return;
     this.set({ jobId, messages: null, hasOlder: false });
     await this.load();
+    if (shown.messages === null || this.current.jobId !== jobId || this.current.messages !== null || !isNetworkFailure(this.current.failure)) return;
+    this.failed = () => this.narrow(jobId);
+    this.set({ jobId: shown.jobId, messages: this.withChangesDuringRead(shown.messages), hasOlder: shown.hasOlder });
   };
 
   /** Dočte starší zprávy před první, kterou obrazovka má. */

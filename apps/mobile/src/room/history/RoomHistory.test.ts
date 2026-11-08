@@ -1,7 +1,10 @@
-import { expect, it } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
+import { afterEach, expect, it } from 'vitest';
 import { networkFailure } from '@/api/rejection';
 import { RoomHistory } from './RoomHistory';
 import { ROOM_PAGE, type RoomMessage, type RoomSource } from './roomSource';
+
+afterEach(() => onlineManager.setOnline(true));
 
 it('chyba v kódu se neschová za proužek „Zkus to znovu“ ani za věčné kolečko', async () => {
   const bug = new TypeError('room.person is undefined');
@@ -178,4 +181,133 @@ it('„Zkusit znovu“ obnovení hlavičky po úspěchu proužek nenechá viset'
   await history.retry();
 
   expect(history.state().failure).toBeNull();
+});
+
+/** Historie po načtení `a`, `b`, jejíž další čtení zpráv dopadne podle toho, co jim test pošle. */
+async function narrowing() {
+  const reads: { resolve: (messages: readonly RoomMessage[]) => void; reject: (failure: unknown) => void }[] = [];
+  let first = true;
+  const source: RoomSource = {
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    messages: () => {
+      if (first) {
+        first = false;
+
+        return Promise.resolve(page('a', 'b'));
+      }
+
+      return new Promise((resolve, reject) => reads.push({ resolve, reject }));
+    },
+    write: async ({ text }) => shown(text),
+    undo: async (id) => ({ ...shown(id), status: 'undone' }),
+  };
+  const history = new RoomHistory(source, null);
+  await history.load();
+  const ids = () => history.state().messages?.map(({ id }) => id);
+
+  return { history, ids, reads };
+}
+
+it('zpráva zapsaná během čtení filtru, které přeruší výpadek, se s vrácenou historií neztratí', async () => {
+  const { history, ids, reads } = await narrowing();
+  const narrowed = history.narrow('job');
+  await history.write({ text: 'nova', channel: 'sms' }, key);
+
+  reads[0]?.reject(networkFailure);
+  await narrowed;
+
+  expect(ids()).toEqual(['a', 'b', 'nova']);
+  expect(history.state().jobId).toBeNull();
+});
+
+it('vrácení hasOlder platí i po přerušeném filtru', async () => {
+  const { history, reads } = await narrowing();
+  const more = history.load();
+  reads[0]?.resolve(fullPageEndingWith('a'));
+  await more;
+  expect(history.state().hasOlder).toBe(true);
+
+  const narrowed = history.narrow('job');
+  expect(history.state().hasOlder).toBe(false);
+  reads[1]?.reject(networkFailure);
+  await narrowed;
+
+  expect(history.state().hasOlder).toBe(true);
+});
+
+it('výpadek staršího filtru nevrátí historii, když řemeslník mezitím zvolil jiný', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  const second = history.narrow('job-2');
+
+  reads[0]?.reject(networkFailure);
+  await first;
+  expect(history.state()).toMatchObject({ jobId: 'job-2', messages: null, loading: true, failure: null });
+
+  reads[1]?.resolve(page('c'));
+  await second;
+  expect(ids()).toEqual(['c']);
+  expect(history.state().jobId).toBe('job-2');
+});
+
+it('výpadek staršího filtru po výpadku novějšího nevrátí historii pod cizí zaškrtnutí', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job-1');
+  const second = history.narrow('job-2');
+
+  reads[1]?.reject(networkFailure);
+  await second;
+  reads[0]?.reject(networkFailure);
+  await first;
+
+  expect(history.state()).toMatchObject({ jobId: 'job-2', messages: null, failure: networkFailure });
+  expect(ids()).toBeUndefined();
+});
+
+it('výpadek filtru bez dat k vrácení zůstane chybou s „Zkusit znovu“', async () => {
+  const replies: Promise<readonly RoomMessage[]>[] = [Promise.reject(networkFailure), Promise.resolve(page('c'))];
+  const source: RoomSource = {
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    messages: () => replies.shift() ?? Promise.reject(networkFailure),
+    write: async () => Promise.reject(networkFailure),
+    undo: async () => Promise.reject(networkFailure),
+  };
+  const history = new RoomHistory(source, null);
+
+  await history.narrow('job');
+
+  expect(history.state()).toMatchObject({ jobId: 'job', messages: null, failure: networkFailure, crash: null });
+});
+
+it('zastaralé čtení filtru nepřepíše zprávy, které mezitím došly, když pak spadlo dočtení', async () => {
+  const { history, ids, reads } = await narrowing();
+  const first = history.narrow('job');
+  const second = history.narrow('job');
+  reads[1]?.resolve(fullPageEndingWith('c'));
+  await second;
+  const older = history.older();
+  reads[2]?.reject(networkFailure);
+  await older;
+  expect(history.state().failure).toBe(networkFailure);
+
+  reads[0]?.reject(networkFailure);
+  await first;
+
+  expect(ids()?.[0]).toBe('c');
+  expect(history.state().jobId).toBe('job');
+});
+
+it('bez signálu a bez zpráv k zachování filtr dál zkusí načíst a řekne proč ne', async () => {
+  onlineManager.setOnline(false);
+  const source: RoomSource = {
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    messages: () => Promise.reject(networkFailure),
+    write: async () => Promise.reject(networkFailure),
+    undo: async () => Promise.reject(networkFailure),
+  };
+  const history = new RoomHistory(source, null);
+
+  await history.narrow('job');
+
+  expect(history.state()).toMatchObject({ jobId: 'job', messages: null, failure: networkFailure });
 });

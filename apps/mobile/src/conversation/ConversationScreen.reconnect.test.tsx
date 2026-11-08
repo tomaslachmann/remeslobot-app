@@ -1,0 +1,110 @@
+import { onlineManager } from '@tanstack/react-query';
+import { act } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { RETRY_WINDOW_MS, SIGNAL_SETTLE_MS } from '@/api/interruptedWrites/interruptedWriteRetry';
+import { networkFailure } from '@/api/rejection';
+import { entry, MESSAGES_PATH, open, page, PROPOSALS_PATH, requests } from '@/testSupport/conversationScreen';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => resetNativeSystem());
+afterEach(async () => {
+  vi.useRealTimers();
+  await unmountAll();
+  onlineManager.setOnline(true);
+});
+
+type Reply = { status: number; body?: unknown } | 'network';
+
+const TEXT = 'Zavolej Horákové.';
+const flush = (ms = 0) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const setOnline = async (online: boolean) => {
+  await act(async () => onlineManager.setOnline(online));
+  await flush();
+};
+const approval = {
+  status: 'pending',
+  free_text_field: null,
+  requires_signature: false,
+  created_at: '2026-11-06T09:00:00Z',
+  room_id: null,
+  turn_id: null,
+  appointments: [],
+  id: 'p-reply',
+  type: 'approval',
+  payload: { text: 'Poslat Novákovi odpověď?', command: { type: 'customer_reply', input: { reply: { text: 'Můžu v pátek v 8:00.', claims: [] } } } },
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+};
+const today = { status: 200, body: page([entry(1, 'assistant', 'Dnešní věta.')], { changes: null }) };
+
+/** Rozhovor nad serverem, jehož zápisy odpovídají ze seznamu; časovače jsou od otevření v rukou testu. */
+async function conversation(replies: Reply[], proposals: unknown[] = []) {
+  const opened = await open((request) => (request.method === 'GET' ? today : (replies.shift() ?? 'network')), () => ({ status: 200, body: { proposals } }), { retryInterruptedWrites: true });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+  return opened;
+}
+
+const send = async (screen: Awaited<ReturnType<typeof open>>['screen'], text: string) => {
+  await act(async () => byType(screen, 'TextInput')[0]?.props.onChangeText(text));
+  await tap(byLabel(screen, 'Odeslat'));
+  await flush();
+};
+const input = (screen: Awaited<ReturnType<typeof open>>['screen']) => byType(screen, 'TextInput')[0]?.props.value;
+
+it('zpráva Báře přerušená výpadkem odejde po připojení se stejným ID a text se nevrátí do pole', async () => {
+  const { screen, server } = await conversation(['network', { status: 200, body: entry(2, 'tradesman', TEXT) }]);
+  await send(screen, TEXT);
+  await setOnline(false);
+  await flush(SIGNAL_SETTLE_MS + 5_000);
+
+  expect(input(screen)).toBe('');
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
+
+  await setOnline(true);
+  await flush();
+
+  const puts = requests(server, 'PUT', MESSAGES_PATH);
+  expect(puts).toHaveLength(2);
+  expect(puts[1]?.path).toBe(puts[0]?.path);
+  expect(input(screen)).toBe('');
+});
+
+it('když signál nepřijde včas, text se vrátí do pole a chyba se ukáže jako dnes', async () => {
+  const { screen, server } = await conversation(['network']);
+  await send(screen, TEXT);
+  await setOnline(false);
+
+  await flush(RETRY_WINDOW_MS);
+  await flush();
+
+  expect(requests(server, 'PUT', MESSAGES_PATH)).toHaveLength(1);
+  expect(input(screen)).toBe(TEXT);
+  expect(textsOf(screen)).toContain(networkFailure.message);
+});
+
+it('schválení přerušené výpadkem se po připojení dokončí se stejným klíčem a jednou', async () => {
+  const ANSWER = `${PROPOSALS_PATH}/p-reply/answer`;
+  const { screen, server } = await conversation(['network', { status: 200, body: { proposal_id: 'p-reply', status: 'answered' } }], [approval]);
+
+  await tap(buttonNamed(screen, 'Schválit'));
+  await flush();
+  await setOnline(false);
+  await flush(SIGNAL_SETTLE_MS + 5_000);
+
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
+
+  await setOnline(true);
+  await flush();
+
+  const answers = requests(server, 'POST', ANSWER);
+  expect(answers).toHaveLength(2);
+  expect(answers[1]?.headers.get('Idempotency-Key')).toBe(answers[0]?.headers.get('Idempotency-Key'));
+});

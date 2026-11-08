@@ -4,8 +4,8 @@ import { requestKey, type RequestKey } from './RequestKey';
  * Jedna akce uživatele, kterou jde po výpadku sítě zopakovat (ťuknout znovu). Opakování nese
  * stejný klíč, takže když první požadavek na server došel, akce se neprovede dvakrát (ADR 0043).
  * Klíč se obnoví, až server odpoví (jakoukoli odpovědí), nebo když uživatel změní vstup
- * (`reset`): další ťuknutí je pak nová akce. Nic se samo neopakuje ani nečeká ve frontě;
- * opakování po připojení řeší #112.
+ * (`reset`): další ťuknutí je pak nová akce. Nic nečeká ve frontě; krátké opakování rozběhnutého
+ * požadavku po připojení je v klientovi API (`interruptedWriteRetry`), tady se ho nic netýká.
  */
 export class IdempotentWrite {
   private readonly key: ReturnType<typeof requestKey>;

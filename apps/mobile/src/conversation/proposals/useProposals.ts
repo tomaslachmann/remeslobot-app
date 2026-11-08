@@ -33,7 +33,7 @@ export type ProposalCards = {
  * (`null`, dokud se nenačte): každý nový záznam může být místo návrhu nebo jeho vyřízení, seznam se
  * proto načte znovu. `today` je dnešek firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne
  * v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu. Nic se
- * neopakuje samo a nic nečeká ve frontě (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka
+ * opakuje jen rozběhnuté odeslání přerušené výpadkem (`interruptedWriteRetry`), nic nečeká ve frontě (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka
  * o návrzích mlčí a výsledek i neúspěch řekne po návratu.
  */
 export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean) {

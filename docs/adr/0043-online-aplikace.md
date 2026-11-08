@@ -25,3 +25,6 @@ Mobilní aplikace i všechny kanály běží online. V telefonu není fronta akc
 
 Upřesnění z implementace (#170):
 - Idempotenční klíč požadavku nese hlavička `Idempotency-Key` s UUIDv7 (rozhodnutí manažera k #32). Na serveru ho ověří sdílené middleware `idempotent` (`RequireIdempotencyKey`) u každého zápisového endpointu volaného z mobilu (#414; výjimky se zdůvodněním, třeba přihlášení nebo zpráva rozhovoru s ID záznamu z telefonu, hlídá architektonický test `tests/Arch/IdempotentWritesTest.php`), a kontroler ho předá `Actions::run`; idempotence sama zůstává jen tam (ADR 0035). Bez platného klíče je požadavek 422, klíč jiného příkazu (jiné tělo nebo jiný endpoint) je u takového požadavku odmítnutí `idempotency_key_reused`; kolize klíče, který odvodil server, zůstává chybou 500. Kontrakt hlavičku u takových endpointů uvádí jako povinnou.
+
+Upřesnění z implementace (#112):
+- Zápis, který už běžel a přerušil ho výpadek (síťová chyba nebo časový strop), klient API sám zopakuje se stejným klíčem: nejvýš třikrát, poslední pokus smí začít nejpozději 60 s po odeslání. Čeká jen rozběhnutý požadavek v paměti, nic se neukládá a po restartu nepokračuje. Co začalo bez signálu, se neopakuje. Platí jen pro cesty, kde klíč drží server (`params.header` podle kontraktu a zpráva rozhovoru s ID záznamu); přihlášení, kód SMS a odhlášení se samy neopakují.

@@ -5,8 +5,8 @@ import type { SignInDependencies } from '@/signIn/submitSignIn';
 import { fakeServer, memoryStore } from './fakeServer';
 
 /** Závislosti přihlášení nad falešným serverem; ID zařízení `device-1`, `device-2`… */
-export function signInDeps(handler: Parameters<typeof fakeServer>[0]) {
-  const server = fakeServer(handler);
+export function signInDeps(handler: Parameters<typeof fakeServer>[0], options?: Parameters<typeof fakeServer>[1]) {
+  const server = fakeServer(handler, options);
   const store = memoryStore();
   let devices = 0;
   const deps: SignInDependencies = {

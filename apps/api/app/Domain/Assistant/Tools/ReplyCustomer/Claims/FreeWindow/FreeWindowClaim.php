@@ -85,7 +85,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
             return null;
         }
 
-        return self::instant($startsAt) === null ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
+        return IsoTimeRange::instant($startsAt) === null ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
     }
 
     public function riskType(): string
@@ -117,18 +117,12 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         if ($startsAt === null) {
             return $window->during;
         }
-        $start = self::instant($startsAt);
+        $start = IsoTimeRange::instant($startsAt);
         if ($start === null || $start >= $window->during->end) {
             return null;
         }
         $during = new TimeRange($start, $window->minutes === null ? $window->during->end : $start->addMinutes($window->minutes));
 
         return $window->during->contains($during) ? $during : null;
-    }
-
-    /** Začátek z `starts_at`; `null` = není to čas v ISO 8601 s posunem. Konec jen doplní interval, aby rozhodl tvar. */
-    private static function instant(mixed $startsAt): ?CarbonImmutable
-    {
-        return IsoTimeRange::fromFields(['starts_at' => $startsAt, 'ends_at' => '9999-12-31T23:59:59+00:00'])?->start;
     }
 }

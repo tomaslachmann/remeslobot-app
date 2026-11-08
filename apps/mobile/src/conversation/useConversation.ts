@@ -37,12 +37,13 @@ export function useConversation(userId: string, companyId: string) {
   const [streamEnded, setStreamEnded] = useState<ReadonlySet<string>>(new Set());
   const endTurn = useCallback((turnId: string) => setStreamEnded((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
   // Po výpadku `done` nedokazuje, že věta je vidět: text z výpadku utekl a rozepsanou větu smazal `onOpen`.
-  // Konec platí jen u tahu, který od obnovení spojení ukázal, jestli věta přijde: textem, voláním nástroje
-  // nebo chybou. Karta ostatních čeká na záznam věty, a když nepřijde, na ticho (`useCardReveal`, #678).
+  // Konec platí jen u tahu, o kterém od obnovení spojení víme, že jeho věta neutekla: po volání nástroje
+  // slyšíme další odpověď od začátku a po chybě věta nepřijde. Text to nedokazuje, po výpadku může být jen
+  // konec věty. Karta ostatních čeká na záznam věty, a když nepřijde, na ticho (`useCardReveal`, #678).
   // `null`: výpadek nebyl a platí každý konec.
   const [heardTurns, setHeardTurns] = useState<ReadonlySet<string> | null>(null);
   const turnHeard = useCallback((turnId: string) => setHeardTurns((current) => (current === null || current.has(turnId) ? current : new Set(current).add(turnId))), []);
-  const connectedBefore = useRef(false);
+  const streamInterrupted = useRef(false);
   const endedTurns = useMemo(() => (heardTurns === null ? streamEnded : new Set([...streamEnded].filter((turnId) => heardTurns.has(turnId)))), [heardTurns, streamEnded]);
   // Tahy, které aplikace viděla ve streamu, z jakékoli události tahu: tah může začít voláním nástroje
   // bez textu a rozepsaná věta po obnovení spojení zmizí dřív, než dorazí záznamy tahu. Karta tahu na
@@ -82,9 +83,9 @@ export function useConversation(userId: string, companyId: string) {
       openConversationSocket(companyId, {
         onMessage,
         onOpen: () => {
-          // První otevření spojení výpadek není, každé další ano (i návrat z pozadí).
-          if (connectedBefore.current) setHeardTurns(new Set());
-          connectedBefore.current = true;
+          // První otevření spojení výpadek není, každé další ano (i návrat z pozadí, ten `onClose` nezavolá).
+          if (streamInterrupted.current) setHeardTurns(new Set());
+          streamInterrupted.current = true;
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam. Smazat hned, ne až po
           // dočtení: tah po obnovení může mluvit dál a nový text by se přilepil k useknuté větě.
           setDraft(null);
@@ -96,7 +97,11 @@ export function useConversation(userId: string, companyId: string) {
           // nepustí (`heardTurns`): když nepřijde ani věta, kartu po tichu ukáže `useCardReveal`.
           void reconnected().then(refreshProposals);
         },
-        onClose: () => setDraft(closeDraft),
+        onClose: () => {
+          // I první pokus o spojení, který spadl: tah mezitím běží a stream z něj ukáže jen konec.
+          streamInterrupted.current = true;
+          setDraft(closeDraft);
+        },
       }),
     [companyId, onMessage, openConversationSocket, reconnected, refreshProposals, round],
   );
@@ -145,7 +150,7 @@ export function useConversation(userId: string, companyId: string) {
     newestSeq,
     /** Tahy, o kterých stream řekl, že skončily (`done`, `error`), a po výpadku jen ty, jejichž konci jde věřit; ticho si hlídá `useCardReveal`. */
     endedTurns,
-    /** Tahy, které aplikace viděla ve streamu a které neskončily; i bez textu a i když rozepsaná věta zmizela. */
+    /** Tahy, které aplikace viděla ve streamu a které neskončily, po výpadku i ty, jejichž konci nejde věřit; i bez textu a i když rozepsaná věta zmizela. */
     liveTurns,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),

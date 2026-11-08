@@ -124,7 +124,8 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * nejsou (`useProposals`). Návrh bez záznamu z tahu, který dnešek zná (řádek dneška, rozepsaná věta
  * nebo `liveTurns`), na větu svého tahu čeká (#651); stojí pod ní a jejími kartami, a dokud tah řádek
  * nemá, podle času. Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po
- * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla ve streamu a které neskončily.
+ * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla ve streamu a které neskončily, po výpadku
+ * i ty, jejichž konci nejde věřit.
  */
 export function conversationRows(
   pages: readonly ConversationDay[],

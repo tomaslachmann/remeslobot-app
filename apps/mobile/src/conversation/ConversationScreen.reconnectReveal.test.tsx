@@ -2,7 +2,7 @@ import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ENTRIES_PATH, entry, open, page } from '@/testSupport/conversationScreen';
-import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setAppState } from '@/testSupport/nativeMock';
 import { buttonNamed, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
@@ -47,8 +47,8 @@ const elapse = async (ms: number, steps = 10) => {
   for (let step = 0; step < steps; step++) await act(async () => vi.advanceTimersByTimeAsync(ms / steps));
 };
 
-/** Rozhovor nad falešným serverem. Jako v aplikaci se spojení nejdřív poprvé otevře. */
-async function conversation() {
+/** Rozhovor nad falešným serverem. Jako v aplikaci se spojení nejdřív poprvé otevře; `connected: false`: první pokus teprve poběží. */
+async function conversation(connected = true) {
   const server = { stored: [] as ConversationEntry[], shown: [] as unknown[] };
   const { screen, socket } = await open(
     (request) =>
@@ -58,7 +58,7 @@ async function conversation() {
     () => ({ status: 200, body: { proposals: server.shown } }),
   );
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  await act(async () => socket.opened());
+  if (connected) await act(async () => socket.opened());
   await elapse(50);
   const event = async (type: 'text_delta' | 'done' | 'error', fields: object = {}, turn = TURN) => {
     await act(async () => socket.emit({ type: 'turn_event', turn_id: turn, event: { type, ...fields } as never }));
@@ -83,7 +83,7 @@ async function conversation() {
     await added(3);
   };
 
-  return { screen, server, event, reconnect, raised, added, sentenceArrives };
+  return { screen, server, socket, event, reconnect, raised, added, sentenceArrives };
 }
 
 const hasProposal = (screen: TestInstance) => buttonNamed(screen, 'Potvrdit') !== undefined;
@@ -149,9 +149,11 @@ it.each(variants)('výpadek a konec tahu před záznamem věty: %s se neukáže 
   expect(nativeSystem.announcements).toEqual(heard);
 });
 
-it('tah začal až během výpadku a stream ukáže jen jeho konec: karta čeká na větu', async () => {
-  const setup = await conversation();
-  const { screen, server, event, reconnect, added, sentenceArrives } = setup;
+it.each([
+  ['po výpadku', true],
+  ['po nepovedených pokusech o první spojení', false],
+])('tah běžel bez spojení a stream ukáže jen jeho konec (%s): karta čeká na větu', async (_case, connected) => {
+  const { screen, server, event, reconnect, added, sentenceArrives } = await conversation(connected);
   await reconnect();
   server.shown = [appointment];
   server.stored = [reference];
@@ -233,20 +235,65 @@ it('tah po výpadku, který voláním nástroje ukázal, že žije: konec bez te
   expect(nativeSystem.announcements).toEqual([BLOCK_ARRIVED]);
 });
 
-it('výpadek a tah dál píše: po doběhnutí věty se karta nezdrží, záznam ji přečte', async () => {
+it('výpadek a tah dál píše: zlomek věty kartu nepustí, ta čeká na záznam celé věty', async () => {
   const { screen, server, event, reconnect, raised, sentenceArrives } = await conversation();
-  await event('text_delta', { text: 'Zákazník napsal ' });
+  await event('text_delta', { text: 'Zákazník napsal kvůli ' });
   server.shown = [appointment];
   await raised();
   await reconnect();
-  await event('text_delta', { text: SENTENCE });
+  await event('text_delta', { text: 'pátku.' });
   await event('done', END);
   await speak();
 
-  expect(hasProposal(screen)).toBe(true);
+  expect(hasProposal(screen)).toBe(false);
   expect(nativeSystem.announcements).toEqual([]);
 
   await sentenceArrives([]);
+  await speak();
+
+  expect(hasProposal(screen)).toBe(true);
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+});
+
+it('opakovaný výpadek: tah, který po prvním ukázal, že žije, po druhém kartu před větou nepustí', async () => {
+  const { screen, server, event, reconnect, added, sentenceArrives } = await conversation();
+  await reconnect();
+  await event('done', { stop_reason: 'tool_call' });
+  server.stored = [dayBlock];
+  await added(2);
+  expect(hasBlock(screen)).toBe(false);
+
+  await reconnect();
+  await event('done', END);
+  await speak();
+  expect(hasBlock(screen)).toBe(false);
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await sentenceArrives([dayBlock]);
+  await speak();
+
+  expect(hasBlock(screen)).toBe(true);
+  expect(nativeSystem.announcements).toEqual([SENTENCE]);
+});
+
+it('návrat z pozadí je výpadek: konec tahu kartu před větou nepustí', async () => {
+  const { screen, server, socket, event, raised, sentenceArrives } = await conversation();
+  await event('text_delta', { text: 'Zákazník napsal ' });
+  server.shown = [appointment];
+  await raised();
+  await act(async () => setAppState('background'));
+  await act(async () => setAppState('active'));
+  await act(async () => socket.opened());
+  await elapse(50);
+  await event('done', END);
+  await speak();
+  expect(hasProposal(screen)).toBe(false);
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await sentenceArrives([]);
+  await speak();
+
+  expect(hasProposal(screen)).toBe(true);
   expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
 });
 

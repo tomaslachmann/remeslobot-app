@@ -30,7 +30,7 @@ export type StreamContext = {
   setDraft: (update: (current: Draft | null) => Draft | null) => void;
   /** Přišla událost tahu (i `done` po volání nástroje bez textu): aplikace tah viděla, jeho karta čeká na větu. */
   turnSeen: (turnId: string) => void;
-  /** Od obnovení spojení je jasné, jestli věta tahu přijde (text, volání nástroje, chyba): jeho konci jde věřit. */
+  /** Od obnovení spojení je jisté, že věta tahu neutekla (po volání nástroje jde další odpověď od začátku, po chybě nepřijde): jeho konci jde věřit. Text to nedokazuje, může to být jen konec věty. */
   turnHeard: (turnId: string) => void;
   /** Tah skončil: karta bez věty už na nic nečeká. */
   endTurn: (turnId: string) => void;
@@ -39,14 +39,12 @@ export type StreamContext = {
 };
 
 const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: string }> = {
-  text_delta: ({ text }, { turnId, today, setDraft, turnHeard }) => {
-    turnHeard(turnId);
+  text_delta: ({ text }, { turnId, today, setDraft }) =>
     setDraft((current) =>
       current && current.turnId === turnId && !current.closed && !answered(current, today())
         ? { ...current, text: current.text + text }
         : { turnId, text, afterSeq: today().at(-1)?.seq ?? 0, closed: false },
-    );
-  },
+    ),
   // Text z volání modelu skončil. Celá odpověď přijde jako záznam, ten ho nahradí. Po volání
   // nástroje tah pokračuje dalším voláním modelu.
   done: ({ stop_reason: reason }, { turnId, setDraft, turnHeard, endTurn }) => {

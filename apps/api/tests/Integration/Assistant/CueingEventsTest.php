@@ -27,6 +27,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\CheckConstraints;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
@@ -39,6 +40,11 @@ use Tests\Support\Rooms;
  * Kdo je podnět, říká typ události (`Cueing`): jádro se podle druhu nevětví. Tady přímo proti typům,
  * včetně stavů, na které se v testu přes konzumenta nedá snadno dojít.
  */
+
+uses(CleanDatabase::class);
+
+// Řemeslníkem stažený návrh je schválení odloženého `test_command`, který je jen v testovacích modulech.
+beforeEach(fn () => Proposals::registerTestModules());
 
 /**
  * @param  array<string, mixed>  $payload
@@ -161,6 +167,7 @@ it('vyřízený návrh v místnosti budí jen, když nevyšel', function (Settle
 it('stažený návrh v místnosti budí jen, když ho stáhl člověk', function (Closure $withdraw, bool $cues) {
     $a = Companies::create('Hájek podlahy');
     $room = Proposals::room($a);
+    /** @var string $withdrawn ID návrhu z datasetu */
     $withdrawn = $withdraw($a, $room);
     $subject = cueOf($a, new ProposalSettled, ['subject_id' => $room, 'outcome' => 'withdrawn', 'step_id' => null], $withdrawn);
 

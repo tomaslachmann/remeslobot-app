@@ -20,6 +20,13 @@
         @if ($error !== null)
             <p role="alert">{{ $error }}</p>
         @endif
+        @if ($gateway !== '')
+            <section id="storefront-live" data-slug="{{ $slug }}" data-gateway="{{ $gateway }}" data-assistant="{{ $assistantName }}">
+                <div id="storefront-replies" role="log" aria-label="Odpovědi"></div>
+                <p id="storefront-typing" role="status"></p>
+            </section>
+            <script src="{{ rtrim($gateway, '/') }}/storefront-client.js" defer></script>
+        @endif
         <form method="post" action="{{ route('storefront.send', ['slug' => $slug]) }}">
             <input type="hidden" name="_token" value="{{ $token }}">
             <label for="text">Zpráva</label>

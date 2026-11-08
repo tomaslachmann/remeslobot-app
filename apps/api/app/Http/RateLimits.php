@@ -6,6 +6,7 @@ use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
 use App\Http\Responses\SignInError;
 use App\Http\Routing\RouteMiddleware;
+use App\Http\Storefront\StorefrontLiveAccess;
 use App\Support\Network\ClientAddress;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -26,6 +27,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Registr firem: jeden uživatel nesmí vyčerpat limit ARES pro celý server (MF omezuje provoz
  * nad 500 dotazů za minutu z jedné adresy). Odpověď 429 má stejný tvar jako u přihlášení.
+ *
+ * Živá výloha (#24): stejný limit jako u přihlášení chrání PHP před dotazováním, to je ale jen
+ * pojistka; hlavní stropy drží gateway (`apps/gateway/src/storefront/limits.ts`).
  */
 final class RateLimits
 {
@@ -35,8 +39,16 @@ final class RateLimits
 
     public const string BUSINESS_REGISTER = 'business-register';
 
+    public const string STOREFRONT_LIVE = 'storefront-live';
+
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
+
+    /** Dotazů živé výlohy na relaci: 3 karty × 80 dotazů za minutu (750 ms během tahu). */
+    private const int STOREFRONT_LIVE_PER_SESSION_PER_MINUTE = 240;
+
+    /** Dotazů bez platné relace: gateway i kdokoli napřímo; nic z toho nemá vracet data. */
+    private const int STOREFRONT_LIVE_ANONYMOUS_PER_MINUTE = 30;
 
     public static function register(): void
     {
@@ -73,7 +85,19 @@ final class RateLimits
             self::BUSINESS_REGISTER => fn (Request $request) => self::respond(
                 Limit::perMinute(self::BUSINESS_REGISTER_PER_MINUTE)->by('business-register:'.hash('sha256', (string) $request->bearerToken())),
             ),
+            self::STOREFRONT_LIVE => fn (Request $request) => self::respond(self::storefrontLive($request)),
         ];
+    }
+
+    /**
+     * Relace, která na výloze psala, má vlastní počítadlo (adresa je za gateway pořád stejná). Bez
+     * ní se počítá podle adresy; podvržená cookie si tak nevyrobí nové počítadlo při každém dotazu.
+     */
+    private static function storefrontLive(Request $request): Limit
+    {
+        return StorefrontLiveAccess::isOpenAnywhere($request)
+            ? Limit::perMinute(self::STOREFRONT_LIVE_PER_SESSION_PER_MINUTE)->by('storefront-live:session:'.StorefrontLiveAccess::sessionKey($request))
+            : Limit::perMinute(self::STOREFRONT_LIVE_ANONYMOUS_PER_MINUTE)->by('storefront-live:address:'.ClientAddress::key($request->ip()));
     }
 
     private static function respond(Limit $limit, bool $alertOperator = false): Limit

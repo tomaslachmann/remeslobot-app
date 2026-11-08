@@ -1,0 +1,194 @@
+import { runInNewContext } from 'node:vm';
+import { afterEach, expect, it, vi } from 'vitest';
+import { start, stopAll } from '../conversation/testing/harness.ts';
+
+afterEach(stopAll);
+
+/** Falešný `WebSocket`, ať test řídí výpadky. */
+class FakeSocket {
+  static opened: FakeSocket[] = [];
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  closedByClient = false;
+
+  constructor(readonly url: URL) {
+    FakeSocket.opened.push(this);
+  }
+
+  deliver(event: unknown): void {
+    this.onmessage?.({ data: JSON.stringify(event) });
+  }
+
+  drop(code = 1006): void {
+    this.onclose?.({ code });
+  }
+
+  close(): void {
+    this.closedByClient = true;
+  }
+}
+
+/**
+ * Skript tak, jak ho dostane prohlížeč, spuštěný nad falešným DOM. Odhalí i kód, který by v
+ * obyčejném skriptu neběžel (třeba `import`).
+ */
+async function browser() {
+  FakeSocket.opened = [];
+  const { app } = await start({});
+  const script = await (await fetch(`http://127.0.0.1:${app}/storefront-client.js`)).text();
+
+  const replies: string[] = [];
+  const typing = { textContent: '' };
+  const view = { dataset: { slug: 'podlahy', gateway: 'http://gateway.test', assistant: 'Honza' } };
+  const nodes: Record<string, unknown> = {
+    '#storefront-live': view,
+    '#storefront-replies': { append: (node: { textContent: string }) => replies.push(node.textContent) },
+    '#storefront-typing': typing,
+  };
+  const listeners: Record<string, ((event: unknown) => void)[]> = {};
+  const on = (name: string, listener: (event: unknown) => void) => {
+    (listeners[name] ??= []).push(listener);
+  };
+  const fire = (name: string, event: unknown = {}) => { for (const listener of listeners[name] ?? []) listener(event); };
+  const timers = new Map<number, () => void>();
+  const delays: number[] = [];
+  let nextTimer = 0;
+  const document = {
+    visibilityState: 'visible',
+    querySelector: (selector: string) => nodes[selector] ?? null,
+    createElement: () => ({ textContent: '' }),
+    addEventListener: on,
+  };
+  const window = {
+    setTimeout: (run: () => void, delay: number) => {
+      delays.push(delay);
+      timers.set(++nextTimer, run);
+
+      return nextTimer;
+    },
+    clearTimeout: (id: number | undefined) => { if (id !== undefined) timers.delete(id); },
+    addEventListener: on,
+  };
+
+  runInNewContext(script, { document, window, location: { href: 'http://vyloha.test/podlahy' }, URL, WebSocket: FakeSocket, Math, JSON, Set, String });
+
+  return {
+    replies,
+    typing,
+    document,
+    fire,
+    timers,
+    delays,
+    /** Spustí čekající znovupřipojení; vrátí, jestli nějaké bylo. */
+    wake: () => {
+      const pending = [...timers];
+      timers.clear();
+      for (const [, run] of pending) run();
+
+      return pending.length > 0;
+    },
+    last: () => FakeSocket.opened.at(-1) as FakeSocket,
+  };
+}
+
+const message = (id: string, cursor: string) => ({ type: 'message', id, text: `Text ${id}`, cursor });
+
+it('ukáže psaní jménem z persony a po výpadku se znovu připojí od kurzoru bez zdvojení', async () => {
+  const page = await browser();
+  expect(FakeSocket.opened).toHaveLength(1);
+  expect(page.last().url.href).toBe('ws://gateway.test/storefront/live/podlahy?after=0%3A0');
+
+  page.last().deliver({ type: 'typing', active: true });
+  expect(page.typing.textContent).toBe('Honza píše…');
+  page.last().deliver(message('a', '1:1'));
+  page.last().deliver({ type: 'typing', active: false });
+  expect(page.typing.textContent).toBe('');
+
+  page.last().deliver({ type: 'typing', active: true });
+  page.last().drop();
+  expect(page.typing.textContent).toBe('');
+  expect(page.wake()).toBe(true);
+  expect(FakeSocket.opened).toHaveLength(2);
+  expect(page.last().url.searchParams.get('after')).toBe('1:1');
+
+  // Laravel znovu pošle i to, co klient už má, a pak zmeškanou zprávu.
+  page.last().deliver(message('a', '1:1'));
+  page.last().deliver(message('b', '2:1'));
+  expect(page.replies).toEqual(['Text a', 'Text b']);
+});
+
+it('kód 1008 a 1000 znovupřipojení ukončí; po návratu na stránku se zkusí znovu', async () => {
+  const page = await browser();
+
+  page.last().drop(1008);
+  expect(page.wake()).toBe(false);
+  expect(FakeSocket.opened).toHaveLength(1);
+
+  page.fire('focus');
+  expect(FakeSocket.opened).toHaveLength(2);
+  page.last().drop(1000);
+  expect(page.wake()).toBe(false);
+  expect(FakeSocket.opened).toHaveLength(2);
+});
+
+it('odmítnutí při handshaku nevede k věčným pokusům a čas čekání roste, dokud nepřijde událost', async () => {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(1);
+  const page = await browser();
+
+  page.last().drop();
+  let rounds = 1;
+  while (page.wake()) {
+    page.last().drop();
+    rounds += 1;
+    expect(rounds).toBeLessThan(20);
+  }
+  expect(rounds).toBe(8);
+  expect(FakeSocket.opened).toHaveLength(8);
+  random.mockRestore();
+});
+
+it('čekání roste, dokud nepřijde událost; samotné otevření spojení ho nenuluje', async () => {
+  const random = vi.spyOn(Math, 'random').mockReturnValue(1);
+  const page = await browser();
+
+  page.last().drop();
+  page.wake();
+  page.last().drop();
+  page.wake();
+  page.last().drop();
+  expect(page.delays).toEqual([500, 1000, 2000]);
+  page.wake();
+
+  page.last().deliver({ type: 'typing', active: false });
+  page.last().drop();
+  expect(page.delays.at(-1)).toBe(500);
+  random.mockRestore();
+});
+
+it('skrytá karta spojení zavře a po návratu dočte od kurzoru', async () => {
+  const page = await browser();
+  const first = page.last();
+  first.deliver(message('a', '1:1'));
+
+  page.document.visibilityState = 'hidden';
+  page.fire('visibilitychange');
+  expect(first.closedByClient).toBe(true);
+  expect(page.timers.size).toBe(0);
+  expect(FakeSocket.opened).toHaveLength(1);
+
+  page.document.visibilityState = 'visible';
+  page.fire('visibilitychange');
+  expect(FakeSocket.opened).toHaveLength(2);
+  expect(page.last().url.searchParams.get('after')).toBe('1:1');
+});
+
+it('po zavření stránky nezkouší připojení a při návratu z cache se vrátí', async () => {
+  const page = await browser();
+
+  page.fire('pagehide');
+  expect(page.last().closedByClient).toBe(true);
+  expect(page.wake()).toBe(false);
+
+  page.fire('pageshow', { persisted: true });
+  expect(FakeSocket.opened).toHaveLength(2);
+});

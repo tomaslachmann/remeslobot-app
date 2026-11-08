@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kontrakt.remeslobot/events/turn.json",
+  "title": "TurnEvent",
+  "description": "Události tahu. Výloha smí dostat jen typing a message.",
+  "oneOf": [
+    { "$ref": "#/$defs/typing" },
+    { "$ref": "#/$defs/message" },
+    { "$ref": "#/$defs/block" },
+    { "$ref": "#/$defs/proposal" }
+  ],
+  "$defs": {
+    "typing": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "typing" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["type", "active"],
+      "additionalProperties": false
+    },
+    "message": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "message" },
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "cursor": { "type": "string", "pattern": "^[0-9]+:[0-9]+$" }
+      },
+      "required": ["type", "id", "text", "cursor"],
+      "additionalProperties": false
+    },
+    "block": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "block" },
+        "entry_id": { "type": "string" }
+      },
+      "required": ["type", "entry_id"],
+      "additionalProperties": false
+    },
+    "proposal": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "proposal" },
+        "proposal_id": { "type": "string" }
+      },
+      "required": ["type", "proposal_id"],
+      "additionalProperties": false
+    }
+  }
+}

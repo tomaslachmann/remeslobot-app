@@ -1,9 +1,9 @@
-// Hygiena spojení aplikací (#219, review S2). Ping/pong: spojení, které na ping do dalšího
-// úderu neodpoví, gateway ukončí (`terminate()`), aby relé neposílalo do mrtvého spojení.
-// Opakované ověření: gateway se periodicky znovu zeptá API (`GET /me`) a spojení uživatele,
+// Hygiena spojení aplikací (#219, review S2): ping/pong drží `Heartbeat`. Opakované ověření: gateway se periodicky znovu zeptá API (`GET /me`) a spojení uživatele,
 // který se odhlásil nebo už není členem firmy, zavře. Ověřuje se periodicky, ne při doručení:
 // doručení kousku textu tak nečeká na API a nejdéle za `recheckMs` stream přestane.
 import type { WebSocket } from 'ws';
+import { CLOSE_UNAUTHORIZED } from '../connection/handshake.ts';
+import { Heartbeat, HEARTBEAT_MS } from '../connection/heartbeat.ts';
 import type { Identify } from './identify.ts';
 
 export interface WatchOptions {
@@ -17,45 +17,33 @@ interface Watched {
   authorization: string;
   company: string;
   user: string;
-  alive: boolean;
 }
-
-/** Kód zavření, když ověření u API už neprojde (porušení pravidel přístupu). */
-export const CLOSE_UNAUTHORIZED = 1008;
 
 export class Watcher {
   private readonly watched = new Map<WebSocket, Watched>();
-  private readonly timers: NodeJS.Timeout[];
+  private readonly heartbeat: Heartbeat;
+  private readonly recheckTimer: NodeJS.Timeout;
 
-  constructor(private readonly identify: Identify, { heartbeatMs = 30_000, recheckMs = 60_000 }: WatchOptions = {}) {
-    this.timers = [setInterval(() => this.beat(), heartbeatMs), setInterval(() => void this.recheck(), recheckMs)];
-    for (const timer of this.timers) timer.unref();
+  constructor(private readonly identify: Identify, { heartbeatMs = HEARTBEAT_MS, recheckMs = 60_000 }: WatchOptions = {}) {
+    this.heartbeat = new Heartbeat(heartbeatMs);
+    this.recheckTimer = setInterval(() => void this.recheck(), recheckMs);
+    this.recheckTimer.unref();
   }
 
   /** Hlídá spojení ověřeného uživatele; vrátí funkci, která hlídání ukončí. */
   add(ws: WebSocket, authorization: string, company: string, user: string): () => void {
-    const watched: Watched = { authorization, company, user, alive: true };
-    this.watched.set(ws, watched);
-    ws.on('pong', () => {
-      watched.alive = true;
-    });
+    this.watched.set(ws, { authorization, company, user });
+    const forget = this.heartbeat.add(ws);
 
-    return () => this.watched.delete(ws);
+    return () => {
+      forget();
+      this.watched.delete(ws);
+    };
   }
 
   stop(): void {
-    for (const timer of this.timers) clearInterval(timer);
-  }
-
-  private beat(): void {
-    for (const [ws, watched] of this.watched) {
-      if (!watched.alive) {
-        ws.terminate();
-        continue;
-      }
-      watched.alive = false;
-      ws.ping();
-    }
+    this.heartbeat.stop();
+    clearInterval(this.recheckTimer);
   }
 
   private async recheck(): Promise<void> {

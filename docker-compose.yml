@@ -43,6 +43,7 @@ x-process-environment: &process-environment
   <<: *app-environment
   GATEWAY_URL: ${GATEWAY_RELAY_SECRET:+http://gateway:8081}
   GATEWAY_RELAY_SECRET: ${GATEWAY_RELAY_SECRET:-}
+  STOREFRONT_GATEWAY_URL: ${STOREFRONT_GATEWAY_URL-http://localhost:8080}
 
 x-process: &process
   <<: *app
@@ -159,6 +160,8 @@ services:
       INTERNAL_PORT: "8081"
       # Ověření aplikace přes `GET /me`; adresa včetně `/api` jako `servers` v kontraktu.
       API_URL: http://api:8000/api
+      STOREFRONT_ORIGIN: ${STOREFRONT_ORIGIN-http://localhost:8000}
+      STOREFRONT_TRUSTED_PROXIES: ${STOREFRONT_TRUSTED_PROXIES:-0}
       GATEWAY_RELAY_SECRET: ${GATEWAY_RELAY_SECRET:-}
     ports:
       - "8080:8080"

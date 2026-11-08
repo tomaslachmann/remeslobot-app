@@ -24,7 +24,7 @@ final readonly class StorefrontMessages
         // TODO(#669): vazba relace na člověka je jen přehrání tohoto idempotenčního klíče
         // v `action_invocations`. Rozbije ji výmaz člověka, retence záznamu příkazů (#296)
         // i změna veřejných vlastností `CreatePerson`; skutečná relace výlohy vznikne v #669.
-        $key = "storefront:{$provider}:".hash('sha256', $session);
+        $key = self::key($session, $provider);
         $result = $this->actions->run($actor, new CreatePerson(roles: [PersonRole::Customer]), $key);
         $personId = $result->data['person_id'] ?? null;
         if (! $result->ok() || ! is_string($personId)) {
@@ -38,5 +38,18 @@ final readonly class StorefrontMessages
             body: $text,
             senderPersonId: $personId,
         ), $actor);
+    }
+
+    public function personId(string $companyId, string $session): ?string
+    {
+        $result = $this->actions->completed(Actor::system($companyId), CreatePerson::class, self::key($session, 'storefront'));
+        $id = $result?->data['person_id'] ?? null;
+
+        return is_string($id) ? $id : null;
+    }
+
+    private static function key(string $session, string $provider): string
+    {
+        return "storefront:{$provider}:".hash('sha256', $session);
     }
 }

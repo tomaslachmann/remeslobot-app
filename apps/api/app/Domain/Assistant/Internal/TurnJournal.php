@@ -32,6 +32,15 @@ final class TurnJournal
             ->first()?->turn());
     }
 
+    /** Běží tah režimu `$mode`, který se naposledy zapsal v posledních sekundách (čas databáze)? */
+    public function runningSince(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, int $maxAgeSeconds): bool
+    {
+        return CompanyContext::run($companyId, fn () => TurnRecord::query()
+            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'state' => TurnState::Running])
+            ->whereRaw('updated_at > now() - make_interval(secs => ?)', [$maxAgeSeconds])
+            ->exists());
+    }
+
     /**
      * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
      * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:

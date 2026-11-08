@@ -18,8 +18,8 @@ final readonly class PublicStorefront
 
     public static function find(string $slug): ?self
     {
-        $companyId = DB::scalar('select public.storefront_company_id(?)', [$slug]);
-        if (! is_string($companyId)) {
+        $companyId = self::companyId($slug);
+        if ($companyId === null) {
             return null;
         }
 
@@ -33,5 +33,12 @@ final readonly class PublicStorefront
 
             return new self($companyId, TradesmanProfile::ownerName($companyId) ?? $company->name, $profile->trade, $profile->region);
         });
+    }
+
+    public static function companyId(string $slug): ?string
+    {
+        $id = DB::scalar('select public.storefront_company_id(?)', [$slug]);
+
+        return is_string($id) ? $id : null;
     }
 }

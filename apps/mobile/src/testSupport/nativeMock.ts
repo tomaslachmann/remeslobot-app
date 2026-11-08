@@ -28,12 +28,28 @@ export const nativeSystem = {
   appStateListeners: [] as ((status: string) => void)[],
   /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
   scrollsToEnd: 0,
+  /** Kdo poslouchá klávesnici (`Keyboard.addListener`). */
+  keyboardListeners: [] as { event: string; listener: () => void }[],
 };
 
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [] });
+}
+
+/** Klávesnice dojela na své místo. */
+export function keyboardDidShow() {
+  keyboardEvent('keyboardDidShow');
+}
+
+/** Klávesnice se zavřela. */
+export function keyboardDidHide() {
+  keyboardEvent('keyboardDidHide');
+}
+
+function keyboardEvent(name: string) {
+  nativeSystem.keyboardListeners.filter(({ event }) => event === name).forEach(({ listener }) => listener());
 }
 
 /** Aplikace přejde do popředí nebo pozadí, jako přepnutí aplikací v telefonu. */
@@ -158,6 +174,13 @@ export const reactNativeMock = {
     loop: () => {
       const loop = { start: () => nativeSystem.loops.add(loop), stop: () => nativeSystem.loops.delete(loop) };
       return loop;
+    },
+  },
+  Keyboard: {
+    addListener: (event: string, listener: () => void) => {
+      nativeSystem.keyboardListeners.push({ event, listener });
+
+      return { remove: () => (nativeSystem.keyboardListeners = nativeSystem.keyboardListeners.filter((each) => each.listener !== listener)) };
     },
   },
   KeyboardAvoidingView: 'KeyboardAvoidingView',

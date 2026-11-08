@@ -117,8 +117,7 @@ jobs:
           --health-retries 30
     steps:
       - uses: actions/checkout@v4
-      # @verbose: stejná akce jako @v2, ale vypíše, proč instalace selhala.
-      - uses: shivammathur/setup-php@verbose
+      - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
           # pcntl: timeout jobů a SIGTERM ve workerech (stejně jako v Dockerfile).

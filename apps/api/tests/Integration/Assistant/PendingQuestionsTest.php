@@ -75,7 +75,9 @@ function backNotices(Company $company): array
 
 function pendingContext(FakeModel $model): string
 {
-    return explode("\n", $model->prompts()[0]->system, 2)[1];
+    $system = $model->prompts()[0]->system;
+
+    return explode("\n", substr($system, (int) strpos($system, 'Místnost, ve které')), 2)[1];
 }
 
 it('předá modelu jen otázky místnosti, novou informací nahradí starou a na Tak co se neptá', function () {

@@ -45,9 +45,12 @@ beforeEach(function () {
     fixtures:
       member: {name: Petr Hájek}
       tradesman_messages: [Co je nového?]
+      waiting:
+        - {at: '-20 days 10:00', proposal: {type: notice, payload: {text: Starší oznámení.}}}
       seen: {at: '-9 days 16:00'}
       changes:
         - {at: '-2 days 10:00', kind: text_assistant, body: {text: 'Dne {date:+1 day} máš Janu Novákovou.'}}
+        - {at: '-1 days 10:00', proposal: {type: question, payload: {kind: text, text: Který Novák?}}}
     YAML);
     $this->same = 'Od 27. 10.: Novákové. Pro tebe: 2 věci.';
     $this->other = 'Od 27. 10.: Horákovi. Pro tebe: 2 věci.';
@@ -55,6 +58,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    File::deleteDirectory($this->reports);
     File::deleteDirectory($this->cases);
 });
 
@@ -101,7 +105,7 @@ it('varianty se stejnou větou sdílí jednu položku exportu, v každém běhu 
         ->and($items[0])->toMatchArray(['case' => 'veta', 'kind' => 'change_sentence', 'text' => [$this->same], 'status' => 'judged'])
         ->and($items[0]['claims'])->toContain('Věta jmenuje Janu Novákovou.')
         ->and($items[0]['current_verdict']['naturalness'])->toBe(4)
-        ->and($items[0]['evidence']['sentence_data']['waiting_total'])->toBe(0)
+        ->and($items[0]['evidence']['sentence_data']['waiting_total'])->toBeGreaterThan(0)
         ->and($items[0]['evidence']['contexts'][0]['purpose'])->toBe('change_sentence');
 });
 

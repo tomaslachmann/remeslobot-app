@@ -46,7 +46,8 @@ jobs:
           evals_judge=false
           while IFS= read -r -d '' path; do
             case "$path" in
-              apps/api/evals/judge/*|.github/workflows/evals.yml) evals_judge=true ;;
+              # Instrukce `judge.md` soudce i jeho testy čtou přímo ze stromu PHP.
+              apps/api/evals/judge/*|apps/api/app/Domain/Evals/*/judge.md|.github/workflows/evals.yml) evals_judge=true ;;
             esac
             case "$path" in
               apps/mobile/*) js=true ;;

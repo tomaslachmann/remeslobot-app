@@ -69,7 +69,7 @@ Doplní do reportu z `evals:run` verdikty soudce (ADR 0045) a spočítá pass^k.
 
 Běh, který čeká na soudce (`judgments` v reportu, id položek exportu `*.judgments.json`), po `evals:run` neprošel: pass^k je `null` a souhrn ho ukáže jako „čeká na soudce“. Závěr z něj udělá výsledek. Úspěch je jen `holds` u každého tvrzení, `unsure` je selhání (`neví`).
 
-Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch: verdikt k položce chybí, soudce nedoběhl, soubor verdiktů chybí, nejde přečíst nebo patří k jinému běhu (pole `export_file`). Běh zastavený rozpočtem zůstává v `stopped` a případ s neúplnými běhy `nedoběhl`, i když ostatní verdikty platí. Souhrn v Markdownu ukazuje vedle útraty Anthropicu i útratu OpenAI a počet neposouzených položek. Případy s `compare: true` dostanou verdikty, `naturalness` a cenu soudce do `details.variants.<name>`. Export dnes dá každé variantě vlastní položku, i když napsaly stejnou větu, takže ji soudce posoudí za každou variantu zvlášť a platí se vícekrát (TODO(#569), spojí krok 3). Závěr počítá a účtuje položky podle id, verdikt k položce s týmž id dostanou všechny varianty a cenu jen první.
+Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch: verdikt k položce chybí, soudce nedoběhl, soubor verdiktů chybí, nejde přečíst nebo patří k jinému běhu (pole `export_file`). Běh zastavený rozpočtem zůstává v `stopped` a případ s neúplnými běhy `nedoběhl`, i když ostatní verdikty platí. Souhrn v Markdownu ukazuje vedle útraty Anthropicu i útratu OpenAI a počet neposouzených položek. Případy s `compare: true` dostanou verdikty, `naturalness` a cenu soudce do `details.variants.<name>`. Varianty, které v jednom běhu napíšou stejnou větu nad stejnými daty, sdílí jednu položku exportu, soudce ji posoudí a platí se jednou. Závěr počítá a účtuje položky podle id, verdikt k položce s týmž id dostanou všechny varianty a cenu jen první.
 
 ## Jak přidat případ
 
@@ -271,7 +271,7 @@ skončí jako „neposouzeno“.
   mimo kořenový workspace. Pravidlo dvou týdnů platí i tady s jedinou výjimkou `promptfoo@0.125.1`
   (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“). Instalační
   skripty se nepouštějí, `allowBuilds` je výslovně vypíná. Instaluje se jen v jobech
-  `sol-judge-preflight` a `sol-judge`, nikdy v `ci.yml`.
+  `sol-judge-preflight` a `sol-judge` a v jobu `evals-judge` v `ci.yml` (testy bez klíče a bez volání modelu).
 - **Pořadí:** se `sol_judge` nejdřív běží `sol-judge-preflight` (instalace, typová kontrola a testy,
   bez klíčů). Když spadne, placený eval se nepustí.
 - **Co Sol dostane:** totéž co dnešní soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo

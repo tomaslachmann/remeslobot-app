@@ -21,7 +21,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * nese stream `turn_event`, záznam nahradí jeho průběžný text); text řemeslníka ho nemá (null).
  * `thinking` je u odpovědi parťáka to, co si promýšlel před voláním nástrojů, a jak dlouho (#705);
  * tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nemá (null). Tah končící jen bloky
- * bez závěrečného textu přemýšlení zatím neukládá (#705), v `done` tedy skončí bez záznamu s `thinking`.
+ * bez závěrečného textu ho má u posledního bloku, doplněné po konci tahu: `entry_added` nese jen `seq`,
+ * aplikace po něm dočte blok bez `thinking` po kurzoru `after_seq`, doplnění kurzor neposune a `thinking`
+ * vrátí až nové načtení dne. Tah bez bloku i bez závěrečného textu ho nemá kam uložit.
  *
  * @property ConversationEntry $resource
  */

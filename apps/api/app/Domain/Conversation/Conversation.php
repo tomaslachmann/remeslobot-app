@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\AttachEntryThinking;
 use App\Domain\Conversation\Actions\MarkSeen;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
@@ -45,6 +46,21 @@ final readonly class Conversation
             return $this->actions->run($actor, $entry, 'conversation_entry:'.strtolower($entry->entryId));
         } catch (IdempotencyKeyConflict) {
             throw new Rejection('entry_id_taken', 'Záznam s tímto ID už existuje.');
+        }
+    }
+
+    /**
+     * Doplní přemýšlení k zapsanému záznamu. Klíč idempotence je ID záznamu: obnovený tah ho
+     * nezapíše podruhé a jiné přemýšlení u téhož záznamu je odmítnutí `entry_thinking_taken`.
+     *
+     * @throws Rejection
+     */
+    public function attachThinking(Actor $actor, AttachEntryThinking $thinking): Result
+    {
+        try {
+            return $this->actions->run($actor, $thinking, 'conversation_entry_thinking:'.strtolower($thinking->entryId));
+        } catch (IdempotencyKeyConflict) {
+            throw new Rejection('entry_thinking_taken', 'Záznam už má jiné přemýšlení.');
         }
     }
 
@@ -91,6 +107,12 @@ final readonly class Conversation
         }
 
         return new FoldedDay(LocalDate::fromString($last), $things->where('local_date', $last)->count());
+    }
+
+    /** Poslední záznam druhu `$kind` z tahu `$turnId` v rozhovoru uživatele z kontextu; `null`, když takový není. */
+    public function lastOfTurn(string $turnId, string $kind): ?ConversationEntry
+    {
+        return ConversationEntry::query()->where('user_id', UserContext::active())->where('turn_id', $turnId)->where('kind', $kind)->orderByDesc('seq')->first();
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

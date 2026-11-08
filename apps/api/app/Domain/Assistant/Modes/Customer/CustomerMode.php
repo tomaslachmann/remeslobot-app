@@ -253,4 +253,6 @@ final readonly class CustomerMode implements ScriptedMode
             Log::warning('Odchozí zprávy šablonu předání odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
     }
+
+    public function afterFallback(AssistantTurn $turn): void {}
 }

@@ -47,17 +47,17 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
         /** @var array<string, mixed> $appointments */
         $appointments = json_decode(ScheduleSlots::appointments(), true, flags: JSON_THROW_ON_ERROR);
         $this->add(self::BASE, PayloadSchema::shape([
-            'id' => ['type' => 'string', 'format' => 'uuid'],
+            'id' => PayloadSchema::ID,
             'status' => PayloadSchema::names(...array_column(ProposalStatus::open(), 'value')),
             'appointments' => [...$appointments, 'description' => 'Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí.'],
             'answer_options' => PayloadSchema::listOf($jsonObject),
             'free_text_field' => ['type' => ['string', 'null']],
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
-            'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+            'room_id' => PayloadSchema::NULLABLE_ID,
         ], [
             // TODO(#651): až mobil doplní fixtury, přesunout do povinných
-            'turn_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+            'turn_id' => PayloadSchema::NULLABLE_ID,
             'customer_message' => [
                 ...PayloadSchema::object(
                     ['customer' => ['type' => ['string', 'null']], 'text' => ['type' => 'string'], 'truncated' => ['type' => 'boolean']],

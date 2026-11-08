@@ -41,7 +41,7 @@ final readonly class ApprovalType implements ProposalType
 
     public function validate(array $payload, SubjectRef $subject): void
     {
-        PayloadFields::only($payload, ['command'], ['text'], 'invalid_payload');
+        PayloadSchema::only($payload, self::shape(['type' => 'object']), 'invalid_payload');
 
         if (array_key_exists('text', $payload)) {
             PayloadFields::text($payload, 'text', 'invalid_payload');
@@ -50,15 +50,33 @@ final readonly class ApprovalType implements ProposalType
         $this->command($call)->validate($call->input, $subject);
     }
 
-    /** Vstup příkazu je objekt; Eloquent čte prázdný vstup jako pole, API ho serializuje jako []. */
     public function payloadSchema(string $object): string
     {
-        $command = PayloadSchema::object([
-            'type' => PayloadSchema::TEXT,
-            'input' => ['anyOf' => [json_decode($object, true, flags: JSON_THROW_ON_ERROR), ['type' => 'array', 'const' => []]]],
-        ]);
+        return PayloadSchema::json(self::shape(json_decode($object, true, flags: JSON_THROW_ON_ERROR)));
+    }
 
-        return PayloadSchema::json(PayloadSchema::object(['command' => $command], ['text' => PayloadSchema::TEXT]));
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function shape(mixed $object): array
+    {
+        return PayloadSchema::object(['command' => self::commandShape($object)], ['text' => PayloadSchema::TEXT]);
+    }
+
+    /**
+     * Odložený příkaz v obsahu; vstup je objekt, Eloquent ale čte prázdný vstup jako pole a API ho
+     * serializuje jako [].
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function commandShape(mixed $object): array
+    {
+        return PayloadSchema::object([
+            'type' => PayloadSchema::TEXT,
+            'input' => ['anyOf' => [$object, ['type' => 'array', 'const' => []]]],
+        ]);
     }
 
     public function signable(): bool
@@ -124,7 +142,7 @@ final readonly class ApprovalType implements ProposalType
     private function call(array $payload): CommandCall
     {
         $command = PayloadFields::object($payload, 'command', 'invalid_payload');
-        PayloadFields::only($command, ['type', 'input'], [], 'invalid_payload');
+        PayloadSchema::only($command, self::commandShape(['type' => 'object']), 'invalid_payload');
 
         return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
     }

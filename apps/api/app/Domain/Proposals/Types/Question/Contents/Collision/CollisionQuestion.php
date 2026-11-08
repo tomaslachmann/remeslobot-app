@@ -36,21 +36,39 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
 
     public function payloadSchema(): string
     {
-        $time = ['type' => 'string', 'format' => 'date-time'];
+        return PayloadSchema::json($this->shape());
+    }
 
-        return PayloadSchema::json(PayloadSchema::object([
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private function shape(): array
+    {
+        return PayloadSchema::object([
             'kind' => PayloadSchema::names($this->name()),
             'appointment_id' => PayloadSchema::ID,
             'version' => PayloadSchema::COUNT,
             'kept_appointment_id' => PayloadSchema::ID,
             'kept_version' => PayloadSchema::COUNT,
-            'alternatives' => PayloadSchema::listOf(PayloadSchema::object(['starts_at' => $time, 'ends_at' => $time])),
-        ]));
+            'alternatives' => PayloadSchema::listOf(self::alternative()),
+        ]);
+    }
+
+    /**
+     * Jiný čas v seznamu `alternatives`.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function alternative(): array
+    {
+        return PayloadSchema::object(['starts_at' => PayloadSchema::DATE_TIME, 'ends_at' => PayloadSchema::DATE_TIME]);
     }
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'appointment_id', 'version', 'kept_appointment_id', 'kept_version', 'alternatives'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
         PayloadFields::id($payload, 'kept_appointment_id', $code);
@@ -63,7 +81,7 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
         foreach ($alternatives as $alternative) {
             /** @var array<string, mixed> $slot */
             $slot = is_array($alternative) ? $alternative : [];
-            PayloadFields::only($slot, ['starts_at', 'ends_at'], [], $code);
+            PayloadSchema::only($slot, self::alternative(), $code);
             if (IsoTimeRange::fromFields($slot) === null) {
                 throw new Rejection($code, 'Jiný čas musí být v ISO 8601 s posunem a mít kladnou délku.');
             }

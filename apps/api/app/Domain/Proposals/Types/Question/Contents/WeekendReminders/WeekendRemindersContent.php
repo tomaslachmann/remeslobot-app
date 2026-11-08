@@ -2,7 +2,6 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\WeekendReminders;
 
-use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
@@ -28,12 +27,22 @@ final readonly class WeekendRemindersContent extends QuestionContentModule
 
     public function payloadSchema(): string
     {
-        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name())]));
+        return PayloadSchema::json($this->shape());
+    }
+
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private function shape(): array
+    {
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name())]);
     }
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
     }
 
     public function options(array $payload): array

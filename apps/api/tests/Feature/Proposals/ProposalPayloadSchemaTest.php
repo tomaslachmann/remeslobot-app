@@ -10,9 +10,9 @@ use Tests\Support\Proposals;
 
 /*
  * Tvar obsahu návrhu je v modulu druhu a obsahu otázky (#558): kontrakt ho převezme, takže nový
- * modul s registrací se v kontraktu objeví sám. Vzorový obsah každého modulu musí projít validací
- * i schématem modulu a nést všechna jeho pole: pole, které validace začne chtít a schéma nezná,
- * test shodí.
+ * modul s registrací se v kontraktu objeví sám. Seznam polí bere validace ze schématu modulu
+ * (`PayloadSchema::only`), takže pole mimo schéma nepustí. Vzorový obsah každého modulu musí
+ * projít validací i schématem a nést všechna jeho pole; povinné pole chce i validace, nepovinné ne.
  */
 
 beforeEach(fn () => Proposals::registerTestModules());

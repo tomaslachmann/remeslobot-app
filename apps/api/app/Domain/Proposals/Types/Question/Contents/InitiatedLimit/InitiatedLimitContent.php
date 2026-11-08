@@ -27,16 +27,26 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
 
     public function payloadSchema(): string
     {
-        return PayloadSchema::json(PayloadSchema::object([
+        return PayloadSchema::json($this->shape());
+    }
+
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private function shape(): array
+    {
+        return PayloadSchema::object([
             'kind' => PayloadSchema::names($this->name()),
-            'local_date' => ['type' => 'string', 'format' => 'date'],
+            'local_date' => PayloadSchema::DATE,
             'limit' => PayloadSchema::COUNT,
-        ]));
+        ]);
     }
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'local_date', 'limit'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::count($payload, 'limit', $code);
 
         try {

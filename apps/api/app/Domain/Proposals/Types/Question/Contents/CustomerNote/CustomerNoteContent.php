@@ -30,12 +30,22 @@ final readonly class CustomerNoteContent extends QuestionContentModule
 
     public function payloadSchema(): string
     {
-        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]));
+        return PayloadSchema::json($this->shape());
+    }
+
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private function shape(): array
+    {
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]);
     }
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'text'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::text($payload, 'text', $code);
     }
 

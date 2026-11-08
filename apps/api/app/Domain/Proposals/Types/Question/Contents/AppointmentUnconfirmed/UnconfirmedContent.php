@@ -26,12 +26,22 @@ final readonly class UnconfirmedContent extends QuestionContentModule
 
     public function payloadSchema(): string
     {
-        return PayloadSchema::json(PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT]));
+        return PayloadSchema::json($this->shape());
+    }
+
+    /**
+     * Tvar obsahu: schéma pro kontrakt i seznam polí pro validaci.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private function shape(): array
+    {
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'appointment_id' => PayloadSchema::ID, 'version' => PayloadSchema::COUNT]);
     }
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'appointment_id', 'version'], [], $code);
+        PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
     }

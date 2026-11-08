@@ -65,7 +65,7 @@ final readonly class CustomerFollowUp
     }
 
     /** Proč navazující tah nevznikne (věta pro Báru, aby to řemeslníkovi řekla po pravdě); `null` = vznikne. */
-    public function obstacle(Proposal $proposal): ?string
+    public function obstacle(Proposal $proposal, AssistantMode $mode): ?string
     {
         $room = $this->room($proposal);
 
@@ -79,7 +79,7 @@ final readonly class CustomerFollowUp
             return self::SILENT;
         }
 
-        return $this->input($room, $proposal) === null ? self::NO_INPUT : null;
+        return $this->input($room, $proposal, $mode) === null ? self::NO_INPUT : null;
     }
 
     /**
@@ -89,7 +89,7 @@ final readonly class CustomerFollowUp
      *
      * TurnContext se bere až tady: kontext drží katalog nástrojů a v něm je nástroj, který tuhle třídu potřebuje.
      */
-    public function start(string $companyId, string $subjectType, string $roomId, string $proposalId): bool
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $roomId, string $proposalId): bool
     {
         if ($this->journal->running($companyId, $subjectType, $roomId) !== null) {
             return false;
@@ -97,10 +97,10 @@ final readonly class CustomerFollowUp
         if ($this->journal->followedUp($companyId, $proposalId)) {
             return true;
         }
-        [$proposal, $input] = CompanyContext::run($companyId, function () use ($proposalId, $roomId): array {
+        [$proposal, $input] = CompanyContext::run($companyId, function () use ($proposalId, $roomId, $mode): array {
             $proposal = Proposal::query()->find($proposalId);
 
-            return [$proposal, $proposal !== null && $this->obstacle($proposal) === null ? $this->input($roomId, $proposal) : null];
+            return [$proposal, $proposal !== null && $this->obstacle($proposal, $mode) === null ? $this->input($roomId, $proposal, $mode) : null];
         });
         if ($proposal === null || $input === null) {
             Log::warning('Navazující tah nevznikl, důvod mezitím odpadl.', ['company_id' => $companyId, 'proposal_id' => $proposalId, 'room_id' => $roomId]);
@@ -110,8 +110,8 @@ final readonly class CustomerFollowUp
         $after = $proposal->payload['after_input_id'] ?? null;
 
         return $this->journal->startFollowUp(
-            $companyId, AssistantMode::Customer, $subjectType, $roomId, is_string($after) ? $after : null, $input->id,
-            app(TurnContext::class)->agentVersion(AssistantMode::Customer), $proposalId,
+            $companyId, $mode, $subjectType, $roomId, is_string($after) ? $after : null, $input->id,
+            app(TurnContext::class)->agentVersion($mode), $proposalId,
         ) !== null;
     }
 
@@ -150,11 +150,11 @@ final readonly class CustomerFollowUp
      * Zpráva zákazníka, na kterou Bára odpoví: ta, kvůli které předání vzniklo, v místnosti `$roomId`
      * (po přesměrování se s ní přesunula). `null`, když zmizela nebo přišla kanálem, kterým tah neodpovídá.
      */
-    private function input(string $roomId, Proposal $proposal): ?RoomMessage
+    private function input(string $roomId, Proposal $proposal, AssistantMode $mode): ?RoomMessage
     {
         $id = $proposal->payload['last_input_id'] ?? null;
         $input = is_string($id) ? $this->timeline->replyInput(RoomRedirect::resolve($roomId)->id, $id) : null;
 
-        return $input !== null && in_array($input->channel, $this->modes->of(AssistantMode::Customer)->sources(), true) ? $input : null;
+        return $input !== null && in_array($input->channel, $this->modes->of($mode)->sources(), true) ? $input : null;
     }
 }

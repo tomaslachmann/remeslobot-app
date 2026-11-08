@@ -195,7 +195,7 @@ it('vstupem jsou jen jeho slova, v historii je, co zákazník dostal, a vyříze
 
     $prompt = followUpTurnPrompt(followUpRun(followUpJob(), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]));
 
-    expect(Turns::inputsOf($prompt))->toContain(FOLLOW_UP_PLAIN)->toContain('"from":"tradesman"')->not->toContain(FOLLOW_UP_ASKED)
+    expect(Turns::inputsOf($prompt))->toContain(FOLLOW_UP_PLAIN)->toContain('"from":"tradesman_answer"')->not->toContain(FOLLOW_UP_ASKED)
         ->and($prompt->system)->toContain(FOLLOW_UP_ASKED)->toContain(ReplyTurns::HANDOFF_TEXT);
 });
 
@@ -362,7 +362,7 @@ it('slova zmizela před tahem (výmaz): tah skončí bez šablony a řemeslník 
     $room = followUpRoom($company);
     $handoff = followUpHandoff($company, $room);
     followUpClose($this->scene, $handoff, FOLLOW_UP_PLAIN);
-    app(CustomerFollowUp::class)->start($company->id, 'room', $room, $handoff);
+    app(CustomerFollowUp::class)->start($company->id, AssistantMode::Customer, 'room', $room, $handoff);
     DB::connection('pgsql_owner')->table('proposals')->where('id', $handoff)->update(['answer' => '{}']);
     $model = FakeModel::swap([]);
 

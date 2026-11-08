@@ -69,7 +69,7 @@ final class RunAssistantTurn implements ShouldQueue
 
     public function handle(AssistantTurns $turns): void
     {
-        $waiting = $this->followUpOf !== null && ! app(CustomerFollowUp::class)->start($this->companyId, $this->subjectType, $this->subjectId, $this->followUpOf);
+        $waiting = $this->followUpOf !== null && ! app(CustomerFollowUp::class)->start($this->companyId, $this->mode, $this->subjectType, $this->subjectId, $this->followUpOf);
         $more = $turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode);
 
         if ($waiting) {

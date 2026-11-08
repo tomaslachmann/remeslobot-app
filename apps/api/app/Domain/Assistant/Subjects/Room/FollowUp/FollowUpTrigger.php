@@ -45,7 +45,7 @@ final readonly class FollowUpTrigger implements Consumer
         $proposal = Proposal::query()->findOrFail($event->aggregateId);
         $room = $this->followUps->room($proposal);
 
-        if ($room !== null && $this->followUps->obstacle($proposal) === null) {
+        if ($room !== null && $this->followUps->obstacle($proposal, AssistantMode::Customer) === null) {
             dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $room, AssistantMode::Customer, followUpOf: $proposal->id));
         }
     }

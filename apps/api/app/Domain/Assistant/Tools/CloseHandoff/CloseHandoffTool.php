@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnSubjects;
@@ -140,7 +141,7 @@ final readonly class CloseHandoffTool implements TurnTool
     /** Co po zavření Bára řemeslníkovi po pravdě řekne: předá to zákazníkovi, nebo proč ne. */
     private function closed(ToolRun $run, string $id): string
     {
-        $obstacle = CompanyContext::run($run->turn->companyId, fn (): ?string => $this->followUps->obstacle(Proposal::query()->findOrFail($id)));
+        $obstacle = CompanyContext::run($run->turn->companyId, fn (): ?string => $this->followUps->obstacle(Proposal::query()->findOrFail($id), AssistantMode::Customer));
 
         return $obstacle === null ? self::CLOSED : self::SETTLED.' '.$obstacle;
     }

@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
 final readonly class TurnInput
 {
     /** Vstup jsou slova řemeslníka k věci, kterou mu Bára předala, ne zpráva zákazníka (#731). */
-    public const string FROM_TRADESMAN = 'tradesman';
+    public const string FROM_TRADESMAN = 'tradesman_answer';
 
     public function __construct(
         public string $id,

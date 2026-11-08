@@ -2,14 +2,16 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
+use App\Domain\Actions\Risk\RiskClass;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Support\Registry\Named;
 
 /**
  * Druh tvrzení v `reply_customer` (CONTEXT: Tvrzení, návrh §2.2). Modul v podsložce
  * `Claims/<Druh>` registrovaný pod {@see AssistantServiceProvider::CLAIM_KINDS}; jméno je hodnota
- * pole `kind`. Nový druh je nový modul a registrace, nástroj se podle druhu nevětví.
+ * pole `kind`. Nový druh je nový modul a registrace, nástroj ani brána se podle druhu nevětví.
  */
 interface ClaimKind extends Named
 {
@@ -37,4 +39,20 @@ interface ClaimKind extends Named
      * @param  array<string, mixed>  $claim  tvrzení, kterému {@see support()} dalo oporu
      */
     public function phrase(array $claim, ScriptContent $script): ?string;
+
+    /**
+     * Typ, na kterém druh deklaruje třídu rizika ({@see RiskClass}, statická značka, argument modelu
+     * ji neobejde). Podle ní krok brány ({@see ClaimsStep}) rozhodne, jestli odpověď s tvrzením odejde
+     * sama, se zprávou řemeslníkovi, nebo jde na návrh.
+     *
+     * @return class-string
+     */
+    public function riskType(): string;
+
+    /**
+     * Skončí tah hned, když tvrzení nemá oporu ({@see support()} vrátí `null`)? `true` = odpověď
+     * neodejde, další pokus není a tah skončí zálohou předání (zákazník šablonu, řemeslník otázku);
+     * `false` = model dostane chybu a jeden další pokus.
+     */
+    public function endsTurnWithoutSupport(): bool;
 }

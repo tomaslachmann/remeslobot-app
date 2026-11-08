@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENTRIES_PATH, entry, open, page, PROPOSALS_PATH, requests, SEEN_PATH, settle } from '@/testSupport/conversationScreen';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENTRIES_PATH, entry, MESSAGES_PATH, open, page, PROPOSALS_PATH, requests, SEEN_PATH, settle, typeAndSend } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationEntry } from './conversationSource';
@@ -82,6 +82,14 @@ it('věta Báry, která přišla pod místností, zazní až po návratu a jedno
   await settle();
 
   expect(nativeSystem.announcements).toEqual([SENTENCE]);
+  expect(nativeSystem.queuedAnnouncements).toEqual([SENTENCE]);
+
+  stored = [...stored, entry(3, 'assistant', 'Další věta.')];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 3 }));
+  await settle();
+
+  expect(nativeSystem.announcements).toEqual([SENTENCE, 'Další věta.']);
+  expect(nativeSystem.queuedAnnouncements).toEqual([SENTENCE]);
 });
 
 const question = {
@@ -147,6 +155,13 @@ it('neúspěch odpovědi pod místností čtečka řekne až po návratu a prou�
 
   expect(textsOf(screen)).toContain('Tohle nešlo.');
   expect(nativeSystem.announcements.filter((text) => text === 'Tohle nešlo.')).toHaveLength(1);
+
+  await cover();
+  expect(textsOf(screen)).toContain('Tohle nešlo.');
+  await uncover();
+  await settle();
+
+  expect(nativeSystem.announcements.filter((text) => text === 'Tohle nešlo.')).toHaveLength(1);
 });
 
 it('karta, která přišla i zmizela pod místností, po návratu nic neříká', async () => {
@@ -164,4 +179,76 @@ it('karta, která přišla i zmizela pod místností, po návratu nic neříká'
   await settle();
 
   expect([...nativeSystem.announcements, ...nativeSystem.queuedAnnouncements]).not.toContain('Už vyřízeno.');
+});
+
+it('výsledek i věta z překrytí: čtečka po návratu řekne výsledek a věta jde za něj do fronty', async () => {
+  let stored: ConversationEntry[] = [];
+  let finish: (reply: Reply) => void = () => undefined;
+  const { screen, socket } = await open(
+    (request) =>
+      request.method === 'POST' && request.path.startsWith(PROPOSALS_PATH)
+        ? new Promise<Reply>((resolve) => (finish = resolve))
+        : request.path === ENTRIES_PATH
+          ? { status: 200, body: { entries: stored.filter(({ seq }) => seq > Number(request.query.after_seq)) } }
+          : empty,
+    () => ({ status: 200, body: { proposals: [question] } }),
+  );
+  await tap(buttonNamed(screen, 'V devět.'));
+  await settle();
+  await cover();
+  await act(async () => finish({ status: 200, body: { proposal_id: 'p-1', status: 'answered' } }));
+  stored = [entry(2, 'assistant', SENTENCE)];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+
+  await uncover();
+  await settle();
+
+  expect(nativeSystem.queuedAnnouncements.filter((text) => text === 'Tvoje odpověď: V devět.' || text === SENTENCE)).toEqual(['Tvoje odpověď: V devět.', SENTENCE]);
+});
+
+describe('proužek rozhovoru', () => {
+  const failing = { status: 422, body: { code: 'invalid', message: 'Zpráva neprošla.' } };
+  const heard = () => nativeSystem.announcements.filter((text) => text === 'Zpráva neprošla.');
+  const sending = (write: () => Reply | Promise<Reply>) => open((request) => (request.path.startsWith(MESSAGES_PATH) ? write() : empty));
+
+  it('chyba, která už byla vidět, pod místností zůstane a po návratu se neohlásí znovu', async () => {
+    const { screen } = await sending(() => failing);
+    await typeAndSend(screen, 'Ahoj');
+    expect(heard()).toHaveLength(1);
+
+    await cover();
+    expect(textsOf(screen)).toContain('Zpráva neprošla.');
+    await uncover();
+    await settle();
+    await cover();
+    await uncover();
+    await settle();
+
+    expect(textsOf(screen)).toContain('Zpráva neprošla.');
+    expect(heard()).toHaveLength(1);
+  });
+
+  it('chyba vzniklá pod místností počká na návrat, ohlásí se jednou a další cyklus to nezmění', async () => {
+    let finish: (reply: Reply) => void = () => undefined;
+    const { screen } = await sending(() => new Promise<Reply>((resolve) => (finish = resolve)));
+    await typeAndSend(screen, 'Ahoj');
+    await cover();
+
+    await act(async () => finish(failing));
+    await settle();
+    expect(textsOf(screen)).not.toContain('Zpráva neprošla.');
+    expect(heard()).toHaveLength(0);
+
+    await uncover();
+    await settle();
+    expect(textsOf(screen)).toContain('Zpráva neprošla.');
+    expect(heard()).toHaveLength(1);
+
+    await cover();
+    await uncover();
+    await settle();
+
+    expect(heard()).toHaveLength(1);
+  });
 });

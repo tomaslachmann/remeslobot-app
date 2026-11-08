@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
 import { isRejection, rejectionOf } from '@/api/rejection';
+import { useFailuresInView } from '@/conversation/failures/useFailuresInView';
 import { useServices } from '@/services/ServicesContext';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
@@ -85,6 +86,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   );
 
   // Výsledek ze stavu, ne přímo z `settle`: odpověď může doběhnout, když je rozhovor překrytý místností.
+  // Po návratu se řadí za rozběhlou řeč a poslední věta z překrytí za něj (`useSentenceAnnouncement`).
   useEffect(() => {
     if (!focused) return;
     states.forEach(({ outcome }, id) => {
@@ -147,12 +149,16 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     return [...waiting, ...kept.values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   }, [kept, open.data]);
 
+  const failures = useFailuresInView(
+    [...states].flatMap(([id, { failure }]) => (failure === null ? [] : [[id, failure] as const])),
+    focused,
+  );
+
   const cards: ProposalCards = {
     stateOf: (proposalId) => {
       const state = states.get(proposalId) ?? IDLE;
 
-      // Proužek s neúspěchem se ohlásí, když se objeví: až po návratu, ne pod místností.
-      return focused || state.failure === null ? state : { ...state, failure: null };
+      return state.failure === null || failures.has(proposalId) ? state : { ...state, failure: null };
     },
     choose: (proposal, choice) => void decide(proposal, choice),
   };

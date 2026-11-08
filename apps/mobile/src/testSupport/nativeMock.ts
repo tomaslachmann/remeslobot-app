@@ -247,11 +247,11 @@ const router = {
   back: () => nativeSystem.navigations.push({ method: 'back' }),
 };
 
-/** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`. */
 const subscribeToFocus = (listener: () => void) => {
   nativeSystem.focusListeners.push(listener);
 
   return () => void nativeSystem.focusListeners.splice(nativeSystem.focusListeners.indexOf(listener), 1);
 };
 
+/** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`, fokus čte `setScreenFocused`. */
 export const routerMock = { useRouter: () => router, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused) };

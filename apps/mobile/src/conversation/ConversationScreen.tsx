@@ -11,6 +11,7 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '@/ui/theme';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
+import { useFailuresInView } from './failures/useFailuresInView';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
@@ -61,8 +62,8 @@ function Conversation({ userId, companyId }: Props) {
   }, [focused, noteShown, rows]);
 
   const previous = pages?.at(-1)?.previous_day;
-  // Proužek čtečka ohlásí, když se objeví: pod místností by to slyšel k jinému obsahu a po návratu už ne.
-  const problem = focused ? (error ?? proposalsError) : null;
+  const failure = error ?? proposalsError;
+  const problem = useFailuresInView(failure === null ? [] : [['conversation', failure]], focused).get('conversation') ?? null;
 
   return (
     <View style={styles.screen}>

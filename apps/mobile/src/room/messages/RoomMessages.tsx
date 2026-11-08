@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
 import { colors, spacing } from '@/ui/theme';
 import { ROOM_PAGE, type RoomMessage } from '@/room/history/roomSource';
+import type { UndoPhase } from '@/room/composer/useRoomComposer';
 import { roomTexts } from '@/room/roomTexts';
 import { roomAuthors } from './authors/roomAuthors';
 import { useStartAtNewest } from './scroll/useStartAtNewest';
@@ -19,8 +20,12 @@ type Props = {
   loadingOlder: boolean;
   /** Posun k nejstarší zprávě: dočti starší. */
   onReachTop: () => void;
-  /** Zprávy, které se právě vracejí. */
-  undoing: ReadonlySet<string>;
+  /** Rozběhnutá nebo nedokončená vrácení podle zprávy. */
+  undoPhases: ReadonlyMap<string, UndoPhase>;
+  /** Běží odeslání: vrátit teď nejde. */
+  sending: boolean;
+  /** Kolik zpráv řemeslník odeslal; po každé se seznam posune dolů. */
+  sent: number;
   onUndo: (message: RoomMessage) => void;
 };
 
@@ -32,9 +37,9 @@ type Props = {
  * zprávou je „Vrátit“, dokud `undo_until` ze serveru neuplyne; o tom, co vrátit jde, rozhoduje
  * server tím, že `undo_until` pošle, ne autor zprávy.
  */
-export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop, undoing, onUndo }: Props) {
-  const startAtNewest = useStartAtNewest<RoomMessage>(onReachTop);
-  const extraData = useMemo(() => ({ now, undoing }), [now, undoing]);
+export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop, undoPhases, sending, sent, onUndo }: Props) {
+  const startAtNewest = useStartAtNewest<RoomMessage>(onReachTop, sent);
+  const extraData = useMemo(() => ({ now, undoPhases, sending }), [now, undoPhases, sending]);
 
   return (
     <FlatList
@@ -50,7 +55,7 @@ export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop, 
             stamp: { time: messageTime(new Date(message.created_at), now), channel: channelNamed(message.channel) },
             badge: badgeOf(message.status),
           })}
-          {message.undo_until === null ? null : <UndoButton undoUntil={message.undo_until} busy={undoing.has(message.id)} onPress={() => onUndo(message)} />}
+          {message.undo_until === null ? null : <UndoButton undoUntil={message.undo_until} phase={undoPhases.get(message.id)} disabled={sending} onPress={() => onUndo(message)} />}
         </>
       )}
       // Kolečko nahoře je vždy první prvek seznamu (i prázdné), pozici drží první zpráva za ním.

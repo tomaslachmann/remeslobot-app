@@ -77,8 +77,9 @@ const iconSize = 13;
 const optionPadding = { horizontal: spacing.m };
 
 const styles = StyleSheet.create({
-  chip: { minHeight: chip.height, borderRadius: radii.pill, paddingHorizontal: spacing.sm, backgroundColor: colors.fill.surface, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  label: typography.choice,
+  // Při velkém písmu se čip zalomí a pole nestlačí.
+  chip: { flexShrink: 1, maxWidth: '50%', minHeight: chip.height, borderRadius: radii.pill, paddingHorizontal: spacing.sm, backgroundColor: colors.fill.surface, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  label: { ...typography.choice, flexShrink: 1 },
   disabled: { opacity: opacity.disabled },
   options: { gap: spacing.s },
   option: { minHeight: choiceSizes.segmentHeight, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },

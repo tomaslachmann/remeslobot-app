@@ -26,6 +26,12 @@ export const roomTexts = {
     channel: (label: string) => `Kanál: ${label}`,
     channelsTitle: 'Kudy to poslat',
     chooseHint: 'Vyber, kudy to má odejít.',
+    /** Mail a SMS odcházejí po minutě na vrácení, výloha hned (rozhodnutí manažera k #180). */
+    channelHints: {
+      sms: 'Odejde přesně takhle, pod tvým jménem, přes SMS. Minutu to půjde vrátit.',
+      email: 'Odejde přesně takhle, pod tvým jménem, e-mailem. Minutu to půjde vrátit.',
+      storefront: 'Odejde přesně takhle, pod tvým jménem, přes výlohu.',
+    },
     /** Není kudy psát (rozhodnutí manažera k #180); jméno v 3. pádu dodává model, bez něj věta o člověku nemluví. */
     unreachable: (dative: string | null) => `${dative ?? 'Sem'} teď nemám jak napsat, nemám na to kontakt.`,
   },

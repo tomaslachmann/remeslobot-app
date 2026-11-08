@@ -6,6 +6,9 @@ import type { Room, RoomMessage } from '@/room/history/roomSource';
 import { hasText } from '@/ui/bar/field/hasText';
 import { defaultChannel, offeredChannels, type WritableChannel } from './channel/writableChannels';
 
+/** Vrácení běží, nebo spadlo tak, že nevíme, jak dopadlo (`unsure`), a jde zopakovat. */
+export type UndoPhase = 'running' | 'unsure';
+
 /** Co skladatel a „Vrátit“ ukazují a co jde udělat. */
 export type ComposerState = {
   readonly text: string;
@@ -13,7 +16,11 @@ export type ComposerState = {
   readonly channel: WritableChannel | null;
   readonly sending: boolean;
   readonly canSend: boolean;
-  readonly undoing: ReadonlySet<string>;
+  readonly undoPhases: ReadonlyMap<string, UndoPhase>;
+  /** Běží odeslání nebo vrácení. */
+  readonly busy: boolean;
+  /** Kolik zpráv se z téhle obrazovky odeslalo. */
+  readonly sent: number;
   /** Proč poslední odeslání nebo vrácení neprošlo. */
   readonly failure: string | null;
   readonly changeText: (text: string) => void;
@@ -22,27 +29,37 @@ export type ComposerState = {
   readonly undo: (message: RoomMessage) => void;
 };
 
+type Tried = { readonly text: string; readonly channel: string };
+type UndoAttempt = { readonly write: IdempotentWrite; running: boolean };
+
 /**
  * Psaní zákazníkovi a vrácení čekající zprávy (#184). Všechno je online, nic nečeká ve frontě
  * (ADR 0043): bez spojení je odeslání chyba a text zůstane v poli. Text odejde přesně tak, jak
- * je napsaný. Druhé ťuknutí během odesílání nic nepošle (stav by se překreslil pozdě, hlídá to
- * `useRef`); opakování po výpadku nese tentýž klíč, změna textu nebo kanálu začne akci novou.
+ * je napsaný. Klíč idempotence patří obsahu: stejný text stejným kanálem po nejisté chybě nese
+ * tentýž klíč, ať se mezi tím v poli dělo cokoli. Druhé ťuknutí během odesílání nic nepošle
+ * (stav by se překreslil pozdě, hlídají to refy); odeslání a vrácení neběží přes sebe.
  * Vrácený text se vrátí do pole k opravě (rozhodnutí manažera k #180) a rozepsaný text nepřepíše.
  */
 export function useRoomComposer(history: RoomHistory, room: Room | null, newKey: () => string): ComposerState {
   const [text, setText] = useState('');
-  const [picked, setPicked] = useState<WritableChannel | null>(null);
+  // `undefined`: hlavička ještě nepřišla. Předvolba se vezme jednou, ať ji nová nabídka tiše nezmění.
+  const [picked, setPicked] = useState<WritableChannel | null | undefined>(undefined);
   const [sending, setSending] = useState(false);
-  const [undoing, setUndoing] = useState<ReadonlySet<string>>(new Set());
+  const [sent, setSent] = useState(0);
+  const [undoPhases, setUndoPhases] = useState<ReadonlyMap<string, UndoPhase>>(new Map());
   const [failure, setFailure] = useState<string | null>(null);
   const [write] = useState(() => new IdempotentWrite(newKey));
   const sendRunning = useRef(false);
-  const undoRunning = useRef(new Set<string>());
-  const undoWrites = useRef(new Map<string, IdempotentWrite>());
+  const tried = useRef<Tried | null>(null);
+  const undoAttempts = useRef(new Map<string, UndoAttempt>());
+
+  if (room !== null && picked === undefined) setPicked(defaultChannel(room));
 
   const offered = room === null ? [] : offeredChannels(room);
-  const channel = picked !== null && offered.includes(picked) ? picked : room === null ? null : defaultChannel(room);
-  const canSend = hasText(text) && channel !== null && !sending;
+  // Kanál, který z nabídky zmizel, se nenahrazuje jiným: řemeslník zvolí sám.
+  const channel = picked && offered.includes(picked) ? picked : null;
+  const undoing = [...undoPhases.values()].includes('running');
+  const canSend = hasText(text) && channel !== null && !sending && !undoing;
 
   /**
    * Ukáže, proč akce neprošla. Po výpadku nebo chybě serveru mohla akce proběhnout, klíč proto
@@ -56,41 +73,68 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     return rejection;
   };
 
+  const publishUndos = () => setUndoPhases(new Map([...undoAttempts.current].map(([id, { running }]) => [id, running ? 'running' : 'unsure'])));
+
   const send = async () => {
-    if (sendRunning.current || !hasText(text) || channel === null) return;
+    const undoRunning = [...undoAttempts.current.values()].some(({ running }) => running);
+    if (sendRunning.current || undoRunning || !hasText(text) || channel === null) return;
+    if (tried.current !== null && (tried.current.text !== text || tried.current.channel !== channel)) write.reset();
+    tried.current = { text, channel };
     sendRunning.current = true;
     setSending(true);
     setFailure(null);
     try {
       await write.run((key) => history.write({ text, channel }, key.headers()));
-      // Vrácený text, který mezitím přibyl do pole, se s odeslaným nesmaže.
-      setText((current) => (current === text ? '' : current));
+      tried.current = null;
+      // Co se během odesílání připsalo za odeslaný text, zůstane v poli.
+      setText((current) => (current.startsWith(text) ? current.slice(text.length) : current));
+      setSent((count) => count + 1);
     } catch (error) {
-      refuse(write, error);
+      const rejection = refuse(write, error);
+      if (isTemporaryFailure(rejection)) {
+        // Server zprávu možná zařadil: čerstvá historie ji ukáže i s „Vrátit“.
+        void history.load();
+      } else {
+        tried.current = null;
+        if (rejection.code === 'unreachable_channel') void history.refreshRoom();
+      }
     } finally {
       sendRunning.current = false;
       setSending(false);
     }
   };
 
+  const takeBack = (undone: RoomMessage) => {
+    // Vrátila se zpráva z nejistého odeslání: pod jejím klíčem by server jen vrátil tuhle vrácenou.
+    if (tried.current?.text === undone.body && tried.current.channel === undone.channel) {
+      write.reset();
+      tried.current = null;
+    }
+    setText((current) => (hasText(current) && current !== undone.body ? `${undone.body}\n${current}` : undone.body));
+    const channelOfUndone = offered.find((each) => each === undone.channel);
+    if (channelOfUndone !== undefined) setPicked(channelOfUndone);
+  };
+
   const undo = async ({ id }: RoomMessage) => {
-    if (undoRunning.current.has(id)) return;
-    const attempt = undoWrites.current.get(id) ?? new IdempotentWrite(newKey);
-    undoWrites.current.set(id, attempt);
-    undoRunning.current.add(id);
-    setUndoing(new Set(undoRunning.current));
+    const attempt = undoAttempts.current.get(id) ?? { write: new IdempotentWrite(newKey), running: false };
+    if (sendRunning.current || attempt.running) return;
+    attempt.running = true;
+    undoAttempts.current.set(id, attempt);
+    publishUndos();
     setFailure(null);
     try {
-      const undone = await attempt.run((key) => history.undo(id, key.headers()));
-      undoWrites.current.delete(id);
-      write.reset();
-      setText((current) => (hasText(current) ? `${undone.body}\n${current}` : undone.body));
+      const undone = await attempt.write.run((key) => history.undo(id, key.headers()));
+      undoAttempts.current.delete(id);
+      takeBack(undone);
     } catch (error) {
       // Server vrácení odmítl: zpráva zůstává a čerstvá historie ukáže, v jakém je stavu.
-      if (!isTemporaryFailure(refuse(attempt, error))) void history.load();
+      if (!isTemporaryFailure(refuse(attempt.write, error))) {
+        undoAttempts.current.delete(id);
+        void history.load();
+      }
     } finally {
-      undoRunning.current.delete(id);
-      setUndoing(new Set(undoRunning.current));
+      attempt.running = false;
+      publishUndos();
     }
   };
 
@@ -100,16 +144,12 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     channel,
     sending,
     canSend,
-    undoing,
+    undoPhases,
+    busy: sending || undoing,
+    sent,
     failure,
-    changeText: (next) => {
-      write.reset();
-      setText(next);
-    },
-    chooseChannel: (next) => {
-      write.reset();
-      setPicked(next);
-    },
+    changeText: setText,
+    chooseChannel: setPicked,
     send: () => void send(),
     undo: (message) => void undo(message),
   };

@@ -1,13 +1,9 @@
 import { act } from 'react';
-import type { TestInstance } from 'test-renderer';
 import { expect, it, vi } from 'vitest';
-import type { Recorded } from '@/testSupport/fakeServer';
-import { fakeServices } from '@/testSupport/fakeServices';
 import { listGeometry, nativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, tap, textsOf } from '@/testSupport/renderNative';
-import { company, heardMessages, later, layOut, message, openRoom as open, radio, room, roomId, settle, setUpRoomScreen, history as shownHistory } from '@/testSupport/roomScreen';
-import { provideServices } from '@/testSupport/servicesMock';
-import type { Room, RoomMessage } from './history/roomSource';
+import { fullPage, heardMessages, later, openRoom as open, radio, room, roomRequests, scrollTo, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
+import { field, keyOf, listOf, queued, type Reply, sendButton as send, serveWriting as serve, type, typed, undoButton, writeAndSend, writes } from '@/testSupport/roomWriting';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -17,52 +13,6 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 setUpRoomScreen();
-
-type Reply = { status: number; body?: unknown } | 'network';
-type Answer = (request: Recorded) => Reply | Promise<Reply>;
-
-const base = `/companies/${company}/rooms/${roomId}`;
-const undoPath = (id: string) => `${base}/messages/${id}/undo`;
-const keyOf = (request: Recorded) => request.headers.get('Idempotency-Key');
-
-/** Odeslaná zpráva z odpovědi 201: čeká minutu na vrácení. */
-function queued(text: string, channel = 'sms'): RoomMessage {
-  return { ...message('tradesman', channel, text, [4, 16, 0]), status: 'queued', undo_until: new Date(Date.now() + 60_000).toISOString() };
-}
-
-/** Server místnosti se zápisem: `write` je POST zprávy, `undo` vrácení, `list` historie. */
-function serve({ write = (request) => ({ status: 201, body: queued(String((request.body as { text: string }).text)) }), undo = () => ({ status: 404 }), list = () => ({ status: 200, body: { messages: shownHistory } }), shownRoom = room }: { write?: Answer; undo?: Answer; list?: Answer; shownRoom?: Room } = {}) {
-  const { server, services } = fakeServices((request) => {
-    if (request.path.endsWith('/undo')) return undo(request);
-    if (request.path === `${base}/messages`) return request.method === 'POST' ? write(request) : list(request);
-
-    return { status: 200, body: shownRoom };
-  });
-  provideServices(services);
-
-  return server;
-}
-
-type Server = ReturnType<typeof serve>;
-const writes = (server: Server) => server.requests.filter((request) => request.method === 'POST' && request.path === `${base}/messages`);
-const undos = (server: Server) => server.requests.filter((request) => request.path.endsWith('/undo'));
-
-const field = (screen: TestInstance) => byType(screen, 'TextInput')[0];
-const typed = (screen: TestInstance) => field(screen)?.props.value;
-const send = (screen: TestInstance) => buttonNamed(screen, 'Odeslat');
-const undoButton = (screen: TestInstance) => buttonNamed(screen, 'Vrátit');
-
-async function type(screen: TestInstance, text: string) {
-  await act(async () => field(screen)?.props.onChangeText(text));
-}
-
-/** Napíše text a odešle ho, počká na odpověď a překreslení. */
-async function writeAndSend(screen: TestInstance, text: string) {
-  await type(screen, text);
-  await tap(send(screen));
-  await settle();
-  await layOut(screen);
-}
 
 it('odešle text beze změny (i s mezerami) kanálem místnosti a pole se vyprázdní', async () => {
   const server = serve();
@@ -104,12 +54,26 @@ it('dvojí klepnutí pošle zprávu jednou a během odesílání je tlačítko i
 
   expect(writes(server)).toHaveLength(1);
   expect(send(screen)?.props.accessibilityState).toEqual({ disabled: true });
-  expect(field(screen)?.props.editable).toBe(false);
 
   reply.release({ status: 201, body: queued('Budu tam v 8.') });
   await settle();
   expect(typed(screen)).toBe('');
-  expect(field(screen)?.props.editable).toBe(true);
+});
+
+it('pole zůstává během odesílání editovatelné (klávesnice se nezavře) a co se připsalo, zůstane', async () => {
+  const reply = later<Reply>();
+  serve({ write: () => reply.promise });
+  const screen = await open();
+  await type(screen, 'Budu tam v 8.');
+  await tap(send(screen));
+  await settle();
+
+  expect(field(screen)?.props.editable).not.toBe(false);
+  await type(screen, 'Budu tam v 8. A ještě');
+  reply.release({ status: 201, body: queued('Budu tam v 8.') });
+  await settle();
+
+  expect(typed(screen)).toBe(' A ještě');
 });
 
 it('bez spojení text zůstane, uživatel chybu vidí a opakování nese stejný klíč', async () => {
@@ -128,7 +92,7 @@ it('bez spojení text zůstane, uživatel chybu vidí a opakování nese stejný
 
   const [first, second] = writes(server);
   expect(second).toBeDefined();
-  expect(keyOf(second as Recorded)).toBe(keyOf(first as Recorded));
+  expect(keyOf(second)).toBe(keyOf(first));
   expect(typed(screen)).toBe('');
   expect(textsOf(screen)).not.toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
 });
@@ -158,7 +122,7 @@ it('změna textu po výpadku je nová akce s novým klíčem', async () => {
   await writeAndSend(screen, 'Budu tam v 9.');
 
   const [first, second] = writes(server);
-  expect(keyOf(second as Recorded)).not.toBe(keyOf(first as Recorded));
+  expect(keyOf(second)).not.toBe(keyOf(first));
 });
 
 it('odmítnutí serveru ukáže jeho text, text zůstane a další pokus má nový klíč', async () => {
@@ -174,7 +138,7 @@ it('odmítnutí serveru ukáže jeho text, text zůstane a další pokus má nov
   await tap(send(screen));
   await settle();
   const [first, second] = writes(server);
-  expect(keyOf(second as Recorded)).not.toBe(keyOf(first as Recorded));
+  expect(keyOf(second)).not.toBe(keyOf(first));
 });
 
 it('výchozí je kanál, kudy zákazník psal naposledy, a volba jde do požadavku; jiné kanály než z API nenabídne', async () => {
@@ -232,107 +196,6 @@ it.each([
   expect(send(screen)).toBeUndefined();
 });
 
-const waiting = () => queued('Zítra se ozvu.');
-
-it('Vrátit je u čekající zprávy jen do undo_until ze serveru a po něm zmizí', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-  vi.setSystemTime(new Date(2026, 10, 4, 16, 0));
-  const shown = waiting();
-  serve({ list: () => ({ status: 200, body: { messages: [shown] } }) });
-  const screen = await open();
-
-  expect(undoButton(screen)).toBeDefined();
-  await act(async () => vi.advanceTimersByTime(59_000));
-  expect(undoButton(screen)).toBeDefined();
-  await act(async () => vi.advanceTimersByTime(2_000));
-  expect(undoButton(screen)).toBeUndefined();
-  expect(heardMessages(screen).at(-1)).toContain('Čeká na odeslání');
-});
-
-it('zpráva bez undo_until (výloha, odeslaná) Vrátit nemá', async () => {
-  serve({ list: () => ({ status: 200, body: { messages: [message('tradesman', 'storefront', 'Dobrý den.', [4, 15, 0])] } }) });
-  const screen = await open();
-
-  expect(undoButton(screen)).toBeUndefined();
-});
-
-it('po Vrátit zpráva z historie zmizí a text se vrátí do pole; dvojí klepnutí vrátí jednou', async () => {
-  const shown = waiting();
-  const reply = later<Reply>();
-  const server = serve({ list: () => ({ status: 200, body: { messages: [shown] } }), undo: () => reply.promise });
-  const screen = await open();
-  const button = undoButton(screen);
-
-  await act(async () => {
-    button?.props.onPress();
-    button?.props.onPress();
-  });
-  await settle();
-  expect(undos(server).map((request) => request.path)).toEqual([undoPath(shown.id)]);
-  expect(undoButton(screen)?.props.accessibilityState).toEqual({ disabled: true, busy: true });
-
-  reply.release({ status: 200, body: { ...shown, status: 'undone', undo_until: null } });
-  await settle();
-
-  expect(heardMessages(screen)).toEqual([]);
-  expect(typed(screen)).toBe('Zítra se ozvu.');
-});
-
-it('rozepsaný text se vrácením nepřepíše', async () => {
-  const shown = waiting();
-  serve({ list: () => ({ status: 200, body: { messages: [shown] } }), undo: () => ({ status: 200, body: { ...shown, status: 'undone', undo_until: null } }) });
-  const screen = await open();
-
-  await type(screen, 'A ještě něco.');
-  await tap(undoButton(screen));
-  await settle();
-
-  expect(typed(screen)).toBe('Zítra se ozvu.\nA ještě něco.');
-});
-
-it('když server vrácení odmítne, protože je pozdě, uživatel to vidí a zpráva zůstane bez Vrátit', async () => {
-  const shown = waiting();
-  let dispatched = false;
-  serve({
-    list: () => ({ status: 200, body: { messages: [dispatched ? { ...shown, status: 'dispatching', undo_until: null } : shown] } }),
-    undo: () => {
-      dispatched = true;
-
-      return { status: 422, body: { code: 'already_dispatched', message: 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.' } };
-    },
-  });
-  const screen = await open();
-
-  await tap(undoButton(screen));
-  await settle();
-
-  expect(textsOf(screen)).toContain('Zpráva už odešla nebo se odesílá, vrátit ji nejde.');
-  expect(nativeSystem.announcements).toContain('Zpráva už odešla nebo se odesílá, vrátit ji nejde.');
-  expect(heardMessages(screen)).toHaveLength(1);
-  expect(undoButton(screen)).toBeUndefined();
-  expect(typed(screen)).toBe('');
-});
-
-it('výpadek při vrácení zprávu nechá, Vrátit zůstane a opakování nese stejný klíč', async () => {
-  const shown = waiting();
-  const replies: Reply[] = ['network', { status: 200, body: { ...shown, status: 'undone', undo_until: null } }];
-  const server = serve({ list: () => ({ status: 200, body: { messages: [shown] } }), undo: () => replies.shift() ?? 'network' });
-  const screen = await open();
-
-  await tap(undoButton(screen));
-  await settle();
-
-  expect(textsOf(screen)).toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
-  expect(heardMessages(screen)).toHaveLength(1);
-
-  await tap(undoButton(screen));
-  await settle();
-
-  const [first, second] = undos(server);
-  expect(keyOf(second as Recorded)).toBe(keyOf(first as Recorded));
-  expect(heardMessages(screen)).toEqual([]);
-});
-
 it('otevřená klávesnice nechá toho, kdo stál dole, u nejnovější zprávy', async () => {
   serve();
   const screen = await open();
@@ -343,9 +206,136 @@ it('otevřená klávesnice nechá toho, kdo stál dole, u nejnovější zprávy'
   expect(nativeSystem.scrollsToEnd).toBe(before + 1);
 });
 
+const failedThenSent = (...replies: Reply[]) => () => replies.shift() ?? 'network';
+const twoChannels = { ...room, channels: ['sms', 'email'], reply_channel: 'sms' };
+
+async function switchChannel(screen: Awaited<ReturnType<typeof open>>, from: string, to: string) {
+  await tap(buttonNamed(screen, `Kanál: ${from}`));
+  await tap(radio(screen, to));
+}
+
+it('po 5xx text zůstane a opakování nese stejný klíč', async () => {
+  const server = serve({ write: failedThenSent({ status: 503 }, { status: 201, body: queued('Budu tam v 8.') }) });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+  expect(typed(screen)).toBe('Budu tam v 8.');
+  await tap(send(screen));
+  await settle();
+
+  const [first, second] = writes(server);
+  expect(second).toBeDefined();
+  expect(keyOf(second)).toBe(keyOf(first));
+});
+
+it('stejný obsah po výpadku je stejný klíč, i když se text změnil a vrátil nebo kanál přepnul tam a zpět', async () => {
+  const server = serve({ write: failedThenSent('network', 'network', { status: 201, body: queued('Budu tam v 8.') }), shownRoom: twoChannels });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+  await type(screen, 'Budu tam v 8.!');
+  await type(screen, 'Budu tam v 8.');
+  await tap(send(screen));
+  await settle();
+  await switchChannel(screen, 'SMS', 'e-mail');
+  await switchChannel(screen, 'e-mail', 'SMS');
+  await tap(send(screen));
+  await settle();
+
+  const keys = writes(server).map(keyOf);
+  expect(keys).toHaveLength(3);
+  expect(new Set(keys).size).toBe(1);
+});
+
+it('změna kanálu po výpadku je nová akce s novým klíčem', async () => {
+  const server = serve({ write: failedThenSent('network', { status: 201, body: queued('Budu tam v 8.', 'email') }), shownRoom: twoChannels });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+  await switchChannel(screen, 'SMS', 'e-mail');
+  await tap(send(screen));
+  await settle();
+
+  const [first, second] = writes(server);
+  expect(second?.body).toEqual({ text: 'Budu tam v 8.', channel: 'email' });
+  expect(keyOf(second)).not.toBe(keyOf(first));
+});
+
+it('když se odpověď ztratí a server zprávu zařadil, historie ji po chybě ukáže i s Vrátit', async () => {
+  const onServer = queued('Budu tam v 8.');
+  let accepted = false;
+  serve({
+    write: () => {
+      accepted = true;
+
+      return 'network';
+    },
+    list: () => ({ status: 200, body: { messages: accepted ? [onServer] : [] } }),
+  });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+
+  expect(heardMessages(screen)).toHaveLength(1);
+  expect(undoButton(screen)).toBeDefined();
+  expect(typed(screen)).toBe('Budu tam v 8.');
+});
+
+it('po unreachable_channel se nabídka načte znovu; zmizelý kanál se ničím nenahradí a řemeslník zvolí', async () => {
+  let shownRoom = twoChannels;
+  const server = serve({
+    write: () => {
+      shownRoom = { ...room, channels: ['email'], reply_channel: 'email' };
+
+      return { status: 422, body: { code: 'unreachable_channel', message: 'Kanálem sms teď zprávu zákazníkovi doručit nejde.' } };
+    },
+    shownRoom: () => shownRoom,
+  });
+  const screen = await open();
+
+  await writeAndSend(screen, 'Budu tam v 8.');
+
+  expect(roomRequests(server)).toHaveLength(2);
+  expect(textsOf(screen)).toContain('Vyber, kudy to má odejít.');
+  expect(send(screen)?.props.disabled).toBe(true);
+  expect(typed(screen)).toBe('Budu tam v 8.');
+  await tap(buttonNamed(screen, 'Vyber kanál'));
+  await tap(radio(screen, 'e-mail'));
+  expect(send(screen)?.props.disabled).toBe(false);
+});
+
+it('po vlastním odeslání seznam sjede dolů, i když řemeslník odjel nahoru', async () => {
+  serve({ list: listOf(...fullPage) });
+  const screen = await open();
+  await scrollTo(screen, 1500);
+  const before = nativeSystem.scrollsToEnd;
+
+  await type(screen, 'Budu tam v 8.');
+  await tap(send(screen));
+  await settle();
+
+  expect(nativeSystem.scrollsToEnd).toBeGreaterThan(before);
+});
+
+it('během odesílání zpětná pilulka nikam nevede, aby se neúspěch neztratil', async () => {
+  const reply = later<Reply>();
+  serve({ write: () => reply.promise });
+  const screen = await open();
+  await type(screen, 'Budu tam v 8.');
+  await tap(send(screen));
+  await settle();
+
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+  expect(nativeSystem.navigations).toEqual([]);
+
+  reply.release('network');
+  await settle();
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
 it('pole, Odeslat a Vrátit mají popisky pro čtečku', async () => {
-  const shown = waiting();
-  serve({ list: () => ({ status: 200, body: { messages: [shown] } }) });
+  serve({ list: listOf(queued('Zítra se ozvu.')) });
   const screen = await open();
 
   expect(field(screen)?.props.accessibilityLabel).toBe('Napiš zprávu…');

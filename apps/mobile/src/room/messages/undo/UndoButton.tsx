@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import type { UndoPhase } from '@/room/composer/useRoomComposer';
 import { Button } from '@/ui/controls/button/Button';
 import { useCountdown } from '@/ui/useCountdown';
 import { roomTexts } from '@/room/roomTexts';
@@ -6,22 +7,26 @@ import { roomTexts } from '@/room/roomTexts';
 type Props = {
   /** Okamžik ze serveru, do kdy jde zprávu vrátit. */
   undoUntil: string;
-  busy: boolean;
+  /** Rozběhnuté vrácení, nebo takové, o kterém nevíme, jak dopadlo; `undefined`, když žádné není. */
+  phase: UndoPhase | undefined;
+  disabled: boolean;
   onPress: () => void;
 };
 
 /**
  * „Vrátit“ u čekající zprávy (návrh „Link · Vrátit“), jen do `undo_until` ze serveru; po něm
- * zmizí. Hodiny telefonu se můžou lišit, proto konečné slovo má server a odmítnutí se ukáže.
+ * zmizí. Zůstane, když o rozběhnutém pokusu nevíme, jak dopadl: jeho opakování vrátí text.
+ * Hodiny telefonu se můžou lišit, proto konečné slovo má server a odmítnutí se ukáže.
  */
-export function UndoButton({ undoUntil, busy, onPress }: Props) {
-  const { remaining } = useCountdown((Date.parse(undoUntil) - Date.now()) / 1000);
+export function UndoButton({ undoUntil, phase, disabled, onPress }: Props) {
+  const deadline = Date.parse(undoUntil);
+  const { remaining } = useCountdown(Number.isNaN(deadline) ? 0 : (deadline - Date.now()) / 1000);
 
-  if (remaining === 0) return null;
+  if (remaining === 0 && phase === undefined) return null;
 
   return (
     <View style={styles.action}>
-      <Button label={roomTexts.undo} variant="link" size="S" busy={busy} onPress={onPress} />
+      <Button label={roomTexts.undo} variant="link" size="S" busy={phase === 'running'} disabled={disabled} onPress={onPress} />
     </View>
   );
 }

@@ -69,7 +69,7 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
               <EmptyState {...(jobId === null ? roomTexts.empty : roomTexts.emptyJob)} />
             </View>
           ) : (
-            <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoing={composer.undoing} onUndo={composer.undo} />
+            <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoPhases={composer.undoPhases} sending={composer.sending} sent={composer.sent} onUndo={composer.undo} />
           )}
           {room ? <RoomComposer room={room} composer={composer} /> : null}
         </KeyboardAvoidingView>

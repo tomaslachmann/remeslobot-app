@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 /** Jak blízko horního okraje se starší zprávy začnou dočítat, a kdy je historie „dole“. */
@@ -11,14 +11,20 @@ const EDGE = 80;
  * výšek bublin, které při prvním rozvržení ještě nezná, a zůstane nahoře). Krátká historie,
  * která se vejde na obrazovku, je vidět hned. Posun nahoře před usazením (první rozvržení hlásí
  * posun 0) starší nedočítá; potom horní okraj zavolá `onReachTop`. Čtenáře, který odjel od
- * konce, nová výška obsahu (dočtené starší) dolů nestrhne.
+ * konce, nová výška obsahu (dočtené starší) dolů nestrhne. Po vlastním odeslání (`sent`) seznam
+ * sjede dolů vždy, ať je zpráva i „Vrátit“ vidět; výška s novou zprávou může přijít až potom.
  */
-export function useStartAtNewest<Item>(onReachTop: () => void) {
+export function useStartAtNewest<Item>(onReachTop: () => void, sent = 0) {
   const list = useRef<FlatList<Item>>(null);
   const [settled, setSettled] = useState(false);
   const following = useRef(true);
   const size = useRef({ viewport: 0, content: 0 });
   const settle = () => setSettled(true);
+  useEffect(() => {
+    if (sent === 0) return;
+    following.current = true;
+    list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
+  }, [sent]);
   const settleWhenFits = () => {
     const { viewport, content } = size.current;
     if (viewport > 0 && content > 0 && content - viewport < EDGE) settle();

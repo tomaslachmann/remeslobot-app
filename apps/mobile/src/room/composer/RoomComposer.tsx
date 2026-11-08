@@ -1,5 +1,6 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { askFieldLooks } from '@/ui/bar/field/askFieldLooks';
+import { hasText } from '@/ui/bar/field/hasText';
 import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { IconButton } from '@/ui/controls/iconButton/IconButton';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
@@ -27,15 +28,17 @@ export function RoomComposer({ room, composer }: Props) {
     <View style={styles.composer}>
       {failure ? <InfoStrip kind="warning" message={failure} /> : null}
       {offered.length === 0 ? (
-        <InfoStrip kind="info" message={texts.unreachable(room.person?.name_forms?.dative ?? null)} />
+        <>
+          <InfoStrip kind="info" message={texts.unreachable(room.person?.name_forms?.dative ?? null)} />
+          {/* Vrácený text se bez pole nesmí ztratit: je vidět a jde zkopírovat. */}
+          {hasText(text) ? <Text selectable style={styles.returned}>{text}</Text> : null}
+        </>
       ) : (
         <>
           <View style={styles.row}>
             <View style={[styles.field, frameStyle(look, fieldPadding)]}>
               <TextInput
                 accessibilityLabel={texts.placeholder}
-                accessibilityState={{ disabled: sending }}
-                editable={!sending}
                 multiline
                 placeholder={texts.placeholder}
                 {...placeholderColorProps(look.placeholder)}
@@ -65,5 +68,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: barSizes.gap },
   field: { flex: 1, minWidth: 0, minHeight: barSizes.height, borderRadius: barSizes.height / 2, flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   input: { flex: 1, minWidth: 0, maxHeight: inputMaxHeight, paddingVertical: spacing.sm, paddingHorizontal: 0, color: colors.text.ink },
+  returned: { ...typography.callout, color: colors.text.ink },
   hint: { ...typography.footnote, color: colors.text.inkSoft, paddingHorizontal: spacing.xs },
 });

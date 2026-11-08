@@ -1,15 +1,9 @@
 import type { Room } from '@/room/history/roomSource';
+import { roomTexts } from '@/room/roomTexts';
 import type { ChannelName } from '@/ui/conversation/channel/channelKinds';
 
-/**
- * Kanály, kterými řemeslník může napsat sám, s větou pod polem (17b). Mail a SMS odcházejí po
- * minutě na vrácení, výloha hned (rozhodnutí manažera k #180). Nový psaný kanál = nový záznam.
- */
-const writableChannels = {
-  sms: { hint: 'Odejde přesně takhle, pod tvým jménem, přes SMS. Minutu to půjde vrátit.' },
-  email: { hint: 'Odejde přesně takhle, pod tvým jménem, e-mailem. Minutu to půjde vrátit.' },
-  storefront: { hint: 'Odejde přesně takhle, pod tvým jménem, přes výlohu.' },
-} as const satisfies Partial<Record<ChannelName, { hint: string }>>;
+/** Kanály, kterými řemeslník může napsat sám, s větou pod polem (17b). Nový psaný kanál = nový záznam. */
+const writableChannels = roomTexts.composer.channelHints satisfies Partial<Record<ChannelName, string>>;
 
 export type WritableChannel = keyof typeof writableChannels;
 
@@ -21,4 +15,4 @@ export const offeredChannels = (room: Room): readonly WritableChannel[] => room.
 /** Předvybraný kanál: kudy zákazník psal naposledy, když je v nabídce; jinak nic a řemeslník zvolí sám. */
 export const defaultChannel = (room: Room): WritableChannel | null => offeredChannels(room).find((channel) => channel === room.reply_channel) ?? null;
 
-export const channelHint = (channel: WritableChannel): string => writableChannels[channel].hint;
+export const channelHint = (channel: WritableChannel): string => writableChannels[channel];

@@ -40,6 +40,17 @@ final class QuestionContents extends NamedRegistry
         return is_string($kind) ? $this->find($kind) : null;
     }
 
+    /**
+     * Smí Bára otázku s tímto obsahem zavřít podle odpovědi v rozhovoru (#616)? Obsah, který registr
+     * nezná, ne (fail-closed).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function closesInConversation(array $payload): bool
+    {
+        return $this->tryOf($payload)?->closesInConversation() === true;
+    }
+
     protected function kind(): string
     {
         return 'Obsah otázky';

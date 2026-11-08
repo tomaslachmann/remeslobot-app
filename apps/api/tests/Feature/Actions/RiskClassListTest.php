@@ -99,6 +99,8 @@ function approvedActionClasses(): array
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,
         'App\Domain\PriceList\Actions\ConfirmPriceListItem' => $settings,
+        // Zavření předání v rozhovoru (#616): sama nic neposílá, jedná jen ten, kdo jedná za uživatele.
+        'App\Domain\Proposals\Actions\AnswerInConversation' => ['free_for_user'],
         'App\Domain\Proposals\Actions\AnswerProposal' => $always,
         'App\Domain\Proposals\Actions\AnswerSignedProposal' => ['always_confirm', 'confirm_until_granted'],
         'App\Domain\Proposals\Actions\ConfirmCancel' => $always,

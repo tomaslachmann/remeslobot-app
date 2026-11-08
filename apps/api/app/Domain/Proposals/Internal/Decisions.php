@@ -31,6 +31,35 @@ final class Decisions
     public static function answer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature): array
     {
         self::actor($context, ActorKind::Tradesman, 'answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
+
+        return self::decideAnswer($context, $proposalId, $answer, $signedHash, $signature);
+    }
+
+    /**
+     * Bára za uživatele zavře návrh podle jeho odpovědi v rozhovoru (#616): stejné rozhodnutí jako
+     * odpověď řemeslníka, ze souběhu vyhrává první. Smí jen parťák, který jedná za uživatele.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public static function answerInConversation(ActionContext $context, string $proposalId, string $said): array
+    {
+        if (! $context->actor->assistsUser()) {
+            throw new Rejection('answer_by_tradesman', 'Takhle odpovídá jen parťák za uživatele.');
+        }
+
+        return self::decideAnswer($context, $proposalId, ['text' => $said], null, null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature): array
+    {
         $proposal = self::load($context, $proposalId);
         if ($proposal->status === ProposalStatus::Withdrawn) {
             $successor = $proposal->latestSuccessorId();
@@ -134,7 +163,7 @@ final class Decisions
     {
         $proposal = AggregateLookup::find(Proposal::class, $proposalId);
 
-        if ($context->actor->kind === ActorKind::Tradesman && ! app(ProposalSubjects::class)->visibleTo($proposal->subject_type, $proposal->subject_id, $context->actor->id)) {
+        if ($context->actor->actsForUser() && ! app(ProposalSubjects::class)->visibleTo($proposal->subject_type, $proposal->subject_id, $context->actor->id)) {
             throw (new ModelNotFoundException)->setModel(Proposal::class, [$proposalId]);
         }
 

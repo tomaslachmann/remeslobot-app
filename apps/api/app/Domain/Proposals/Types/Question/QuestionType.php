@@ -9,6 +9,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
@@ -23,7 +24,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
-final readonly class QuestionType implements SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements ClosableInConversationType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -68,6 +69,11 @@ final readonly class QuestionType implements SpokenAnswerType, SupersedableType
     public function canSupersede(array $payload): bool
     {
         return $this->contents->tryOf($payload)?->supersedable() === true;
+    }
+
+    public function closesInConversation(array $payload): bool
+    {
+        return $this->contents->closesInConversation($payload);
     }
 
     public function signable(): bool

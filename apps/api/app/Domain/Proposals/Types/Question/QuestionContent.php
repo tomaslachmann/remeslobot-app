@@ -75,6 +75,13 @@ interface QuestionContent extends Named
     public function spokenQuestion(array $payload): ?string;
 
     /**
+     * Smí otázku s tímto obsahem Bára sama zavřít podle odpovědi řemeslníka v rozhovoru (#616)?
+     * Výchozí `false`: všechno ostatní zůstává na tlačítkách, kde řemeslník vidí, co potvrzuje
+     * (zakladatel 8. 11. 2026: „Jen předání (Recommended)“).
+     */
+    public function closesInConversation(): bool;
+
+    /**
      * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah

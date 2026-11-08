@@ -7,7 +7,7 @@ import type { ProposalType } from './proposalModule';
  * rozhodl zakladatel 7. 11. 2026. „Uvolnit“, „Ještě počkat“, „Zapamatovat“ a „Zahodit“ jsou
  * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). „Poslat i tak“ a „Neposílat“
  * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
- * `approval.resendAnyway`.
+ * `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -17,6 +17,7 @@ export const proposalTexts = {
     approval: 'Potřebuju od tebe schválení.',
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
+  openRoom: 'Otevřít místnost',
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,

@@ -40,9 +40,9 @@ const without = handoff('p-handoff-without');
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
-const Shown = ({ proposal }: { proposal: ProposalOf<'question'> }) => <ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={noop} />;
+const Shown = ({ proposal }: { proposal: ProposalOf<'question'> }) => <ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />;
 
-const meta = { title: 'Rozhovor/Předání', component: ProposalCard, args: { proposal: named, state: idle, arriving: false, onChoose: noop } } satisfies Meta<typeof ProposalCard>;
+const meta = { title: 'Rozhovor/Předání', component: ProposalCard, args: { proposal: named, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
 
 export default meta;
 

@@ -315,7 +315,7 @@ Rozhodnutí zakladatele 3. 11. 2026 jsou doslova v #27 (ticket a dva komentáře
 
 ```mermaid
 stateDiagram-v2
-  [*] --> awaiting_tradesman: parťák podržel zaměření, zákazník podržel (odkaz)
+  [*] --> awaiting_tradesman: parťák podržel zaměření nebo práci, zákazník podržel (odkaz)
   [*] --> awaiting_customer: řemeslník nabídl
   awaiting_tradesman --> agreed: řemeslník potvrdil
   awaiting_customer --> agreed: zákazník potvrdil
@@ -332,7 +332,7 @@ stateDiagram-v2
 
 Invarianty:
 - `agreed` vyžaduje potvrzení obou stran; kdo čas navrhl, potvrzuje za svou stranu (parťák za zákazníka).
-- Parťák nikdy nepřevede termín do `agreed` a nepodrží práci (pevné hranice). Zákazník smí podržet i práci přes odkaz; když o práci žádá na SMS nebo v hovoru, parťák ho předá řemeslníkovi (rozhodnutí zakladatele k review #185, kolo 2; cestu přinese ticket nástroje parťáka).
+- Parťák bez povolené oblasti termínů nepřevede termín do `agreed` (pevná hranice). Zaměření i práci podrží z volného času v kterémkoli kanálu, i na SMS a v hovoru; bez povolení podržení čeká na řemeslníka (rozhodnutí zakladatele 5. 11. 2026, #444; dřívější „práci nepodrží, na SMS nebo v hovoru ji předá“ z review #185 neplatí). Zákazník smí podržet i práci přes odkaz.
 - Parťák a zákazník vybírají jen z kalendáře a jen čas, který začíná po lhůtě; řemeslník volí čas sám.
 - Lhůta `hold_expires_at` je 12:00 dalšího pracovního dne firmy (svátky se přeskočí), nejpozději začátek termínu.
 - Termín čekající na řemeslníka se po lhůtě uvolní. Termín čekající na zákazníka se po lhůtě sám neuvolní: zákazník dostane jednu připomínku (v okně zahajovaných zpráv, #36) a po lhůtě vznikne otázka řemeslníkovi „Uvolnit, nebo ještě počkat?“. Připomínka ani otázka nepřijdou po začátku termínu. Termín čekající na zákazníka se začátkem vždy uvolní (`unconfirmed`) a řemeslník dostane oznámení: s otázkou i bez ní (lhůta končila začátkem, výpadek plánovače) a ať řemeslník odpověděl kdykoli. Nic nevisí.

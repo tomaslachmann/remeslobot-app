@@ -63,6 +63,8 @@ use LogicException;
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
  * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
+ * TODO(#673): termín, který řemeslník potvrdí z karty, zákazníkovi zatím nikdo nepotvrdí; tam patří
+ * i délka práce, když ji zákazník neřekl (`minutes: null`).
  */
 final readonly class HoldAppointmentTool implements TurnTool
 {

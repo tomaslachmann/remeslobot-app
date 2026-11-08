@@ -194,7 +194,8 @@ it('firma bez údajů má kontext po bajtech stejný jako dřív ve všech třec
     $customer = profileCustomerPrompt($company);
     expect(profileBrief($company))->toBe($brief)
         ->and($customer->stablePrefix[2]->text)->toStartWith($brief."\n\n")
-        ->and(array_keys(profileSubject($customer, 'room')))->toBe(['person', 'pending_questions', 'memory', 'history']);
+        // Místnost nese od #444 dnešek a den v týdnu v pásmu firmy; rozhovor a věta o změnách beze změny.
+        ->and(array_keys(profileSubject($customer, 'room')))->toBe(['today', 'weekday', 'person', 'pending_questions', 'memory', 'history']);
 
     $scene = Appointments::scene(Companies::create('Hájek'));
     profileNameless($scene->workerId);
@@ -214,7 +215,7 @@ it('vlastník bez jména: místnost žádné jméno nenese a člen ho nenahradí
     profileNameless(profileUser($company)->id);
     profileUser($company, 'member', 'Karel Člen');
 
-    expect(array_keys(profileSubject(profileCustomerPrompt($company), 'room')))->toBe(['person', 'pending_questions', 'memory', 'history']);
+    expect(array_keys(profileSubject(profileCustomerPrompt($company), 'room')))->toBe(['today', 'weekday', 'person', 'pending_questions', 'memory', 'history']);
 });
 
 it('chybějící obor nebo region se vynechá a druhý zůstane', function (?string $trade, ?string $region, string $lines) {

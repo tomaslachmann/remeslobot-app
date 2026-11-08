@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -335,6 +337,23 @@ it('obsazený čas práce se nepodrží ani nezaloží poptávku a žádost se p
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::enquiries($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
+});
+
+it('v hovoru (režim phone) práce bez povolení také čeká na potvrzení řemeslníka', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    PhoneTestMode::register();
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), $scene->jobId, null, 'work')), Reply::withText('Hotovo.')]);
+
+    Turns::run($scene->company, HoldTurns::room($scene), AssistantMode::Phone);
+    [$appointment] = HoldTurns::appointments($scene);
+
+    expect(array_column(Turns::all($scene->company), 'mode'))->toBe(['phone'])
+        ->and(Turns::steps($scene->company))->toContain('gate_decision:execute')
+        ->and($appointment->kind)->toBe(AppointmentKind::Work)
+        ->and($appointment->job_id)->toBe($scene->jobId)
+        ->and($appointment->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(HoldTurns::questions($scene))->toBe(['appointment_request']);
 });
 
 it('ve firmě s víc členy parťák nehádá, kdo pojede: nic nepodrží a předá řemeslníkovi', function () {

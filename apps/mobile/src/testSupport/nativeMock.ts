@@ -30,6 +30,12 @@ export const nativeSystem = {
   appStateListeners: [] as ((status: string) => void)[],
   /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
   scrollsToEnd: 0,
+  /** Kam seznam sjel na řádek (`scrollToIndex`). */
+  scrollsToIndex: [] as { index: number; viewPosition?: number }[],
+  /** Kam seznam skočil (`scrollToOffset`). */
+  scrollsToOffset: [] as { offset: number }[],
+  /** Komu poslala obrazovka událost čtečky (`sendAccessibilityEvent`). */
+  accessibilityEvents: [] as { node: unknown; type: string }[],
   /** Kdo poslouchá klávesnici (`Keyboard.addListener`). */
   keyboardListeners: [] as { event: string; listener: () => void }[],
   /** O kolik je obrazovka odsunutá od horního okraje okna (`useSafeAreaFrame`). */
@@ -39,7 +45,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, keyboardListeners: [], screenTop: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], screenTop: 0 });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -149,6 +155,7 @@ export const reactNativeMock = {
       return { remove: () => nativeSystem.listeners.splice(nativeSystem.listeners.indexOf(listener), 1) };
     },
     announceForAccessibility: (message: string) => nativeSystem.announcements.push(message),
+    sendAccessibilityEvent: (node: unknown, type: string) => nativeSystem.accessibilityEvents.push({ node, type }),
     announceForAccessibilityWithOptions: (message: string, options: { queue?: boolean }) => {
       nativeSystem.announcements.push(message);
       if (options.queue) nativeSystem.queuedAnnouncements.push(message);
@@ -243,6 +250,8 @@ function FlatList({ data, renderItem, keyExtractor, ListHeaderComponent = null, 
         if (content.current > listGeometry.viewport) props.onScroll?.(scrollEventAt(content.current - listGeometry.viewport, content.current));
       },
     }),
+    scrollToIndex: ({ index, viewPosition }: { index: number; viewPosition?: number }) => nativeSystem.scrollsToIndex.push({ index, ...(viewPosition === undefined ? {} : { viewPosition }) }),
+    scrollToOffset: ({ offset }: { offset: number }) => nativeSystem.scrollsToOffset.push({ offset }),
   }));
 
   return createElement('FlatList', { ...props, onContentSizeChange }, ListHeaderComponent, ...items);

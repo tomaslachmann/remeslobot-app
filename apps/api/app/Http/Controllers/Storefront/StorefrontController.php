@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Storefront;
 
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
+use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -11,8 +12,6 @@ use Illuminate\Support\Facades\Validator;
 
 final readonly class StorefrontController
 {
-    private const int MAX_TEXT = 10000;
-
     public function __construct(private StorefrontMessages $messages) {}
 
     public function show(Request $request, string $slug): Response
@@ -27,9 +26,9 @@ final readonly class StorefrontController
         if (
             ! is_string($text)
             || str_contains($text, "\0")
-            || Validator::make(['text' => $text], ['text' => ['required', 'max:'.self::MAX_TEXT]])->fails()
+            || Validator::make(['text' => $text], ['text' => ['required', 'max:'.WriteRoomMessageRequest::MAX_TEXT]])->fails()
         ) {
-            return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.self::MAX_TEXT.' znaků.');
+            return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
         }
 
         $received = $this->messages->receive($profile->companyId, $request->session()->getId(), $text);
@@ -55,7 +54,7 @@ final readonly class StorefrontController
             'token' => $request->session()->token(),
             'sent' => $request->session()->get('storefront_sent') === $profile->companyId,
             'error' => $error,
-            'maxText' => self::MAX_TEXT,
+            'maxText' => WriteRoomMessageRequest::MAX_TEXT,
         ], $error === null ? 200 : 422)->header('Cache-Control', 'private, no-store');
     }
 }

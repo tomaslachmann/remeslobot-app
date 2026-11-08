@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Dev;
 
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
@@ -13,7 +14,8 @@ use Illuminate\Support\Str;
  * normalizaci odesílatele, párování s člověkem i tah Báry řeší doména stejně jako u webhooku.
  *
  * `--from` je odesílatel tak, jak ho pošle poskytovatel kanálu (číslo u SMS, adresa u e-mailu).
- * U výlohy `--from` označuje simulovanou relaci prohlížeče a zprávy z ní patří témuž člověku.
+ * Kanál, který odesílatele identifikátorem neoznačuje (výloha), `--from` použije jako simulovanou
+ * relaci prohlížeče a zprávy z ní patří témuž člověku.
  */
 final class CustomerMessageCommand extends DevCommand
 {
@@ -34,7 +36,7 @@ final class CustomerMessageCommand extends DevCommand
 
     protected $description = 'Jen místně: pošle zprávu zákazníka přes Inbox jako ze skutečného kanálu s falešným poskytovatelem.';
 
-    public function handle(Inbox $inbox, StorefrontMessages $storefront): int
+    public function handle(Inbox $inbox, Channels $channels, StorefrontMessages $storefront): int
     {
         if ($this->refused() || ($companyId = $this->companyId()) === null) {
             return self::FAILURE;
@@ -51,7 +53,7 @@ final class CustomerMessageCommand extends DevCommand
             return self::FAILURE;
         }
 
-        $received = $channel === 'storefront'
+        $received = $channels->get($channel)->senderIdentifierType() === null
             ? $storefront->receive($companyId, $from, $text, self::PROVIDER)
             : $inbox->receive($companyId, new IncomingMessage(
                 channel: $channel,

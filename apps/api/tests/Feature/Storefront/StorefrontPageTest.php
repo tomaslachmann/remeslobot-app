@@ -3,6 +3,8 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\SetTradeAndRegion;
 use App\Domain\Rooms\RoomMessage;
+use App\Http\Middleware\StartStorefrontSession;
+use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Companies;
@@ -14,12 +16,14 @@ beforeEach(function () {
     app()->instance('env', 'local');
 });
 
-/** @return array<string, string> Cookies ve tvaru, v jakém je dostal prohlížeč. */
+/** @return array<string, string> Cookies ve tvaru, v jakém je dostal prohlížeč; ty, které teď už prošly, zahodí. */
 function storefrontCookies(TestResponse $response): array
 {
     $cookies = [];
     foreach ($response->headers->getCookies() as $cookie) {
-        $cookies[$cookie->getName()] = $cookie->getValue();
+        if ($cookie->getExpiresTime() === 0 || $cookie->getExpiresTime() > now()->getTimestamp()) {
+            $cookies[$cookie->getName()] = $cookie->getValue();
+        }
     }
 
     return $cookies;
@@ -104,4 +108,56 @@ it('Laravel odmítne formulář bez CSRF tokenu a bez platné podepsané cookie'
     $this->withUnencryptedCookie($cookieName, $cookies[$cookieName].'x')
         ->post($url, ['_token' => storefrontToken($form), 'text' => 'S podvrženou cookie.'])->assertStatus(419);
     expect(CompanyContext::run($company->id, fn () => RoomMessage::query()->count()))->toBe(0);
+});
+
+it('prohlížeč se po dni i po dalších 29 dnech vrátí do stejné místnosti', function () {
+    $this->freezeTime();
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    $form = $this->get($url)->assertOk();
+    $this->withUnencryptedCookies(storefrontCookies($form));
+    $last = $this->post($url, ['_token' => storefrontToken($form), 'text' => 'Večer: potřebuji opravit podlahu.'])->assertStatus(303);
+    $sessionCookie = collect($last->headers->getCookies())->firstWhere(fn ($cookie) => $cookie->getName() === config('session.cookie'));
+    expect($sessionCookie?->getExpiresTime())->toBe(now()->addMinutes(StartStorefrontSession::LIFETIME_MINUTES)->getTimestamp())
+        ->and($sessionCookie?->isSecure())->toBeTrue();
+
+    foreach ([1, 29] as $after) {
+        $this->travel($after)->days();
+        // Prohlížeč pošle jen cookies z poslední odpovědi, které mu ještě neprošly.
+        $this->unencryptedCookies = storefrontCookies($last);
+        $page = $this->get($url)->assertOk();
+        $this->withUnencryptedCookies(storefrontCookies($page));
+        $last = $this->post($url, ['_token' => storefrontToken($page), 'text' => "Po {$after} dnech."])->assertStatus(303);
+    }
+
+    $messages = CompanyContext::run($company->id, fn () => RoomMessage::query()->orderBy('id')->get());
+    expect($messages)->toHaveCount(3)
+        ->and($messages->pluck('room_id')->unique()->all())->toHaveCount(1)
+        ->and($messages->pluck('author_person_id')->unique()->all())->toHaveCount(1);
+});
+
+it('neplatnou zprávu odmítne s hláškou a nezapíše zprávu ani člověka', function (mixed $text) {
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    $people = CompanyActions::count($company, 'persons');
+    $form = $this->get($url)->assertOk();
+    $this->withUnencryptedCookies(storefrontCookies($form));
+
+    $this->post($url, ['_token' => storefrontToken($form), 'text' => $text])
+        ->assertStatus(422)
+        ->assertSee('Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
+    expect(CompanyActions::count($company, 'room_messages'))->toBe(0)
+        ->and(CompanyActions::count($company, 'persons'))->toBe($people);
+})->with([
+    'prázdná' => [''],
+    'jen mezery' => ['   '],
+    'delší než limit' => [str_repeat('a', WriteRoomMessageRequest::MAX_TEXT + 1)],
+    'pole místo textu' => [['Dobrý den.']],
+    'znak NUL' => ["Dobrý\0den."],
+]);
+
+it('neexistující výloha vrátí obecnou 404 bez jména jiné firmy', function () {
+    Companies::create('Podlahy Hájek');
+
+    $this->get('/neexistujici-vyloha')->assertNotFound()->assertDontSee('Podlahy Hájek');
 });

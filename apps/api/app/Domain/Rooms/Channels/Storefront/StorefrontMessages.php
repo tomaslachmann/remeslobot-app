@@ -21,6 +21,9 @@ final readonly class StorefrontMessages
     {
         $actor = Actor::system($companyId);
         // Klíč akce je omezený na firmu. Souběžné zprávy jedné relace založí člověka jen jednou.
+        // TODO(#669): vazba relace na člověka je jen přehrání tohoto idempotenčního klíče
+        // v `action_invocations`. Rozbije ji výmaz člověka, retence záznamu příkazů (#296)
+        // i změna veřejných vlastností `CreatePerson`; skutečná relace výlohy vznikne v #669.
         $key = "storefront:{$provider}:".hash('sha256', $session);
         $result = $this->actions->run($actor, new CreatePerson(roles: [PersonRole::Customer]), $key);
         $personId = $result->data['person_id'] ?? null;

@@ -6,6 +6,7 @@ use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
 use App\Http\Responses\SignInError;
 use App\Http\Routing\RouteMiddleware;
+use App\Http\Storefront\StorefrontLiveAccess;
 use App\Support\Network\ClientAddress;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -39,9 +40,6 @@ final class RateLimits
     public const string BUSINESS_REGISTER = 'business-register';
 
     public const string STOREFRONT_LIVE = 'storefront-live';
-
-    /** Klíč relace výlohy: pro které firmy tato relace napsala zprávu (`{klíč}.{firma}`). */
-    public const string STOREFRONT_LIVE_SESSION = 'storefront_live';
 
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
@@ -97,8 +95,8 @@ final class RateLimits
      */
     private static function storefrontLive(Request $request): Limit
     {
-        return $request->session()->has(self::STOREFRONT_LIVE_SESSION)
-            ? Limit::perMinute(self::STOREFRONT_LIVE_PER_SESSION_PER_MINUTE)->by('storefront-live:session:'.hash('sha256', $request->session()->getId()))
+        return StorefrontLiveAccess::isOpenAnywhere($request)
+            ? Limit::perMinute(self::STOREFRONT_LIVE_PER_SESSION_PER_MINUTE)->by('storefront-live:session:'.StorefrontLiveAccess::sessionKey($request))
             : Limit::perMinute(self::STOREFRONT_LIVE_ANONYMOUS_PER_MINUTE)->by('storefront-live:address:'.ClientAddress::key($request->ip()));
     }
 

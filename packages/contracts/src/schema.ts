@@ -2658,6 +2658,7 @@ export interface operations {
                     "application/json": {
                         /** @description Píše jen tah, který odpovídá zákazníkovi; Hlídač nad místností jen přemýšlí. */
                         typing: boolean;
+                        session_key: string;
                         messages: {
                             id: string;
                             text: string;

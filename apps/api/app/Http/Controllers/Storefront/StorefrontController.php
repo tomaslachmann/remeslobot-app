@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Storefront;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
-use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
+use App\Http\Storefront\StorefrontLiveAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -39,8 +39,7 @@ final readonly class StorefrontController
         }
 
         $request->session()->flash('storefront_sent', $profile->companyId);
-        // Živý kanál se otevře až po první zprávě: kdo jen kouká, PHP dotazováním nezatěžuje.
-        $request->session()->put(RateLimits::STOREFRONT_LIVE_SESSION.'.'.$profile->companyId, true);
+        StorefrontLiveAccess::open($request, $profile->companyId);
 
         return redirect()->route('storefront.show', ['slug' => $slug], 303);
     }
@@ -53,7 +52,7 @@ final readonly class StorefrontController
     private function page(Request $request, string $slug, PublicStorefront $profile, ?string $error = null): Response
     {
         $gateway = config('services.gateway.storefront_url');
-        $live = is_string($gateway) && $gateway !== '' && $request->session()->has(RateLimits::STOREFRONT_LIVE_SESSION.'.'.$profile->companyId);
+        $live = is_string($gateway) && $gateway !== '' && StorefrontLiveAccess::isOpen($request, $profile->companyId);
 
         return response()->view('storefront.page', [
             'slug' => $slug,

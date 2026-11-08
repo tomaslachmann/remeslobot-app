@@ -6,7 +6,7 @@ import type { ApiClient, StorefrontEvent } from '@remeslobot/contracts';
 import { WebSocket, WebSocketServer } from 'ws';
 import { CallGate } from '../connection/call-gate.ts';
 import type { SocketChannel } from '../connection/channel.ts';
-import { CLOSE_UNAUTHORIZED, ignoreSocketError, MAX_PAYLOAD_BYTES, refuse } from '../connection/handshake.ts';
+import { CLOSE_UNAUTHORIZED, ignoreSocketError, MAX_PAYLOAD_BYTES, noticeDeparture, refuse } from '../connection/handshake.ts';
 import { Heartbeat } from '../connection/heartbeat.ts';
 import { clientAddressKey } from './client-address.ts';
 import { ConnectionCaps, STOREFRONT_LIMITS, type StorefrontLimits } from './limits.ts';
@@ -46,7 +46,12 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
 
   // Prohlížeč odmítnutí při handshaku uvidí jen jako 1006 a zkoušel by to znovu. Tady ví, že nemá.
   const deny = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    sockets.handleUpgrade(req, socket, head, (ws) => ws.close(CLOSE_UNAUTHORIZED));
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      const timer = setTimeout(() => ws.terminate(), limits.deniedCloseMs);
+      timer.unref();
+      ws.on('close', () => clearTimeout(timer));
+      ws.close(CLOSE_UNAUTHORIZED);
+    });
     socket.off('error', ignoreSocketError);
   };
 
@@ -56,29 +61,37 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
     const url = new URL(req.url ?? '/', 'http://gateway');
     const segment = url.pathname.slice(STOREFRONT_PREFIX.length);
     if (!segment || segment.includes('/')) return refuse(socket, 404);
+
+    // Strop platí i pro spojení, které se potom odmítne; `ws` navíc může handshake odmítnout bez
+    // zavolání obsluhy, proto místo vrací až zavření socketu.
+    const release = caps.take(clientAddressKey(req, trustedProxies));
+    if (release === null) return refuse(socket, 503);
+    socket.once('close', release);
+
     const cookie = req.headers.cookie;
     if (req.headers.origin !== origin || !cookie) return deny(req, socket, head);
 
-    const release = caps.take(cookie, clientAddressKey(req, trustedProxies));
-    if (release === null) return refuse(socket, 503);
-    // `ws` může handshake odmítnout bez zavolání obsluhy; místo se vrátí vždy se socketem.
-    socket.once('close', release);
-
+    const gone = new AbortController();
+    socket.once('close', () => gone.abort(new Error('Klient odešel.')));
     const slug = decodeURIComponent(segment);
     let cursor = url.searchParams.get('after') ?? '0:0';
     const pull = () => api.GET('/storefront/{slug}/live', {
       params: { path: { slug }, query: { after: cursor } },
       headers: { Cookie: cookie },
       redirect: 'error',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([gone.signal, AbortSignal.timeout(TIMEOUT_MS)]),
     });
 
-    const first = await calls.run(() => (socket.destroyed ? Promise.resolve(null) : pull())).catch(() => null);
-    if (first?.data === undefined || socket.destroyed) {
-      release();
+    const stopWatching = noticeDeparture(socket);
+    const first = await calls.run(pull, gone.signal).catch(() => null);
+    stopWatching();
+    if (first?.data === undefined) return temporary(first?.response.status ?? 503) ? refuse(socket, 503) : deny(req, socket, head);
 
-      return temporary(first?.response.status ?? 503) ? refuse(socket, 503) : deny(req, socket, head);
-    }
+    // Klient odešel, zatímco odpověď doputovala: socket je zavřený a místo by se už nevrátilo.
+    if (socket.destroyed) return;
+    const releaseSession = caps.takeSession(first.data.session_key);
+    if (releaseSession === null) return refuse(socket, 503);
+    socket.once('close', releaseSession);
 
     const initial = first.data;
     sockets.handleUpgrade(req, socket, head, (ws) => {
@@ -115,8 +128,7 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
         timer.unref();
       };
       const poll = () => {
-        void calls.run(() => (ws.readyState === WebSocket.OPEN ? pull() : Promise.resolve(null))).then((result) => {
-          if (result === null) return;
+        void calls.run(pull, gone.signal).then((result) => {
           if (result.data !== undefined) {
             publish(result.data);
           } else {

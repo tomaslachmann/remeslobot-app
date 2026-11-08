@@ -20,6 +20,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\Fluent\AssertableJson;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\Assistant\Turns;
@@ -53,6 +54,12 @@ function liveBrowser(TestCase $test, Company $company, string $body): array
     return $cookies;
 }
 
+/** Klíč relace je jediné, co odpověď nese navíc; žádná zpráva ani jiné pole. */
+function liveIdle(AssertableJson $json, bool $typing): AssertableJson
+{
+    return $json->where('typing', $typing)->where('messages', [])->whereType('session_key', 'string');
+}
+
 /**
  * @param  array<string, string>  $cookies
  * @return array<string, string>
@@ -79,7 +86,7 @@ it('výloha ukáže psaní během tahu a dočte jen celé odeslané zprávy po k
 
     Turns::registerTestModules();
     FakeModel::swap([function () use ($path) {
-        $this->getJson($path)->assertExactJson(['typing' => true, 'messages' => []]);
+        $this->getJson($path)->assertJson(fn (AssertableJson $json) => liveIdle($json, true));
 
         return Reply::withText('Mezivýsledek modelu.');
     }]);
@@ -90,7 +97,7 @@ it('výloha ukáže psaní během tahu a dočte jen celé odeslané zprávy po k
     $first = $send();
     $second = $send();
     $dispatch = app(Dispatcher::class);
-    $this->getJson($path)->assertExactJson(['typing' => false, 'messages' => []]);
+    $this->getJson($path)->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
 
     // Později založená zpráva odejde první. Kurzor sleduje odeslání, ne vznik zprávy.
     $dispatch->dispatchQueued($company->id, $second->id);
@@ -102,7 +109,7 @@ it('výloha ukáže psaní během tahu a dočte jen celé odeslané zprávy po k
 
     $dispatch->dispatchQueued($company->id, $first->id);
     $latest = $this->getJson($path.'?after='.$cursor)->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $first->id);
-    $this->getJson($path.'?after='.$latest->json('messages.0.cursor'))->assertExactJson(['typing' => false, 'messages' => []]);
+    $this->getJson($path.'?after='.$latest->json('messages.0.cursor'))->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
 });
 
 it('cookie nepustí k odpovědím jiné relace nebo firmy a podvrženou cookie Laravel odmítne', function () {
@@ -117,7 +124,7 @@ it('cookie nepustí k odpovědím jiné relace nebo firmy a podvrženou cookie L
     $this->getJson($path)->assertOk()->assertJsonCount(1, 'messages')->assertJsonPath('messages.0.id', $reply->id);
 
     liveBrowser($this, $company, 'Jiný prohlížeč');
-    $this->getJson($path.'?room_id='.$input->room_id)->assertExactJson(['typing' => false, 'messages' => []]);
+    $this->getJson($path.'?room_id='.$input->room_id)->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
     $this->withUnencryptedCookies($firstCookies)->getJson($path)->assertJsonPath('messages.0.id', $reply->id);
     // V jiné firmě tato relace nepsala, živý kanál se jí neotevře.
     $this->getJson("/api/storefront/{$other->slug}/live")->assertNotFound();
@@ -189,7 +196,7 @@ it('stažená, nedoručená ani zadržená zpráva se ve výloze neukáže', fun
     if ($case === 'held') {
         expect($message->held_until)->not->toBeNull();
     }
-    $this->getJson("/api/storefront/{$company->slug}/live")->assertExactJson(['typing' => false, 'messages' => []]);
+    $this->getJson("/api/storefront/{$company->slug}/live")->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
 })->with(['withdrawn', 'failed', 'held'])->after(fn () => Outbound::resetClock());
 
 it('bez odpovědi v místnosti se log událostí vůbec nečte', function () {
@@ -200,7 +207,7 @@ it('bez odpovědi v místnosti se log událostí vůbec nečte', function () {
         $queries[] = $query->sql;
     });
 
-    $this->getJson("/api/storefront/{$company->slug}/live")->assertExactJson(['typing' => false, 'messages' => []]);
+    $this->getJson("/api/storefront/{$company->slug}/live")->assertJson(fn (AssertableJson $json) => liveIdle($json, false));
 
     expect(array_filter($queries, fn (string $sql) => str_contains($sql, 'domain_events')))->toBe([]);
 });
@@ -230,4 +237,19 @@ it('bez platné relace se dotazy počítají podle adresy, nová cookie nový li
     }
 
     $this->withUnencryptedCookie((string) config('session.cookie'), 'podvrzena'.str_repeat('x', 31))->getJson($path)->assertStatus(429);
+});
+
+it('klíč relace pro stropy je stabilní, ID relace neprozradí a každá relace má svůj', function () {
+    $company = Companies::create('Výloha');
+    $firstCookies = liveBrowser($this, $company, 'První prohlížeč.');
+    $path = "/api/storefront/{$company->slug}/live";
+    $key = $this->getJson($path)->assertOk()->json('session_key');
+    expect($key)->toMatch('/\A[0-9a-f]{64}\z/')->not->toContain($firstCookies[config('session.cookie')]);
+
+    // Další odpověď relaci znovu vydá; klíč se nemění.
+    $this->get('/'.$company->slug)->assertOk();
+    $this->getJson($path)->assertJsonPath('session_key', $key);
+
+    liveBrowser($this, $company, 'Druhý prohlížeč.');
+    expect($this->getJson($path)->assertOk()->json('session_key'))->not->toBe($key);
 });

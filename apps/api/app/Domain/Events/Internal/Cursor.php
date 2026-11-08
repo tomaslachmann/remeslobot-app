@@ -79,15 +79,23 @@ final class Cursor
         return array_values(array_map(fn (mixed $row) => self::position($row instanceof stdClass ? $row : new stdClass), $rows));
     }
 
+    /** Hranice čtení teď (viz popis třídy): transakce pod ní jsou všechny dokončené. */
+    public static function boundary(): string
+    {
+        $boundary = DB::scalar('select pg_snapshot_xmin(pg_current_snapshot())::text');
+
+        return is_string($boundary) ? $boundary : '0';
+    }
+
     /**
-     * Události pod hranicí (viz popis třídy) v pořadí čtení: jen pozice a agregát. Čte pod RLS
+     * Události pod hranicí {@see self::boundary()} v pořadí čtení: jen pozice a agregát. Čte pod RLS
      * v kontextu firmy; pole payloadu i typ jsou v kódu volajících, ne ze vstupu.
      *
      * @param  list<string>  $aggregateIds
      * @param  array<string, string>  $payload
      * @return list<array{aggregate_id: string, position: string}>
      */
-    public static function settled(string $type, array $aggregateIds, array $payload, Position $after, int $limit): array
+    public static function settled(string $type, array $aggregateIds, array $payload, Position $after, string $boundary, int $limit): array
     {
         $matches = implode('', array_map(fn (string $field) => sprintf(" and payload->>'%s' = ?", $field), array_keys($payload)));
         $rows = DB::select(
@@ -96,11 +104,11 @@ final class Cursor
                  from domain_events
                  where type = ? and aggregate_id = any(?::uuid[])%s
                    and (tx_id, seq) > (?::xid8, ?::bigint)
-                   and tx_id < pg_snapshot_xmin(pg_current_snapshot())
+                   and tx_id < ?::xid8
                  order by tx_id, seq limit ?",
                 $matches,
             ),
-            [$type, '{'.implode(',', $aggregateIds).'}', ...array_values($payload), $after->txId, $after->seq, $limit],
+            [$type, '{'.implode(',', $aggregateIds).'}', ...array_values($payload), $after->txId, $after->seq, $boundary, $limit],
         );
 
         /** @var list<array{aggregate_id: string, position: string}> */

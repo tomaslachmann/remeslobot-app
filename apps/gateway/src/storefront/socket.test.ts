@@ -37,8 +37,13 @@ function connect(port: number, { after = '0:0', from = origin, session = cookie,
   return { ws, opened, received, closed };
 }
 
+/** Odpověď Laravelu v klidu; klíč relace je tady cookie, není-li řečeno jinak. */
+function idle(request: Request, sessionKey = request.headers.get('cookie') ?? '') {
+  return Response.json({ typing: false, messages: [], session_key: sessionKey });
+}
+
 /** Falešný Laravel: počítá volání, co odpoví, určí test. */
-function laravel(reply: (url: URL, request: Request) => Response | Promise<Response> = () => Response.json({ typing: false, messages: [] })) {
+function laravel(reply: (url: URL, request: Request) => Response | Promise<Response> = (_url, request) => idle(request)) {
   const requests: string[] = [];
   const api = createApiClient('http://api.test/api', {
     fetch: async (request) => {
@@ -66,6 +71,7 @@ it('předá jen typing a celou zprávu, po výpadku dočte od klientova kurzoru'
 
     return Response.json({
       typing,
+      session_key: 'relace',
       messages: messages.filter((message) => message.cursor > (after ?? '0:0')).map((message) => ({ ...message, text_delta: 'skryté' })),
       events: [{ type: 'text_delta', text: 'skryté' }, { type: 'block' }, { type: 'proposal' }],
     });
@@ -109,7 +115,7 @@ describe('odmítnutí', () => {
 
   it.each([[429, 1013], [500, 1013], [404, 1008]])('když Laravel při dotazování vrátí %i, zavře spojení %i', async (status, code) => {
     let failing = false;
-    const { api } = laravel(() => (failing ? Response.json({}, { status }) : Response.json({ typing: false, messages: [] })));
+    const { api } = laravel((_url, request) => (failing ? Response.json({}, { status }) : idle(request)));
     const { app } = await running(api);
     const current = connect(app);
     expect(await current.opened).toBe(101);
@@ -121,19 +127,36 @@ describe('odmítnutí', () => {
 });
 
 describe('stropy veřejného kanálu', () => {
-  it('nad stropem spojení na relaci odmítne bez volání Laravelu', async () => {
-    const { api, requests } = laravel();
+  it('strop relace drží klíč od Laravelu, ne podoba cookie: přidaná položka ani nové šifrování ho neobejdou', async () => {
+    const { api } = laravel((_url, request) => idle(request, 'hmac-relace'));
     const { app } = await running(api, { connectionsPerSession: 2, activePollMs: 60_000, idlePollMs: 60_000 });
-    const open = [connect(app), connect(app)];
+    const open = [connect(app, { session: 'storefront=iv-1' }), connect(app, { session: 'storefront=iv-2' })];
     expect(await Promise.all(open.map(({ opened }) => opened))).toEqual([101, 101]);
-    const before = requests.length;
 
-    expect(await connect(app).opened).toBe(503);
-    expect(requests).toHaveLength(before);
+    expect(await connect(app, { session: 'storefront=iv-1; x=1' }).opened).toBe(503);
+    expect(await connect(app, { session: 'storefront=iv-3' }).opened).toBe(503);
 
     open[0]?.ws.terminate();
     await open[0]?.closed;
-    await expect.poll(async () => connect(app).opened).toBe(101);
+    await expect.poll(async () => connect(app, { session: 'storefront=iv-4' }).opened).toBe(101);
+  });
+
+  it('jiná relace má vlastní počítadlo', async () => {
+    const { api } = laravel();
+    const { app } = await running(api, { connectionsPerSession: 1, activePollMs: 60_000, idlePollMs: 60_000 });
+
+    expect(await connect(app, { session: 'storefront=a' }).opened).toBe(101);
+    expect(await connect(app, { session: 'storefront=b' }).opened).toBe(101);
+  });
+
+  it('nad stropem adresy ani celku Laravel nevolá', async () => {
+    const { api, requests } = laravel();
+    const { app } = await running(api, { connectionsPerAddress: 1, activePollMs: 60_000, idlePollMs: 60_000 });
+    expect(await connect(app, { session: 'storefront=a' }).opened).toBe(101);
+    const before = requests.length;
+
+    expect(await connect(app, { session: 'storefront=b' }).opened).toBe(503);
+    expect(requests).toHaveLength(before);
   });
 
   it('nad stropem spojení na adresu odmítne i s jinou cookie; za proxy počítá adresu z hlavičky', async () => {
@@ -158,7 +181,7 @@ describe('stropy veřejného kanálu', () => {
 
   it('nad celkovým stropem odmítne každého a odmítnutá cookie místo neblokuje', async () => {
     let allowed = false;
-    const { api } = laravel(() => (allowed ? Response.json({ typing: false, messages: [] }) : Response.json({}, { status: 404 })));
+    const { api } = laravel((_url, request) => (allowed ? idle(request) : Response.json({}, { status: 404 })));
     const { app } = await running(api, { connectionsTotal: 1, activePollMs: 60_000, idlePollMs: 60_000 });
 
     expect(await connect(app, { session: 'storefront=bad' }).closed).toBe(1008);
@@ -178,6 +201,46 @@ describe('stropy veřejného kanálu', () => {
     await expect.poll(async () => connect(app).opened).toBe(101);
   });
 
+  it('odmítnuté spojení zabírá místo ve stropu a nepotvrzené zavření ho nedrží', async () => {
+    const { api } = laravel();
+    const { app } = await running(api, { connectionsPerAddress: 1, deniedCloseMs: 20, activePollMs: 60_000, idlePollMs: 60_000 });
+
+    // Klient bez potvrzení zavření: dostane 101 a 1008, ale sám nic neudělá.
+    const silent = createConnection(app, '127.0.0.1').resume();
+    silent.write(`GET /storefront/live/podlahy HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: https://cizi.test\r\n\r\n`);
+    await tick(5);
+    expect(await connect(app).opened).toBe(503);
+
+    await new Promise((done) => silent.once('close', done));
+    await expect.poll(async () => connect(app).opened).toBe(101);
+  });
+
+  it('kdo čekal ve frontě a odešel, Laravel už nevolá', async () => {
+    let finish = () => {};
+    let held = true;
+    const { api, requests } = laravel(async (_url, request) => {
+      if (held) {
+        held = false;
+        await new Promise<void>((done) => { finish = done; });
+      }
+
+      return idle(request);
+    });
+    const { app } = await running(api, { concurrentCalls: 1, activePollMs: 60_000, idlePollMs: 60_000 });
+    const first = connect(app, { session: 'storefront=a' });
+    await expect.poll(() => requests.length).toBe(1);
+    const waiting = connect(app, { session: 'storefront=b' });
+    await tick(20);
+    waiting.ws.terminate();
+    await tick(20);
+
+    finish();
+
+    expect(await first.opened).toBe(101);
+    await tick(20);
+    expect(requests).toEqual(['storefront=a']);
+  });
+
   it('souběh volání Laravelu nepřekročí strop', async () => {
     let active = 0;
     let highest = 0;
@@ -186,7 +249,7 @@ describe('stropy veřejného kanálu', () => {
       await tick(5);
       active -= 1;
 
-      return Response.json({ typing: true, messages: [] });
+      return Response.json({ typing: true, messages: [], session_key: 'relace' });
     });
     const { app } = await running(api, { concurrentCalls: 2, activePollMs: 1 });
     const sessions = ['a', 'b', 'c', 'd', 'e'].map((name) => connect(app, { session: `storefront=${name}` }));
@@ -201,7 +264,7 @@ describe('stropy veřejného kanálu', () => {
 describe('zátěž dotazováním', () => {
   it('v klidu se dotazuje pomalu, během tahu rychle', async () => {
     let typing = false;
-    const { api, requests } = laravel(() => Response.json({ typing, messages: [] }));
+    const { api, requests } = laravel(() => Response.json({ typing, messages: [], session_key: 'relace' }));
     const { app } = await running(api, { activePollMs: 5, idlePollMs: 60_000, activeWindowMs: 0 });
     const current = connect(app);
     expect(await current.opened).toBe(101);

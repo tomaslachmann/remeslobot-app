@@ -2185,6 +2185,9 @@
                                             "type": "boolean",
                                             "description": "P\u00ed\u0161e jen tah, kter\u00fd odpov\u00edd\u00e1 z\u00e1kazn\u00edkovi; Hl\u00edda\u010d nad m\u00edstnost\u00ed jen p\u0159em\u00fd\u0161l\u00ed."
                                         },
+                                        "session_key": {
+                                            "type": "string"
+                                        },
                                         "messages": {
                                             "type": "array",
                                             "items": {
@@ -2210,6 +2213,7 @@
                                     },
                                     "required": [
                                         "typing",
+                                        "session_key",
                                         "messages"
                                     ]
                                 }

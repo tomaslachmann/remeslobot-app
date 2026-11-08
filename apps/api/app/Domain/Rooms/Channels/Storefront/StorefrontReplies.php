@@ -9,6 +9,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 
 final readonly class StorefrontReplies
@@ -44,23 +45,32 @@ final readonly class StorefrontReplies
     /** @return list<array{id: string, text: string, cursor: string}> */
     private function replies(string $roomId, string $personId, string $after): array
     {
-        // Bez vlastní odpovědi v místnosti se do logu vůbec nejde: to je obvyklé dotazování.
         /** @var array<string, string> $replies */
-        $replies = RoomMessage::query()
-            ->where('room_id', $roomId)->whereNull('origin_room_id')->where('channel', 'storefront')
-            ->whereIn('status', OutboundStatus::reached())
-            ->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('room_messages as input')
-                ->whereColumn('input.id', 'room_messages.reply_to_id')->where('input.room_id', $roomId)
-                ->where('input.author_person_id', $personId)->where('input.direction', MessageDirection::Inbound->value)
-                ->where('input.channel', 'storefront')->where('input.provider', 'storefront')->whereNull('input.origin_room_id'))
-            ->pluck('body', 'id')->all();
+        $replies = [];
+        // Bez vlastní odpovědi v místnosti se do logu vůbec nejde: to je obvyklé dotazování.
+        $sent = $this->log->settledAfter(MessageStatusChanged::class, function () use (&$replies, $roomId, $personId): array {
+            /** @var array<string, string> $replies */
+            $replies = self::query($roomId, $personId)->pluck('body', 'id')->all();
 
-        $sent = $this->log->settledAfter(MessageStatusChanged::class, array_keys($replies), ['status' => OutboundStatus::Sent->value], $after, self::PAGE_SIZE);
+            return array_keys($replies);
+        }, ['status' => OutboundStatus::Sent->value], $after, self::PAGE_SIZE);
 
         return array_map(fn (array $event): array => [
             'id' => $event['aggregate_id'],
             'text' => $replies[$event['aggregate_id']],
             'cursor' => $event['position'],
         ], $sent);
+    }
+
+    /** @return EloquentBuilder<RoomMessage> */
+    private static function query(string $roomId, string $personId): EloquentBuilder
+    {
+        return RoomMessage::query()
+            ->where('room_id', $roomId)->whereNull('origin_room_id')->where('channel', 'storefront')
+            ->whereIn('status', OutboundStatus::reached())
+            ->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('room_messages as input')
+                ->whereColumn('input.id', 'room_messages.reply_to_id')->where('input.room_id', $roomId)
+                ->where('input.author_person_id', $personId)->where('input.direction', MessageDirection::Inbound->value)
+                ->where('input.channel', 'storefront')->where('input.provider', 'storefront')->whereNull('input.origin_room_id'));
     }
 }

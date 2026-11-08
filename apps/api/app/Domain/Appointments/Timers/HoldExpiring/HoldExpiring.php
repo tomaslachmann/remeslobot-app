@@ -28,10 +28,11 @@ use Carbon\CarbonImmutable;
  * z #27). Když mezi tím okamžikem a lhůtou okno připomínky ani jednou neotevře (lhůta brzy
  * ráno, třeba začátkem termínu), přijde událost na začátku posledního otevřeného okna před
  * lhůtou, aby připomínka v něm ještě mohla odejít (rozhodnutí zakladatele 3. 11. 2026 k #195,
- * provádí #231; pravidlo pro čas události zvolil zadavatel #229 8. 11. 2026). Když to poslední
- * okno začalo už před nabídkou, připomínka se nedělá: zákazník nabídku dostal právě teď a
- * připomínat ji ve stejném okně by bylo dotírání. Časovač pak doběhne ve lhůtě a jen naplánuje
- * eskalaci, bez události a podnětu (rozhodnutí manažera 8. 11. 2026 k review #684, B1).
+ * provádí #231; pravidlo pro čas události zvolil zadavatel #229 8. 11. 2026). Když okamžik
+ * připomínky v čase plánování už nastal (nabídka na dnešek, poslední okno začalo už před nabídkou),
+ * připomínka se nedělá: zákazník nabídku dostal právě teď a připomínat ji hned by bylo dotírání.
+ * Časovač pak doběhne ve lhůtě a jen naplánuje eskalaci, bez události a podnětu (rozhodnutí
+ * manažera 8. 11. 2026 k review #684, B1 a nabídka na dnešek).
  *
  * TODO(#261): čas události má jít přebít volnou dohodou s řemeslníkem; dohody o termínech v kódu
  * zatím nejsou, časovač počítá jen z lhůty.
@@ -58,20 +59,9 @@ final readonly class HoldExpiring implements Timer
     public function dueAt(Appointment $appointment): CarbonImmutable
     {
         $deadline = $appointment->hold_expires_at ?? CarbonImmutable::now();
-        $at = $deadline->subHours(self::HOURS_BEFORE_DEADLINE);
-        $company = Company::current();
-        $window = self::window($company);
+        $moment = self::reminderMoment($deadline);
 
-        if (self::opensBefore($company, $at, $deadline, $window)) {
-            return $at;
-        }
-        $last = app(QuietHours::class)->lastOpeningBefore($company, $at, $window);
-
-        if ($last === null) {
-            return $at;
-        }
-
-        return $last > CarbonImmutable::now() ? $last : $deadline;
+        return $moment > CarbonImmutable::now() ? $moment : $deadline;
     }
 
     public function fire(ActionContext $context, Appointment $appointment): void
@@ -90,6 +80,20 @@ final readonly class HoldExpiring implements Timer
         if (! $late) {
             $context->record(AppointmentHoldExpiring::class, $appointment->id, ['job_id' => $appointment->job_id]);
         }
+    }
+
+    /** 3 hodiny před lhůtou, a když okno do lhůty neotevře, začátek posledního okna před ní. */
+    private static function reminderMoment(CarbonImmutable $deadline): CarbonImmutable
+    {
+        $at = $deadline->subHours(self::HOURS_BEFORE_DEADLINE);
+        $company = Company::current();
+        $window = self::window($company);
+
+        if (self::opensBefore($company, $at, $deadline, $window)) {
+            return $at;
+        }
+
+        return app(QuietHours::class)->lastOpeningBefore($company, $at, $window) ?? $at;
     }
 
     private static function window(Company $company): WorkingHours

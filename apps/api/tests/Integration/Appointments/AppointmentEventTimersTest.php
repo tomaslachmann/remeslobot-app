@@ -80,6 +80,47 @@ it('poslední okno začalo už před nabídkou: appointment.hold_expiring ani p�
         ->and($scene->load($id)->timer)->toBe('escalate_unconfirmed');
 });
 
+it('nabídka na dnešek: okamžik připomínky už nastal, appointment.hold_expiring ani zpráva nevznikne', function () {
+    // Pondělí 10:00 nabídne 12:00 téhož dne: „3 h před lhůtou“ je 9:00, tedy už před nabídkou
+    // (manažer 8. 11. 2026 k #684).
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-09 12:00'));
+
+    expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-09 12:00')))->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-11-09 10:01'));
+    Appointments::timers();
+    $this->travelTo(Appointments::at('2026-11-09 12:00'));
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect($scene->events('appointment.hold_expiring'))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and($scene->load($id)->reminded_at)->toBeNull()
+        ->and($scene->load($id)->timer)->toBe('escalate_unconfirmed');
+});
+
+it('nabídka na dnešek s dost velkým odstupem: připomínka zůstává 3 h před lhůtou', function () {
+    // Pondělí 10:00 nabídne 18:00 téhož dne: okamžik připomínky 15:00 ještě nenastal.
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-09 18:00'));
+
+    expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-09 15:00')))->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-11-09 14:59'));
+    Appointments::timers();
+    expect($scene->events('appointment.hold_expiring'))->toBe([]);
+
+    $this->travelTo(Appointments::at('2026-11-09 15:00'));
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+});
+
 it('připomínka odchází ve stejném okně, se kterým počítá časovač lhůty', function () {
     $template = new ReminderTemplate(Appointments::slot('2026-11-11 09:00'), Timezone::fromName('Europe/Prague'));
 

@@ -15,6 +15,11 @@ export const motion = {
     calm: { breathe: 4500, spin: 7000 },
     hearing: { breathe: 2200, spin: 3000 },
     holding: { breathe: 2200, spin: 2500 },
+    /**
+     * Bára přemýšlí (35, `bwBreath 2.6s`): dýchá 0,92–1,08, koule se otáčí jako v klidu. Začne
+     * 0,5 s po objevení: objeví se 0,4 s po větě, dýchá od 0,9 s jako krátká otázka v 35d.
+     */
+    thinking: { breathe: 2600, spin: 7000, breathScale: [0.92, 1.08], startAfter: 500 },
   },
   orbScale: { duration: 600, bezier: [0.3, 1.4, 0.5, 1] },
   /** Rámeček lišty při nahrávání obíhá za 3 s (návrh „Hlas · nahrávání“, `brSpin`). */
@@ -41,6 +46,26 @@ export const motion = {
    * z návrhu se nekreslí: v návrhu po dosednutí text vibruje a to být nemá.
    */
   sentenceWord: { duration: 900, riseEm: 0.12, firstAfter: 350, step: 170, afterClause: 220, afterSentence: 480, tail: 250 },
+  /**
+   * Bára přemýšlí (návrh 35, #705). Pod `appearAfter` se nic neukáže, řádek pak vyjede za `fadeIn`
+   * (`brIn`), první slovo za `firstWordAfter`. Slovo se objeví po `word.step`, za čárkou o 450 ms
+   * a za tečkou o 900 ms později, a vyjede za `wordFade` (`brIn .9s`). Nová myšlenka vymění řádek
+   * za `lineSwap` (`brRise`), `lineMinWords` slov nejméně. Po posledním slově počká `settle`, pak se
+   * sbalí do řádku, který vyjede za `traceFadeIn`.
+   */
+  thinking: {
+    appearAfter: 400,
+    fadeIn: 600,
+    firstWordAfter: 500,
+    word: { step: 250, afterClause: 450, afterSentence: 900 },
+    wordFade: 900,
+    lineSwap: 1100,
+    lineMinWords: 3,
+    settle: 1500,
+    traceFadeIn: 500,
+  },
+  /** Halo kolem přemýšlející koule (`bwHalo`): 2.6 s, z 1× na 2.1×, pak zmizí, druhá vlna o 1.3 s později. */
+  thinkingHalo: { duration: 2600, scale: 2.1, stagger: 1300, curve: [0.2, 0.6, 0.3, 1] },
   /** Spodní list vyjede za 0.55 s (`drUp`, `arrivalCurve`) a rozhovor pod ním ztmavne za 0.35 s (`drFade`). */
   sheetRise: { duration: 550 },
   scrimFade: { duration: 350 },

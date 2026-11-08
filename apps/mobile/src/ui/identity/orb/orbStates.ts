@@ -14,7 +14,14 @@ export type OrbStateLook = {
   readonly tempo: OrbTempo;
 };
 
-export type OrbTempo = { readonly breathe: number; readonly spin: number };
+export type OrbTempo = {
+  readonly breathe: number;
+  readonly spin: number;
+  /** Kam koule dýchá; bez něj z klidu o `motion.orbBreathe`. */
+  readonly breathScale?: readonly [number, number];
+  /** O kolik ms později se rozdýchá. */
+  readonly startAfter?: number;
+};
 
 const calm = motion.orbTempo.calm;
 
@@ -32,6 +39,8 @@ export const orbStates = {
    */
   hearing: { word: 'poslouchá', scale: 1, moves: true, tempo: motion.orbTempo.hearing },
   holding: { word: 'poslouchá', scale: 1, moves: true, tempo: motion.orbTempo.holding },
+  /** Bára přemýšlí nad odpovědí (návrh 35, #705). */
+  thinking: { word: 'přemýšlí', scale: 1, moves: true, tempo: motion.orbTempo.thinking },
   awaitingConsent: { word: 'čeká na souhlas', scale: 1, moves: false, tempo: calm },
 } as const satisfies Record<string, OrbStateLook>;
 

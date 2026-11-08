@@ -27,7 +27,10 @@ export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo)
   const { spin, breath, stateScale } = values;
 
   useLoop(spin, play.spin, useMemo(() => spinOnce(tempo.spin), [tempo.spin]));
-  useLoop(breath, play.breathe, useMemo(() => breatheOnce(tempo.breathe), [tempo.breathe]));
+  useLoop(breath, play.breathe, useMemo(() => breatheOnce(tempo.breathe), [tempo.breathe]), tempo.startAfter);
+
+  // Koule, která nedýchá, stojí v klidu na své velikosti, i kdyby dýchání začínalo pod ní.
+  const [low, high] = play.breathe ? (tempo.breathScale ?? [1, motion.orbBreathe.scale]) : [1, 1];
 
   useEffect(() => {
     if (!play.animateScale) {
@@ -44,8 +47,8 @@ export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo)
   return useMemo(
     () => ({
       rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-      scale: Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [1, motion.orbBreathe.scale] })),
+      scale: Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [low, high] })),
     }),
-    [spin, breath, stateScale],
+    [spin, breath, stateScale, low, high],
   );
 }

@@ -12,6 +12,7 @@ use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\EntryThinking;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Log;
@@ -26,7 +27,7 @@ use LogicException;
  * nezaloží. Záznam, který pod klíčem už je, se nepřepisuje: čtecí nástroj po obnově čte nový
  * stav, ale řemeslník už viděl ten první.
  *
- * Přemýšlení doplněné k poslednímu záznamu tahu je jen dovětek k už doručenému: co se nezapíše, se
+ * Přemýšlení doplněné k poslednímu bloku tahu je jen dovětek k už doručenému: co se nezapíše, se
  * zaloguje a tah ani záloha kvůli tomu nespadnou.
  *
  * Rozhovor se resolvuje až při zápisu: registr režimů je singleton, na kterém závisí návrhy
@@ -46,7 +47,7 @@ final readonly class ConversationDelivery
         $entryId = EntryIds::derived($key);
 
         UserContext::run($owner, function () use ($turn, $owner, $entryId, $kind, $body): void {
-            if (CompanyContext::run($turn->companyId, fn () => ConversationEntry::query()->whereKey($entryId)->exists())) {
+            if ($this->written($turn, $entryId)) {
                 return;
             }
             $actor = Actor::assistantFor($turn->companyId, $owner)->under(VerdictCeiling::freeOnly());
@@ -63,7 +64,7 @@ final readonly class ConversationDelivery
         });
     }
 
-    /** Doplní přemýšlení k poslednímu záznamu tahu, když je druhu `$kind`; jinak (závěrečný text, nic) nikam. */
+    /** Doplní přemýšlení k poslednímu záznamu druhu `$kind` z tahu; tah se závěrečným textem ho má u textu, bez záznamu nikde. */
     public function attachThinking(AssistantTurn $turn, string $kind, EntryThinking $thinking): void
     {
         $owner = ConversationOwner::active($turn->companyId, $turn->subjectId);
@@ -74,9 +75,9 @@ final readonly class ConversationDelivery
 
         UserContext::run($owner, function () use ($turn, $owner, $kind, $thinking): void {
             $conversation = app(Conversation::class);
-            $last = CompanyContext::run($turn->companyId, fn () => $conversation->lastOfTurn($turn->id));
+            $last = $this->written($turn, EntryIds::derived(TurnKey::final($turn->id))) ? null : CompanyContext::run($turn->companyId, fn () => $conversation->lastOfTurn($turn->id, $kind));
 
-            if ($last === null || $last->kind !== $kind) {
+            if ($last === null) {
                 return;
             }
             $actor = Actor::assistantFor($turn->companyId, $owner)->under(VerdictCeiling::freeOnly());
@@ -91,5 +92,10 @@ final readonly class ConversationDelivery
                 Log::warning('Přemýšlení se k záznamu tahu nezapsalo.', ['turn_id' => $turn->id, 'entry_id' => $last->id, 'reason' => $reason]);
             }
         });
+    }
+
+    private function written(AssistantTurn $turn, string $entryId): bool
+    {
+        return CompanyContext::run($turn->companyId, fn () => ConversationEntry::query()->whereKey($entryId)->exists());
     }
 }

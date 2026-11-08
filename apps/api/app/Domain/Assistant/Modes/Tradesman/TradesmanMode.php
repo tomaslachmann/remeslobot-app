@@ -165,7 +165,7 @@ final readonly class TradesmanMode implements TurnMode
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
 
-    /** Poslední záznam tahu je blok: přemýšlení k němu. Závěrečný text má své, tah bez záznamu ho nemá kam uložit. */
+    /** Přemýšlení k poslednímu bloku tahu. Závěrečný text má své, tah bez bloku ho nemá kam uložit. */
     private function keepThinkingOnLastBlock(AssistantTurn $turn): void
     {
         $thinking = $this->thinking->of($turn);

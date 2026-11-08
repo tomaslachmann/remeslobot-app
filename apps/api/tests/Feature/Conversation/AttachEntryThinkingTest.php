@@ -93,7 +93,7 @@ it('přemýšlení k záznamu, který ho nenese, odmítne', function () {
     $user = Proposals::tradesman($company);
     $entry = Conversations::append(Actor::tradesman($company->id, $user), $user, 'text_user', ['text' => 'Kdy mám volno?'])->data['entry_id'];
 
-    expect(attachThinking($company, $user, $entry, Actor::system($company->id))->ok())->toBeFalse()
+    expect(attachThinking($company, $user, $entry, Actor::tradesman($company->id, $user))->ok())->toBeFalse()
         ->and(storedBody($company, $user, $entry))->toBe(['text' => 'Kdy mám volno?']);
 });
 

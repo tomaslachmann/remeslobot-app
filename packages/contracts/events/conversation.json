@@ -29,7 +29,7 @@
       "additionalProperties": false
     },
     "thinking_delta": {
-      "description": "Text volání modelu, které skončilo voláním nástroje (přemýšlení, #705); co je přemýšlení, rozhoduje volání nástroje, ne obsah textu. Text je oříznutý a neprázdný. Tah končící jen bloky bez závěrečného textu ho má u posledního bloku, doplněné po konci tahu (entry_added bloku ho ještě nenese, vrátí ho čtení rozhovoru); tah bez bloku i bez závěrečného textu ho nemá kam uložit. V tahu může přijít víckrát: každé volání modelu, které volá nástroj, má vlastní. Tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nepošle.",
+      "description": "Text volání modelu, které skončilo voláním nástroje (přemýšlení, #705); co je přemýšlení, rozhoduje volání nástroje, ne obsah textu. Text je oříznutý a neprázdný. Tah končící jen bloky bez závěrečného textu ho má u posledního bloku, doplněné po konci tahu: entry_added nese jen seq, aplikace po něm dočte blok bez thinking po kurzoru after_seq, doplnění kurzor neposune a thinking vrátí až nové načtení dne. Tah bez bloku i bez závěrečného textu ho nemá kam uložit. V tahu může přijít víckrát: každé volání modelu, které volá nástroj, má vlastní. Tah bez nástroje, nebo když před nástrojem nic nenapsal, ho nepošle.",
       "type": "object",
       "properties": {
         "type": { "const": "thinking_delta" },

@@ -109,10 +109,10 @@ final readonly class Conversation
         return new FoldedDay(LocalDate::fromString($last), $things->where('local_date', $last)->count());
     }
 
-    /** Poslední záznam tahu `$turnId` v rozhovoru uživatele z kontextu; `null`, když tah nic nezapsal. */
-    public function lastOfTurn(string $turnId): ?ConversationEntry
+    /** Poslední záznam druhu `$kind` z tahu `$turnId` v rozhovoru uživatele z kontextu; `null`, když takový není. */
+    public function lastOfTurn(string $turnId, string $kind): ?ConversationEntry
     {
-        return ConversationEntry::query()->where('user_id', UserContext::active())->where('turn_id', $turnId)->orderByDesc('seq')->first();
+        return ConversationEntry::query()->where('user_id', UserContext::active())->where('turn_id', $turnId)->where('kind', $kind)->orderByDesc('seq')->first();
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

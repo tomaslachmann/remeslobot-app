@@ -23,7 +23,8 @@ use App\Domain\Conversation\Kinds\EntryThinking;
  * Text přemýšlení může jmenovat lidi a jako celý vstup příkazu je i v `action_invocations.input`,
  * stejně jako obsah záznamu u {@see AppendEntry} (ADR 0040).
  *
- * TODO(#296): výmaz člověka musí počítat i se vstupem `AttachEntryThinking`.
+ * TODO(#296): výmaz člověka musí počítat i se vstupem `AttachEntryThinking` a s textem přemýšlení
+ * u bloků (`conversation_entries.body.thinking.text`).
  *
  * Třída rizika stejná jako {@see AppendEntry}: zápis bez dopadu ven (`Free`), strana zákazníka do
  * rozhovoru řemeslníka nepíše nikdy (`CustomerNever`).

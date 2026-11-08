@@ -11,7 +11,10 @@ use Closure;
 use stdClass;
 use Throwable;
 
-/** Stav jednoho exportu, sdílený mezi spouštěčem a oběma soudci pouze po dobu příkazu. */
+/**
+ * Stav jednoho exportu, sdílený mezi spouštěčem a oběma soudci pouze po dobu příkazu. Paměť verdiktů
+ * běhu ({@see self::captureOnce()}) platí i bez exportu, {@see self::begin()} ji maže v každém běhu.
+ */
 final class JudgmentExport
 {
     public const int FORMAT_VERSION = 1;
@@ -36,6 +39,9 @@ final class JudgmentExport
 
     private ?string $variant = null;
 
+    /** @var array<string, mixed> */
+    private array $verdicts = [];
+
     public function __construct(private readonly JudgmentKinds $kinds) {}
 
     /** @param list<EvalCase> $cases */
@@ -54,6 +60,7 @@ final class JudgmentExport
         $this->current = isset($this->runs[$key]) ? $key : null;
         $this->incomplete = false;
         $this->toolResults = [];
+        $this->verdicts = [];
     }
 
     public function recordToolResult(ToolResult $result, string $turn, int $replySeq, int $index): void
@@ -126,6 +133,28 @@ final class JudgmentExport
 
             throw $e;
         }
+    }
+
+    /**
+     * Stejné posouzení (`$key`) se v jednom běhu vyžádá jednou a má jednu položku exportu, i když ho
+     * chce víc variant. Další opakování se soudí znovu, jinak by se chyba jednoho verdiktu započítala
+     * za všechna. Posouzení, které selhalo, se nepamatuje.
+     *
+     * @template T
+     *
+     * @param  list<string>  $claims
+     * @param  list<string>  $text
+     * @param  array<string, mixed>  $context
+     * @param  Closure(): T  $judge
+     * @param  list<string>|null  $shownText  výchozí je shodný s posuzovaným textem
+     * @return T
+     *
+     * @param-immediately-invoked-callable $judge
+     */
+    public function captureOnce(string $key, string $kind, string $companyId, array $claims, array $text, array $context, Closure $judge, ?array $shownText = null): mixed
+    {
+        /** @var T */
+        return $this->verdicts[$key] ??= $this->capture($kind, $companyId, $claims, $text, $context, $judge, $shownText);
     }
 
     /**
@@ -223,5 +252,6 @@ final class JudgmentExport
         $this->incomplete = false;
         $this->variant = null;
         $this->toolResults = [];
+        $this->verdicts = [];
     }
 }

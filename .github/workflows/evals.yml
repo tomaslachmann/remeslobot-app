@@ -61,7 +61,7 @@ concurrency:
 jobs:
   # Instalace a testy soudce Sol bez klíčů, jen se `sol_judge` nebo `labelled_set` (ADR 0045, #566): selhání musí předběhnout
   # útratu v jobu evals. Bez `sol_judge` a `labelled_set` se přeskočí a evals běží jako dřív.
-  # TODO(#569): po přepnutí na promptfoo mají testy soudce běžet i na PR, dnes běží jen tady.
+  # Na PR tytéž testy běží v jobu `evals-judge` v ci.yml, tady dál předbíhají útratu.
   sol-judge-preflight:
     if: ${{ inputs.sol_judge || inputs.labelled_set }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64

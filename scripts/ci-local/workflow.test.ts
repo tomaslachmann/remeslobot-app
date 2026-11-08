@@ -33,7 +33,7 @@ test('ci.yml repa jde lokálně celé: každá akce, vstup, služba a výraz má
   const jobs = loadWorkflow(ciYml, context);
   assert.deepEqual(
     jobs.map((job) => job.name),
-    ['file-length', 'legal-texts', 'api', 'compose', 'js'],
+    ['file-length', 'legal-texts', 'api', 'compose', 'js', 'evals-judge'],
   );
   jobs.forEach(check);
   const legal = jobs.find((job) => job.name === 'legal-texts')!;

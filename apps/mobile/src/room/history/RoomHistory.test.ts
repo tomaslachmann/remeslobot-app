@@ -7,6 +7,8 @@ it('chyba v kódu se neschová za proužek „Zkus to znovu“ ani za věčné k
   const broken: RoomSource = {
     room: async () => Promise.reject(bug),
     messages: async () => [],
+    write: async () => Promise.reject(bug),
+    undo: async () => Promise.reject(bug),
   };
   const history = new RoomHistory(broken, null);
 

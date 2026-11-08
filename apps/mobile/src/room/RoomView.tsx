@@ -1,4 +1,4 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/ui/controls/button/Button';
 import { FilterPills } from '@/ui/controls/filterPills/FilterPills';
@@ -8,6 +8,8 @@ import { RoomHeader } from '@/ui/headers/room/RoomHeader';
 import { RoomWash } from '@/ui/headers/room/RoomWash';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
+import { RoomComposer } from './composer/RoomComposer';
+import type { ComposerState } from './composer/useRoomComposer';
 import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
 import { roomContext, roomPerson } from './header/roomPerson';
 import type { RoomHistoryState } from './history/RoomHistory';
@@ -16,6 +18,7 @@ import { roomTexts } from './roomTexts';
 
 type Props = {
   state: RoomHistoryState;
+  composer: ComposerState;
   now: Date;
   onBack: () => void;
   onNarrow: (jobId: string | null) => void;
@@ -28,9 +31,11 @@ type Props = {
  * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
  * Bez signálu zůstanou poslední data a proužek řekne, že nejsi online (27d, ADR 0043); jiná
  * chyba řekne, co se stalo.
- * TODO(#184): pod historií psaní do místnosti (Píšu sám / Diktuju Báře).
+ * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
+ * systémech, aplikace je na Androidu edge-to-edge a okno se pro klávesnici nezmenšuje (Expo,
+ * Keyboard handling); hlavička navigace nad místností není, posun proto netřeba.
  */
-export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Props) {
+export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
   const back = { label: roomTexts.back, title: roomTexts.assistantName, onPress: onBack };
 
@@ -56,15 +61,18 @@ export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Pro
             <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
           </View>
         ) : null}
-        {messages === null ? (
-          <View style={styles.center}>{loading ? <ActivityIndicator accessibilityLabel={roomTexts.loading} color={colors.text.ink} size="large" /> : null}</View>
-        ) : messages.length === 0 ? (
-          <View style={styles.empty}>
-            <EmptyState {...(jobId === null ? roomTexts.empty : roomTexts.emptyJob)} />
-          </View>
-        ) : (
-          <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} />
-        )}
+        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+          {messages === null ? (
+            <View style={styles.center}>{loading ? <ActivityIndicator accessibilityLabel={roomTexts.loading} color={colors.text.ink} size="large" /> : null}</View>
+          ) : messages.length === 0 ? (
+            <View style={styles.empty}>
+              <EmptyState {...(jobId === null ? roomTexts.empty : roomTexts.emptyJob)} />
+            </View>
+          ) : (
+            <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoing={composer.undoing} onUndo={composer.undo} />
+          )}
+          {room ? <RoomComposer room={room} composer={composer} /> : null}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

@@ -1,5 +1,6 @@
 import { isRejection, type Rejection } from '@/api/rejection';
-import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomSource';
+import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
+import { ROOM_PAGE, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 
 /**
  * Co obrazovka místnosti ukazuje. `messages` je `null`, dokud pro zvolenou zakázku (`jobId`,
@@ -76,6 +77,26 @@ export class RoomHistory {
     } catch (failure) {
       if (attempt === this.attempt) this.fail(failure, this.older);
     }
+  };
+
+  /**
+   * Napíše zákazníkovi a zprávu z odpovědi přidá na konec historie, i když je zúžená na zakázku
+   * (řemeslník musí vidět, co poslal, a moct to vrátit). Opakování se stejným klíčem vrátí tutéž
+   * zprávu, ta se nezdvojí. Neúspěch vyhodí `Rejection`.
+   */
+  readonly write = async (draft: RoomDraft, key: IdempotencyHeader): Promise<void> => {
+    const written = await this.source.write(draft, key);
+    const { messages } = this.current;
+    if (messages !== null) this.set({ messages: [...messages.filter(({ id }) => id !== written.id), written] });
+  };
+
+  /** Vrátí čekající zprávu a vyřadí ji z historie (vrácenou API v historii nemá); vrátí ji i s textem. */
+  readonly undo = async (messageId: string, key: IdempotencyHeader): Promise<RoomMessage> => {
+    const undone = await this.source.undo(messageId, key);
+    const { messages } = this.current;
+    if (messages !== null) this.set({ messages: messages.filter(({ id }) => id !== messageId) });
+
+    return undone;
   };
 
   /** Zopakuje načtení, které selhalo: první stránku, nebo starší zprávy. */

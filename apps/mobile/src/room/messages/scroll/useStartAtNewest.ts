@@ -30,8 +30,11 @@ export function useStartAtNewest<Item>(onReachTop: () => void) {
     accessibilityElementsHidden: !settled,
     importantForAccessibility: settled ? ('auto' as const) : ('no-hide-descendants' as const),
     onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
+      // Otevřená klávesnice výřez zmenší: kdo stál dole, zůstane u nejnovější zprávy.
+      const shrank = nativeEvent.layout.height < size.current.viewport;
       size.current.viewport = nativeEvent.layout.height;
       settleWhenFits();
+      if (shrank && following.current) list.current?.getNativeScrollRef()?.scrollToEnd({ animated: false });
     },
     onContentSizeChange: (_width: number, height: number) => {
       size.current.content = height;

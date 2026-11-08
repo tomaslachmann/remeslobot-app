@@ -1,5 +1,6 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
+import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 
 export type Room = components['schemas']['RoomResource'];
 export type RoomJob = components['schemas']['RoomJobResource'];
@@ -11,10 +12,17 @@ export type MessagesQuery = { readonly jobId: string | null; readonly beforeId?:
 /** Kolik zpráv přijde najednou; plná stránka znamená, že starší ještě můžou být. */
 export const ROOM_PAGE = 50;
 
-/** Odkud se místnost čte. Neúspěch vyhodí `Rejection` (výpadek sítě je `networkFailure`). */
+/** Co řemeslník zákazníkovi píše sám: text beze změny a kanál z nabídky místnosti. */
+export type RoomDraft = { readonly text: string; readonly channel: string };
+
+/** Odkud se místnost čte a kam se do ní píše. Neúspěch vyhodí `Rejection` (výpadek sítě je `networkFailure`). */
 export type RoomSource = {
   room: () => Promise<Room>;
   messages: (query: MessagesQuery) => Promise<readonly RoomMessage[]>;
+  /** „Píšu sám“ (#180): zařazená zpráva ve tvaru historie. */
+  write: (draft: RoomDraft, key: IdempotencyHeader) => Promise<RoomMessage>;
+  /** „Vrátit“ (#464): vrácená zpráva i s textem, aby šel opravit. */
+  undo: (messageId: string, key: IdempotencyHeader) => Promise<RoomMessage>;
 };
 
 /** Místnost `roomId` firmy `companyId` z API (#183). */
@@ -28,6 +36,8 @@ export function apiRoomSource(api: ApiClient, companyId: string, roomId: string)
 
       return (await answer(api.GET('/companies/{company}/rooms/{room}/messages', { params: { path, query } }))).messages;
     },
+    write: (draft, key) => answer(api.POST('/companies/{company}/rooms/{room}/messages', { params: { path, header: key }, body: { text: draft.text, channel: draft.channel } })),
+    undo: (messageId, key) => answer(api.POST('/companies/{company}/rooms/{room}/messages/{message}/undo', { params: { path: { ...path, message: messageId }, header: key } })),
   };
 }
 

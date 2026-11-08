@@ -1,0 +1,69 @@
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { askFieldLooks } from '@/ui/bar/field/askFieldLooks';
+import { frameStyle } from '@/ui/controls/frame/frameStyle';
+import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
+import { barSizes, colors, placeholderColorProps, spacing, typography } from '@/ui/theme';
+import type { Room } from '@/room/history/roomSource';
+import { roomTexts } from '@/room/roomTexts';
+import { ChannelPicker } from './channel/ChannelPicker';
+import { channelHint } from './channel/writableChannels';
+import type { ComposerState } from './useRoomComposer';
+
+type Props = { room: Room; composer: ComposerState };
+
+const texts = roomTexts.composer;
+const look = askFieldLooks.typing;
+
+/**
+ * Psaní zákazníkovi pod historií (17b „Píšu sám“): pole, čip kanálu, šipka Odeslat a věta, kudy
+ * a jak zpráva odejde. Když není kudy psát, řekne proč a pole neukáže (rozhodnutí manažera k #180).
+ * TODO(#184): nad polem přepínač Píšu sám / Diktuju Báře (#181) a „mluvím jen já“ (#182).
+ */
+export function RoomComposer({ room, composer }: Props) {
+  const { text, offered, channel, sending, canSend, failure, changeText, chooseChannel, send } = composer;
+
+  return (
+    <View style={styles.composer}>
+      {failure ? <InfoStrip kind="warning" message={failure} /> : null}
+      {offered.length === 0 ? (
+        <InfoStrip kind="info" message={texts.unreachable(room.person?.name_forms?.dative ?? null)} />
+      ) : (
+        <>
+          <View style={styles.row}>
+            <View style={[styles.field, frameStyle(look, fieldPadding)]}>
+              <TextInput
+                accessibilityLabel={texts.placeholder}
+                accessibilityState={{ disabled: sending }}
+                editable={!sending}
+                multiline
+                placeholder={texts.placeholder}
+                {...placeholderColorProps(look.placeholder)}
+                value={text}
+                onChangeText={changeText}
+                selectionColor={colors.line.strong}
+                cursorColor={colors.line.strong}
+                style={[styles.input, look.font]}
+              />
+              <ChannelPicker offered={offered} selected={channel} onChoose={chooseChannel} disabled={sending} />
+            </View>
+            <IconButton kind="send" onPress={send} disabled={!canSend} />
+          </View>
+          <Text style={styles.hint}>{channel === null ? texts.chooseHint : channelHint(channel)}</Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Dlouhá zpráva se v poli posouvá, ať nezakryje historii. */
+const inputMaxHeight = typography.calloutStrong.lineHeight * 6;
+const fieldPadding = { start: barSizes.keyboardPaddingStart, end: spacing.s };
+
+const styles = StyleSheet.create({
+  composer: { paddingTop: spacing.s, paddingBottom: spacing.xs, paddingHorizontal: spacing.l, gap: spacing.s, backgroundColor: colors.fill.paper, borderTopWidth: 1, borderTopColor: colors.line.control },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: barSizes.gap },
+  field: { flex: 1, minWidth: 0, minHeight: barSizes.height, borderRadius: barSizes.height / 2, flexDirection: 'row', alignItems: 'center', gap: spacing.s },
+  input: { flex: 1, minWidth: 0, maxHeight: inputMaxHeight, paddingVertical: spacing.sm, paddingHorizontal: 0, color: colors.text.ink },
+  hint: { ...typography.footnote, color: colors.text.inkSoft, paddingHorizontal: spacing.xs },
+});

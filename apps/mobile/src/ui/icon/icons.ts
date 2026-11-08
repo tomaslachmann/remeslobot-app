@@ -5,6 +5,7 @@ import { BankIcon } from 'phosphor-react-native/src/icons/Bank';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank';
 import { CalendarCheckIcon } from 'phosphor-react-native/src/icons/CalendarCheck';
+import { CaretDownIcon } from 'phosphor-react-native/src/icons/CaretDown';
 import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { CaretUpIcon } from 'phosphor-react-native/src/icons/CaretUp';
@@ -58,6 +59,7 @@ export const icons = {
   bank: { glyph: BankIcon, weight: 'bold' },
   bell: { glyph: BellIcon, weight: 'bold' },
   calendar: { glyph: CalendarBlankIcon, weight: 'bold' },
+  caretDown: { glyph: CaretDownIcon, weight: 'bold' },
   caretUp: { glyph: CaretUpIcon, weight: 'bold' },
   chatText: { glyph: ChatTextIcon, weight: 'bold' },
   check: { glyph: CheckIcon, weight: 'bold' },

@@ -1096,6 +1096,11 @@ export interface components {
                     tool_name: string;
                 }[];
                 customer_notified: boolean;
+                /** @enum {string} */
+                topic_kind?: "discount" | "complaint" | "work_date" | "other";
+                requested_discount_bp?: number | null;
+                /** Format: uuid */
+                quote_id?: string | null;
             } | {
                 /** @enum {string} */
                 kind: "appointment_request" | "appointment_unconfirmed";

@@ -30,7 +30,7 @@ final class RecordingStream implements ConversationStream
     }
 
     /**
-     * Zprávy streamu jako `typ:obsah` (`text_delta:…`, `done:end_turn`, `entry_added:3`,
+     * Zprávy streamu jako `typ:obsah` (`text_delta:…`, `thinking_delta:…`, `done:end_turn`, `entry_added:3`,
      * `proposal_raised`).
      *
      * @return list<string>
@@ -61,7 +61,7 @@ final class RecordingStream implements ConversationStream
         $event = $message['event'];
 
         return $event['type'].':'.match ($event['type']) {
-            'text_delta' => $event['text'],
+            'text_delta', 'thinking_delta' => $event['text'],
             'done' => $event['stop_reason'],
             default => $event['category'] ?? '',
         };

@@ -2843,6 +2843,24 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "thinking": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "text": {
+                                "type": "string"
+                            },
+                            "duration_ms": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "text",
+                            "duration_ms"
+                        ]
                     }
                 },
                 "required": [
@@ -2856,7 +2874,8 @@
                     "block",
                     "proposal_id",
                     "step_id",
-                    "turn_id"
+                    "turn_id",
+                    "thinking"
                 ],
                 "title": "ConversationEntryResource"
             },

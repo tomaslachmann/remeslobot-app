@@ -517,6 +517,11 @@ Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpov�
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
+**Přemýšlení**:
+Co parťák napsal před voláním nástroje, šedý řádek nad jeho odpovědí, a jak dlouho přemýšlel. Tah bez nástroje přemýšlení nemá. Rozhoduje, že po textu následovalo volání nástroje, ne co text říká.
+_Kód_: EntryThinking, `thinking_delta`
+_Avoid_: reasoning, úvaha
+
 **Věc**:
 Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
 _Kód_: Things

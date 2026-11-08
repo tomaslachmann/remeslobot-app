@@ -9,7 +9,7 @@ import type { ConversationRelay } from './relay.ts';
 
 export const INTERNAL_PREFIX = '/internal/conversation/';
 
-/** Největší zpráva, kterou relé přijme (kousek odpovědi je krátký). */
+/** Největší zpráva, kterou relé přijme; nese i celý text volání modelu, co se nevejde, aplikace dočte ze záznamu. */
 const MAX_BODY_BYTES = 64 * 1024;
 
 const MESSAGE_TYPES: readonly string[] = ['turn_event', 'entry_added', 'proposal_raised'] satisfies ConversationRelayMessage['type'][];

@@ -6,11 +6,13 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
+use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\TextBody;
 
 /**
- * Odpověď parťáka řemeslníkovi: `{"text": …}`, celý text po streamu (režim `tradesman`, #219).
+ * Odpověď parťáka řemeslníkovi: `{"text": …}`, celý text po streamu (režim `tradesman`, #219), s
+ * přemýšlením `{"text": …, "thinking": {…}}`, když si Bára před odpovědí něco promýšlela (#705).
  */
 final readonly class TextAssistantKind implements EntryKind
 {
@@ -28,11 +30,15 @@ final readonly class TextAssistantKind implements EntryKind
 
     public function validate(EntryContent $content): void
     {
-        TextBody::validate($content);
+        TextBody::validate($content, [EntryThinking::FIELD]);
+
+        if (array_key_exists(EntryThinking::FIELD, $content->body)) {
+            EntryThinking::validate($content->body);
+        }
     }
 
     public function view(ConversationEntry $entry): EntryView
     {
-        return TextBody::view($entry);
+        return new EntryView(text: TextBody::view($entry)->text, thinking: EntryThinking::stored($entry->body));
     }
 }

@@ -8,12 +8,14 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
+use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Proposals\TurnKey;
@@ -25,8 +27,9 @@ use Closure;
  * nastavení (`effort: low`, `thinking: off`), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
  * odpovědi smí (jedno volání na odpověď platí jen v režimech zákazníka).
  *
- * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace ({@see TurnRelay}) a pak celá
- * jako záznam rozhovoru; bloky z nástrojů jako záznamy rozhovoru ({@see ConversationDelivery}).
+ * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace, přemýšlení před voláním nástroje
+ * jako `thinking_delta` ({@see TurnRelay}) a pak obojí jako záznam rozhovoru; bloky z nástrojů
+ * jako záznamy rozhovoru ({@see ConversationDelivery}).
  * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
  *
  * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
@@ -41,6 +44,7 @@ final readonly class TradesmanMode implements TurnMode
     public function __construct(
         private ConversationDelivery $delivery,
         private ConversationStream $stream,
+        private TurnThinking $thinking,
     ) {}
 
     public function name(): string
@@ -126,13 +130,15 @@ final readonly class TradesmanMode implements TurnMode
         return $outcome;
     }
 
-    /** Celá odpověď parťáka jako záznam rozhovoru; bez textu (stačily bloky) nic. */
+    /** Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) nic. */
     public function finish(TurnEnd $end): ?FallbackReason
     {
         $text = trim($end->reply->text());
 
+        // TODO(#705): tah končící jen bloky uloží přemýšlení u bloku.
         if ($text !== '') {
-            $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, ['text' => $text]);
+            $thinking = $this->thinking->of($end->turn)?->body();
+            $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking]);
         }
 
         return null;

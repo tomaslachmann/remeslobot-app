@@ -127,12 +127,15 @@ async function serve(port: string, env: Env, options: Options): Promise<number> 
     ...(signal && { signal }),
   });
   const closed = new Promise<number>((resolve) => {
-    child.once('close', (code) => resolve(code ?? 0));
+    // Ne `close`: po `disconnect()` níž by Node `close` nevyvolal a příkaz by nikdy neskončil.
+    child.once('exit', (code) => resolve(code ?? 0));
     child.once('error', () => resolve(1));
   });
   await waitForLoopback(child, Number(port), timeoutMs);
   child.disconnect();
-  await open(`http://${LOOPBACK}:${port}`);
+  const url = `http://${LOOPBACK}:${port}`;
+  // Rozhraní běží dál i bez otevřeného prohlížeče, stačí adresa.
+  await open(url).catch(() => process.stderr.write(`Prohlížeč se nepodařilo otevřít, rozhraní běží na ${url}\n`));
 
   return closed;
 }
@@ -141,7 +144,7 @@ async function serve(port: string, env: Env, options: Options): Promise<number> 
 export async function main(argv: string[], env: Env, overrides: Partial<Options> = {}): Promise<number> {
   const [runId = '', port = DEFAULT_PORT] = argv;
   if (!DIGITS.test(runId) || !DIGITS.test(port)) {
-    process.stderr.write('Použití: pnpm view <id běhu evals.yml> [port]\n');
+    process.stderr.write('Použití: pnpm results <id běhu evals.yml> [port]\n');
 
     return 1;
   }

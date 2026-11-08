@@ -310,7 +310,7 @@ nečeká a jeho pevné kontroly prošly.
 
 ```bash
 cd apps/api/evals/judge
-pnpm view <id běhu evals.yml> [port]
+pnpm results <id běhu evals.yml> [port]
 ```
 
 Příkaz přes `gh` stáhne artefakt `sol-results`, naimportuje ho do `~/.remeslobot/promptfoo-view` a otevře rozhraní na

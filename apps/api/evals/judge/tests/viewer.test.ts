@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type AddressInfo } from 'node:net';
@@ -89,6 +89,17 @@ test('špatné id běhu nic nespustí', async () => {
   }
 });
 
+test('příkaz je pod názvem `results`: `pnpm view` je vestavěný příkaz a skript by nespustil', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> };
+  assert.equal(scripts.results, 'node src/viewer/run.ts');
+  assert.equal(scripts.view, undefined);
+
+  const called = spawnSync('pnpm', ['results'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' });
+
+  assert.equal(called.status, 1);
+  assert.match(`${called.stdout}${called.stderr}`, /Použití: pnpm results <id běhu evals\.yml> \[port\]/);
+});
+
 test('skutečný promptfoo: stáhne běh, naimportuje ho, poslouchá jen na 127.0.0.1 a opakované otevření nevadí', async (t) => {
   const { file, evalId } = await exportedRun(t);
   const { argsFile, env } = ghStub(t, file);
@@ -129,6 +140,25 @@ async function refused(t: TestContext, view: string): Promise<void> {
   assert.equal(code, 1);
   assert.equal(opened, false);
 }
+
+test('neotevřený prohlížeč není chyba: vypíše adresu a rozhraní běží dál', async (t) => {
+  const artifact = join(temporary(t, 'artifact-'), 'export.json');
+  writeFileSync(artifact, '{"evalId":"x"}');
+  const written = t.mock.method(process.stderr, 'write');
+  // Stub poběží déle než selhání `open`: kód 0 vznikne až jeho vlastním koncem.
+  const view = "  process.send({ address: '127.0.0.1', port: 15598 });\n  setTimeout(() => process.exit(0), 400);";
+
+  const code = await main(['1', '15598'], ghStub(t, artifact).env, {
+    configDir: temporary(t, 'view-'),
+    entry: stubEntry(t, view),
+    open: async () => {
+      throw new Error('open nejde spustit');
+    },
+  });
+
+  assert.equal(code, 0);
+  assert.ok(written.mock.calls.some((call) => String(call.arguments[0]).includes('http://127.0.0.1:15598')));
+});
 
 test('preload se neuplatnil (žádné hlášení): konec chybou a prohlížeč se neotevře', (t) => refused(t, ''));
 

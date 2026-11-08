@@ -34,6 +34,12 @@ final class SpokenTime
         return self::onDay($timezone->localDate($at))." {$hour} ".$local->format('G:i');
     }
 
+    /** Okno téhož dne do věty, v pásmu firmy („ve středu 18. listopadu od 8:00 do 16:00“). */
+    public static function between(TimeRange $during, Timezone $timezone): string
+    {
+        return self::onDay($timezone->localDate($during->start)).' od '.$during->start->setTimezone($timezone->name)->format('G:i').' do '.$during->end->setTimezone($timezone->name)->format('G:i');
+    }
+
     /** Den do věty s předložkou („v pátek 13. listopadu“); měsíc slovem, aby věta mohla pokračovat i skončit. */
     public static function onDay(LocalDate $date): string
     {

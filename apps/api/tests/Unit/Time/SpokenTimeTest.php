@@ -2,6 +2,7 @@
 
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
+use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
@@ -37,4 +38,10 @@ it('okamžik je v pásmu firmy, ne v UTC', function () {
 it('den do věty má předložku, měsíc slovem a nekončí tečkou', function () {
     expect(SpokenTime::onDay(LocalDate::fromString('2026-11-13')))->toBe('v pátek 13. listopadu')
         ->and(SpokenTime::onDay(LocalDate::fromString('2026-11-11')))->toBe('ve středu 11. listopadu');
+});
+
+it('okno s koncem o půlnoci řekne den podle začátku', function () {
+    $during = new TimeRange(CarbonImmutable::parse('2026-11-11 22:00', 'Europe/Prague'), CarbonImmutable::parse('2026-11-12 00:00', 'Europe/Prague'));
+
+    expect(SpokenTime::between($during, Timezone::fromName('Europe/Prague')))->toBe('ve středu 11. listopadu od 22:00 do 0:00');
 });

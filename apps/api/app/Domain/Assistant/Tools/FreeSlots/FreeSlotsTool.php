@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Booking\AlternativeSlots;
+use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -31,7 +32,8 @@ use Carbon\CarbonImmutable;
  * kalendář do ruky; kdy čas nabídne nebo podrží, posoudí podle kontextu (#444).
  *
  * Výsledek jsou jen okna volna, jejich délka a odkud nabízet jde: žádný termín, zakázka, člověk ani
- * důvod, proč je jinde obsazeno. Čas je v pásmu firmy. Na rozdíl od `free_time` (řemeslníkovi) neví-li
+ * důvod, proč je jinde obsazeno. Čas je v pásmu firmy. Každé okno má `id` ({@see FreeWindow}), podle
+ * kterého ho Bára zákazníkovi řekne tvrzením `free_window` (#711). Na rozdíl od `free_time` (řemeslníkovi) neví-li
  * kalendář všechno, neřekne nic: neznámé není volné. Řemeslník je {@see TurnWorker}, zákazník
  * z místnosti tahu; nic z toho není argument modelu. Čte pod RLS firmy tahu. Třída rizika je čtení.
  */
@@ -111,7 +113,8 @@ final readonly class FreeSlotsTool implements Free, TurnTool
         if ($worker === null) {
             return ToolOutcome::error(self::NO_WORKER);
         }
-        $timezone = Company::current()->timezone;
+        $company = Company::current();
+        $timezone = $company->timezone;
         $now = CarbonImmutable::now();
         if ($input->to->compare($timezone->localDate($now->setTimezone($timezone->name)->addYears(self::MAX_YEARS_AHEAD))) > 0) {
             return ToolOutcome::error(self::TOO_FAR);
@@ -126,7 +129,7 @@ final readonly class FreeSlotsTool implements Free, TurnTool
             'to' => (string) $input->to,
             'earliest_start' => IsoTimeRange::instantIn($free->earliest, $timezone),
             'minutes' => $free->minutes,
-            'windows' => array_map(fn (TimeRange $window) => IsoTimeRange::toFieldsIn($window, $timezone), $free->windows),
+            'windows' => array_map(fn (TimeRange $window) => ['id' => new FreeWindow($company->id, $worker, $window, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window, $timezone)], $free->windows),
         ]);
     }
 }

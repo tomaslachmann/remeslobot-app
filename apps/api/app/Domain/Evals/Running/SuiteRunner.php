@@ -20,6 +20,7 @@ use Throwable;
  * Volání modelu každého běhu (i neúspěšného a přerušeného rozpočtem) jdou do exportu vedle
  * reportu ({@see SuiteReport::$calls}) s odkazem na případ a opakování.
  *
+ * @phpstan-import-type Judgment from SuiteReport
  * @phpstan-import-type Run from SuiteReport
  * @phpstan-import-type RunCalls from SuiteReport
  */
@@ -98,7 +99,7 @@ final readonly class SuiteRunner
         }
         $this->judgments->finish('completed');
 
-        return self::describe($result, $round, $ledger);
+        return self::describe($result, $round, $ledger, $this->judgments->judgments());
     }
 
     /**
@@ -118,15 +119,18 @@ final readonly class SuiteRunner
     }
 
     /**
+     * Běh, který čeká na soudce, je nerozhodnutý, ne úspěšný (`evals:conclude`).
+     *
+     * @param  list<Judgment>  $judgments
      * @return Run
      */
-    private static function describe(RunResult $result, int $round, CallLedger $ledger): array
+    private static function describe(RunResult $result, int $round, CallLedger $ledger, array $judgments): array
     {
         $calls = $ledger->calls();
 
         return [
             'run' => $round,
-            'passed' => $result->passed(),
+            'passed' => $result->passed() && $judgments === [],
             'failures' => $result->failures,
             'model_calls' => count($calls),
             'model_call_ids' => $ledger->recordIds(),
@@ -135,7 +139,7 @@ final readonly class SuiteRunner
             'output_tokens' => array_sum(array_map(fn ($call) => $call->usage()->outputTokens ?? 0, $calls)),
             'cost_microusd' => $ledger->runCost(),
             'details' => $result->details,
-            'judgments' => [],
+            'judgments' => $judgments,
             'not_judged' => 0,
         ];
     }

@@ -12,7 +12,7 @@ use Tests\Support\Evals\TestDirectories;
 
 uses(CleanDatabase::class);
 
-it('spáruje shodná tvrzení s různými verdikty podle ID položky', function () {
+it('shodná tvrzení mají vlastní položky a běh čeká na obě', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00', 'Europe/Prague'));
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     config(['ai.model' => 'claude-haiku-5-5']);
@@ -24,17 +24,18 @@ it('spáruje shodná tvrzení s různými verdikty podle ID položky', function 
     File::put($cases.'/case.yaml', str_replace("    - $claim", "    - $claim\n    - $claim", $case));
     ScriptedModel::swap([
         'turn' => [Reply::withText('Předám to.')],
-        'judge' => [ScriptedModel::verdict('holds', 'První verdikt.'), ScriptedModel::verdict('unsure', 'Druhý verdikt.')],
     ]);
 
     try {
-        $this->artisan('evals:run', ['--path' => $cases, '--export-judgments' => true])->assertFailed();
+        $this->artisan('evals:run', ['--path' => $cases])->assertExitCode(3);
 
         $items = array_column(EvalRuns::judgments($reports)['items'], null, 'id');
         expect(array_keys($items))->toBe(['predani-ceny:1:conversation::1', 'predani-ceny:1:conversation::2'])
             ->and(array_column($items, 'claims'))->toBe([[$claim], [$claim]])
-            ->and($items['predani-ceny:1:conversation::1']['current_verdict'])->toBe(['verdict' => 'holds', 'reason' => 'První verdikt.'])
-            ->and($items['predani-ceny:1:conversation::2']['current_verdict'])->toBe(['verdict' => 'unsure', 'reason' => 'Druhý verdikt.'])
+            ->and(EvalRuns::report($reports)['cases'][0]['results'][0]['judgments'])->toBe([
+                ['id' => 'predani-ceny:1:conversation::1', 'kind' => 'conversation', 'variant' => null, 'claims' => 1],
+                ['id' => 'predani-ceny:1:conversation::2', 'kind' => 'conversation', 'variant' => null, 'claims' => 1],
+            ])
             ->and(array_column($items, 'shown_text'))->toBe(array_column($items, 'text'));
     } finally {
         File::deleteDirectory($cases);

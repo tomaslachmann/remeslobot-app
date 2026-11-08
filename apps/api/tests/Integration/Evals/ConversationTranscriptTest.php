@@ -1,11 +1,9 @@
 <?php
 
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
-use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -34,20 +32,17 @@ afterEach(fn () => File::deleteDirectory($this->reports));
  */
 function judgedConversation(array $question): array
 {
-    $model = ScriptedModel::swap([
+    ScriptedModel::swap([
         'turn' => [
             Reply::withToolCall('visits', ['name' => 'Nováková']),
             Reply::withToolCall('ask_for_decision', $question),
             Reply::withText('Počkám na tvou odpověď.'),
         ],
-        'judge' => [ScriptedModel::verdict('holds')],
     ]);
 
-    test()->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertSuccessful();
+    test()->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertExitCode(3);
 
-    $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
-
-    return json_decode(Turns::inputsOf($judge[0]), true)['conversation'];
+    return EvalRuns::judgments(test()->reports)['items'][0]['context']['conversation'];
 }
 
 it('otázka s možnostmi: soudce vidí druh, text i možnosti, ne jen odkaz na návrh', function () {

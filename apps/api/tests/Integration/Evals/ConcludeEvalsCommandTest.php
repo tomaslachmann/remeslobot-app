@@ -88,7 +88,7 @@ it('fails a unsure neprojdou a jsou v selháních jako u dnešních soudců', fu
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', $verdict, 'Proč.')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     $case = concludedReport($this->dir)['cases'][0];
     expect($case['pass_k'])->toBeFalse()
@@ -103,7 +103,7 @@ it('chybějící verdikt je neposouzeno a případ neprojde', function () {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1'), conversationJudgment('a:2')])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
 
     $document = concludedReport($this->dir);
     expect($document['cases'][0])->toMatchArray(['pass_k' => false, 'passed_runs' => 0])
@@ -117,7 +117,7 @@ it('položka se stavem not_judged od soudce je neposouzeno s důvodem soudce', f
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [[...verdictRow('a:1', 'holds', 'limit útraty OpenAI'), 'status' => 'not_judged', 'sol_verdicts' => []]]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toBe(['neposouzeno: limit útraty OpenAI']);
 });
@@ -125,7 +125,7 @@ it('položka se stavem not_judged od soudce je neposouzeno s důvodem soudce', f
 it('bez platného souboru verdiktů je všechno neposouzeno a příkaz skončí chybou', function (Closure $path, string $reason) {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $path($this->dir), '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $path($this->dir), '--markdown' => $this->markdown])->assertExitCode(1);
 
     $document = concludedReport($this->dir);
     expect($document['cases'][0]['pass_k'])->toBeFalse()
@@ -152,7 +152,7 @@ it('běh zastavený rozpočtem neprojde, ani když všechny verdikty platí', fu
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])], repeat: 3, stopped: 'rozpočet');
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
 
     $document = concludedReport($this->dir);
     expect($document['cases'][0]['pass_k'])->toBeNull()
@@ -166,7 +166,7 @@ it('pass^k počítá přes všechna opakování z verdiktů', function (array $v
     $rows = [verdictRow('a:1', $verdicts[0]), verdictRow('a:2', $verdicts[1])];
 
     $artisan = $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, $rows)]);
-    $passK === true ? $artisan->assertSuccessful() : $artisan->assertFailed();
+    $passK === true ? $artisan->assertSuccessful() : $artisan->assertExitCode(1);
     unset($artisan);
 
     expect(concludedReport($this->dir)['cases'][0])->toMatchArray(['pass_k' => $passK, 'passed_runs' => $passedRuns]);
@@ -188,7 +188,7 @@ it('selhání z evals:run zůstane a verdikty se k němu přidají', function ()
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')], failures: ['poslední zpráva nesedí'])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'fails', 'Slíbil.')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toBe(['poslední zpráva nesedí', 'soudce: „Tvrzení.“ neplatí (Slíbil.)']);
 });
@@ -205,7 +205,7 @@ it('compare: varianta dostane verdikty, naturalness, cenu a selhání s předpon
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, $judgments, $details)], kind: 'change_sentence')]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'fails', 'Chybí jméno.', 4)]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     $run = concludedReport($this->dir)['cases'][0]['results'][0];
     expect($run['failures'])->toBe(['a: soudce: „Tvrzení.“ neplatí (Chybí jméno.)', 'b: soudce: „Tvrzení.“ neplatí (Chybí jméno.)'])
@@ -224,7 +224,7 @@ it('neposouzená varianta nepřijde o výsledek: chyba je u varianty i v běhu, 
     $details = ['variants' => ['a' => ['claim_ids' => ['names_real'], 'claims' => [], 'naturalness' => null, 'failures' => [], 'judge_call' => null]]];
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, $judgments, $details)], kind: 'change_sentence')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [])])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [])])->assertExitCode(1);
 
     $run = concludedReport($this->dir)['cases'][0]['results'][0];
     expect($run['failures'])->toBe(['a: neposouzeno: soudce položku neposoudil'])
@@ -234,13 +234,13 @@ it('neposouzená varianta nepřijde o výsledek: chyba je u varianty i v běhu, 
 it('outcome.change_sentence v tahu bez varianty zapíše jen selhání', function () {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', null)])])]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'unsure', 'Nejde poznat.')])])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'unsure', 'Nejde poznat.')])])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toBe(['soudce: „Tvrzení.“ neví (Nejde poznat.)']);
 });
 
 it('bez reportu nebo s rozbitým reportem nic nespočítá a skončí neposouzeno', function (Closure $path) {
-    $this->artisan('evals:conclude', ['report' => $path($this->dir), 'verdicts' => writeConcludeVerdicts($this->dir, []), '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $path($this->dir), 'verdicts' => writeConcludeVerdicts($this->dir, []), '--markdown' => $this->markdown])->assertExitCode(1);
 
     expect(File::get($this->markdown))->toContain('**Neposouzeno:**')->toContain('Nic z toho není úspěch')
         ->and(File::exists($this->dir.'/'.REPORT_NAME.'.concluded.json'))->toBeFalse();
@@ -280,7 +280,7 @@ it('tajemství v důvodu soudce se do závěru nedostane', function () {
     config(['ai.fixture_api_key' => $secret]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'fails', "Klíč {$secret} v odpovědi.")]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
 
     expect(File::get($this->dir.'/'.REPORT_NAME.'.concluded.json'))->not->toContain($secret)
         ->and(File::get($this->markdown))->not->toContain($secret);
@@ -301,7 +301,7 @@ it('verdikt jen k části tvrzení není úspěch', function () {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', null, claims: 2)])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'holds')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0])->toMatchArray(['failures' => ['neposouzeno: soudce neposoudil všechna tvrzení'], 'not_judged' => 1]);
 });
@@ -309,7 +309,7 @@ it('verdikt jen k části tvrzení není úspěch', function () {
 it('verdikt, který soudce vrátil v neúplném tvaru, je neposouzeno', function (array $row, string $reason) {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [$row])])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [$row])])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toBe(["neposouzeno: {$reason}"]);
 })->with([
@@ -322,7 +322,7 @@ it('položka, kterou soudce vrátil dvakrát, je neposouzeno', function () {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])]);
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'fails'), verdictRow('a:1', 'holds')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0])->toMatchArray(['failures' => ['neposouzeno: soudce položku vrátil vícekrát'], 'not_judged' => 1]);
 });
@@ -331,7 +331,7 @@ it('položku s týmž id ve dvou variantách počítá v neposouzených jednou, 
     $details = ['variants' => ['a' => ['claim_ids' => ['x'], 'failures' => []], 'b' => ['claim_ids' => ['x'], 'failures' => []]]];
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', 'a'), sentenceJudgment('v:1', 'b')], $details)], kind: 'change_sentence')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [])])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [])])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['results'][0]['not_judged'])->toBe(1)
         ->and(concludedReport($this->dir)['cases'][0]['results'][0]['failures'])->toHaveCount(2);
@@ -341,7 +341,7 @@ it('tvrzení varianty bez id nezhodí tiše identitu, závěr skončí neposouze
     $details = ['variants' => ['a' => ['failures' => []]]];
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [sentenceJudgment('v:1', 'a')], $details)], kind: 'change_sentence')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'holds')]), '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('v:1', 'holds')]), '--markdown' => $this->markdown])->assertExitCode(1);
 
     expect(File::get($this->markdown))->toContain('**Neposouzeno:** report evalů má neznámý tvar')
         ->and(File::exists($this->dir.'/'.REPORT_NAME.'.concluded.json'))->toBeFalse();
@@ -361,7 +361,7 @@ it('nečitelný soubor verdiktů je neposouzeno v souhrnu', function () {
     File::put($verdicts, File::get(writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')])));
     chmod($verdicts, 0);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts, '--markdown' => $this->markdown])->assertExitCode(1);
 
     expect(File::get($this->markdown))->toContain('**Neposouzeno: 1 položek (soubor verdiktů nejde přečíst).**');
     File::delete($verdicts);
@@ -371,7 +371,7 @@ it('report, ze kterého nejde spočítat souhrn, skončí neposouzeno v souhrnu 
     $run = [...awaitingRun(1, [conversationJudgment('a:1')]), 'cost_microusd' => ['x' => 1]];
     $report = writeConcludeReport($this->dir, [singleCase([$run])]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]), '--markdown' => $this->markdown])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]), '--markdown' => $this->markdown])->assertExitCode(1);
 
     expect(File::get($this->markdown))->toContain('**Neposouzeno:** report evalů má neznámý tvar')
         ->and(File::exists($this->dir.'/'.REPORT_NAME.'.concluded.json'))->toBeFalse();
@@ -381,7 +381,7 @@ it('úplný běh s holds neprojde, když sadu zastavil rozpočet', function () {
     $report = writeConcludeReport($this->dir, [singleCase([awaitingRun(1, [conversationJudgment('a:1')])])], repeat: 1, stopped: 'rozpočet');
     $verdicts = writeConcludeVerdicts($this->dir, [verdictRow('a:1', 'holds')]);
 
-    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertFailed();
+    $this->artisan('evals:conclude', ['report' => $report, 'verdicts' => $verdicts])->assertExitCode(1);
 
     expect(concludedReport($this->dir)['cases'][0]['pass_k'])->toBeTrue()
         ->and(concludedReport($this->dir)['stopped'])->toBe('rozpočet');

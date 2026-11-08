@@ -68,6 +68,9 @@ function freeSlotsBody(ToolOutcome $outcome): array
 
     expect($outcome->isError)->toBeFalse()->and($result['source'])->toBe(FreeSlotsTool::NAME);
 
+    // `id` okna nese čas a podpis firmy (#711), porovnává ho `FreeWindowClaimTest`.
+    $result['body']['windows'] = array_map(fn (array $window) => array_diff_key($window, ['id' => true]), $result['body']['windows']);
+
     return $result['body'];
 }
 

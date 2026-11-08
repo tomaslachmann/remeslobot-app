@@ -298,7 +298,7 @@ it('zákazník chce termín práce: volný čas bez povolení čeká na potvrzen
         Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'work', 'from' => '2026-11-12', 'to' => '2026-11-12'], id: 'call_work_slots'),
         function () use ($slot): Reply {
             $windows = json_decode(RecordingDecision::output('call_work_slots')->text, true, flags: JSON_THROW_ON_ERROR)['body']['windows'];
-            expect($windows)->toBe([['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00']]);
+            expect($windows)->toHaveCount(1)->and($windows[0])->toMatchArray(['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00']);
 
             return HoldTurns::call(HoldTurns::input($slot, null, 'Oprava podlahy', 'work'));
         },

@@ -24,14 +24,15 @@ use Carbon\CarbonImmutable;
  * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
  * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím.
  *
+ * Kalendář se bere z kontejneru až při ověření: modul žije v katalogu nástrojů celý běh workeru a svátky
+ * jsou scoped služba, která by se mezi joby nesměla podržet.
+ *
  * Třída rizika a konec tahu bez opory jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama
  * (Recommended)“, bez povolení jde odpověď na kartu, dokud není #58.
  */
 final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted
 {
     public const string NAME = 'free_window';
-
-    public function __construct(private AlternativeSlots $calendar) {}
 
     public function name(): string
     {
@@ -90,7 +91,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted
         $window = FreeWindow::fromId($id, Company::current()->id, $worker);
         $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
 
-        return $during !== null && $this->calendar->stillFree($worker, $during, CarbonImmutable::now()) ? $during : null;
+        return $during !== null && app(AlternativeSlots::class)->stillFree($worker, $during, CarbonImmutable::now()) ? $during : null;
     }
 
     /** Celé okno, nebo čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */

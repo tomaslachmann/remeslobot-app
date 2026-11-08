@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { faceOf, ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
 
@@ -18,12 +18,16 @@ const ASKED = `${STATED} Poslat ji i tak?`;
 
 const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: null, turn_id: null } as const;
 
-/** Otázka, jak ji po #682 posílá server: odkaz na staženou zprávu a možnosti. */
-const asked = (options: readonly string[] = ['send_anyway', 'do_not_send'], limit = 3): OpenProposal => ({
+/** Otázka, jak ji po #682 posílá server: odkaz na staženou zprávu a možnosti; text zprávy nese až karta založená po #685. */
+const asked = (options: readonly string[] = ['send_anyway', 'do_not_send'], limit = 3, text?: string): OpenProposal => ({
   ...card,
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit, withdrawal: { message_id: 'm-1', attempt: 1 } },
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === undefined ? {} : { text }) } },
   answer_options: options.map((option) => ({ option })),
 });
+
+const MESSAGE = 'Dobrý den, zítra v 8:00 dorazí technik na výměnu baterie.';
+
+const withMessage = (text = MESSAGE) => asked(undefined, undefined, text);
 
 /** Otázka založená před #682: bez odkazu a bez možností. */
 const legacy: OpenProposal = { ...card, payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, answer_options: [] };
@@ -31,12 +35,62 @@ const legacy: OpenProposal = { ...card, payload: { kind: 'initiated_limit', loca
 const showCard = (proposal: OpenProposal, { state = idle, onChoose = () => undefined }: { state?: ProposalState; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
   renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
-it('otázka ze serveru: věta se ptá a pod ní jsou jen „Poslat i tak“ a „Neposílat“, žádné „Dobře.“', async () => {
+it('otázka ze serveru bez textu zprávy: věta se ptá a pod ní jsou jen „Poslat i tak“ a „Neposílat“, žádné „Dobře.“', async () => {
   const shown = await showCard(asked());
 
   expect(textsOf(shown)).toEqual([ASKED, 'Poslat i tak', 'Neposílat']);
   expect(buttonNamed(shown, 'Dobře.')).toBeUndefined();
   for (const label of ['Poslat i tak', 'Neposílat']) expect(buttonNamed(shown, label)?.props.accessibilityRole).toBe('button');
+});
+
+it('s textem zprávy: pod otázkou je karta s tím, co odejde zákazníkovi, a pod ní obě volby', async () => {
+  const shown = await showCard(withMessage());
+
+  expect(textsOf(shown)).toEqual([ASKED, 'Pro zákazníka', MESSAGE, 'Poslat i tak', 'Neposílat']);
+});
+
+it('čtečka přečte text zprávy ve stejném pořadí jako oko: po otázce a před volbami', async () => {
+  const shown = await showCard(withMessage());
+  const heard = visibleToReaderOf(shown).flatMap((node) => node.props.accessibilityLabel ?? (node.type === 'Text' ? node.children : []));
+
+  expect(heard.indexOf(`Bára: ${ASKED}`)).toBeGreaterThanOrEqual(0);
+  expect(heard.indexOf(`Bára: ${ASKED}`)).toBeLessThan(heard.indexOf('Pro zákazníka'));
+  expect(heard.indexOf('Pro zákazníka')).toBeLessThan(heard.indexOf(MESSAGE));
+  expect(heard.indexOf(MESSAGE)).toBeLessThan(heard.indexOf('Poslat i tak'));
+});
+
+it('dlouhý text karta ukáže celý, nezkracuje ho', async () => {
+  const long = 'Dobrý den, posílám souhrn práce a domluvený postup. '.repeat(30);
+  const shown = await showCard(withMessage(long));
+  const body = visibleToReaderOf(shown).find((node) => node.type === 'Text' && node.children.includes(long));
+
+  expect(body).toBeDefined();
+  expect(body?.props.numberOfLines).toBeUndefined();
+});
+
+it('text zprávy na volbách nic nemění: obě jsou rovnocenné a „Poslat i tak“ odešle tu svou', async () => {
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+  const proposal = withMessage();
+
+  const shown = await showCard(proposal, { onChoose });
+  expect(textsOf(shown)).toContain(MESSAGE);
+  await tap(buttonNamed(shown, 'Poslat i tak'));
+
+  expect(onChoose).toHaveBeenCalledOnce();
+  expect(onChoose.mock.calls[0]?.[1].label).toBe('Poslat i tak');
+  expect(faceOf(proposal)?.approval).toBeUndefined();
+  expect(faceOf(proposal)?.replies.map(({ label }) => label)).toEqual(['Poslat i tak', 'Neposílat']);
+});
+
+it('s textem zprávy během odesílání nejde ťuknout na žádnou volbu', async () => {
+  const onChoose = vi.fn();
+
+  const shown = await showCard(withMessage(), { state: { ...idle, busy: 'Poslat i tak' }, onChoose });
+  expect(textsOf(shown)).toContain(MESSAGE);
+  await tap(buttonNamed(shown, 'Poslat i tak'));
+  await tap(buttonNamed(shown, 'Neposílat'));
+
+  expect(onChoose).not.toHaveBeenCalled();
 });
 
 it('věta uvede výšku stropu, kterou poslal server', async () => {

@@ -8,7 +8,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSnapshot;
 
 /**
- * Zaměření: jeden úsek v jednom dni. Parťák ho smí nabídnout sám; čas z kalendáře má délku
+ * Zaměření: jeden úsek v jednom dni. Čas z kalendáře má délku
  * zaměření z nastavení firmy (`CalendarSnapshot::$surveyMinutes`).
  */
 final readonly class SurveyRule implements KindRule
@@ -21,11 +21,6 @@ final readonly class SurveyRule implements KindRule
     public function kind(): AppointmentKind
     {
         return AppointmentKind::Survey;
-    }
-
-    public function assistantMayOffer(): bool
-    {
-        return true;
     }
 
     public function validate(array $during): void

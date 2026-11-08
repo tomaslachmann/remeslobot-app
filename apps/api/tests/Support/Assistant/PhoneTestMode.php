@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Modes\ScriptedMode;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\TurnEnd;
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\InitiatedBy;
+use Closure;
+
+/**
+ * Režim `phone` jen pro test: hovor modul režimu zatím nemá (TODO(#45) v {@see ScriptedMode}),
+ * nástroje ho ale deklarují. Chová se jako zákaznický režim a zastoupí ho i v jeho kanálech, jen
+ * tah běží jako `phone`, takže brána rozhoduje v režimu hovoru.
+ */
+final readonly class PhoneTestMode implements ScriptedMode
+{
+    public function __construct(private CustomerMode $customer) {}
+
+    /** Registr režimů, ve kterém místo zákaznického režimu stojí tento (po `Turns::registerTestModules()`). */
+    public static function register(): void
+    {
+        app()->forgetInstance(TurnModes::class);
+        app()->singleton(TurnModes::class, fn ($app) => new TurnModes([
+            ...array_filter(iterator_to_array($app->tagged(AssistantServiceProvider::MODES), false), fn (TurnMode $mode) => ! in_array($mode->name(), [AssistantMode::Tradesman->value, AssistantMode::Customer->value], true)),
+            $app->make(TradesmanTestMode::class),
+            $app->make(self::class),
+        ], $app->make(Channels::class)));
+        // Subjekty tahu drží registr režimů (místnost se ptá na čekající otázky).
+        app()->forgetInstance(TurnSubjects::class);
+        app()->forgetInstance(TurnTools::class);
+    }
+
+    public function name(): string
+    {
+        return AssistantMode::Phone->value;
+    }
+
+    public function mode(): AssistantMode
+    {
+        return AssistantMode::Phone;
+    }
+
+    public function actor(AssistantTurn $turn): Actor
+    {
+        return $this->customer->actor($turn);
+    }
+
+    public function scope(AssistantTurn $turn): TurnScope
+    {
+        return $this->customer->scope($turn);
+    }
+
+    public function toolCallLimit(): int
+    {
+        return $this->customer->toolCallLimit();
+    }
+
+    public function answerTool(): ?string
+    {
+        return $this->customer->answerTool();
+    }
+
+    public function instructions(): string
+    {
+        return $this->customer->instructions();
+    }
+
+    public function thinking(): Thinking
+    {
+        return $this->customer->thinking();
+    }
+
+    public function effort(): ?Effort
+    {
+        return $this->customer->effort();
+    }
+
+    public function parallelToolCalls(): bool
+    {
+        return $this->customer->parallelToolCalls();
+    }
+
+    public function seesPendingQuestions(): bool
+    {
+        return $this->customer->seesPendingQuestions();
+    }
+
+    public function sources(): array
+    {
+        return $this->customer->sources();
+    }
+
+    public function proposalOrigin(): InitiatedBy
+    {
+        return $this->customer->proposalOrigin();
+    }
+
+    public function stream(AssistantTurn $turn): ?Closure
+    {
+        return $this->customer->stream($turn);
+    }
+
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        return $this->customer->handOver($turn, $callKey, $outcome);
+    }
+
+    public function finish(TurnEnd $end): ?FallbackReason
+    {
+        return $this->customer->finish($end);
+    }
+
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return $this->customer->notifiesCustomer($turn, $inputs);
+    }
+
+    public function answered(AssistantTurn $turn): bool
+    {
+        return $this->customer->answered($turn);
+    }
+
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
+    {
+        $this->customer->fallBack($turn, $inputs);
+    }
+}

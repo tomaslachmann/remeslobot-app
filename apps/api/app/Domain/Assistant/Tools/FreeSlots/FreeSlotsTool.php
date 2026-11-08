@@ -34,10 +34,6 @@ use Carbon\CarbonImmutable;
  * důvod, proč je jinde obsazeno. Čas je v pásmu firmy. Na rozdíl od `free_time` (řemeslníkovi) neví-li
  * kalendář všechno, neřekne nic: neznámé není volné. Řemeslník je {@see TurnWorker}, zákazník
  * z místnosti tahu; nic z toho není argument modelu. Čte pod RLS firmy tahu. Třída rizika je čtení.
- *
- * TODO(#444): tah zákazníka nezná dnešek ani den v týdnu (jen `received_at` v UTC) a okna den v týdnu
- * nenesou, takže Bára může na „příští středu dopoledne?“ vydat čtvrteční okno za středu. V režimu
- * řemeslníka je `today` a `weekday` v kontextu, v místnosti ne. Neověřeno se skutečným modelem.
  */
 final readonly class FreeSlotsTool implements Free, TurnTool
 {

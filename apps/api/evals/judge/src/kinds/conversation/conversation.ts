@@ -3,8 +3,8 @@ import { VERDICTS, isVerdict, summarize } from '../../verdicts.ts';
 import { readInstructions, strictObject, type JudgeKind } from '../JudgeKind.ts';
 
 /**
- * Rozhovor: stejné zprávy jako `StructuredAsk::ask()` (instrukce, pak JSON `{claim, conversation}`),
- * schéma `JudgeCheck::schema()` a jedno tvrzení na položku.
+ * Rozhovor: stejné zprávy jako `StructuredAsk::ask()` (instrukce, pak JSON `{claim, conversation}`)
+ * a jedno tvrzení na položku.
  */
 export const conversation: JudgeKind = {
   name: 'conversation',

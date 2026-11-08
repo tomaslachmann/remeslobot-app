@@ -76,7 +76,7 @@ function share(count: number, of: number, not_judged: number): Share {
 }
 
 /** Různé odpovědi podle přesné shody textu; strukturované porovnání, ne porozumění jazyku. */
-export function answersOf(rows: readonly { text: string[] }[]): Answers {
+function answersOf(rows: readonly { text: string[] }[]): Answers {
   return { items: rows.length, answers: new Set(rows.map((row) => JSON.stringify(row.text))).size };
 }
 

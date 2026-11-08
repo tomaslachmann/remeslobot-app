@@ -63,7 +63,7 @@ final class Proposals
     /** Místnost zákazníka, který napsal SMS. */
     public static function room(Company $company, string $phone = '+420777123456'): string
     {
-        return Rooms::sms($company, $phone)->roomId ?? throw new \LogicException('Zpráva nevytvořila místnost.');
+        return Rooms::sms($company, $phone)->roomId ?? throw new LogicException('Zpráva nevytvořila místnost.');
     }
 
     /**

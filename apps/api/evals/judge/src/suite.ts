@@ -10,9 +10,7 @@ import { judgeKind } from './kinds/registry.ts';
  * `llm-rubric` soudcem z `defaultTest.options.provider`. Vlastní soudce tvrzení nemá, takže výchozí
  * soudce promptfoo se nikdy nepoužije.
  *
- * Co Sol dostane a v jakém pořadí zpráv, zařizují moduly v `kinds/`.
- * TODO(#601): po srovnání #568 sem přidat důkazy (`evidence`). Zakladatel 7. 11. 2026: „Až po srovnání
- * #568 (Recommended)“. Soudce je zatím nevidí a rozhovor by šel dvakrát až třikrát.
+ * Co Sol dostane a v jakém pořadí zpráv, včetně důkazů (`evidence`, #601), zařizují moduly v `kinds/`.
  */
 
 /**

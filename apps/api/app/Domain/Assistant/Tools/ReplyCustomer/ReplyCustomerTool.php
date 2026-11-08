@@ -59,7 +59,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const int MAX_FAILED_CALLS = 2;
 
     private const string DESCRIPTION = 'Odpoví zákazníkovi. Zákazník dostane jen to, co pošleš tímhle nástrojem, text mimo něj k němu nedojde. '
-        .'Piš vlastními slovy. Na začátek první zprávy v rozhovoru se pozdrav a představení přidají samy, takže se nezdrav ani nepředstavuj a jdi rovnou k věci. '
+        .'Piš vlastními slovy. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
         .'Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
         .'Cenu řekneš jen z potvrzeného ceníku ve scénáři, tvrzením price: místo částky napiš {claim:n} a částka se doplní sama. '

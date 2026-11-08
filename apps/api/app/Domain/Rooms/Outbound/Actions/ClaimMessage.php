@@ -11,7 +11,6 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -32,7 +31,6 @@ use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -126,10 +124,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if (! $message->initiated_limit_override && app(InitiatedLimit::class)->reached($message, $today)) {
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }
-        // Opakovaný pokus (`resend_message`) už oznámení nese, podruhé se nepřidá. Zpráva, kterou
-        // řemeslník napsal sám, odejde beze změny (#180): oznámení AI patří jen zprávě parťáka.
-        $disclose = $message->author_kind === AuthorKind::Assistant && ! $message->ai_disclosure
-            && ! app(RoomTimeline::class)->assistantReached($message->room_id, $message->channel);
+        $disclose = AiDisclosure::opens($message);
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             'initiated_limit_override' => false,

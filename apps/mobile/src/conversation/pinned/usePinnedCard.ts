@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { AccessibilityInfo, AppState, type FlatList } from 'react-native';
+import { AccessibilityInfo, type FlatList, type LayoutChangeEvent } from 'react-native';
+import { conversationTexts } from '@/conversation/conversationTexts';
+import type { CardAnchor } from '@/conversation/proposals/conversationProposals';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
-import { waitingCards, type CardAnchor, type ConversationRow } from '@/conversation/rows/conversationRows';
-import { minimumTouchTarget, spacing } from '@/ui/theme';
+import { waitingCards, type ConversationRow } from '@/conversation/rows/conversationRows';
+import { useDeferredOnScreen } from '@/conversation/seen/useDeferredOnScreen';
+import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
+import { spacing } from '@/ui/theme';
 import { useScrollToRow } from './useScrollToRow';
 
 /**
@@ -12,8 +16,8 @@ import { useScrollToRow } from './useScrollToRow';
  */
 export const LIST_QUIET_MS = 300;
 
-/** Kolik místa nahoře v seznamu zabere připnutí: co je pod ním, musí jít odkrýt. */
-export const PIN_CLEARANCE = minimumTouchTarget + spacing.l;
+/** Odsazení připnutí od horního okraje seznamu. */
+export const PIN_INSET = spacing.s;
 
 type Options = {
   readonly rows: readonly ConversationRow[];
@@ -31,62 +35,54 @@ const sameKeys = (a: readonly string[], b: readonly string[]) => a.length === b.
  * Připnutí nevyřízené karty mimo obrazovku (#650). Karta je připnutá, dokud ji řemeslník neuvidí:
  * dokud nepřijela na obrazovku; vyřídit ji nemusí. Co jednou viděl, se znovu nepřipne, ani když odjede.
  * Paměť je jen po dobu otevřeného rozhovoru. Druh karty nerozhoduje (`waitingCards`). Připnutá je
- * první čekající v pořadí na obrazovce, další přijde na řadu, až tuhle uvidí. Viděné se počítá jen
- * nad skutečně viditelným seznamem: ne před dojetím, ne pod místností a ne v pozadí; po návratu
- * se dopočítá, seznam se bez změny řádků sám neozve.
+ * první neviděná v pořadí na obrazovce, další přijde na řadu, až tuhle uvidí. Viděné se počítá jen
+ * nad skutečně viditelným seznamem: ne před dojetím, ne pod místností a ne v pozadí. Čtečka připnutí
+ * ohlásí jednou, když se v otevřeném rozhovoru poprvé objeví; karta, která se hlásí sama, ne.
  */
 export function usePinnedCard({ rows, stateOf, list, settled, focused }: Options) {
   const waiting = waitingCards(rows, stateOf);
   const waitingKeys = waiting.map(({ key }) => key).join(' ');
   const [pinned, setPinned] = useState<readonly string[]>([]);
-  const inView = useRef(false);
+  const [pinHeight, setPinHeight] = useState(0);
+  // Připnutí roste s písmem: nad kartou i nad začátkem seznamu musí být místa, kolik opravdu zabírá.
+  const clearance = pinHeight + 2 * PIN_INSET;
   const candidates = useRef<readonly string[]>([]);
-  const visible = useRef<readonly string[]>([]);
   const seen = useRef(new Set<string>());
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Kam čtečka přejde, až karta přijede; ťuknutí ji samo nepřesune, jen posune seznam.
-  const focusTarget = useRef<string | null>(null);
   const anchors = useRef(new Map<string, CardAnchor>());
-  const { scrollToRow, onScrollToIndexFailed } = useScrollToRow(list, PIN_CLEARANCE);
+  const announced = useRef(false);
+  const { scrollToRow, retry, stop, scrollTarget, onScrollToIndexFailed } = useScrollToRow(list, rows, clearance);
 
-  const check = useCallback(() => {
-    if (!inView.current || AppState.currentState !== 'active') return;
-    visible.current.forEach((key) => seen.current.add(key));
-    const next = candidates.current.filter((key) => !seen.current.has(key));
-    setPinned((current) => (sameKeys(current, next) ? current : next));
-    const target = focusTarget.current;
-    if (target === null || !seen.current.has(target)) return;
-    focusTarget.current = null;
-    const anchor = anchors.current.get(target);
-    if (anchor) AccessibilityInfo.sendAccessibilityEvent(anchor, 'focus');
-  }, []);
+  const check = useCallback(
+    (visible: readonly string[]) => {
+      visible.forEach((key) => seen.current.add(key));
+      const next = candidates.current.filter((key) => !seen.current.has(key));
+      setPinned((current) => (sameKeys(current, next) ? current : next));
+      const target = scrollTarget();
+      if (target === null) return;
+      if (!seen.current.has(target)) {
+        retry();
 
-  const schedule = useCallback(() => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = setTimeout(check, LIST_QUIET_MS);
-  }, [check]);
+        return;
+      }
+      stop();
+      // Ťuknutí posune jen seznam, čtečka zůstane stát na připnutí, které právě zmizelo.
+      const anchor = anchors.current.get(target);
+      if (anchor) AccessibilityInfo.sendAccessibilityEvent(anchor, 'focus');
+    },
+    [retry, scrollTarget, stop],
+  );
+
+  const plan = useCallback((visible: readonly string[]) => () => check(visible), [check]);
+  const { setVisible, reschedule } = useDeferredOnScreen(plan, LIST_QUIET_MS, settled && focused);
 
   useEffect(() => {
     candidates.current = waitingKeys === '' ? [] : waitingKeys.split(' ');
-    inView.current = settled && focused;
-    schedule();
-  }, [focused, schedule, settled, waitingKeys]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', schedule);
-
-    return () => {
-      subscription.remove();
-      if (timer.current !== null) clearTimeout(timer.current);
-    };
-  }, [schedule]);
+    reschedule();
+  }, [reschedule, waitingKeys]);
 
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: readonly { item: { key: string } }[] }) => {
-      visible.current = viewableItems.map(({ item }) => item.key);
-      schedule();
-    },
-    [schedule],
+    ({ viewableItems }: { viewableItems: readonly { item: { key: string } }[] }) => setVisible(viewableItems.map(({ item }) => item.key)),
+    [setVisible],
   );
 
   const anchorCard = useCallback(
@@ -97,23 +93,34 @@ export function usePinnedCard({ rows, stateOf, list, settled, focused }: Options
     [],
   );
 
-  const shown = waiting.filter(({ key }) => pinned.includes(key));
-  const card = shown[0] ?? null;
+  const card = waiting.find(({ key }) => pinned.includes(key)) ?? null;
+  const message = card && (waiting.length > 1 ? `${card.arrival} ${conversationTexts.pinnedCard.more(waiting.length)}` : card.arrival);
+
+  useEffect(() => {
+    if (card === null || card.fresh || message === null || announced.current) return;
+    announced.current = true;
+    announceAfterSpeech(message);
+  }, [card, message]);
 
   return {
-    /** Připnutá karta; `null`, když žádná nevyřízená není mimo obrazovku. */
+    /** Připnutá karta; `null`, když žádná neviděná není mimo obrazovku. */
     card,
-    /** Kolik karet na řemeslníka čeká mimo obrazovku, i s tou připnutou. */
-    waitingCount: shown.length,
-    /** Sjede k připnuté kartě; hledá ji podle klíče, starší den řádky posune. */
+    /** Co připnutí říká. */
+    message,
+    /** Kolik místa nahoře v seznamu připnutí zabírá. */
+    clearance,
+    onPinLayout: useCallback(({ nativeEvent }: LayoutChangeEvent) => setPinHeight(nativeEvent.layout.height), []),
+    /** Sjede k připnuté kartě. */
     goToCard: () => {
       if (card === null) return;
-      focusTarget.current = card.key;
-      scrollToRow(rows.findIndex(({ key }) => key === card.key));
+      scrollToRow(card.key);
+      reschedule();
     },
+    /** Řemeslník si seznam posouvá sám: opakování posunu mu ho nesmí vzít. */
+    stopGoingToCard: stop,
     onViewableItemsChanged,
     onScrollToIndexFailed,
-    /** Odkaz na kartu v seznamu, ať na ni může přejít čtečka. */
+    /** Odkaz na první prvek karty, který čtečka přečte. */
     anchorCard,
   };
 }

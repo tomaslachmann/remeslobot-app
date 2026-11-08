@@ -1,4 +1,5 @@
-import { createContext, createElement, Fragment, useImperativeHandle, useRef, useSyncExternalStore, type ReactElement, type ReactNode, type Ref } from 'react';
+import { createContext, createElement, useSyncExternalStore, type ReactNode } from 'react';
+import { flatListMock } from './flatListMock';
 import { resetProvidedServices } from './servicesMock';
 
 /**
@@ -31,7 +32,7 @@ export const nativeSystem = {
   /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
   scrollsToEnd: 0,
   /** Kam seznam sjel na řádek (`scrollToIndex`). */
-  scrollsToIndex: [] as { index: number; viewPosition?: number }[],
+  scrollsToIndex: [] as { index: number; viewPosition?: number; viewOffset?: number }[],
   /** Kam seznam skočil (`scrollToOffset`). */
   scrollsToOffset: [] as { offset: number }[],
   /** Komu poslala obrazovka událost čtečky (`sendAccessibilityEvent`). */
@@ -198,7 +199,7 @@ export const reactNativeMock = {
   Modal: 'Modal',
   Platform: { OS: 'ios' },
   ScrollView: 'ScrollView',
-  FlatList,
+  FlatList: flatListMock(nativeSystem),
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {}, hairlineWidth: 0.33 },
@@ -207,55 +208,6 @@ export const reactNativeMock = {
   View: 'View',
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 };
-
-type FlatListProps = {
-  data: readonly unknown[];
-  renderItem: (info: { item: unknown; index: number }) => ReactElement | null;
-  keyExtractor: (item: unknown, index: number) => string;
-  ListHeaderComponent?: ReactElement | null;
-  onScroll?: (event: ReturnType<typeof scrollEventAt>) => void;
-  onContentSizeChange?: (width: number, height: number) => void;
-  ref?: Ref<unknown>;
-  [prop: string]: unknown;
-};
-
-/** Napodobený seznam: výřez 600 bodů, obsah výchozí 4000 bodů (vyšší než obrazovka). */
-export const listGeometry = { width: 390, content: 4000, viewport: 600 };
-
-/** Událost posunu seznamu na `y` od horního okraje obsahu výšky `content`. */
-export const scrollEventAt = (y: number, content = listGeometry.content) => ({
-  nativeEvent: {
-    contentOffset: { x: 0, y },
-    contentSize: { width: listGeometry.width, height: content },
-    layoutMeasurement: { width: listGeometry.width, height: listGeometry.viewport },
-  },
-});
-
-/**
- * `FlatList` jako hostitelský prvek `FlatList` se záhlavím a všemi položkami (test čte jeho
- * `onScroll`, `onLayout` a `onContentSizeChange`). Nativní `scrollToEnd` posun zapíše a jako
- * skutečný seznam ho ohlásí událostí posunu dole; obsah, který se vejde do výřezu, se neposune.
- */
-function FlatList({ data, renderItem, keyExtractor, ListHeaderComponent = null, ref, ...props }: FlatListProps) {
-  const items = data.map((item, index) => createElement(Fragment, { key: keyExtractor(item, index) }, renderItem({ item, index })));
-  const content = useRef(0);
-  const onContentSizeChange = (width: number, height: number) => {
-    content.current = height;
-    props.onContentSizeChange?.(width, height);
-  };
-  useImperativeHandle(ref, () => ({
-    getNativeScrollRef: () => ({
-      scrollToEnd: () => {
-        nativeSystem.scrollsToEnd++;
-        if (content.current > listGeometry.viewport) props.onScroll?.(scrollEventAt(content.current - listGeometry.viewport, content.current));
-      },
-    }),
-    scrollToIndex: ({ index, viewPosition }: { index: number; viewPosition?: number }) => nativeSystem.scrollsToIndex.push({ index, ...(viewPosition === undefined ? {} : { viewPosition }) }),
-    scrollToOffset: ({ offset }: { offset: number }) => nativeSystem.scrollsToOffset.push({ offset }),
-  }));
-
-  return createElement('FlatList', { ...props, onContentSizeChange }, ListHeaderComponent, ...items);
-}
 
 const svgElement = (name: string) => (props: { children?: ReactNode }) => createElement(name, props);
 

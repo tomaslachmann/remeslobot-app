@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, typography } from '@/ui/theme';
 import { Runs } from './markup/Runs';
@@ -16,6 +16,8 @@ type Props = {
    * se objevila celá, je dořečená hned.
    */
   spoken?: { complete: boolean; onDone?: () => void } | undefined;
+  /** Prvek, na který může přejít čtečka. */
+  ref?: Ref<ComponentRef<typeof View>> | undefined;
 };
 
 /** Věta, která stojí celá. */
@@ -34,7 +36,7 @@ function StillSentence({ text }: { text: string }) {
  * jako člověk, ne jako okno chatu. Tučné a seznamy z jejího Markdownu se vykreslí, hvězdičky ne
  * (`sentenceMarkup`). Čtečka přečte i to, kdo mluví („Bára: …“), a text bez značek.
  */
-export function AssistantSentence({ assistantName, text, spoken }: Props) {
+export function AssistantSentence({ assistantName, text, spoken, ref }: Props) {
   const [live] = useState(spoken !== undefined);
   const label = `${assistantName}: ${heardSentence(text)}`;
   const onDone = spoken?.complete ? spoken.onDone : undefined;
@@ -44,7 +46,7 @@ export function AssistantSentence({ assistantName, text, spoken }: Props) {
   }, [live, onDone]);
 
   return (
-    <View accessible accessibilityLabel={label}>
+    <View ref={ref} accessible accessibilityLabel={label}>
       {live ? <SpokenWords text={text} complete={spoken?.complete ?? true} onDone={spoken?.onDone} /> : <StillSentence text={text} />}
     </View>
   );

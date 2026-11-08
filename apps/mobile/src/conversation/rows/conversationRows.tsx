@@ -1,5 +1,4 @@
-import type { ComponentRef, ReactElement, Ref } from 'react';
-import { View } from 'react-native';
+import type { ReactElement, Ref } from 'react';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
@@ -7,7 +6,7 @@ import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
@@ -62,10 +61,8 @@ export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenP
 export const waitingCards = (rows: readonly ConversationRow[], stateOf: ProposalCards['stateOf']): readonly ProposalRow[] =>
   rows.filter((row): row is ProposalRow => row.view === 'proposal' && stateOf(row.proposal.id).outcome === null);
 
-/** Nativní prvek karty v seznamu. */
-export type CardAnchor = ComponentRef<typeof View>;
-
 /** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
+
 export type RowActions = {
   readonly onSpoken: (key: string, text: string) => void;
   readonly proposals: ProposalCards;
@@ -87,9 +84,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   ),
   block: ({ block, today }) => <BlockView block={block} today={today} />,
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard }) => (
-    <View ref={anchorCard(key)} collapsable={false}>
-      <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} />
-    </View>
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} />
   ),
 };
 

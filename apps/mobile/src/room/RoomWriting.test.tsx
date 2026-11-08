@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { expect, it, vi } from 'vitest';
-import { keyboardDidHide, keyboardDidShow, listGeometry, nativeSystem } from '@/testSupport/nativeMock';
+import { listGeometry } from '@/testSupport/flatListMock';
+import { keyboardDidHide, keyboardDidShow, nativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/renderNative';
 import { fullPage, heardMessages, later, layOut, openRoom as open, radio, room, roomRequests, scrollTo, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
 import { field, keyOf, listOf, queued, type Reply, sendButton as send, serveWriting as serve, type, typed, undoButton, writeAndSend, writes } from '@/testSupport/roomWriting';

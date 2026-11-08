@@ -14,7 +14,7 @@ import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from 
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
-import { PIN_CLEARANCE, usePinnedCard } from './pinned/usePinnedCard';
+import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
@@ -97,17 +97,17 @@ function Conversation({ userId, companyId }: Props) {
             </View>
           ) : (
             <View style={styles.fill}>
-              {pinned.card ? (
-                <View style={styles.pinned}>
-                  <PinnedCard
-                    message={pinned.waitingCount > 1 ? `${pinned.card.arrival} ${conversationTexts.pinnedCard.more(pinned.waitingCount)}` : pinned.card.arrival}
-                    hint={conversationTexts.pinnedCard.hint}
-                    onPress={pinned.goToCard}
-                  />
+              {pinned.card && pinned.message !== null ? (
+                <View style={styles.pinned} onLayout={pinned.onPinLayout}>
+                  <PinnedCard message={pinned.message} hint={conversationTexts.pinnedCard.hint} onPress={pinned.goToCard} />
                 </View>
               ) : null}
               <FlatList
                 {...startAtNewest}
+                onScrollBeginDrag={() => {
+                  startAtNewest.onScrollBeginDrag();
+                  pinned.stopGoingToCard();
+                }}
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
@@ -119,7 +119,7 @@ function Conversation({ userId, companyId }: Props) {
                     </Pressable>
                   ) : undefined
                 }
-                contentContainerStyle={[styles.rows, pinned.card && styles.rowsUnderPin]}
+                contentContainerStyle={[styles.rows, pinned.card && { paddingTop: pinned.clearance }]}
                 keyboardShouldPersistTaps="handled"
                 maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
                 viewabilityConfig={seenViewability}
@@ -156,10 +156,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rows: { padding: spacing.l, gap: spacing.m },
-  // Začátek seznamu (načtení staršího dne) nesmí zůstat schovaný pod připnutím.
-  rowsUnderPin: { paddingTop: PIN_CLEARANCE },
   // Nad seznamem, ne v něm: objevení ani zmizení nepohne tím, co řemeslník čte. Před seznamem v pořadí čtečky.
-  pinned: { position: 'absolute', top: spacing.s, left: spacing.l, right: spacing.l, zIndex: 1 },
+  pinned: { position: 'absolute', top: PIN_INSET, left: spacing.l, right: spacing.l, zIndex: 1 },
   previous: { alignSelf: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   previousLine: { ...typography.callout, ...textColorStyle(colors.text.inkSoft) },
   error: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },

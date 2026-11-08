@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { entry, open, page, settle } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem, setAppState, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { spacing } from '@/ui/theme';
 import { LIST_QUIET_MS } from './pinned/usePinnedCard';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -34,6 +35,9 @@ const proposal = (id: string, createdAt = '2026-11-06T08:00:00Z') => ({
 });
 
 const PIN = 'Potřebuju od tebe schválení.';
+/** Výška připnutí, než ji seznam změří, a odsazení nad i pod ním. */
+const NO_PIN_YET = 2 * spacing.s;
+const toRow = (index: number, viewOffset = NO_PIN_YET) => ({ index, viewPosition: 0, viewOffset });
 const ROW = 'proposal-p-a';
 const OLDER_ROW = 'proposal-p-b';
 
@@ -71,6 +75,20 @@ const viewable = async (screen: TestInstance, ...keys: string[]) => {
   await act(async () => list(screen)?.props.onViewableItemsChanged({ viewableItems: keys.map((key) => ({ item: { key } })) }));
 };
 
+const loadOlder = async (screen: TestInstance) => {
+  await act(async () => {
+    screen
+      .queryAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')
+      .find((node) => textsOf(node).includes('Včera'))
+      ?.props.onPress();
+  });
+  await settle();
+};
+
+const focused = () => nativeSystem.accessibilityEvents[0]?.node as TestInstance | undefined;
+
+const pinWrapper = (screen: TestInstance) => byType(screen, 'View').find((node) => typeof node.props.onLayout === 'function');
+
 const openPinned = async (shown: Shown = () => [proposal('p-a')]) => {
   const opened = await conversation(shown);
   fakeTimers();
@@ -87,7 +105,7 @@ it('nevyřízená karta mimo obrazovku je nahoře připnutá a ťuknutí k ní s
   expect(pin?.props.accessibilityHint).toBe('Sjede ke kartě v rozhovoru.');
   await tap(pin);
 
-  expect(nativeSystem.scrollsToIndex).toEqual([{ index: 0, viewPosition: 0 }]);
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0)]);
 });
 
 it('čtečka přečte připnutou kartu před rozhovorem, ve stejném pořadí jako oko', async () => {
@@ -121,6 +139,18 @@ it('po ťuknutí čtečka přejde na kartu, až karta přijede', async () => {
   await quiet();
 
   expect(nativeSystem.accessibilityEvents.map(({ type }) => type)).toEqual(['focus']);
+  expect(focused()).toMatchObject({ props: { accessible: true, accessibilityLabel: 'Bára: Text p-a' } });
+});
+
+it('u karty bez věty čtečka přejde na její rám', async () => {
+  const { screen } = await openPinned(() => [{ ...proposal('p-a'), type: 'notice', payload: { text: 'Novák potvrdil.' }, answer_options: [{ acknowledged: true }] }]);
+  await tap(buttonNamed(screen, 'Mám pro tebe zprávu.'));
+  await viewable(screen, ROW);
+  await quiet();
+  const frame = focused();
+
+  expect(frame?.props.accessible).toBe(true);
+  expect(textsOf(frame as TestInstance)).toContain('Novák potvrdil.');
 });
 
 it('viděná karta se nepřipne znovu, ani když odjede a pořád čeká', async () => {
@@ -209,44 +239,43 @@ it('vyřízená karta se odepne, i když ji řemeslník neviděl', async () => {
   expect(buttonNamed(screen, PIN)).toBeUndefined();
 });
 
-it('víc čekajících: připnutá je první a řekne, kolik jich je; po ní přijde na řadu další', async () => {
+it('víc čekajících: připnutá je první a řekne, kolik jich čeká; po ní přijde na řadu další', async () => {
   const { screen } = await openPinned(() => [proposal('p-a', '2026-11-06T07:00:00Z'), proposal('p-b', '2026-11-06T08:00:00Z')]);
   const both = `${PIN} Celkem na tebe čeká 2.`;
 
   await tap(buttonNamed(screen, both));
-  expect(nativeSystem.scrollsToIndex).toEqual([{ index: 0, viewPosition: 0 }]);
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0)]);
 
   await viewable(screen, ROW);
   await quiet();
-  expect(buttonNamed(screen, both)).toBeUndefined();
 
-  await tap(buttonNamed(screen, PIN));
-  expect(nativeSystem.scrollsToIndex.at(-1)).toEqual({ index: 1, viewPosition: 0 });
+  // První viděná pořád čeká: počet zůstává, připnutá je ta další.
+  await tap(buttonNamed(screen, both));
+  expect(nativeSystem.scrollsToIndex.at(-1)).toEqual(toRow(1));
 
   await viewable(screen, ROW, OLDER_ROW);
   await quiet();
-  expect(buttonNamed(screen, PIN)).toBeUndefined();
+  expect(buttonNamed(screen, both)).toBeUndefined();
 });
 
 it('karta ze včerejška zůstane připnutá i po načtení staršího dne a ťuknutí najde její nové místo', async () => {
   const { screen } = await openPinned(() => [proposal('p-a', '2026-11-05T20:00:00Z')]);
 
   vi.useRealTimers();
-  await act(async () => {
-    screen
-      .queryAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')
-      .find((node) => textsOf(node).includes('Včera'))
-      ?.props.onPress();
-  });
-  await settle();
+  await loadOlder(screen);
 
   await tap(buttonNamed(screen, PIN));
 
-  expect(nativeSystem.scrollsToIndex).toEqual([{ index: 1, viewPosition: 0 }]);
+  expect(nativeSystem.scrollsToIndex.at(-1)).toEqual(toRow(1));
   expect(textsOf(screen).indexOf('Včera večer')).toBeLessThan(textsOf(screen).indexOf('Text p-a'));
 });
 
-it('neznámý řádek seznam dorovná: skočí na odhad a zkusí to znovu', async () => {
+const stillNotThere = async (screen: TestInstance) => {
+  await viewable(screen, 'entry-4', `entry-${nativeSystem.scrollsToIndex.length}`);
+  await quiet();
+};
+
+it('řádek za změřeným úsekem seznam dorovná: skočí na odhad a zkusí to znovu', async () => {
   const { screen } = await openPinned();
   await tap(buttonNamed(screen, PIN));
 
@@ -254,5 +283,98 @@ it('neznámý řádek seznam dorovná: skočí na odhad a zkusí to znovu', asyn
   expect(nativeSystem.scrollsToOffset).toEqual([{ offset: 300 }]);
   await quiet(200);
 
-  expect(nativeSystem.scrollsToIndex.at(-1)).toEqual({ index: 3, viewPosition: 0 });
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0)]);
+});
+
+it('když se karta při opakování ztratí, posun skončí', async () => {
+  let shown = [proposal('p-a')];
+  const { screen, client } = await openPinned(() => shown);
+  await tap(buttonNamed(screen, PIN));
+  await act(async () => list(screen)?.props.onScrollToIndexFailed({ index: 3, highestMeasuredFrameIndex: 1, averageItemLength: 100 }));
+
+  shown = [];
+  await act(async () => {
+    await client.refetchQueries();
+  });
+  await quiet(200);
+
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0)]);
+});
+
+it('odhad se netrefil: po dojetí se posun zkusí znovu, jen omezeněkrát', async () => {
+  const { screen } = await openPinned();
+  await tap(buttonNamed(screen, PIN));
+
+  for (let round = 0; round < 6; round++) await stillNotThere(screen);
+
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0), toRow(0), toRow(0)]);
+});
+
+it('opakování hledá kartu znovu: starší den jí mezitím posunul místo', async () => {
+  const { screen } = await openPinned(() => [proposal('p-a', '2026-11-05T20:00:00Z')]);
+  await tap(buttonNamed(screen, PIN));
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0)]);
+
+  vi.useRealTimers();
+  await loadOlder(screen);
+  fakeTimers();
+  await stillNotThere(screen);
+
+  expect(nativeSystem.scrollsToIndex.at(-1)).toEqual(toRow(1));
+});
+
+it('karta přijela: další pokus už není', async () => {
+  const { screen } = await openPinned();
+  await tap(buttonNamed(screen, PIN));
+  await viewable(screen, ROW);
+  await quiet();
+  await viewable(screen, 'entry-4');
+  await quiet();
+
+  expect(nativeSystem.scrollsToIndex).toHaveLength(1);
+});
+
+it('kdo si seznam táhne prstem, tomu ho opakování nevezme', async () => {
+  const { screen } = await openPinned();
+  await tap(buttonNamed(screen, PIN));
+  await act(async () => list(screen)?.props.onScrollBeginDrag());
+  await stillNotThere(screen);
+
+  expect(nativeSystem.scrollsToIndex).toHaveLength(1);
+});
+
+it('místo nad kartou i nad začátkem seznamu je podle skutečné výšky připnutí', async () => {
+  const { screen } = await openPinned();
+  await act(async () => pinWrapper(screen)?.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 370, height: 104 } } }));
+  const clearance = 104 + NO_PIN_YET;
+
+  expect(list(screen)?.props.contentContainerStyle).toContainEqual({ paddingTop: clearance });
+  await tap(buttonNamed(screen, PIN));
+
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0, clearance)]);
+});
+
+it('čtečka připnutí ohlásí jednou, i když se objeví další karta', async () => {
+  const { screen } = await openPinned(() => [proposal('p-a', '2026-11-06T07:00:00Z'), proposal('p-b', '2026-11-06T08:00:00Z')]);
+  const both = `${PIN} Celkem na tebe čeká 2.`;
+  expect(nativeSystem.queuedAnnouncements.filter((message) => message === both)).toHaveLength(1);
+
+  await viewable(screen, ROW);
+  await quiet();
+
+  expect(nativeSystem.queuedAnnouncements.filter((message) => message.startsWith(PIN))).toHaveLength(1);
+});
+
+it('karta, která se hlásí sama, se při připnutí znovu neohlásí', async () => {
+  let shown: unknown[] = [];
+  const { client } = await openPinned(() => shown);
+
+  shown = [proposal('p-a')];
+  vi.useRealTimers();
+  await act(async () => void client.refetchQueries());
+  await settle();
+  await new Promise((resolve) => setTimeout(resolve, LIST_QUIET_MS + 20));
+  await settle();
+
+  expect(nativeSystem.announcements.filter((message) => message === PIN)).toHaveLength(1);
 });

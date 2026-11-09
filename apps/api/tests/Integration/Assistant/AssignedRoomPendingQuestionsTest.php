@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -11,6 +12,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
@@ -71,6 +73,25 @@ function assignedFirstToolResult(FakeModel $model): string
 function assignedRoomQuestions(mixed $test): array
 {
     return array_values(array_filter(RoomReturnScene::cards($test, 'question'), fn (Proposal $card) => $card->payload['kind'] === 'text'));
+}
+
+/**
+ * Petr i Karel vedou k Janě a tah nad Petrovou zprávou nahradil Karlovu otázku.
+ *
+ * @return array{string, Proposal} Karlova místnost a nástupce jeho otázky
+ */
+function karelsQuestionReplacedOverPetrsMessage(mixed $test): array
+{
+    $karel = (string) Rooms::receive($test->company, new IncomingMessage('sms', 'test', 'karel', 'Dotaz Karla.', conversationKey: 'karel'))->roomId;
+    assignedRoomTurn($test, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Přijedeš ke Karlovi?']), Reply::withText('Zeptám se.')], $karel);
+    $karels = assignedRoomQuestions($test)[1];
+    expect(CompanyActions::run($test->company, new AssignRoom($karel, $test->person))->ok())->toBeTrue();
+    assignPetrToJana($test);
+    assignedRoomTurn($test, [assignedReplacing($karels->id, 'Přijedeš ke Karlovi v pátek?'), Reply::withText('Doplnila jsem to.')]);
+    [, , $written] = assignedRoomQuestions($test);
+    expect($written->subject_id)->toBe($karel);
+
+    return [$karel, $written];
 }
 
 function assignedReplacing(string $id, string $question = 'Odvezeš starý kotel Junkers?'): Reply
@@ -203,20 +224,26 @@ it('nástupce z tahu nad vrácenou zprávou zmizí, řemeslník ví proč a Bár
 });
 
 it('nástupce ve vedlejší přiřazené místnosti z tahu nad vrácenou zprávou se také zavře', function () {
-    $karel = Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'karel', 'Dotaz Karla.', conversationKey: 'karel'))->roomId;
-    assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Přijedeš ke Karlovi?']), Reply::withText('Zeptám se.')], $karel);
-    $karels = assignedRoomQuestions($this)[1];
-    expect(CompanyActions::run($this->company, new AssignRoom($karel, $this->person))->ok())->toBeTrue();
-    assignPetrToJana($this);
-    assignedRoomTurn($this, [assignedReplacing($karels->id, 'Přijedeš ke Karlovi v pátek?'), Reply::withText('Doplnila jsem to.')]);
-    [, , $written] = assignedRoomQuestions($this);
-    expect($written->subject_id)->toBe($karel);
+    [, $written] = karelsQuestionReplacedOverPetrsMessage($this);
 
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
     expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn)
         ->and(Proposals::load($this->company, $this->asked->id)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('nástupce u Karla se zavře, i když se Karel vrátil dřív než Petr', function () {
+    [$karel, $written] = karelsQuestionReplacedOverPetrsMessage($this);
+
+    expect(CompanyActions::run($this->company, new UnassignRoom($karel), (string) Str::uuid7(), Actor::tradesman($this->company->id, $this->owner->id))->ok())->toBeTrue();
+    RoomReturnScene::turnJobs($this);
+    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Pending);
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn);
 });
 
 it('otázka z doby před přiřazením po vrácení zůstane, i když tah vzal vrácenou zprávu', function () {

@@ -8,13 +8,14 @@ import type { SupersededProposal } from './useSupersededToday';
  * z řetězu Q1→Q2→Q3 výpis o Q1 nic neřekne a odpověď je jen v nahrazených otázkách dneška. „Už
  * vyřízeno.“ platí až po jejich přečtení: když čtení selže, karta zůstává a zkusí se to s další
  * obnovou výpisu (`listRefreshedAt`). Čte se jedno po druhém, co přibude během čtení, přijde na řadu hned po něm.
+ * `otherwise`: co říct, když otázka mezi nahrazenými není; `null` nechá kartu, jak je.
  */
 export function useExplainVanished(
   supersededToday: () => Promise<readonly SupersededProposal[]>,
   conclude: (proposal: OpenProposal, outcome: string) => void,
   listRefreshedAt: number,
 ) {
-  const unexplained = useRef(new Map<string, OpenProposal>());
+  const unexplained = useRef(new Map<string, { readonly proposal: OpenProposal; readonly otherwise: string | null }>());
   const reading = useRef(false);
 
   const explainWaiting = useCallback(async () => {
@@ -24,9 +25,10 @@ export function useExplainVanished(
       while (unexplained.current.size > 0) {
         const batch = [...unexplained.current.values()];
         const superseded = new Set((await supersededToday()).map(({ proposal_id: proposalId }) => proposalId));
-        batch.forEach((proposal) => {
+        batch.forEach(({ proposal, otherwise }) => {
           unexplained.current.delete(proposal.id);
-          conclude(proposal, superseded.has(proposal.id) ? proposalTexts.replaced : proposalTexts.alreadyDecided);
+          const outcome = superseded.has(proposal.id) ? proposalTexts.replaced : otherwise;
+          if (outcome !== null) conclude(proposal, outcome);
         });
       }
     } catch {
@@ -39,8 +41,8 @@ export function useExplainVanished(
   useEffect(() => void explainWaiting(), [explainWaiting, listRefreshedAt]);
 
   return useCallback(
-    (proposals: readonly OpenProposal[]) => {
-      proposals.forEach((proposal) => unexplained.current.set(proposal.id, proposal));
+    (proposals: readonly OpenProposal[], otherwise: string | null = proposalTexts.alreadyDecided) => {
+      proposals.forEach((proposal) => unexplained.current.set(proposal.id, { proposal, otherwise }));
       void explainWaiting();
     },
     [explainWaiting],

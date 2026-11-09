@@ -18,6 +18,7 @@ afterEach(unmountAll);
 
 const TRACE = 'Staženo, nahrazeno novější otázkou.';
 const DECIDED = 'Už vyřízeno.';
+const NO_CONNECTION = 'Nepodařilo se spojit se serverem. Zkus to znovu.';
 
 const question = (id: string, text: string, createdAt: string, supersedesId?: string) => ({
   id,
@@ -250,7 +251,7 @@ it('čtení dneška, pak výpadek odpovědi: známe nahrazení, karta nezůstane
   await answer.release('network');
 
   expect(textsOf(screen)).not.toContain('Mám potvrdit pátek?');
-  expect(textsOf(screen)).not.toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
+  expect(textsOf(screen)).not.toContain(NO_CONNECTION);
   expect(count(screen, TRACE)).toBe(2);
   expect(nativeSystem.announcements.filter((text) => text === TRACE)).toHaveLength(1);
 });
@@ -263,6 +264,73 @@ it('čtení dneška, pak úspěšná odpověď: platí odpověď a čtečka řek
   expect(textsOf(screen)).toContain('Tvoje odpověď: Ano');
   expect(nativeSystem.announcements).toContain('Tvoje odpověď: Ano');
   expect(nativeSystem.announcements).not.toContain(TRACE);
+});
+
+it('výpis ukáže nástupce během odpovědi a odpověď vypadne: po přečtení dneška je z karty stopa', async () => {
+  const answer = heldReply<AnswerReply>();
+  const { screen, world, refresh } = await conversation({ list: [first], answer: answer.reply });
+
+  await tap(buttonNamed(screen, 'Ano'));
+  await settle();
+  world.list = [second];
+  world.day = { superseded_proposals: [firstReplaced] };
+  await refresh();
+  await answer.release('network');
+
+  expect(textsOf(screen)).not.toContain('Mám potvrdit pátek?');
+  expect(textsOf(screen)).not.toContain(NO_CONNECTION);
+  expect(count(screen, TRACE)).toBe(1);
+  expect(textsOf(screen)).not.toContain(DECIDED);
+});
+
+it('otázka zmizí během odpovědi, ta vypadne a dnešek se nenačte: stopa přijde s další obnovou výpisu', async () => {
+  const answer = heldReply<AnswerReply>();
+  const { screen, world, refresh } = await conversation({ list: [first], answer: answer.reply });
+
+  await tap(buttonNamed(screen, 'Ano'));
+  await settle();
+  world.list = [second];
+  world.day = 'network';
+  await refresh();
+  await answer.release('network');
+
+  expect(textsOf(screen)).toContain(NO_CONNECTION);
+  expect(count(screen, TRACE)).toBe(0);
+
+  world.day = { superseded_proposals: [firstReplaced] };
+  await refresh();
+
+  expect(textsOf(screen)).not.toContain('Mám potvrdit pátek?');
+  expect(count(screen, TRACE)).toBe(1);
+});
+
+it('otázka zmizí během odpovědi, ta vypadne a mezi nahrazenými není: karta zůstává s chybou, „Už vyřízeno.“ se neříká', async () => {
+  const answer = heldReply<AnswerReply>();
+  const { screen, world, refresh } = await conversation({ list: [first], answer: answer.reply });
+
+  await tap(buttonNamed(screen, 'Ano'));
+  await settle();
+  world.list = [];
+  await refresh();
+  await answer.release('network');
+
+  expect(textsOf(screen)).toContain('Mám potvrdit pátek?');
+  expect(textsOf(screen)).toContain(NO_CONNECTION);
+  expect(textsOf(screen)).not.toContain(DECIDED);
+});
+
+it('odpověď vypadne a otázka ve výpisu zůstává: chyba na kartě a dnešek se znovu nečte', async () => {
+  const answer = heldReply<AnswerReply>();
+  const { screen, dayReads } = await conversation({ list: [first], answer: answer.reply });
+  const before = dayReads();
+
+  await tap(buttonNamed(screen, 'Ano'));
+  await settle();
+  await answer.release('network');
+
+  expect(textsOf(screen)).toContain('Mám potvrdit pátek?');
+  expect(textsOf(screen)).toContain(NO_CONNECTION);
+  expect(dayReads()).toBe(before);
 });
 
 it('pozdní ťuknutí po 422 se successor_id je jedna stopa i s položkou dne', async () => {

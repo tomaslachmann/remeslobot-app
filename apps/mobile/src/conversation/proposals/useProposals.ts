@@ -152,15 +152,19 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
           void client.invalidateQueries({ queryKey: key });
         } else {
           const verdict = verdicts.current.get(proposal.id);
-          if (verdict === undefined) update(proposal.id, { ...IDLE, failure: message });
-          else settle(proposal, verdict);
+          if (verdict === undefined) {
+            update(proposal.id, { ...IDLE, failure: message });
+            // Návrh zmizel během odpovědi a nikdo se neptal proč: nahrazený by zůstal živý i po dalších obnovách
+            // výpisu. „Už vyřízeno.“ se tu neříká: mohla ho vyřídit tahle odpověď a opakování se stejným klíčem to zjistí.
+            if (!lastOpen.current.some(({ id }) => id === proposal.id)) explainVanished([proposal], null);
+          } else settle(proposal, verdict);
         }
       } finally {
         choice.running = false;
         verdicts.current.delete(proposal.id);
       }
     },
-    [client, key, newUuid, settle, source, update],
+    [client, explainVanished, key, newUuid, settle, source, update],
   );
 
   const proposals = useMemo(() => {

@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Druh záznamu `people` (#862): lidé, se kterými řemeslník pracovně jedná. Hledá se podle jména
- * a krátkého jména, stejně a ve stejném pořadí jako {@see PersonSearch}; filtruje se podle role.
+ * a krátkého jména přes {@see PersonSearch::among()}; filtruje se podle role.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte lidi jako vlastník; omezení na lidi
  * z přiřazených zakázek přijde s rolemi.
@@ -38,6 +38,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
     public const int JOBS = RecordQuery::DEFAULT_LIMIT;
 
     private const string ROLE = 'role';
+
+    public function __construct(private PersonSearch $people) {}
 
     public function name(): string
     {
@@ -64,7 +66,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
-        $found = $this->filtered($text->apply($records, ['display_name', 'short_name']), $query)->orderBy('display_name')->orderBy('id');
+        $found = $this->filtered($this->people->among($records, $text->text), $query);
 
         return $query->top($found, fn (Person $person) => $this->row($person, $timezone));
     }
@@ -76,13 +78,15 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return $query->page($this->filtered($records, $query), fn (Person $person) => $this->row($person, $timezone));
     }
 
-    public function read(Builder $records, RecordAddress $address): ?array
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
         $person = $records->find($address->id);
 
         if ($person === null) {
             return null;
         }
+        // TODO(#297): zakázky vložené do čtení člověka míjejí `excluded()` druhu zakázek; až zakázka
+        // začne něco vyřazovat (omezení zpracování, role z #596), musí to platit i tady.
         $jobs = Job::query()->where('customer_person_id', $person->id);
 
         return [

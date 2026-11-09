@@ -76,7 +76,7 @@ final class ProbeRecordKind implements RecordKind
             : $query->page($this->filtered($records, $query), $this->row(...));
     }
 
-    public function read(Builder $records, RecordAddress $address): ?array
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
         self::$reads++;
         $person = $records->find($address->id);

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Calendar;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Calendar\AppointmentState;
@@ -66,7 +67,21 @@ final readonly class PastVisits
     }
 
     /**
-     * Zúží návštěvy z {@see all()} nebo {@see of()} na zákazníka, zakázku a období. Do období
+     * Návštěvy toho, za koho se čte: řemeslníka samotného, nebo toho, za koho Bára jedná.
+     * TODO(#596): kdo za žádného uživatele nejedná (systém, Bára u zákazníka), nedostane nic;
+     * čí návštěvy smí kdo vidět, rozhodnou až role.
+     *
+     * @return Builder<Appointment>
+     */
+    public function for(Actor $actor, CarbonImmutable $before): Builder
+    {
+        return $actor->actsForUser() && $actor->id !== null
+            ? $this->of($actor->id, $before)
+            : $this->all($before)->whereKey([]);
+    }
+
+    /**
+     * Zúží návštěvy z {@see all()}, {@see of()} nebo {@see for()} na zákazníka, zakázku a období. Do období
      * návštěva patří, když do něj zasahuje některá její proběhlá část; `$from` je včetně,
      * `$until` vylučující, `null` znamená bez meze.
      *

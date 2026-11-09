@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
@@ -13,6 +14,7 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -244,8 +246,17 @@ it('člen bez role vlastníka hledá lidi a zakázky jako vlastník (do #596)', 
 
     expect($found->toArray())->toBe(drawerSearch($scene, $kind, $term)->toArray())
         ->and($listed->toArray())->toBe(drawerList($scene, $kind)->toArray())
-        ->and($listed->count)->toBe($total)
-        ->and(drawerRead($scene, drawerAddresses($listed)[0], $asMember))->toBe(drawerRead($scene, drawerAddresses($listed)[0]));
+        ->and($listed->count)->toBe($total);
+
+    // Návštěvy u zakázky jsou vždy jen toho, za koho se čte; člen na žádné nebyl.
+    $own = ['visits' => true, 'visits_count' => true];
+    foreach (drawerAddresses($listed) as $address) {
+        $read = drawerRead($scene, $address, $asMember) ?? [];
+
+        expect(array_diff_key($read, $own))->toBe(array_diff_key(drawerRead($scene, $address) ?? [], $own))
+            ->and($read['visits'] ?? [])->toBe([])
+            ->and($read['visits_count'] ?? 0)->toBe(0);
+    }
 })->with([
     'people' => ['people', ...DRAWER_KIND_CASES['people']],
     'jobs' => ['jobs', ...DRAWER_KIND_CASES['jobs']],
@@ -307,6 +318,7 @@ it('zakázky: hledá i podle adresy místa, filtruje zákazníka, stav a období
             'created_at' => '2026-10-01T10:00:00+02:00',
             'customer' => ['address' => "people/{$adam->customerId}", 'name' => 'Adam Novák'],
             'contacts' => [],
+            'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-10-05T08:00:00+02:00', 'ends_at' => '2026-10-05T09:00:00+02:00']],
         ])
         ->and(drawerRead($scene, "visits/{$visit}")['job']['address'] ?? null)->toBe("jobs/{$adam->jobId}");
@@ -380,11 +392,52 @@ it('návštěvy: jen proběhlé domluvené termíny toho, za koho se čte; bez u
         ->and(drawerAddresses(drawerList($scene, 'visits', actor: $asColleague)))->toBe(["visits/{$theirs}"])
         ->and(drawerRead($scene, "visits/{$theirs}", $asColleague)['address'] ?? null)->toBe("visits/{$theirs}");
 
+    // Čtení zakázky nese návštěvy jen toho, za koho se čte: kolegovu návštěvu na téže zakázce ne.
+    $jobVisits = fn (?Actor $actor = null) => array_column(drawerRead($scene, "jobs/{$bedrich->jobId}", $actor)['visits'] ?? ['x'], 'address');
+
+    expect($jobVisits())->toBe(["visits/{$visits[1]}"])
+        ->and(drawerRead($scene, "jobs/{$bedrich->jobId}"))->toMatchArray(['visits_count' => 1])
+        ->and($jobVisits($asColleague))->toBe(["visits/{$theirs}"]);
+
     // TODO(#596): kdo za žádného uživatele nejedná, návštěvy zatím nevidí.
     foreach ([$scene->system(), $scene->assistant(), $scene->customer()] as $nobody) {
         expect(drawerList($scene, 'visits', actor: $nobody)->toArray())->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
             ->and(drawerList($scene, 'visits', ['person_id' => $adam->customerId, 'from' => '2026-10-01'], $nobody)->count)->toBe(0)
             ->and(drawerSearch($scene, 'visits', 'kotel', actor: $nobody)->toArray())->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
-            ->and(drawerRead($scene, "visits/{$visits[0]}", $nobody))->toBeNull();
+            ->and(drawerRead($scene, "visits/{$visits[0]}", $nobody))->toBeNull()
+            ->and(drawerRead($scene, "jobs/{$bedrich->jobId}", $nobody))->toMatchArray(['title' => 'Kotel Břevnov', 'visits_count' => 0, 'visits' => []]);
     }
+});
+
+it('zakázka čte nejvýš dvacet nejnovějších návštěv a řekne, kolik jich je', function () {
+    test()->travelTo(Appointments::at('2026-08-31 10:00'));
+    $scene = Appointments::scene();
+    $days = array_values(array_filter(array_map(fn (int $day) => Appointments::at('2026-09-01 08:00')->addDays($day), range(0, 29)), fn ($at) => $at->isWeekday()));
+    $ids = array_map(fn ($at) => $scene->agreed(Appointments::slot($at->format('Y-m-d H:i'))), $days);
+    test()->travelTo(Appointments::at('2026-11-09 10:00'));
+
+    $read = drawerRead($scene, "jobs/{$scene->jobId}");
+
+    expect(count($ids))->toBe(22)
+        ->and($read['visits_count'] ?? null)->toBe(22)
+        ->and(array_column($read['visits'] ?? [], 'address'))->toBe(array_map(fn (string $id) => "visits/{$id}", array_slice(array_reverse($ids), 0, 20)));
+});
+
+it('období je v pásmu firmy: zakázka i návštěva půl hodiny po místní půlnoci patří do nového dne', function () {
+    // 1. 10. 2026 v 00:30 v Praze je 30. 9. ve 22:30 UTC.
+    test()->travelTo(Appointments::at('2026-10-01 00:30'));
+    $scene = Appointments::scene();
+    $hours = [['00:00', '16:00']];
+    CompanyActions::run($scene->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
+    $visit = $scene->agreed(Appointments::slot('2026-10-06 00:30'));
+    test()->travelTo(Appointments::at('2026-11-09 10:00'));
+
+    expect(drawerAddresses(drawerList($scene, 'jobs', ['from' => '2026-10-01'])))->toBe(["jobs/{$scene->jobId}"])
+        ->and(drawerAddresses(drawerList($scene, 'jobs', ['from' => '2026-10-01', 'to' => '2026-10-01'])))->toBe(["jobs/{$scene->jobId}"])
+        ->and(drawerList($scene, 'jobs', ['to' => '2026-09-30'])->count)->toBe(0)
+        ->and(drawerList($scene, 'jobs')->items[0]->toArray()['date'])->toBe('2026-10-01T00:30:00+02:00')
+        ->and(drawerAddresses(drawerList($scene, 'visits', ['from' => '2026-10-06'])))->toBe(["visits/{$visit}"])
+        ->and(drawerAddresses(drawerList($scene, 'visits', ['from' => '2026-10-06', 'to' => '2026-10-06'])))->toBe(["visits/{$visit}"])
+        ->and(drawerList($scene, 'visits', ['to' => '2026-10-05'])->count)->toBe(0)
+        ->and(drawerList($scene, 'visits')->items[0]->toArray()['date'])->toBe('2026-10-06T00:30:00+02:00');
 });

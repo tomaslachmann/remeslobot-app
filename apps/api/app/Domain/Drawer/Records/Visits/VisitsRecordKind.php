@@ -21,6 +21,8 @@ use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use LogicException;
+use WeakMap;
 
 /**
  * Druh záznamu `visits` (#862): proběhlé návštěvy řemeslníka u zákazníka, stejné jako
@@ -37,7 +39,18 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
 
     private const string JOB = 'job_id';
 
-    public function __construct(private PastVisits $visits) {}
+    /**
+     * K jakému okamžiku vznikl dotaz ze {@see source()}: filtry se počítají ke stejnému „teď“
+     * ({@see PastVisits::narrow()}), ne k novému.
+     *
+     * @var WeakMap<Builder<Appointment>, CarbonImmutable>
+     */
+    private WeakMap $takenAt;
+
+    public function __construct(private PastVisits $visits)
+    {
+        $this->takenAt = new WeakMap;
+    }
 
     public function name(): string
     {
@@ -58,18 +71,14 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         ]);
     }
 
-    /**
-     * Návštěvy toho, za koho se čte: řemeslníka samotného, nebo toho, za koho Bára jedná.
-     * TODO(#596): kdo za žádného uživatele nejedná (systém, Bára u zákazníka), nedostane nic;
-     * čí návštěvy smí vidět, rozhodnou až role.
-     */
+    /** Návštěvy toho, za koho se čte ({@see PastVisits::for()}); kdo za uživatele nejedná, nedostane nic. */
     public function source(Actor $actor): Builder
     {
         $now = CarbonImmutable::now();
+        $visits = $this->visits->for($actor, $now);
+        $this->takenAt[$visits] = $now;
 
-        return $actor->actsForUser() && $actor->id !== null
-            ? $this->visits->of($actor->id, $now)
-            : $this->visits->all($now)->whereKey([]);
+        return $visits;
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -87,7 +96,7 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         return $query->page($this->filtered($records, $query, $timezone), fn (Appointment $row) => $this->row($row, $timezone), 'starts_at', PastVisits::STARTS_AT);
     }
 
-    public function read(Builder $records, RecordAddress $address): ?array
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
         $row = $records->find($address->id);
 
@@ -102,6 +111,9 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
             'kind' => $visit['kind'],
             ...IsoTimeRange::toFieldsIn($visit['during'], $timezone),
             'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $visit['parts']),
+            // TODO(#297): zakázka a zákazník jsou u návštěvy z joinu v {@see PastVisits::all()}
+            // (i v řádku výsledku) a míjejí `excluded()` svých druhů; až některý začne něco
+            // vyřazovat (omezení zpracování, role z #596), musí to platit i tady.
             'job' => [
                 'address' => (new RecordAddress(JobsRecordKind::NAME, $visit['job_id']))->toString(),
                 'title' => $visit['job'],
@@ -138,7 +150,9 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         $reference = fn (string $filter): ?string => is_string($value = $query->filter($filter)) ? $value : null;
         [$from, $until] = $query->period($timezone);
 
-        return $this->visits->narrow($records, CarbonImmutable::now(), $reference(self::PERSON), $reference(self::JOB), $from, $until);
+        $takenAt = $this->takenAt[$records] ?? throw new LogicException('Návštěvy jdou filtrovat jen nad dotazem ze source().');
+
+        return $this->visits->narrow($records, $takenAt, $reference(self::PERSON), $reference(self::JOB), $from, $until);
     }
 
     private function row(Appointment $row, Timezone $timezone): RecordRow

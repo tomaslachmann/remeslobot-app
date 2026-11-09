@@ -37,6 +37,9 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 {
     public const string NAME = 'jobs';
 
+    /** Kolik nejnovějších návštěv nese čtení zakázky; další jdou vypsat druhem návštěv podle `job_id`. */
+    public const int VISITS = RecordQuery::DEFAULT_LIMIT;
+
     private const string PERSON = 'person_id';
 
     private const string STATUS = 'status';
@@ -82,7 +85,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return $query->page($this->filtered($records, $query, $timezone), fn (Job $job) => $this->row($job, $timezone));
     }
 
-    public function read(Builder $records, RecordAddress $address): ?array
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
         $job = $records->with('contacts.person.identifiers')->find($address->id);
 
@@ -91,9 +94,9 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         }
         $timezone = Company::current()->timezone;
         $now = CarbonImmutable::now();
-        // TODO(#596): návštěvy zakázky jsou tu od všech členů, druh návštěv ale čte jen návštěvy
-        // toho, za koho se čte; adresa návštěvy jiného člena se proto nepřečte.
-        $visits = $this->visits->newestFirst($this->visits->narrow($this->visits->all($now), $now, jobId: $job->id))->get();
+        // Návštěvy jen toho, za koho se čte, stejně jako je čte druh návštěv: kolegovu návštěvu by
+        // jinak Bára řemeslníkovi přisoudila.
+        $visits = $this->visits->narrow($this->visits->for($actor, $now), $now, jobId: $job->id);
 
         return [
             'address' => $address->toString(),
@@ -103,6 +106,9 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'close_note' => $job->close_note,
             'job_site_address' => $job->job_site_address,
             'created_at' => $job->created_at === null ? null : IsoTimeRange::instantIn($job->created_at, $timezone),
+            // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
+            // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
+            // musí to platit i tady.
             'customer' => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $job->customer_person_id))->toString(),
                 'name' => $job->customer?->shownName(),
@@ -112,7 +118,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'name' => $contact->person?->shownName(),
                 'note' => $contact->note,
             ])->all()),
-            'visits' => array_values($visits->map(fn (Appointment $row) => [
+            'visits_count' => (clone $visits)->count(),
+            'visits' => array_values($this->visits->newestFirst($visits)->limit(self::VISITS)->get()->map(fn (Appointment $row) => [
                 'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),
                 ...IsoTimeRange::toFieldsIn(PastVisits::visit($row)['during'], $timezone),
             ])->all()),

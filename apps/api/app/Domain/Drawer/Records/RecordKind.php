@@ -61,12 +61,14 @@ interface RecordKind extends Named
 
     /**
      * Celý záznam s adresami navázaných záznamů; `null`, když mezi `$records` není (jiná firma,
-     * neexistuje, je vyřazený).
+     * neexistuje, je vyřazený). Navázané záznamy jiného druhu (návštěvy u zakázky) vybírá druh
+     * pro `$actor` stejně, jako by je četl jejich druh.
      *
      * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
+     * @param  Actor  $actor  za koho se čte
      * @return array<string, mixed>|null
      */
-    public function read(Builder $records, RecordAddress $address): ?array;
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array;
 
     /**
      * Co smí druh sčítat (`get_total`, #846); druh bez součtů vrací prázdný seznam.

@@ -61,7 +61,7 @@ abstract class ArchRecordKind implements RecordKind
         return new RecordPage([], 0);
     }
 
-    public function read(Builder $records, RecordAddress $address): ?array
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
         return null;
     }

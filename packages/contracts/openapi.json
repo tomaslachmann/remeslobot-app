@@ -3710,6 +3710,25 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "unverified_contacts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "value"
+                                    ],
+                                    "additionalProperties": false
+                                }
                             }
                         },
                         "required": [
@@ -4578,6 +4597,24 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "unverified_contacts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "value"
+                                    ]
+                                }
                             }
                         },
                         "required": [

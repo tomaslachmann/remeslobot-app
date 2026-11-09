@@ -58,6 +58,7 @@ const TOOL_ARGUMENTS = [
     'relay_customer_note' => ['text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
+    'save_customer_contact' => ['email', 'name', 'phone'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.

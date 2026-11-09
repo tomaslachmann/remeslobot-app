@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
+use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\QuestionContent;
@@ -231,6 +232,14 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',
     );
+});
+
+it('samotné uložení kontaktu není předání: kontrola o něm žádný podklad nedostane a slib „ozve se“ neopře', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $model = reachedTurn($a, ReplyTurns::room($a), SaveCustomerContactTool::NAME, ['name' => 'Karel Novák', 'phone' => '777123456']);
+
+    expect(reachedFacts($model))->toBe([])
+        ->and(DB::connection(Connections::OWNER)->table('assistant_turn_steps')->whereNotNull('reached_tradesman')->count())->toBe(0);
 });
 
 it('sloupec nese jen jméno události z kódu, u výsledku nástroje', function () {

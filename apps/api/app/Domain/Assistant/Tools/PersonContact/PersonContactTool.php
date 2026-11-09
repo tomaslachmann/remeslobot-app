@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
 
@@ -33,6 +34,7 @@ final readonly class PersonContactTool implements Free, TurnTool
     private const string DESCRIPTION = 'Telefon a e-mail člověka podle jména. Pošli jméno v 1. pádě a s háčky a čárkami (Nováková, ne Novákovou ani Novakova). '
         .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli znovu jméno spolu s jeho person_id. '
         .'Řekni mu celé jméno a to, na co se ptal: číslo uvidí jen ve tvé odpovědi. '
+        .'Kontakt z unverified_contacts uvedl sám zákazník a nikdo ho neověřil, řekni mu to k němu. '
         .'Když chce všechny najednou, zeptej se, koho hledá.';
 
     /** Na co se řemeslníka zeptat, když jménu nikdo neodpovídá. */
@@ -87,8 +89,20 @@ final readonly class PersonContactTool implements Free, TurnTool
             }
             $person = PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
 
-            return $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, ['name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()]);
+            return $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, self::contact($person));
         });
+    }
+
+    /**
+     * Co o člověku model řekne řemeslníkovi; neověřené kontakty jsou v odpovědi, jen když nějaké jsou (#804).
+     *
+     * @return array<string, mixed>
+     */
+    private static function contact(Person $person): array
+    {
+        $unverified = $person->shownUnverifiedContacts();
+
+        return ['name' => $person->display_name, 'identifiers' => $person->shownIdentifiers(), ...($unverified === [] ? [] : ['unverified_contacts' => $unverified])];
     }
 
     /** Volání, které neříká, koho hledá (řemeslník chtěl všechny, ne jednoho). */

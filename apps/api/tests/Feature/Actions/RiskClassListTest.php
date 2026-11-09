@@ -98,6 +98,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\CreatePerson' => $people,
         'App\Domain\People\Actions\NamePerson' => $people,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
+        // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
+        'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
         'App\Domain\People\Actions\ResolveSender' => $people,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,

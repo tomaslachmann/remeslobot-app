@@ -74,7 +74,7 @@ final readonly class RoomTurnSubject implements TurnSubject
 
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
-        $person = $inputs->personId === null ? null : Person::query()->with('roles')->find($inputs->personId);
+        $person = $inputs->personId === null ? null : Person::query()->with(['roles', 'identifiers'])->find($inputs->personId);
         $owner = TradesmanProfile::ownerName($turn->companyId);
         // TODO(#261): přidat do kontextu zákaznického tahu dohody řemeslníka o termínech v příslušném rozsahu.
         $room = [
@@ -85,6 +85,8 @@ final readonly class RoomTurnSubject implements TurnSubject
             'person' => $person === null ? null : [
                 'name' => $person->display_name,
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
+                // Jestli se zákazníkovi dá ozvat, aby se Bára neptala znovu (#804); samotný kontakt v kontextu není.
+                'has_contact' => $person->hasContact(),
             ],
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
                 ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId))]

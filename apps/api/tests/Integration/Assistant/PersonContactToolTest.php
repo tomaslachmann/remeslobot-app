@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ToolClasses;
@@ -64,6 +65,14 @@ it('člověk bez telefonu i e-mailu vrátí prázdný seznam, ne vymyšlené č�
     People::run($scene->company, new CreatePerson('Karel Dvořák', roles: [PersonRole::Customer]));
 
     expect(contactBody(contactCall($scene, ['name' => 'Karel Dvořák'])))->toBe(['name' => 'Karel Dvořák', 'identifiers' => []]);
+});
+
+it('kontakt, který člověk uvedl sám, řekne odděleně jako neověřený', function () {
+    $scene = Appointments::scene();
+    $karel = People::run($scene->company, new CreatePerson('Karel Novák', roles: [PersonRole::Customer]))->data['person_id'];
+    People::run($scene->company, new RecordUnverifiedContact($karel, null, ['phone' => '602111222']));
+
+    expect(contactBody(contactCall($scene, ['name' => 'Karel Novák'])))->toBe(['name' => 'Karel Novák', 'identifiers' => [], 'unverified_contacts' => [['type' => 'phone', 'value' => '+420 602 111 222']]]);
 });
 
 it('víc shod dá kandidáty k doptání a person_id pak vybere jednoho', function () {

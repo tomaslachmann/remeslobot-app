@@ -35,6 +35,27 @@ it('překlad projde celým řetězem přesměrování', function () {
         ->and(CompanyContext::run($company->id, fn () => RoomRedirect::find($first)?->id))->toBe($last);
 });
 
+it('spojené místnosti jsou aktuální a všechny, které do ní vedou, z kteréhokoli článku', function () {
+    [$company] = Companies::two();
+    [$first, $second, $sibling, $last, $other] = [redirectRoom($company, 'a'), redirectRoom($company, 'b'), redirectRoom($company, 'c'), redirectRoom($company, 'd'), redirectRoom($company, 'e')];
+    pointRoom($first, $second);
+    pointRoom($second, $last);
+    pointRoom($sibling, $last);
+
+    foreach ([$first, $second, $sibling, $last] as $from) {
+        $merged = CompanyContext::run($company->id, fn () => RoomRedirect::merged($from));
+        expect($merged[0])->toBe($last)->and($merged)->toHaveCount(4)->toContain($first, $second, $sibling)->not->toContain($other);
+    }
+    expect(CompanyContext::run($company->id, fn () => RoomRedirect::merged($other)))->toBe([$other]);
+});
+
+it('zmizelá místnost je spojená jen sama se sebou', function () {
+    [$company] = Companies::two();
+    $gone = (string) Str::uuid7();
+
+    expect(CompanyContext::run($company->id, fn () => RoomRedirect::merged($gone)))->toBe([$gone]);
+});
+
 it('zmizelou místnost tolerantní překlad vrátí jako null, přísný ji odmítne', function () {
     [$company] = Companies::two();
     $gone = (string) Str::uuid7();

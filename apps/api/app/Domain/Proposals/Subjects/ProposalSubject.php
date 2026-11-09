@@ -42,4 +42,12 @@ interface ProposalSubject extends Named
      * existovat, to je `null`, ne výjimka. `null` = subjekt podnět nemá.
      */
     public function cueSubject(string $id): ?CueSubject;
+
+    /**
+     * ID subjektů, které jsou teď s `$id` jeden (přiřazená místnost, #619), včetně `$id`. Návrhy se
+     * nepřesouvají, jen se tak čtou, takže po rozpojení zase patří, kam patřily.
+     *
+     * @return list<string>
+     */
+    public function mergedIds(string $id): array;
 }

@@ -31,4 +31,9 @@ final class TestSubject implements ProposalSubject
     {
         return null;
     }
+
+    public function mergedIds(string $id): array
+    {
+        return [$id];
+    }
 }

@@ -232,8 +232,38 @@ final readonly class Proposals
      */
     public function pendingFor(SubjectRef $subject, string $type): array
     {
+        return $this->pendingIn($subject->type, [$subject->id], $type);
+    }
+
+    /**
+     * Jako {@see pendingFor()}, jen i z míst spojených se subjektem ({@see mergedIds()}): návrh zůstává,
+     * kde vznikl, a čte se přes spojení, takže po vrácení přiřazení zase patří své místnosti (#619).
+     *
+     * @return list<Proposal>
+     */
+    public function pendingForMerged(SubjectRef $subject, string $type): array
+    {
+        return $this->pendingIn($subject->type, $this->mergedIds($subject), $type);
+    }
+
+    /**
+     * ID subjektů, které jsou teď s `$subject` jeden, včetně něj.
+     *
+     * @return list<string>
+     */
+    public function mergedIds(SubjectRef $subject): array
+    {
+        return $this->subjects->get($subject->type)->mergedIds($subject->id);
+    }
+
+    /**
+     * @param  list<string>  $subjectIds
+     * @return list<Proposal>
+     */
+    private function pendingIn(string $subjectType, array $subjectIds, string $type): array
+    {
         $proposals = $this->open()->where('status', ProposalStatus::Pending)->where('type', $type)
-            ->where('subject_type', $subject->type)->where('subject_id', $subject->id)
+            ->where('subject_type', $subjectType)->whereIn('subject_id', $subjectIds)
             ->orderBy('created_at')->orderBy('id')->get();
 
         return array_values($proposals->all());

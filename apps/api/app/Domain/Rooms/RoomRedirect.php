@@ -19,6 +19,30 @@ final class RoomRedirect
         }
     }
 
+    /**
+     * ID místností, které jsou teď jedna: aktuální místnost (první) a všechny, které do ní přes
+     * přesměrování vedou. Po vrácení přiřazení už k nim místnost nepatří. Čte ve firmě z kontextu;
+     * zmizelá místnost je spojená jen sama se sebou.
+     *
+     * @return list<string>
+     */
+    public static function merged(string $id): array
+    {
+        $current = self::find($id);
+        if ($current === null) {
+            return [$id];
+        }
+
+        $merged = $frontier = [$current->id];
+        while ($frontier !== []) {
+            /** @var list<string> $frontier */
+            $frontier = Room::query()->whereIn('assigned_room_id', $frontier)->pluck('id')->all();
+            $merged = [...$merged, ...$frontier];
+        }
+
+        return $merged;
+    }
+
     public static function resolve(string $id): Room
     {
         $seen = [];

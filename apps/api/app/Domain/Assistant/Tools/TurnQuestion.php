@@ -50,9 +50,8 @@ final readonly class TurnQuestion
     public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null, ?string $replaces = null): ToolOutcome
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
-        $proposal = $run->proposal($call, QuestionType::NAME, $subject, $content, $key);
         if ($replaces === null) {
-            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $proposal), $asked, 'Otázku nešlo položit');
+            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key)), $asked, 'Otázku nešlo položit');
         }
 
         $predecessor = strtolower($replaces);
@@ -60,7 +59,8 @@ final readonly class TurnQuestion
             return ToolOutcome::error('Tuhle otázku nahradit nejde, čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
         }
 
-        $result = $this->proposals->supersede($run->actor(), $predecessor, $proposal);
+        $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
+        $result = $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key));
         if ($result->rejectionCode('') === 'already_decided') {
             return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
         }
@@ -97,7 +97,7 @@ final readonly class TurnQuestion
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {
         $unread = CompanyContext::run($run->turn->companyId, fn () => array_filter(
-            $this->proposals->pendingFor($subject, NoticeType::NAME),
+            $this->proposals->pendingForMerged($subject, NoticeType::NAME),
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
         ));
 

@@ -65,7 +65,7 @@ final readonly class TurnHandoff
         $subject = $this->subjects->proposalSubjectOf($turn);
         $discount = $topic['requested_discount_bp'] ?? null;
 
-        foreach (CompanyContext::run($turn->companyId, fn () => $this->proposals->pendingFor($subject, QuestionType::NAME)) as $question) {
+        foreach (CompanyContext::run($turn->companyId, fn () => $this->proposals->pendingForMerged($subject, QuestionType::NAME)) as $question) {
             $payload = $question->payload;
             if ($question->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
                 && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {

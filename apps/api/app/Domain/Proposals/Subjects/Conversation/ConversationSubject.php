@@ -45,4 +45,9 @@ final readonly class ConversationSubject implements ProposalSubject
     {
         return null;
     }
+
+    public function mergedIds(string $id): array
+    {
+        return [$id];
+    }
 }

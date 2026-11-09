@@ -42,7 +42,7 @@ final class InvocationInput
 
         $attempts()
             ->where(function (Builder $attempt) use ($invocationId, $key): void {
-                $attempt->where('id', $invocationId)->orWhereIn('outcome', array_column(self::REJECTED, 'value'));
+                $attempt->where('id', $invocationId)->orWhereIn('outcome', array_map(fn (Outcome $outcome) => $outcome->value, self::REJECTED));
                 if (is_string($key)) {
                     $attempt->orWhere('idempotency_key', $key);
                 }

@@ -19,6 +19,7 @@ use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\Proposals;
@@ -46,7 +47,7 @@ final readonly class CustomerMode implements ScriptedMode
 {
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
-    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
+    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply, private SkipCustomerReplyTool $skip) {}
 
     public function name(): string
     {
@@ -137,6 +138,12 @@ final readonly class CustomerMode implements ScriptedMode
         return InitiatedBy::Reply;
     }
 
+    /** Zákazníkova věc: Bára u ní s řemeslníkem nebyla, ale kdo kartu vyřídil, se jí na to může zeptat (#802). */
+    public function cardOutcomeGoesToDecider(): bool
+    {
+        return true;
+    }
+
     /** Zákazníkovi se tokeny nestreamují (návrh §1.3): dostane jen celou zprávu po kontrole. */
     public function stream(AssistantTurn $turn): ?Closure
     {
@@ -204,7 +211,9 @@ final readonly class CustomerMode implements ScriptedMode
      * odvozeným z klíče volání, takže je to jediná zpráva tahu a záloha předání po ní nevznikne
      * ({@see answered()}); řemeslník má jen kartu. Tah končí (rozhodnutí manažera 7. 11. 2026:
      * zákazník v tahu nejvýš jednu odpověď), i když odchozí zprávy šablonu odmítnou: druhá odpověď by
-     * šla mimo kartu. Pak tah skončí zálohou.
+     * šla mimo kartu. Pak tah skončí zálohou a karta se stáhne (rozhodnutí zakladatele 9. 11. 2026
+     * k #796: „Kartu stáhnout, jen předání (Recommended)“): zákazníkovi zůstane „řekne vám to
+     * řemeslník“ a řemeslník má jednu věc k vyřízení, předání.
      *
      * TODO(#216): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
      */
@@ -213,7 +222,10 @@ final readonly class CustomerMode implements ScriptedMode
         $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, new ReplyPendingTemplate, InitiatedBy::Reply, TurnKey::pending($callKey), $turn->lastInputId);
 
         if (! $result->ok()) {
-            Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            if ($outcome->proposalId !== null) {
+                app(Proposals::class)->withdraw($this->actor($turn), $outcome->proposalId, "{$callKey}:refused");
+            }
         }
 
         return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $outcome->proposalId, endsTurn: true);
@@ -233,10 +245,13 @@ final readonly class CustomerMode implements ScriptedMode
         return ! $inputs->isEmpty() && ! $this->answered($turn);
     }
 
-    /** Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. */
+    /**
+     * Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. Vyřízený je i navazující
+     * tah, ve kterém Bára podle řemeslníka zákazníkovi nic nenapíše ({@see SkipCustomerReplyTool}, #827).
+     */
     public function answered(AssistantTurn $turn): bool
     {
-        return $this->reply->replied($turn);
+        return $this->reply->replied($turn) || $this->skip->skipped($turn);
     }
 
     /**

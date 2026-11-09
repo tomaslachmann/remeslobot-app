@@ -4,9 +4,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldScene;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantGender;
@@ -380,4 +382,8 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
     expect(RecordingDecision::output('call_hold')->text)->toBe(HoldScene::NO_CUSTOMER)
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
+});
+
+it('pokyny režimu zákazník jmenují nástroje a tvrzení, kterými se termín nabízí a drží (#812)', function () {
+    expect(app(CustomerMode::class)->instructions())->toContain(HoldAppointmentTool::NAME, FreeSlotsTool::NAME, FreeWindowClaim::NAME);
 });

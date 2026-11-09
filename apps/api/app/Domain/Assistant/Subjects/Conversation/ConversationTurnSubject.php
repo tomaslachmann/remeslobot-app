@@ -63,10 +63,11 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $this->bound($query, '<=', $untilId);
 
             $entries = array_values($query->get()->all());
-            $questions = $this->digest->questionsAnswered($entries);
+            $answers = $this->digest->answers($entries);
 
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
-                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at, $questions[$entry->id] ?? null,
+                $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
+                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
             ), $entries), null);
         });
     }

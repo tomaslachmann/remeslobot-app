@@ -119,6 +119,12 @@ final readonly class TradesmanMode implements TurnMode
         return InitiatedBy::Tradesman;
     }
 
+    /** Karta má místo v rozhovoru, kde vznikla, a rozhodnutí je jeho zpráva Báře (#761). */
+    public function cardOutcomeGoesToDecider(): bool
+    {
+        return false;
+    }
+
     public function stream(AssistantTurn $turn): Closure
     {
         return (new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id))(...);

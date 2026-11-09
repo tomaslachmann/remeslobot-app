@@ -45,7 +45,9 @@ final readonly class RefuseOutbound implements Action, Free
     /** Kód podle toho, jestli zpráva odpovídá na konkrétní vstup (ten zmizel), nebo na místnost. */
     public static function nowhere(string $roomId, ?string $replyTo): self
     {
-        return new self($roomId, $replyTo, $replyTo === null ? self::NO_REPLY_CHANNEL : self::INPUT_GONE);
+        return $replyTo === null
+            ? new self($roomId, null, self::NO_REPLY_CHANNEL)
+            : new self($roomId, $replyTo, self::INPUT_GONE, 'Zpráva od zákazníka, na kterou odpověď navazovala, už tu není.');
     }
 
     /**
@@ -55,7 +57,7 @@ final readonly class RefuseOutbound implements Action, Free
      */
     public static function spoken(string $roomId, ?string $replyTo): self
     {
-        return new self($roomId, $replyTo, self::SPOKEN_IN_CALL, 'Odpověď na hovor řekne Bára v hovoru (#45), písemně se neposílá.');
+        return new self($roomId, $replyTo, self::SPOKEN_IN_CALL, 'Odpověď na hovor se říká v hovoru a písemně se neposílá.');
     }
 
     /** Kanál, o který si zákazník řekl, aplikace nezná. */

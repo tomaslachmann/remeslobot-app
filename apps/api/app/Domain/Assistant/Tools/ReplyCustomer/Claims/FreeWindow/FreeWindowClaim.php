@@ -7,6 +7,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
@@ -19,14 +20,18 @@ use Carbon\CarbonImmutable;
 
 /**
  * Tvrzení `free_window` (#711): Bára zákazníkovi řekne okno z `list_free_slots` celé („ve středu
- * 18. listopadu od 8:00 do 16:00“), nebo čas v něm. Den a hodinu do věty doplní kód, v pásmu firmy.
+ * 18. listopadu od 8:00 do 16:00“), nebo časy v něm („ve středu 18. listopadu v 8:00, v 10:00 nebo
+ * ve 13:00“, #812). Den a hodiny do věty doplní kód, v pásmu firmy. Ověří se každý čas zvlášť a každý
+ * se zvlášť zapíše jako nabídka; když jeden neplatí, neodejde nic.
  *
  * Oporu dá jen okno z výsledku `list_free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
  * v kalendáři pořád volné a v budoucnu: stejná otázka jako u času, který Bára už nabídla (zakladatel
  * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
  * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
  * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728);
- * neplatné, cizí nebo obsazené okno končí předáním jako u `slot`.
+ * neplatné, cizí nebo obsazené okno končí předáním jako u `slot`. Čas, který zabral termín téhož
+ * zákazníka (podržený i domluvený), není cizí: Bára dostane další pokus s radou z tvrzení `appointment`
+ * (#812, {@see OwnAppointmentAdvice}).
  *
  * Kalendář se bere z kontejneru až při ověření: modul žije v katalogu nástrojů celý běh workeru a svátky
  * jsou scoped služba, která by se mezi joby nesměla podržet.
@@ -52,49 +57,68 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
             'window_id' => ['type' => 'string', 'description' => 'id okna z výsledku list_free_slots (windows), které zákazníkovi říkáš.'],
-            'starts_at' => ['type' => ['string', 'null'], 'description' => 'Začátek času v tomhle okně, když zákazníkovi nabízíš konkrétní čas (ISO 8601 s posunem, např. 2026-11-18T09:00:00+01:00); null, když říkáš celé okno. Do okna se musí vejít celý čas podle minutes z list_free_slots. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 18. listopadu v 9:00“, u celého okna „ve středu 18. listopadu od 8:00 do 16:00“.'],
+            'starts_at' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Začátky časů v tomhle okně, které zákazníkovi nabízíš, jeden nebo víc (ISO 8601 s posunem, např. 2026-11-18T09:00:00+01:00); prázdný seznam, když říkáš celé okno. Do okna se musí vejít každý čas celý podle minutes z list_free_slots. Místo dne a hodin dej do textu jedno {claim:n}: doplní se samy i s předložkou, třeba „ve středu 18. listopadu v 9:00 nebo v 11:00“, u celého okna „ve středu 18. listopadu od 8:00 do 16:00“.'],
         ]);
     }
 
     public function support(array $claim, ScriptContent $script): ?array
     {
         $window = $this->window($claim);
-        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
+        $times = $window === null ? null : self::times($window, $claim['starts_at'] ?? null);
+        if ($window === null || $times === null) {
+            return null;
+        }
+        $slots = app(AlternativeSlots::class);
+        $now = CarbonImmutable::now();
+        if (! array_all($times, fn (TimeRange $during): bool => $slots->stillFree($window->workerUserId, $during, $now))) {
+            return null;
+        }
+        $timezone = Company::current()->timezone;
 
-        return $window !== null && $during !== null && app(AlternativeSlots::class)->stillFree($window->workerUserId, $during, CarbonImmutable::now())
-            ? ['id' => $window->id, ...IsoTimeRange::toFieldsIn($during, Company::current()->timezone)]
-            : null;
+        return ['id' => $window->id, 'times' => array_map(fn (TimeRange $during): array => IsoTimeRange::toFieldsIn($during, $timezone), $times)];
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string
     {
         $window = $this->window($claim);
-        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
-        if ($during === null) {
+        $times = $window === null ? null : self::times($window, $claim['starts_at'] ?? null);
+        if ($times === null) {
             return null;
         }
         $timezone = Company::current()->timezone;
 
-        return ($claim['starts_at'] ?? null) === null ? SpokenTime::between($during, $timezone) : SpokenTime::on($during->start, $timezone);
+        return self::starts($claim['starts_at'] ?? null) === []
+            ? SpokenTime::between($times[0], $timezone)
+            : SpokenTime::onSameDay(array_map(fn (TimeRange $during): CarbonImmutable => $during->start, $times), $timezone);
     }
 
     public function offeredTimes(array $claim, ScriptContent $script): array
     {
         $window = $this->window($claim);
-        $during = $window === null ? null : self::during($window, $claim['starts_at'] ?? null);
+        $times = $window === null ? null : self::times($window, $claim['starts_at'] ?? null);
 
-        return $window === null || $during === null ? [] : [['worker_user_id' => $window->workerUserId, 'kind' => $window->kind, 'during' => $during]];
+        return $window === null || $times === null ? [] : array_map(fn (TimeRange $during): array => ['worker_user_id' => $window->workerUserId, 'kind' => $window->kind, 'during' => $during], $times);
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
         $window = $this->window($claim);
-        $startsAt = $claim['starts_at'] ?? null;
-        if ($window === null || self::during($window, $startsAt) !== null) {
+        if ($window === null) {
             return null;
         }
+        $startsAt = $claim['starts_at'] ?? null;
+        $times = self::times($window, $startsAt);
+        if ($times === null) {
+            return array_any(self::starts($startsAt), fn (mixed $start): bool => IsoTimeRange::instant($start) === null) ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
+        }
+        foreach ($times as $during) {
+            $advice = app(OwnAppointmentAdvice::class)->of($window->workerUserId, $during, $script);
+            if ($advice !== null) {
+                return $advice;
+            }
+        }
 
-        return IsoTimeRange::instant($startsAt) === null ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
+        return null;
     }
 
     public function riskType(): string
@@ -120,12 +144,39 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         return is_string($id) && $worker !== null ? FreeWindow::fromId($id, Company::current()->id, $worker) : null;
     }
 
-    /** Celé okno, nebo čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */
+    /**
+     * Začátky z tvrzení; prázdné = celé okno. Karty čekající na schválení můžou nést jeden začátek bez seznamu.
+     *
+     * @return list<mixed>
+     */
+    private static function starts(mixed $startsAt): array
+    {
+        return is_array($startsAt) ? array_values($startsAt) : ($startsAt === null ? [] : [$startsAt]);
+    }
+
+    /**
+     * Celé okno, nebo časy od začátků v `$startsAt` po sobě a bez opakování; `null` = některý se do okna nevejde.
+     *
+     * @return non-empty-list<TimeRange>|null
+     */
+    private static function times(FreeWindow $window, mixed $startsAt): ?array
+    {
+        $times = [];
+        foreach (self::starts($startsAt) as $start) {
+            $during = self::during($window, $start);
+            if ($during === null) {
+                return null;
+            }
+            $times[$during->start->getTimestamp()] = $during;
+        }
+        ksort($times);
+
+        return $times === [] ? [$window->during] : array_values($times);
+    }
+
+    /** Čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */
     private static function during(FreeWindow $window, mixed $startsAt): ?TimeRange
     {
-        if ($startsAt === null) {
-            return $window->during;
-        }
         $start = IsoTimeRange::instant($startsAt);
         if ($start === null || $start >= $window->during->end) {
             return null;

@@ -291,6 +291,14 @@ it('tah známý jen ze záznamu bez řádku (vyřízený návrh) místo nedává
   expect(heldKeys(rows)).toEqual([]);
 });
 
+it('záznam výsledku karty ze serveru (bez odkazu na návrh) místo karty nedává: karta zůstane podle času vzniku', () => {
+  const outcome = { ...said(3, 'assistant', '09:20:00'), text: null, kind: 'proposal_outcome', proposal_id: null };
+  const stored = [said(1, 'tradesman', '09:00:00'), said(2, 'assistant', '09:10:00'), outcome];
+  const rows = conversationRows([page(stored, noChanges)], null, 3, [proposalAt('a', '2026-11-06T09:05:00Z', null)], () => true);
+
+  expect(order(rows)).toEqual([1, 'p:a', 2]);
+});
+
 it('tah známý jen ze streamu (rozepsaná věta zmizela po obnovení spojení): karta čeká, podle času, a pak stojí pod větou', () => {
   const open = [proposalAt('a', '2026-11-06T09:30:00Z', 'turn-1')];
   const live = new Set(['turn-1']);

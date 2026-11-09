@@ -13,6 +13,7 @@ use App\Domain\Conversation\Events\EntryAdded;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalRefKind;
 use App\Domain\Conversation\Kinds\StepRef\StepRefKind;
@@ -41,7 +42,7 @@ final class ConversationServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([TextUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, StepRefKind::class], self::KINDS);
+        $this->app->tag([TextUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class], self::KINDS);
         EntryKinds::bind($this->app, self::KINDS);
         $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class], self::BLOCK_TYPES);
         BlockTypes::bind($this->app, self::BLOCK_TYPES);

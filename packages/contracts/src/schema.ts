@@ -865,6 +865,7 @@ export interface components {
             created_at: string;
             text: string | null;
             block: components["schemas"]["ConversationBlock"] | null;
+            /** @description Návrh, jehož karta má v rozhovoru místo na tomto záznamu; `null`, když záznam místem karty není. */
             proposal_id: string | null;
             step_id: string | null;
             turn_id: string | null;

@@ -47,4 +47,9 @@ final readonly class FixedTurnOrigins implements TurnOrigins
     {
         return null;
     }
+
+    public function outcomeGoesToDecider(string $turnId): bool
+    {
+        return false;
+    }
 }

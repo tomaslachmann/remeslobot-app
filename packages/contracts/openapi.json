@@ -2854,7 +2854,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "description": "N\u00e1vrh, jeho\u017e karta m\u00e1 v rozhovoru m\u00edsto na tomto z\u00e1znamu; `null`, kdy\u017e z\u00e1znam m\u00edstem karty nen\u00ed."
                     },
                     "step_id": {
                         "type": [

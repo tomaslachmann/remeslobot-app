@@ -181,6 +181,16 @@ Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka.
 _Kód_: JobSite
 _Avoid_: lokace, adresa zakázky
 
+**Geocoding**:
+Ověření adresy: z toho, jak ji člověk řekl nebo napsal, vzniknou návrhy míst. Kód mezi nimi nevybírá; Bára návrh porovná s tím, co zákazník řekl, a když se liší, zeptá se ho.
+_Kód_: Geocoding
+_Avoid_: našeptávač, překlad adresy
+
+**Ověřené místo**:
+Adresa potvrzená z návrhů geocodingu, i s polohou. Adresa, kterou se ověřit nepodařilo, zůstává neověřená tak, jak ji člověk řekl.
+_Kód_: GeocodedPlace
+_Avoid_: ověřená lokace, geopoint
+
 **Kontaktní osoba**:
 Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on.
 _Kód_: JobContact
@@ -527,7 +537,7 @@ _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
 **Záznam rozhovoru**:
-Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, místo, kde se v rozhovoru objevil návrh či krok, nebo výsledek karty z tahu nad místností u toho, kdo ji vyřídil. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
@@ -537,7 +547,7 @@ _Kód_: EntryThinking, `thinking_delta`
 _Avoid_: reasoning, úvaha
 
 **Věc**:
-Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
+Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají, stejně jako výsledek karty, kterou vyřídil sám.
 _Kód_: Things
 _Avoid_: akce, událost
 
@@ -624,7 +634,7 @@ _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
 **Navazující tah**:
-Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo rychlé tlačítko, na které ťukl na kartě s otázkou položenou kvůli zákazníkovi. Vstupem jsou ta slova, u tlačítka s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
+Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo jeho odpověď na kartě s otázkou položenou kvůli zákazníkovi, rychlým tlačítkem i vlastními slovy. Vstupem jsou ta slova, u odpovědi na kartu s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
 Tah pro řemeslníka po rozhodnutí o kartě navazujícím tahem není: rozhodnutí je jeho zpráva v rozhovoru a Bára na ni reaguje běžným tahem.
 _Kód_: CustomerFollowUp
 _Avoid_: vrácený tah, znovuotevřený tah

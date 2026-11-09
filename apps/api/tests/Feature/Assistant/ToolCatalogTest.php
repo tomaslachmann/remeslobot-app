@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -89,7 +90,7 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
     expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
 });
 
-it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note a create_enquiry', function () {
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry a save_customer_contact', function () {
     $tools = app(TurnTools::class);
     $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
@@ -97,9 +98,9 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
     ));
 
     // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `relay_customer_note` (G3)
-    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“).
+    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804) jen v režimu zákazník.
     expect(ToolClasses::customerViolations($tools))->toBe([])
-        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME])
+        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME, SaveCustomerContactTool::NAME])
         ->and($writeInternal(AssistantMode::Phone))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME]);
 });
 

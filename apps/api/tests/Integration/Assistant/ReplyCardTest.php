@@ -17,6 +17,8 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -118,6 +120,16 @@ it('bez povolení oblasti: karta s orientační cenou, zákazník hned „ověř
         ->and(Turns::handoffs($company))->toBe([])
         ->and(replyCardNotices($company))->toBe([])
         ->and(Turns::all($company)[0]->state)->toBe('done');
+});
+
+it('karta z tahu ukáže zprávu zákazníka, na kterou odpovídá (#801)', function () {
+    $company = Companies::create('Hájek podlahy');
+
+    [, $card] = replyCardRaised($company, PriceList::confirmedItem($company));
+    $messages = CompanyContext::run($company->id, fn () => app(DomainProposals::class)->customerMessagesOf([Proposal::query()->findOrFail($card)]));
+
+    expect($messages[$card]->text)->toBe('Kolik stojí vinyl na 12 m²?')
+        ->and($messages[$card]->channel)->toBe('sms');
 });
 
 it('šablona i věta karty jsou v rodě persony', function () {

@@ -15,7 +15,7 @@ export type OrbSize = keyof typeof orbSizes;
 type Props = { size: OrbSize; state?: OrbState };
 
 /**
- * Koule Báry (návrh „Identita“): vždy stejná, to je identita. Když Bára mluví nebo poslouchá
+ * Koule Báry (návrh „Identita“): vždy stejná, to je identita. Když Bára mluví, přemýšlí nebo poslouchá
  * nahrávání, přechod se otáčí a koule dýchá tempem stavu; velikost se mění podle stavu. Při „Omezit pohyb“ se nehýbe.
  * Čtečka přečte „Bára“ a slovo stavu.
  */

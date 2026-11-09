@@ -136,7 +136,8 @@ it('person_id, které není UUID, nikoho nenajde a není to chyba', function () 
     $result = contactCall($scene, ['name' => 'Jana Nováková', 'person_id' => 'neni-uuid']);
 
     expect($result['error'])->toBeFalse()
-        ->and($result['text'])->toContain('Nikoho takového');
+        ->and($result['text'])->toContain('Nikoho takového')
+        ->and($result['text'])->toBe('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se jmenuje.');
 });
 
 it('prázdné jméno s platným person_id vrátí kontakt', function () {

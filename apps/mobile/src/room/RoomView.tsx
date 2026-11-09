@@ -30,8 +30,8 @@ type Props = {
 /**
  * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
  * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
- * Bez signálu zůstanou poslední data a proužek řekne, že nejsi online (27d, ADR 0043); jiná
- * chyba řekne, co se stalo.
+ * Bez signálu zůstanou poslední data, řekne to lišta (27d, ADR 0043; `useRoomHistory`); jiná chyba
+ * řekne, co se stalo.
  * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
  * systémech, aplikace je na Androidu edge-to-edge a okno se pro klávesnici nezmenšuje (Expo,
  * Keyboard handling); hlavička navigace nad místností není, posun pod lištou „nejsi online“ řeší
@@ -59,7 +59,7 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
         ) : null}
         {failure ? (
           <View style={styles.failure}>
-            <InfoStrip kind="warning" message={failure.code === 'network' && messages !== null ? roomTexts.offline : failure.message} />
+            <InfoStrip kind="warning" message={failure.message} />
             <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
           </View>
         ) : null}

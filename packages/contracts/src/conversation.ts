@@ -19,6 +19,3 @@ export type ConversationStreamMessage =
   | { type: 'proposal_raised' };
 
 export type ConversationStreamMessageType = ConversationStreamMessage['type'];
-
-/** TODO(#171): gateway přejde na `ConversationStreamMessage` a tenhle název zmizí. */
-export type ConversationRelayMessage = ConversationStreamMessage;

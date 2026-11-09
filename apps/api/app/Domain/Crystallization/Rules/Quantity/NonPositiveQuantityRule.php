@@ -6,6 +6,7 @@ use App\Domain\Crystallization\Rules\ValueRule;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
+use App\Domain\Units\Quantity\Quantity;
 
 /** Množství ≤ 0 je nejasné (ADR 0042, návrh §3.3). Hodnota, která není číslo, pravidlu nepatří. */
 final readonly class NonPositiveQuantityRule implements ValueRule
@@ -18,7 +19,7 @@ final readonly class NonPositiveQuantityRule implements ValueRule
             return null;
         }
 
-        $spoken = rtrim(rtrim(number_format($quantity, 3, ',', ' '), '0'), ',');
+        $spoken = (new Quantity($quantity))->spoken();
 
         return new SlotQuestion($slot, "Množství mi vyšlo {$spoken}. Kolik to má být?");
     }

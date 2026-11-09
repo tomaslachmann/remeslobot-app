@@ -1,3 +1,4 @@
+import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
 import { customerQuote } from '@/conversation/proposals/kinds/question/contents/customerQuote/customerQuote';
@@ -13,10 +14,11 @@ const labelOf = labelsFrom({ remember: texts.remember, discard: texts.discard })
  * bubliny, žádná není hlavní (rozhodnutí zakladatele 7. 11. 2026).
  * Do paměti se nedostane bez „Zapamatovat“.
  * TODO(#284): server odpověď „Zapamatovat“ zatím jen uloží, paměť nevznikne.
- * TODO(#547): kdo to řekl; výpis nese jen `room_id`, jméno zákazníka u návrhu je první bod #547 (API).
+ * V hlavičce kdo to řekl jako na kartě předání (20a): jméno stojí samo, nic se neskloňuje; bez místnosti
+ * obecný popisek.
  */
-export const customerNoteContent: QuestionContent<'customer_note'> = ({ text }) => ({
+export const customerNoteContent: QuestionContent<'customer_note'> = ({ text }, references) => ({
   sentence: texts.sentence,
-  widget: { kind: 'card', content: { header: { icon: 'chatText', title: texts.title, badge: 'waitingForYou' }, text: { body: customerQuote(text) } } },
+  widget: { kind: 'card', content: { header: { icon: 'chatText', title: proposalPerson(references)?.shown ?? texts.title, badge: 'waitingForYou' }, text: { body: customerQuote(text) } } },
   labelOf,
 });

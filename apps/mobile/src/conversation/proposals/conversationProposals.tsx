@@ -1,4 +1,7 @@
+import type { ComponentRef, Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { offlineMessage } from '@/connectivity/offlineTexts';
+import { useOnline } from '@/connectivity/useOnline';
 import { Button } from '@/ui/controls/button/Button';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedReplies';
@@ -61,6 +64,9 @@ export type ProposalState = {
   readonly outcome: string | null;
 };
 
+/** Prvek karty, na který může přejít čtečka. */
+export type CardAnchor = ComponentRef<typeof View>;
+
 type Props = {
   readonly proposal: OpenProposal;
   readonly state: ProposalState;
@@ -69,21 +75,26 @@ type Props = {
   readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
   /** Otevře místnost zákazníka podle `room_id` návrhu. */
   readonly onOpenRoom: (roomId: string) => void;
+  /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
+  readonly anchor?: Ref<CardAnchor>;
 };
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
  * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
  * (#547): jedno místo pro všechny druhy, moduly o ní nevědí. Nic neposílá, jen přejde na obrazovku,
- * takže nečeká na signál ani na rozběhlou odpověď (ADR 0043).
+ * takže nečeká na signál ani na rozběhlou odpověď (ADR 0043). Bez signálu jsou schválení i odpovědi
+ * neaktivní: jedno místo pro všechny druhy, moduly o signálu nevědí.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor }: Props) {
   const face = faceOf(proposal);
+  const online = useOnline();
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
   if (face === null) return null;
-  const working = state.busy !== null;
+  const locked = state.busy !== null || !online;
+  const hint = online ? undefined : offlineMessage;
   const { room_id: roomId } = proposal;
   const { sentence, note, widget, approval, replies } = face;
   const options = replies.map(({ label }) => ({ label }));
@@ -94,26 +105,28 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom }
 
   return (
     <View style={styles.proposal}>
-      {sentence ? <AssistantSentence assistantName={conversationTexts.assistantName} text={sentence} /> : null}
+      {sentence ? <AssistantSentence ref={anchor} assistantName={conversationTexts.assistantName} text={sentence} /> : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {widget ? (
         <Widget
           {...widget}
           arriving={arriving}
+          {...(sentence ? {} : { anchor })}
           {...(approval
             ? {
                 approval: {
                   label: approval.label,
                   onPress: () => onChoose(proposal, approval),
-                  disabled: working || approval.disabled === true,
+                  disabled: locked || approval.disabled === true,
                   busy: state.busy === approval.label,
+                  accessibilityHint: hint,
                 },
               }
             : {})}
-          {...(options.length > 0 ? { replies: { options, onReply, disabled: working } } : {})}
+          {...(options.length > 0 ? { replies: { options, onReply, disabled: locked, hint } } : {})}
         />
       ) : options.length > 0 ? (
-        <SuggestedReplies replies={options} onReply={onReply} disabled={working} />
+        <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
       {roomId === null ? null : (

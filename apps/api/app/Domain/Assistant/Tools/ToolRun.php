@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 
 /**
  * Za jaký tah a s jakým klíčem idempotence se volání nástroje provádí. Klíč je odvozený
@@ -50,5 +51,14 @@ final readonly class ToolRun
             toolCallId: $call->id,
             agentVersion: $this->turn->agentVersion,
         );
+    }
+
+    /** Karta schválení z volání `$call`: co řemeslník uvidí a jaký příkaz se po souhlasu provede. */
+    public function approval(ToolCall $call, Deferral $deferral): RaiseProposal
+    {
+        return $this->proposal($call, ApprovalType::NAME, $deferral->subject, [
+            'text' => $deferral->summary,
+            'command' => ['type' => $deferral->command->name, 'input' => $deferral->command->input],
+        ]);
     }
 }

@@ -1,21 +1,26 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
+import { ThinkingStage } from '@/ui/conversation/thinking/ThinkingStage';
+import { ThinkingTrace } from '@/ui/conversation/thinking/ThinkingTrace';
+import { Widget } from '@/ui/conversation/widget/Widget';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { supersededTraces, type SupersededTraceRow } from '@/conversation/proposals/superseded/supersededTraces';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
 import type { Draft } from '@/conversation/stream/streamHandlers';
+import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 
 /** Řádek rozhovoru na obrazovce; `seq` mají jen uložené záznamy. */
-type RowBase = {
+export type RowBase = {
   readonly key: string;
   readonly author: ConversationEntry['author'];
   readonly text: string;
@@ -47,7 +52,7 @@ export type ProposalRow = RowBase & { readonly view: 'proposal'; readonly propos
 /** Karta pod větou svého tahu: nová počká, až Bára větu dořekne (`heldCards`). */
 export type CardRow = BlockRow | ProposalRow;
 
-export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow;
+export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow | ThinkingStageRow | ThinkingTraceRow | SupersededTraceRow;
 
 /** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
 const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
@@ -57,8 +62,17 @@ export const isCard = (row: ConversationRow): row is CardRow => belowItsSentence
 /** Návrhy, jejichž karta je na obrazovce. */
 export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenProposal[] => rows.flatMap((row) => (row.view === 'proposal' ? [row.proposal] : []));
 
-/** Co řádek potřebuje od obrazovky. */
-export type RowActions = { readonly onSpoken: (key: string, text: string) => void; readonly proposals: ProposalCards; readonly openRoom: (roomId: string) => void };
+/** Karty, které čekají na řemeslníka, v pořadí na obrazovce. Druh návrhu nerozhoduje, jen že ještě není vyřízený. */
+export const waitingCards = (rows: readonly ConversationRow[], stateOf: ProposalCards['stateOf']): readonly ProposalRow[] =>
+  rows.filter((row): row is ProposalRow => row.view === 'proposal' && stateOf(row.proposal.id).outcome === null);
+
+/** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
+export type RowActions = {
+  readonly onSpoken: (key: string, text: string) => void;
+  readonly proposals: ProposalCards;
+  readonly openRoom: (roomId: string) => void;
+  readonly anchorCard: (key: string) => Ref<CardAnchor>;
+};
 
 type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
 
@@ -72,10 +86,15 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
     />
   ),
-  block: ({ block, today }) => <BlockView block={block} today={today} />,
-  proposal: ({ proposal, fresh }, _speaking, { proposals, openRoom }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} />
+  thinkingStage: ({ thought, words }) => <ThinkingStage label={conversationTexts.thinking.now} thought={thought} words={words} />,
+  thinkingTrace: ({ thought, fresh }) => (
+    <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
+  block: ({ block, today }) => <BlockView block={block} today={today} />,
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} />
+  ),
+  supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,
 };
 
 /** Řádek pohledem z registru `rowViews`. */
@@ -125,7 +144,8 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * nebo `liveTurns`), na větu svého tahu čeká (#651); stojí pod ní a jejími kartami, a dokud tah řádek
  * nemá, podle času. Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po
  * otevření rozhovoru. `liveTurns`: tahy, které aplikace viděla ve streamu a které neskončily, po výpadku
- * i ty, jejichž konci nejde věřit.
+ * i ty, jejichž konci nejde věřit. Nahrazená otázka dne má stopu podle času nahrazení, ve dni, kam ji
+ * zařadil server; otázka s kartou (i složenou do stopy) druhou nemá.
  */
 export function conversationRows(
   pages: readonly ConversationDay[],
@@ -172,6 +192,8 @@ export function conversationRows(
     final: true,
   });
   const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
+  // Kopie: `entryRows` z `shown` vyřazuje návrhy, které našly svůj záznam.
+  const onCards = new Set(shown.keys());
   const proposalRowOf = (proposal: OpenProposal, turnId: string | null, seq?: number): ProposalRow => ({
     key: `proposal-${proposal.id}`,
     view: 'proposal',
@@ -205,7 +227,7 @@ export function conversationRows(
         ? [{ key: `changes-${day.date}`, view: 'assistant', author: 'assistant', turnId: null, text: day.changes.sentence, arriving: today && day.entries.length === 0, complete: true, final: true }]
         : [];
 
-      return { today, changes, entries: sentencesBeforeBlocks(day.entries).map((entry) => ({ createdAt: entry.created_at, rows: entryRows(entry, today) })) };
+      return { today, changes, traces: supersededTraces(day, onCards), entries: sentencesBeforeBlocks(day.entries).map((entry) => ({ createdAt: entry.created_at, rows: entryRows(entry, today) })) };
     });
   // Tahy z řádků dneška, ne ze surových záznamů: záznam, který řádek nedá (vyřízený návrh, blok
   // neznámého druhu), větu tahu neukazuje a karta by pod ní neměla kde stát.
@@ -216,15 +238,15 @@ export function conversationRows(
   const knownTurns = new Set([...rowTurns, ...liveTurns, ...(draft ? [draft.turnId] : [])]);
   const turnOf = ({ turn_id: turnId }: OpenProposal) => (turnId !== null && knownTurns.has(turnId) ? turnId : null);
   // Až po záznamech: `entryRows` vyřazuje ze `shown` návrhy, které svůj záznam našly.
-  // TODO(#650): karta na začátku dneška může být mimo obrazovku a neohlásí se: proužek „Čeká na tebe“.
   const placeless = [...shown.values()].map((proposal) => proposalRowOf(proposal, turnOf(proposal)));
   // Pod větu svého tahu jde karta, jejíž tah má v dnešku řádek; pod rozepsanou větu ji přesune
   // `belowDraft`. Ostatní stojí podle času, ne na konci pod novějšími zprávami; čekat smí i tak.
   const underTurn = placeless.filter(({ turnId }) => turnId !== null && rowTurns.has(turnId));
   const byTime = placeless.filter((row) => !underTurn.includes(row)).map((row) => ({ createdAt: row.proposal.created_at, rows: [row] }));
-  const todayRows = (entries: readonly Timed<ConversationRow>[]) => placeUnderTurn<ConversationRow>(placeByTime(entries, byTime), underTurn);
+  // Stopy před kartami: nástupce vzniká v okamžiku nahrazení a při stejném čase stojí pod stopou.
+  const todayRows = (entries: readonly Timed<ConversationRow>[], traces: readonly Timed<ConversationRow>[]) => placeUnderTurn<ConversationRow>(placeByTime(entries, [...traces, ...byTime]), underTurn);
   const timeline =
-    days.length === 0 ? todayRows([]) : days.flatMap(({ today, changes, entries }) => [...changes, ...(today ? todayRows(entries) : placeByTime(entries, []))]);
+    days.length === 0 ? todayRows([], []) : days.flatMap(({ today, changes, entries, traces }) => [...changes, ...(today ? todayRows(entries, traces) : placeByTime<ConversationRow>(entries, traces))]);
 
   const belowDraft = (row: ConversationRow) => isCard(row) && row.turnId === draft?.turnId;
   const rows: readonly ConversationRow[] = draft

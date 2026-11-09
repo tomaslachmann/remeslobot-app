@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
@@ -33,9 +34,11 @@ use Closure;
  * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
  *
  * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
- * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi.
+ * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou
+ * řemeslník chce poslat, Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) a odejde až
+ * po jeho schválení.
  *
- * TODO(#214): `reply_customer` s tvrzením `tradesman_said` (vždy schválení, návrh zákazníkovi).
+ * TODO(#181): tvrzení `tradesman_said` a kontrola zprávy proti diktátu.
  * TODO(#69): nástroje paměti (`remember`, `propose_rule`, `search_memory`) a vybavování paměti.
  * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).
  */
@@ -130,18 +133,26 @@ final readonly class TradesmanMode implements TurnMode
         return $outcome;
     }
 
-    /** Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) nic. */
+    /** Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku. */
     public function finish(TurnEnd $end): ?FallbackReason
     {
         $text = trim($end->reply->text());
 
-        // TODO(#705): tah končící jen bloky uloží přemýšlení u bloku.
-        if ($text !== '') {
-            $thinking = $this->thinking->of($end->turn)?->body();
-            $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking]);
+        if ($text === '') {
+            $this->keepThinkingOnLastBlock($end->turn);
+
+            return null;
         }
+        $thinking = $this->thinking->of($end->turn)?->body();
+        $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking]);
 
         return null;
+    }
+
+    /** Tah, který skončil zálohou (třeba strop nástrojů), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */
+    public function afterFallback(AssistantTurn $turn): void
+    {
+        $this->keepThinkingOnLastBlock($turn);
     }
 
     /** Invariant §1.3: zákazník z režimu řemeslníka nedostane nic, ani šablonu předání. */
@@ -156,4 +167,14 @@ final readonly class TradesmanMode implements TurnMode
     }
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+
+    /** Přemýšlení k poslednímu bloku tahu. Závěrečný text má své, tah bez bloku ho nemá kam uložit. */
+    private function keepThinkingOnLastBlock(AssistantTurn $turn): void
+    {
+        $thinking = $this->thinking->of($turn);
+
+        if ($thinking !== null) {
+            $this->delivery->attachThinking($turn, BlockKind::NAME, $thinking);
+        }
+    }
 }

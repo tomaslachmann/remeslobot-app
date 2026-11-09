@@ -2,7 +2,6 @@
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Conversation\Kinds\EntryContent;
@@ -99,7 +98,7 @@ it('délka je od začátku tahu do začátku posledního volání modelu, psaní
     $steps = CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turn_steps')->where('turn_id', $row->id)->orderBy('seq')->get());
     $lastReply = $steps->where('kind', 'model_reply')->last();
     $lastCallStart = CarbonImmutable::parse($steps->where('seq', '<', $lastReply->seq)->last()->created_at);
-    $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->whereKey($row->id)->firstOrFail()->turn());
+    $turn = Turns::first($scene->company);
 
     $duration = app(TurnThinking::class)->of($turn)?->durationMs;
 

@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
 import { Button } from '@/ui/controls/button/Button';
+import { PinnedCard } from '@/ui/conversation/pinnedCard/PinnedCard';
 import { ConversationHeader } from '@/ui/headers/conversation/ConversationHeader';
 import { Aura } from '@/ui/identity/aura/Aura';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
@@ -13,12 +14,14 @@ import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from 
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
+import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
+import { placeThinking, showsThinking } from './thinking/placeThinking';
 import { useConversation } from './useConversation';
 
 const noop = () => undefined;
@@ -38,7 +41,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -46,14 +49,25 @@ function Conversation({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday);
   const allRows = useMemo(
-    () => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns) : []),
-    [pages, draft, settledSeq, proposals, isNew, liveTurns],
+    () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
+    [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
   );
-  const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
-  const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit, focused);
+  const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns, thinking.round?.turnId ?? null);
+  const reportSeen = useReportSeen(seen, rows, seenLimit, focused);
+  // Seznam je do dojetí k nejnovějšímu skrytý i čtečce.
+  const pinned = usePinnedCard({ rows, stateOf: cards.stateOf, list: startAtNewest.ref, settled: !startAtNewest.accessibilityElementsHidden, focused });
+  const { onViewableItemsChanged: notePinned } = pinned;
+  const onViewableItemsChanged = useCallback(
+    (viewable: { viewableItems: readonly { item: ConversationRow }[] }) => {
+      reportSeen(viewable);
+      notePinned(viewable);
+    },
+    [notePinned, reportSeen],
+  );
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
+  const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
@@ -72,7 +86,7 @@ function Conversation({ userId, companyId }: Props) {
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
         <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           <ConversationHeader
-            baraState={rows.some(speaking) ? 'speaking' : 'silent'}
+            baraState={rows.some(speaking) ? 'speaking' : quietState}
             action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: noop }}
           />
           {pages === null ? (
@@ -84,25 +98,37 @@ function Conversation({ userId, companyId }: Props) {
               )}
             </View>
           ) : (
-            <FlatList
-              {...startAtNewest}
-              style={[styles.fill, startAtNewest.style]}
-              data={rows}
-              keyExtractor={(row) => row.key}
-              renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom })}
-              ListHeaderComponent={
-                previous ? (
-                  <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
-                    <Text style={styles.previousLine}>{previous.line}</Text>
-                  </Pressable>
-                ) : undefined
-              }
-              contentContainerStyle={styles.rows}
-              keyboardShouldPersistTaps="handled"
-              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-              viewabilityConfig={seenViewability}
-              onViewableItemsChanged={onViewableItemsChanged}
-            />
+            <View style={styles.fill}>
+              {pinned.card && pinned.message !== null ? (
+                <View style={styles.pinned} onLayout={pinned.onPinLayout}>
+                  <PinnedCard message={pinned.message} hint={conversationTexts.pinnedCard.hint} onPress={pinned.goToCard} />
+                </View>
+              ) : null}
+              <FlatList
+                {...startAtNewest}
+                onScrollBeginDrag={() => {
+                  startAtNewest.onScrollBeginDrag();
+                  pinned.stopGoingToCard();
+                }}
+                style={[styles.fill, startAtNewest.style]}
+                data={rows}
+                keyExtractor={(row) => row.key}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, anchorCard: pinned.anchorCard })}
+                ListHeaderComponent={
+                  previous ? (
+                    <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
+                      <Text style={styles.previousLine}>{previous.line}</Text>
+                    </Pressable>
+                  ) : undefined
+                }
+                contentContainerStyle={[styles.rows, pinned.card && { paddingTop: pinned.clearance }]}
+                keyboardShouldPersistTaps="handled"
+                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                viewabilityConfig={seenViewability}
+                onViewableItemsChanged={onViewableItemsChanged}
+                onScrollToIndexFailed={pinned.onScrollToIndexFailed}
+              />
+            </View>
           )}
           {problem ? (
             <View style={styles.error}>
@@ -132,6 +158,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rows: { padding: spacing.l, gap: spacing.m },
+  // Nad seznamem, ne v něm: objevení ani zmizení nepohne tím, co řemeslník čte. Před seznamem v pořadí čtečky.
+  pinned: { position: 'absolute', top: PIN_INSET, left: spacing.l, right: spacing.l, zIndex: 1 },
   previous: { alignSelf: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   previousLine: { ...typography.callout, ...textColorStyle(colors.text.inkSoft) },
   error: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },

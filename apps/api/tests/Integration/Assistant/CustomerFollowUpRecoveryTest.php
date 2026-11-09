@@ -12,6 +12,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
@@ -198,6 +199,28 @@ it('stažená odpověď navazujícího tahu: řemeslník dostane předání do v
     expect(Turns::run($company, $source->roomId))->toBeFalse()
         ->and($model->prompts())->toBe([])
         ->and(FollowUpTurns::turns($company))->toHaveCount(1);
+});
+
+it('předání o nedoručeném vzkazu z tahu nad vrácenou zprávou po vrácení zůstane řemeslníkovi', function () {
+    $company = $this->scene->company;
+    $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'ongoing', FollowUpTurns::ASKED, conversationKey: 'test'));
+    $target = (string) CompanyActions::run($company, new AssignRoom($source->roomId, People::create($company, 'Jana', '+420731000111')))->data['room_id'];
+    expect(Rooms::receive($company, new IncomingMessage('sms', 'test', 'later', 'Tak jak to bude?', conversationKey: 'test'))->roomId)->toBe($target);
+    FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $target), FollowUpTurns::PLAIN);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník se ozve.'), ReplyTurns::checkPasses()]);
+    app(EventConsumers::class)->run();
+    $follow = FollowUpTurns::turns($company)[0];
+
+    expect(CompanyActions::run($company, new UnassignRoom($source->roomId), actor: $this->scene->tradesman())->ok())->toBeTrue();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    $card = CompanyContext::run($company->id, fn () => Proposal::query()->where('turn_id', $follow->id)->where('type', 'question')->sole());
+    $notices = CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'notice')->get()->map(fn (Proposal $notice) => $notice->payload['text'])->all());
+    expect($card->subject_id)->toBe($source->roomId)
+        ->and($card->status)->toBe(ProposalStatus::Pending)
+        ->and($card->payload['customer_notified'])->toBeFalse()
+        ->and(implode(' ', $notices))->not->toContain('Přiřazení se vrátilo');
 });
 
 it('vrácení přiřazení zastaví běžící navazující tah: řemeslník dostane předání a nový tah nevznikne', function () {

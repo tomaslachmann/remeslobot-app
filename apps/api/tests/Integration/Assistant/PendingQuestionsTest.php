@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -56,6 +57,12 @@ function boilerProposals(Company $company): array
 function questionFrom(Company $company, string $room, array $payload, ?string $turnId): string
 {
     return Proposals::id(Proposals::send($company, new RaiseProposal('question', RoomSubject::NAME, $room, $payload, (string) Str::uuid7(), turnId: $turnId, toolCallId: 'call_seed')));
+}
+
+/** Doběhlý tah zákazníka nad místností, který neposouvá kurzor: další zpráva dál čeká na tah. */
+function customerAsked(Company $company, string $room): string
+{
+    return Turns::finished($company, AssistantMode::Customer, $room, trigger: TurnFollowUps::TRIGGER);
 }
 
 /** @param array<string, mixed> $input */
@@ -158,7 +165,7 @@ it('nahrazení respektuje vyřízenou, cizí a nenahraditelnou otázku a vrátí
 it('kontext tahu zákazníka nese text jen z otázek tahů zákazníka, bez možností a vnitřních druhů', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $customerTurn = Turns::finished($company, AssistantMode::Customer);
+    $customerTurn = customerAsked($company, $room);
     $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']], $customerTurn);
     $internal = [
         questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva? Naše marže je 30 %.', 'options' => ['Sleva ano']], Turns::finished($company, AssistantMode::Tradesman)),
@@ -223,7 +230,7 @@ it('waiting_for na jakoukoli čekající otázku nezaloží novou otázku ani p�
 it('tah s waiting_for nechá řemeslníkovi oznámení o místnosti, jedno, dokud ho nevezme na vědomí', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
     $back = fn (string $text) => boilerTurn($company, $text, [
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
         Reply::withText('Čekám.'),
@@ -261,7 +268,7 @@ it('jiné oznámení k místnosti ani oznámení z jiné místnosti to své nena
 it('smíšená zpráva: po waiting_for model slyší, že další rozhodnutí má položit hned, a smí to', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
     $another = 'Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.';
 
     $model = boilerTurn($company, 'Tak co? A kolik bude stát montáž?', [
@@ -313,7 +320,7 @@ it('čekající otázky jsou v kontextu jen u režimu, který je vidí', functio
 it('nahrazení přes nástroj: otázka mezitím vyřízená je pro model chyba a nová nevznikne', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
+    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
     expect(Proposals::answer($company, Proposals::tradesman($company), $question, ['text' => 'Odvezu.'])->ok())->toBeTrue();
 
     $outcome = askDirectly($company, $room, ['question' => 'Odvezeš kotel Junkers?', 'replaces' => $question]);
@@ -327,7 +334,7 @@ it('nahrazení přes nástroj: otázka mezitím vyřízená je pro model chyba a
 it('nástupce po připomenutí předchůdce znovu nepřipomíná', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
+    $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
     $this->travel(2)->hours();
     $this->travel(1)->seconds();
     Proposals::followUp();
@@ -349,7 +356,7 @@ it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastn
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
     $foreign = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva?'], Turns::finished($company, AssistantMode::Tradesman));
-    $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
+    $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
 
     $refused = askDirectly($company, $room, ['question' => 'Nová informace.', 'replaces' => strtoupper($foreign)]);
     expect($refused->isError)->toBeTrue()
@@ -366,7 +373,7 @@ it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastn
 it('waiting_for spolu s další otázkou je chyba: model se to dozví a otázka se neztratí potichu', function (array $extra) {
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
-    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], Turns::finished($company, AssistantMode::Customer));
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
 
     $outcome = askDirectly($company, $room, ['waiting_for' => $waiting, ...$extra]);
 

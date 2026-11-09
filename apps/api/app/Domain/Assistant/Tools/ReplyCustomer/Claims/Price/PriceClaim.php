@@ -7,6 +7,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptPrice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Units\Quantity\Quantity;
 
 /**
  * Tvrzení `price` (návrh §2.2, #625): cena položky z potvrzeného ceníku ve scénáři. Částku do textu
@@ -94,6 +95,6 @@ final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
             return null;
         }
 
-        return rtrim(rtrim(number_format((float) $quantity, 3, '.', ''), '0'), '.');
+        return (new Quantity($quantity))->decimal();
     }
 }

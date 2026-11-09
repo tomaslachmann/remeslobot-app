@@ -31,6 +31,15 @@ interface ProposalSubject extends Named
     public function customerId(string $id): ?string;
 
     /**
+     * Místnost zákazníka u subjektů `$ids` ve firmě z kontextu, hromadně pro výpis návrhů: odkud
+     * řemeslník od karty přejde k zákazníkovi (#547). Subjekt bez místnosti ve výsledku chybí.
+     *
+     * @param  list<string>  $ids  bez duplicit, jak je nese návrh
+     * @return array<string, string> ID místnosti podle ID subjektu
+     */
+    public function roomIds(array $ids): array;
+
+    /**
      * Návrh nad subjektem vidí a zodpoví jen uživatel, jehož ID je ID subjektu (soukromý rozhovor
      * řemeslníka, #219), ne každý člen firmy.
      */
@@ -42,4 +51,12 @@ interface ProposalSubject extends Named
      * existovat, to je `null`, ne výjimka. `null` = subjekt podnět nemá.
      */
     public function cueSubject(string $id): ?CueSubject;
+
+    /**
+     * ID subjektů, které jsou teď s `$id` jeden (přiřazená místnost, #619), včetně `$id`. Návrhy se
+     * nepřesouvají, jen se tak čtou, takže po rozpojení zase patří, kam patřily.
+     *
+     * @return list<string>
+     */
+    public function mergedIds(string $id): array;
 }

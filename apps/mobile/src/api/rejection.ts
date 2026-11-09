@@ -47,6 +47,10 @@ export const networkFailure: Rejection = {
   retryAfter: null,
 };
 
+export function isNetworkFailure(error: unknown): boolean {
+  return isRejection(error) && error.code === networkFailure.code;
+}
+
 /** Akce neprošla; obrazovka ukáže `rejection.message`. */
 export type Rejected = { status: 'rejected'; rejection: Rejection };
 
@@ -56,5 +60,5 @@ export function rejected(rejection: Rejection): Rejected {
 
 /** Selhání, které může samo přejít: výpadek sítě nebo chyba serveru včetně údržby. Odmítnutí (401, 403, 422) se opakováním nezmění. */
 export function isTemporaryFailure(error: unknown): boolean {
-  return isRejection(error) && (error.code === networkFailure.code || (error.status ?? 0) >= 500);
+  return isNetworkFailure(error) || (isRejection(error) && (error.status ?? 0) >= 500);
 }

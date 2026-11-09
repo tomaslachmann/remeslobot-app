@@ -7,14 +7,17 @@ use App\Domain\Ai\Calls\RecordedCall;
 use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 
 /**
  * Co si parťák v tahu promýšlel (#705): text, který napsal před voláním nástrojů, a jak dlouho to
- * trvalo, od začátku tahu do začátku posledního volání modelu. Skládá se z deníku tahu, takže obnovený
- * tah dostane totéž. O tom, co je přemýšlení, rozhoduje jen volání nástroje, ne obsah textu
- * (ADR 0041). Záznam volání, který nejde přečíst, ve stopě chybí, odpověď tím neutrpí.
+ * trvalo, od začátku tahu do začátku volání, které píše odpověď (nebo do konce posledního volání
+ * modelu, které volá nástroj). Skládá se z deníku tahu, takže obnovený tah dostane totéž. O tom, co
+ * je přemýšlení, rozhoduje jen volání nástroje, ne obsah textu (ADR 0041). Záznam volání, který
+ * nejde přečíst, ve stopě chybí, odpověď tím neutrpí.
  */
 final readonly class TurnThinking
 {
@@ -26,21 +29,46 @@ final readonly class TurnThinking
     public function of(AssistantTurn $turn): ?EntryThinking
     {
         $steps = $this->journal->steps($turn);
-        // Poslední odpověď modelu je odpověď řemeslníkovi, přemýšlení jsou jen ty před ní.
-        $calls = array_slice($steps->replyCallIds(), 0, -1);
-        $texts = $calls === [] ? [] : CompanyContext::run($turn->companyId, fn () => array_filter(array_map($this->text(...), ModelCalls::readable(...$calls)), fn (string $text) => $text !== ''));
+        // I poslední odpověď: tah, který došel na strop nástrojů, končí voláním nástroje a její text je přemýšlení.
+        // TODO(#214): `finish()` s textem u tahu ukončeného nástrojem by dal stejný text do odpovědi i do přemýšlení.
+        $ids = $steps->replyCallIds();
+        $calls = $ids === [] ? [] : CompanyContext::run($turn->companyId, fn () => ModelCalls::readable(...$ids));
+        $texts = array_filter(array_map($this->text(...), $calls), fn (string $text) => $text !== '');
 
         if ($texts === []) {
             return null;
         }
-        $until = $steps->lastCallStartedAt() ?? $turn->startedAt;
+        $until = $this->until($turn, $steps, $calls);
 
         return new EntryThinking(implode(self::SEPARATOR, $texts), max(0, (int) round($turn->startedAt->diffInMilliseconds($until))));
+    }
+
+    /**
+     * Kdy přemýšlení skončilo: začátkem volání, které píše odpověď. Skončil-li tah voláním nástroje
+     * (strop), odpověď už nepřijde a přemýšlení trvalo do konce posledního volání modelu.
+     *
+     * @param  list<RecordedCall>  $calls
+     */
+    private function until(AssistantTurn $turn, TurnSteps $steps, array $calls): CarbonImmutable
+    {
+        $reply = $steps->lastReply();
+        $last = $calls === [] ? null : $calls[array_key_last($calls)];
+
+        if ($reply !== null && $last !== null && $last->id === $reply->model_call_id && $this->callsTool($last)) {
+            return $reply->created_at;
+        }
+
+        return $steps->lastCallStartedAt() ?? $turn->startedAt;
     }
 
     /** Text volání, které skončilo voláním nástroje (stejné kritérium jako relé); jinak prázdný. */
     private function text(RecordedCall $call): string
     {
-        return $call->reply?->stopReason === StopReason::ToolCall ? trim($call->reply->text()) : '';
+        return $call->reply !== null && $this->callsTool($call) ? trim($call->reply->text()) : '';
+    }
+
+    private function callsTool(RecordedCall $call): bool
+    {
+        return $call->reply?->stopReason === StopReason::ToolCall;
     }
 }

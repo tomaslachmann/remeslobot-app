@@ -4,6 +4,7 @@ namespace App\Http;
 
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
+use App\Http\Controllers\Storefront\StorefrontController;
 use App\Http\Responses\SignInError;
 use App\Http\Routing\RouteMiddleware;
 use App\Http\Storefront\StorefrontLiveAccess;
@@ -30,6 +31,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Živá výloha (#24): stejný limit jako u přihlášení chrání PHP před dotazováním, to je ale jen
  * pojistka; hlavní stropy drží gateway (`apps/gateway/src/storefront/limits.ts`).
+ *
+ * Odeslání zprávy na výloze (#751): každá nová cookie je nový zákazník a tah Báry, hlavní brzdou
+ * je proto adresa. Formulář čte člověk, odpověď 429 je stránka výlohy, ne odmítnutí přihlášení.
  */
 final class RateLimits
 {
@@ -41,6 +45,8 @@ final class RateLimits
 
     public const string STOREFRONT_LIVE = 'storefront-live';
 
+    public const string STOREFRONT_SEND = 'storefront-send';
+
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
 
@@ -50,6 +56,15 @@ final class RateLimits
     /** Dotazů bez platné relace: gateway i kdokoli napřímo; nic z toho nemá vracet data. */
     private const int STOREFRONT_LIVE_ANONYMOUS_PER_MINUTE = 30;
 
+    /** Zpráv za minutu z jedné relace; odhad pro pilot, žádné měření za ním není. Člověk napíše pár zpráv. */
+    private const int STOREFRONT_SEND_PER_SESSION_PER_MINUTE = 10;
+
+    /** Zpráv za minutu z jedné adresy: firma nebo rodina za jednou veřejnou adresou. Odhad jako výše. */
+    private const int STOREFRONT_SEND_PER_ADDRESS_PER_MINUTE = 20;
+
+    /** Zpráv za hodinu z jedné adresy: horní mez pro skript, který si každou minutu počká. Odhad jako výše. */
+    private const int STOREFRONT_SEND_PER_ADDRESS_PER_HOUR = 60;
+
     public static function register(): void
     {
         foreach (self::limiters() as $name => $limiter) {
@@ -58,7 +73,7 @@ final class RateLimits
     }
 
     /**
-     * Hlídá routu limiter odsud? Jeho 429 má tvar odmítnutí (`TooManyRequests` v kontraktu).
+     * Hlídá routu limiter odsud? Na API trasách má jeho 429 tvar odmítnutí (`TooManyRequests` v kontraktu).
      * Middleware v jakémkoli tvaru: `throttle:{jméno}`, `ThrottleRequests::using(…)` i ve skupině.
      */
     public static function guards(Route $route): bool
@@ -86,6 +101,7 @@ final class RateLimits
                 Limit::perMinute(self::BUSINESS_REGISTER_PER_MINUTE)->by('business-register:'.hash('sha256', (string) $request->bearerToken())),
             ),
             self::STOREFRONT_LIVE => fn (Request $request) => self::respond(self::storefrontLive($request)),
+            self::STOREFRONT_SEND => fn (Request $request) => array_map(self::respondWithStorefrontPage(...), self::storefrontSend($request)),
         ];
     }
 
@@ -100,15 +116,50 @@ final class RateLimits
             : Limit::perMinute(self::STOREFRONT_LIVE_ANONYMOUS_PER_MINUTE)->by('storefront-live:address:'.ClientAddress::key($request->ip()));
     }
 
+    /**
+     * Klíč každého limitu musí být jiný i při stejné adrese: framework je rozlišuje jen podle klíče.
+     * Hodinový limit je první, protože `Retry-After` hlásí první vyčerpaný limit v seznamu; zákazník
+     * tak nedostane minutu, po které by narazil znovu.
+     *
+     * TODO(#119): adresa je `$request->ip()`, tedy zatím vždy adresa socketu, protože aplikace žádné
+     * proxy nevěří (`trustProxies` v `bootstrap/app.php` není). Za Caddy by se všichni zákazníci
+     * dělili o jedno počítadlo adresy, proxy se musí nastavit dřív, než výloha půjde ven.
+     *
+     * @return list<Limit>
+     */
+    private static function storefrontSend(Request $request): array
+    {
+        $address = ClientAddress::key($request->ip());
+
+        return [
+            Limit::perHour(self::STOREFRONT_SEND_PER_ADDRESS_PER_HOUR)->by('storefront-send:address:hour:'.$address),
+            Limit::perMinute(self::STOREFRONT_SEND_PER_SESSION_PER_MINUTE)->by('storefront-send:session:'.StorefrontLiveAccess::sessionKey($request)),
+            Limit::perMinute(self::STOREFRONT_SEND_PER_ADDRESS_PER_MINUTE)->by('storefront-send:address:minute:'.$address),
+        ];
+    }
+
+    private static function respondWithStorefrontPage(Limit $limit): Limit
+    {
+        return $limit->response(fn (Request $request, array $headers) => app(StorefrontController::class)
+            ->tooManyMessages($request, (string) $request->route('slug'), self::retryAfter($headers)));
+    }
+
     private static function respond(Limit $limit, bool $alertOperator = false): Limit
     {
         return $limit->response(function (Request $request, array $headers) use ($alertOperator) {
-            $retryAfter = $headers['Retry-After'] ?? 60;
             if ($alertOperator && Cache::add('sms-global-limit-alert:'.now()->toDateString(), true, 86400)) {
                 Log::critical('Vyčerpaný globální denní strop SMS s kódem pro přihlášení.', ['limit' => SignInSettings::positive('limits.codes_per_day')]);
             }
 
-            return SignInError::from(SignInRejected::rateLimited(is_numeric($retryAfter) ? (int) $retryAfter : 60));
+            return SignInError::from(SignInRejected::rateLimited(self::retryAfter($headers)));
         });
+    }
+
+    /** @param  array<mixed>  $headers */
+    private static function retryAfter(array $headers): int
+    {
+        $retryAfter = $headers['Retry-After'] ?? 60;
+
+        return is_numeric($retryAfter) ? (int) $retryAfter : 60;
     }
 }

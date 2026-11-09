@@ -4,13 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isRejection, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
-import { apiConversationSource } from './conversationSource';
+import { apiConversationSource, type ConversationEntry } from './conversationSource';
+import { useReadFailure } from './failures/useReadFailure';
 import { proposalsKey } from './proposals/proposalSource';
+import { useSupersededToday } from './proposals/superseded/useSupersededToday';
 import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
+import { useThinkingRound } from './thinking/useThinkingRound';
 
 /** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. */
 export const DRAFT_SILENCE_MS = 30_000;
+
+const NO_ENTRIES: readonly ConversationEntry[] = [];
 
 const failureMessage = (error: unknown) => (isRejection(error) ? error.message : SERVER_FAILURE_MESSAGE);
 
@@ -24,12 +29,14 @@ export function useConversation(userId: string, companyId: string) {
   const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
   const key = useMemo(() => ['conversation', userId, companyId], [userId, companyId]);
   const { today, catchUp, reconnected, afterFetch, sent } = useCatchUp(client, key, source);
+  const supersededToday = useSupersededToday(client, key, source);
   const days = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => source.day(pageParam),
     getNextPageParam: (page) => page.previous_day?.date ?? null,
   });
+  const readFailure = useReadFailure(days);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   // Poslední záznam z otevření rozhovoru: co přijde po něm, Bára říká právě teď.
@@ -53,6 +60,10 @@ export function useConversation(userId: string, companyId: string) {
   const liveTurns = useMemo(() => new Set([...streamedTurns].filter((turnId) => !endedTurns.has(turnId))), [endedTurns, streamedTurns]);
   const newestSeq = days.data ? (days.data.pages[0]?.entries.at(-1)?.seq ?? 0) : null;
   if (settledSeq === null && newestSeq !== null) setSettledSeq(newestSeq);
+  const { thinking, thinkingEvents } = useThinkingRound(days.data?.pages[0]?.entries ?? NO_ENTRIES, settledSeq, DRAFT_SILENCE_MS);
+  // Dokud se přemýšlení přehrává, tah pro karty ještě neskončil: karta počká, až Bára domyslí.
+  const playingTurn = thinking.round?.turnId ?? null;
+  const shownEndedTurns = useMemo(() => (playingTurn === null ? endedTurns : new Set([...endedTurns].filter((turnId) => turnId !== playingTurn))), [endedTurns, playingTurn]);
   const ids = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const wasFetching = useRef(false);
@@ -74,8 +85,8 @@ export function useConversation(userId: string, companyId: string) {
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, refreshProposals }),
-    [catchUp, endTurn, refreshProposals, today, turnHeard, turnSeen],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, refreshProposals, thinking: thinkingEvents }),
+    [catchUp, endTurn, refreshProposals, thinkingEvents, today, turnHeard, turnSeen],
   );
 
   useEffect(
@@ -149,15 +160,19 @@ export function useConversation(userId: string, companyId: string) {
     settledSeq: settledSeq ?? 0,
     /** Nejnovější záznam dneška; `null`, dokud nic nedorazilo. */
     newestSeq,
-    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`), a po výpadku jen ty, jejichž konci jde věřit; ticho si hlídá `useCardReveal`. */
-    endedTurns,
+    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`), a po výpadku jen ty, jejichž konci jde věřit; ticho si hlídá `useCardReveal`. Tah, který ještě domýšlí, tu není. */
+    endedTurns: shownEndedTurns,
     /** Tahy, které aplikace viděla ve streamu a které neskončily, po výpadku i ty, jejichž konci nejde věřit; i bez textu a i když rozepsaná věta zmizela. */
     liveTurns,
+    /** Co Bára právě promýšlí a co už domyslela (`placeThinking`). */
+    thinking,
     loading: days.isPending,
-    error: sendError ?? (days.error ? failureMessage(days.error) : null),
+    error: sendError ?? (readFailure ? failureMessage(readFailure) : null),
     clearSendError: useCallback(() => setSendError(null), []),
     send,
     seen: source.seen,
+    /** Nahrazené otázky dneška přímo ze serveru; zapíše je i do dne v cache. */
+    supersededToday,
     retry: () => void days.refetch(),
     // Klepnutí během načítání by se ztratilo, starší den se načte hned po něm.
     loadOlder: () => {

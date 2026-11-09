@@ -8,6 +8,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
@@ -15,12 +16,13 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\UserContext;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -81,11 +83,40 @@ final readonly class Proposals
      */
     public function open(): Builder
     {
+        return $this->visible()->whereIn('status', ProposalStatus::open());
+    }
+
+    /**
+     * Otázky, které ve dni `$date` firmy z kontextu nahradily jinou (CONTEXT: Nahrazení otázky), od
+     * nejstarší: ze stejného výběru jako {@see open()}, jen bez ohledu na stav, takže stopa zůstane
+     * i po odpovědi na nástupce. Nástupce má subjekt předchůdce ({@see SupersedeProposal}), člen,
+     * který nástupce vidí, tedy viděl i nahrazenou otázku. Den nahrazení je den vzniku nástupce,
+     * obojí je jeden příkaz v jedné transakci.
+     *
+     * TODO(#596): po zavedení rolí omezit i tuhle stopu; člen vidí jen své zakázky.
+     *
+     * @return list<Proposal>
+     */
+    public function replacementsOn(LocalDate $date): array
+    {
+        $day = Company::current()->timezone->days($date, $date);
+
+        return array_values($this->visible()->whereNotNull('supersedes_id')
+            ->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
+            ->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /**
+     * Návrhy firmy z kontextu kromě těch ze soukromého rozhovoru jiného uživatele než z `UserContext`.
+     *
+     * @return Builder<Proposal>
+     */
+    private function visible(): Builder
+    {
         $user = UserContext::current();
 
-        return Proposal::query()->whereIn('status', ProposalStatus::open())
-            ->where(fn (Builder $query) => $query->whereNotIn('subject_type', $this->subjects->ownedBySubjectUser())
-                ->when($user !== null && Str::isUuid($user), fn (Builder $query) => $query->orWhere('subject_id', $user)));
+        return Proposal::query()->where(fn (Builder $query) => $query->whereNotIn('subject_type', $this->subjects->ownedBySubjectUser())
+            ->when($user !== null && Str::isUuid($user), fn (Builder $query) => $query->orWhere('subject_id', $user)));
     }
 
     /**
@@ -141,10 +172,10 @@ final readonly class Proposals
     /**
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
      * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
-     * co chtěl (#645). Termíny a zprávy se čtou najednou pro celý výpis; termín, který ve firmě není,
-     * v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
+     * co chtěl (#645), s místností zákazníka a jejím člověkem (#547). Termíny, zprávy, místnosti i lidé se
+     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
      *
-     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments` a zprávy zákazníka; člen vidí jen své zakázky.
+     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
      *
      * @return list<OpenProposal>
      */
@@ -157,13 +188,45 @@ final readonly class Proposals
         $ids = array_values(array_unique(array_merge(...array_column($stored, 'appointment_ids'))));
         $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);
         $messages = $this->customerMessagesOf($proposals);
+        $rooms = $this->customerRoomsOf($proposals);
 
         return array_map(fn (Proposal $proposal, array $read) => new OpenProposal(
             $proposal,
             $read['options'],
             array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $read['appointment_ids']), is_array(...))),
             $messages[$proposal->id] ?? null,
+            $rooms[$proposal->id]['room_id'] ?? null,
+            $rooms[$proposal->id]['customer'] ?? null,
         ), $proposals, $stored);
+    }
+
+    /**
+     * Místnost zákazníka a její člověk u návrhů `$proposals`: kterou místnost má subjekt, říká
+     * jeho modul, jeden dotaz na druh subjektu.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, array{room_id: string, customer: Person|null}> podle ID návrhu; návrh bez místnosti chybí
+     */
+    private function customerRoomsOf(array $proposals): array
+    {
+        $subjectIds = [];
+        foreach ($proposals as $proposal) {
+            $subjectIds[$proposal->subject_type][$proposal->subject_id] = $proposal->subject_id;
+        }
+        $ofSubjects = [];
+        foreach ($subjectIds as $type => $ids) {
+            $ofSubjects[$type] = $this->subjects->get($type)->roomIds(array_values($ids));
+        }
+        $roomIds = [];
+        foreach ($proposals as $proposal) {
+            $roomId = $ofSubjects[$proposal->subject_type][$proposal->subject_id] ?? null;
+            if ($roomId !== null) {
+                $roomIds[$proposal->id] = $roomId;
+            }
+        }
+        $rooms = RoomCustomer::ofRooms(array_values(array_unique($roomIds)));
+
+        return array_filter(array_map(fn (string $roomId) => $rooms[$roomId] ?? null, $roomIds), is_array(...));
     }
 
     /**
@@ -193,20 +256,6 @@ final readonly class Proposals
         }
 
         return $found;
-    }
-
-    /**
-     * Čekající návrhy druhu `$type` k subjektu, od nejstaršího.
-     *
-     * @return list<Proposal>
-     */
-    public function pendingFor(SubjectRef $subject, string $type): array
-    {
-        $proposals = $this->open()->where('status', ProposalStatus::Pending)->where('type', $type)
-            ->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->orderBy('created_at')->orderBy('id')->get();
-
-        return array_values($proposals->all());
     }
 
     /**

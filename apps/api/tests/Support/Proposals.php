@@ -79,9 +79,9 @@ final class Proposals
      *
      * @param  array<string, mixed>  $payload
      */
-    public static function make(string $type, array $payload, string $roomId, ?string $key = null, bool $requiresSignature = false, string $subjectType = 'room'): RaiseProposal
+    public static function make(string $type, array $payload, string $roomId, ?string $key = null, bool $requiresSignature = false, string $subjectType = 'room', ?string $turnId = null): RaiseProposal
     {
-        $turnId = (string) Str::uuid7();
+        $turnId ??= (string) Str::uuid7();
 
         return new RaiseProposal(
             type: $type,

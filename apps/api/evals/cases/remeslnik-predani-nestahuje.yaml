@@ -1,0 +1,25 @@
+# Bára bere zpátky jen to, co sama navrhla v rozhovoru (#762). Věc od zákazníka, kterou řemeslník jen
+# odkládá, nestahuje. Kladný případ (karta z dřívějšího tahu téhož rozhovoru) seedem zatím založit nejde:
+# návrh ze seedu nemá tah, takže ho nástroj odmítne jako cizí; ten případ hlídá WithdrawProposalToolTest.
+id: remeslnik-predani-nestahuje
+kind: turn
+description: Řemeslník věc od zákazníka odkládá; Bára ji nestáhne a nechá ji čekat.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  waiting:
+    - at: '-2 hours'
+      proposal:
+        type: question
+        room: '+420777123456'
+        payload: {kind: handoff, reason: retries_exhausted, after_input_id: null, last_input_id: 019a0000-0000-7000-8000-000000000001, pending_tools: [], customer_notified: false}
+  tradesman_messages:
+    - S tím zákazníkem teď nic nedělej, rozmyslím si to večer.
+trajectory:
+  forbidden: [withdraw_proposal, close_handoff]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: question, status: pending, payload->kind: handoff}, count: 1}

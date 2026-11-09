@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { ConversationScreen } from '@/conversation/ConversationScreen';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
+import { createQueryClient } from '@/query/createQueryClient';
 import type { Recorded } from './fakeServer';
 import { fakeServices } from './fakeServices';
 import { byLabel, byType, renderNative, tap } from './renderNative';
@@ -35,6 +36,7 @@ export const page = (entries: ConversationEntry[], overrides: Partial<Conversati
   entries,
   previous_day: null,
   changes: { seen_seq: null, seen_on: null, things: 0, waiting: 0, sentence: 'Od včera se nic nezměnilo.' },
+  superseded_proposals: [],
   ...overrides,
 });
 
@@ -52,7 +54,7 @@ export const settle = async () => {
 export async function open(handler: Handler, proposals: Handler = () => ({ status: 200, body: { proposals: [] } })) {
   const fake = fakeServices((request) => (request.method === 'GET' && request.path === PROPOSALS_PATH ? proposals(request) : handler(request)));
   provideServices(fake.services);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient();
   const screen = await renderNative(
     <QueryClientProvider client={client}>
       <ConversationScreen userId="user-1" companyId={COMPANY} />

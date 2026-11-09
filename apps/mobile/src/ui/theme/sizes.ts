@@ -65,7 +65,7 @@ export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as c
  * Báru“) a v hlasu Poslouchám 64 a Drž a mluv 76 („Hlas · nahrávání“). Avatar lidí je dál jen
  * ve velikostech identity.
  */
-export const orbSizes = { ...identitySizes, signature: 14, pill: 32, bar: 36, listening: 64, holding: 76 } as const;
+export const orbSizes = { ...identitySizes, signature: 14, pill: 32, bar: 36, listening: 64, holding: 76, thinking: 34 } as const;
 
 /**
  * Lišta „Zeptej se Báry“ (návrh „Vstup a hlavička“, „Hlas · nahrávání“, 12a): pole 52, při

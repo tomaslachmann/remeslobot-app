@@ -1,3 +1,4 @@
+import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent, QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import { customerMessageCard } from '@/conversation/proposals/kinds/question/contents/customerMessage/customerMessageCard';
@@ -36,11 +37,11 @@ const sentenceOf: SentenceOf = (payload) => {
  * ji výpis nese (`customer_message`); bez ní jen věta. Celou zkrácenou zprávu najde v místnosti, kam
  * vede „Otevřít místnost“ pod kartou (`ProposalCard`); `customer_message` chodí jen u návrhu z místnosti.
  * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
- * TODO(#616): kartu předání zavře server, pole pro odpověď se nepřidává.
+ * TODO(#731): kartu předání zavře server, pole pro odpověď se nepřidává.
  * TODO(#64): volby slevy s částkami.
  */
-export const handoffContent: QuestionContent<'handoff'> = (payload, { customer_message: message }) => ({
+export const handoffContent: QuestionContent<'handoff'> = (payload, references) => ({
   sentence: sentenceOf(payload),
-  ...(message ? { widget: customerMessageCard(message) } : {}),
+  ...(references.customer_message ? { widget: customerMessageCard(references.customer_message, proposalPerson(references)) } : {}),
   labelOf: () => undefined,
 });

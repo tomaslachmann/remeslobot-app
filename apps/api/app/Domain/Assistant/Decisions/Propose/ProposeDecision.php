@@ -12,7 +12,6 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 
 /**
  * Navrhni: nástroj se neprovede, z volání vznikne schválení s odloženým příkazem, které čeká na
@@ -53,8 +52,7 @@ final readonly class ProposeDecision implements GateDecision
         if ($deferral instanceof ToolOutcome) {
             return $deferral;
         }
-        $payload = ['text' => $deferral->summary, 'command' => ['type' => $deferral->command->name, 'input' => $deferral->command->input]];
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, ApprovalType::NAME, $deferral->subject, $payload));
+        $result = $this->proposals->raise($run->actor(), $run->approval($call, $deferral));
 
         return ToolOutcome::ofProposal($result, self::PENDING, self::FAILED);
     }

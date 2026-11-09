@@ -62,6 +62,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
+        // Přemýšlení k bloku (#760): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
+        'App\Domain\Conversation\Actions\AttachEntryThinking' => ['customer_never', 'free'],
         // Věta o změnách z tahu (#461): pokus rezervuje a větu ukládá systém, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\KeepChangeSentence' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.

@@ -9,11 +9,13 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\AttachEntryThinking;
 use App\Domain\Conversation\Actions\MarkSeen;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Days\FoldedDay;
 use App\Domain\Conversation\Things\Things;
+use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 
@@ -30,6 +32,7 @@ final readonly class Conversation
         private Things $things,
         private ChangesSinceSeen $changes,
         private ChangeSentence $sentence,
+        private Proposals $proposals,
     ) {}
 
     /**
@@ -45,6 +48,21 @@ final readonly class Conversation
             return $this->actions->run($actor, $entry, 'conversation_entry:'.strtolower($entry->entryId));
         } catch (IdempotencyKeyConflict) {
             throw new Rejection('entry_id_taken', 'Záznam s tímto ID už existuje.');
+        }
+    }
+
+    /**
+     * Doplní přemýšlení k zapsanému záznamu. Klíč idempotence je ID záznamu: obnovený tah ho
+     * nezapíše podruhé a jiné přemýšlení u téhož záznamu je odmítnutí `entry_thinking_taken`.
+     *
+     * @throws Rejection
+     */
+    public function attachThinking(Actor $actor, AttachEntryThinking $thinking): Result
+    {
+        try {
+            return $this->actions->run($actor, $thinking, 'conversation_entry_thinking:'.strtolower($thinking->entryId));
+        } catch (IdempotencyKeyConflict) {
+            throw new Rejection('entry_thinking_taken', 'Záznam už má jiné přemýšlení.');
         }
     }
 
@@ -65,7 +83,7 @@ final readonly class Conversation
 
     /**
      * Den rozhovoru uživatele z kontextu, jak ho řemeslník otevře: záznamy dne, nad nimi poslední
-     * dřívější den s věcmi složený do řádku a u dneška firmy věta o změnách ({@see ConversationPage}).
+     * dřívější den s věcmi složený do řádku, u dneška firmy věta o změnách a otázky, které ten den nahradily jinou ({@see ConversationPage}).
      * Bez `$date` je to dnešek firmy; dnešek se počítá jednou, aby stránka i věta mluvily o témže dni.
      */
     public function page(?LocalDate $date = null): ConversationPage
@@ -74,7 +92,7 @@ final readonly class Conversation
         $date ??= $today;
         $changes = $date->compare($today) === 0 ? $this->changes->find($today) : null;
 
-        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today));
+        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today), $this->proposals->replacementsOn($date));
     }
 
     /**
@@ -91,6 +109,12 @@ final readonly class Conversation
         }
 
         return new FoldedDay(LocalDate::fromString($last), $things->where('local_date', $last)->count());
+    }
+
+    /** Poslední záznam druhu `$kind` z tahu `$turnId` v rozhovoru uživatele z kontextu; `null`, když takový není. */
+    public function lastOfTurn(string $turnId, string $kind): ?ConversationEntry
+    {
+        return ConversationEntry::query()->where('user_id', UserContext::active())->where('turn_id', $turnId)->where('kind', $kind)->orderByDesc('seq')->first();
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

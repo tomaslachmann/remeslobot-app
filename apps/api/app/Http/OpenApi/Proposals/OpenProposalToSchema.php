@@ -30,6 +30,8 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
 
     private const string BASE = 'OpenProposalBase';
 
+    private const array NAME_CASES = ['genitive', 'dative', 'accusative', 'instrumental'];
+
     public function shouldHandle(Type $type): bool
     {
         return $type instanceof ObjectType && $type->name === OpenProposalResource::class;
@@ -54,7 +56,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'free_text_field' => ['type' => ['string', 'null']],
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
-            'room_id' => PayloadSchema::NULLABLE_ID,
+            'room_id' => [...PayloadSchema::NULLABLE_ID, 'description' => 'Aktuální místnost zákazníka, po přiřazení skrytého čísla místnost člověka; od karty do ní vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.'],
             'turn_id' => PayloadSchema::NULLABLE_ID,
         ], [
             'customer_message' => [
@@ -69,6 +71,21 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     ['customer_short' => ['type' => 'string']],
                 ),
                 'description' => 'Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. `channel`: kanál, kterým zpráva přišla, stejný jako `channel` zprávy v historii místnosti. `received_at`: okamžik přijetí jako ISO 8601 v UTC, stejně jako `created_at` zprávy v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
+            ],
+            'customer' => [
+                ...PayloadSchema::object([
+                    'id' => PayloadSchema::ID,
+                    'name' => ['type' => ['string', 'null']],
+                    'short_name' => ['type' => ['string', 'null']],
+                    'initial' => ['type' => ['string', 'null']],
+                    'name_forms' => ['type' => ['object', 'null'], 'properties' => array_fill_keys(self::NAME_CASES, PayloadSchema::TEXT), 'required' => self::NAME_CASES, 'additionalProperties' => false],
+                    'identifier' => ['type' => ['string', 'null']],
+                ]),
+                'description' => 'Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla.',
+            ],
+            'supersedes_id' => [
+                ...PayloadSchema::ID,
+                'description' => 'Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.',
             ],
         ]));
         $mapping = [];

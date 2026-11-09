@@ -7,13 +7,12 @@ import { isTypeScriptTest, readRepoFile } from './shared/source-files.ts';
 // v file-length-exceptions.json.
 // Použití: node scripts/check-file-length.ts [kořen repa]
 const repo = repoRoot(process.argv[2]);
-// Prochází celé repo (#362): index i nové nesledované soubory. Mimo docs/design/, node_modules
-// a apps/api/vendor/ (repoFiles) se vyřazují jen migrace a konfigurace Laravelu, které mají
-// vlastní strukturu, a schema.ts, který generuje OpenAPI.
-const excluded = [/^apps\/api\/database\/migrations\//, /^apps\/api\/config\//, /^packages\/contracts\/src\/schema\.ts$/];
+// Prochází celé repo (#362): index i nové nesledované soubory, mimo docs/design/, node_modules
+// a apps/api/vendor/ (repoFiles).
 const exceptions = ExceptionList.load(repo, {
   file: 'scripts/file-length-exceptions.json',
   unusedHint: 'soubor chybí, je vyjmutý nebo pod limitem',
+  directories: true,
 });
 const problems = [...exceptions.errors];
 // Přípona bez ohledu na velikost písmen, stejně jako v check-typescript-only (Tool.TS je taky TypeScript).
@@ -25,7 +24,7 @@ function isTest(path: string): boolean {
   return isTypeScriptTest(path);
 }
 
-for (const path of repoFiles(repo, { untracked: true, excluded })) {
+for (const path of repoFiles(repo, { untracked: true })) {
   if (!source.test(path)) continue;
   const content = readRepoFile(repo, path);
   if (content === null) continue;

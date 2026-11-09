@@ -479,7 +479,7 @@ _Avoid_: koncept, úkol, notifikace
 
 **Nahrazení otázky**:
 Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pomůže. Parťák položí novou otázku se vším, co pořád platí, i s tím novým, a starou v tomtéž kroku stáhne. Nová otázka je nástupce staré a přebírá její dřívější připomínku. Řemeslník vidí jen aktuální otázku a ve dni zůstane stopa „staženo, nahrazeno novější otázkou“. Když řemeslník stihl odpovědět dřív, platí jeho odpověď a nahrazení se neprovede. Text se nikdy nepřepisuje.
-_Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `QuestionContent::supersedable()`
+_Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `superseded_proposals`, `QuestionContent::supersedable()`
 _Avoid_: přepsání otázky, nová verze otázky
 
 **Odložený příkaz**:
@@ -611,6 +611,7 @@ _Avoid_: běh, run, konverzace
 
 **Navazující tah**:
 Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání. Vstupem jsou ta slova, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
+Tah pro řemeslníka po rozhodnutí o kartě navazujícím tahem není: rozhodnutí je jeho zpráva v rozhovoru a Bára na ni reaguje běžným tahem.
 _Kód_: CustomerFollowUp
 _Avoid_: vrácený tah, znovuotevřený tah
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { announce, announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
+import { conversationTexts } from '@/conversation/conversationTexts';
+import { showsThinking } from '@/conversation/thinking/placeThinking';
 import { heardSentence } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
 import type { CardRow, ConversationRow } from './conversationRows';
 
@@ -9,6 +11,7 @@ import type { CardRow, ConversationRow } from './conversationRows';
  * řazené za rozběhlou řeč. Text řekne jednou: stejný text pod jiným klíčem je nová zpráva, návrat
  * k dřívější ne. Pod místností (`focused` je `false`) mlčí. Po návratu řekne poslední větu, starší
  * z překrytí nedohání, a řadí ji za rozběhlou řeč, ať nepřeruší ohlášení výsledku návrhu.
+ * „Bára přemýšlí“ řekne jednou, když kolo začne, a řadí ho za rozběhlou řeč; kolo začaté pod místností nedohání.
  */
 export function useSentenceAnnouncement(rows: readonly ConversationRow[], cards: readonly CardRow[], focused: boolean): void {
   const announced = useRef(new Set<string>());
@@ -34,4 +37,12 @@ export function useSentenceAnnouncement(rows: readonly ConversationRow[], cards:
     if (key !== undefined && sentence) once(key, sentence, catchingUp ? announceAfterSpeech : announce);
     cards.forEach((card) => once(card.key, card.arrival, announceAfterSpeech));
   }, [cards, focused, key, sentence]);
+
+  const thinking = showsThinking(rows);
+  const wasThinking = useRef(false);
+  useEffect(() => {
+    const started = thinking && !wasThinking.current;
+    wasThinking.current = thinking;
+    if (started && focused) announceAfterSpeech(conversationTexts.thinking.now);
+  }, [focused, thinking]);
 }

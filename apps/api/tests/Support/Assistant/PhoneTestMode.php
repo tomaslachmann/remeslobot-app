@@ -145,4 +145,6 @@ final readonly class PhoneTestMode implements ScriptedMode
     {
         $this->customer->fallBack($turn, $inputs);
     }
+
+    public function afterFallback(AssistantTurn $turn): void {}
 }

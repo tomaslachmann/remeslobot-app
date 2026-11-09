@@ -67,3 +67,10 @@ it('akce vpravo je samostatné tlačítko: spustí akci, ne řádek', async () =
   expect(openRow).not.toHaveBeenCalled();
   expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['Banka, jen příchozí platby', 'Připojit']);
 });
+
+it('bez avataru nebo dlaždice řádek ukáže jen text a čtečka přečte název', async () => {
+  const row = await renderNative(<ListRow title="e-mail" />);
+
+  expect(textsOf(row)).toEqual(['e-mail']);
+  expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['e-mail']);
+});

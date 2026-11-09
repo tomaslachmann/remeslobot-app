@@ -5,8 +5,8 @@ import { colors, minimumTouchTarget, spacing, typography } from '@/ui/theme';
 import { renderTrailing, spokenTrailing, type RowTrailing } from './trailing/trailingKinds';
 
 type Props = {
-  /** Avatar člověka nebo dlaždice kategorie; jméno a název nese `title`, čtečka ji přeskočí. */
-  leading: ReactNode;
+  /** Avatar člověka nebo dlaždice kategorie; jméno a název nese `title`, čtečka ji přeskočí. Bez něj text začíná u okraje. */
+  leading?: ReactNode;
   title: string;
   /** Druhá řádka („Dejvice · Podlaha 2026“). */
   subtitle?: string;
@@ -38,9 +38,11 @@ export function ListRow({ leading, title, subtitle, trailing, action, onPress }:
         onPress={onPress}
         style={styles.content}
       >
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {leading}
-        </View>
+        {leading ? (
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {leading}
+          </View>
+        ) : null}
         <View style={styles.texts}>
           <Text style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}

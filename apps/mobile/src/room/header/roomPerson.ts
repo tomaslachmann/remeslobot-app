@@ -1,13 +1,13 @@
+import { personAvatar } from '@/people/avatar/personAvatar';
 import { fullName, shortName } from '@/people/names/personNames';
 import type { Room } from '@/room/history/roomSource';
 import { roomTexts } from '@/room/roomTexts';
 
 /**
- * Člověk místnosti pro hlavičku: ID pro barvu (bez člověka místnost), celé jméno a iniciála z API.
- * Bez iniciály od modelu je avatar jen barva; aplikace si ji neodvozuje (ADR 0041, #458).
+ * Člověk místnosti pro hlavičku: avatar ({@link personAvatar}) a celé jméno.
  */
 export function roomPerson(room: Room): { personId: string; name: string; initial: string } {
-  return { personId: room.person?.id ?? room.id, name: fullName(room.person), initial: room.person?.initial ?? '' };
+  return { ...personAvatar(room.person, room.id), name: fullName(room.person) };
 }
 
 /**

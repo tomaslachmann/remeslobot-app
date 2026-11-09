@@ -88,6 +88,7 @@ export const proposalTexts = {
   initiatedLimit: {
     sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
     question: 'Poslat ji i tak?',
+    recipient: (accusative: string) => `Pro ${accusative}`,
     sendAnyway: 'Poslat i tak',
     doNotSend: 'Neposílat',
   },

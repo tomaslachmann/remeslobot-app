@@ -36,6 +36,7 @@ use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
 use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
+use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryTrigger;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -192,7 +193,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class], EventsServiceProvider::TYPES);
     }
 

@@ -73,14 +73,6 @@ final readonly class ChangeSentenceWriter
      */
     public function write(string $companyId, Prompt $prompt): ?string
     {
-        return self::sentence(CompanyContext::actingFor($companyId, fn (): Reply => $this->model->port()->reply($prompt)));
-    }
-
-    private static function sentence(Reply $reply): ?string
-    {
-        $answer = json_decode($reply->text(), true);
-        $sentence = is_array($answer) && is_string($answer['sentence'] ?? null) ? trim($answer['sentence']) : '';
-
-        return $sentence === '' || mb_strlen($sentence) > self::MAX_LENGTH ? null : $sentence;
+        return CompanyContext::actingFor($companyId, fn (): Reply => $this->model->port()->reply($prompt))->outputText('sentence', self::MAX_LENGTH);
     }
 }

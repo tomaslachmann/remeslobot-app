@@ -37,6 +37,13 @@ return [
         'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: 'low',
     ],
 
+    // Shrnutí dlouhého rozhovoru (#807): po 30 záznamech od posledního shrnutí, job na pozadí.
+    // Vypnuté = žádné nové shrnutí a tah bere jen okno posledních záznamů (testy ho vypínají, ať
+    // job nevolá model mimo jejich odpovědi). Model a jeho nastavení jsou zatím společné s `change_sentence`.
+    'conversation_summary' => [
+        'enabled' => (bool) env('AI_CONVERSATION_SUMMARY', true),
+    ],
+
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
     // do záznamu volání jde jen odkaz a otisk.
     'images' => [

@@ -66,6 +66,7 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\AttachEntryThinking' => ['customer_never', 'free'],
         // Věta o změnách z tahu (#461): pokus rezervuje a větu ukládá systém, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\KeepChangeSentence' => ['customer_never', 'free'],
+        'App\Domain\Conversation\Actions\KeepConversationSummary' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.

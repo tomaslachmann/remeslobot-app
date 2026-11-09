@@ -94,8 +94,7 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
      */
     public function appointmentIds(array $payload): array
     {
-        /** @var list<string> validate() hlídá UUID */
-        return [$payload['appointment_id'], $payload['kept_appointment_id']];
+        return [(string) PayloadFields::id($payload, 'appointment_id', 'invalid_payload'), (string) PayloadFields::id($payload, 'kept_appointment_id', 'invalid_payload')];
     }
 
     /**

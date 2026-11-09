@@ -2,10 +2,16 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
+use App\Domain\Appointments\Calendar\AppointmentParts;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
+use App\Support\Time\SpokenTime;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 
 /**
  * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
@@ -17,6 +23,8 @@ use App\Domain\Rooms\Outbound\ApprovedMessages;
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
+ *
+ * @phpstan-import-type AppointmentPart from AppointmentParts
  */
 final readonly class CardOutcomes
 {
@@ -36,6 +44,7 @@ final readonly class CardOutcomes
         $asked = $this->proposals->customerMessagesOf($settled);
         $messages = $this->messages->ofProposals(array_map(fn (Proposal $proposal) => $proposal->id, $settled));
         $appointments = $this->appointments->ofSettled($settled);
+        $timezone = Company::current()->timezone;
 
         $outcomes = [];
         foreach ($settled as $proposal) {
@@ -54,10 +63,26 @@ final readonly class CardOutcomes
                     'status' => $message['status'],
                 ], fn (mixed $value) => $value !== null),
                 'customer_message' => $customerMessage?->forModel(),
-                'appointments' => array_map(fn (array $appointment) => array_filter($appointment, fn (mixed $value) => $value !== null), $appointments[$proposal->id]),
+                'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
             ], fn (mixed $value) => $value !== null && $value !== []);
         }
 
         return $outcomes;
+    }
+
+    /**
+     * Termín s časem hotovým česky v pásmu firmy, bez ISO časů: den v týdnu řekne kód, Bára ho
+     * z čísel nepočítá.
+     *
+     * @param  AppointmentPart  $part
+     * @return array<string, mixed>
+     */
+    private function spoken(array $part, Timezone $timezone): array
+    {
+        return array_filter([
+            ...array_diff_key($part, ['start' => true, 'end' => true]),
+            'from' => SpokenTime::of(CarbonImmutable::parse($part['start']), $timezone),
+            'until' => SpokenTime::of(CarbonImmutable::parse($part['end']), $timezone),
+        ], fn (mixed $value) => $value !== null);
     }
 }

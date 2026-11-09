@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
@@ -109,6 +110,7 @@ function digestAppointmentCard(Appointments $scene, string $room, array $content
 function digestNamedScene(Appointments $scene): array
 {
     $person = People::create($scene->company, 'Jana Horáková', '+420731000444');
+    People::run($scene->company, new RecordPersonNameForms($person, ['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou']));
     $job = Jobs::create($scene->company, $person, 'Kapající kohoutek');
 
     return [new Appointments($scene->company, $scene->workerId, $person, $job), (string) Rooms::sms($scene->company, '+420731000444')->roomId];
@@ -142,15 +144,54 @@ it('potvrzená karta termínu: výtah nese stav agreed, čas v pásmu firmy, dru
             'room_id' => $room,
             'appointments' => [[
                 'appointment_id' => $appointment,
-                'start' => '2026-11-11T10:00:00-05:00',
-                'end' => '2026-11-11T11:00:00-05:00',
                 'kind' => 'survey',
                 'state' => 'agreed',
                 'customer' => 'Jana Horáková',
                 'job' => 'Kapající kohoutek',
+                'from' => 'středa 11. 11. v 10:00',
+                'until' => 'středa 11. 11. v 11:00',
             ]],
         ]);
 });
+
+it('termín v pátek nese hotový údaj „pátek“', function () {
+    [$scene, $room] = digestNamedScene($this->scene);
+    $card = digestAppointmentCard($scene, $room, ['kind' => 'appointment_request', 'appointment_id' => digestAwaiting($scene, '2026-11-13 13:00')]);
+
+    digestDecide($scene, $card, ['option' => 'propose']);
+
+    expect(digestOutcome($scene, $card)['appointments'][0]['from'])->toBe('pátek 13. 11. v 13:00');
+});
+
+it('firma v New Yorku: pozdě večer je den podle pásma firmy, ne podle UTC ani Prahy', function () {
+    [$scene, $room] = digestNamedScene($this->scene);
+    // V Praze a v UTC je to už pátek, v New Yorku ještě čtvrtek 23:00.
+    $appointment = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 05:00'));
+    CompanyActions::run($scene->company, new SetRawTimezone('America/New_York'));
+    $card = digestAppointmentCard($scene, $room, ['kind' => 'appointment_request', 'appointment_id' => $appointment]);
+
+    digestDecide($scene, $card, ['option' => 'propose']);
+
+    expect(digestOutcome($scene, $card)['appointments'][0])
+        ->toMatchArray(['from' => 'čtvrtek 12. 11. v 23:00', 'until' => 'pátek 13. 11. v 0:00'])
+        ->not->toHaveKey('start')->not->toHaveKey('end');
+});
+
+it('poškozený obsah karty nad termínem tah neshodí, termíny jen chybí', function (array $content, array $answer, string $field) {
+    [$scene, $room] = digestNamedScene($this->scene);
+    $appointment = digestAwaiting($scene);
+    $card = digestAppointmentCard($scene, $room, ['appointment_id' => $appointment, ...$content]);
+    digestDecide($scene, $card, $answer);
+    $broken = [...Proposals::load($scene->company, $card)->payload, $field => 'neni-uuid'];
+
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['payload' => json_encode($broken, JSON_THROW_ON_ERROR)]);
+
+    expect(digestOutcome($scene, $card))->toHaveKey('result')->not->toHaveKey('appointments');
+})->with([
+    'žádost o termín' => [['kind' => 'appointment_request'], ['option' => 'propose'], 'appointment_id'],
+    'nepotvrzený termín' => [['kind' => 'appointment_unconfirmed'], ['option' => 'wait'], 'appointment_id'],
+    'srážka, druhý termín' => [['kind' => 'appointment_collision', 'kept_appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'kept_version' => 1, 'alternatives' => []], ['option' => 'decline'], 'kept_appointment_id'],
+]);
 
 it('karta termínu nad zákazníkem z SMS bez jména: zákazníka nese podle identifikátoru', function () {
     $received = Rooms::sms($this->scene->company, '777123456');

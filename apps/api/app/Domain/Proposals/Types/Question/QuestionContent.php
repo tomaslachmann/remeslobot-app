@@ -83,9 +83,12 @@ interface QuestionContent extends Named
 
     /**
      * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
+     * Poškozený uložený obsah je odmítnutí, ne pád: čtení historie ho přežije.
      *
-     * @param  array<string, mixed>  $payload  ověřený obsah
+     * @param  array<string, mixed>  $payload  uložený obsah
      * @return list<string>
+     *
+     * @throws Rejection
      */
     public function appointmentIds(array $payload): array;
 

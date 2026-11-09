@@ -1,9 +1,13 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\Actions\AssignRoom;
@@ -31,7 +35,7 @@ use Tests\Support\Rooms;
  * Odpověď vlastními slovy na kartě předá Bára zákazníkovi (#827; zakladatel 9. 11. 2026: „Bára to předá
  * sama (Recommended)“): stejný navazující tah jako u rychlého tlačítka z #810. Přes šev: tah zákazníka
  * s `ask_tradesman`, odpověď řemeslníka, konzumenti událostí a job navazujícího tahu s fake modelem.
- * Čísla jsou řádky tabulky testů v ticketu.
+ * Čísla jsou řádky tabulky testů v ticketu; řádek 10 přidal manažer v review #829 (B1).
  */
 
 uses(CleanDatabase::class);
@@ -51,6 +55,8 @@ beforeEach(function () {
 const OWN_WORDS = 'Řekni mu, že starou podlahu odvezu.';
 
 const OWN_WORDS_PRICE = 'Odvoz udělám za 500 Kč, napiš mu to.';
+
+const OWN_WORDS_SILENT = 'Nic mu nepiš, zavolám mu sám.';
 
 /** Řemeslník odpoví na kartu `$card` vlastními slovy. */
 function ownWordsAnswered(mixed $test, string $card, string $words = OWN_WORDS): void
@@ -124,6 +130,7 @@ it('4: otázka bez zákazníka: odpověď vlastními slovy žádný tah nespust�
 
         return Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => CardAnswers::QUESTION, 'options' => [CardAnswers::OPTION]], $room, turnId: Turns::finished($company, AssistantMode::Tradesman, $room))));
     }],
+    'karta bez tahu nad místností' => [fn (Company $company) => Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => CardAnswers::QUESTION, 'options' => [CardAnswers::OPTION]], FollowUpTurns::room($company), turnId: null)))],
 ]);
 
 it('5: „mluvím jen já“: žádná zpráva a řemeslník se dozví proč, i při opakované události jednou', function () {
@@ -191,9 +198,10 @@ it('7: přesměrovaná místnost: tah i odpověď jdou do cílové místnosti', 
 it('8: žádost o termín a schválení navazující tah nespustí, tlačítko z #810 ano', function () {
     $room = FollowUpTurns::room($this->company);
     $card = CardAnswers::ask($this->company, $room);
-    $request = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1], $room, turnId: Turns::finished($this->company, AssistantMode::Customer, $room))));
+    $requested = fn (string $appointment) => Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'appointment_request', 'appointment_id' => $appointment, 'version' => 1], $room, turnId: Turns::finished($this->company, AssistantMode::Customer, $room))));
 
-    CardAnswers::answer($this->scene, $request, ['option' => 'propose']);
+    CardAnswers::answer($this->scene, $requested('0190a0a0-0000-7000-8000-000000000001'), ['option' => 'propose']);
+    CardAnswers::answer($this->scene, $requested('0190a0a0-0000-7000-8000-000000000002'), ['text' => OWN_WORDS]);
     FollowUpTurns::assertNoJob();
 
     CardAnswers::answer($this->scene, $card, ['option' => CardAnswers::PRICE]);
@@ -224,4 +232,33 @@ it('9: jiná firma: odpověď na cizí kartu ani navazující tah se k ní nedos
         ->and(FollowUpTurns::turns($other))->toBe([])
         ->and(app(CustomerFollowUp::class)->roomNow($other->id, $card))->toBeNull()
         ->and(FollowUpTurns::turns($this->company))->toHaveCount(1);
+});
+
+it('10: řemeslník napíše „nic mu nepiš“: žádná zpráva, žádná karta předání, tah je hotový', function () {
+    $room = FollowUpTurns::room($this->company);
+    $card = CardAnswers::ask($this->company, $room);
+    $before = FollowUpTurns::outbound($this->company, $room);
+
+    ownWordsAnswered($this, $card, OWN_WORDS_SILENT);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Tohle se už nezavolá.')]);
+    $turn = FollowUpTurns::turns($this->company)[0];
+
+    expect($model->remaining())->toBe(1)
+        ->and(FollowUpTurns::outbound($this->company, $room))->toBe($before)
+        ->and(Turns::handoffs($this->company))->toBe([])
+        ->and(FollowUpTurns::cards($this->company))->toBe([])
+        ->and($turn->state)->toBe('done')
+        ->and($turn->error)->toBeNull();
+});
+
+it('10: mimo navazující tah nástroj neprojde: zákazník bez odpovědi dostane šablonu předání a řemeslník předání', function () {
+    $room = FollowUpTurns::room($this->company);
+    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Nic mu nepíšu.')]);
+
+    Turns::run($this->company, $room);
+
+    expect($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_skip', SkipCustomerReplyTool::NOT_HERE, true)))
+        ->and(Turns::handoffs($this->company))->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($this->company, $room))->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($this->company, $room)[0])->toEndWith(ReplyTurns::HANDOFF_TEXT);
 });

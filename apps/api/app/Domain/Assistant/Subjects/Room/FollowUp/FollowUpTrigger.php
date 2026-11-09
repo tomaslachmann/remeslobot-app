@@ -52,12 +52,12 @@ final readonly class FollowUpTrigger implements Consumer
                 $this->followUp($event, $room, $proposal);
             }
         } elseif ($event->is(ProposalAnswered::class)) {
-            $this->tapped($event);
+            $this->answered($event);
         }
     }
 
     /** Odpověď na kartě: tah vznikne jen u odpovědi, kterou karta předává, na otázku kvůli zákazníkovi. */
-    private function tapped(StoredEvent $event): void
+    private function answered(StoredEvent $event): void
     {
         $proposal = Proposal::query()->find($event->aggregateId);
         $room = $proposal !== null && $this->followUps->relaysAnswer($proposal) ? $this->followUps->room($proposal) : null;

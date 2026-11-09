@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types\Question\Contents\Text;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
@@ -74,7 +75,7 @@ final readonly class TextContent extends QuestionContentModule
      */
     public function relaysAnswer(array $answer): bool
     {
-        return is_string($answer['option'] ?? $answer['text'] ?? null);
+        return Answer::wordsOf($answer) !== null;
     }
 
     /** Zeptala se ho a čeká: odpověď tlačítkem je totéž co odeslaný text (zakladatel 8. 11. 2026, #703). */

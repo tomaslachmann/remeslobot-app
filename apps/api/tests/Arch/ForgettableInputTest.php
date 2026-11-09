@@ -1,0 +1,22 @@
+<?php
+
+use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\InvocationInput;
+use App\Domain\Memories\Actions\RememberMemory;
+use Tests\Support\Arch\ActionTypes;
+
+/*
+ * Vstup záznamu příkazu je auditní stopa a vyprázdnit jde jen u akcí, které nesou text ke
+ * skutečnému zapomenutí (#284). Seznam je schválený: každý další nositel je vidět v diffu
+ * a v review, stejně jako modul, který vyprázdnění volá.
+ */
+test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
+    $approved = [RememberMemory::class];
+    $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableInput::class, true)));
+
+    expect($forgettable)->toEqualCanonicalizing($approved);
+});
+
+arch('vstup příkazu vyprazdňuje jen modul paměti')
+    ->expect(InvocationInput::class)
+    ->toOnlyBeUsedIn(['App\Domain\Memories', 'Tests']);

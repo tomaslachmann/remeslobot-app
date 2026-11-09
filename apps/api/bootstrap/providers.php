@@ -15,6 +15,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
+use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -49,6 +50,7 @@ return [
     ConversationServiceProvider::class,
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,
+    MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
     CrystallizationServiceProvider::class,
     SmsServiceProvider::class,

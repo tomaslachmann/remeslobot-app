@@ -130,7 +130,7 @@ it('indexy existují a f_unaccent je IMMUTABLE', function () {
     $volatility = DB::selectOne("select provolatile from pg_proc where proname = 'f_unaccent'")->provolatile;
 
     expect($indexes)->toEqualCanonicalizing([
-        'jobs_job_site_address_trgm_idx', 'jobs_title_trgm_idx', 'persons_display_name_trgm_idx', 'persons_short_name_trgm_idx',
+        'jobs_job_site_address_trgm_idx', 'jobs_title_trgm_idx', 'memories_text_trgm_idx', 'persons_display_name_trgm_idx', 'persons_short_name_trgm_idx',
     ])->and($volatility)->toBe('i');
 });
 
@@ -139,11 +139,15 @@ it('migrace jde pustit znovu nad naplněnou databází', function () {
     People::create($company, 'Jan Dvořák', '+420777000001');
 
     DB::usingConnection(Connections::OWNER, function () {
+        // Paměť závisí na `f_unaccent`, takže se musí odebrat před ním a vrátit až po něm.
+        $memories = require base_path('database/migrations/2026_12_05_000000_create_memories.php');
         $migration = require base_path('database/migrations/2026_12_02_000000_add_text_search.php');
+        $memories->down();
         $migration->down();
         $migration->up();
+        $memories->up();
     });
 
     $count = DB::connection(Connections::OWNER)->selectOne("select count(*) c from pg_indexes where indexname like '%\\_trgm\\_idx'")->c;
-    expect($count)->toBe(4);
+    expect($count)->toBe(5);
 });

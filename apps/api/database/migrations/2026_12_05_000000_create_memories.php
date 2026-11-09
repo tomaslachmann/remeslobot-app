@@ -31,6 +31,8 @@ use Illuminate\Support\Facades\Schema;
  * (ADR 0040) a vyprázdnit vstup příkazů, které je zapsaly. Mazaná paměť může mít nástupce
  * (opravu k jinému subjektu): tomu musí výmaz nejdřív odpojit `supersedes_id`, jinak ho cizí
  * klíč zastaví. Cizí klíč na člověka výmaz do té doby zastaví celý, tiše nic nezůstane.
+ * Paměť o členovi firmy (`user_id`) žije do smazání účtu (návrh §4.4): výmaz účtu ji musí
+ * smazat stejně, do té doby ho zastaví cizí klíč na členství.
  */
 return new class extends Migration
 {

@@ -40,7 +40,9 @@ final class InvocationInput
         $attempts = fn (): Builder => DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('command_type', $type);
         $key = $attempts()->where('id', $invocationId)->value('idempotency_key');
 
+        // Už vyprázdněné záznamy nechá být: další zapomenutí jim nepřepisuje `updated_at`.
         $attempts()
+            ->whereRaw("input <> '{}'::jsonb")
             ->where(function (Builder $attempt) use ($invocationId, $key): void {
                 $attempt->where('id', $invocationId)->orWhereIn('outcome', array_map(fn (Outcome $outcome) => $outcome->value, self::REJECTED));
                 if (is_string($key)) {

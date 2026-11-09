@@ -297,7 +297,7 @@ it('zapomenutí vyprázdní i odmítnuté pokusy o zápis paměti s jiným klí�
     Memories::forget($a, $id);
 
     expect($refused->data['code'] ?? null)->toBe('invalid_kind')
-        ->and(Memories::traces($a))->not->toContain('4711')->not->toContain('rohožkou')
+        ->and(Memories::traces($a))->not->toContain('alarmu')->not->toContain('rohožkou')
         ->and(Memories::writeInput($a, $kept))->toMatchArray(['text' => 'Zvonit dvakrát.'])
         ->and(Memories::stored($a, $kept)['text'])->toBe('Zvonit dvakrát.');
 });

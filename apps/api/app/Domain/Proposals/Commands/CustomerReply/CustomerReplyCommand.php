@@ -9,6 +9,8 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\DecisionWords;
+use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -16,7 +18,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
@@ -52,7 +56,7 @@ use LogicException;
  * schvalujícímu se Bára ozve v jeho rozhovoru (#823). Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
  * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, FailureFactsCommand
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, DescribesDecision, FailureFactsCommand
 {
     public const string NAME = 'customer_reply';
 
@@ -151,20 +155,33 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Fai
         $facts = [];
         foreach ($calls as $id => $call) {
             $customer = $rooms[$call['subject']->id]['customer'] ?? null;
-            $name = $customer->display_name ?? $customer?->shownIdentifier();
+            $name = $customer?->shownName();
             try {
                 $reply = PayloadFields::object($call['input'], 'reply', 'invalid_payload');
             } catch (Rejection) {
                 $reply = [];
             }
             $text = $reply['text'] ?? null;
+            $approved = is_string($text) && trim($text) !== '' ? CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH) : null;
             $facts[$id] = [
                 ...($name === null ? [] : ['customer' => $name]),
-                ...(is_string($text) && trim($text) !== '' ? ['approved_message' => $text] : []),
+                ...($approved === null ? [] : ['approved_message' => $approved]),
+                // Zkrácený text Bára nesmí převyprávět jako celý.
+                ...($approved !== null && $approved !== $text ? ['approved_message_truncated' => true] : []),
             ];
         }
 
         return $facts;
+    }
+
+    /** Tvary jména jsou data od modelu; bez 4. pádu jméno stojí samo v závorce a nic se neskloňuje. */
+    public function decisionWords(SubjectRef $subject): DecisionWords
+    {
+        $customer = RoomCustomer::ofRooms([$subject->id])[$subject->id]['customer'] ?? null;
+        $name = $customer?->shownName();
+        $whom = $customer?->name_forms['accusative'] ?? ($name === null ? 'zákazníka' : "zákazníka ({$name})");
+
+        return new DecisionWords("Odpověď pro {$whom}", 'schválenou', 'zamítnutou', 'zrušenou', 'odeslat se ji nepovedlo');
     }
 
     private static function hasClaims(mixed $reply): bool

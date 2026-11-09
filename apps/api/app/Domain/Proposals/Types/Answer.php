@@ -30,7 +30,7 @@ final readonly class Answer
     }
 
     /**
-     * Celá zpráva z rozhovoru, ze které jeho slova jsou (#830); odpověď z karty ji nemá.
+     * Jeho zprávy z tahu v rozhovoru, ve kterém ta slova řekl (#830); odpověď z karty je nemá.
      *
      * @param  array<string, mixed>  $answer
      */

@@ -23,6 +23,21 @@ final class IdentifierTypes extends NamedRegistry
         return Identifier::of($this->get($type), $value);
     }
 
+    /**
+     * Normalizuje kontakt, který o sobě uvedl sám zákazník; druh ho smí odmítnout ({@see AcceptsUnverified}).
+     *
+     * @throws InvalidIdentifier neznámý druh, neplatná hodnota, nebo ji druh jako neověřenou nepřijme
+     */
+    public function identifyUnverified(string $type, string $value): Identifier
+    {
+        $identifierType = $this->get($type);
+        $identifier = Identifier::of($identifierType, $value);
+
+        return $identifierType instanceof AcceptsUnverified && ! $identifierType->acceptsUnverified($identifier->value)
+            ? throw InvalidIdentifier::of($type)
+            : $identifier;
+    }
+
     protected function kind(): string
     {
         return 'Druh identifikátoru';

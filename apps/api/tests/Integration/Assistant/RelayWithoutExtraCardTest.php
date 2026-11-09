@@ -24,6 +24,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -152,6 +153,19 @@ it('12: kontrola dostane celou jeho zprávu, i když Bára předává jen její 
         ->and(ReplyTurns::results($model)[0][0])->toContain('doptej se ho')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toBe([]);
+});
+
+it('12: kontrola uvidí i výhradu z jeho další zprávy v tomtéž tahu', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $handoff = FollowUpTurns::handoff($company, $room);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Za 500.']);
+    FollowUpTurns::close($this->scene, $handoff, 'Za 500.', message: 'Ale ještě si to promyslím.');
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(RELAY_PRICE, [RELAY_TERMS]), ReplyTurns::checkFinds('ještě si to rozmýšlí, doptej se ho'), Reply::withText('Zeptám se ho.')]);
+
+    expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[1]['content'])->toBe(['said' => 'Za 500.', 'message' => "Za 500.\nAle ještě si to promyslím."])
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('4: text přidá cenu, kterou neřekl: kontrola zastaví, zákazníkovi nic a Bára dostane další pokus', function () {

@@ -147,6 +147,16 @@ final readonly class QuestionType implements ClosableInConversationType, Relayed
         return $this->spokenQuestion($proposal) === null ? null : $proposal->answerWords();
     }
 
+    public function colleagueNotice(Proposal $proposal, string $colleague): ?string
+    {
+        return match ($proposal->outcome) {
+            SettlementOutcome::Answered => "To má {$colleague} zodpovězené.",
+            SettlementOutcome::Failed => "To má {$colleague} zodpovězené, ale nepovedlo se to.",
+            SettlementOutcome::Withdrawn => "To má {$colleague} zrušené.",
+            SettlementOutcome::Approved, SettlementOutcome::Declined, null => null,
+        };
+    }
+
     /** Říká obsah otázky; obsah, který registr nezná, nic nepředává (fail-closed). */
     public function relaysAnswer(Proposal $proposal): bool
     {

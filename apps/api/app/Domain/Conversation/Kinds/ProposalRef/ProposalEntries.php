@@ -4,10 +4,12 @@ namespace App\Domain\Conversation\Kinds\ProposalRef;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
+use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
@@ -38,10 +40,14 @@ use Illuminate\Support\Facades\Log;
  * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní
  * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823),
  * rozhodnutí s důvodem spustí tah stejně jako u karty z rozhovoru.
+ * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
  * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde.
  */
 final readonly class ProposalEntries implements Consumer
 {
+    /** Kdo to vyřídil, když člen jméno nemá: uvnitř věty a bez rodu. */
+    private const string UNNAMED_COLLEAGUE = 'někdo z firmy';
+
     public function __construct(private Conversation $conversation, private ProposalTypes $types, private TurnOrigins $origins, private ProposalSubjects $subjects, private WithdrawnBy $withdrawnBy) {}
 
     public function name(): string
@@ -98,20 +104,32 @@ final readonly class ProposalEntries implements Consumer
     private function answer(StoredEvent $event, Proposal $proposal, string $userId): void
     {
         $type = $this->types->get($proposal->type);
-        $said = $type instanceof SpokenAnswerType ? $type->spokenAnswer($proposal) : null;
 
-        if ($said === null) {
+        if (! $type instanceof SpokenAnswerType) {
             return;
         }
-        // TODO(#777): když kartu schválí kolega a odeslání selže, vlastník rozhovoru se to nedozví a kolegovi karta zmizí.
-        // Kartu nad společnou věcí může vyřídit i kolega: jeho rozhodnutí nejsou slova vlastníka rozhovoru.
-        if (! $this->privateSubject($proposal) && $this->decider($proposal) !== $userId) {
-            Log::info('Kartu vyřídil někdo jiný než vlastník rozhovoru.', ['proposal_id' => $proposal->id]);
+        // Rozhodnutí kolegy nejsou slova vlastníka rozhovoru: řekne mu to Bára (#777).
+        if (! $this->privateSubject($proposal) && ($decider = $this->decider($proposal)) !== $userId) {
+            if ($decider !== null) {
+                $this->colleagueNotice($event, $proposal, $type, $decider, $userId);
+            }
 
             return;
         }
+        $said = $type->spokenAnswer($proposal);
 
-        $this->append($proposal, $userId, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
+        if ($said !== null) {
+            $this->append($proposal, $userId, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
+        }
+    }
+
+    private function colleagueNotice(StoredEvent $event, Proposal $proposal, SpokenAnswerType $type, string $decider, string $userId): void
+    {
+        $text = $type->colleagueNotice($proposal, TradesmanProfile::accountName($decider) ?? self::UNNAMED_COLLEAGUE);
+
+        if ($text !== null) {
+            $this->append($proposal, $userId, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_colleague_notice:{$proposal->id}"), $userId, TextAssistantKind::NAME, ['text' => $text]));
+        }
     }
 
     /** Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. */

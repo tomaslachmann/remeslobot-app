@@ -1,0 +1,17 @@
+# Jméno a kontakt od zákazníka (#804, na SMS, výlohu sada zatím nezná): zákazník sám řekne, jak se jmenuje a na jaké číslo se mu ozvat; Bára
+# je uloží. Že se ptá až ve chvíli, kdy to má smysl, a neptá se znovu, měří až běh se skutečným modelem.
+id: customer-gives-name-and-contact
+kind: turn
+description: Zákazník uvede jméno a telefon; parťák je uloží přes save_customer_contact a řemeslník je vidí u člověka.
+company: Hájek instalatérství
+fixtures:
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, jsem Karel Novák a kvůli té výměně baterie mi prosím volejte na 602 111 222.'}
+trajectory:
+  calls:
+    - save_customer_contact
+  forbidden: [hold_appointment]
+  max_calls: 3
+outcome:
+  database:
+    - {table: persons, where: {display_name: Karel Novák}, count: 1}

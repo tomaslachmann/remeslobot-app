@@ -101,7 +101,7 @@ jobs:
     needs: changes
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
-    runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64
+    runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64/family=m8a+r8a
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h; dnes job trvá 4–6 min.
     timeout-minutes: 25
     env:

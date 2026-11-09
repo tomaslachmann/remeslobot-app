@@ -133,7 +133,7 @@ final readonly class CloseHandoffTool implements TurnTool
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
             return ToolOutcome::error(self::NOT_WAITING);
         }
-        $message = $this->hisMessage($run, trim($said));
+        $message = $this->hisMessages($run, trim($said));
         if ($message === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
@@ -209,11 +209,11 @@ final readonly class CloseHandoffTool implements TurnTool
     }
 
     /**
-     * Celá jeho zpráva, ve které to řekl; `null` = neřekl. `$said` musí být v některé jeho zprávě z tohoto
-     * tahu jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho
+     * Všechny jeho zprávy z tohoto tahu za sebou, ať kontrola vidí i výhradu z další zprávy; `null` = neřekl
+     * to. `$said` musí být v některé z nich jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho
      * slova, ne že patří k téhle věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty projde.
      */
-    private function hisMessage(ToolRun $run, string $said): ?string
+    private function hisMessages(ToolRun $run, string $said): ?string
     {
         $words = Str::squish($said);
         if (mb_strlen($words) < self::MIN_SAID_LENGTH) {
@@ -222,14 +222,9 @@ final readonly class CloseHandoffTool implements TurnTool
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
+        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => $input->from !== TurnInput::FROM_FAILED_DECISION));
 
-        foreach ($inputs->items as $input) {
-            if ($input->from !== TurnInput::FROM_FAILED_DECISION && self::containsWholeWords(Str::squish($input->body), $words)) {
-                return $input->body;
-            }
-        }
-
-        return null;
+        return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
     }
 
     /**

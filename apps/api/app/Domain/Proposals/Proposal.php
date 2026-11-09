@@ -55,7 +55,7 @@ final class Proposal extends Model
         return Answer::wordsOf($this->answer ?? []);
     }
 
-    /** Celá jeho zpráva z rozhovoru ({@see Answer::messageOf()}). */
+    /** Jeho zprávy z tahu v rozhovoru ({@see Answer::messageOf()}). */
     public function answerMessage(): ?string
     {
         return Answer::messageOf($this->answer ?? []);

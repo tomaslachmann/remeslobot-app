@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $short_name krátké jméno od modelu („Horáková“); chybí, dokud ho nikdo nedodal
  * @property string|null $initial iniciála od modelu („H“)
  * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms pády krátkého jména od modelu
+ * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
  * @property int $version
  * @property-read Collection<int, RoleAssignment> $roles
@@ -41,6 +42,7 @@ final class Person extends Model
         return [
             'kind' => PersonKind::class,
             'name_forms' => 'array',
+            'unverified_contacts' => 'array',
             'reply_mode' => ReplyMode::class,
             'version' => 'integer',
         ];
@@ -64,13 +66,46 @@ final class Person extends Model
 
     /**
      * Dosadí krátké jméno, iniciálu a tvary od modelu (#458). Ukládá je akce modulu.
-     * TODO(#296): výmaz člověka vyprázdní i `short_name`, `initial` a `name_forms`, jsou to osobní údaje (ADR 0040).
+     * TODO(#296): výmaz člověka vyprázdní i `short_name`, `initial`, `name_forms` a `unverified_contacts`, jsou to osobní údaje (ADR 0040).
      */
     public function applyNameForms(NameForms $forms): void
     {
         $this->short_name = $forms->shortName;
         $this->initial = $forms->initial;
         $this->name_forms = $forms->cases;
+    }
+
+    /**
+     * Neověřené kontakty v zápisu pro čtení. Jen k vidění a k tomu, aby se řemeslník mohl ozvat sám:
+     * nic se podle nich nepáruje a nic na ně nechodí (#804).
+     *
+     * @return list<array{type: string, value: string}>
+     */
+    public function shownUnverifiedContacts(): array
+    {
+        $types = app(IdentifierTypes::class);
+
+        return array_map(
+            fn (string $type, string $value) => ['type' => $type, 'value' => $types->get($type)->shown($value)],
+            array_keys($this->unverified_contacts ?? []),
+            array_values($this->unverified_contacts ?? []),
+        );
+    }
+
+    /** Dá se člověku ozvat: má identifikátor, nebo sám uvedl kontakt. Hromadně načti `identifiers` předem. */
+    public function hasContact(): bool
+    {
+        return $this->identifiers->isNotEmpty() || $this->unverified_contacts !== null;
+    }
+
+    /**
+     * Jak člověka pojmenovat, když jméno nemá: jméno, jinak identifikátor, kterým se ukáže
+     * v aplikaci; `null`, když nemá ani jedno. Jediné místo pro „komu“ ve faktech o kartě (#805,
+     * #824). Hromadně načti `identifiers` předem.
+     */
+    public function shownName(): ?string
+    {
+        return $this->display_name ?? $this->shownIdentifier();
     }
 
     /**

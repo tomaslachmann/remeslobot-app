@@ -338,7 +338,7 @@ it('„nic mu nepiš“: zavře se, tah nevznikne, kurzor se nezmění a řemesl
         ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'proposal.answer_relay_requested')->count()))->toBe(0);
 });
 
-it('POST …/answer žádný tah nespustí a událost nese aktéra řemeslníka', function () {
+it('odpověď vlastními slovy přes POST …/answer žádný tah nespustí a událost nese aktéra řemeslníka', function () {
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
     $company = Companies::find($companyId);
     $handoff = FollowUpTurns::handoff($company, FollowUpTurns::room($company));

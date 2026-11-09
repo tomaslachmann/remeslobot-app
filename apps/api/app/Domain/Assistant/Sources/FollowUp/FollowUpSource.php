@@ -13,20 +13,23 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 
 /**
- * Navazující tah (CONTEXT: Navazující tah; #731): vstupem jsou jen slova řemeslníka z návrhu, na který tah
- * navazuje, ne odpovědi z jiných karet. Vyřízené zprávy má Bára v historii až do konce místnosti, aby
+ * Navazující tah (CONTEXT: Navazující tah; #731, #810): vstupem jsou jen slova řemeslníka z návrhu, na který
+ * tah navazuje (jeho věta, nebo možnost, kterou ťukl), ne odpovědi z jiných karet. U tlačítka má Bára i svou
+ * otázku, „Ano“ samo nic neříká. Vyřízené zprávy má v historii až do konce místnosti, aby
  * věděla, co už zákazník dostal; druhou šablonu předání zákazník nedostane, tu už má.
  */
 final readonly class FollowUpSource implements TurnSource
 {
     public const string NOT_HERE = 'Tady jen předáváš, co řekl řemeslník, nic nedrž ani nezakládej. Odpověz zákazníkovi, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnFollowUps $followUps) {}
+    public function __construct(private TurnFollowUps $followUps, private ProposalTypes $types) {}
 
     public function name(): string
     {
@@ -36,19 +39,22 @@ final readonly class FollowUpSource implements TurnSource
     public function inputs(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs
     {
         $proposal = $this->proposal($turn);
-        $said = self::said($proposal);
+        $said = $proposal?->answerWords();
         $channel = RoomMessage::query()->whereKey($turn->lastInputId)->value('channel');
+        $question = $this->question($proposal);
 
         return $said !== null && is_string($channel)
-            ? new TurnInputs([new TurnInput($turn->lastInputId, $channel, $said, $proposal->answered_at ?? CarbonImmutable::now(), from: TurnInput::FROM_TRADESMAN)], RoomCustomer::of($turn->subjectId), historyToEnd: true)
+            ? new TurnInputs([new TurnInput($turn->lastInputId, $channel, $said, $proposal->answered_at ?? CarbonImmutable::now(), $question === null ? null : ['question' => $question, 'asked_at' => null], TurnInput::FROM_TRADESMAN)], RoomCustomer::of($turn->subjectId), historyToEnd: true)
             : new TurnInputs([], null);
     }
 
     public function checkFacts(AssistantTurn $turn): array
     {
-        $said = self::said($this->proposal($turn));
+        $proposal = $this->proposal($turn);
+        $said = $proposal?->answerWords();
+        $question = $this->question($proposal);
 
-        return $said === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $said]]];
+        return $said === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $said, ...($question === null ? [] : ['question' => $question])]]];
     }
 
     public function templateOnFallback(): bool
@@ -78,10 +84,14 @@ final readonly class FollowUpSource implements TurnSource
         return $id === null ? null : Proposal::query()->find($id);
     }
 
-    private static function said(?Proposal $proposal): ?string
+    /** Na co se Bára řemeslníka zeptala; předání svou otázku nemá. */
+    private function question(?Proposal $proposal): ?string
     {
-        $said = $proposal?->answer['text'] ?? null;
+        if ($proposal === null) {
+            return null;
+        }
+        $type = $this->types->find($proposal->type);
 
-        return is_string($said) ? $said : null;
+        return $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
     }
 }

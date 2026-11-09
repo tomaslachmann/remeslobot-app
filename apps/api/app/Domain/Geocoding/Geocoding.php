@@ -2,23 +2,23 @@
 
 namespace App\Domain\Geocoding;
 
-use App\Support\Registry\Named;
-
 /**
- * Port geocodingu: z adresy, jak ji člověk řekl nebo napsal, udělá ověřené místo s polohou.
- * Skutečný je Google Places, v testech fake. Port je zároveň ovladač v registru, proto má jméno;
- * vybírá se v `geocoding.driver`.
+ * Port geocodingu: z adresy, jak ji člověk řekl nebo napsal, udělá návrhy míst a z potvrzeného
+ * návrhu ověřené místo s polohou. Skutečný je Google Places, v testech fake.
  *
- * Kód adresu nerozkládá ani nehádá (ADR 0041): když je možností víc nebo žádná, řekne to výsledek
- * a Bára se doptá člověka. Výpadek ani chybějící klíč nevyhazuje, vrátí stav `unavailable`, aby
- * domluva mohla pokračovat bez ověřené adresy. Volá síť, proto nepatří dovnitř transakce.
+ * Kód adresu nerozkládá ani nehádá (ADR 0041) a mezi návrhy nevybírá. Výpadek ani chybějící klíč
+ * nevyhazuje, vrátí stav `unavailable`, aby domluva mohla pokračovat bez ověřené adresy. Volá
+ * síť, proto nepatří dovnitř transakce.
  */
-interface Geocoding extends Named
+interface Geocoding
 {
-    /** Adresa jde k poskytovateli beze změny. Jedna shoda je rovnou i s polohou. */
+    /**
+     * Návrhy k potvrzení člověkem. Adresa jde k poskytovateli beze změny. Ani jediný návrh není
+     * jistá adresa: „Dlouhá 1“ může vrátit jen „Dlouhá 12“ v jiné obci.
+     */
     public function search(string $address): GeocodingResult;
 
-    /** Možnost, kterou si člověk vybral z víc shod, nebo uložený odkaz na místo. Vždy čerstvá data. */
+    /** Místo, které člověk potvrdil, nebo uložený odkaz na něj. Jen tady vzniká `resolved`. */
     public function place(string $placeId): GeocodingResult;
 
     /** Jen poloha uloženého místa, pro výpočet dojezdů. Smí pocházet z krátkodobé paměti firmy. */

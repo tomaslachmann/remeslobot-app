@@ -17,8 +17,8 @@ return [
         // Sekundy. Hledání běží uprostřed domluvy, pomalá odpověď nemá držet Báru ani spojení.
         'connect_timeout' => 3,
         'timeout' => 6,
-        // Google dovoluje souřadnice nejvýš 30 po sobě jdoucích kalendářních dnů. 29 dní včetně
-        // načatého dne a hodinového úklidu tu hranici nepřekročí.
-        'location_ttl_days' => 29,
+        // Google dovoluje souřadnice nejvýš 30 po sobě jdoucích kalendářních dnů. 28 dní nechává
+        // rezervu na načatý první den i na výpadek hodinového úklidu.
+        'location_ttl_days' => 28,
     ],
 ];

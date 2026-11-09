@@ -2,7 +2,7 @@
 
 namespace App\Domain\Geocoding;
 
-/** Jedna z víc možných adres: `label` se ukáže člověku, vybrané `placeId` jde do {@see Geocoding::place()}. */
+/** Návrh adresy k potvrzení: `label` se ukáže člověku, potvrzené `placeId` jde do {@see Geocoding::place()}. */
 final readonly class AddressCandidate
 {
     public function __construct(

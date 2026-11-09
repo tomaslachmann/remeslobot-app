@@ -2,13 +2,12 @@
 
 namespace App\Domain\Geocoding\Drivers;
 
-use App\Domain\Geocoding\Geocoding;
 use App\Support\Registry\NamedRegistry;
 
 /**
  * Registr ovladačů geocodingu podle jména.
  *
- * @extends NamedRegistry<Geocoding>
+ * @extends NamedRegistry<GeocodingDriver>
  */
 final class GeocodingDrivers extends NamedRegistry
 {
@@ -19,6 +18,6 @@ final class GeocodingDrivers extends NamedRegistry
 
     protected function type(): string
     {
-        return Geocoding::class;
+        return GeocodingDriver::class;
     }
 }

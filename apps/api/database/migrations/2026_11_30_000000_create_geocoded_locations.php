@@ -8,7 +8,10 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Paměť poloh z Google Places (#816) po firmách: jen `place_id` a souřadnice s lhůtou, žádný text
  * adresy ani dotaz (podmínky Google, rozbor v #816). Nejde o data domluvy, kdykoli se dají znovu
- * získat, proto technický log mimo `Actions::run`; prošlé řádky maže retenční role.
+ * získat, proto technický log mimo `Actions::run`; prošlé řádky maže retenční role a řádky
+ * zanikají s firmou.
+ *
+ * TODO(#296): výmaz kohokoli ve firmě smaže paměť poloh celé firmy, vazbu na člověka nemá (ADR 0040).
  */
 return new class extends Migration
 {

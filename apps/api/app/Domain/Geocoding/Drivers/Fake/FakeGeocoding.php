@@ -3,20 +3,20 @@
 namespace App\Domain\Geocoding\Drivers\Fake;
 
 use App\Domain\Geocoding\AddressCandidate;
+use App\Domain\Geocoding\Drivers\GeocodingDriver;
 use App\Domain\Geocoding\GeocodedPlace;
-use App\Domain\Geocoding\Geocoding;
 use App\Domain\Geocoding\GeocodingResult;
 use App\Domain\Geocoding\PlaceLocation;
 
 /**
- * Geocoding bez sítě pro testy. Odpovědi se mu nastaví předem na přesný text adresy; dotaz nijak
+ * Geocoding bez sítě pro testy. Návrhy se mu nastaví předem na přesný text adresy; dotaz nijak
  * neporovnává ani neupravuje, jen si ho zapamatuje. Neznámá adresa není nalezená, výpadek
  * nastaví {@see unavailable()}.
  */
-final class FakeGeocoding implements Geocoding
+final class FakeGeocoding implements GeocodingDriver
 {
-    /** @var array<string, GeocodingResult> */
-    private array $answers = [];
+    /** @var array<string, list<AddressCandidate>> */
+    private array $offers = [];
 
     /** @var array<string, GeocodedPlace> */
     private array $places = [];
@@ -34,8 +34,13 @@ final class FakeGeocoding implements Geocoding
     public function search(string $address): GeocodingResult
     {
         $this->queries[] = $address;
+        $candidates = $this->offers[$address] ?? null;
 
-        return $this->down ? GeocodingResult::unavailable() : ($this->answers[$address] ?? GeocodingResult::notFound());
+        return match (true) {
+            $this->down => GeocodingResult::unavailable(),
+            $candidates === null => GeocodingResult::notFound(),
+            default => GeocodingResult::needsConfirmation($candidates),
+        };
     }
 
     public function place(string $placeId): GeocodingResult
@@ -54,20 +59,13 @@ final class FakeGeocoding implements Geocoding
         return PlaceLocation::from($this->place($placeId));
     }
 
-    /** Na přesně tuto adresu vrátí jedno jisté místo (a najde ho i podle `placeId`). */
-    public function resolve(string $address, GeocodedPlace $place): void
-    {
-        $this->answers[$address] = GeocodingResult::resolved($place);
-        $this->add($place);
-    }
-
-    /** Na přesně tuto adresu vrátí víc možností, ze kterých musí vybrat člověk. */
+    /** Na přesně tuto adresu vrátí návrhy k potvrzení člověkem. */
     public function offer(string $address, AddressCandidate ...$candidates): void
     {
-        $this->answers[$address] = GeocodingResult::ambiguous(array_values($candidates));
+        $this->offers[$address] = array_values($candidates);
     }
 
-    /** Místa, která jdou najít podle `placeId` (třeba možnost, kterou si člověk vybral). */
+    /** Místa, která jdou najít podle `placeId` (třeba návrh, který člověk potvrdil). */
     public function add(GeocodedPlace ...$places): void
     {
         foreach ($places as $place) {

@@ -2,7 +2,7 @@
 
 namespace App\Domain\Geocoding;
 
-/** Výsledek hledání adresy: místo jen u `resolved`, možnosti jen u `ambiguous`. */
+/** Výsledek hledání adresy: místo jen u `resolved`, návrhy jen u `needs_confirmation`. */
 final readonly class GeocodingResult
 {
     /**
@@ -22,9 +22,9 @@ final readonly class GeocodingResult
     /**
      * @param  list<AddressCandidate>  $candidates
      */
-    public static function ambiguous(array $candidates): self
+    public static function needsConfirmation(array $candidates): self
     {
-        return new self(GeocodingStatus::Ambiguous, null, $candidates);
+        return new self(GeocodingStatus::NeedsConfirmation, null, $candidates);
     }
 
     public static function notFound(): self

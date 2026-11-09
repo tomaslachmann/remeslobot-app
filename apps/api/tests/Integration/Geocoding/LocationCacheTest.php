@@ -11,6 +11,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -66,7 +67,7 @@ it('neukládá text adresy ani dotaz, jen place_id a souřadnice', function () {
     expect(json_encode(cachedRows()))->not->toContain('Dlouhá');
 });
 
-it('poloha se ukládá nejvýš na 29 dní a podle času databáze', function () {
+it('poloha se ukládá nejvýš na 28 dní a podle času databáze', function () {
     [$a] = Companies::two();
     // Hodiny aplikace o rok napřed: lhůtu určuje jen databáze.
     $this->travelTo(now()->addYear());
@@ -74,7 +75,7 @@ it('poloha se ukládá nejvýš na 29 dní a podle času databáze', function ()
     placeFor($a);
 
     $days = DB::connection(Connections::OWNER)->selectOne('select extract(epoch from expires_at - now()) / 86400 as days from geocoded_locations')->days;
-    expect((float) $days)->toBeGreaterThan(28.9)->toBeLessThanOrEqual(29.0);
+    expect((float) $days)->toBeGreaterThan(27.9)->toBeLessThan(28.01);
 });
 
 it('poloha nepřejde k jiné firmě: druhá firma ji nevidí a ptá se Google sama', function () {
@@ -141,4 +142,33 @@ it('bez klíče vrátí polohu z paměti, pokud ji firma má, jinak nedostupné'
 
     expect(locationFor($a)->status)->toBe(GeocodingStatus::Resolved)
         ->and(locationFor($b)->status)->toBe(GeocodingStatus::Unavailable);
+});
+
+it('poloha se ukládá pod požadovaným place_id, i když Google vrátí novější', function () {
+    [$a] = Companies::two();
+    $location = fn () => CompanyContext::actingFor($a->id, fn () => app(GooglePlacesGeocoding::class)->location('stare-id'));
+
+    $location();
+    $location();
+
+    Http::assertSentCount(1);
+    expect(array_column(cachedRows(), 'place_id'))->toBe(['stare-id']);
+});
+
+it('selhání paměti nezahodí odpověď Google a do logu nejde place_id', function () {
+    [$a] = Companies::two();
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement('alter table geocoded_locations rename to geocoded_locations_off');
+    Log::spy();
+
+    try {
+        $location = locationFor($a);
+    } finally {
+        $owner->statement('alter table geocoded_locations_off rename to geocoded_locations');
+    }
+
+    expect($location->status)->toBe(GeocodingStatus::Resolved);
+    Log::shouldHaveReceived('warning')->twice()->withArgs(
+        fn (string $message, array $context) => ! str_contains($message.json_encode($context), CACHED_PLACE),
+    );
 });

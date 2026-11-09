@@ -19,6 +19,11 @@ final class PaidRecheck implements Recheck
         return 'test_paid';
     }
 
+    public function askOnRetry(): bool
+    {
+        return true;
+    }
+
     public function stillValid(RoomMessage $message): bool
     {
         // Platba v testu nemá čas: bere se jako starší než souhlas řemeslníka, který ji tedy překoná (#685).

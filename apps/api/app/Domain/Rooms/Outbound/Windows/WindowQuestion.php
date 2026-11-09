@@ -36,6 +36,12 @@ final readonly class WindowQuestion
         return ($current === null || $current >= $until) && $widened !== null && $widened < $until ? $wider->question : null;
     }
 
+    /** Zeptá se Bára řemeslníka na širší okno u zprávy zdržené od `$from` s platností `$until`? */
+    public function asks(Company $company, MessageWindow $window, CarbonImmutable $from, ?CarbonImmutable $until): bool
+    {
+        return $this->of($company, $window, $from, $until) !== null;
+    }
+
     /** Zdržená zpráva: když je se nač ptát, zapíše událost, ze které otázku založí konzument. */
     public function askIfHeld(ActionContext $context, Company $company, MessageWindow $window, RoomMessage $message, CarbonImmutable $from): void
     {

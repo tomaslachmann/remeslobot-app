@@ -13,7 +13,8 @@ use App\Support\Time\WorkingHours;
 /**
  * Okno firmy i o víkendu v běžných denních hodinách (rozhodnutí zakladatele 3. 11. 2026
  * k review #186: „podle mě v normalnich hodinach o vikendu poslat pripominku je ok“). Platí pro
- * připomínku termínu, jejíž lhůta může padnout na sobotu firmy, která v sobotu pracuje.
+ * připomínku termínu, jejíž lhůta může padnout na sobotu firmy, která v sobotu pracuje, a pro
+ * potvrzení termínu zákazníkovi (zakladatel 9. 11. 2026: „Jako připomínka (Recommended)“, #673).
  *
  * - Sobota a neděle, které okno firmy nemá (nenastavené), dostanou výchozí denní hodiny okna
  *   (8–18). Den, který si řemeslník nastavil sám (třeba sobota 9–12), platí, jak je.

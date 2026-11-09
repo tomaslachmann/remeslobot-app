@@ -57,6 +57,14 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['visits']],
 ]);
 
+it('odložená věc od zákazníka: seed založí čekající předání a Bára ho nestáhne', function () {
+    ScriptedModel::swap(['turn' => [Reply::withText('Dobře, nechám to být.')]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-predani-nestahuje']])->assertExitCode(0);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([]);
+});
+
 it('bez odeslání: jen tvrdé kontroly, nic nečeká na soudce a zákazníkovi nic neodejde', function () {
     ScriptedModel::swap(['turn' => [Reply::withText('Zákazníkům zatím psát neumím, napiš jí prosím sám.')]]);
 

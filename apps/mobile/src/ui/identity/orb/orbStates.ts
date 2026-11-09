@@ -24,6 +24,7 @@ export type OrbTempo = {
 };
 
 const calm = motion.orbTempo.calm;
+const THINKING_WORD = 'přemýšlí';
 
 /** Registr stavů koule; nový stav = nový záznam, koule se podle stavu nevětví. */
 export const orbStates = {
@@ -40,7 +41,9 @@ export const orbStates = {
   hearing: { word: 'poslouchá', scale: 1, moves: true, tempo: motion.orbTempo.hearing },
   holding: { word: 'poslouchá', scale: 1, moves: true, tempo: motion.orbTempo.holding },
   /** Bára přemýšlí nad odpovědí (návrh 35, #705). */
-  thinking: { word: 'přemýšlí', scale: 1, moves: true, tempo: motion.orbTempo.thinking },
+  thinking: { word: THINKING_WORD, scale: 1, moves: true, tempo: motion.orbTempo.thinking },
+  /** Hlavička, když Bára přemýšlí v rozhovoru pod ní (#705): slovo řekne stav, dýchá jen koule u přemýšlení. */
+  thinkingBelow: { word: THINKING_WORD, scale: 1, moves: false, tempo: calm },
   awaitingConsent: { word: 'čeká na souhlas', scale: 1, moves: false, tempo: calm },
 } as const satisfies Record<string, OrbStateLook>;
 

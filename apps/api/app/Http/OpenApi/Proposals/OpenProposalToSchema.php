@@ -70,6 +70,10 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 ),
                 'description' => 'Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. `channel`: kanál, kterým zpráva přišla, stejný jako `channel` zprávy v historii místnosti. `received_at`: okamžik přijetí jako ISO 8601 v UTC, stejně jako `created_at` zprávy v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
             ],
+            'supersedes_id' => [
+                ...PayloadSchema::ID,
+                'description' => 'Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.',
+            ],
         ]));
         $mapping = [];
         foreach (app(ProposalTypes::class)->all() as $module) {

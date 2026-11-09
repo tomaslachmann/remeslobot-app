@@ -74,7 +74,7 @@ it('den rozhovoru je den firmy: po půlnoci v Praze je nový den, i když v UTC 
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day?date=2026-11-09")
         ->assertJsonPath('date', '2026-11-09')->assertJsonCount(1, 'entries')->assertJsonPath('entries.0.text', 'Ráno k Novákům.');
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day?date=2026-10-01")
-        ->assertOk()->assertExactJson(['date' => '2026-10-01', 'entries' => [], 'previous_day' => null, 'changes' => null]);
+        ->assertOk()->assertExactJson(['date' => '2026-10-01', 'entries' => [], 'previous_day' => null, 'changes' => null, 'superseded_proposals' => []]);
 });
 
 it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', function () {
@@ -132,6 +132,7 @@ it('neplatný vstup je 422, ne chyba serveru', function (string $method, string 
     'text navíc dlouhý' => ['PUT', 'messages/019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e6f', ['text' => str_repeat('a', 10001)], 'text'],
     'neplatné datum' => ['GET', 'day?date=2026-02-30', [], 'date'],
     'datum v jiném tvaru' => ['GET', 'day?date=9.11.2026', [], 'date'],
+    'datum před spodní mezí' => ['GET', 'day?date=0001-01-01', [], 'date'],
     'bez kurzoru' => ['GET', 'entries', [], 'after_seq'],
     'záporný kurzor' => ['GET', 'entries?after_seq=-1', [], 'after_seq'],
     'limit nad strop' => ['GET', 'entries?after_seq=0&limit=101', [], 'limit'],

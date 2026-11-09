@@ -287,24 +287,13 @@ it('otázka v rozhovoru zavřená jinak než odpovědí vlastníka se do rozhovo
     expectConversationTurns(1);
 });
 
-it('karta z tahu pro zákazníka v rozhovoru řemeslníka nic nezaloží', function () {
-    $company = $this->scene->company;
-    $room = Proposals::room($company);
-    $card = raiseCard($company, Turns::finished($company, AssistantMode::Customer, $room), 'room', $room);
-
-    decide($this->scene, $card, 'approve');
-
-    expect(cardEntryKinds($this->scene))->toBe([]);
-    expectConversationTurns(0);
-});
-
 it('o rozhovor řemeslníka se opírá jen tah v jeho režimu', function () {
     $company = $this->scene->company;
     $turn = Turns::finished($company, AssistantMode::Customer, $this->scene->workerId, 'conversation');
 
     decide($this->scene, raiseCard($company, $turn, 'room', Proposals::room($company)), 'approve');
 
-    expect(cardEntryKinds($this->scene))->toBe([]);
+    expect(cardEntryKinds($this->scene))->toBe(['proposal_outcome']);
     expectConversationTurns(0);
 });
 

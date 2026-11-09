@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Proposals\Types\Answer;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -48,12 +49,10 @@ final class Proposal extends Model
 
     protected $guarded = [];
 
-    /** Co řemeslník odpovědí řekl: vybraná možnost, nebo jeho vlastní slova; jiná odpověď slova nemá. */
+    /** Co řemeslník odpovědí řekl ({@see Answer::wordsOf()}). */
     public function answerWords(): ?string
     {
-        $said = $this->answer['option'] ?? $this->answer['text'] ?? null;
-
-        return is_string($said) ? $said : null;
+        return Answer::wordsOf($this->answer ?? []);
     }
 
     /** Přímý nástupce (stopa v deníku). */

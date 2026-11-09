@@ -288,7 +288,7 @@ it('11: tvrzení handoff se neprovede, Bára dostane důvod a zákazníkovi nic 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Předám mu to.', [relayHandoff()]), Reply::withText('Nemám co dodat.')]);
 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::results($model)[0][0])->toContain(RELAY_ADVICE)
+        ->and(ReplyTurns::results($model)[0][0])->toContain(RELAY_ADVICE)->toContain('skip_customer_reply')
         ->and(ReplyTurns::checkCalls($model))->toBe([])
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toBe([]);

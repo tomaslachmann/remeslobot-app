@@ -48,7 +48,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     ];
 
     /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
-    private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, nepiš mu.';
+    private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, zavolej skip_customer_reply.';
 
     public function name(): string
     {

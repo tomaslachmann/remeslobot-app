@@ -13,9 +13,10 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 
 /**
- * Řemeslník ťukl na odpověď, kterou Bára zákazníkovi předat nemůže, a ona mu řekne proč (#810): zprávou
- * řemeslníkovi (`notice`), stejně jako u termínu, který zákazník nedostal (#673). Po ťuknutí žádný její tah
- * neběží, takže to řekne zpráva. Jedna na kartu, i když se událost zpracuje znovu.
+ * Řemeslník odpověděl na kartu (tlačítkem #810 nebo vlastními slovy #827), ale Bára to zákazníkovi předat
+ * nemůže, a tak mu řekne proč: zprávou řemeslníkovi (`notice`), stejně jako u termínu, který zákazník
+ * nedostal (#673). Po odpovědi na kartě žádný její tah neběží, takže to řekne zpráva. Jedna na kartu,
+ * i když se událost zpracuje znovu.
  */
 final readonly class UnrelayedAnswer
 {

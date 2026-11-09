@@ -1,0 +1,16 @@
+{
+  "suggestions": [
+    {
+      "placePrediction": {
+        "placeId": "ChIJ-testovaci-nova-5-brno",
+        "text": { "text": "Nová 5, 602 00 Brno, Česko" }
+      }
+    },
+    {
+      "placePrediction": {
+        "placeId": "ChIJ-testovaci-nova-5-kolin",
+        "text": { "text": "Nová 5, 280 02 Kolín, Česko" }
+      }
+    }
+  ]
+}

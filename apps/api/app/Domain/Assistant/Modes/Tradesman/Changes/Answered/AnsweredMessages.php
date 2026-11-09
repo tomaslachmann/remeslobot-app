@@ -16,6 +16,8 @@ use App\Support\Tenancy\UserContext;
  * body}`), stejně jako do tahu, protože jsou to data od uživatele, ne pokyny.
  *
  * Čte ve firmě a v rozhovoru uživatele z kontextu volajícího.
+ *
+ * @phpstan-import-type InputEnvelope from TurnInput
  */
 final readonly class AnsweredMessages
 {
@@ -26,7 +28,7 @@ final readonly class AnsweredMessages
 
     /**
      * @param  list<ConversationEntry>  $changes  změny od Minule, od nejstarší
-     * @return list<array{source: string, received_at: string, body: string, in_reply_to?: array{question: string, asked_at: string|null}}> od nejstarší
+     * @return list<InputEnvelope> od nejstarší
      */
     public function of(array $changes): array
     {

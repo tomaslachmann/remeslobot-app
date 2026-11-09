@@ -1,0 +1,49 @@
+name: Revert červeného main
+
+# Plná sada běží na main; na PR jen dotčené Integration testy (#834). Když plné CI na main spadne
+# kvůli testům, červené PR se vrátí, jeho změny přejdou do nového PR a komentář nese spadlé aserce.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Zkušební rozhodnutí nad zadaným během, nic nemění.
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID běhu CI
+        required: true
+      dry_run:
+        description: Jen vypsat rozhodnutí
+        type: boolean
+        default: true
+
+concurrency:
+  group: revert-red-main
+  cancel-in-progress: false
+
+jobs:
+  red-main:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push') }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          # GITHUB_TOKEN by nad revertem ani novým PR nespustil CI a nesmí měnit workflow.
+          token: ${{ secrets.CI_REVERT_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rozhodnutí a revert
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.CI_REVERT_TOKEN }}
+          RED_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          git config user.name "remeslobot-ci[bot]"
+          git config user.email "ci@remeslobot.invalid"
+          node scripts/red-main/main.ts

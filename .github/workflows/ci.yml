@@ -102,7 +102,7 @@ jobs:
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
     runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64/family=m8a+r8a
-    # Zaseknutý test nesmí blokovat runner do výchozích 6 h; dnes job trvá 4–6 min.
+    # Zaseknutý test nesmí blokovat runner do výchozích 6 h.
     timeout-minutes: 25
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
@@ -123,6 +123,9 @@ jobs:
           --health-retries 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Výběr testů Integration porovnává celé PR od společného předka.
+          fetch-depth: 0
       # setup-php jinak stahuje archiv z GitHub Releases na URL s nezakódovaným „+“, která
       # přerušovaně vrací 504, a chybovou stránku rozbalí jako archiv. Když PHP 8.5 na stroji
       # už je, stahování přeskočí. V lokálním CI je PHP v image runneru.
@@ -152,10 +155,48 @@ jobs:
         run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
       - run: vendor/bin/pint --test
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
-      # Stejně jako lokálně (#188): Unit, Feature a Arch paralelně, Integration sériově.
-      - run: composer test
+      - run: php artisan config:clear --ansi
+      # Unit, Feature a Arch vždy celé a paralelně (#188).
+      - name: Unit, Feature, Arch
+        run: vendor/bin/pest --parallel --exclude-testsuite=Integration --log-junit=storage/junit/fast.xml
         env:
           DB_HOST: 127.0.0.1
+      # Část Integration = vlastní server Postgresu: `pg_snapshot_xmin` čtení událostí platí pro
+      # celý server, proto samostatné databáze nestačí (#188, #834). Vypnutá trvanlivost zápisu
+      # nemění MVCC ani izolaci; levnější je hlavně TRUNCATE před každým testem.
+      - name: Postgres pro části Integration
+        working-directory: .
+        env:
+          PGPASSWORD: remeslobot
+        run: |
+          for port in 5440 5441 5442 5443; do
+            docker run -d --name "integration-$port" -p "$port:5432" --tmpfs /var/lib/postgresql:size=1g \
+              -e POSTGRES_USER=remeslobot -e POSTGRES_PASSWORD=remeslobot -e POSTGRES_DB=remeslobot_test \
+              postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          done
+          for port in 5440 5441 5442 5443; do
+            timeout 60 sh -c "until pg_isready -q -h 127.0.0.1 -p $port -U remeslobot; do sleep 1; done"
+            psql -h 127.0.0.1 -p "$port" -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
+          done
+      # Na PR jen testy dotčené změnou, na main vždy celá sada (#834).
+      - name: Integration po částech
+        run: php tests/ci/run-integration.php
+        env:
+          DB_HOST: 127.0.0.1
+          SHARD_PORTS: 5440,5441,5442,5443
+          JUNIT_DIR: storage/junit
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # Podklad pro automatický revert červeného main (revert-red-main.yml).
+      - name: Přehled spadlých testů
+        if: failure()
+        run: mkdir -p storage/junit && php tests/ci/failures.php storage/junit > storage/junit/failures.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-failures-${{ github.run_attempt }}
+          path: apps/api/storage/junit/failures.json
+          retention-days: 7
       # Export čte sloupce modelů, proto běží nad čerstvě zmigrovanou
       # remeslobot_test (stejně jako pnpm contracts) a nespoléhá na Pest.
       # Neodvoditelný typ export shodí.

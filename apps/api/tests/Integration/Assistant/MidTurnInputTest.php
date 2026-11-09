@@ -280,6 +280,47 @@ it('rozsah tahu, který za běhu přerostl dávku vstupů, se čte celý i s nej
         ->and(Turns::all($scene->company))->toHaveCount(1);
 });
 
+it('tah vezme nejvýš dávku nejstarších zpráv a zbytek nechá dalšímu tahu', function () {
+    $scene = Appointments::scene();
+    $ids = array_map(fn (int $i) => tradesmanAdds($scene, "Zpráva číslo {$i}."), range(1, 21));
+    $model = FakeModel::swap([Reply::withText('Beru to popořadě.')]);
+
+    expect(TradesmanTurns::run($scene))->toBeTrue()
+        ->and(json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR))->toHaveCount(20)
+        ->and(Turns::all($scene->company)[0]->last_input_id)->toBe($ids[19]);
+
+    $next = FakeModel::swap([Reply::withText('A tohle taky.')]);
+
+    expect(TradesmanTurns::run($scene))->toBeFalse()
+        ->and(array_column(json_decode(Turns::inputsOf($next->prompts()[0]), true, flags: JSON_THROW_ON_ERROR), 'body'))->toBe(['Zpráva číslo 21.'])
+        ->and(Turns::all($scene->company)[1])->after_input_id->toBe($ids[19])->last_input_id->toBe($ids[20]);
+});
+
+it('za běhu tah dobere nejvýš dávku nejstarších zpráv a zbytek nechá dalšímu tahu', function () {
+    $scene = Appointments::scene();
+    $ids = [];
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$ids) {
+            $ids = array_map(fn (int $i) => tradesmanAdds($scene, "Zpráva číslo {$i}."), range(1, 21));
+
+            return noteCall('call_note');
+        },
+        Reply::withText('Dluží ti Novák.'),
+    ]);
+    $second = $model->prompts()[1];
+    $added = json_decode($second->messages[array_key_last($second->messages)]->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($added)->toHaveCount(20)
+        ->and($added[19]['body'])->toBe('Zpráva číslo 20.')
+        ->and(Turns::all($scene->company)[0])->state->toBe('done')->last_input_id->toBe($ids[19]);
+
+    $next = FakeModel::swap([Reply::withText('A tohle taky.')]);
+
+    expect(TradesmanTurns::run($scene))->toBeFalse()
+        ->and(array_column(json_decode(Turns::inputsOf($next->prompts()[0]), true, flags: JSON_THROW_ON_ERROR), 'body'))->toBe(['Zpráva číslo 21.'])
+        ->and(Turns::all($scene->company)[1]->last_input_id)->toBe($ids[20]);
+});
+
 it('pomalejší worker rozsah tahu nevrátí za to, co mezitím vzal jiný', function () {
     $scene = Appointments::scene();
     $late = null;

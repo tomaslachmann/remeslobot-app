@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Domain\Geocoding\Drivers\GooglePlaces;
+
+use App\Domain\Geocoding\PlaceLocation;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Poloha místa v paměti jedné firmy (`geocoded_locations`). Podmínky Google (EEA Service Specific
+ * Terms, Places API, ověřeno v #816) dovolují uložit jen `place_id` a dočasně souřadnice, nejvýš
+ * 30 po sobě jdoucích kalendářních dnů. Text adresy ani dotaz sem proto nepatří.
+ *
+ * Technický log (ADR 0035): zapisuje se mimo `Actions::run`, je to jen paměť, kterou jde kdykoli
+ * zahodit a znovu získat. Firmu bere z `CompanyContext`; bez ní se nic nečte ani neukládá, takže
+ * poloha nemůže přejít k jiné firmě.
+ *
+ * @property string $company_id
+ * @property string $place_id
+ * @property float $latitude
+ * @property float $longitude
+ */
+final class CachedLocation extends Model
+{
+    use MassPrunable;
+
+    public $timestamps = false;
+
+    public $incrementing = false;
+
+    protected $table = 'geocoded_locations';
+
+    protected $guarded = [];
+
+    /** Platná poloha z paměti firmy, jinak null. Čas bere z databáze, stejně jako zápis. */
+    public static function recall(string $placeId): ?PlaceLocation
+    {
+        $companyId = CompanyContext::current();
+        if ($companyId === null) {
+            return null;
+        }
+        $row = CompanyContext::run($companyId, fn () => self::query()
+            ->where('company_id', $companyId)
+            ->where('place_id', $placeId)
+            ->whereRaw('expires_at > now()')
+            ->first());
+
+        return $row === null ? null : PlaceLocation::of($row->latitude, $row->longitude);
+    }
+
+    /** Uloží čerstvou polohu z Google; lhůta běží znovu, protože je to nová odpověď. */
+    public static function remember(string $placeId, float $latitude, float $longitude, int $days): void
+    {
+        $companyId = CompanyContext::current();
+        if ($companyId === null) {
+            return;
+        }
+        CompanyContext::run($companyId, fn () => DB::insert(<<<'SQL'
+            insert into geocoded_locations (company_id, place_id, latitude, longitude, expires_at)
+            values (?, ?, ?, ?, now() + make_interval(days => ?))
+            on conflict (company_id, place_id) do update set
+                latitude = excluded.latitude,
+                longitude = excluded.longitude,
+                expires_at = excluded.expires_at
+            SQL, [$companyId, $placeId, $latitude, $longitude, $days]));
+    }
+
+    /**
+     * Maže retenční role: aplikace polohy jiných firem nevidí a mazat nesmí žádné.
+     *
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        return self::on(Connections::RETENTION)->whereRaw('expires_at <= now()');
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'latitude' => 'float',
+            'longitude' => 'float',
+        ];
+    }
+}

@@ -9,8 +9,12 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\NoteTool;
@@ -109,7 +113,6 @@ it('tah vezme každou zprávu, která přijde před dalším voláním, právě 
         Reply::withText('Letos ti dluží Novák, ráno ti to pošlu.'),
     ]);
     $last = $model->prompts()[2];
-    [$turn] = Turns::all($scene->company);
 
     expect(promptMessagesWith($last, LATE_INPUT))->toBe(1)
         ->and(promptMessagesWith($last, 'A pošli mi to ráno.'))->toBe(1)
@@ -248,4 +251,76 @@ it('odpověď s novým vstupem se neuloží: krok ani rozsah tahu se nerozejdou 
     expect(promptMessagesWith($resumed->prompts()[0], LATE_INPUT))->toBe(1)
         ->and(Turns::all($scene->company)[0])->state->toBe('done')->last_input_id->toBe($late)
         ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_user', 'text_assistant']);
+});
+
+it('rozsah tahu, který za běhu přerostl dávku vstupů, se čte celý i s nejnovější zprávou', function () {
+    $scene = Appointments::scene();
+    foreach (range(1, 19) as $i) {
+        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => "Zpráva {$i}."]);
+    }
+    $late = null;
+    // Dvacátá zpráva zaplní dávku tahu, jednadvacátá přijde za běhu.
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_note');
+        },
+        Reply::withText('Letos ti dluží Novák.'),
+    ]);
+    [$turn] = Turns::all($scene->company);
+    $range = CompanyContext::run($scene->company->id, fn () => app(ConversationTurnSubject::class)
+        ->inputs($scene->workerId, [], $turn->after_input_id, $turn->last_input_id, resume: true));
+
+    expect(json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR))->toHaveCount(20)
+        ->and($turn)->state->toBe('done')->last_input_id->toBe($late)
+        ->and($range->items)->toHaveCount(21)
+        ->and($range->last()->id)->toBe($late)
+        ->and(TradesmanTurns::run($scene))->toBeFalse()
+        ->and(Turns::all($scene->company))->toHaveCount(1);
+});
+
+it('pomalejší worker rozsah tahu nevrátí za to, co mezitím vzal jiný', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $later = null;
+    TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_note');
+        },
+        function () use ($scene, &$later) {
+            // Zatímco tohle volání běží, tah převzal jiný worker a vzal i další zprávu.
+            $later = tradesmanAdds($scene, 'A pošli mi to ráno.');
+            DB::connection(Connections::OWNER)->update('update assistant_turns set last_input_id = ?', [$later]);
+
+            return Reply::withText('Letos ti dluží Novák.');
+        },
+    ]);
+
+    expect($later)->not->toBe($late)
+        ->and(Turns::all($scene->company)[0])->state->toBe('done')->last_input_id->toBe($later);
+});
+
+it('rychlejší worker rozsah tahu posune dál, i když ho mezitím posunul pomalejší na dřívější zprávu', function () {
+    $scene = Appointments::scene();
+    $first = null;
+    $second = null;
+    TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$first, &$second) {
+            $first = tradesmanAdds($scene, LATE_INPUT);
+            $second = tradesmanAdds($scene, 'A pošli mi to ráno.');
+
+            return noteCall('call_note');
+        },
+        function () use (&$first) {
+            // Volání nese obě zprávy; pomalejší worker, který stihl přečíst jen první, mezitím zapsal svůj posun.
+            DB::connection(Connections::OWNER)->update('update assistant_turns set last_input_id = ?', [$first]);
+
+            return Reply::withText('Letos ti dluží Novák, ráno ti to pošlu.');
+        },
+    ]);
+
+    expect(Turns::all($scene->company)[0])->state->toBe('done')->last_input_id->toBe($second);
 });

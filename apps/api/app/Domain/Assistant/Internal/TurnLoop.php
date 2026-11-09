@@ -17,6 +17,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -114,16 +115,17 @@ final readonly class TurnLoop
                 return;
             }
             $arrived = $this->arrived($turn, $subject, $mode);
+            $shifts = ! $arrived->isEmpty();
 
-            if ($arrived->isEmpty()) {
-                [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
-
-                continue;
+            if ($shifts) {
+                $prompt = $prompt->followedBy($this->context->inputs($arrived));
             }
-            $prompt = $prompt->followedBy(Message::user($arrived->envelopeJson()));
-            [$reply, $replySeq] = $this->ask->ask($turn, $prompt, lastInputId: $arrived->last()->id);
-            $turn = $this->journal->current($turn);
-            $inputs = $this->inputs($turn, $subject);
+            [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
+
+            if ($shifts) {
+                $turn = $this->journal->current($turn);
+                $inputs = $this->inputs($turn, $subject);
+            }
         }
 
         $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
@@ -197,7 +199,7 @@ final readonly class TurnLoop
     private function arrived(AssistantTurn $turn, TurnSubject $subject, TurnMode $mode): TurnInputs
     {
         return $mode->takesInputsMidTurn()
-            ? CompanyContext::run($turn->companyId, fn () => $this->sources->inputsAfter($turn, $subject, $mode->sources(), $turn->lastInputId))
+            ? CompanyContext::run($turn->companyId, fn () => $this->sources->of($turn)->arrived($turn, $subject, $mode->sources()))
             : new TurnInputs([], null);
     }
 

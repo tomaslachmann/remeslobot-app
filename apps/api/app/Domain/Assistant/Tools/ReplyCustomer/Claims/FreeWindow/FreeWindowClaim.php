@@ -139,7 +139,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         }
         $held = app(StoredAppointments::class)->heldIn($window->workerUserId, [$during], []);
 
-        return array_any(Appointment::query()->whereKey($held)->pluck('job_id')->all(), fn (string $job): bool => app(JobLookup::class)->ofPerson($person, $job) !== null);
+        return Appointment::query()->whereKey($held)->get()->contains(fn (Appointment $appointment): bool => app(JobLookup::class)->ofPerson($person, $appointment->job_id) !== null);
     }
 
     /** Celé okno, nebo čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */

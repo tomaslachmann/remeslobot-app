@@ -32,7 +32,7 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
 {
     public const string NAME = 'appointment';
 
-    public const string AWAITING_TRADESMAN ='Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Když k němu otázka čeká z dřívějška (pending_questions), nejdřív na ni odkaž přes ask_tradesman s waiting_for, ať řemeslník nedostane druhou. Pak zákazníkovi vlastními slovy napiš, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
+    public const string AWAITING_TRADESMAN = 'Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Když k němu otázka čeká z dřívějška (pending_questions), nejdřív na ni odkaž přes ask_tradesman s waiting_for, ať řemeslník nedostane druhou. Pak zákazníkovi vlastními slovy napiš, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
 
     public function __construct(private JobLookup $jobs) {}
 

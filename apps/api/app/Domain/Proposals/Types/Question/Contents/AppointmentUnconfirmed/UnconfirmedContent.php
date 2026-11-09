@@ -54,7 +54,6 @@ final readonly class UnconfirmedContent extends QuestionContentModule
 
     public function appointmentIds(array $payload): array
     {
-        /** @var list<string> validate() hlídá UUID */
-        return [$payload['appointment_id']];
+        return [(string) PayloadFields::id($payload, 'appointment_id', 'invalid_payload')];
     }
 }

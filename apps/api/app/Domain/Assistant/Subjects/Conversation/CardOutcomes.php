@@ -2,23 +2,33 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
+use App\Domain\Appointments\Calendar\AppointmentParts;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
+use App\Support\Time\SpokenTime;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 
 /**
  * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
  * vyřídila, má v dalším tahu jako data. Výsledek, zákazník a místnost, kterou má subjekt karty,
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}
- * znaků a stav: zpráva ve frontě nebo vrácená neodešla). Kdo a co chtěl, říká jen druh návrhu;
- * poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
+ * znaků a stav: zpráva ve frontě nebo vrácená neodešla). U karty nad termínem i ten termín, jak
+ * je teď (potvrzení zákazníkovi jde mimo zprávu karty a termín se může později zrušit). Kdo a co
+ * chtěl, říká jen druh návrhu; poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
+ *
+ * @phpstan-import-type AppointmentPart from AppointmentParts
  */
 final readonly class CardOutcomes
 {
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
@@ -33,6 +43,8 @@ final readonly class CardOutcomes
         $rooms = $this->proposals->customerRoomsOf($settled);
         $asked = $this->proposals->customerMessagesOf($settled);
         $messages = $this->messages->ofProposals(array_map(fn (Proposal $proposal) => $proposal->id, $settled));
+        $appointments = $this->appointments->ofSettled($settled);
+        $timezone = Company::current()->timezone;
 
         $outcomes = [];
         foreach ($settled as $proposal) {
@@ -51,9 +63,26 @@ final readonly class CardOutcomes
                     'status' => $message['status'],
                 ], fn (mixed $value) => $value !== null),
                 'customer_message' => $customerMessage?->forModel(),
-            ], fn (mixed $value) => $value !== null);
+                'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
+            ], fn (mixed $value) => $value !== null && $value !== []);
         }
 
         return $outcomes;
+    }
+
+    /**
+     * Termín s časem hotovým česky v pásmu firmy, bez ISO časů: den v týdnu řekne kód, Bára ho
+     * z čísel nepočítá.
+     *
+     * @param  AppointmentPart  $part
+     * @return array<string, mixed>
+     */
+    private function spoken(array $part, Timezone $timezone): array
+    {
+        return array_filter([
+            ...array_diff_key($part, ['start' => true, 'end' => true]),
+            'from' => SpokenTime::of(CarbonImmutable::parse($part['start']), $timezone),
+            'until' => SpokenTime::of(CarbonImmutable::parse($part['end']), $timezone),
+        ], fn (mixed $value) => $value !== null);
     }
 }

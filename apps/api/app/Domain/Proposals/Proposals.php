@@ -6,7 +6,6 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerProposal;
@@ -35,7 +34,7 @@ use LogicException;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private AppointmentParts $appointmentParts, private CustomerMessages $customerMessages) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages) {}
 
     /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
@@ -185,19 +184,18 @@ final readonly class Proposals
             ? array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all())
             : array_reverse(array_values($this->open()->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
         $stored = array_map($this->stored(...), $proposals);
-        $ids = array_values(array_unique(array_merge(...array_column($stored, 'appointment_ids'))));
-        $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);
+        $appointments = $this->appointments->read(array_column($stored, 'appointment_ids'));
         $messages = $this->customerMessagesOf($proposals);
         $rooms = $this->customerRoomsOf($proposals);
 
-        return array_map(fn (Proposal $proposal, array $read) => new OpenProposal(
+        return array_map(fn (Proposal $proposal, array $read, array $listed) => new OpenProposal(
             $proposal,
             $read['options'],
-            array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $read['appointment_ids']), is_array(...))),
+            $listed,
             $messages[$proposal->id] ?? null,
             $rooms[$proposal->id]['room_id'] ?? null,
             $rooms[$proposal->id]['customer'] ?? null,
-        ), $proposals, $stored);
+        ), $proposals, $stored, $appointments);
     }
 
     /**
@@ -279,7 +277,7 @@ final readonly class Proposals
      * odmítnutí tu je chyba v datech nebo v modulu, ne vstup, který opraví klient. Bez closure:
      * ta by odmítnutí podle `DeferredClosureThrowsRule` přičetla volajícímu až do kontraktu API.
      *
-     * @return array{options: AnswerOptions, appointment_ids: list<string>, customer_input_id: string|null} ID malými písmeny jako v databázi, termíny bez opakování
+     * @return array{options: AnswerOptions, appointment_ids: list<string>, customer_input_id: string|null} ID vstupu malými písmeny jako v databázi
      */
     private function stored(Proposal $proposal): array
     {
@@ -289,7 +287,7 @@ final readonly class Proposals
 
             return [
                 'options' => $type->answerOptions($proposal),
-                'appointment_ids' => array_values(array_unique(array_map(strtolower(...), $type->appointmentIds($proposal)))),
+                'appointment_ids' => $type->appointmentIds($proposal),
                 'customer_input_id' => $input === null ? null : strtolower($input),
             ];
         } catch (Rejection $e) {

@@ -21,8 +21,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Navazující tah (CONTEXT: Navazující tah; #731, #810): vstupem jsou jen slova řemeslníka z návrhu, na který
- * tah navazuje (jeho věta, nebo možnost, kterou ťukl), ne odpovědi z jiných karet. U tlačítka má Bára i svou
- * otázku, „Ano“ samo nic neříká. Vyřízené zprávy má v historii až do konce místnosti, aby
+ * tah navazuje (jeho věta, možnost, kterou ťukl, nebo vlastní slova na kartě), ne odpovědi z jiných karet. Jsou to
+ * data, ne pokyn mimo kontrolu tvrzení. U odpovědi na kartu má Bára i svou otázku, „Ano“ samo nic neříká. Vyřízené zprávy má v historii až do konce místnosti, aby
  * věděla, co už zákazník dostal; druhou šablonu předání zákazník nedostane, tu už má.
  */
 final readonly class FollowUpSource implements TurnSource

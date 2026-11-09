@@ -45,10 +45,7 @@ final readonly class TextContent extends QuestionContentModule
 
     /**
      * Odpověď kód neprovede: v rozhovoru ji parťák dostane jako řemeslníkovu zprávu ({@see self::spokenQuestion()}),
-     * vybranou možnost na otázku z `ask_tradesman` předá zákazníkovi ({@see self::relaysAnswer()}).
-     *
-     * TODO(#216): pokračování tahu po odpovědi vlastními slovy na otázku z `ask_tradesman`;
-     * zákazník slyšel „napíšu mu to“, ale tahle odpověď k němu dnes nedojde.
+     * odpověď na otázku z `ask_tradesman` předá zákazníkovi ({@see self::relaysAnswer()}).
      */
     public function command(array $payload, array $answer): null
     {
@@ -71,12 +68,13 @@ final readonly class TextContent extends QuestionContentModule
     }
 
     /**
-     * Rychlé tlačítko je odpověď, kterou chce zákazník slyšet (zakladatel 9. 11. 2026: „Bára to předá
-     * sama (Recommended)“, #810). Rozhodnutí se týká jen tlačítek; vlastní slova na kartě nepředává.
+     * Rychlé tlačítko i vlastní slova jsou odpověď, kterou chce zákazník slyšet (zakladatel 9. 11. 2026:
+     * „Bára to předá sama (Recommended)“, u tlačítek #810, u vlastních slov #827). Co z vlastních slov
+     * platí pro zákazníka a co je pokyn pro ni, pozná Bára; kód text nerozebírá (ADR 0041).
      */
     public function relaysAnswer(array $answer): bool
     {
-        return is_string($answer['option'] ?? null);
+        return is_string($answer['option'] ?? $answer['text'] ?? null);
     }
 
     /** Zeptala se ho a čeká: odpověď tlačítkem je totéž co odeslaný text (zakladatel 8. 11. 2026, #703). */

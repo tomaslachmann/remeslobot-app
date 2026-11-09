@@ -96,7 +96,8 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         $modes = [];
         foreach ($covering + $active + $queued as $id => $turn) {
             // Karty zavřít dřív, než se Jana dočká nového tahu: ten je pak v kontextu nevidí.
-            $closed = isset($covering[$id]) ? $this->close($event, fn (Builder $cards) => $cards->where('turn_id', $id)) : 0;
+            // Nástupce otázky z přiřazené místnosti leží u předchůdce (#619), vznikl ale z vrácené zprávy stejně jako karta u Jany.
+            $closed = isset($covering[$id]) ? $this->close($event, [$target, $event->aggregateId], fn (Builder $cards) => $cards->where('turn_id', $id)) : 0;
             $cardsClosed += $closed;
             $stopped = $this->stopReply($event, $turn, $payload['reopened_input_ids']);
             if (($closed > 0 || $stopped || isset($active[$id])) && ! $this->replyLeft($turn)) {
@@ -134,7 +135,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         foreach (RoomMessage::query()->whereKey($messageIds)->orderBy('id')->get() as $message) {
             foreach ($this->questions->all() as $question) {
                 $prefix = $question->keyPrefix($message->id);
-                $closed[] = [$question->closingNote($message), $this->close($event, fn (Builder $cards) => $cards->where('idempotency_key', 'like', "{$prefix}%"))];
+                $closed[] = [$question->closingNote($message), $this->close($event, [$event->payload['target_room_id']], fn (Builder $cards) => $cards->where('idempotency_key', 'like', "{$prefix}%"))];
             }
         }
 
@@ -142,14 +143,16 @@ final readonly class RoomUnassignmentSettlement implements Consumer
     }
 
     /**
-     * Zavře otevřené karty v místnosti, kterých se vrácení týká, a jen ty, které se podle svého modulu
+     * Zavře otevřené karty v místnostech `$roomIds`, kterých se vrácení týká, a jen ty, které se podle svého modulu
      * mají zavřít. Souběh s ťuknutím rozhodne podmíněný zápis: zavřená karta dostane odpověď „už
      * vyřízeno“, zodpovězená se nezavře.
+     *
+     * @param  list<string>  $roomIds
      */
-    private function close(StoredEvent $event, Closure $scope): int
+    private function close(StoredEvent $event, array $roomIds, Closure $scope): int
     {
         $query = Proposal::query()->where('subject_type', RoomSubject::NAME)
-            ->where('subject_id', $event->payload['target_room_id'])
+            ->whereIn('subject_id', $roomIds)
             ->whereIn('status', ProposalStatus::open());
         $scope($query);
 

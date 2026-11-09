@@ -21,7 +21,8 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Otázka řemeslníkovi z volání nástroje (#345, návrh §1.4): jediné místo, kde nástroj tahu
  * otázku položí (`ask_tradesman`, `ask_for_decision`, `note_from_customer` podle G3). Subjekt dává tah, nikdy
- * argument modelu; návrh nese klíč, tah a volání, takže obnovený tah druhou otázku nepoloží.
+ * argument modelu; u nahrazení je to subjekt předchůdce, a jen ze subjektů spojených se subjektem tahu (#619).
+ * Návrh nese klíč, tah a volání, takže obnovený tah druhou otázku nepoloží.
  * Kolik otázek tah položí, kód neomezuje (#345 Q1): každé volání je vlastní otázka.
  *
  * Co se ptá, určuje obsah z parametru (`kind` a pole modulu obsahu {@see QuestionContent}, který

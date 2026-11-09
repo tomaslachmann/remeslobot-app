@@ -10,6 +10,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rooms\IncomingMessage;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\RoomReturnScene;
@@ -17,6 +18,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
@@ -176,19 +178,56 @@ it('po vrácení přiřazení otázka zase patří jen Petrovi', function () {
         ->and(assignedFirstToolResult($petr))->not->toContain('už nečeká');
 });
 
-it('věta napsaná za přiřazení zůstane u řemeslníka, ale do Petrova tahu po vrácení nejde', function () {
+it('nástupce z tahu nad vrácenou zprávou zmizí, řemeslník ví proč a Bára se Petra zeptá znovu', function () {
     assignPetrToJana($this);
-    assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Jana říkala?'), Reply::withText('Doplnila jsem to.')]);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Petr dopsal?'), Reply::withText('Doplnila jsem to.')]);
     [, $written] = assignedRoomQuestions($this);
+    expect($written->subject_id)->toBe($this->petr->roomId);
+
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
+    [$notice] = RoomReturnScene::cards($this, NoticeType::NAME);
+    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(RoomReturnScene::cards($this, NoticeType::NAME))->toHaveCount(1)
+        ->and($notice->subject_id)->toBe($this->jana->roomId)
+        ->and($notice->payload['text'])->toContain('Přiřazení se vrátilo')
+        ->and(RoomReturnScene::reopenedTurns($this))->not->toBeEmpty()
+        ->and(Proposals::answer($this->company, $this->owner->id, $written->id, ['text' => 'Pozdě.'])->rejectionCode('none'))->toBe('already_decided');
+
+    $model = assignedRoomTurn($this, [Reply::withText('Zeptám se znovu.')], $this->petr->roomId);
+    expect($model->prompts()[0]->system)->not->toContain($written->id, 'co Petr dopsal');
+});
+
+it('otázka z doby před přiřazením po vrácení zůstane, i když tah vzal vrácenou zprávu', function () {
+    assignPetrToJana($this);
+    assignedRoomTurn($this, [assignedWaitingOn($this->asked->id), Reply::withText('Čekám.')]);
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    $kept = Proposals::load($this->company, $this->asked->id);
+    expect($kept->status)->toBe(ProposalStatus::Pending)->and($kept->subject_id)->toBe($this->petr->roomId);
+});
+
+it('nástupce z tahu jen nad Janinými zprávami po vrácení zůstane, ale jeho text do Petrova tahu nejde', function () {
+    RoomReturnScene::assign($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Jana říkala?'), Reply::withText('Doplnila jsem to.')]);
+    [, $written] = assignedRoomQuestions($this);
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $written->id)->subject_id)->toBe($this->petr->roomId)
+        ->and(RoomReturnScene::cards($this, NoticeType::NAME))->toBe([]);
+
+    expect(Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'after-return', 'Petr se ozval znovu.', conversationKey: 'petr'))->roomId)->toBe($this->petr->roomId);
     $model = assignedRoomTurn($this, [assignedReplacing($written->id), Reply::withText('Dobře.')], $this->petr->roomId);
 
     expect($model->prompts()[0]->system)->toContain($written->id)->not->toContain('co Jana říkala')
         ->and(assignedFirstToolResult($model))->toContain('Tuhle otázku nahradit nejde')
-        ->and(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Pending)
-        ->and(Proposals::load($this->company, $written->id)->subject_id)->toBe($this->petr->roomId);
+        ->and(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Pending);
 });
 
 it('otázku cizí firmy tah nad přiřazenou místností nevidí ani se na ni nenaváže', function () {

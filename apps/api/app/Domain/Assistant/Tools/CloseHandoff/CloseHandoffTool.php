@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -222,7 +223,7 @@ final readonly class CloseHandoffTool implements TurnTool
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
 
         foreach ($inputs->items as $input) {
-            if (self::containsWholeWords(Str::squish($input->body), $words)) {
+            if ($input->from !== TurnInput::FROM_FAILED_DECISION && self::containsWholeWords(Str::squish($input->body), $words)) {
                 return true;
             }
         }

@@ -96,6 +96,14 @@ it.each([
   expect(textsOf(card)).toEqual([SENTENCE, `${who} · ${STAMP}`, '„Kdy přijedete?“', 'Otevřít místnost']);
 });
 
+it('jméno ze zprávy má přednost před zákazníkem místnosti', async () => {
+  const proposal = handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kdy přijedete?', truncated: false, ...received }, 'r-1');
+  const card = await showCard({ ...proposal, customer: { id: 'person-2', name: 'Petr Novák', short_name: 'Novák', initial: 'N', name_forms: null, identifier: '+420777123456' } });
+
+  expect(textsOf(card)).toContain(`Horáková · ${STAMP}`);
+  expect(textsOf(card)).not.toContain(`Novák · ${STAMP}`);
+});
+
 it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen hlavičku, žádné prázdné uvozovky', async (text) => {
   const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false, ...received }));
 

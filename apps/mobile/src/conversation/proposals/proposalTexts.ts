@@ -1,5 +1,7 @@
 import type { ProposalType } from './proposalModule';
 
+const forCustomer = 'Pro zákazníka';
+
 /**
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
@@ -9,8 +11,6 @@ import type { ProposalType } from './proposalModule';
  * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
  * `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
  */
-const forCustomer = 'Pro zákazníka';
-
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
   arrived: {
@@ -56,7 +56,7 @@ export const proposalTexts = {
     decline: 'Rozhodnu sám.',
   },
   /**
-   * `unnamed`: popisek karty kdo a co chtěl u zákazníka bez jména, volba agenta k #171. `truncated`:
+   * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
    * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání
    * (sleva, stížnost, termín práce) jsou volba agenta k #712.
    */

@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -20,7 +21,7 @@ use App\Domain\Assistant\Tools\TurnTool;
  * navazující tah bez zprávy zákazníkovi a bez předání. Jestli to řemeslník chce, posoudí Bára z jeho slov,
  * kód je nečte (ADR 0041).
  *
- * Projde jen v navazujícím tahu ({@see \App\Domain\Assistant\Sources\TurnSource::followsUp()}); v tahu nad
+ * Projde jen v navazujícím tahu ({@see TurnSource::followsUp()}); v tahu nad
  * zprávou zákazníka by zákazník zůstal bez odpovědi, tam ho nástroj odmítne. Tah, který ho použil, je
  * vyřízený ({@see self::skipped()}). Když Bára neodpoví ani ho nepoužije, záloha zůstává: předání se neztratí.
  * Nic nezapisuje ani neposílá, třída rizika je čtení (značka `Free`).

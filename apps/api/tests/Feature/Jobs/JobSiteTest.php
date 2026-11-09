@@ -239,8 +239,37 @@ it('adresu, kterou uložit nejde, odmítne a zakázku nechá být', function (st
     'prázdné nabídnuté místo' => ['Dlouhá 12, Kolín', ['place-kolin', ''], 'invalid_offered_places'],
     'nabídnuté místo není text' => ['Dlouhá 12, Kolín', ['place-kolin', 123], 'invalid_offered_places'],
     'nabídnuté místo je seznam' => ['Dlouhá 12, Kolín', [['place-kolin']], 'invalid_offered_places'],
+    'přerostlé nabídnuté místo' => ['Dlouhá 12, Kolín', [str_repeat('p', 513)], 'invalid_offered_places'],
     'příliš mnoho nabídnutých míst' => ['Dlouhá 12, Kolín', array_map(fn (int $i) => "place-{$i}", range(0, SetJobSite::MAX_OFFERED_PLACES)), 'invalid_offered_places'],
 ]);
+
+it('adresa i nabídka přesně na hranici mezí projdou', function () {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    $address = str_repeat('a', SetJobSite::MAX_ADDRESS_LENGTH);
+    $offered = [str_repeat('p', 512), ...array_map(fn (int $i) => "place-{$i}", range(2, SetJobSite::MAX_OFFERED_PLACES))];
+
+    $result = Jobs::run($a, new SetJobSite($jobId, $address, offeredPlaceIds: $offered));
+
+    $job = Jobs::load($a, $jobId);
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($job->site())->toEqual(new JobSite($address))
+        ->and($job->offeredPlaceIds())->toBe($offered)
+        ->and($offered)->toHaveCount(SetJobSite::MAX_OFFERED_PLACES);
+});
+
+it('adresa spolu s místem je vada příkazu i u uzavřené zakázky', function () {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Lost, CloseReason::Price));
+
+    $both = Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', 'place-kolin'));
+    $neither = Jobs::run($a, new SetJobSite($jobId, null));
+
+    expect([$both->data['code'], $neither->data['code']])->toBe(['invalid_job_site', 'invalid_job_site'])
+        ->and(Jobs::load($a, $jobId)->site())->toBeNull();
+});
 
 it('opakovaný příkaz se stejným klíčem místo nezapíše podruhé', function () {
     [$a] = Companies::two();
@@ -287,6 +316,7 @@ it('databáze nepustí ověřené místo bez adresy ani spolu s nabídkou', func
 })->with([
     'místo bez adresy' => ["job_site_place_id = 'place-kolin'"],
     'nabídka bez adresy' => ["job_site_offered_place_ids = '[\"place-kolin\"]'"],
+    'prázdné místo' => ["job_site_address = 'Dlouhá 12', job_site_place_id = ' '"],
     'místo i nabídka' => ["job_site_address = 'Dlouhá 12', job_site_place_id = 'place-kolin', job_site_offered_place_ids = '[\"place-kolin\"]'"],
     'nabídka není seznam' => ["job_site_address = 'Dlouhá 12', job_site_offered_place_ids = '{}'"],
 ]);

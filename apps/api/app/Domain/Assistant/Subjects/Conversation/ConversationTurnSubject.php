@@ -23,8 +23,9 @@ use Illuminate\Support\Str;
 /**
  * Rozhovor řemeslníka s parťákem jako subjekt tahu (CONTEXT: Rozhovor; #219). ID subjektu je
  * uživatel, jemuž rozhovor patří. Vstupy jsou záznamy, které napsal řemeslník (podle autora druhu
- * záznamu, ne podle jména druhu), v pořadí `seq`; tah jich vezme nejvýš {@see self::INPUT_LIMIT}
- * nejstarších nezodpovězených. Kanály místnosti (`$sources`) se rozhovoru netýkají.
+ * záznamu, ne podle jména druhu), v pořadí `seq`; tah jich najednou vezme nejvýš
+ * {@see self::INPUT_LIMIT} nejstarších nezodpovězených (na začátku i při každém dobrání za běhu).
+ * Kanály místnosti (`$sources`) se rozhovoru netýkají.
  *
  * Čte v `UserContext` vlastníka rozhovoru (RLS `company_user_owner`) a ve firmě z
  * `CompanyContext::run()` volajícího.
@@ -62,10 +63,15 @@ final readonly class ConversationTurnSubject implements TurnSubject
             return new TurnInputs([], null);
         }
 
-        return UserContext::run($subjectId, function () use ($afterId, $untilId): TurnInputs {
-            $query = ConversationEntry::query()->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orderBy('seq')->limit(self::INPUT_LIMIT);
+        return UserContext::run($subjectId, function () use ($afterId, $untilId, $resume): TurnInputs {
+            $query = ConversationEntry::query()->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orderBy('seq');
             $this->bound($query, '>', $afterId);
             $this->bound($query, '<=', $untilId);
+
+            // Rozsah založeného tahu (`$resume`) se čte celý: za běhu mohl dávku přerůst (#844) a oříznutí by ubralo nejnovější vstup.
+            if (! $resume) {
+                $query->limit(self::INPUT_LIMIT);
+            }
 
             $entries = array_values($query->get()->all());
             $answers = $this->digest->answers($entries);

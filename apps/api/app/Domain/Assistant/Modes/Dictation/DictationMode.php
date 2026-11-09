@@ -83,6 +83,12 @@ final readonly class DictationMode implements TurnMode
         return false;
     }
 
+    /** Vstupy z běhu tahu nebere (`TurnMode::takesInputsMidTurn()`). */
+    public function takesInputsMidTurn(): bool
+    {
+        return false;
+    }
+
     public function seesPendingQuestions(): bool
     {
         return false;

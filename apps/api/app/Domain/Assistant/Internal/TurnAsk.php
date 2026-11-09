@@ -29,12 +29,13 @@ final readonly class TurnAsk
      * převzal jiný požadavek, se nezapíše a volání skončí {@see TurnAbandoned}.
      *
      * @param  (Closure(): bool)|null  $owns  vlastní tah pořád svůj subjekt? `null` = nehlídá se
+     * @param  list<string>  $arrivedIds  vstupy z běhu tahu, které volání neslo, v pořadí subjektu; s krokem odpovědi posunou rozsah tahu
      * @return array{Reply, int} odpověď a pořadí jejího kroku
      *
      * @throws ModelFailed když model selže
      * @throws TurnAbandoned když tah mezitím převzal jiný požadavek
      */
-    public function ask(AssistantTurn $turn, Prompt $prompt, ?Closure $owns = null): array
+    public function ask(AssistantTurn $turn, Prompt $prompt, ?Closure $owns = null, array $arrivedIds = []): array
     {
         $owned = $owns ?? fn (): bool => true;
 
@@ -52,6 +53,6 @@ final readonly class TurnAsk
             throw new TurnAbandoned($turn->id);
         }
 
-        return [$reply, $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'))];
+        return [$reply, $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'), $arrivedIds)];
     }
 }

@@ -165,5 +165,7 @@ it('skončený tah databáze nedovolí změnit ani vrátit do běhu', function (
     $update = fn (array $values) => CompanyContext::run($a->id, fn () => DB::connection(Connections::LOG)->table('assistant_turns')->update($values), Connections::LOG);
 
     expect(fn () => $update(['state' => 'running']))->toThrow(QueryException::class, 'už skončil')
-        ->and(fn () => $update(['last_input_id' => (string) Str::uuid7()]))->toThrow(QueryException::class, 'permission denied');
+        // Rozsah vstupů smí posunout jen běžící tah (#844), ostatní sloupce role nezmění vůbec.
+        ->and(fn () => $update(['last_input_id' => (string) Str::uuid7()]))->toThrow(QueryException::class, 'už skončil')
+        ->and(fn () => $update(['after_input_id' => (string) Str::uuid7()]))->toThrow(QueryException::class, 'permission denied');
 });

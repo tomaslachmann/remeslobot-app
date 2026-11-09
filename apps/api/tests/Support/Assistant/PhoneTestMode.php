@@ -96,6 +96,11 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->parallelToolCalls();
     }
 
+    public function takesInputsMidTurn(): bool
+    {
+        return false;
+    }
+
     public function seesPendingQuestions(): bool
     {
         return $this->customer->seesPendingQuestions();

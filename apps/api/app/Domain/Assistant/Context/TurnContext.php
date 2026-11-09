@@ -61,7 +61,7 @@ final readonly class TurnContext
 
         return new Prompt(
             system: $this->subject($mode, $turn, $subject, $inputs),
-            messages: [Message::user($inputs->envelopeJson())],
+            messages: [$this->inputs($inputs)],
             purpose: Prompt::PURPOSE_TURN,
             tools: $this->definitions($turn->mode),
             effort: $mode->effort(),
@@ -73,6 +73,15 @@ final readonly class TurnContext
                 PrefixSegment::long($this->company($mode, $turn, $inputs)),
             ],
         );
+    }
+
+    /**
+     * Vrstva 6: vstupy v obalu jako zpráva uživatele. Stejně na začátku tahu i pro to, co přišlo
+     * za jeho běhu (#844).
+     */
+    public function inputs(TurnInputs $inputs): Message
+    {
+        return Message::user($inputs->envelopeJson());
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -35,6 +36,11 @@ use InvalidArgumentException;
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
+ *
+ * Co řemeslník dopíše, než tah znovu zavolá model ({@see TurnMode::takesInputsMidTurn()}), přijde
+ * jako další zpráva uživatele v obalu vrstvy 6 a řemeslník dostane jednu odpověď (#844). Rozsah
+ * vstupů tahu se posune až s uloženou odpovědí toho volání: obnova tak vstupy najde v záznamu
+ * volání a nevezme je dvakrát, a když se odpověď neuložila, vezme je znovu poprvé.
  *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
  * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
@@ -108,7 +114,18 @@ final readonly class TurnLoop
 
                 return;
             }
-            [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
+            $arrived = $this->arrived($turn, $subject, $mode);
+            $shifts = ! $arrived->isEmpty();
+
+            if ($shifts) {
+                $prompt = $prompt->followedBy($this->context->inputs($arrived));
+            }
+            [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
+
+            if ($shifts) {
+                $turn = $this->journal->current($turn);
+                $inputs = $this->inputs($turn, $subject);
+            }
         }
 
         $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
@@ -176,6 +193,14 @@ final readonly class TurnLoop
         $channels = $this->modes->of($turn->mode)->sources();
 
         return CompanyContext::run($turn->companyId, fn () => $this->sources->of($turn)->inputs($turn, $subject, $channels));
+    }
+
+    /** Vstupy, které přišly po posledním vstupu tahu; režim, který je za běhu nebere, žádné. */
+    private function arrived(AssistantTurn $turn, TurnSubject $subject, TurnMode $mode): TurnInputs
+    {
+        return $mode->takesInputsMidTurn()
+            ? CompanyContext::run($turn->companyId, fn () => $this->sources->of($turn)->arrived($turn, $subject, $mode->sources()))
+            : new TurnInputs([], null);
     }
 
     /**

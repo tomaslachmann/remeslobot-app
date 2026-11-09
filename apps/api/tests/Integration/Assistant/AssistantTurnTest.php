@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Persona\AssistantGender;
@@ -252,6 +253,42 @@ it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě po
         ->and($second->after_input_id)->toBe($first->last_input_id)
         ->and(Queue::pushed(RunAssistantTurn::class))->toHaveCount(1);
 });
+
+it('zákazník dopíše, zatímco tah čeká na nástroj: tah zprávu nevezme a další tah vezme jen ji (#844)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $sms = Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.');
+    $room = (string) $sms->roomId;
+    $model = FakeModel::swap([
+        function () use ($a) {
+            Rooms::sms($a, CUSTOMER_PHONE, 'A ještě protéká kohoutek.');
+
+            return Reply::withToolCall('lookup', [], id: 'call_lookup');
+        },
+        Reply::withText('Předám to.'),
+        Reply::withText('I tohle předám.'),
+    ]);
+    Queue::fake();
+
+    app()->call([new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer), 'handle']);
+    [$first] = Turns::all($a);
+
+    // Druhé volání po výsledku nástroje nese jen vstup, výzvu k nástroji a jeho výsledek.
+    expect($model->prompts())->toHaveCount(2)
+        ->and($model->prompts()[1]->messages)->toHaveCount(3)
+        ->and(Turns::inputsOf($model->prompts()[1]))->toContain('Kape mi baterie.')->not->toContain('kohoutek')
+        ->and($first->last_input_id)->toBe($sms->messageId);
+
+    Queue::assertPushed(RunAssistantTurn::class, 1);
+    app()->call([Queue::pushed(RunAssistantTurn::class)->first(), 'handle']);
+    [, $second] = Turns::all($a);
+
+    expect(Turns::inputsOf($model->prompts()[2]))->toContain('kohoutek')->not->toContain('Kape')
+        ->and($second->after_input_id)->toBe($sms->messageId);
+});
+
+it('diktát a Hlídač vstupy za běhu tahu neberou (#844)', function (AssistantMode $mode) {
+    expect(app(TurnModes::class)->of($mode)->takesInputsMidTurn())->toBeFalse();
+})->with([AssistantMode::Dictation, AssistantMode::Watcher]);
 
 it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instrukce, nástroje a nastavení modelu', function () {
     $a = Companies::create('Hájek instalatérství');

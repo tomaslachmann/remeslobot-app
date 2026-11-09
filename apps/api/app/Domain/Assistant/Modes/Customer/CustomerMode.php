@@ -122,6 +122,12 @@ final readonly class CustomerMode implements ScriptedMode
         return false;
     }
 
+    /** Vstupy z běhu tahu nebere (`TurnMode::takesInputsMidTurn()`). */
+    public function takesInputsMidTurn(): bool
+    {
+        return false;
+    }
+
     public function seesPendingQuestions(): bool
     {
         return true;

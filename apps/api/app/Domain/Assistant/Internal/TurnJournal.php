@@ -35,6 +35,12 @@ final class TurnJournal
             ->first()?->turn());
     }
 
+    /** Tah, jak je uložený teď: s rozsahem vstupů, který se za běhu posunul (#844). */
+    public function current(AssistantTurn $turn): AssistantTurn
+    {
+        return CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->firstOrFail()->turn());
+    }
+
     /** Běží tah režimu `$mode`, který se naposledy zapsal v posledních sekundách (čas databáze)? */
     public function runningSince(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, int $maxAgeSeconds): bool
     {
@@ -112,13 +118,28 @@ final class TurnJournal
 
     /**
      * Odpověď modelu s id záznamu volání a v téže transakci model a útrata volání do součtů
-     * tahu. Vrátí `seq` kroku: „krok“ v klíči idempotence nástrojů.
+     * tahu. Vrátí `seq` kroku: „krok“ v klíči idempotence nástrojů. S `$arrivedIds` v téže
+     * transakci posune rozsah vstupů tahu na poslední z nich: krok a rozsah se po pádu nerozejdou.
+     *
+     * Rozsah jde jen dopředu: posune se, jen když teď končí vstupem, který je v pořadí subjektu
+     * před novým koncem (konec, se kterým worker vstupy četl, nebo dřívější z přečtených). Pomalejší
+     * worker po převzetí tahu tak rozsah nevrátí za to, co mezitím vzal rychlejší. Pojistka chrání
+     * kurzor, ne obsah odpovědi: krok pomalejšího workeru se zapíše i tak a jeho odpověď novější
+     * vstupy neviděla.
+     *
+     * @param  list<string>  $arrivedIds  vstupy z běhu tahu, které volání neslo, v pořadí subjektu
      */
-    public function recordReply(AssistantTurn $turn, string $modelCallId): int
+    public function recordReply(AssistantTurn $turn, string $modelCallId, array $arrivedIds = []): int
     {
-        return $this->write($turn->companyId, function () use ($turn, $modelCallId): int {
+        return $this->write($turn->companyId, function () use ($turn, $modelCallId, $arrivedIds): int {
             $seq = $this->append($turn, TurnStepKind::ModelReply, ['model_call_id' => $modelCallId]);
             $this->addCost($turn, $modelCallId);
+
+            if ($arrivedIds !== []) {
+                TurnRecord::on(Connections::LOG)->whereKey($turn->id)
+                    ->whereIn('last_input_id', [$turn->lastInputId, ...array_slice($arrivedIds, 0, -1)])
+                    ->update(['last_input_id' => $arrivedIds[array_key_last($arrivedIds)]]);
+            }
 
             return $seq;
         });

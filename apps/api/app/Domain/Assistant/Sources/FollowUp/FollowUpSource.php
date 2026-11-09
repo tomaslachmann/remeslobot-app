@@ -49,6 +49,12 @@ final readonly class FollowUpSource implements TurnSource
             : new TurnInputs([], null);
     }
 
+    /** Vstupem jsou jen slova řemeslníka z návrhu; co zákazník dopíše za běhu, čeká na běžný tah. */
+    public function arrived(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs
+    {
+        return new TurnInputs([], null);
+    }
+
     public function checkFacts(AssistantTurn $turn): array
     {
         $proposal = $this->proposal($turn);

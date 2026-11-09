@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Sources;
 
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -22,6 +23,15 @@ interface TurnSource extends Named
      * @param  list<string>  $channels  kanály, které režim tahu zpracovává
      */
     public function inputs(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs;
+
+    /**
+     * Vstupy, které přibyly po posledním vstupu tahu (výlučně) za jeho běhu (#844). Ptá se jen tah
+     * v režimu s {@see TurnMode::takesInputsMidTurn()}. Prázdné = nic nepřibylo, nebo zdroj další
+     * vstupy za běhu nemá.
+     *
+     * @param  list<string>  $channels  kanály, které režim tahu zpracovává
+     */
+    public function arrived(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs;
 
     /**
      * Podklady, které kód dodává kontrole odpovědi vedle tvrzení; o ně se smí opřít tvrzení s `rests_on`.

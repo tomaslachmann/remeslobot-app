@@ -106,6 +106,12 @@ final class TradesmanTestMode implements TurnMode
         return self::$parallel;
     }
 
+    /** Běží nad místností, kde platí „jedna zpráva za tah“; vstupy za běhu bere jen skutečný režim řemeslníka (`MidTurnInputTest`). */
+    public function takesInputsMidTurn(): bool
+    {
+        return false;
+    }
+
     public function seesPendingQuestions(): bool
     {
         return false;

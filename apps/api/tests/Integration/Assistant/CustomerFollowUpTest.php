@@ -14,8 +14,13 @@ use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\Source\SourceStep;
 use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
+use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Subjects\TurnInput;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -67,6 +72,25 @@ beforeEach(function () {
     $this->scene = Appointments::scene();
     // Konzumenti začínají od chvíle, kdy poprvé běží (StartFrom::Now): tady si založí kurzor.
     app(EventConsumers::class)->run();
+});
+
+it('navazující tah nebere, co zákazník dopíše za jeho běhu: to čeká na běžný tah (#844)', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room));
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá a pošle vám nabídku.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+    Rooms::sms($company, '+420602111222', 'A kdy to bude?');
+
+    $subject = app(TurnSubjects::class)->get(RoomTurnSubject::NAME);
+    [$arrived, $inRoom] = CompanyContext::run($company->id, function () use ($company, $subject, $room): array {
+        $turn = TurnRecord::query()->whereKey(FollowUpTurns::turns($company)[0]->id)->firstOrFail()->turn();
+
+        return [app(TurnSources::class)->of($turn)->arrived($turn, $subject, ['sms']), $subject->inputs($room, ['sms'], $turn->lastInputId)];
+    });
+
+    // Zpráva v místnosti po vstupu tahu je, zdroj navazujícího tahu ji ale za běhu nedává.
+    expect(array_column(array_map(fn (TurnInput $input) => $input->envelope(), $inRoom->items), 'body'))->toContain('A kdy to bude?')
+        ->and($arrived->isEmpty())->toBeTrue();
 });
 
 it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani nová otázka, kontrola zná jeho slova', function () {

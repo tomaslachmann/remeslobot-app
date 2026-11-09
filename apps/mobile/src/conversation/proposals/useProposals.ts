@@ -59,6 +59,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     setKept((current) => new Map([...current].filter(([id]) => (states.get(id) ?? IDLE).outcome === null || open.data?.some((proposal) => proposal.id === id))));
   }
   const pending = useRef(new Map<string, PendingChoice>());
+  const verdicts = useRef(new Map<string, string>());
   const shown = useRef(new Set<string>());
   const lastSeq = useRef(newestSeq);
   const lastOpen = useRef<readonly OpenProposal[]>([]);
@@ -88,11 +89,12 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     [keep, update],
   );
 
-  // Dřív mohlo ťuknutí vrátit vlastní výsledek: ten platí, zjištěné ho nepřepíše.
-  const conclude = useCallback(
-    (proposal: OpenProposal, outcome: string) => setStates((current) => ((current.get(proposal.id) ?? IDLE).outcome === null ? new Map(current).set(proposal.id, { ...IDLE, outcome }) : current)),
-    [],
-  );
+  // Co ťuknutí vrátilo, platí a zjištěné to nepřepíše. Během rozběhlé odpovědi zjištěné počká
+  // (`verdicts`): odpověď ho použije, když sama neuspěje, jinak by stažená otázka zůstala živá.
+  const conclude = useCallback((proposal: OpenProposal, outcome: string) => {
+    if (pending.current.get(proposal.id)?.running) verdicts.current.set(proposal.id, outcome);
+    else setStates((current) => ((current.get(proposal.id) ?? IDLE).outcome === null ? new Map(current).set(proposal.id, { ...IDLE, outcome }) : current));
+  }, []);
   const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt);
 
   // Výsledek ze stavu, ne přímo z `settle`: odpověď může doběhnout, když je rozhovor překrytý místností.
@@ -148,9 +150,14 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
           // rozepsaný v liště je její věc, tady se ho nic nedotkne.
           settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
           void client.invalidateQueries({ queryKey: key });
-        } else update(proposal.id, { ...IDLE, failure: message });
+        } else {
+          const verdict = verdicts.current.get(proposal.id);
+          if (verdict === undefined) update(proposal.id, { ...IDLE, failure: message });
+          else settle(proposal, verdict);
+        }
       } finally {
         choice.running = false;
+        verdicts.current.delete(proposal.id);
       }
     },
     [client, key, newUuid, settle, source, update],

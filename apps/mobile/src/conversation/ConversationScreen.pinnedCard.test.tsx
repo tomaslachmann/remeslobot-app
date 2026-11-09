@@ -71,6 +71,12 @@ const arriveAtNewest = async (screen: TestInstance) => {
   await act(async () => list(screen)?.props.onContentSizeChange(390, 4000));
 };
 
+/** Změna výpisu dorazí přes časovač a karta se podrží až v dalším kole: bez toho by opakování posunu závodilo s vykreslením bez karty. */
+const deliverListChange = async () => {
+  await quiet(1);
+  await quiet(1);
+};
+
 const viewable = async (screen: TestInstance, ...keys: string[]) => {
   await act(async () => list(screen)?.props.onViewableItemsChanged({ viewableItems: keys.map((key) => ({ item: { key } })) }));
 };
@@ -296,7 +302,8 @@ it('karta, která při opakování zmizí z výpisu, zůstane v rozhovoru jako s
   await act(async () => {
     await client.refetchQueries();
   });
-  await quiet(200);
+  await deliverListChange();
+  await quiet(198);
 
   expect(textsOf(screen)).toContain('Už vyřízeno.');
   expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0)]);

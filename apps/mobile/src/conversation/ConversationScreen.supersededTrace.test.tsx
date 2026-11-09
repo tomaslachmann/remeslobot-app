@@ -45,9 +45,10 @@ const secondReplaced = item('q2', 'q3', '2026-11-06T09:10:00Z');
 const said = (seq: number, author: 'tradesman' | 'assistant', text: string, createdAt: string) => ({ ...entry(seq, author, text), created_at: createdAt });
 
 type DayReply = Partial<ConversationDay> | 'network' | Promise<Partial<ConversationDay>>;
+type AnswerReply = { status: number; body: unknown } | 'network';
 
 /** Rozhovor nad měnitelným výpisem a dnem: `world` je to, co server právě vrací. */
-async function conversation(initial: { list?: unknown[]; day?: DayReply; answer?: { status: number; body: unknown } } = {}) {
+async function conversation(initial: { list?: unknown[]; day?: DayReply; answer?: AnswerReply | Promise<AnswerReply> } = {}) {
   const world = { list: initial.list ?? [], day: initial.day ?? ({} as DayReply), answer: initial.answer };
   const opened = await open(
     async (request) => {
@@ -202,6 +203,66 @@ it('ťuknutí během načítání dneška: výsledek odpovědi nepřepíše to, 
 
   expect(count(screen, TRACE)).toBe(1);
   expect(textsOf(screen)).not.toContain(DECIDED);
+});
+
+const heldReply = <Reply,>() => {
+  let release: (reply: Reply) => void = () => undefined;
+  const reply = new Promise<Reply>((resolve) => {
+    release = resolve;
+  });
+
+  return {
+    reply,
+    release: async (value: Reply) => {
+      await act(async () => release(value));
+      await settle();
+    },
+  };
+};
+
+/** Otázka zmizela, dnešek se čte a mezitím běží odpověď z ťuknutí; čtení doběhne dřív než odpověď. */
+async function dayReadBeforeAnswer() {
+  const day = heldReply<Partial<ConversationDay>>();
+  const answer = heldReply<AnswerReply>();
+  const opened = await conversation({ list: [first], answer: answer.reply });
+  opened.world.list = [third];
+  opened.world.day = day.reply;
+  await opened.refresh();
+  await tap(buttonNamed(opened.screen, 'Ano'));
+  await settle();
+  await day.release({ superseded_proposals: [firstReplaced, secondReplaced] });
+
+  return { ...opened, answer };
+}
+
+it('čtení dneška doběhne během odpovědi: nic se nemění, dokud odpověď běží', async () => {
+  const { screen, answer } = await dayReadBeforeAnswer();
+
+  expect(textsOf(screen)).toContain('Mám potvrdit pátek?');
+  expect(nativeSystem.announcements).not.toContain(TRACE);
+
+  await answer.release({ status: 200, body: {} });
+});
+
+it('čtení dneška, pak výpadek odpovědi: známe nahrazení, karta nezůstane živá a chyba se neukáže', async () => {
+  const { screen, answer } = await dayReadBeforeAnswer();
+
+  await answer.release('network');
+
+  expect(textsOf(screen)).not.toContain('Mám potvrdit pátek?');
+  expect(textsOf(screen)).not.toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
+  expect(count(screen, TRACE)).toBe(2);
+  expect(nativeSystem.announcements.filter((text) => text === TRACE)).toHaveLength(1);
+});
+
+it('čtení dneška, pak úspěšná odpověď: platí odpověď a čtečka řekne ji, ne stopu', async () => {
+  const { screen, answer } = await dayReadBeforeAnswer();
+
+  await answer.release({ status: 200, body: {} });
+
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Ano');
+  expect(nativeSystem.announcements).toContain('Tvoje odpověď: Ano');
+  expect(nativeSystem.announcements).not.toContain(TRACE);
 });
 
 it('pozdní ťuknutí po 422 se successor_id je jedna stopa i s položkou dne', async () => {

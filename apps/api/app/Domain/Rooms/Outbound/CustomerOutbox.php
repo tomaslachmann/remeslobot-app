@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Channels\Channel;
@@ -202,10 +203,30 @@ final readonly class CustomerOutbox
             return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId));
         });
 
-        // Odmítnutí má vlastní klíč: klíč zprávy patří portu (#36) a jeho záznamu příkazu.
         return $message instanceof RefuseOutbound
-            ? $this->actions->run($actor, $message, "{$idempotencyKey}:refused")
+            ? $this->actions->run($actor, $message, RefuseOutbound::key($idempotencyKey))
             : $this->container->make(OutboundMessages::class)->send($actor, $message, $idempotencyKey);
+    }
+
+    /**
+     * Uložený výsledek zprávy poslané pod klíčem `$idempotencyKey`, nebo `null`, když žádná nebyla
+     * (#771): zařazená zpráva, nebo původní odmítnutí, stejný klíč dá vždy stejný výsledek.
+     * Porovnává se to, co opravdu záleží na požadavku: text, a kanál jen když ho řemeslník vybral
+     * (`$via`), výchozí se odvozuje z poslední příchozí zprávy. Uložená místnost je ta, která
+     * byla aktuální při prvním pokusu, takže stačí, aby s `$roomId` byla teď jedna
+     * ({@see RoomRedirect::merged()}). Záznam odmítnutí hranice text ani kanál nemá (osobní údaje
+     * se v něm nemnoží), porovná se u něj aktér a místnost.
+     *
+     * @throws IdempotencyKeyConflict klíč patří jinému příkazu
+     */
+    public function stored(Actor $actor, string $roomId, string $body, ?string $via, string $idempotencyKey): ?Result
+    {
+        $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
+        $rooms = CompanyContext::run($companyId, fn () => RoomRedirect::merged($roomId));
+        $channel = $via === null ? null : ($this->channels->find($via)?->replyVia() ?? $via);
+
+        return $this->container->make(OutboundMessages::class)->stored($actor, $rooms, $body, $channel, $idempotencyKey)
+            ?? $this->actions->rejectedWith($actor, RefuseOutbound::class, RefuseOutbound::key($idempotencyKey), [], ['roomId' => $rooms]);
     }
 
     /**

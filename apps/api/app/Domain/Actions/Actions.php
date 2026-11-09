@@ -96,13 +96,35 @@ final class Actions
      *
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input
+     * @param  array<string, list<mixed>>  $oneOf  pole vstupu, kde stačí shoda s jednou z hodnot (místnost po přesměrování)
      *
      * @throws IdempotencyKeyConflict
      */
-    public function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
+    public function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input, array $oneOf = []): ?Result
     {
         try {
-            return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
+            return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input, $oneOf));
+        } catch (NulInJsonb) {
+            return self::rejectNul();
+        }
+    }
+
+    /**
+     * Poslední odmítnutí příkazu typu `$type`, který aktér pod `$idempotencyKey` poslal a jehož
+     * vstup obsahuje `$input`, nebo `null`, když žádné není. Porovnává jako {@see self::completedWith()}.
+     * Odmítnutí jinak konečné není a po nápravě se stejný příkaz provede znovu; tohle je pro
+     * požadavek, kde stejný klíč dá vždy stejný výsledek (Píšu sám, #771).
+     *
+     * @param  class-string<Action>  $type
+     * @param  array<string, mixed>  $input
+     * @param  array<string, list<mixed>>  $oneOf  pole vstupu, kde stačí shoda s jednou z hodnot
+     *
+     * @throws IdempotencyKeyConflict
+     */
+    public function rejectedWith(Actor $actor, string $type, string $idempotencyKey, array $input, array $oneOf = []): ?Result
+    {
+        try {
+            return $this->asOwner($actor, fn () => InvocationLog::rejectedWith($actor, $type, $idempotencyKey, $input, $oneOf));
         } catch (NulInJsonb) {
             return self::rejectNul();
         }

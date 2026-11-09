@@ -160,18 +160,55 @@ final class InvocationLog
      *
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input
+     * @param  array<string, list<mixed>>  $oneOf  pole, kde stačí shoda s jednou z hodnot
      */
-    public static function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
+    public static function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input, array $oneOf = []): ?Result
     {
-        $json = Jsonb::encode($input);
+        $json = Jsonb::encode((object) $input);
         $row = self::active($actor, $idempotencyKey);
         if ($row === null || ! in_array($row->outcome, [Outcome::Ok->value, Outcome::Conflict->value], true)) {
             return null;
         }
+
+        return self::replay($row, $actor, $type, $json, $oneOf);
+    }
+
+    /**
+     * Poslední odmítnutý pokus, jehož vstup obsahuje `$input`, nebo `null`, když žádný není. Jiný
+     * typ, aktér nebo vstup je `IdempotencyKeyConflict` (viz `Actions::rejectedWith`).
+     *
+     * @param  class-string<Action>  $type
+     * @param  array<string, mixed>  $input
+     * @param  array<string, list<mixed>>  $oneOf  pole, kde stačí shoda s jednou z hodnot
+     */
+    public static function rejectedWith(Actor $actor, string $type, string $idempotencyKey, array $input, array $oneOf = []): ?Result
+    {
+        $json = Jsonb::encode((object) $input);
+        $row = self::lastRejected($actor, $idempotencyKey);
+
+        return $row === null ? null : self::replay($row, $actor, $type, $json, $oneOf);
+    }
+
+    /**
+     * @param  class-string<Action>  $type
+     * @param  array<string, list<mixed>>  $oneOf
+     */
+    private static function replay(stdClass $row, Actor $actor, string $type, string $json, array $oneOf): Result
+    {
         $sameCommand = self::sameTypeAndActor($row, $type, $actor)
-            && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, $json]) === true;
+            && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, $json]) === true
+            && self::matchesOneOf($row, $oneOf);
 
         return $sameCommand ? self::resume($row) : throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
+    }
+
+    /** @param array<string, list<mixed>> $oneOf */
+    private static function matchesOneOf(stdClass $row, array $oneOf): bool
+    {
+        /** @var array<string, mixed> $stored */
+        $stored = json_decode(is_string($row->input) ? $row->input : '{}', true, flags: JSON_THROW_ON_ERROR);
+
+        return array_all($oneOf, fn (array $values, string $field) => in_array($stored[$field] ?? null, $values, true));
     }
 
     private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
@@ -230,7 +267,8 @@ final class InvocationLog
     }
 
     /**
-     * Poslední odmítnutý pokus s tímto klíčem; slouží jen ke kontrole, že jde o stejný příkaz.
+     * Poslední odmítnutý pokus s tímto klíčem: ke kontrole, že jde o stejný příkaz, a k přehrání
+     * odmítnutí tam, kde to volající chce ({@see self::rejectedWith()}).
      */
     private static function lastRejected(Actor $actor, string $idempotencyKey): ?stdClass
     {

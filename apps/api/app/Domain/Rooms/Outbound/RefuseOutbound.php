@@ -29,6 +29,12 @@ final readonly class RefuseOutbound implements Action, Free
 
     public const string UNREACHABLE_CHANNEL = 'unreachable_channel';
 
+    /** Klíč záznamu odmítnutí: klíč zprávy patří portu (#36) a jeho záznamu příkazu. */
+    public static function key(string $idempotencyKey): string
+    {
+        return "{$idempotencyKey}:refused";
+    }
+
     private function __construct(
         public string $roomId,
         public ?string $replyTo,

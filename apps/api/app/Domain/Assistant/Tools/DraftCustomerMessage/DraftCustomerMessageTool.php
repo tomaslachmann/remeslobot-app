@@ -59,7 +59,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten.';
 
-    private const string PERSON_DESCRIPTION = 'ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí.';
+    private const string PERSON_DESCRIPTION = 'ID člověka z předchozího výsledku s kandidáty.';
 
     private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, bez pozdravu a představení. Představení se před ni případně přidá samo, jinak ji dostane přesně takhle.';
 
@@ -163,7 +163,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     /**
      * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne.
      *
-     * TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
+     * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
     private function sentence(ToolRun $run, Person $person, bool $opens): string
     {

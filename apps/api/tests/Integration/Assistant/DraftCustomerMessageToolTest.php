@@ -176,17 +176,20 @@ it('zamítnutá karta nic nepošle a Bára to ví jako jeho slova', function () 
 });
 
 it('obnovený tah po pádu před zápisem výsledku druhou kartu nezaloží', function () {
-    novakova($this->scene);
+    $target = novakova($this->scene);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => TradesmanTurns::ask($this->scene, DRAFT_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], id: 'call_draft')]))->toThrow(TurnFailed::class);
     expect(draftCards($this->scene))->toHaveCount(1);
 
     Turns::repairInserts();
+    // Člověk se mezitím přejmenoval: obnova ho znovu nehledá, jinak by řekla „nikoho takového“.
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $target['person'])->update(['display_name' => 'Jana Dvořáková']);
     $model = FakeModel::swap([Reply::withText('Máš to na kartě.')]);
     TradesmanTurns::run($this->scene);
 
     expect(draftCards($this->scene))->toHaveCount(1)
+        ->and(explode("\n\nV tomto tahu", array_last($model->prompts()[0]->messages)->content[0]->content)[0])->toBe(DraftCustomerMessageTool::READY)
         ->and($model->remaining())->toBe(0)
         ->and(draftOutbound($this->scene))->toBe([]);
 });
@@ -269,6 +272,15 @@ it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_
     draftCall($this->scene, ['name' => 'Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT]);
 
     expect(draftCards($this->scene)[0]['subject_id'])->toBe($target['room']);
+});
+
+it('telefon ve jméně určí člověka jistě a karta vznikne rovnou', function () {
+    $target = novakova($this->scene);
+
+    draftCall($this->scene, ['name' => '+420777555444', 'text' => DRAFT_TEXT]);
+
+    expect(draftCards($this->scene))->toHaveCount(1)
+        ->and(draftCards($this->scene)[0]['subject_id'])->toBe($target['room']);
 });
 
 it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {

@@ -37,14 +37,14 @@ beforeEach(function () {
 });
 
 /** Petrova místnost přiřazená Janě a jeho další zpráva, která už je vstupem Janina tahu. */
-function assignedToJana(mixed $test): void
+function assignPetrToJana(mixed $test): void
 {
     RoomReturnScene::assign($test);
     RoomReturnScene::petrWrites($test);
 }
 
 /** Tah nad místností s fake modelem; `$room` je výchozí Janina. @param list<Reply> $replies */
-function roomTurn(mixed $test, array $replies, ?string $room = null): FakeModel
+function assignedRoomTurn(mixed $test, array $replies, ?string $room = null): FakeModel
 {
     $model = FakeModel::swap($replies);
     Turns::run($test->company, $room ?? $test->jana->roomId);
@@ -53,60 +53,60 @@ function roomTurn(mixed $test, array $replies, ?string $room = null): FakeModel
 }
 
 /** Co model dostal zpátky po `$call`. volání nástroje v tahu. */
-function toolResultAfter(FakeModel $model, int $call): string
+function assignedToolResultAfter(FakeModel $model, int $call): string
 {
     return json_encode($model->prompts()[$call]->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 }
 
-function firstToolResult(FakeModel $model): string
+function assignedFirstToolResult(FakeModel $model): string
 {
-    return toolResultAfter($model, 1);
+    return assignedToolResultAfter($model, 1);
 }
 
 /** @return list<Proposal> */
-function roomQuestions(mixed $test): array
+function assignedRoomQuestions(mixed $test): array
 {
     return array_values(array_filter(RoomReturnScene::cards($test, 'question'), fn (Proposal $card) => $card->payload['kind'] === 'text'));
 }
 
-function replacing(string $id, string $question = 'Odvezeš starý kotel Junkers?'): Reply
+function assignedReplacing(string $id, string $question = 'Odvezeš starý kotel Junkers?'): Reply
 {
     return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question, 'replaces' => $id]);
 }
 
-function waitingOn(string $id): Reply
+function assignedWaitingOn(string $id): Reply
 {
     return Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $id]);
 }
 
 it('po přiřazení vidí Bára otázku, kterou už položila, a na stav se jen odkáže', function () {
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    $model = roomTurn($this, [waitingOn($this->asked->id), Reply::withText('Pořád čekám.')]);
+    $model = assignedRoomTurn($this, [assignedWaitingOn($this->asked->id), Reply::withText('Pořád čekám.')]);
 
     expect($model->prompts()[0]->system)->toContain($this->asked->id, 'Odvezeš starý kotel?')
         ->not->toContain('Odvezu ho')
-        ->and(firstToolResult($model))->not->toContain('už nečeká')
-        ->and(roomQuestions($this))->toHaveCount(1)
-        ->and(roomQuestions($this)[0]->status)->toBe(ProposalStatus::Pending);
+        ->and(assignedFirstToolResult($model))->not->toContain('už nečeká')
+        ->and(assignedRoomQuestions($this))->toHaveCount(1)
+        ->and(assignedRoomQuestions($this)[0]->status)->toBe(ProposalStatus::Pending);
 });
 
 it('po přiřazení vidí Bára jen otázky spojených místností, ne cizího člověka', function () {
     $other = Proposals::room($this->company, '+420777123457');
     Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Otázka z jiné místnosti'], $other));
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    $model = roomTurn($this, [Reply::withText('Dobrý den.')]);
+    $model = assignedRoomTurn($this, [Reply::withText('Dobrý den.')]);
 
     expect($model->prompts()[0]->system)->toContain('Odvezeš starý kotel?')->not->toContain('Otázka z jiné místnosti');
 });
 
 it('doplnění nahradí otázku tam, kde leží: nástupce má subjekt předchůdce a stará je pryč', function () {
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    roomTurn($this, [replacing($this->asked->id), Reply::withText('Doplnila jsem to.')]);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Doplnila jsem to.')]);
 
-    [$old, $new] = roomQuestions($this);
+    [$old, $new] = assignedRoomQuestions($this);
     expect($old->id)->toBe($this->asked->id)
         ->and($old->status)->toBe(ProposalStatus::Withdrawn)
         ->and($new->status)->toBe(ProposalStatus::Pending)
@@ -116,31 +116,31 @@ it('doplnění nahradí otázku tam, kde leží: nástupce má subjekt předchů
 });
 
 it('otázku mezitím vyřízenou nenahradí a model se dozví, že je vyřízená', function () {
-    assignedToJana($this);
+    assignPetrToJana($this);
     expect(Proposals::answer($this->company, $this->owner->id, $this->asked->id, ['text' => 'Odvezu.'])->ok())->toBeTrue();
 
-    $model = roomTurn($this, [replacing($this->asked->id), Reply::withText('Dobře.')]);
+    $model = assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Dobře.')]);
 
-    expect(firstToolResult($model))->toContain('Otázka už je vyřízená')
-        ->and(roomQuestions($this))->toHaveCount(1);
+    expect(assignedFirstToolResult($model))->toContain('Otázka už je vyřízená')
+        ->and(assignedRoomQuestions($this))->toHaveCount(1);
 });
 
 it('otázku bez práva na text vidí jen jako údaj o čekání a nenahradí ji', function () {
     $internal = Proposals::id(Proposals::send($this->company, new RaiseProposal('question', RoomSubject::NAME, $this->petr->roomId, ['kind' => 'text', 'text' => 'Marže 30 %, půjde sleva?'], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Tradesman, $this->petr->roomId), toolCallId: 'call_seed')));
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    $model = roomTurn($this, [replacing($internal), Reply::withText('Dobře.')]);
+    $model = assignedRoomTurn($this, [assignedReplacing($internal), Reply::withText('Dobře.')]);
 
     expect($model->prompts()[0]->system)->toContain($internal)->not->toContain('Marže')
-        ->and(firstToolResult($model))->toContain('Tuhle otázku nahradit nejde')
+        ->and(assignedFirstToolResult($model))->toContain('Tuhle otázku nahradit nejde')
         ->and(Proposals::load($this->company, $internal)->status)->toBe(ProposalStatus::Pending);
 });
 
 it('oznámení o návratu zákazníka se přes přiřazení nezdvojí', function () {
     Proposals::id(Proposals::raise($this->company, NoticeType::NAME, ['text' => TurnQuestion::CUSTOMER_BACK], $this->petr->roomId));
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    roomTurn($this, [waitingOn($this->asked->id), Reply::withText('Čekám.')]);
+    assignedRoomTurn($this, [assignedWaitingOn($this->asked->id), Reply::withText('Čekám.')]);
 
     expect(RoomReturnScene::cards($this, NoticeType::NAME))->toHaveCount(1);
 });
@@ -150,9 +150,9 @@ it('předání téhož tématu z přiřazené místnosti řemeslník znovu nedos
         'kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => (string) Str::uuid7(),
         'pending_tools' => [], 'customer_notified' => true, 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null,
     ], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Customer, $this->petr->roomId), toolCallId: 'call_seed')));
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    roomTurn($this, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]])]);
+    assignedRoomTurn($this, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]])]);
 
     expect(Turns::handoffs($this->company))->toHaveCount(1)
         ->and(Proposals::load($this->company, $waiting)->status)->toBe(ProposalStatus::Pending)
@@ -160,33 +160,33 @@ it('předání téhož tématu z přiřazené místnosti řemeslník znovu nedos
 });
 
 it('po vrácení přiřazení otázka zase patří jen Petrovi', function () {
-    assignedToJana($this);
+    assignPetrToJana($this);
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
-    $jana = roomTurn($this, [replacing($this->asked->id), waitingOn($this->asked->id), Reply::withText('Dobře.')]);
+    $jana = assignedRoomTurn($this, [assignedReplacing($this->asked->id), assignedWaitingOn($this->asked->id), Reply::withText('Dobře.')]);
     expect($jana->prompts()[0]->system)->not->toContain($this->asked->id, 'Odvezeš starý kotel?')
-        ->and(firstToolResult($jana))->toContain('Otázku nešlo položit')
-        ->and(toolResultAfter($jana, 2))->toContain('už nečeká')
-        ->and(roomQuestions($this))->toHaveCount(1)
-        ->and(roomQuestions($this)[0]->status)->toBe(ProposalStatus::Pending);
+        ->and(assignedFirstToolResult($jana))->toContain('Otázku nešlo položit')
+        ->and(assignedToolResultAfter($jana, 2))->toContain('už nečeká')
+        ->and(assignedRoomQuestions($this))->toHaveCount(1)
+        ->and(assignedRoomQuestions($this)[0]->status)->toBe(ProposalStatus::Pending);
 
-    $petr = roomTurn($this, [waitingOn($this->asked->id), Reply::withText('Čekám.')], $this->petr->roomId);
+    $petr = assignedRoomTurn($this, [assignedWaitingOn($this->asked->id), Reply::withText('Čekám.')], $this->petr->roomId);
     expect($petr->prompts()[0]->system)->toContain($this->asked->id, 'Odvezeš starý kotel?')
-        ->and(firstToolResult($petr))->not->toContain('už nečeká');
+        ->and(assignedFirstToolResult($petr))->not->toContain('už nečeká');
 });
 
 it('věta napsaná za přiřazení zůstane u řemeslníka, ale do Petrova tahu po vrácení nejde', function () {
-    assignedToJana($this);
-    roomTurn($this, [replacing($this->asked->id, 'Odvezeš kotel, co Jana říkala?'), Reply::withText('Doplnila jsem to.')]);
-    [, $written] = roomQuestions($this);
+    assignPetrToJana($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Jana říkala?'), Reply::withText('Doplnila jsem to.')]);
+    [, $written] = assignedRoomQuestions($this);
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
-    $model = roomTurn($this, [replacing($written->id), Reply::withText('Dobře.')], $this->petr->roomId);
+    $model = assignedRoomTurn($this, [assignedReplacing($written->id), Reply::withText('Dobře.')], $this->petr->roomId);
 
     expect($model->prompts()[0]->system)->toContain($written->id)->not->toContain('co Jana říkala')
-        ->and(firstToolResult($model))->toContain('Tuhle otázku nahradit nejde')
+        ->and(assignedFirstToolResult($model))->toContain('Tuhle otázku nahradit nejde')
         ->and(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Pending)
         ->and(Proposals::load($this->company, $written->id)->subject_id)->toBe($this->petr->roomId);
 });
@@ -194,13 +194,13 @@ it('věta napsaná za přiřazení zůstane u řemeslníka, ale do Petrova tahu 
 it('otázku cizí firmy tah nad přiřazenou místností nevidí ani se na ni nenaváže', function () {
     $foreign = Companies::create('Jiná firma');
     $theirs = Proposals::id(Proposals::raise($foreign, 'question', ['kind' => 'text', 'text' => 'Otázka z jiné firmy'], Proposals::room($foreign)));
-    assignedToJana($this);
+    assignPetrToJana($this);
 
-    $model = roomTurn($this, [replacing($theirs), waitingOn($theirs), Reply::withText('Dobře.')]);
+    $model = assignedRoomTurn($this, [assignedReplacing($theirs), assignedWaitingOn($theirs), Reply::withText('Dobře.')]);
 
     expect($model->prompts()[0]->system)->not->toContain($theirs, 'Otázka z jiné firmy')
-        ->and(firstToolResult($model))->toContain('Otázku nešlo položit')
-        ->and(toolResultAfter($model, 2))->toContain('už nečeká')
+        ->and(assignedFirstToolResult($model))->toContain('Otázku nešlo položit')
+        ->and(assignedToolResultAfter($model, 2))->toContain('už nečeká')
         ->and(Proposals::load($foreign, $theirs)->status)->toBe(ProposalStatus::Pending)
-        ->and(roomQuestions($this))->toHaveCount(1);
+        ->and(assignedRoomQuestions($this))->toHaveCount(1);
 });

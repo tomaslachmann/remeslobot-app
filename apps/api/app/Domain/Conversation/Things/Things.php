@@ -5,12 +5,14 @@ namespace App\Domain\Conversation\Things;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\NotAThing;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Věci v rozhovoru (CONTEXT: Věc; zakladatel 4. 11. 2026 v #220): co udělal parťák, tedy každý
  * záznam rozhovoru, který nenapsal řemeslník sám. Zprávy řemeslníka se nepočítají. Kdo záznam
- * píše, říká modul druhu ({@see EntryKinds::writtenBy()}); jádro druhy nezná.
+ * píše, říká modul druhu ({@see EntryKinds::writtenBy()}); jádro druhy nezná. Co udělal řemeslník sám,
+ * věc není, i když to do rozhovoru zapsal systém ({@see NotAThing}).
  */
 final readonly class Things
 {
@@ -35,7 +37,10 @@ final readonly class Things
      */
     public function kinds(): array
     {
-        return $this->kinds->writtenBy(EntryAuthor::Assistant);
+        return array_values(array_filter(
+            $this->kinds->writtenBy(EntryAuthor::Assistant),
+            fn (string $kind) => ! $this->kinds->stored($kind) instanceof NotAThing,
+        ));
     }
 
     /** @param  Builder<ConversationEntry>  $entries */

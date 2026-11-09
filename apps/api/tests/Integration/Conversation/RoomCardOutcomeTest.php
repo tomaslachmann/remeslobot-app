@@ -1,0 +1,190 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
+use App\Domain\Conversation\Things\Things;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Conversations;
+use Tests\Support\Proposals;
+
+/*
+ * Karta z tahu nad místností má po vyřízení místo v rozhovoru toho, kdo ji vyřídil (#802, zakladatel
+ * 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní v dalším tahu ví, ale sama nic
+ * nepíše. Konzumenti vidí jen commitnuté události, proto čistá databáze.
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    TradesmanTurns::install();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake();
+    $this->scene = Appointments::scene();
+    outcomeDrain();
+});
+
+function outcomeDrain(): void
+{
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
+}
+
+/** @param  array<string, mixed>  $input  vstup testovacího příkazu */
+function outcomeRaise(Company $company, string $turnId, string $subjectType, string $subjectId, array $input = []): string
+{
+    $card = Proposals::id(Proposals::send($company, Proposals::make('approval', ['text' => 'Poslat odpověď?', 'command' => ['type' => 'test_command', 'input' => $input]], $subjectId, subjectType: $subjectType, turnId: $turnId)));
+    outcomeDrain();
+
+    return $card;
+}
+
+function outcomeDecide(Appointments $scene, string $card, string $decision): void
+{
+    Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => $decision]);
+    outcomeDrain();
+}
+
+/** Řemeslník po 24 hodinách ťukne na nabídnuté zrušení. */
+function outcomeCancel(Appointments $scene, string $card, string $userId): void
+{
+    test()->travel(25)->hours();
+    Proposals::followUp();
+    expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($scene->company->id, $userId), $card, (string) Str::uuid7())->ok())->toBeTrue();
+    outcomeDrain();
+}
+
+/** Joby tahu nad rozhovorem; tahy nad místností se nepočítají. */
+function outcomeTurns(int $count): void
+{
+    expect(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation'))->toHaveCount($count);
+}
+
+/** @return list<string> druhy záznamů rozhovoru řemeslníka */
+function outcomeKinds(Appointments $scene): array
+{
+    return array_column(TradesmanTurns::entries($scene), 0);
+}
+
+/** Karta z tahu pro zákazníka nad novou místností; vrátí její ID. */
+function customerCard(Appointments $scene, array $input = []): string
+{
+    $room = Proposals::room($scene->company);
+
+    return outcomeRaise($scene->company, Turns::finished($scene->company, AssistantMode::Customer, $room), 'room', $room, $input);
+}
+
+function expectOutcomeWithoutTurn(Appointments $scene): void
+{
+    expect(TradesmanTurns::entries($scene))->toEqual([['proposal_outcome', []]]);
+    outcomeTurns(0);
+}
+
+it('karta z tahu pro zákazníka: dokud čeká, v rozhovoru nic není', function () {
+    customerCard($this->scene);
+
+    expect(outcomeKinds($this->scene))->toBe([]);
+    outcomeTurns(0);
+});
+
+it('karta z tahu pro zákazníka: po vyřízení je jen odkaz v rozhovoru toho, kdo ji vyřídil, a tah nevznikne', function (string $decision) {
+    outcomeDecide($this->scene, $card = customerCard($this->scene), $decision);
+
+    expectOutcomeWithoutTurn($this->scene);
+    expect(TradesmanTurns::api($this->scene)[0])->toMatchArray(['proposal_id' => $card, 'text' => null, 'block' => null, 'turn_id' => null]);
+})->with(['schválení' => 'approve', 'zamítnutí' => 'decline']);
+
+it('karta z tahu pro zákazníka: schválení, které neprošlo, má taky místo a tah nevznikne', function () {
+    outcomeDecide($this->scene, $card = customerCard($this->scene, ['fail' => true]), 'approve');
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed);
+    expectOutcomeWithoutTurn($this->scene);
+});
+
+it('karta z tahu pro zákazníka: ťuknutí na zrušení má místo, stažení Bárou ne', function () {
+    outcomeCancel($this->scene, customerCard($this->scene), $this->scene->workerId);
+    expectOutcomeWithoutTurn($this->scene);
+
+    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), customerCard($this->scene), (string) Str::uuid7());
+    outcomeDrain();
+
+    expect($withdrawn->ok())->toBeTrue();
+    expectOutcomeWithoutTurn($this->scene);
+});
+
+it('karta z tahu pro zákazníka: vyřídil ji kolega, záznam je v jeho rozhovoru a ne ve vlastníkově', function () {
+    $colleague = Proposals::tradesman($this->scene->company);
+
+    Proposals::answer($this->scene->company, $colleague, customerCard($this->scene), ['decision' => 'approve']);
+    outcomeDrain();
+
+    expect(Conversations::visible($this->scene->company, $colleague))->toBe(1)
+        ->and(outcomeKinds($this->scene))->toBe([]);
+    outcomeTurns(0);
+});
+
+it('výsledek karty není věc: nepočítá se a věta o změnách kvůli němu nevznikne', function () {
+    config(['ai.change_sentence.prepare' => true]);
+
+    outcomeDecide($this->scene, customerCard($this->scene), 'approve');
+
+    expect(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(Things::class)->count(ConversationEntry::query()))))->toBe(0);
+    Queue::assertNotPushed(PrepareChangeSentence::class);
+});
+
+it('Bára v dalším tahu výsledek karty má v historii a vstupem je jen nová zpráva řemeslníka', function () {
+    outcomeDecide($this->scene, $card = customerCard($this->scene), 'approve');
+
+    $model = TradesmanTurns::ask($this->scene, 'Ukaž mi tu odpověď.', [Reply::withText('Hned.')]);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($inputs)->toHaveCount(1)
+        ->and($inputs[0]['body'])->toBe('Ukaž mi tu odpověď.')
+        ->and(json_encode($model->prompts()[0], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain($card);
+});
+
+it('opakované zpracování vyřízené karty druhý záznam nezaloží', function () {
+    outcomeDecide($this->scene, $card = customerCard($this->scene), 'approve');
+
+    CompanyContext::run($this->scene->company->id, function () use ($card) {
+        $row = DB::table('domain_events')->where('type', 'proposal.settled')->where('aggregate_id', $card)->first();
+        app(ProposalEntries::class)->handle(StoredEvent::fromRow($row, app(EventTypes::class)));
+    });
+    outcomeDrain();
+
+    expectOutcomeWithoutTurn($this->scene);
+});
+
+it('izolace firem: karta firmy A s tahem pro zákazníka firmy B do žádného rozhovoru nejde', function () {
+    $other = Companies::create('Novák instalace');
+    $company = $this->scene->company;
+    $room = Proposals::room($company);
+
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($other, AssistantMode::Customer, $room), 'room', $room), 'approve');
+
+    expect(outcomeKinds($this->scene))->toBe([]);
+    outcomeTurns(0);
+});

@@ -30,4 +30,9 @@ interface TurnOrigins
      * tah `null`. Členství neověřuje, to udělá až zápis do rozhovoru.
      */
     public function conversationOwner(string $turnId): ?string;
+
+    /**
+     * Patří karta z tahu `$turnId` po vyřízení do rozhovoru toho, kdo ji vyřídil (#802)? Neznámý tah ne.
+     */
+    public function outcomeGoesToDecider(string $turnId): bool;
 }

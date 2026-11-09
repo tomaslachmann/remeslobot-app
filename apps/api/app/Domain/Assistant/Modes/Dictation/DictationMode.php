@@ -99,6 +99,12 @@ final readonly class DictationMode implements TurnMode
         return InitiatedBy::Tradesman;
     }
 
+    /** Diktát je věc řemeslníka, ne místnosti. */
+    public function cardOutcomeGoesToDecider(): bool
+    {
+        return false;
+    }
+
     /**
      * Okno diktátu odpovídá strukturovaně podle schématu, ne textem: stream nemá co nést. Změny
      * slotů dostane telefon ve stavu diktátu po okně.

@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { runScript, tempRepo } from './shared/temp-repo.ts';
 
 const script = new URL('./check-file-length.ts', import.meta.url);
+const repoExceptions = readFileSync(new URL('./file-length-exceptions.json', import.meta.url), 'utf8');
 
 function fixture(t: TestContext) {
   const { root, git, write } = tempRepo(t, 'file-length-');
@@ -113,10 +115,15 @@ test('docs/design/, node_modules a apps/api/vendor/ se nekontrolují ani v gitu,
   assert.doesNotMatch(result.stderr, /docs\/design\/|node_modules|apps\/api\/vendor/);
 });
 
-test('vyjmuté a ignorované soubory se nekontrolují, nové soubory ano', (t) => {
+test('výjimky z file-length-exceptions.json a ignorované soubory se nekontrolují, nové soubory ano', (t) => {
   const { write, run } = fixture(t);
+  write('scripts/file-length-exceptions.json', repoExceptions);
   write('.gitignore', 'apps/api/storage/\napps/api/bootstrap/cache/\n**/node_modules/\n');
-  for (const path of ['apps/api/database/migrations/large.php', 'apps/api/config/large.php', 'packages/contracts/src/schema.ts', 'apps/mobile/node_modules/a/large.ts', 'apps/api/storage/framework/views/cache.php', 'apps/api/bootstrap/cache/services.php', 'apps/api/data.json']) {
+  // Dlouhé soubory podle klíčů skutečného seznamu: přesná výjimka nesmí padat jako nepoužitá.
+  for (const key of Object.keys(JSON.parse(repoExceptions) as Record<string, string>)) {
+    write(key.endsWith('/') ? `${key}large.php` : key, 'line\n'.repeat(700));
+  }
+  for (const path of ['apps/mobile/node_modules/a/large.ts', 'apps/api/storage/framework/views/cache.php', 'apps/api/bootstrap/cache/services.php', 'apps/api/data.json']) {
     write(path, 'line\n'.repeat(700));
   }
   assert.equal(run().status, 0);
@@ -126,6 +133,7 @@ test('vyjmuté a ignorované soubory se nekontrolují, nové soubory ano', (t) =
 
 test('výjimka pro migrace platí jen pro migrace Laravelu', (t) => {
   const { write, run } = fixture(t);
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/database/migrations/': 'Důvod' }));
   write('apps/api/database/migrations/large.php', 'line\n'.repeat(700));
   assert.equal(run().status, 0);
   write('scripts/migrations/large.ts', 'line\n'.repeat(301));
@@ -135,6 +143,59 @@ test('výjimka pro migrace platí jen pro migrace Laravelu', (t) => {
   assert.match(result.stderr, /scripts\/migrations\/large\.ts: 301 řádků/);
   assert.match(result.stderr, /Migrations\/migrations\/Large\.php: 301 řádků/);
   assert.doesNotMatch(result.stderr, /database\/migrations/);
+});
+
+test('bez výjimky v seznamu spadnou i migrace, konfigurace a generované schéma', (t) => {
+  const { write, run } = fixture(t);
+  const paths = ['apps/api/database/migrations/large.php', 'apps/api/config/large.php', 'packages/contracts/src/schema.ts'];
+  for (const path of paths) write(path, 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  for (const path of paths) assert.ok(result.stderr.includes(`${path}: 301 řádků`), path);
+});
+
+test('vzor adresáře kryje soubory pod ním a nikam jinam', (t) => {
+  const { write, run } = fixture(t);
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/generated/': 'Důvod' }));
+  write('apps/api/generated/Large.php', 'line\n'.repeat(700));
+  write('apps/api/generated/sub/Nested.php', 'line\n'.repeat(700));
+  assert.equal(run().status, 0);
+  write('apps/api/generated-other/Large.php', 'line\n'.repeat(301));
+  write('packages/apps/api/generated/Large.php', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /apps\/api\/generated-other\/Large\.php: 301 řádků/);
+  assert.match(result.stderr, /packages\/apps\/api\/generated\/Large\.php: 301 řádků/);
+  assert.doesNotMatch(result.stderr, /^apps\/api\/generated\//m);
+});
+
+test('adresářová výjimka není nepoužitá, když pod ní nic limit nepřekračuje', (t) => {
+  const { write, run } = fixture(t);
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/generated/': 'Důvod', 'apps/api/empty/': 'Důvod' }));
+  write('apps/api/generated/Short.php', 'line\n'.repeat(20));
+  assert.equal(run().status, 0);
+});
+
+test('adresářová výjimka bez důvodu je chyba a soubory pod ní se znovu nehlásí', (t) => {
+  const { write, run } = fixture(t);
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/generated/': '' }));
+  write('apps/api/generated/Large.php', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Výjimka apps\/api\/generated\/ nemá důvod/);
+  assert.doesNotMatch(result.stderr, /301 řádků/);
+});
+
+test('nově dlouhý soubor mimo výjimky spadne, i když jiné výjimky platí', (t) => {
+  const { write, run } = fixture(t);
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/generated/': 'Důvod', 'apps/api/app/Known.php': 'Důvod' }));
+  write('apps/api/app/Known.php', 'line\n'.repeat(301));
+  assert.equal(run().status, 0);
+  write('apps/api/app/New.php', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /apps\/api\/app\/New\.php: 301 řádků/);
+  assert.doesNotMatch(result.stderr, /Known\.php/);
 });
 
 test('výjimka vyžaduje důvod a musí být skutečně použitá', (t) => {

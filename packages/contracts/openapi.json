@@ -3607,7 +3607,8 @@
                             "string",
                             "null"
                         ],
-                        "format": "uuid"
+                        "format": "uuid",
+                        "description": "Aktu\u00e1ln\u00ed m\u00edstnost z\u00e1kazn\u00edka, po p\u0159i\u0159azen\u00ed skryt\u00e9ho \u010d\u00edsla m\u00edstnost \u010dlov\u011bka; od karty do n\u00ed vede p\u0159echod: u n\u00e1vrhu v m\u00edstnosti ona, u n\u00e1vrhu k term\u00ednu m\u00edstnost z\u00e1kazn\u00edka jeho zak\u00e1zky. Null = n\u00e1vrh m\u00edstnost nem\u00e1."
                     },
                     "turn_id": {
                         "type": [
@@ -3650,6 +3651,76 @@
                         ],
                         "additionalProperties": false,
                         "description": "Kdo a co cht\u011bl: z\u00e1kazn\u00edk (\u010dlov\u011bk m\u00edstnosti, i kdy\u017e za n\u011bj p\u00ed\u0161e kontaktn\u00ed osoba) a text posledn\u00ed zpr\u00e1vy z rozsahu vstup\u016f. `truncated`: text je zkr\u00e1cen\u00fd, cel\u00e1 zpr\u00e1va je v historii m\u00edstnosti. `channel`: kan\u00e1l, kter\u00fdm zpr\u00e1va p\u0159i\u0161la, stejn\u00fd jako `channel` zpr\u00e1vy v historii m\u00edstnosti. `received_at`: okam\u017eik p\u0159ijet\u00ed jako ISO 8601 v UTC, stejn\u011b jako `created_at` zpr\u00e1vy v historii m\u00edstnosti. Chyb\u00ed, kdy\u017e na ni n\u00e1vrh neodkazuje nebo kdy\u017e zpr\u00e1va v m\u00edstnosti n\u00e1vrhu nen\u00ed."
+                    },
+                    "customer": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "short_name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name_forms": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "identifier": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "short_name",
+                            "initial",
+                            "name_forms",
+                            "identifier"
+                        ],
+                        "additionalProperties": false,
+                        "description": "\u010clov\u011bk m\u00edstnosti `room_id`, ve stejn\u00e9m tvaru jako `person` u m\u00edstnosti. Chyb\u00ed u n\u00e1vrhu bez m\u00edstnosti a u m\u00edstnosti bez \u010dlov\u011bka: kdy\u017e `room_id` je a `customer` chyb\u00ed, jde o nezn\u00e1m\u00e9ho ze skryt\u00e9ho \u010d\u00edsla."
                     },
                     "supersedes_id": {
                         "type": "string",
@@ -3789,6 +3860,9 @@
                                                         "minimum": 1
                                                     },
                                                     "text": {
+                                                        "type": "string"
+                                                    },
+                                                    "channel": {
                                                         "type": "string"
                                                     }
                                                 },

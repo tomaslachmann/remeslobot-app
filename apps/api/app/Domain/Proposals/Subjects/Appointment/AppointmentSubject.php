@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Návrh k termínu (#27): otázka po lhůtě, srážka dvou podržení, oznámení o změně od zákazníka.
@@ -29,6 +30,18 @@ final readonly class AppointmentSubject implements ProposalSubject
     public function customerId(string $id): string
     {
         return AppointmentCustomer::ofAppointment($id);
+    }
+
+    /**
+     * Místnost zákazníka zakázky termínu; zákazník, který ještě nepsal, ji nemá (rozhodnutí manažera k #547).
+     * TODO(#779): pravidlo „místnost zákazníka zakázky“ má i `JobCustomerRoom`; hromadná varianta patří tam.
+     */
+    public function roomIds(array $ids): array
+    {
+        $customers = AppointmentCustomer::ofAppointments($ids);
+        $rooms = RoomCustomer::roomIdsOfPeople(array_values(array_unique($customers)));
+
+        return array_filter(array_map(fn (string $customer) => $rooms[$customer] ?? null, $customers), is_string(...));
     }
 
     public function ownedBySubjectUser(): bool

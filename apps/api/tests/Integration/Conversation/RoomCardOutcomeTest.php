@@ -160,6 +160,16 @@ it('karta z tahu pro zákazníka: vyřídil ji kolega, záznam je v jeho rozhovo
     outcomeTurns(0);
 });
 
+it('karta z tahu diktátu nebo Hlídače do rozhovoru toho, kdo ji vyřídil, nejde', function (AssistantMode $mode) {
+    $company = $this->scene->company;
+    $room = Proposals::room($company);
+
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, $mode, $room), 'room', $room), 'approve');
+
+    expect(outcomeKinds($this->scene))->toBe([]);
+    outcomeTurns(0);
+})->with([AssistantMode::Dictation, AssistantMode::Watcher]);
+
 it('výsledek karty není věc: nepočítá se a věta o změnách kvůli němu nevznikne', function () {
     config(['ai.change_sentence.prepare' => true]);
 

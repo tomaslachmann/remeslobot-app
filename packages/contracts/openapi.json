@@ -920,6 +920,44 @@
                 }
             }
         },
+        "/companies/{company}/drawer": {
+            "get": {
+                "operationId": "companies.drawer.show",
+                "description": "`recent_days` jsou nejv\u00fd\u0161 t\u0159i posledn\u00ed dny, kdy v rozhovoru \u0159emesln\u00edka byla n\u011bjak\u00e1 v\u011bc, od\nnejnov\u011bj\u0161\u00edho a v\u010detn\u011b dne\u0161ka (`today`, den firmy v jej\u00edm p\u00e1smu); den bez v\u011bc\u00ed se p\u0159esko\u010d\u00ed.\n`sections` je dev\u011bt p\u0159ihr\u00e1dek v po\u0159ad\u00ed, kter\u00e9 se nikdy samo nem\u011bn\u00ed: aplikace je kresl\u00ed tak,\njak p\u0159i\u0161ly, a ne\u0159ad\u00ed je.",
+                "summary": "Vstup do \u0161upl\u00edku: posledn\u00ed dny po jednom \u0159\u00e1dku a p\u0159ihr\u00e1dky v pevn\u00e9m po\u0159ad\u00ed",
+                "tags": [
+                    "Drawer"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",
@@ -3202,6 +3240,64 @@
                     "hash"
                 ],
                 "title": "DocumentViewRequest"
+            },
+            "DrawerDayResource": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string"
+                    },
+                    "things": {
+                        "type": "integer"
+                    },
+                    "line": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "date",
+                    "things",
+                    "line"
+                ],
+                "title": "DrawerDayResource"
+            },
+            "DrawerResource": {
+                "type": "object",
+                "properties": {
+                    "today": {
+                        "type": "string"
+                    },
+                    "recent_days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerDayResource"
+                        }
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerSectionResource"
+                        }
+                    }
+                },
+                "required": [
+                    "today",
+                    "recent_days",
+                    "sections"
+                ],
+                "title": "DrawerResource"
+            },
+            "DrawerSectionResource": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "title": "DrawerSectionResource"
             },
             "EconomicActivityResource": {
                 "type": "object",

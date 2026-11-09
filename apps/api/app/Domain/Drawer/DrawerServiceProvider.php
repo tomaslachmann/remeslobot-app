@@ -3,20 +3,46 @@
 namespace App\Domain\Drawer;
 
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Sections\Agreements\AgreementsSection;
+use App\Domain\Drawer\Sections\Days\DaysSection;
+use App\Domain\Drawer\Sections\Documents\DocumentsSection;
+use App\Domain\Drawer\Sections\Jobs\JobsSection;
+use App\Domain\Drawer\Sections\Money\MoneySection;
+use App\Domain\Drawer\Sections\Notebook\NotebookSection;
+use App\Domain\Drawer\Sections\People\PeopleSection;
+use App\Domain\Drawer\Sections\PriceList\PriceListSection;
+use App\Domain\Drawer\Sections\Sections;
+use App\Domain\Drawer\Sections\StepLog\StepLogSection;
 use App\Support\Console\MaintenanceCommands;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul šuplíku (#842): registr druhů záznamů. Druh je modul v podsložce `Records` a registruje
- * se tagem tady, jinde ho nikdo nejmenuje.
+ * se tagem tady, jinde ho nikdo nejmenuje. Stejně tak přihrádky (#287) v podsložce `Sections`.
  */
 final class DrawerServiceProvider extends ServiceProvider
 {
     public const string RECORD_KINDS = 'drawer.record_kinds';
 
+    public const string SECTIONS = 'drawer.sections';
+
     public function register(): void
     {
+        // Devět přihrádek v pevném pořadí (vize 5.7, návrh 33). Pořadí je pořadí tady a nikdy se samo nemění.
+        $this->app->tag([
+            PeopleSection::class,
+            JobsSection::class,
+            DocumentsSection::class,
+            MoneySection::class,
+            DaysSection::class,
+            NotebookSection::class,
+            PriceListSection::class,
+            AgreementsSection::class,
+            StepLogSection::class,
+        ], self::SECTIONS);
+        Sections::bind($this->app, self::SECTIONS);
+
         // TODO(#862): tagovat druhy `people`, `jobs` a `visits`.
         // Registr má vlastní konstruktor (kontrola hranice druhů), proto vlastní továrna.
         $this->app->singleton(RecordKinds::class, fn (Application $app) => new RecordKinds($app->tagged(self::RECORD_KINDS)));

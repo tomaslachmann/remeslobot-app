@@ -307,6 +307,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vstup do šuplíku: poslední dny po jednom řádku a přihrádky v pevném pořadí
+         * @description `recent_days` jsou nejvýš tři poslední dny, kdy v rozhovoru řemeslníka byla nějaká věc, od
+         *     nejnovějšího a včetně dneška (`today`, den firmy v jejím pásmu); den bez věcí se přeskočí.
+         *     `sections` je devět přihrádek v pořadí, které se nikdy samo nemění: aplikace je kreslí tak,
+         *     jak přišly, a neřadí je.
+         */
+        get: operations["companies.drawer.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -946,6 +969,22 @@ export interface components {
             name: "privacy_notice";
             version: string;
             hash: string;
+        };
+        /** DrawerDayResource */
+        DrawerDayResource: {
+            date: string;
+            things: number;
+            line: string;
+        };
+        /** DrawerResource */
+        DrawerResource: {
+            today: string;
+            recent_days: components["schemas"]["DrawerDayResource"][];
+            sections: components["schemas"]["DrawerSectionResource"][];
+        };
+        /** DrawerSectionResource */
+        DrawerSectionResource: {
+            name: string;
         };
         /** EconomicActivityResource */
         EconomicActivityResource: {
@@ -2089,6 +2128,30 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
+        };
+    };
+    "companies.drawer.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
         };
     };
     health: {

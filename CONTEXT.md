@@ -831,6 +831,11 @@ _Avoid_: popisek, label
 
 ## Šuplík
 
+**Přihrádka**:
+Jedna z devíti pevných částí šuplíku: Lidé, Zakázky, Doklady, Peníze, Dny, Zápisník, Ceník, Dohody, Co udělala Bára. Pořadí je dané a nikdy se samo nemění, ani podle dat, ani podle toho, co parťák považuje za důležité. Každá přihrádka má stejnou kostru: zpět, název, nanejvýš jeden přepínač pohledu a seznam s pevným řazením.
+_Kód_: Section
+_Avoid_: složka, záložka, sekce, kategorie (kategorie je barva dlaždice v řádku seznamu)
+
 **Druh záznamu**:
 Co za záznam v šuplíku je: člověk, zakázka, návštěva, později doklad nebo platba. Druh určuje, jak se záznam hledá, čte a kdo ho smí vidět.
 _Kód_: RecordKind

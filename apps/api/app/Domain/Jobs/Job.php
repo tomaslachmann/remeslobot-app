@@ -80,6 +80,6 @@ final class Job extends Model
      */
     public function offeredPlaceIds(): array
     {
-        return array_values($this->job_site_offered_place_ids ?? []);
+        return $this->job_site_offered_place_ids ?? [];
     }
 }

@@ -1,5 +1,12 @@
+# Verzi předává docker-compose jako build argument; bez něj build selže, takže `latest` neprojde.
+ARG OSRM_VERSION
+FROM ghcr.io/project-osrm/osrm-backend:${OSRM_VERSION}
+
+# Verze je součástí značky hotového grafu (build-graph.sh).
+ARG OSRM_VERSION
+ENV OSRM_VERSION=${OSRM_VERSION}
+
 # Obraz OSRM nemá nástroj na stažení extraktu ani healthcheck, proto curl.
-FROM ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl \

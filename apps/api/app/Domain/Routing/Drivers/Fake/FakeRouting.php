@@ -2,9 +2,9 @@
 
 namespace App\Domain\Routing\Drivers\Fake;
 
+use App\Domain\Location\GeoPoint;
+use App\Domain\Routing\Drivers\RoutingEngine;
 use App\Domain\Routing\DrivingRoute;
-use App\Domain\Routing\GeoPoint;
-use App\Domain\Routing\RoutingEngine;
 
 /**
  * Trasy bez sítě pro testy. Odpověď se nastaví předem na přesnou dvojici bodů; jiná dvojice

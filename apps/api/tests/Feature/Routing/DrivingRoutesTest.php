@@ -1,11 +1,11 @@
 <?php
 
+use App\Domain\Location\GeoPoint;
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
+use App\Domain\Routing\Drivers\RoutingEngine;
 use App\Domain\Routing\DrivingRoute;
 use App\Domain\Routing\DrivingRoutes;
-use App\Domain\Routing\GeoPoint;
 use App\Domain\Routing\RouteStatus;
-use App\Domain\Routing\RoutingEngine;
 
 /*
  * Trasy přes falešný adaptér: kontrola, že bod leží v ČR, a výsledky, které adaptér vrátí.

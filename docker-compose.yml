@@ -60,6 +60,18 @@ x-worker: &worker
   <<: *process
   stop_grace_period: 210s
 
+# OSRM (#817): verze základního obrazu je build argument a je i ve značce hotového grafu, takže
+# nová verze graf postaví znovu. Tag a argument drží v souladu test (tests/Feature/Compose).
+x-osrm: &osrm
+  build:
+    context: ./docker/osrm
+    args:
+      OSRM_VERSION: v26.11.0-debian
+  image: remeslobot-osrm:v26.11.0-debian
+  profiles: [routing]
+  volumes:
+    - osrm-data:/data
+
 services:
   postgres:
     image: postgres:18
@@ -227,20 +239,15 @@ services:
   # --profile routing up -d osrm` napoprvé pustí `osrm-graph` (stažení a stavění, minuty) a pak
   # server. Port je jen uvnitř sítě compose. Paměť a disk jsou v #119, obnova mapy v README.
   osrm-graph:
-    build: ./docker/osrm
-    image: remeslobot-osrm:v26.11.0-debian
-    profiles: [routing]
+    <<: *osrm
     command: ["build-graph.sh"]
-    volumes:
-      - osrm-data:/data
 
   osrm:
-    build: ./docker/osrm
-    image: remeslobot-osrm:v26.11.0-debian
-    profiles: [routing]
+    <<: *osrm
     command: ["osrm-routed", "--algorithm", "mld", "/data/czech-republic-latest.osrm"]
-    volumes:
-      - osrm-data:/data
+    environment:
+      # Přístupový log by zapisoval celý dotaz, tedy i polohy zákazníků (osobní údaj).
+      DISABLE_ACCESS_LOGGING: "1"
     depends_on:
       osrm-graph:
         condition: service_completed_successfully

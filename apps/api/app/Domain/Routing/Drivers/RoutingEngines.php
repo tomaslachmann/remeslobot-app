@@ -2,7 +2,6 @@
 
 namespace App\Domain\Routing\Drivers;
 
-use App\Domain\Routing\RoutingEngine;
 use App\Support\Registry\NamedRegistry;
 
 /**

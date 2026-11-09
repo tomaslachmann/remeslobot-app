@@ -36,9 +36,16 @@ it('server čeká na hotový graf a běží nad ním algoritmem MLD', function (
         ->and($osrm['command'])->toBe(['osrm-routed', '--algorithm', 'mld', '/data/czech-republic-latest.osrm']);
 });
 
-it('oba obrazy OSRM jsou stejné a připnuté na verzi', function () {
+it('oba obrazy OSRM jsou stejné a verzi základního obrazu dostávají jako build argument', function () {
     $services = ComposeFile::services();
+    $version = $services['osrm']['build']['args']['OSRM_VERSION'];
 
-    expect($services['osrm']['image'])->toBe($services['osrm-graph']['image'])
-        ->and($services['osrm']['image'])->toMatch('/^remeslobot-osrm:v\d+\.\d+\.\d+/');
+    expect($version)->toMatch('/^v\d+\.\d+\.\d+/')
+        ->and($services['osrm-graph']['build'])->toBe($services['osrm']['build'])
+        ->and($services['osrm']['image'])->toBe("remeslobot-osrm:{$version}")
+        ->and($services['osrm-graph']['image'])->toBe("remeslobot-osrm:{$version}");
+});
+
+it('server nezapisuje přístupový log, protože by v něm byly polohy zákazníků', function () {
+    expect(ComposeFile::services()['osrm']['environment'])->toBe(['DISABLE_ACCESS_LOGGING' => '1']);
 });

@@ -1,8 +1,8 @@
 <?php
 
+use App\Domain\Location\GeoPoint;
 use App\Domain\Routing\Drivers\Osrm\OsrmRouting;
 use App\Domain\Routing\DrivingRoute;
-use App\Domain\Routing\GeoPoint;
 use App\Domain\Routing\RouteStatus;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;

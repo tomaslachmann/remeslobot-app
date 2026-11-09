@@ -4,6 +4,7 @@ namespace App\Domain\Routing;
 
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
 use App\Domain\Routing\Drivers\Osrm\OsrmRouting;
+use App\Domain\Routing\Drivers\RoutingEngine;
 use App\Domain\Routing\Drivers\RoutingEngines;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;

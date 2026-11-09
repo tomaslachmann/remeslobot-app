@@ -2,9 +2,9 @@
 
 namespace App\Domain\Routing\Drivers\Osrm;
 
+use App\Domain\Location\GeoPoint;
+use App\Domain\Routing\Drivers\RoutingEngine;
 use App\Domain\Routing\DrivingRoute;
-use App\Domain\Routing\GeoPoint;
-use App\Domain\Routing\RoutingEngine;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
  *
  * `radiuses` omezí, jak daleko od bodu smí OSRM hledat silnici. Bez něj by bod za hranicí
  * přiřadil k nejbližší silnici v mapě ČR a vrátil čas k jinému místu. Výpadek i nečekaná
- * odpověď skončí jako {@see DrivingRoute::unavailable()}, ne výjimkou. Do logu jde jen stav
+ * odpověď skončí jako {@see DrivingRoute::unavailable()}, ne výjimkou. Do logu aplikace jde jen stav
  * a kód odpovědi, nikdy poloha (adresa zákazníka je osobní údaj).
  */
 final class OsrmRouting implements RoutingEngine

@@ -2,12 +2,16 @@
 
 namespace App\Domain\Routing;
 
+use App\Domain\Location\GeoPoint;
+use App\Domain\Routing\Drivers\RoutingEngine;
+
 /**
  * Doba jízdy a vzdálenost mezi dvěma polohami. Trasy umíme jen v ČR, proto bod mimo její obálku
  * ke službě vůbec nejde.
  *
- * Obálka je obdélník, takže do ní padne i kus Saska, Bavorska nebo Slovenska; takový bod odmítne
- * až adaptér, protože v mapě ČR k němu není blízko silnice.
+ * Obálka je obdélník, takže do ní padne i kus Saska, Bavorska nebo Slovenska. Bod dál od silnice
+ * v mapě ČR než `routing.osrm.snap_radius_meters` odmítne adaptér. Bod těsně za hranicí v pásmu,
+ * které extrakt přesahuje (Žitava, Těšín), trasu dostane.
  */
 final readonly class DrivingRoutes
 {

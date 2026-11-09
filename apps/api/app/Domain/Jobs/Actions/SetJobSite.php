@@ -79,6 +79,7 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
         $job->save();
         $context->record(JobSiteSet::class, $job->id, ['verified' => $this->placeId !== null]);
 
+        // TODO(#296): adresa je osobní údaj u zakázky i ve vstupu příkazu (`action_invocations.input`); výmaz člověka ji musí smazat na obou místech (ADR 0040).
         return ['job_id' => $job->id, 'verified' => $this->placeId !== null, 'version' => $job->version];
     }
 

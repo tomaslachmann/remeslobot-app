@@ -17,6 +17,7 @@ use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Origin;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\CreateJob;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Proposals\Actions\DeferFollowUp;
 use App\Domain\Proposals\Actions\FollowUpProposal;
 use App\Domain\Proposals\Actions\SettleProposal;
@@ -109,6 +110,7 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'vyřízení návrhu' => [fn (array $a) => new SettleProposal($a['proposal'], SettlementOutcome::Approved)],
     'založení zakázky' => [fn (array $a) => new CreateJob($a['scene']->customerId, 'Nová podlaha')],
     'kontakt zakázky' => [fn (array $a, Appointments $b) => new AddJobContact($a['scene']->jobId, $b->customerId)],
+    'místo realizace zakázky' => [fn (array $a) => new SetJobSite($a['scene']->jobId, 'Dlouhá 12, Kolín')],
 ]);
 
 it('akce zákazníka bez zákazníka (místnost bez člověka) rozsah zákazníka A nepřejde ani s povolením pro všechny', function () {

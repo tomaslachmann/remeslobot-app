@@ -18,8 +18,10 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Foundation\Testing\Wormhole;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 use Tests\Support\Proposals\AcceptSignatures;
@@ -124,6 +126,15 @@ final class Proposals
         Companies::addMember($company, $user);
 
         return $user->id;
+    }
+
+    /** Člen firmy s daným jménem účtu; `null` = bez jména. */
+    public static function namedTradesman(Company $company, ?string $name): string
+    {
+        $userId = self::tradesman($company);
+        DB::connection(Connections::OWNER)->table('users')->where('id', $userId)->update(['name' => $name]);
+
+        return $userId;
     }
 
     /**

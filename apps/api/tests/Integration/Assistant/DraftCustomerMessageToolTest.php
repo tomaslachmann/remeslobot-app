@@ -13,13 +13,17 @@ use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -28,6 +32,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
@@ -364,6 +369,7 @@ it('věta karty je v rodě persony', function () {
 it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a nic neodejde', function () {
     $target = novakova($this->scene);
     draftCall($this->scene);
+    $before = TradesmanTurns::entries($this->scene);
     $card = (string) draftCards($this->scene)[0]['id'];
     DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
 
@@ -372,8 +378,61 @@ it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a
 
     expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(draftOutbound($this->scene))->toBe([])
-        ->and(array_last(TradesmanTurns::entries($this->scene)))->toEqual(['text_user', ['text' => 'Schváleno, ale nešlo to: Zákazníkovi není kam napsat, žádná jeho zpráva tu není.']]);
+        ->and(TradesmanTurns::entries($this->scene))->toEqual([...$before, ['text_user', ['text' => 'Schváleno, ale nešlo to: Zákazníkovi není kam napsat, žádná jeho zpráva tu není.']]]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation');
+});
+
+it('#777 Bára řekne výsledek jménem kolegy a zákazníka, jednou a jen vlastníkovi', function (string $decision, bool $removeMessages, SettlementOutcome $outcome, string $text) {
+    $scene = $this->scene;
+    $company = $scene->company;
+    $colleague = Proposals::namedTradesman($company, 'Petr');
+    $other = Companies::create('Jiná firma');
+    $stranger = Proposals::tradesman($other);
+    $target = novakova($scene);
+    draftCall($scene);
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $target['person'])->update(['short_name' => 'Nováková', 'initial' => 'N', 'name_forms' => json_encode(['genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou'])]);
+    $card = (string) draftCards($scene)[0]['id'];
+    $before = TradesmanTurns::entries($scene);
+
+    expect(fn () => Proposals::answer($other, $stranger, $card, ['decision' => $decision]))
+        ->toThrow(ModelNotFoundException::class);
+
+    if ($removeMessages) {
+        DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
+    }
+
+    expect(Proposals::answer($company, $colleague, $card, ['decision' => $decision])->ok())->toBeTrue();
+    draftDrain();
+
+    CompanyContext::run($company->id, function () use ($card) {
+        $row = DB::table('domain_events')->where('type', 'proposal.settled')->where('aggregate_id', $card)->first();
+        app(ProposalEntries::class)->handle(StoredEvent::fromRow($row, app(EventTypes::class)));
+    });
+    draftDrain();
+
+    expect(Proposals::load($company, $card)->outcome)->toBe($outcome)
+        ->and(TradesmanTurns::entries($scene))->toEqual([...$before, ['text_assistant', ['text' => $text]]])
+        ->and(Conversations::visible($company, $colleague))->toBe(0)
+        ->and(Conversations::visible($other, $stranger))->toBe(0);
+    expect(array_map(fn (RoomMessage $message) => $message->body, draftOutbound($scene)))
+        ->toBe($outcome === SettlementOutcome::Approved ? [DRAFT_TEXT] : []);
+})->with([
+    'schváleno' => ['approve', false, SettlementOutcome::Approved, 'Odpověď pro Novákovou má Petr schválenou.'],
+    'odeslání selhalo' => ['approve', true, SettlementOutcome::Failed, 'Odpověď pro Novákovou má Petr schválenou, ale odeslat se ji nepovedlo.'],
+    'zamítnuto' => ['decline', false, SettlementOutcome::Declined, 'Odpověď pro Novákovou má Petr zamítnutou.'],
+]);
+
+it('#777 bez 4. pádu jména a bez jména člena věta nic neskloňuje ani neurčuje rod', function () {
+    $colleague = Proposals::namedTradesman($this->scene->company, null);
+    $target = novakova($this->scene);
+    draftCall($this->scene);
+    $card = (string) draftCards($this->scene)[0]['id'];
+    DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
+
+    expect(Proposals::answer($this->scene->company, $colleague, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+    draftDrain();
+
+    expect(array_last(TradesmanTurns::entries($this->scene)))->toEqual(['text_assistant', ['text' => 'Odpověď pro zákazníka (Jana Nováková) má někdo z firmy schválenou, ale odeslat se ji nepovedlo.']]);
 });
 
 it('nástroj je jen v režimu řemeslníka, není odchozí a vejde se do rozpočtu schémat', function () {

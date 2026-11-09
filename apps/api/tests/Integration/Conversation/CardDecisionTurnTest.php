@@ -136,13 +136,13 @@ it('karta z tahu řemeslníka se subjektem termín má místo v rozhovoru a po s
     expectConversationTurns(1);
 });
 
-it('schváleno a provedeno: jedna jeho zpráva, nový tah a Bára ví, co schválil a jak to dopadlo', function () {
+it('vlastník schválil a provedlo se: jedna jeho zpráva a nový tah', function () {
     $card = roomCard($this->scene);
 
     decide($this->scene, $card, 'approve');
 
     expect(TestCommand::$executed)->toHaveCount(1)
-        ->and(TradesmanTurns::entries($this->scene)[1])->toEqual(['text_user', ['text' => 'Schváleno, je to hotové.']]);
+        ->and(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_user', ['text' => 'Schváleno, je to hotové.']]]);
     expectConversationTurns(1);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $this->scene->workerId);
 });
@@ -249,14 +249,28 @@ it('ťuknutí řemeslníka na zrušení je jeho zpráva a Bára pokračuje, př�
     expectConversationTurns(1);
 });
 
-it('zrušení kolegou se do rozhovoru vlastníka nezapíše', function () {
+it('o zrušení kolegou řekne vlastníkovi Bára jeho jménem', function () {
     $card = roomCard($this->scene);
 
-    cancelCard($this->scene, $card, Proposals::tradesman($this->scene->company));
+    cancelCard($this->scene, $card, Proposals::namedTradesman($this->scene->company, 'Petr'));
 
-    expect(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
+    expect(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_assistant', ['text' => 'To má Petr zrušené.']]]);
     expectConversationTurns(0);
 });
+
+it('selhání po schválení kolegou má větu i u příkazu bez vlastních slov a bez jména člena', function (?string $name, string $text) {
+    $card = roomCard($this->scene, ['fail' => true]);
+
+    Proposals::answer($this->scene->company, Proposals::namedTradesman($this->scene->company, $name), $card, ['decision' => 'approve']);
+    cardDrain();
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_assistant', ['text' => $text]]]);
+    expectConversationTurns(0);
+})->with([
+    'se jménem' => ['Jana', 'To má Jana schválené, ale nepovedlo se to.'],
+    'bez jména' => [null, 'To má někdo z firmy schválené, ale nepovedlo se to.'],
+]);
 
 it('karta s nabídkou zrušení, kterou zavřel návrat přiřazení, tah nespustí', function () {
     $card = roomCard($this->scene);
@@ -354,18 +368,6 @@ it('vlastník rozhovoru přestal být členem: události neshodí, jen se zalogu
         ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
     expectConversationTurns(0);
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context) => $context['proposal_id'] === $card);
-});
-
-it('kartu z místnosti vyřídil kolega: vlastníkovi rozhovoru se jeho slova do úst nedávají', function () {
-    $card = roomCard($this->scene);
-    $colleague = Proposals::tradesman($this->scene->company);
-
-    Proposals::answer($this->scene->company, $colleague, $card, ['decision' => 'approve']);
-    cardDrain();
-
-    expect(TestCommand::$executed)->toHaveCount(1)
-        ->and(cardEntryKinds($this->scene))->toBe(['proposal_ref']);
-    expectConversationTurns(0);
 });
 
 it('izolace firem: karta firmy A nezapíše do rozhovoru firmy B ani s tahem firmy B', function () {

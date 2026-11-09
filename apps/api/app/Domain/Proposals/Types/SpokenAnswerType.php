@@ -12,4 +12,11 @@ interface SpokenAnswerType extends ProposalType
 
     /** Co řemeslník odpovědí řekl, jako by to napsal; `null` = odpověď zprávou není. */
     public function spokenAnswer(Proposal $proposal): ?string;
+
+    /**
+     * Co Bára řekne vlastníkovi rozhovoru, když návrh vyřídil někdo jiný (#777): kdo, čeho se to týká
+     * a při selhání, co se nepovedlo. `$colleague` stojí uvnitř věty v 1. pádě. `null` = takový výsledek
+     * tenhle druh nemá; selhání větu mít musí.
+     */
+    public function colleagueNotice(Proposal $proposal, string $colleague): ?string;
 }

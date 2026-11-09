@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Subjects;
 
 use App\Domain\Company\Company;
+use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 
 /**
@@ -31,8 +32,6 @@ final class TurnClock
     /** Den v týdnu česky (pro model, aby „zítra“ a „ve čtvrtek“ přepočítal na data). */
     public static function weekday(CarbonImmutable $at): string
     {
-        $czech = $at->locale('cs');
-
-        return $czech instanceof CarbonImmutable ? $czech->dayName : '';
+        return SpokenTime::weekday($at);
     }
 }

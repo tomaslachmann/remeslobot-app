@@ -4,6 +4,7 @@ namespace App\Domain\Conversation\Days;
 
 use App\Domain\Conversation\Things\Things;
 use App\Support\Time\LocalDate;
+use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 
 /**
@@ -20,7 +21,7 @@ final readonly class FoldedDay
     /** Řádek pro řemeslníka: „středa · 9 věcí“. Den v týdnu plyne z kalendáře, ne z pásma. */
     public function line(): string
     {
-        $weekday = CarbonImmutable::parse((string) $this->date, 'UTC')->settings(['locale' => 'cs'])->dayName;
+        $weekday = SpokenTime::weekday(CarbonImmutable::parse((string) $this->date, 'UTC'));
 
         return $weekday.' · '.trans_choice(':count věc|:count věci|:count věcí', $this->things, [], 'cs');
     }

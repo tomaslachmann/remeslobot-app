@@ -25,6 +25,6 @@ final readonly class ScheduleWeekBlock implements BlockType
 
     public function brief(array $slots): array
     {
-        return ScheduleSlots::brief($slots, ['from', 'to'], 'appointments');
+        return ScheduleSlots::dayRowsBrief($slots, ['from', 'to'], 'appointments');
     }
 }

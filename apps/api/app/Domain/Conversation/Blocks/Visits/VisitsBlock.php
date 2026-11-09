@@ -24,6 +24,6 @@ final readonly class VisitsBlock implements BlockType
 
     public function brief(array $slots): array
     {
-        return ScheduleSlots::brief($slots, ['customer'], 'visits');
+        return ScheduleSlots::orderedBrief($slots, ['customer'], 'visits');
     }
 }

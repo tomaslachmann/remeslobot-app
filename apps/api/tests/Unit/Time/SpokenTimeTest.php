@@ -45,3 +45,14 @@ it('okno s koncem o půlnoci řekne den podle začátku', function () {
 
     expect(SpokenTime::between($during, Timezone::fromName('Europe/Prague')))->toBe('ve středu 11. listopadu od 22:00 do 0:00');
 });
+
+it('okamžik s rokem je v pásmu firmy a rok nese z místního data', function (string $at, string $timezone, string $spoken) {
+    expect(SpokenTime::withYear(new DateTimeImmutable($at), Timezone::fromName($timezone)))->toBe($spoken);
+})->with([
+    'odpoledne' => ['2026-11-09T13:05:00Z', 'Europe/Prague', 'pondělí 9. 11. 2026, 14:05'],
+    'přes přelom roku' => ['2026-12-31T23:30:00Z', 'Europe/Prague', 'pátek 1. 1. 2027, 0:30'],
+]);
+
+it('okamžik s rokem bere i Carbon', function () {
+    expect(SpokenTime::withYear(CarbonImmutable::parse('2026-07-15T06:30:00Z'), Timezone::fromName('Europe/Prague')))->toBe('středa 15. 7. 2026, 8:30');
+});

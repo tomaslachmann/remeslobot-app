@@ -169,6 +169,8 @@ test('množství ≤ 0 v řádku faktury je nejasné', function (int|float $valu
     'nula' => [0, 'Množství mi vyšlo 0. Kolik to má být?'],
     'záporné' => [-2, 'Množství mi vyšlo -2. Kolik to má být?'],
     'záporné desetinné' => [-0.5, 'Množství mi vyšlo -0,5. Kolik to má být?'],
+    'desetinná čárka' => [-4.5, 'Množství mi vyšlo -4,5. Kolik to má být?'],
+    'tisíce s mezerou' => [-1000.5, 'Množství mi vyšlo -1 000,5. Kolik to má být?'],
 ]);
 
 test('kladné množství v řádku faktury je kandidát', function (int|float $value) {

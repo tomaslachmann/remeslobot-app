@@ -23,7 +23,7 @@ final class ModelCallsCommand extends Command
 {
     protected $signature = 'model:calls
         {id? : ID záznamu; ukáže jedno volání celé}
-        {--purpose= : jen volání s tímto účelem (např. tah, eval)}
+        {--purpose= : jen volání s tímto účelem (např. turn, eval)}
         {--company= : jen volání této firmy (UUID)}
         {--limit=20 : kolik posledních volání vypsat (nejvýš 500)}';
 

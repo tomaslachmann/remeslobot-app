@@ -92,6 +92,7 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
     expect(enquiryJobs($a))->toHaveCount(1)
         ->and($job)->toMatchArray(['customer_person_id' => $message->senderPersonId, 'title' => 'Výměna baterie v koupelně', 'status' => 'enquiry', 'source_channel' => 'sms'])
         ->and($action)->toBe(OpenEnquiry::class)
+        ->and($step->proposal_id)->not->toBeNull()
         ->and(enquiryNotices($a))->toBe([[
             'text' => 'Zákazník chce novou práci, založila jsem poptávku: Výměna baterie v koupelně',
             'subject' => RoomSubject::NAME.":{$message->roomId}",

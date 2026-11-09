@@ -74,3 +74,10 @@ it('bez avataru nebo dlaždice řádek ukáže jen text a čtečka přečte náz
   expect(textsOf(row)).toEqual(['e-mail']);
   expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['e-mail']);
 });
+
+it('`spoken` řekne čtečka místo názvu, oko vidí název', async () => {
+  const row = await renderNative(<ListRow title="Pro zákazníka · Jana" spoken="Pro zákazníka, Jana" />);
+
+  expect(textsOf(row)).toEqual(['Pro zákazníka · Jana']);
+  expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['Pro zákazníka, Jana']);
+});

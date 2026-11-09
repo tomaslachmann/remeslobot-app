@@ -9,6 +9,8 @@ import type { ProposalType } from './proposalModule';
  * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
  * `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
  */
+const forCustomer = 'Pro zákazníka';
+
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
   arrived: {
@@ -26,7 +28,7 @@ export const proposalTexts = {
     title: 'Ke schválení',
     approve: 'Schválit',
     decline: 'Ještě ne.',
-    forCustomer: 'Pro zákazníka',
+    forCustomer,
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
     signatureMissing: 'Tohle se musí potvrdit podpisem v telefonu a ten aplikace zatím neumí.',
@@ -89,6 +91,8 @@ export const proposalTexts = {
     sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
     question: 'Poslat ji i tak?',
     recipient: (accusative: string) => `Pro ${accusative}`,
+    /** Popisek a co za ním stojí samo (jméno bez tvaru, kanál): tečka je pro oko, čtečka dostane čárku. */
+    forCustomerWith: (detail: string) => ({ title: `${forCustomer} · ${detail}`, spoken: `${forCustomer}, ${detail}` }),
     sendAnyway: 'Poslat i tak',
     doNotSend: 'Neposílat',
   },

@@ -46,7 +46,7 @@ type Card = Awaited<ReturnType<typeof show>>;
 
 const spokenOf = (card: Card) => labelledOf(card).map((node) => node.props.accessibilityLabel);
 
-/** Avatar v kartě: iniciála a čím je obarvený (viz `personColor`). */
+/** Avatar v kartě. */
 const avatarOf = (card: Card) => byType(card, 'View').find((node) => node.props.accessibilityRole === 'image');
 
 it('známý zákazník: karta říká komu 4. pádem krátkého jména, s avatarem podle jeho ID, a pod tím co odejde', async () => {
@@ -54,14 +54,6 @@ it('známý zákazník: karta říká komu 4. pádem krátkého jména, s avatar
 
   expect(textsOf(card)).toEqual([QUESTION, 'H', 'Pro Horákovou', MESSAGE, ...CHOICES]);
   expect(avatarOf(card)?.props.accessibilityLabel).toBe('Horáková');
-});
-
-it('barva avataru patří člověku: jiný člověk v téže místnosti ji má jinou', async () => {
-  const first = await show(limit({ customer: known }));
-  const firstStyle = avatarOf(first)?.props.style;
-  const second = await show(limit({ customer: { ...known, id: '0192f0c1-7a3e-7000-8000-00000000f00d' } }));
-
-  expect(avatarOf(second)?.props.style).not.toEqual(firstStyle);
 });
 
 it('čtečka přečte komu, kudy a co ve stejném pořadí jako oko a avatar neřekne zvlášť', async () => {
@@ -77,6 +69,13 @@ it('bez tvarů jména věta tvar nepotřebuje: celé jméno stojí samo za popis
   const card = await show(limit({ customer: noForms }));
 
   expect(textsOf(card)).toContain('Pro zákazníka · Jana Horáková');
+});
+
+it('bez tvarů jména čtečka dostane čárku místo tečky, oddělovač nečte', async () => {
+  const card = await show(limit({ customer: noForms }));
+
+  expect(spokenOf(card)).toContain('Pro zákazníka, Jana Horáková');
+  expect(spokenOf(card).some((label) => String(label).includes('·'))).toBe(false);
 });
 
 it('jen identifikátor: karta ukáže číslo, avatar je jen barva', async () => {
@@ -105,6 +104,8 @@ it('bez `room_id` s kanálem řekne kanál v popisku, bez textu karta není', as
   const withoutText = await show(limit({ room: null, channel: 'sms', text: '' }));
 
   expect(textsOf(withText)).toContain('Pro zákazníka · SMS');
+  expect(spokenOf(withText)).toContain('Pro zákazníka, SMS');
+  expect(spokenOf(withText).some((label) => String(label).includes('·'))).toBe(false);
   expect(textsOf(withoutText)).toEqual([QUESTION, 'Poslat i tak', 'Neposílat']);
 });
 

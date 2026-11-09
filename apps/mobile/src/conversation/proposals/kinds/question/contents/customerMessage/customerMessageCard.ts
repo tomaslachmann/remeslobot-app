@@ -3,6 +3,7 @@ import { roomDetails } from '@/ui/conversation/bubble/forms/room/roomStamp';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import { customerOf } from '@/conversation/blocks/calendar/appointmentParts';
+import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import type { CustomerMessage, ProposalWidget } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { customerQuote } from '@/conversation/proposals/kinds/question/contents/customerQuote/customerQuote';
@@ -27,8 +28,8 @@ function words({ text, truncated }: CustomerMessage): NonNullable<CardContent['t
  * místnosti (kanál, který aplikace nezná, vynechá). Čtečka dostane stejné pořadí s čárkami místo tečky,
  * jako v bublině. TODO(#686): čas v pásmu firmy, teď je v pásmu telefonu jako v historii místnosti.
  */
-function heading(message: CustomerMessage): Pick<NonNullable<CardContent['header']>, 'title' | 'spoken'> {
-  const who = message.customer === null ? texts.unnamed : customerOf(message);
+function heading(message: CustomerMessage, person: ProposalPerson | null): Pick<NonNullable<CardContent['header']>, 'title' | 'spoken'> {
+  const who = message.customer === null ? (person?.shown ?? texts.unnamed) : customerOf(message);
   const details = roomDetails({ time: messageTime(new Date(message.received_at), new Date()), channel: channelNamed(message.channel) }).map(({ label }) => label);
 
   return { title: `${who} · ${details.join(' ')}`, spoken: [who, ...details].join(', ') };
@@ -37,15 +38,16 @@ function heading(message: CustomerMessage): Pick<NonNullable<CardContent['header
 /**
  * Karta kdo a co chtěl (návrh 20a): v hlavičce zákazník, kanál a čas, pod ní jeho slova jako prostý text,
  * žádný markdown ani odkaz. Jméno stojí samo jako popisek, nic se neskloňuje: krátké jméno ze
- * serveru, bez něj celé ({@link customerOf}, stejně jako u termínů). Bez jména obecný popisek.
+ * serveru, bez něj celé ({@link customerOf}, stejně jako u termínů). Bez jména popisek zákazníka návrhu
+ * ({@link ProposalPerson}: identifikátor nebo skryté číslo, stejně jako na poznámce); bez místnosti obecný.
  * Prázdný text (i jen mezery) karta vynechá a ukáže jen hlavičku. Text karta nezkracuje (`CardText` nemá
  * `numberOfLines`), při velkém písmu se zalomí celý.
  */
-export function customerMessageCard(message: CustomerMessage): ProposalWidget {
+export function customerMessageCard(message: CustomerMessage, person: ProposalPerson | null): ProposalWidget {
   return {
     kind: 'card',
     content: {
-      header: { icon: 'chatText', ...heading(message) },
+      header: { icon: 'chatText', ...heading(message, person) },
       ...(message.text.trim() === '' ? {} : { text: words(message) }),
     },
   };

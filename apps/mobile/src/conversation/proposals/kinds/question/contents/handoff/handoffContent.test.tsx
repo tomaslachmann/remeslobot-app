@@ -86,6 +86,16 @@ it('zákazník bez jména: karta má obecný popisek místo jména, slova zůsta
   expect(textsOf(card)).toEqual([SENTENCE, `Od zákazníka · ${STAMP}`, '„Kdy přijedete?“']);
 });
 
+it.each([
+  ['jen s identifikátorem řekne číslo jako poznámka', { id: 'person-1', name: null, short_name: null, initial: null, name_forms: null, identifier: '+420777123456' }, '+420777123456'],
+  ['ze skrytého čísla řekne skryté číslo', undefined, 'Skryté číslo'],
+])('zákazník bez jména %s, tentýž popisek jako na sousední kartě', async (_case, customer, who) => {
+  const proposal = handoff({ customer: null, text: 'Kdy přijedete?', truncated: false, ...received }, 'r-1');
+  const card = await showCard({ ...proposal, ...(customer ? { customer } : {}) });
+
+  expect(textsOf(card)).toEqual([SENTENCE, `${who} · ${STAMP}`, '„Kdy přijedete?“', 'Otevřít místnost']);
+});
+
 it.each(['', '  \n '])('prázdný text (%j): karta ukáže jen hlavičku, žádné prázdné uvozovky', async (text) => {
   const card = await showCard(handoff({ customer: 'Petr Dvořák', customer_short: 'Dvořák', text, truncated: false, ...received }));
 

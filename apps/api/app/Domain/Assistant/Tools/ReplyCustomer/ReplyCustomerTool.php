@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -54,8 +55,15 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
 {
     public const string NAME = 'reply_customer';
 
-    /** Kolik neúspěšných volání tah má: nález a jeden další pokus, po druhém jde tah rovnou do zálohy (návrh §2.2). */
-    public const int MAX_FAILED_CALLS = 2;
+    /** Kolik nálezů tah unese: nález a jeden další pokus, po druhém nálezu jde tah rovnou do zálohy (návrh §2.2). */
+    public const int MAX_FINDINGS = 2;
+
+    /**
+     * Strop všech neúspěšných volání: chyba kontraktu (zástupná místa, tvrzení bez opory s radou, dvě předání)
+     * kontrolu nevolá a nic z ní neodejde, proto poslední pokus nespotřebuje a tah má o jedno volání víc (#854);
+     * víc ne, ať se tah nezacyklí ({@see ReplyAttempts}).
+     */
+    public const int MAX_FAILED_CALLS = 3;
 
     private const string DESCRIPTION = 'Odpoví zákazníkovi. Zákazník dostane jen to, co pošleš tímhle nástrojem, text mimo něj k němu nedojde. '
         .'Piš vlastními slovy. '

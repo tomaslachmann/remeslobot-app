@@ -357,7 +357,7 @@ it('karta založená před seznamem časů: null je celé okno a jeden řetězec
     'jeden řetězec' => [FREE_WINDOW_TIME, FREE_WINDOW_TIME, '2026-11-11T11:00:00+01:00', 've středu 11. listopadu v 10:00'],
 ]);
 
-it('nesedící čas ani napodruhé neprojde: tah skončí bez karty', function () {
+it('nesedící čas ani napodruhé a napotřetí neprojde: po třetí chybě kontraktu tah skončí bez karty', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(true);
@@ -366,6 +366,7 @@ it('nesedící čas ani napodruhé neprojde: tah skončí bez karty', function (
         Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-12'], id: 'call_slots'),
         $bad('call_first'),
         $bad('call_second'),
+        $bad('call_third'),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 

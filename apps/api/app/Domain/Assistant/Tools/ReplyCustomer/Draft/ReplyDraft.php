@@ -5,11 +5,11 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\CheckFacts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
@@ -25,8 +25,8 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy, místnost, tvrzení ověřená
- * scénářem, strop verdiktu z brány, kontrakt zástupných míst a kontrolní volání. Jediná cesta pro
+ * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy ({@see ReplyAttempts}), místnost, tvrzení
+ * ověřená scénářem, strop verdiktu z brány, kontrakt zástupných míst a kontrolní volání. Jediná cesta pro
  * odpověď, která odejde hned, i pro odpověď na kartu schválení (#630): řemeslník schvaluje text, který
  * prošel stejnou kontrolou. Nic neposílá; jen u tvrzení `handoff` může založit otázku předání ({@see raise()})
  * ({@see compose()}, {@see handedOff()}). Vrátí hotovou odpověď, nebo výsledek pro model.
@@ -41,9 +41,10 @@ final readonly class ReplyDraft
 {
     public function __construct(
         private TurnJournal $journal,
-        private GateDecisions $decisions,
+        private ReplyAttempts $attempts,
         private ReplyClaims $replyClaims,
         private ClaimCheck $check,
+        private CheckFacts $facts,
         private TurnQuestion $questions,
         private TurnHandoff $handoff,
         private TurnSources $sources,
@@ -59,7 +60,7 @@ final readonly class ReplyDraft
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
         $topics = $this->replyClaims->handoffs($this->handoffClaims($call, $run->turn));
-        $reply = (count($topics) > 1 ? $this->failed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
+        $reply = (count($topics) > 1 ? $this->attempts->malformed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
             ?? $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
 
         if (count($topics) === 1) {
@@ -160,7 +161,7 @@ final readonly class ReplyDraft
     /** Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. */
     private function refusal(AssistantTurn $turn): ?ToolOutcome
     {
-        if ($this->failedCalls($turn) >= ReplyCustomerTool::MAX_FAILED_CALLS) {
+        if ($this->attempts->exhausted($turn)) {
             return ToolOutcome::endingError(ReplyCustomerTool::NO_ATTEMPTS);
         }
 
@@ -169,36 +170,18 @@ final readonly class ReplyDraft
 
     /**
      * Obnovený tah: volání výsledek už má a zpráva pod jeho klíčem není, takže neodešlo. Text, který
-     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá. Kroky důvod neukládají:
-     * tah, který spadl hned po odmítnutí z odchozích zpráv, dostane stejně jako po nálezu další pokus;
-     * zákazník má i tak nejvýš jednu zprávu.
+     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá; kolik pokusů zbývá, řekne
+     * {@see ReplyAttempts::replayed()}. Zákazník má i tak nejvýš jednu zprávu.
      */
     private function notSent(ToolRun $run): ?ToolOutcome
     {
-        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(ReplyCustomerTool::NOT_SENT) : null;
+        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts->replayed($run->turn) : null;
     }
 
     /** Dostane zákazník od zálohy šablonu předání? Záleží na zdroji tahu (navazující ji neposílá). */
     private function templateFollows(AssistantTurn $turn): bool
     {
         return $this->sources->of($turn)->templateOnFallback();
-    }
-
-    /** Kolik pokusů tah spotřeboval, i neúspěšným návrhem karty (ten nástroj taky skládá). */
-    private function failedCalls(AssistantTurn $turn): int
-    {
-        return $this->journal->steps($turn)->failedCalls(ReplyCustomerTool::NAME, $this->decisions);
-    }
-
-    /**
-     * Neúspěšné volání: s dalším pokusem dostane model `$retry`. Bez něj tah končí a výsledek nese jen
-     * `$reason`, bez výzvy, kterou by už nikdo neplnil.
-     */
-    private function failed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
-    {
-        return $this->failedCalls($turn) + 1 >= ReplyCustomerTool::MAX_FAILED_CALLS
-            ? ToolOutcome::endingError(trim(ReplyCustomerTool::NO_ATTEMPTS.' '.$reason))
-            : ToolOutcome::error($retry);
     }
 
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
@@ -208,7 +191,8 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Tvrzení, kontrakt zástupných míst a kontrolní volání; projde jen celé.
+     * Tvrzení, kontrakt zástupných míst a kontrolní volání; projde jen celé. Tvrzení bez opory a porušený
+     * kontrakt jsou chyby kontraktu (kontrola neběží, nic neodejde), strop z brány a nález kontroly nález.
      *
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
@@ -218,7 +202,7 @@ final readonly class ReplyDraft
         [$script, $claims] = $this->replyClaims->of($call, $turn);
         $phrases = [];
         $supports = [];
-        $facts = CompanyContext::run($turn->companyId, fn (): array => $this->sources->of($turn)->checkFacts($turn));
+        $facts = $this->facts->of($turn);
         $delivered = array_column($facts, 'kind');
 
         foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
@@ -226,14 +210,14 @@ final readonly class ReplyDraft
             if ($kind === null || $support === null || ! in_array($support['rests_on'] ?? null, [null, ...$delivered], true)) {
                 $advice = $kind instanceof GuidesRetry ? CompanyContext::run($turn->companyId, fn () => $kind->retryAdvice($claim, $script)) : null;
 
-                return $advice === null ? $this->unsupported($turn, $index + 1, $kind) : $this->failed($turn, $advice);
+                return $advice === null ? $this->unsupported($turn, $index + 1, $kind) : $this->attempts->malformed($turn, $advice);
             }
             $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
             $phrases[] = $phrase;
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
         }
         if ($sends && $this->aboveGate($claims, $run)) {
-            return $this->failed($turn, ReplyCustomerTool::NOT_SENT, 'Odpověď neodešla.');
+            return $this->attempts->finding($turn, ReplyCustomerTool::NOT_SENT, 'Odpověď neodešla.');
         }
         $input = $call->input['text'] ?? null;
         $draft = is_string($input) ? $input : '';
@@ -242,7 +226,7 @@ final readonly class ReplyDraft
 
         return $violation === null
             ? $this->afterCheck($turn, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $facts)
-            : $this->failed($turn, $violation);
+            : $this->attempts->malformed($turn, $violation);
     }
 
     /**
@@ -271,13 +255,13 @@ final readonly class ReplyDraft
             return ToolOutcome::endingError("Tvrzení {$number} není ve scénáři, zákazník ho neuslyší. Nic neodešlo, věc převezme řemeslník.");
         }
 
-        return $this->failed($turn, "Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
+        return $this->attempts->malformed($turn, "Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
     }
 
     /**
-     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil, co se v tahu stalo
-     * u řemeslníka (#745) a podklady ze zdroje tahu: jazyk posoudí model, kód dodá fakta (rozhodnutí
-     * manažera k #626, #731). Není to druh tvrzení, model je neposílá.
+     * Kontrola dostane text Báry se zástupnými místy, tvrzení ověřená kódem i s frázemi a podklady od kódu
+     * ({@see CheckFacts}): posuzuje jen, co Bára napsala sama. Výtka Báru nevede k dalšímu tvrzení: na
+     * otázku zákazníkovi žádné nepotřebuje (#854).
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
      * @param  list<array<string, mixed>>  $supports
@@ -286,15 +270,13 @@ final readonly class ReplyDraft
      */
     private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
     {
-        $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
-        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event]], $this->journal->steps($turn)->reachedTradesman());
-        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$reached, ...$facts]);
+        $findings = $this->check->findings($turn->companyId, $reply['draft'], $supports, $facts);
 
         if ($findings === []) {
             return $reply;
         }
-        $reason = 'Odpověď neodešla, tohle v ní nemá tvrzení: '.implode('; ', $findings).'.';
+        $reason = 'Odpověď neodešla, tohle v ní nemá oporu: '.implode('; ', $findings).'.';
 
-        return $this->failed($turn, "{$reason} Přepiš ji bez toho a zavolej nástroj znovu, nebo se na to zeptej řemeslníka.", $reason);
+        return $this->attempts->finding($turn, "{$reason} Vynech to a zavolej nástroj znovu (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka.", $reason);
     }
 }

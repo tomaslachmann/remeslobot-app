@@ -685,7 +685,7 @@ _Kód_: Claim
 _Avoid_: fakt, citace
 
 **Kontrola tvrzení**:
-Samostatné volání modelu před odesláním odpovědi: hledá cenu, termín, slevu, slib a dostupnost, které nemají oporu v tvrzeních ani v tom, co se v tomhle tahu doopravdy stalo u řemeslníka (poptávka, otázka, poznámka, podržení; to dokládá jen předání, ověření a že se ozve). Tón ani doptávání neposuzuje.
+Samostatné volání modelu před odesláním odpovědi: dostane text tak, jak ho Bára napsala (se zástupnými místy), zvlášť tvrzení ověřená kódem i s frázemi, které za místa dosadí, a zvlášť podklady od kódu (otázky řemeslníkovi, co se v tomhle tahu doopravdy stalo u řemeslníka, jeho slova). Hledá jen ve slovech Báry cenu, termín, slevu, slib a dostupnost bez opory; hodnoty dosazené kódem neposuzuje, jen rozpor se slovy řemeslníka. Tón ani doptávání neposuzuje.
 _Kód_: ClaimCheck
 _Avoid_: validace textu
 

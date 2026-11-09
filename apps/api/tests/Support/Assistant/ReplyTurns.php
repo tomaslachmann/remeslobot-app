@@ -56,15 +56,29 @@ final class ReplyTurns
     }
 
     /**
-     * Rozepsaná tvrzení, jak je dostalo kontrolní volání.
+     * Co kontrolní volání dostalo (#854): `reply` je text Báry se zástupnými místy, `claims` tvrzení
+     * ověřená kódem i s frázemi, `facts` podklady od kódu.
+     *
+     * @return array{reply: string, claims: list<array<string, mixed>>, facts: list<array<string, mixed>>}
+     */
+    public static function checkInput(Prompt $check): array
+    {
+        $text = self::firstMessage($check);
+
+        return json_decode(substr($text, (int) strpos($text, '{')), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Tvrzení a za nimi podklady, jak je kontrolní volání dostalo, v jednom seznamu: testy hlídají
+     * obsah, tvar hlídá {@see checkInput()}.
      *
      * @return list<array<string, mixed>>
      */
     public static function checkedClaims(Prompt $check): array
     {
-        $text = self::firstMessage($check);
+        $input = self::checkInput($check);
 
-        return json_decode(substr($text, (int) strpos($text, '{')), true, flags: JSON_THROW_ON_ERROR)['claims'];
+        return [...$input['claims'], ...$input['facts']];
     }
 
     /**

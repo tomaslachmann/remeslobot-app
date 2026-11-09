@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Questions\Limit;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -38,7 +39,7 @@ final readonly class LimitQuestion implements WithdrawalQuestion
 {
     public const string NAME = InitiatedLimit::REASON;
 
-    public function __construct(private Proposals $proposals) {}
+    public function __construct(private Proposals $proposals, private PendingProposals $pending) {}
 
     public function name(): string
     {
@@ -95,7 +96,7 @@ final readonly class LimitQuestion implements WithdrawalQuestion
     /** @return list<Proposal> otevřené karty stropu v místnosti */
     private function openCards(string $roomId): array
     {
-        $questions = $this->proposals->pendingFor(new SubjectRef(RoomSubject::NAME, $roomId), QuestionType::NAME);
+        $questions = $this->pending->of(new SubjectRef(RoomSubject::NAME, $roomId), QuestionType::NAME);
 
         return array_values(array_filter($questions, fn (Proposal $question) => ($question->payload['kind'] ?? null) === InitiatedLimitContent::NAME));
     }

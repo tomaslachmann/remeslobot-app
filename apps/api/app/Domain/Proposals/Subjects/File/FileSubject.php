@@ -46,4 +46,9 @@ final readonly class FileSubject implements ProposalSubject
     {
         return null;
     }
+
+    public function mergedIds(string $id): array
+    {
+        return [$id];
+    }
 }

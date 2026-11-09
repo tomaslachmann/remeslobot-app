@@ -50,4 +50,9 @@ final readonly class RoomSubject implements ProposalSubject
 
         return $room === null ? null : CueSubject::room($room->id);
     }
+
+    public function mergedIds(string $id): array
+    {
+        return RoomRedirect::merged($id);
+    }
 }

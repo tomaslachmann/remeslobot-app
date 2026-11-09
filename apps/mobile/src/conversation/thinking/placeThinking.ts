@@ -1,5 +1,6 @@
 import type { ConversationDay } from '@/conversation/conversationSource';
 import type { ConversationRow, RowBase } from '@/conversation/rows/conversationRows';
+import { silentRow } from '@/conversation/rows/silentRow';
 import type { ThoughtWord } from '@/ui/conversation/thinking/thoughtWords';
 import { motion } from '@/ui/theme';
 import type { CollapsedThought, ThinkingState } from './thinkingRound';
@@ -9,9 +10,6 @@ export type ThinkingStageRow = RowBase & { readonly view: 'thinkingStage'; reado
 
 /** Sbalené „Přemýšlela X s“ nad odpovědí. `fresh`: doběhlo právě teď, řádek se ukáže plynule. */
 export type ThinkingTraceRow = RowBase & { readonly view: 'thinkingTrace'; readonly thought: CollapsedThought; readonly fresh: boolean };
-
-/** Řádek přemýšlení nemá vlastní záznam ani nic, co by Bára četla nahlas. */
-const silentRow = { author: 'assistant', text: '', arriving: false, complete: true, final: true } as const;
 
 const STAGE_KEY = 'thinking-stage';
 

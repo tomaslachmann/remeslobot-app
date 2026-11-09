@@ -286,7 +286,7 @@ it('řádek za změřeným úsekem seznam dorovná: skočí na odhad a zkusí to
   expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0)]);
 });
 
-it('když se karta při opakování ztratí, posun skončí', async () => {
+it('karta, která při opakování zmizí z výpisu, zůstane v rozhovoru jako stopa a posun ji dál najde', async () => {
   let shown = [proposal('p-a')];
   const { screen, client } = await openPinned(() => shown);
   await tap(buttonNamed(screen, PIN));
@@ -298,7 +298,8 @@ it('když se karta při opakování ztratí, posun skončí', async () => {
   });
   await quiet(200);
 
-  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0)]);
+  expect(textsOf(screen)).toContain('Už vyřízeno.');
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0)]);
 });
 
 it('odhad se netrefil: po dojetí se posun zkusí znovu, jen omezeněkrát', async () => {

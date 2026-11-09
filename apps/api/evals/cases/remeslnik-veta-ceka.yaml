@@ -21,7 +21,7 @@ fixtures:
     - Kdy jsem byl u Novákové?
   seen: true
 trajectory:
-  calls: [visits]
+  calls: [list_visits]
 outcome:
   last_message: {exists: false}
   change_sentence:

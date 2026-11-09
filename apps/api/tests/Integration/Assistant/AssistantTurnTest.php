@@ -200,6 +200,33 @@ it('rozpracovaný tah, jehož záznam volání už nejde přečíst, skončí ja
         ->and(Turns::run($a, $room))->toBeFalse();
 });
 
+it('rozpracovaný tah s nástrojem, který katalog po nasazení už nemá (přejmenování #800), nespadne: skončí předáním a nástroj se znovu neprovede', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
+    $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup'), Reply::withText('Tohle se nezavolá.')]);
+    LookupTool::$crashes = 1;
+    expect(fn () => Turns::run($a, $room))->toThrow(RuntimeException::class);
+    $runs = LookupTool::$runs;
+
+    // Tah spadl po rozhodnutí brány „proveď“ pod jménem, které nový kód nezná: jméno v záznamu volání i v krocích.
+    $owner = DB::connection(Connections::OWNER);
+    $owner->update('update model_calls set request = replace(request::text, ?, ?)::jsonb, response = replace(response::text, ?, ?)::jsonb', ['"lookup"', '"retired_lookup"', '"lookup"', '"retired_lookup"']);
+    $owner->update('update assistant_turn_steps set tool_name = ? where tool_name = ?', ['retired_lookup', 'lookup']);
+
+    Turns::run($a, $room);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and(LookupTool::$runs)->toBe($runs)
+        ->and($turn->state)->toBe('failed')
+        ->and($turn->error)->toContain('retired_lookup')
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'unrecoverable_record', customerNotified: true, pendingTools: [
+            ['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'retired_lookup'],
+        ])])
+        ->and(Turns::outbound($a, $room))->toHaveCount(1)
+        ->and(Turns::run($a, $room))->toBeFalse();
+});
+
 it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě pošle další tah, který vezme jen jeho', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
@@ -235,7 +262,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
     $prompt = $model->prompts()[0];
 
     expect($prompt->stablePrefix[1]->text)->toStartWith("Testovací režim řemeslníka.\n")
-        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'day_schedule', 'draft_customer_message', 'free_time', 'lookup', 'month_schedule', 'name_person', 'person_contact', 'visits', 'week_schedule', 'withdraw_proposal', 'write_note'])
+        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_week_schedule', 'list_visits', 'lookup', 'name_person', 'withdraw_proposal', 'write_note'])
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
         ->and(TradesmanTestMode::$ended)->toHaveCount(1)

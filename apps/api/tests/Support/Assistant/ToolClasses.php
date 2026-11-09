@@ -19,7 +19,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * a ostatní úkony vůči zákazníkovi (na povolení: termíny, zakázky, zprávy).
  *
  * Otázku řemeslníkovi (`ask`, návrh §1.4) říká nástroj sám ({@see TradesmanQuestionTool}), ne typ výstupu:
- * návrh (`RaiseProposal`) zakládá i zápis bez dopadu ven `note_from_customer` (G3), který tak
+ * návrh (`RaiseProposal`) zakládá i zápis bez dopadu ven `relay_customer_note` (G3), který tak
  * zůstane `write_internal` z allowlistu (review #379 L3). `ask_tradesman` je `ask`, ne
  * `write_internal` (rozhodnutí manažera k #379 S5). Nástroj se značkou, který by prováděl jinou
  * akci než návrh, třídu `ask` nedostane.
@@ -27,7 +27,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 final class ToolClasses
 {
     /** Allowlist zápisu bez dopadu ven v režimech zákazníka (návrh §2.1, §4.1; nová poptávka #445). */
-    public const array CUSTOMER_WRITE_INTERNAL = ['note_from_customer', 'open_enquiry'];
+    public const array CUSTOMER_WRITE_INTERNAL = ['relay_customer_note', 'create_enquiry'];
 
     /** Třídy, které režimy zákazníka smějí mít; zápis bez dopadu ven jen z allowlistu. */
     public const array CUSTOMER_CLASSES = ['read', 'ask', 'outbound'];

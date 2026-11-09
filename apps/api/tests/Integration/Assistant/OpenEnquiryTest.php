@@ -26,7 +26,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * `open_enquiry(title)` (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“): zákazník chce
+ * `create_enquiry(title)` (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“): zákazník chce
  * novou práci, parťák založí poptávku akcí `OpenEnquiry` i bez termínu a tah založí řemeslníkovi
  * zprávu k subjektu tahu. Zákazník a zdroj jsou z tahu, nikdy argument modelu. Ke které zakázce
  * žádost patří, posuzuje model; to měří eval (`customer-new-work-enquiry`, `customer-existing-job-no-enquiry`).
@@ -54,7 +54,7 @@ function enquiryNotices(Company $company): array
         ->map(fn (object $p) => ['text' => json_decode($p->payload, true)['text'] ?? null, 'subject' => "{$p->subject_type}:{$p->subject_id}", 'tool_call_id' => $p->tool_call_id])->all());
 }
 
-/** Tah zákazníka z SMS od `$from`, ve kterém model zavolá `open_enquiry` se vstupem `$input`. */
+/** Tah zákazníka z SMS od `$from`, ve kterém model zavolá `create_enquiry` se vstupem `$input`. */
 function enquiryTurn(Company $company, ?string $from, array $input): array
 {
     $message = Rooms::sms($company, $from, 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.');
@@ -136,11 +136,11 @@ it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {
     expect(enquiryNotices($a)[0]['text'])->toBe('Zákazník chce novou práci, založil jsem poptávku: Výměna baterie v koupelně');
 });
 
-it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru ji najde v open_jobs', function () {
+it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru ji najde v list_open_jobs', function () {
     $a = Companies::create('Hájek instalatérství');
     [$message] = enquiryTurn($a, '+420777123456', ['title' => 'Výměna baterie v koupelně']);
 
-    FakeModel::swap([Reply::withToolCall('open_jobs', [], id: 'call_jobs'), Reply::withText('Vyřídím.')]);
+    FakeModel::swap([Reply::withToolCall('list_open_jobs', [], id: 'call_jobs'), Reply::withText('Vyřídím.')]);
     Rooms::sms($a, '+420777123456', 'A k té baterii, stačí vám fotka?');
     Turns::run($a, (string) $message->roomId);
 

@@ -27,7 +27,7 @@ use Tests\Support\Risk\RiskTool;
  * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
- * `note_from_customer` a `open_enquiry` (#445).
+ * `relay_customer_note` a `create_enquiry` (#445).
  */
 
 /**
@@ -54,17 +54,17 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
- * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `open_enquiry` (#445), poznámka od zákazníka `note_from_customer`
- * (G3) a čtecí nástroje subjektu `open_jobs`, `job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
- * customer a phone“) a `free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
+ * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `create_enquiry` (#445), poznámka od zákazníka `relay_customer_note`
+ * (G3) a čtecí nástroje subjektu `list_open_jobs`, `get_job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
+ * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
  * řemeslník má vlastní `draft_customer_message` (#631).
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_for_decision', 'close_handoff', 'day_schedule', 'draft_customer_message', 'free_time', 'month_schedule', 'name_person', 'person_contact', 'visits', 'week_schedule', 'withdraw_proposal'],
-    'customer' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs', 'reply_customer'],
-    'phone' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
+    'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_week_schedule', 'list_visits', 'name_person', 'withdraw_proposal'],
+    'customer' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note', 'reply_customer'],
+    'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],
 ];
@@ -89,21 +89,21 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
     expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
 });
 
-it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen note_from_customer a open_enquiry', function () {
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note a create_enquiry', function () {
     $tools = app(TurnTools::class);
     $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
         array_filter($tools->forMode($mode), fn (TurnTool $tool) => ToolClasses::of($tool) === 'write_internal'),
     ));
 
-    // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `note_from_customer` (G3)
-    // a nová poptávka `open_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“).
+    // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `relay_customer_note` (G3)
+    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“).
     expect(ToolClasses::customerViolations($tools))->toBe([])
-        ->and($writeInternal(AssistantMode::Customer))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME])
-        ->and($writeInternal(AssistantMode::Phone))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
+        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME])
+        ->and($writeInternal(AssistantMode::Phone))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME]);
 });
 
-it('čtecí nástroje subjektu open_jobs, job_status a free_slots mají třídu čtení (část 4c #345, #435)', function () {
+it('čtecí nástroje subjektu list_open_jobs, get_job_status a list_free_slots mají třídu čtení (část 4c #345, #435)', function () {
     $tools = app(TurnTools::class);
 
     expect(ToolClasses::of($tools->get(OpenJobsTool::NAME)))->toBe('read')
@@ -112,7 +112,7 @@ it('čtecí nástroje subjektu open_jobs, job_status a free_slots mají třídu 
 });
 
 it('ask_tradesman i ask_for_decision jsou třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function (string $tool) {
-    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `note_from_customer` a `open_enquiry` (#445).
+    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note` a `create_enquiry` (#445).
     expect(ToolClasses::of(app(TurnTools::class)->get($tool)))->toBe('ask');
 })->with([AskTradesmanTool::NAME, AskForDecisionTool::NAME]);
 
@@ -138,9 +138,9 @@ it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ce
         new RiskTool('commit', CommitToCustomer::class),
         // Návrh bez značky otázky řemeslníkovi je zápis bez dopadu ven; projde jen z allowlistu (review #379 L3).
         new RiskTool('raise_note', RaiseProposal::class),
-        new RiskTool('note_from_customer', RaiseProposal::class),
+        new RiskTool('relay_customer_note', RaiseProposal::class),
     ]);
 
     expect(ToolClasses::customerViolations($tools))->toEqualCanonicalizing(['write_note' => 'write_internal', 'price_list' => 'forbidden_for_customer', 'raise_note' => 'write_internal'])
-        ->and(ToolClasses::of($tools->get('note_from_customer')))->toBe('write_internal');
+        ->and(ToolClasses::of($tools->get('relay_customer_note')))->toBe('write_internal');
 });

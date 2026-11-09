@@ -36,8 +36,8 @@ use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
- * Tvrzení `free_window` přes šev tahu s fake modelem (#711): Bára zákazníkovi řekne okno z `free_slots`
- * nebo čas v něm, čas skládá kód, jinde než z výsledku `free_slots` se nevezme. Zakladatel 7. 11. 2026:
+ * Tvrzení `free_window` přes šev tahu s fake modelem (#711): Bára zákazníkovi řekne okno z `list_free_slots`
+ * nebo čas v něm, čas skládá kód, jinde než z výsledku `list_free_slots` se nevezme. Zakladatel 7. 11. 2026:
  * „Bez ceny a termínu sama (Recommended)“: čas jde na kartu, dokud není #58. „Teď“ je pondělí 9. 11. 2026
  * 10:00, pracovní doba Po–Pá 8–16, zaměření hodina (`Appointments`).
  */
@@ -59,7 +59,7 @@ afterEach(function () {
 });
 
 /**
- * Tah: Bára se podívá přes `free_slots` na středu a čtvrtek a odpoví, `$claims` dostane okna z výsledku.
+ * Tah: Bára se podívá přes `list_free_slots` na středu a čtvrtek a odpoví, `$claims` dostane okna z výsledku.
  *
  * @param  Closure(list<array<string, string>>): list<array<string, mixed>>  $claims
  * @param  list<Reply>  $then  co model odpoví po odpovědi
@@ -89,7 +89,7 @@ function freeWindowCards(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()->all());
 }
 
-it('čas z free_slots: bez povolení jde na kartu, čas složí kód a kontrola vidí jen jeho oporu', function () {
+it('čas z list_free_slots: bez povolení jde na kartu, čas složí kód a kontrola vidí jen jeho oporu', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
@@ -363,6 +363,6 @@ it('nástroj nabízí tvrzení free_window a Báře už nikde neříkáme, že v
     expect($claim['required'])->toBe(['kind', 'window_id', 'starts_at'])
         ->and($definition->description)->toContain('tvrzením free_window', 'ask_tradesman')->not->toContain('Další volné časy a časy na práci')
         ->and($instructions)->toContain('free_window', 'ask_tradesman')->not->toContain('Další volné časy a časy na práci')
-        ->and($refused)->toContain('Nabídni zákazníkovi volné časy ze scénáře. Na další časy a na práci se podívej přes nástroj free_slots a nabídni je z jeho výsledku.')
+        ->and($refused)->toContain('Nabídni zákazníkovi volné časy ze scénáře. Na další časy a na práci se podívej přes nástroj list_free_slots a nabídni je z jeho výsledku.')
         ->and(app(TurnTools::class)->budget(AssistantMode::Customer)->violations())->toBe([]);
 });

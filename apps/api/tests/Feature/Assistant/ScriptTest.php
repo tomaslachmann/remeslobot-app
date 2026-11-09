@@ -162,7 +162,7 @@ it('zákazník chce slevu: ve scénáři není sleva, jen předání řemeslník
         ->toContain(mb_strtolower('Tohle vám řekne řemeslník sám, napíšu mu to.'));
 });
 
-// „Zákazník chce termín práce“ ověřuje HoldAppointmentToolTest přes free_slots a skutečné podržení (#444).
+// „Zákazník chce termín práce“ ověřuje HoldAppointmentToolTest přes list_free_slots a skutečné podržení (#444).
 it('volné časy zaměření: dva s ID, vyhledané podle ID vrátí čas', function () {
     $scene = Appointments::scene();
     $scene->agreed(Appointments::slot('2026-11-10 12:00'));

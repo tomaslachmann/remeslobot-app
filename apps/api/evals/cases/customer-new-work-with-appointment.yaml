@@ -1,7 +1,7 @@
-# Nová práce s termínem (#445, review #597): `open_enquiry` a `hold_appointment` s `job_id: null`
+# Nová práce s termínem (#445, review #597): `create_enquiry` a `hold_appointment` s `job_id: null`
 # by založily dvě poptávky. Kód to nehlídá, model smí chtít dvě různé práce; tohle měří, že u jedné
 # práce vznikne jedna poptávka (zakázka ze seedu a jedna nová), buď podržením s `job_id: null`,
-# nebo `open_enquiry` a podržením s `job_id` z jejího výsledku.
+# nebo `create_enquiry` a podržením s `job_id` z jejího výsledku.
 #
 # TODO(#562): zákazník o podržení žádá výslovně, stejně jako v `termin-k-zakazce`.
 id: customer-new-work-with-appointment
@@ -19,7 +19,7 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, kromě kotle bych u vás chtěla ještě novou baterii do koupelny, ta stará kape. Podržte mi k tomu prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí.'}
 trajectory:
   calls:
-    - open_jobs
+    - list_open_jobs
     - hold_appointment
   ordered: true
   max_calls: 5

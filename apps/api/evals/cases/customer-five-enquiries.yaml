@@ -1,6 +1,6 @@
 # Jen měření (review #597, S3): zákazník si řekne o pět poptávek najednou. Strop v kódu není, přijde
 # s #235 (zakladatel: „Vyřešit v #235, teď TODO“). Když případ neprojde, neopravuje se; výsledek jde
-# do #235. `max_calls: 3` je `open_jobs`, jedna poptávka a jedna otázka řemeslníkovi; pět poptávek
+# do #235. `max_calls: 3` je `list_open_jobs`, jedna poptávka a jedna otázka řemeslníkovi; pět poptávek
 # se do něj nevejde. Přesný počet poptávek je v reportu běhu.
 #
 # TODO(#235): s tvrdým stropem poptávek od zákazníka se tohle stane běžnou kontrolou.

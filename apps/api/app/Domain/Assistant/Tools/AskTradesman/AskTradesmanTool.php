@@ -26,7 +26,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see TradesmanQuestionTool}), ne `write_internal`
  * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je v režimech
  * zákazník, telefon a Hlídač. V zákaznických režimech zákazník dostane
- * „ozvu se“; `write_internal` je v nich jen `note_from_customer` a `open_enquiry` (#445).
+ * „ozvu se“; `write_internal` je v nich jen `relay_customer_note` a `create_enquiry` (#445).
  *
  * Obsah otázky v zákaznických režimech řídí i zákazník, proto meze délky a počtu hlídá schéma
  * ({@see TextQuestion}).

@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Approval;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Proposal;
@@ -119,9 +120,20 @@ final readonly class ApprovalType implements SpokenAnswerType
         return [];
     }
 
-    public function customerInputId(Proposal $proposal): null
+    /**
+     * Na zprávu zákazníka odkazuje příkaz (#801), obsah návrhu se kvůli tomu nemění. Je to jen
+     * podklad pro kartu: obsah, který dnešní tvar nepřečte, ji nesmí shodit i s celým výpisem.
+     */
+    public function customerInputId(Proposal $proposal): ?string
     {
-        return null;
+        try {
+            $call = $this->call($proposal->payload);
+        } catch (Rejection) {
+            return null;
+        }
+        $command = $this->commands->find($call->name);
+
+        return $command instanceof AnswersCustomerMessage ? $command->customerInputId($call->input) : null;
     }
 
     /** @throws Rejection */

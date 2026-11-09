@@ -29,6 +29,9 @@ export const proposalTexts = {
     approve: 'Schválit',
     decline: 'Ještě ne.',
     forCustomer,
+    /** Nadpis návrhu pod slovy zákazníka a co řekne čtečka před nimi: volby agenta k #801, ke kontrole zakladatelem. */
+    myReply: 'Moje odpověď',
+    customerWrote: 'Zákazník napsal',
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
     signatureMissing: 'Tohle se musí potvrdit podpisem v telefonu a ten aplikace zatím neumí.',

@@ -17,7 +17,7 @@ use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Čtecí nástroj `person_contact(name, person_id)` (#704, „Jaký má telefon Nováková?“): telefon
+ * Čtecí nástroj `get_person_contact(name, person_id)` (#704, „Jaký má telefon Nováková?“): telefon
  * a e-mail člověka ve firmě tahu, nic dalšího. Člověka najde podle jména
  * ({@see PersonSearch}), jméno do 1. pádu převede model (ADR 0041); víc shod vrátí modelu a ten
  * se doptá řemeslníka. Celý seznam lidí nečte: model by dostal adresář firmy, na který se nikdo
@@ -25,9 +25,9 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class PersonContactTool implements Free, TurnTool
 {
-    public const string NAME = 'person_contact';
+    public const string NAME = 'get_person_contact';
 
-    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `visits`). */
+    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `list_visits`). */
     public const int LIMIT = 5;
 
     private const string DESCRIPTION = 'Telefon a e-mail člověka podle jména. Pošli jméno v 1. pádě a s háčky a čárkami (Nováková, ne Novákovou ani Novakova). '

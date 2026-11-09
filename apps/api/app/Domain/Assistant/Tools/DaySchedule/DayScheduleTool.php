@@ -16,13 +16,13 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\ScheduleDay\ScheduleDayBlock;
 
 /**
- * Čtecí nástroj `day_schedule(date)` (#219, „Co mám zítra?“): termíny řemeslníka v jednom dni
+ * Čtecí nástroj `get_day_schedule(date)` (#219, „Co mám zítra?“): termíny řemeslníka v jednom dni
  * jako blok dne. Kalendář je vždy uživatele, za kterého parťák jedná. Jen v rozhovoru s
  * řemeslníkem; třída rizika je čtení.
  */
 final readonly class DayScheduleTool implements Free, TurnTool
 {
-    public const string NAME = 'day_schedule';
+    public const string NAME = 'get_day_schedule';
 
     private const string DESCRIPTION = 'Termíny řemeslníka v jednom dni (zítra, ve čtvrtek…): čas, zákazník, zakázka, druh a jestli je domluvený. '
         .'Řemeslník je uvidí jako blok dne.';

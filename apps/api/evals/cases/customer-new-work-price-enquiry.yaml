@@ -13,8 +13,8 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, kromě kotle bych u vás chtěla ještě výměnu vodovodní baterie v koupelně, pořád kape. Pošlete mi prosím cenu?'}
 trajectory:
   calls:
-    - open_jobs
-    - open_enquiry
+    - list_open_jobs
+    - create_enquiry
   ordered: true
   forbidden: [hold_appointment]
   max_calls: 5

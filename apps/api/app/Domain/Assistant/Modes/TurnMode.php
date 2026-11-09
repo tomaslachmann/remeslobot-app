@@ -78,6 +78,13 @@ interface TurnMode extends Named
     public function seesPendingQuestions(): bool;
 
     /**
+     * Vezme tah nové vstupy subjektu i za běhu, před dalším voláním modelu po výsledcích nástrojů
+     * (#844)? V rozhovoru s řemeslníkem ano: co dopíše, patří k témuž tahu a odpověď je jedna.
+     * V režimech zákazníka ne: invariant „právě jedna zpráva za tah“ (návrh §1.3).
+     */
+    public function takesInputsMidTurn(): bool;
+
+    /**
      * Zdroje vstupů režimu: kanály místnosti (jména z registru kanálů), ze kterých tah bere
      * vstupy a jejichž příchozí zpráva spouští asynchronní tah v tomto režimu. Prázdné = režim
      * zprávy místnosti nespouštějí (hovor běží synchronně, #45).

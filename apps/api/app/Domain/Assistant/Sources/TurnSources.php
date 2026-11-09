@@ -4,6 +4,9 @@ namespace App\Domain\Assistant\Sources;
 
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Support\Registry\NamedRegistry;
 
 /**
@@ -16,6 +19,18 @@ final class TurnSources extends NamedRegistry
     public function of(AssistantTurn $turn): TurnSource
     {
         return $this->get($turn->trigger);
+    }
+
+    /**
+     * Vstupy subjektu, které přibyly po `$afterId` (výlučně) za běhu tahu (#844). Bere je jen režim
+     * s {@see TurnMode::takesInputsMidTurn()}; navazující tahy běží v režimech zákazníka, kde ne.
+     * Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * @param  list<string>  $channels  kanály, které režim tahu zpracovává
+     */
+    public function inputsAfter(AssistantTurn $turn, TurnSubject $subject, array $channels, string $afterId): TurnInputs
+    {
+        return $subject->inputs($turn->subjectId, $channels, $afterId);
     }
 
     /**

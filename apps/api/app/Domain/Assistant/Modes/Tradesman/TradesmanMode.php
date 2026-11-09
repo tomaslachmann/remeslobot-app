@@ -102,6 +102,12 @@ final readonly class TradesmanMode implements TurnMode
         return true;
     }
 
+    /** Co řemeslník dopíše za běhu tahu, Bára vezme hned po nástrojích a odpoví jednou (#844). */
+    public function takesInputsMidTurn(): bool
+    {
+        return true;
+    }
+
     public function seesPendingQuestions(): bool
     {
         return false;

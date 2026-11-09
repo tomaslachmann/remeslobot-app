@@ -1,0 +1,251 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\TurnFailed;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\NoteTool;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteNote;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Conversations;
+
+/*
+ * Nová zpráva během tahu (#844): co řemeslník dopíše, než tah znovu zavolá model, dostane Bára
+ * v témže tahu jako další zprávu a odpoví jednou. Režim je skutečný `tradesman`, jen s testovacím
+ * zápisovým nástrojem, na kterém je vidět, že se po obnově neprovede podruhé.
+ * Tah zapisuje kroky a záznamy volání vlastním spojením, proto čistá databáze.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    app()->tag([NoteTool::class], AssistantServiceProvider::TOOLS);
+    app()->forgetInstance(TurnTools::class);
+    NoteTool::$modes = null;
+    WriteNote::$executed = [];
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+const LATE_INPUT = 'Myslím jen letos.';
+
+/** Řemeslník dopíše `$text` do svého rozhovoru; vrátí id záznamu. */
+function tradesmanAdds(Appointments $scene, string $text): string
+{
+    $id = (string) Str::uuid7();
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text], entryId: $id);
+
+    return $id;
+}
+
+/** Odpověď modelu s voláním zápisového nástroje `$id`. */
+function noteCall(string $id): Reply
+{
+    return Reply::withToolCall('write_note', ['text' => $id], id: $id);
+}
+
+/** Textové zprávy uživatele v promptu, které nesou `$text`. */
+function promptMessagesWith(Prompt $prompt, string $text): int
+{
+    return count(array_filter($prompt->messages, fn (Message $message) => ($message->content[0] ?? null) instanceof Text && str_contains($message->content[0]->text, $text)));
+}
+
+it('zpráva mezi dvěma voláními modelu je v témže tahu jako další zpráva uživatele a odpověď je jedna', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_note');
+        },
+        Reply::withText('Letos ti dluží Novák.'),
+    ]);
+    [$turn] = Turns::all($scene->company);
+    $second = $model->prompts()[1];
+    $added = $second->messages[array_key_last($second->messages)];
+    $envelope = json_decode($added->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($model->prompts())->toHaveCount(2)
+        ->and(Turns::inputsOf($model->prompts()[0]))->not->toContain(LATE_INPUT)
+        ->and($second->messages)->toHaveCount(4)
+        ->and($added->role->value)->toBe('user')
+        // Týž obal jako vrstva 6 na začátku tahu.
+        ->and($envelope)->toHaveCount(1)
+        ->and($envelope[0]['body'])->toBe(LATE_INPUT)
+        ->and(array_keys($envelope[0]))->toBe(array_keys(json_decode(Turns::inputsOf($second), true, flags: JSON_THROW_ON_ERROR)[0]))
+        ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_user', 'text_assistant'])
+        ->and(Turns::all($scene->company))->toHaveCount(1)
+        ->and($turn)->state->toBe('done')->last_input_id->toBe($late)
+        ->and(TradesmanTurns::run($scene))->toBeFalse()
+        ->and(Turns::all($scene->company))->toHaveCount(1);
+});
+
+it('tah vezme každou zprávu, která přijde před dalším voláním, právě jednou', function () {
+    $scene = Appointments::scene();
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene) {
+            tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_first');
+        },
+        function () use ($scene) {
+            tradesmanAdds($scene, 'A pošli mi to ráno.');
+
+            return noteCall('call_second');
+        },
+        Reply::withText('Letos ti dluží Novák, ráno ti to pošlu.'),
+    ]);
+    $last = $model->prompts()[2];
+    [$turn] = Turns::all($scene->company);
+
+    expect(promptMessagesWith($last, LATE_INPUT))->toBe(1)
+        ->and(promptMessagesWith($last, 'A pošli mi to ráno.'))->toBe(1)
+        ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_user', 'text_user', 'text_assistant'])
+        ->and(Turns::notesWritten($scene->company))->toBe(2);
+});
+
+it('zpráva po posledním volání modelu založí nový tah jako dnes', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return Reply::withText('Dluží ti Novák.');
+        },
+    ]);
+
+    expect(Turns::all($scene->company)[0])->state->toBe('done')
+        ->and(Turns::all($scene->company)[0]->last_input_id)->not->toBe($late);
+
+    $next = FakeModel::swap([Reply::withText('Letos taky Novák.')]);
+
+    expect(TradesmanTurns::run($scene))->toBeFalse()
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(Turns::inputsOf($next->prompts()[0]))->toContain(LATE_INPUT)->not->toContain('Kdo mi dluží?')
+        ->and(Turns::all($scene->company))->toHaveCount(2)
+        ->and(Turns::all($scene->company)[1]->last_input_id)->toBe($late);
+});
+
+it('tah na stropu nástrojů model nezavolá a zprávu nechá dalšímu tahu', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return new Reply(array_map(fn (int $i) => new ToolCall("call_{$i}", 'write_note', '{"text":"x"}'), range(1, 8)), StopReason::ToolCall);
+        },
+    ]);
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and(Turns::all($scene->company)[0]->last_input_id)->not->toBe($late);
+
+    $next = FakeModel::swap([Reply::withText('Letos Novák.')]);
+
+    expect(TradesmanTurns::run($scene))->toBeFalse()
+        ->and(Turns::inputsOf($next->prompts()[0]))->toContain(LATE_INPUT)
+        ->and(Turns::all($scene->company)[1]->last_input_id)->toBe($late);
+});
+
+it('pád mezi nástrojem a jeho výsledkem: obnova skládá vstup ze záznamu volání, nevezme ho dvakrát a nástroje neprovede podruhé', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $replies = [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_first');
+        },
+        function () {
+            // Druhá odpověď se uloží, její nástroj proběhne, ale výsledek se nezapíše.
+            Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+            return noteCall('call_second');
+        },
+    ];
+
+    expect(fn () => TradesmanTurns::ask($scene, 'Kdo mi dluží?', $replies))->toThrow(TurnFailed::class);
+    [$running] = Turns::all($scene->company);
+    expect($running)->state->toBe('running')->last_input_id->toBe($late);
+
+    Turns::repairInserts();
+    $resumed = FakeModel::swap([Reply::withText('Letos ti dluží Novák.')]);
+
+    expect(TradesmanTurns::run($scene))->toBeFalse();
+    [$turn] = Turns::all($scene->company);
+
+    expect($resumed->prompts())->toHaveCount(1)
+        ->and(promptMessagesWith($resumed->prompts()[0], LATE_INPUT))->toBe(1)
+        ->and($turn)->state->toBe('done')->last_input_id->toBe($late)
+        ->and(WriteNote::$executed)->toBe(['call_first', 'call_second'])
+        ->and(Turns::notesWritten($scene->company))->toBe(2)
+        ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_user', 'text_assistant']);
+});
+
+it('volání s novým vstupem selže: rozsah tahu se neposune a obnova vstup vezme právě jednou', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $replies = [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_first');
+        },
+        fn () => throw ModelFailed::because('Anthropic nedostupný.'),
+    ];
+
+    expect(fn () => TradesmanTurns::ask($scene, 'Kdo mi dluží?', $replies))->toThrow(TurnFailed::class);
+    expect(Turns::all($scene->company)[0]->last_input_id)->not->toBe($late);
+
+    $resumed = FakeModel::swap([Reply::withText('Letos ti dluží Novák.')]);
+    TradesmanTurns::run($scene);
+    [$turn] = Turns::all($scene->company);
+
+    expect(promptMessagesWith($resumed->prompts()[0], LATE_INPUT))->toBe(1)
+        ->and($turn)->state->toBe('done')->last_input_id->toBe($late)
+        ->and(WriteNote::$executed)->toBe(['call_first'])
+        ->and(Turns::all($scene->company))->toHaveCount(1);
+});
+
+it('odpověď s novým vstupem se neuloží: krok ani rozsah tahu se nerozejdou a vstup se vezme jednou', function () {
+    $scene = Appointments::scene();
+    $late = null;
+    $replies = [
+        function () use ($scene, &$late) {
+            $late = tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_first');
+        },
+        function () {
+            // První odpověď je uložená; spadne až zápis téhle.
+            Turns::breakInserts('assistant_turn_steps', 'model_reply');
+
+            return Reply::withText('Tahle odpověď se nezapíše.');
+        },
+    ];
+
+    expect(fn () => TradesmanTurns::ask($scene, 'Kdo mi dluží?', $replies))->toThrow(TurnFailed::class);
+    expect(Turns::all($scene->company)[0]->last_input_id)->not->toBe($late);
+
+    Turns::repairInserts();
+    $resumed = FakeModel::swap([Reply::withText('Letos ti dluží Novák.')]);
+    TradesmanTurns::run($scene);
+
+    expect(promptMessagesWith($resumed->prompts()[0], LATE_INPUT))->toBe(1)
+        ->and(Turns::all($scene->company)[0])->state->toBe('done')->last_input_id->toBe($late)
+        ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_user', 'text_assistant']);
+});

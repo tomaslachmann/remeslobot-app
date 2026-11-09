@@ -106,6 +106,11 @@ final class TradesmanTestMode implements TurnMode
         return self::$parallel;
     }
 
+    public function takesInputsMidTurn(): bool
+    {
+        return false;
+    }
+
     public function seesPendingQuestions(): bool
     {
         return false;

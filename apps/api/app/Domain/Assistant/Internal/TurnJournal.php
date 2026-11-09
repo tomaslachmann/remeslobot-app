@@ -35,6 +35,12 @@ final class TurnJournal
             ->first()?->turn());
     }
 
+    /** Tah, jak je uložený teď: s rozsahem vstupů, který se za běhu posunul (#844). */
+    public function current(AssistantTurn $turn): AssistantTurn
+    {
+        return CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->firstOrFail()->turn());
+    }
+
     /** Běží tah režimu `$mode`, který se naposledy zapsal v posledních sekundách (čas databáze)? */
     public function runningSince(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, int $maxAgeSeconds): bool
     {
@@ -112,13 +118,18 @@ final class TurnJournal
 
     /**
      * Odpověď modelu s id záznamu volání a v téže transakci model a útrata volání do součtů
-     * tahu. Vrátí `seq` kroku: „krok“ v klíči idempotence nástrojů.
+     * tahu. Vrátí `seq` kroku: „krok“ v klíči idempotence nástrojů. S `$lastInputId` v téže
+     * transakci posune rozsah vstupů tahu: krok a rozsah se po pádu nerozejdou.
      */
-    public function recordReply(AssistantTurn $turn, string $modelCallId): int
+    public function recordReply(AssistantTurn $turn, string $modelCallId, ?string $lastInputId = null): int
     {
-        return $this->write($turn->companyId, function () use ($turn, $modelCallId): int {
+        return $this->write($turn->companyId, function () use ($turn, $modelCallId, $lastInputId): int {
             $seq = $this->append($turn, TurnStepKind::ModelReply, ['model_call_id' => $modelCallId]);
             $this->addCost($turn, $modelCallId);
+
+            if ($lastInputId !== null) {
+                TurnRecord::on(Connections::LOG)->whereKey($turn->id)->update(['last_input_id' => $lastInputId]);
+            }
 
             return $seq;
         });

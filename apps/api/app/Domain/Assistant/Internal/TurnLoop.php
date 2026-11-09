@@ -36,6 +36,11 @@ use InvalidArgumentException;
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
  *
+ * Co řemeslník dopíše, než tah znovu zavolá model ({@see TurnMode::takesInputsMidTurn()}), přijde
+ * jako další zpráva uživatele v obalu vrstvy 6 a řemeslník dostane jednu odpověď (#844). Rozsah
+ * vstupů tahu se posune až s uloženou odpovědí toho volání: obnova tak vstupy najde v záznamu
+ * volání a nevezme je dvakrát, a když se odpověď neuložila, vezme je znovu poprvé.
+ *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
  * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
  * zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
@@ -108,7 +113,17 @@ final readonly class TurnLoop
 
                 return;
             }
-            [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
+            $arrived = $this->arrived($turn, $subject, $mode);
+
+            if ($arrived->isEmpty()) {
+                [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
+
+                continue;
+            }
+            $prompt = $prompt->followedBy(Message::user($arrived->envelopeJson()));
+            [$reply, $replySeq] = $this->ask->ask($turn, $prompt, lastInputId: $arrived->last()->id);
+            $turn = $this->journal->current($turn);
+            $inputs = $this->inputs($turn, $subject);
         }
 
         $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
@@ -176,6 +191,14 @@ final readonly class TurnLoop
         $channels = $this->modes->of($turn->mode)->sources();
 
         return CompanyContext::run($turn->companyId, fn () => $this->sources->of($turn)->inputs($turn, $subject, $channels));
+    }
+
+    /** Vstupy, které přišly po posledním vstupu tahu; režim, který je za běhu nebere, žádné. */
+    private function arrived(AssistantTurn $turn, TurnSubject $subject, TurnMode $mode): TurnInputs
+    {
+        return $mode->takesInputsMidTurn()
+            ? CompanyContext::run($turn->companyId, fn () => $this->sources->inputsAfter($turn, $subject, $mode->sources(), $turn->lastInputId))
+            : new TurnInputs([], null);
     }
 
     /**

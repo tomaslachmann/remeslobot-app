@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\DraftCustomerMessage;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\People\Person;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\AiDisclosure;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Zpráva zákazníkovi na pokyn řemeslníka `draft_customer_message(name, person_id, text)` (#631):
+ * řemeslník řekne „Napiš Novákové, že přijdu později“, Bára připraví znění, on ho na kartě schválí
+ * a ona ho odešle. Nástroj vždy jen založí návrh, zákazníkovi z něj nic neodejde; třída rizika je
+ * založení návrhu (invariant §1.3, `TradesmanModeTest`). Po schválení zprávu předá odložený příkaz
+ * `customer_reply` stejnou hranicí jako každou jinou schválenou odpověď.
+ *
+ * Příjemce je vždy z databáze: člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets})
+ * a jeho místnost; model žádnou adresu ani kanál nedodává a cizí člověk dopadne jako neexistující.
+ * Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne. Znění bez tvrzení
+ * nejde přes kontrolní volání: řemeslník ho vidí celé a sám rozhodne; kontrolu proti diktátu
+ * (`tradesman_said`) přinese #181.
+ *
+ * Řemeslník a zákazník nesdílejí nástroje (zakladatel, #707; hlídá `ToolModeSidesTest`), proto
+ * samostatný modul vedle `reply_customer`. Tah po založení karty pokračuje a řemeslníkovo
+ * rozhodnutí ho navazujícím tahem vrátí Báře (#761).
+ */
+final readonly class DraftCustomerMessageTool implements TurnTool
+{
+    public const string NAME = 'draft_customer_message';
+
+    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `visits`). */
+    private const int CANDIDATES = 5;
+
+    private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
+        .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „řemeslník dnes přijde asi o hodinu později“, se jménem, když ho znáš. '
+        .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu ani termín, které neřekl. '
+        .'Začni rovnou věcí, bez pozdravu a bez představování: kdo od tebe v tomhle kanálu ještě nic nedostal, tomu se před zprávu samo přidá „Dobrý den“ a představení. '
+        .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
+        .'Komu to jde, řekni jménem v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova). Celým jménem, číslem nebo person_id to jde rovnou; podle části jména dostaneš kandidáty.';
+
+    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten.';
+
+    private const string PERSON_DESCRIPTION = 'ID člověka z předchozího výsledku s kandidáty.';
+
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, bez pozdravu a představení. Představení se před ni případně přidá samo, jinak ji dostane přesně takhle.';
+
+    public const string READY = 'Karta je u něj. Bez jeho souhlasu zákazníkovi nic neodejde, tak neříkej, že už to odešlo. Řekni mu jednou větou, že to má ke schválení.';
+
+    private const string FAILED = 'Kartu se nepodařilo založit';
+
+    public const string NO_TEXT = 'Bez znění není co poslat. Napiš, co má zákazník dostat.';
+
+    public const string AFTER_CANDIDATES = 'Karta nevznikla. Sedí-li jeho věta na jediného kandidáta, i jen příjmením, pošli to hned znovu s jeho person_id, na kartě uvidí celé jméno a číslo. Když je jich víc nebo věta nesedí, zeptej se ho, koho myslí.';
+
+    public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes person_contact.';
+
+    /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
+    private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
+
+    /** Věta karty, když zpráva začne představením; ženský, mužský tvar. */
+    private const array CARD_OPENING = ['Komu: %s. Napsala bych takhle a napřed se představím. Můžu to poslat?', 'Komu: %s. Napsal bych takhle a napřed se představím. Můžu to poslat?'];
+
+    /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
+    private const string UNNAMED = 'zákazník';
+
+    public function __construct(private Actions $actions, private Proposals $proposals) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode([
+            'type' => 'object',
+            'properties' => [
+                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
+                'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
+                'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
+            ],
+            'required' => ['name', 'text'],
+        ], StrictSchema::JSON_FLAGS));
+    }
+
+    /** Třída rizika je typ akce (ADR 0041): nástroj jen založí návrh, odešle až schválení. */
+    public function riskType(): string
+    {
+        return RaiseProposal::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return null;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Tradesman];
+    }
+
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne a příjemce se znovu nehledá.
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        if ($raised !== null) {
+            return ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+        }
+        $input = $call->input['text'] ?? null;
+        $text = is_string($input) ? trim($input) : '';
+        if ($text === '') {
+            return ToolOutcome::error(self::NO_TEXT);
+        }
+        $target = CompanyContext::run($run->turn->companyId, fn (): Deferral|ToolOutcome => $this->card($call, $run, $text));
+
+        return $target instanceof ToolOutcome
+            ? $target
+            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $target)), self::READY, self::FAILED);
+    }
+
+    /** Karta se zněním pro člověka, kterého volání určuje jistě, nebo co s voláním dál. */
+    private function card(ToolCall $call, ToolRun $run, string $text): Deferral|ToolOutcome
+    {
+        [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
+
+        if ($person === null) {
+            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
+        }
+        $room = RoomCustomer::roomIdOfPerson($person->id);
+        $channel = $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
+
+        return $room === null || $channel === null ? new ToolOutcome(self::UNREACHABLE) : new Deferral(
+            new SubjectRef(RoomSubject::NAME, $room),
+            $this->sentence($run, $person, AiDisclosure::owedIn($room, $channel)),
+            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),
+        );
+    }
+
+    /**
+     * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne.
+     *
+     * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
+     */
+    private function sentence(ToolRun $run, Person $person, bool $opens): string
+    {
+        $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
+        $recipient = array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null);
+
+        return sprintf($gender->pick(...($opens ? self::CARD_OPENING : self::CARD)), $recipient === [] ? self::UNNAMED : implode(', ', $recipient));
+    }
+}

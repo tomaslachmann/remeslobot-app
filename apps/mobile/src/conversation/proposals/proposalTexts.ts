@@ -1,5 +1,7 @@
 import type { ProposalType } from './proposalModule';
 
+const forCustomer = 'Pro zákazníka';
+
 /**
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
@@ -26,7 +28,7 @@ export const proposalTexts = {
     title: 'Ke schválení',
     approve: 'Schválit',
     decline: 'Ještě ne.',
-    forCustomer: 'Pro zákazníka',
+    forCustomer,
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
     signatureMissing: 'Tohle se musí potvrdit podpisem v telefonu a ten aplikace zatím neumí.',
@@ -54,7 +56,7 @@ export const proposalTexts = {
     decline: 'Rozhodnu sám.',
   },
   /**
-   * `unnamed`: popisek karty kdo a co chtěl u zákazníka bez jména, volba agenta k #171. `truncated`:
+   * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
    * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání
    * (sleva, stížnost, termín práce) jsou volba agenta k #712.
    */
@@ -88,6 +90,9 @@ export const proposalTexts = {
   initiatedLimit: {
     sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
     question: 'Poslat ji i tak?',
+    recipient: (accusative: string) => `Pro ${accusative}`,
+    /** Popisek a co za ním stojí samo (jméno bez tvaru, kanál): tečka je pro oko, čtečka dostane čárku. */
+    forCustomerWith: (detail: string) => ({ title: `${forCustomer} · ${detail}`, spoken: `${forCustomer}, ${detail}` }),
     sendAnyway: 'Poslat i tak',
     doNotSend: 'Neposílat',
   },

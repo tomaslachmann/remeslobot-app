@@ -58,11 +58,11 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * (G3) a čtecí nástroje subjektu `open_jobs`, `job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) a `free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
- * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632,
- * řemeslníka #631.
+ * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
+ * řemeslník má vlastní `draft_customer_message` (#631).
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_for_decision', 'close_handoff', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'person_contact', 'visits', 'week_schedule'],
+    'tradesman' => ['ask_for_decision', 'close_handoff', 'day_schedule', 'draft_customer_message', 'free_time', 'month_schedule', 'name_person', 'person_contact', 'visits', 'week_schedule', 'withdraw_proposal'],
     'customer' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs', 'reply_customer'],
     'phone' => ['ask_tradesman', 'free_slots', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
     'watcher' => ['ask_tradesman'],

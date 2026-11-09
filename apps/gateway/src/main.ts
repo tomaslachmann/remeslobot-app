@@ -1,5 +1,6 @@
 import { createApiClient } from '@remeslobot/contracts';
 import { identifyWith } from './conversation/identify.ts';
+import { log } from './logging/logger.ts';
 import { createGateway } from './server.ts';
 
 // Veřejný port (health a WebSocket aplikací) a interní port relé, který se ven nevystavuje.
@@ -20,8 +21,8 @@ const gateway = createGateway({
   },
 });
 gateway.app.listen(port, () => {
-  console.log(`gateway na portu ${port}`);
+  log.info('gateway_listening', { port });
 });
 gateway.internal.listen(internalPort, () => {
-  console.log(`interní relé na portu ${internalPort}`);
+  log.info('relay_listening', { port: internalPort });
 });

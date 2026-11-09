@@ -161,6 +161,7 @@ it('visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_id pak
 
     expect(json_decode($candidates['text'], true)['body']['candidates'])->toHaveCount(2)
         ->and($nobody['error'])->toBeFalse()
+        ->and($nobody['text'])->toBe('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se zákazník jmenuje.')
         ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
 
     readTool($scene, VisitsTool::NAME, ['name' => 'Nováková', 'person_id' => $jana->customerId]);

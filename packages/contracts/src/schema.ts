@@ -115,6 +115,11 @@ export interface paths {
          *     Když se od Minule něco stalo, větu složil parťák předem nad seznamem změn a jmenuje lidi
          *     a věci. Na parťáka se nečeká: dokud věta pro aktuální změny není hotová, je tu věta z počtů,
          *     nikdy prázdno. Věta sama do `things` nepatří.
+         *
+         *     Otázky, které ten den Bára nahradila novější (CONTEXT: Nahrazení otázky), jsou v
+         *     `superseded_proposals`, nahrazení nepřidává záznam a neposouvá `seq`. Zůstávají tu i po
+         *     odpovědi na nástupce, po restartu aplikace a při čtení staršího dne s `date`. Prázdný seznam
+         *     znamená, že ten den žádná otázka nahrazena nebyla. Den, kde byla jen stopa, `previous_day` nenabídne.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -834,6 +839,12 @@ export interface components {
                 waiting: number;
                 sentence: string;
             } | null;
+            /** @description Otázky, které ten den Bára nahradila novější, od nejstarší (CONTEXT: Nahrazení otázky). Každá položka je jedna stopa „staženo, nahrazeno novější otázkou“, v řetězu má stopu každý článek. `proposal_id` je nahrazená otázka, `successor_id` její přímý nástupce, `superseded_at` okamžik nahrazení (ISO 8601 v UTC). Den je den nahrazení, i když otázka vznikla dřív. Nahrazení nepřidává záznam a neposouvá `seq`. Prázdný seznam: ten den žádná otázka nahrazena nebyla. Omezení: aplikace listuje do minulosti přes `previous_day` a ten vede jen na dny s věcmi, den, kde byla jen stopa, tak odkazem dosažitelný není a stopa je v něm jen při čtení s `date`. */
+            superseded_proposals: {
+                proposal_id: string;
+                successor_id: string;
+                superseded_at: string;
+            }[];
         };
         /** ConversationEntriesResource */
         ConversationEntriesResource: {
@@ -1041,7 +1052,10 @@ export interface components {
             free_text_field: string | null;
             requires_signature: boolean;
             created_at: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Aktuální místnost zákazníka, po přiřazení skrytého čísla místnost člověka; od karty do ní vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.
+             */
             room_id: string | null;
             /** Format: uuid */
             turn_id: string | null;
@@ -1054,6 +1068,26 @@ export interface components {
                 received_at: string;
                 customer_short?: string;
             };
+            /** @description Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla. */
+            customer?: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+                short_name: string | null;
+                initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
+                identifier: string | null;
+            };
+            /**
+             * Format: uuid
+             * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
+             */
+            supersedes_id?: string;
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {
@@ -1086,6 +1120,7 @@ export interface components {
                     message_id: string;
                     attempt: number;
                     text?: string;
+                    channel?: string;
                 };
             } | {
                 /** @enum {string} */

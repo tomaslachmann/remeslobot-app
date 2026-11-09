@@ -11,9 +11,9 @@ use App\Domain\Rooms\InitiatedBy;
 use Illuminate\Support\Str;
 
 /**
- * Původ návrhu podle režimu tahu, který ho založil ({@see TurnMode::proposalOrigin()}), a režim
- * tahu pro podnět po předání. Čte `assistant_turns` hlavním spojením pod RLS firmy z kontextu
- * (provedení návrhu, konzument podnětů).
+ * Původ návrhu podle režimu tahu, který ho založil ({@see TurnMode::proposalOrigin()}), režim
+ * tahu pro podnět po předání a vlastník rozhovoru tahu. Čte `assistant_turns` hlavním spojením pod
+ * RLS firmy z kontextu (provedení návrhu, konzumenti podnětů a záznamů rozhovoru).
  */
 final readonly class ModeTurnOrigins implements TurnOrigins
 {
@@ -21,14 +21,24 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     public function allowed(string $turnId): ?InitiatedBy
     {
+        // Model režim přetypuje na AssistantMode (cast), proto se pozná podle případu výčtu.
         $mode = Str::isUuid($turnId) ? TurnRecord::query()->whereKey($turnId)->value('mode') : null;
 
-        return is_string($mode) ? $this->modes->find($mode)?->proposalOrigin() : null;
+        return $mode instanceof AssistantMode ? $this->modes->find($mode->value)?->proposalOrigin() : null;
     }
 
     public function fromCustomer(string $turnId): bool
     {
         // Model režim přetypuje na AssistantMode (cast), proto se porovnává s případem výčtu.
         return Str::isUuid($turnId) && TurnRecord::query()->whereKey($turnId)->value('mode') === AssistantMode::Customer;
+    }
+
+    public function conversationOwner(string $turnId): ?string
+    {
+        $owner = Str::isUuid($turnId)
+            ? TurnRecord::query()->whereKey($turnId)->where('mode', AssistantMode::Tradesman->value)->value('subject_id')
+            : null;
+
+        return is_string($owner) ? strtolower($owner) : null;
     }
 }

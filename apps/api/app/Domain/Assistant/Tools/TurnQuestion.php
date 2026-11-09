@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -20,7 +21,8 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Otázka řemeslníkovi z volání nástroje (#345, návrh §1.4): jediné místo, kde nástroj tahu
  * otázku položí (`ask_tradesman`, `ask_for_decision`, `note_from_customer` podle G3). Subjekt dává tah, nikdy
- * argument modelu; návrh nese klíč, tah a volání, takže obnovený tah druhou otázku nepoloží.
+ * argument modelu; u nahrazení je to subjekt předchůdce, a jen ze subjektů spojených se subjektem tahu (#619).
+ * Návrh nese klíč, tah a volání, takže obnovený tah druhou otázku nepoloží.
  * Kolik otázek tah položí, kód neomezuje (#345 Q1): každé volání je vlastní otázka.
  *
  * Co se ptá, určuje obsah z parametru (`kind` a pole modulu obsahu {@see QuestionContent}, který
@@ -33,6 +35,7 @@ final readonly class TurnQuestion
 
     public function __construct(
         private Proposals $proposals,
+        private PendingProposals $pendingProposals,
         private TurnSubjects $subjects,
         private QuestionContents $contents,
         private TurnJournal $journal,
@@ -50,9 +53,8 @@ final readonly class TurnQuestion
     public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null, ?string $replaces = null): ToolOutcome
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
-        $proposal = $run->proposal($call, QuestionType::NAME, $subject, $content, $key);
         if ($replaces === null) {
-            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $proposal), $asked, 'Otázku nešlo položit');
+            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key)), $asked, 'Otázku nešlo položit');
         }
 
         $predecessor = strtolower($replaces);
@@ -60,7 +62,8 @@ final readonly class TurnQuestion
             return ToolOutcome::error('Tuhle otázku nahradit nejde, čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
         }
 
-        $result = $this->proposals->supersede($run->actor(), $predecessor, $proposal);
+        $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
+        $result = $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key));
         if ($result->rejectionCode('') === 'already_decided') {
             return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
         }
@@ -97,7 +100,7 @@ final readonly class TurnQuestion
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {
         $unread = CompanyContext::run($run->turn->companyId, fn () => array_filter(
-            $this->proposals->pendingFor($subject, NoticeType::NAME),
+            $this->pendingProposals->ofMerged($subject, NoticeType::NAME),
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
         ));
 

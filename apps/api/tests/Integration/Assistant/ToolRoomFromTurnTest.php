@@ -38,6 +38,8 @@ const TOOL_ARGUMENTS = [
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
     'day_schedule' => ['date'],
+    // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
+    'draft_customer_message' => ['name', 'person_id', 'text'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'free_slots' => ['from', 'kind', 'to'],
     'free_time' => ['from', 'to'],
@@ -56,6 +58,8 @@ const TOOL_ARGUMENTS = [
     'reply_customer' => ['claims', 'text'],
     'visits' => ['name', 'person_id'],
     'week_schedule' => ['date'],
+    // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
+    'withdraw_proposal' => ['proposal_id'],
 ];
 
 /**

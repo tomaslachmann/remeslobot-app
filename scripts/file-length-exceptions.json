@@ -1,1 +1,5 @@
-{}
+{
+  "apps/api/config/": "Konfiguraci Laravelu dává strukturu framework, jeden soubor na oblast; nedělí se podle odpovědností.",
+  "apps/api/database/migrations/": "Migrace Laravelu mají vlastní strukturu: jedna změna schématu je jeden soubor.",
+  "packages/contracts/src/schema.ts": "Generuje ho openapi-typescript z OpenAPI, ručně se nepíše."
+}

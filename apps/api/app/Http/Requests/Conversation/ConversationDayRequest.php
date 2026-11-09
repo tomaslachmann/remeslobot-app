@@ -12,7 +12,7 @@ final class ConversationDayRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'date' => ['sometimes', 'date_format:Y-m-d'],
+            'date' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
         ];
     }
 

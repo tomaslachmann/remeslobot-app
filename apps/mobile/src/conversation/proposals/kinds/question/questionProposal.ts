@@ -33,10 +33,10 @@ export type QuestionFace = {
 };
 
 /**
- * Na co otázka ve výpisu odkazuje: termíny (`appointments`) a zpráva zákazníka (`customer_message`,
- * chybí, když na ni návrh neodkazuje).
+ * Na co otázka ve výpisu odkazuje: termíny (`appointments`), zpráva zákazníka (`customer_message`,
+ * chybí, když na ni návrh neodkazuje) a zákazník v místnosti (`room_id`, `customer`).
  */
-type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message'>;
+type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'customer_message' | 'room_id' | 'customer'>;
 
 /** Obsah otázky s daty `Payload`: z nich a z odkazů výpisu složí, jak otázka vypadá. */
 type ContentOf<Payload> = (payload: Payload, references: QuestionReferences) => QuestionFace;

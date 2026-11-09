@@ -80,7 +80,7 @@ it('ukáže jedno volání celé a čitelně: systém, nástroje, zprávy, výsl
     [$status, $output] = modelCalls(['id' => $id]);
 
     expect($status)->toBe(0)
-        ->and($output)->toContain("Volání modelu {$id}")->toContain('Firma: '.$this->a->id)->toContain('Účel: tah')
+        ->and($output)->toContain("Volání modelu {$id}")->toContain('Firma: '.$this->a->id)->toContain('Účel: turn')
         ->toContain('Jsi parťák řemeslníka.')
         ->toContain('name: lookup')->toContain('description: Najde volný termín.')
         ->toContain('[text] text: Kape mi baterie.')

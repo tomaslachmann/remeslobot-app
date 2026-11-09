@@ -21,6 +21,7 @@ use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
+use IntlChar;
 
 /**
  * Předání, které Bára zavře sama podle odpovědi řemeslníka v rozhovoru (#616, zakladatel 7. 11. 2026:
@@ -205,10 +206,15 @@ final readonly class CloseHandoffTool implements TurnTool
         return Str::isUuid($id) && CompanyContext::run($run->turn->companyId, fn (): bool => UserContext::run($owner, fn (): bool => $this->proposals->open()->whereKey($id)->exists()));
     }
 
-    /** Je `$said` doslova v některé řemeslníkově zprávě z tohoto tahu? */
+    /**
+     * Řekl to opravdu on? `$said` musí být v některé jeho zprávě z tohoto tahu jako celá slova; mezery
+     * a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho slova, ne že patří k téhle
+     * věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty projde.
+     */
     private function isHisWords(ToolRun $run, string $said): bool
     {
-        if (mb_strlen($said) < self::MIN_SAID_LENGTH) {
+        $words = Str::squish($said);
+        if (mb_strlen($words) < self::MIN_SAID_LENGTH) {
             return false;
         }
         $turn = $run->turn;
@@ -216,11 +222,39 @@ final readonly class CloseHandoffTool implements TurnTool
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
 
         foreach ($inputs->items as $input) {
-            if (str_contains($input->body, $said)) {
+            if (self::containsWholeWords(Str::squish($input->body), $words)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Stačí jeden výskyt, který není kouskem jiného slova: dřívější uvnitř slova („nechci, ne“) nevadí.
+     * Okraj se hlídá jen tam, kde jeho slova sama začínají nebo končí písmenem či číslicí: „Ne,“ v „Ne,díky“ kousek jiného slova není.
+     * Poloha je v bajtech, UTF-8 se najde jen na začátku znaku.
+     */
+    private static function containsWholeWords(string $message, string $words): bool
+    {
+        $offset = 0;
+        while (($at = strpos($message, $words, $offset)) !== false) {
+            $before = mb_substr(substr($message, 0, $at), -1);
+            $after = mb_substr(substr($message, $at + strlen($words)), 0, 1);
+            $cutAtStart = self::continuesWord(mb_substr($words, 0, 1)) && self::continuesWord($before);
+            $cutAtEnd = self::continuesWord(mb_substr($words, -1)) && self::continuesWord($after);
+            if (! $cutAtStart && ! $cutAtEnd) {
+                return true;
+            }
+            $offset = $at + 1;
+        }
+
+        return false;
+    }
+
+    /** Písmeno nebo číslice; patří sem i diakritika zapsaná samostatně za písmenem (rozložený Unicode). Prázdný řetězec je okraj zprávy. */
+    private static function continuesWord(string $character): bool
+    {
+        return $character !== '' && (IntlChar::isalnum($character) === true || IntlChar::getCombiningClass($character) > 0);
     }
 }

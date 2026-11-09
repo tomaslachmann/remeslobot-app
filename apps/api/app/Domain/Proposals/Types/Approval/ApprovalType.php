@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types\Approval;
 
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\DeferredCommand;
@@ -13,9 +14,11 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
-use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
+use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Proposals\WithdrawnBy;
+use App\Domain\Steps\Steps;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
@@ -23,9 +26,10 @@ use App\Domain\Proposals\Types\Settlement;
  * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“). Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
  * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám
  * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
- * „schváleno“, jen po 24 h nabídne zrušení.
+ * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
+ * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje.
  */
-final readonly class ApprovalType implements ProposalType
+final readonly class ApprovalType implements SpokenAnswerType
 {
     public const string NAME = 'approval';
 
@@ -33,7 +37,7 @@ final readonly class ApprovalType implements ProposalType
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands) {}
+    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy) {}
 
     public function name(): string
     {
@@ -146,6 +150,46 @@ final readonly class ApprovalType implements ProposalType
         PayloadSchema::only($command, self::commandShape(['type' => 'object']), 'invalid_payload');
 
         return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
+    }
+
+    /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
+    public function spokenQuestion(Proposal $proposal): ?string
+    {
+        $text = $proposal->payload['text'] ?? null;
+
+        return is_string($text) ? $text : null;
+    }
+
+    /**
+     * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
+     * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
+     * zavřela sama), jeho zprávou není a tah nespustí.
+     */
+    public function spokenAnswer(Proposal $proposal): ?string
+    {
+        return match ($proposal->outcome) {
+            SettlementOutcome::Approved => 'Schváleno, je to hotové.',
+            SettlementOutcome::Failed => $this->notDone($proposal),
+            SettlementOutcome::Declined => 'Nechci to.',
+            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
+            default => null,
+        };
+    }
+
+    /**
+     * Důvod skládá modul příkazu, ne Bára, a do rozhovoru jde jako slova řemeslníka: píše se tak, aby
+     * se tak dal číst. Konflikt verze žádnou větu nemá, jen technickou zprávu s názvem třídy a ID, a
+     * ta do rozhovoru nepatří.
+     *
+     * TODO(#780): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
+     * s nimi do rozhovoru přijde až se zápisovým nástrojem nad termínem.
+     */
+    private function notDone(Proposal $proposal): string
+    {
+        $result = $this->steps->discardedResult($proposal->id);
+        $reason = ($result['outcome'] ?? null) === Outcome::Conflict->value ? 'mezitím se to změnilo.' : ($result['reason'] ?? null);
+
+        return is_string($reason) ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
     }
 
     /** Schválení z vrácených zpráv už nemá nad čím stát. */

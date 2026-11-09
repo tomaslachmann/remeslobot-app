@@ -45,6 +45,9 @@ final class Codec
      */
     public const int FORMAT_VERSION = 3;
 
+    /** Účel tahu v requestech z doby před přejmenováním (#758); v logu dožijí nejvýš retencí. */
+    private const string STORED_TURN_PURPOSE = 'tah';
+
     /**
      * Prompt nebo odpověď jako kanonický JSON.
      */
@@ -67,7 +70,7 @@ final class Codec
                 Role::tryFrom(JsonFields::string($message, 'role')) ?? throw new InvalidArgumentException('Neznámá role zprávy.'),
                 self::blocks($message),
             ), JsonFields::objects($request, 'messages')),
-            JsonFields::string($request, 'purpose'),
+            self::purpose(JsonFields::string($request, 'purpose')),
             ...PromptFields::canonical()->read($request),
         );
     }
@@ -125,6 +128,12 @@ final class Codec
                 JsonFields::int($usage, 'cache_write_1h_tokens'),
             ),
         );
+    }
+
+    /** Obnovený tah pokračuje se současným účelem, jinak by nezapsané volání tah nezastavilo ({@see Prompt::PURPOSE_TURN}). */
+    private static function purpose(string $stored): string
+    {
+        return $stored === self::STORED_TURN_PURPOSE ? Prompt::PURPOSE_TURN : $stored;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\SetTradeAndRegion;
+use App\Domain\Company\Company;
 use App\Domain\Rooms\RoomMessage;
 use App\Http\Middleware\StartStorefrontSession;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
@@ -196,4 +197,143 @@ it('slug se zástupným znakem neotevře výlohu žádné firmy a nic nezapíše
     }
     expect(CompanyActions::count($first, 'room_messages'))->toBe(0)
         ->and(CompanyActions::count($second, 'room_messages'))->toBe(0);
+});
+
+/** Prohlížeč bez historie: nová relace, načtený formulář a jedna zpráva z dané adresy. */
+function sendFromNewBrowser(string $url, string $address, string $text, array $headers = []): TestResponse
+{
+    test()->withUnencryptedCookie(config('session.cookie'), '');
+    $form = test()->get($url)->assertOk();
+    test()->withUnencryptedCookies(storefrontCookies($form));
+
+    return test()->withServerVariables(['REMOTE_ADDR' => $address])
+        ->post($url, ['_token' => storefrontToken($form), 'text' => $text], $headers);
+}
+
+/** @return array<string, int> Všechno, co přijatá zpráva založí; domain_events spouští tah Báry. */
+function storefrontWrites(Company $company): array
+{
+    return collect(['persons', 'rooms', 'room_messages', 'domain_events', 'action_invocations'])
+        ->mapWithKeys(fn (string $table) => [$table => CompanyActions::count($company, $table)])->all();
+}
+
+it('skript s novou cookie na každý požadavek po limitu adresy nic nezaloží a jiný zákazník píše dál', function () {
+    $this->freezeTime();
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    foreach (range(1, 20) as $number) {
+        sendFromNewBrowser($url, '203.0.113.7', "Zpráva {$number}.")->assertStatus(303);
+    }
+    $writes = storefrontWrites($company);
+    expect($writes['persons'])->toBeGreaterThanOrEqual(20)->and($writes['room_messages'])->toBe(20);
+
+    // Hlavičku si klient napíše sám; aplikace žádné proxy nevěří, takže limit neobejde.
+    $rejected = sendFromNewBrowser($url, '203.0.113.7', 'Zpráva navíc.', ['X-Forwarded-For' => '198.51.100.9'])
+        ->assertStatus(429)
+        ->assertHeader('Content-Type', 'text/html; charset=utf-8')
+        ->assertSee('Teď toho přišlo moc najednou. Zkuste to prosím za chvíli znovu.')
+        ->assertSee('>Zpráva navíc.</textarea>', escape: false)
+        ->assertSee($company->name)
+        ->assertDontSee('rate_limited');
+    expect((int) $rejected->headers->get('Retry-After'))->toBe(60)
+        ->and($rejected->headers->hasCacheControlDirective('no-store'))->toBeTrue()
+        ->and(storefrontWrites($company))->toBe($writes);
+
+    // Limit patří adrese, ne výloze: skript ho neobejde přechodem na další firmu.
+    $other = Companies::create('Malby Novák');
+    sendFromNewBrowser('/'.$other->slug, '203.0.113.7', 'Zpráva jiné firmě.')->assertStatus(429)->assertSee('Malby Novák');
+    expect(CompanyActions::count($other, 'room_messages'))->toBe(0);
+
+    sendFromNewBrowser($url, '203.0.113.8', 'Zpráva od jiného zákazníka.')->assertStatus(303);
+    expect(CompanyActions::count($company, 'room_messages'))->toBe(21);
+});
+
+it('jedna relace po limitu dostane 429 i z jiné adresy, po chvíli a odjinud se píše dál', function () {
+    $this->freezeTime();
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    $form = $this->get($url)->assertOk();
+    $token = storefrontToken($form);
+    $this->withUnencryptedCookies(storefrontCookies($form));
+    $send = function (int $address, string $text) use ($url, $token) {
+        $response = $this->withServerVariables(['REMOTE_ADDR' => "203.0.113.{$address}"])
+            ->post($url, ['_token' => $token, 'text' => $text]);
+        $this->withUnencryptedCookies(storefrontCookies($response));
+
+        return $response;
+    };
+    foreach (range(1, 10) as $number) {
+        $send($number, "Zpráva {$number}.")->assertStatus(303);
+    }
+
+    $rejected = $send(11, 'Jedenáctá zpráva.')->assertStatus(429)->assertSee('>Jedenáctá zpráva.</textarea>', escape: false);
+    expect(storefrontToken($rejected))->toBe($token)
+        ->and(CompanyActions::count($company, 'room_messages'))->toBe(10);
+
+    $this->travel(61)->seconds();
+    $send(12, 'Jedenáctá zpráva.')->assertStatus(303);
+    expect(CompanyActions::count($company, 'room_messages'))->toBe(11);
+});
+
+it('hodinový strop adresy platí i pro skript, který si každou minutu počká', function () {
+    $this->freezeTime();
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    foreach (range(1, 3) as $batch) {
+        $this->travel(61)->seconds();
+        foreach (range(1, 20) as $number) {
+            sendFromNewBrowser($url, '203.0.113.7', "Dávka {$batch}, zpráva {$number}.")->assertStatus(303);
+        }
+    }
+
+    // Vyčerpaný je i minutový limit, zákazník přesto musí dostat delší čekání z hodinového.
+    $rejected = sendFromNewBrowser($url, '203.0.113.7', 'Zpráva navíc.')->assertStatus(429);
+    expect((int) $rejected->headers->get('Retry-After'))->toBeGreaterThan(60)
+        ->and(CompanyActions::count($company, 'room_messages'))->toBe(60);
+
+    // Hodinový strop drží jen tu adresu, ostatní zákazníci píšou dál.
+    sendFromNewBrowser($url, '203.0.113.8', 'Zpráva od jiného zákazníka.')->assertStatus(303);
+    expect(CompanyActions::count($company, 'room_messages'))->toBe(61);
+});
+
+it('zpráva těsně pod limitem relace projde jako dřív a otevře živý kanál', function () {
+    $this->freezeTime();
+    config(['services.gateway.storefront_url' => 'http://gateway.test']);
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    $form = $this->get($url)->assertOk()->assertDontSee('id="storefront-live"', escape: false);
+    $token = storefrontToken($form);
+    $last = $form;
+    foreach (range(1, 10) as $number) {
+        $this->withUnencryptedCookies(storefrontCookies($last));
+        $last = $this->post($url, ['_token' => $token, 'text' => "Zpráva {$number}."])->assertStatus(303)->assertRedirect($url);
+    }
+
+    $this->withUnencryptedCookies(storefrontCookies($last));
+    $page = $this->get($url)->assertOk()->assertSee('Zpráva byla přijata.')->assertSee('id="storefront-live"', escape: false);
+
+    // Kdo narazí na limit, dál vidí odpovědi na to, co už poslal.
+    $this->withUnencryptedCookies(storefrontCookies($page));
+    $this->post($url, ['_token' => $token, 'text' => 'Zpráva 11.'])->assertStatus(429)->assertSee('id="storefront-live"', escape: false);
+});
+
+it('po limitu neexistující výloha zůstane obecná 404 a neplatný text se do formuláře nevrací', function () {
+    $this->freezeTime();
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    $form = $this->get($url)->assertOk();
+    $token = storefrontToken($form);
+    $this->withUnencryptedCookies(storefrontCookies($form));
+    foreach (range(1, 10) as $number) {
+        $this->post($url, ['_token' => $token, 'text' => "Zpráva {$number}."])->assertStatus(303);
+    }
+
+    $this->post('/neexistujici-vyloha', ['_token' => $token, 'text' => 'Nikam.'])->assertNotFound()->assertDontSee('Podlahy Hájek');
+    $tooLong = str_repeat('a', WriteRoomMessageRequest::MAX_TEXT + 1);
+    $this->post($url, ['_token' => $token, 'text' => $tooLong])->assertStatus(429)->assertDontSee($tooLong);
+
+    // Vrácený text je cizí vstup: nesmí zavřít textareu a spustit se na stránce výlohy.
+    $this->post($url, ['_token' => $token, 'text' => '</textarea><script>alert(1)</script>'])->assertStatus(429)
+        ->assertDontSee('</textarea><script>', escape: false)
+        ->assertSee('&lt;/textarea&gt;&lt;script&gt;', escape: false);
 });

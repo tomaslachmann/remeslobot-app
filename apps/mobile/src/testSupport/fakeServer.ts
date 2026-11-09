@@ -11,9 +11,10 @@ type Handler = (request: Recorded) => Reply | Promise<Reply>;
 /**
  * Falešný server pro testy přes šev klienta API: zaznamená požadavky (metoda, cesta, parametry,
  * hlavičky, tělo) a odpoví podle `handler`. `'network'` = výpadek sítě uprostřed požadavku;
- * odpověď jako `Promise` dorazí, až ji test pustí (pozdní odpověď).
+ * odpověď jako `Promise` dorazí, až ji test pustí (pozdní odpověď). Opakování přerušeného zápisu
+ * je vypnuté, zapne si ho test, který ho zkouší.
  */
-export function fakeServer(handler: Handler) {
+export function fakeServer(handler: Handler, { retryInterruptedWrites = false } = {}) {
   const requests: Recorded[] = [];
   let token: string | null = null;
   let unauthorized = 0;
@@ -39,6 +40,7 @@ export function fakeServer(handler: Handler) {
     },
     newIdempotencyKey: () => `key-${++counter}`,
     fetch,
+    retryInterruptedWrites,
   });
 
   return {

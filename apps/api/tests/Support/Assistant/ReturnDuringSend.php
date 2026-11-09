@@ -21,4 +21,9 @@ final class ReturnDuringSend implements OutboundMessages
 
         return $this->result = app(OutboundQueue::class)->send($actor, $message, $idempotencyKey);
     }
+
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+    {
+        return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey);
+    }
 }

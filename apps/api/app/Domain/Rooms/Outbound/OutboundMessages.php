@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Result;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 
@@ -29,4 +30,15 @@ use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 interface OutboundMessages
 {
     public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result;
+
+    /**
+     * Uložený výsledek zařazení (zpráva, nebo odmítnutí) pod klíčem `$idempotencyKey` s textem
+     * `$body` v jedné z místností `$roomIds`, kanálem `$channel` (`null` = neporovnává se), nebo
+     * `null`, když žádné nebylo. Nic neprovede ani nezapíše.
+     *
+     * @param  list<string>  $roomIds
+     *
+     * @throws IdempotencyKeyConflict klíč patří jinému příkazu
+     */
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result;
 }

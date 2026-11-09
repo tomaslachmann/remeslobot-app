@@ -241,6 +241,11 @@ it('na stropu tah, jehož předání vzniklo a spadla až šablona, končí dův
         {
             throw new RuntimeException('Odchozí zprávy spadly.');
         }
+
+        public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+        {
+            return null;
+        }
     });
 
     $runs = 0;

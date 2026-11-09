@@ -1,6 +1,7 @@
 import { createApiClient, type ApiClient } from '@remeslobot/contracts';
 import { authMiddleware } from './authMiddleware';
 import { idempotencyMiddleware } from './idempotency/idempotencyMiddleware';
+import { interruptedWriteRetry } from './interruptedWrites/interruptedWriteRetry';
 
 export type ApiDependencies = {
   baseUrl: string;
@@ -8,6 +9,8 @@ export type ApiDependencies = {
   onUnauthorized: () => void;
   newIdempotencyKey: () => string;
   fetch?: typeof globalThis.fetch;
+  /** Opakovat po připojení zápis přerušený výpadkem; `false` jen v testech, které to nezkoušejí. */
+  retryInterruptedWrites?: boolean;
 };
 
 /**
@@ -42,10 +45,12 @@ function withTimeout(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
   };
 }
 
-/** Jediný klient API v aplikaci: generovaný z kontraktu, s tokenem, idempotenčním klíčem a časovým stropem. */
+/** Jediný klient API v aplikaci: generovaný z kontraktu, s tokenem, idempotenčním klíčem, časovým stropem a opakováním přerušeného zápisu. */
 export function createApi(deps: ApiDependencies): ApiClient {
-  const api = createApiClient(deps.baseUrl, { fetch: withTimeout(deps.fetch ?? globalThis.fetch) });
+  const retry = interruptedWriteRetry(deps.token);
+  const api = createApiClient(deps.baseUrl, { fetch: retry.around(withTimeout(deps.fetch ?? globalThis.fetch)) });
   api.use(authMiddleware(deps.token, deps.onUnauthorized), idempotencyMiddleware(deps.newIdempotencyKey));
+  if (deps.retryInterruptedWrites !== false) api.use(retry.marker);
 
   return api;
 }

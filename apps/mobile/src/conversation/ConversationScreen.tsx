@@ -41,8 +41,8 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId);
-  const { text, onChangeText, submit } = useComposer(send, clearSendError);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId);
+  const { shownText, waiting, onChangeText, submit } = useComposer(send, clearSendError, explainBusy);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
@@ -139,7 +139,8 @@ function Conversation({ userId, companyId }: Props) {
             <AskBar
               kind="conversation"
               voice="idle"
-              text={text}
+              text={shownText}
+              disabled={waiting}
               onChangeText={onChangeText}
               onSend={() => void submit()}
               onMicrophonePress={noop}

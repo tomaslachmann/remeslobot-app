@@ -66,4 +66,9 @@ final class RecordingOutbound implements OutboundMessages
             $idempotencyKey,
         );
     }
+
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+    {
+        return null;
+    }
 }

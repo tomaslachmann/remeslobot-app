@@ -1,10 +1,12 @@
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isRejection, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
+import { isRejection, networkFailure, SERVER_FAILURE_MESSAGE } from '@/api/rejection';
+import { isOnline } from '@/connectivity/onlineSignal';
 import { useServices } from '@/services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource, type ConversationEntry } from './conversationSource';
+import { conversationTexts } from './conversationTexts';
 import { useReadFailure } from './failures/useReadFailure';
 import { proposalsKey } from './proposals/proposalSource';
 import { useSupersededToday } from './proposals/superseded/useSupersededToday';
@@ -65,7 +67,6 @@ export function useConversation(userId: string, companyId: string) {
   const playingTurn = thinking.round?.turnId ?? null;
   const shownEndedTurns = useMemo(() => (playingTurn === null ? endedTurns : new Set([...endedTurns].filter((turnId) => turnId !== playingTurn))), [endedTurns, playingTurn]);
   const ids = useRef(new Map<string, string>());
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const wasFetching = useRef(false);
   const olderWanted = useRef(false);
   const round = useForegroundRound();
@@ -125,29 +126,38 @@ export function useConversation(userId: string, companyId: string) {
     return () => clearTimeout(timer);
   }, [draft]);
 
-  /** Pošle zprávu; zprávy jdou po jedné v pořadí. Opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
-  const send = useCallback(
-    (text: string): Promise<boolean> => {
-      const attempt = queue.current.then(async () => {
-        const id = ids.current.get(text) ?? newUuid();
-        ids.current.set(text, id);
-        try {
-          sent(await source.send(id, text));
-          ids.current.delete(text);
-          setSendError(null);
+  /** Doručí zprávu; opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
+  const deliver = useCallback(
+    async (text: string): Promise<boolean> => {
+      const id = ids.current.get(text) ?? newUuid();
+      ids.current.set(text, id);
+      try {
+        sent(await source.send(id, text));
+        ids.current.delete(text);
+        setSendError(null);
 
-          return true;
-        } catch (error) {
-          setSendError(failureMessage(error));
+        return true;
+      } catch (error) {
+        setSendError(failureMessage(error));
 
-          return false;
-        }
-      });
-      queue.current = attempt;
-
-      return attempt;
+        return false;
+      }
     },
     [newUuid, sent, source],
+  );
+
+  /**
+   * Pošle zprávu. Bez signálu nezačne (`false`) a text zůstane v poli: čekající zpráva by po připojení
+   * odešla sama (ADR 0043).
+   */
+  const send = useCallback(
+    (text: string): Promise<boolean> | false => {
+      if (isOnline()) return deliver(text);
+      setSendError(networkFailure.message);
+
+      return false;
+    },
+    [deliver],
   );
 
   const pages = useMemo(() => days.data?.pages ?? [], [days.data]);
@@ -169,6 +179,8 @@ export function useConversation(userId: string, companyId: string) {
     loading: days.isPending,
     error: sendError ?? (readFailure ? failureMessage(readFailure) : null),
     clearSendError: useCallback(() => setSendError(null), []),
+    /** Řekne, proč teď nejde poslat další: předchozí zpráva ještě odchází. Výsledek zprávy to přepíše. */
+    explainBusy: useCallback(() => setSendError(conversationTexts.stillSending), []),
     send,
     seen: source.seen,
     /** Nahrazené otázky dneška přímo ze serveru; zapíše je i do dne v cache. */

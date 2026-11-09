@@ -51,8 +51,8 @@ export const settle = async () => {
  * Otevře obrazovku rozhovoru nad falešným serverem a falešným streamem. `proposals`: odpověď na
  * seznam otevřených návrhů; ostatní testy obrazovky návrhy neřeší, seznam je prázdný.
  */
-export async function open(handler: Handler, proposals: Handler = () => ({ status: 200, body: { proposals: [] } })) {
-  const fake = fakeServices((request) => (request.method === 'GET' && request.path === PROPOSALS_PATH ? proposals(request) : handler(request)));
+export async function open(handler: Handler, proposals: Handler = () => ({ status: 200, body: { proposals: [] } }), options?: { retryInterruptedWrites: boolean }) {
+  const fake = fakeServices((request) => (request.method === 'GET' && request.path === PROPOSALS_PATH ? proposals(request) : handler(request)), options);
   provideServices(fake.services);
   const client = createQueryClient();
   const screen = await renderNative(

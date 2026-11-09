@@ -26,16 +26,16 @@ export const undoneOf = (shown: RoomMessage) => ({ status: 200, body: { ...shown
 /** Historie s jedinou zprávou `shown`. */
 export const listOf = (...shown: RoomMessage[]) => () => ({ status: 200, body: { messages: shown } });
 
-type Options = { write?: Answer; undo?: Answer; list?: Answer; shownRoom?: Room | (() => Room) };
+type Options = { write?: Answer; undo?: Answer; list?: Answer; shownRoom?: Room | (() => Room); retryInterruptedWrites?: boolean };
 
 /** Server místnosti se zápisem: `write` je POST zprávy, `undo` vrácení, `list` historie, `shownRoom` hlavička. */
-export function serveWriting({ write = (request) => ({ status: 201, body: queued((request.body as { text: string }).text) }), undo = () => ({ status: 404 }), list = () => ({ status: 200, body: { messages: shownHistory } }), shownRoom = room }: Options = {}) {
+export function serveWriting({ write = (request) => ({ status: 201, body: queued((request.body as { text: string }).text) }), undo = () => ({ status: 404 }), list = () => ({ status: 200, body: { messages: shownHistory } }), shownRoom = room, retryInterruptedWrites = false }: Options = {}) {
   const { server, services } = fakeServices((request) => {
     if (request.path.endsWith('/undo')) return undo(request);
     if (request.path === `${base}/messages`) return request.method === 'POST' ? write(request) : list(request);
 
     return { status: 200, body: typeof shownRoom === 'function' ? shownRoom() : shownRoom };
-  });
+  }, { retryInterruptedWrites });
   provideServices(services);
 
   return server;

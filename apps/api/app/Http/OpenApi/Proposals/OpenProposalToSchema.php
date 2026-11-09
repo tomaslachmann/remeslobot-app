@@ -89,7 +89,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     'title' => PayloadSchema::TEXT,
                     'site' => PayloadSchema::object(['address' => PayloadSchema::TEXT, 'verified' => ['type' => 'boolean']]),
                 ])),
-                'description' => 'Poptávky člověka `customer`, které už mají místo realizace, od nejstarší. `site` je ve stejném tvaru jako u zakázky v místnosti: `address` je text, jak ho řekl zákazník nebo zapsal řemeslník, `verified` říká, jestli ho potvrdil návrh geocodingu. Chybí, když žádná taková poptávka není.',
+                'description' => 'Zakázky, jejichž místo realizace karta ukáže. U návrhu s termínem (`appointments`) je to zakázka toho termínu v jakémkoli stavu, pokud místo má; poptávky zákazníka se k ní nepřidávají. U návrhu bez termínu jsou to poptávky člověka `customer`, které už místo realizace mají, od nejstarší. `site` je ve stejném tvaru jako u zakázky v místnosti: `address` je text, jak ho řekl zákazník nebo zapsal řemeslník, `verified` říká, jestli ho potvrdil návrh geocodingu. Chybí, když žádná taková zakázka není.',
             ],
             'supersedes_id' => [
                 ...PayloadSchema::ID,

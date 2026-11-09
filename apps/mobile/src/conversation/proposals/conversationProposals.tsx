@@ -72,7 +72,11 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
   });
 }
 
-/** Kam by se jelo (#867): místa realizace poptávek zákazníka, každé se zakázkou; neověřenou adresu řemeslník pozná. */
+/**
+ * Kam by se jelo (#867): u návrhu s termínem místo zakázky toho termínu, jinak místa poptávek zákazníka;
+ * každé se zakázkou, neověřenou adresu řemeslník pozná. Které zakázky to jsou, vybírá server (`job_sites`).
+ * TODO(#886): ťuknutí na adresu otevře mapu; zatím je adresa jen text.
+ */
 function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites']> }) {
   return jobs.map(({ id, title, site }) => (
     <Text key={id} style={styles.note}>
@@ -121,7 +125,7 @@ type Props = {
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
  * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
  * (#547): jedno místo pro všechny druhy, moduly o ní nevědí; vedle ní kontakt, který zákazník uvedl
- * sám (#804), a místo realizace jeho poptávek (#867), ať je i na kartě, kde řemeslník rozhoduje. Nic neposílá, jen přejde na obrazovku,
+ * sám (#804), a místo realizace zakázky termínu nebo jeho poptávek (#867), ať je i na kartě, kde řemeslník rozhoduje. Nic neposílá, jen přejde na obrazovku,
  * takže nečeká na signál ani na rozběhlou odpověď (ADR 0043). Bez signálu jsou schválení i odpovědi
  * neaktivní: jedno místo pro všechny druhy, moduly o signálu nevědí.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).

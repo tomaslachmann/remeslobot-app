@@ -3,7 +3,9 @@
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use Tests\Support\ApiContract;
+use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
@@ -13,13 +15,16 @@ use Tests\Support\Rooms;
 
 /*
  * Řemeslník vidí místo realizace a jeho ověření (#867, rozhodnutí v #818): u zakázky v místnosti
- * a na kartě návrhu k poptávce. Adresa je vždy text zákazníka; bez místa klíč v odpovědi není.
+ * a na kartě návrhu. Karta s termínem ukáže místo zakázky toho termínu, karta bez termínu poptávky
+ * zákazníka (zakladatel 9. 11. 2026). Adresa je vždy text zákazníka; bez místa klíč v odpovědi není.
  */
 
 const SITE_CUSTOMER_PHONE = '+420731000111';
 const SITE_ADDRESS = 'Dlouhá 12, Kolín';
+const OTHER_SITE_ADDRESS = 'U Hřiště 3, Kutná Hora';
 
 beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
     ['token' => $this->token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($companyId);
     $this->person = People::create($this->company, 'Jana Horáková', SITE_CUSTOMER_PHONE);
@@ -46,10 +51,34 @@ function roomJob(mixed $test, string $jobId): array
  */
 function firstCard(mixed $test): array
 {
+    return cards($test)[0];
+}
+
+/**
+ * Výpis návrhů tak, jak ho telefon dostane, od nejstaršího; odpověď ověří proti kontraktu.
+ *
+ * @return list<array<string, mixed>>
+ */
+function cards(mixed $test): array
+{
     $list = $test->withToken($test->token)->getJson("/api/companies/{$test->company->id}/proposals")->assertOk();
     ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 
-    return $list->json('proposals.0');
+    return $list->json('proposals');
+}
+
+/** Zakázka „Kuchyň“ zákazníka, už domluvená, s termínem a oznámením k němu; vrátí ID zakázky. */
+function agreedJobWithAppointmentCard(mixed $test, ?string $address): string
+{
+    $jobId = Jobs::create($test->company, $test->person, 'Kuchyň', $address);
+    Jobs::run($test->company, new AdvanceJobStatus($jobId, JobStatus::Agreed));
+    $scene = new Appointments($test->company, Appointments::scene($test->company)->workerId, $test->person, $jobId);
+    $appointment = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    // Výpis řadí podle času vzniku; čas v testu stojí.
+    $test->travel(1)->seconds();
+    Proposals::raise($test->company, 'notice', ['text' => 'Zákazník potvrdil termín.'], $appointment, subjectType: AppointmentSubject::NAME);
+
+    return $jobId;
 }
 
 it('zakázka v místnosti ukáže adresu od zákazníka jako neověřenou', function () {
@@ -76,13 +105,13 @@ it('karta návrhu ukáže místa poptávek zákazníka i s ověřením, od nejst
     $unverified = Jobs::create($this->company, $this->person, 'Koupelna', SITE_ADDRESS);
     $this->travel(1)->seconds();
     $verified = Jobs::create($this->company, $this->person, 'Kuchyň');
-    Jobs::run($this->company, new SetJobSite($verified, 'U Hřiště 3, Kutná Hora', offeredPlaceIds: ['place-kutna-hora']));
+    Jobs::run($this->company, new SetJobSite($verified, OTHER_SITE_ADDRESS, offeredPlaceIds: ['place-kutna-hora']));
     Jobs::run($this->company, new SetJobSite($verified, null, 'place-kutna-hora'));
     Proposals::raise($this->company, 'notice', ['text' => 'Hotovo.'], $this->room);
 
     expect(firstCard($this)['job_sites'])->toBe([
         ['id' => $unverified, 'title' => 'Koupelna', 'site' => ['address' => SITE_ADDRESS, 'verified' => false]],
-        ['id' => $verified, 'title' => 'Kuchyň', 'site' => ['address' => 'U Hřiště 3, Kutná Hora', 'verified' => true]],
+        ['id' => $verified, 'title' => 'Kuchyň', 'site' => ['address' => OTHER_SITE_ADDRESS, 'verified' => true]],
     ]);
 });
 
@@ -104,5 +133,29 @@ it('karta jiného zákazníka adresu tohoto zákazníka neukáže', function () 
     $card = firstCard($this);
 
     expect($card['room_id'])->toBe($otherRoom)
+        ->and($card)->not->toHaveKey('job_sites');
+});
+
+it('karta termínu ukáže místo zakázky toho termínu, ne poptávky zákazníka; karta bez termínu dál poptávku', function () {
+    $enquiry = Jobs::create($this->company, $this->person, 'Koupelna', SITE_ADDRESS);
+    Proposals::raise($this->company, 'notice', ['text' => 'Hotovo.'], $this->room);
+    $agreed = agreedJobWithAppointmentCard($this, OTHER_SITE_ADDRESS);
+
+    [$withoutAppointment, $withAppointment] = cards($this);
+
+    expect($withAppointment['appointments'][0]['job'])->toBe('Kuchyň')
+        ->and($withAppointment['job_sites'])->toBe([['id' => $agreed, 'title' => 'Kuchyň', 'site' => ['address' => OTHER_SITE_ADDRESS, 'verified' => false]]])
+        ->and($withoutAppointment['appointments'])->toBe([])
+        ->and($withoutAppointment['job_sites'])->toBe([['id' => $enquiry, 'title' => 'Koupelna', 'site' => ['address' => SITE_ADDRESS, 'verified' => false]]]);
+});
+
+it('karta termínu zakázky bez místa adresu nemá a k poptávce zákazníka se nevrátí', function () {
+    Jobs::create($this->company, $this->person, 'Koupelna', SITE_ADDRESS);
+    agreedJobWithAppointmentCard($this, null);
+
+    $card = firstCard($this);
+
+    expect($card['appointments'][0]['job'])->toBe('Kuchyň')
+        ->and($card['room_id'])->toBe($this->room)
         ->and($card)->not->toHaveKey('job_sites');
 });

@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\Proposals;
 
-use App\Domain\Proposals\OpenProposal;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -10,7 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * Návrhy firmy, které čekají na rozhodnutí, od nejstaršího.
  *
- * @property list<OpenProposal> $resource
+ * @property list<ProposalCard> $resource
  */
 final class OpenProposalsResource extends JsonResource
 {

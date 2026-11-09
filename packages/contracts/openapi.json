@@ -3782,7 +3782,7 @@
                             ],
                             "additionalProperties": false
                         },
-                        "description": "Popt\u00e1vky \u010dlov\u011bka `customer`, kter\u00e9 u\u017e maj\u00ed m\u00edsto realizace, od nejstar\u0161\u00ed. `site` je ve stejn\u00e9m tvaru jako u zak\u00e1zky v m\u00edstnosti: `address` je text, jak ho \u0159ekl z\u00e1kazn\u00edk nebo zapsal \u0159emesln\u00edk, `verified` \u0159\u00edk\u00e1, jestli ho potvrdil n\u00e1vrh geocodingu. Chyb\u00ed, kdy\u017e \u017e\u00e1dn\u00e1 takov\u00e1 popt\u00e1vka nen\u00ed."
+                        "description": "Zak\u00e1zky, jejich\u017e m\u00edsto realizace karta uk\u00e1\u017ee. U n\u00e1vrhu s term\u00ednem (`appointments`) je to zak\u00e1zka toho term\u00ednu v jak\u00e9mkoli stavu, pokud m\u00edsto m\u00e1; popt\u00e1vky z\u00e1kazn\u00edka se k n\u00ed nep\u0159id\u00e1vaj\u00ed. U n\u00e1vrhu bez term\u00ednu jsou to popt\u00e1vky \u010dlov\u011bka `customer`, kter\u00e9 u\u017e m\u00edsto realizace maj\u00ed, od nejstar\u0161\u00ed. `site` je ve stejn\u00e9m tvaru jako u zak\u00e1zky v m\u00edstnosti: `address` je text, jak ho \u0159ekl z\u00e1kazn\u00edk nebo zapsal \u0159emesln\u00edk, `verified` \u0159\u00edk\u00e1, jestli ho potvrdil n\u00e1vrh geocodingu. Chyb\u00ed, kdy\u017e \u017e\u00e1dn\u00e1 takov\u00e1 zak\u00e1zka nen\u00ed."
                     },
                     "supersedes_id": {
                         "type": "string",

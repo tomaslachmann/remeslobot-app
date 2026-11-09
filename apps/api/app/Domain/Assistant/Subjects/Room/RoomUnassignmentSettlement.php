@@ -31,6 +31,7 @@ use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,13 +92,16 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         $active = $this->byId($this->turns->activeAt($event->companyId, $target, $at));
         $queued = $this->byId($this->turns->withQueuedReplies($event->companyId, $target, $assignedAt, $at));
 
+        $rooms = [...RoomRedirect::merged($target), $event->aggregateId];
         $cardsClosed = 0;
         /** @var array<string, AssistantMode> $modes */
         $modes = [];
         foreach ($covering + $active + $queued as $id => $turn) {
             // Karty zavřít dřív, než se Jana dočká nového tahu: ten je pak v kontextu nevidí.
-            // Nástupce otázky z přiřazené místnosti leží u předchůdce (#619), vznikl ale z vrácené zprávy stejně jako karta u Jany.
-            $closed = isset($covering[$id]) ? $this->close($event, [$target, $event->aggregateId], fn (Builder $cards) => $cards->where('turn_id', $id)) : 0;
+            // Nástupce otázky ze spojené místnosti leží u předchůdce (#619), vznikl ale z vrácené zprávy stejně jako karta u Jany.
+            // Jiná karta tahu mimo cíl se nezavírá: předání, že se zákazník nic nedozvěděl, patří do vrácené místnosti.
+            $closed = isset($covering[$id]) ? $this->close($event, $rooms, fn (Builder $cards) => $cards->where('turn_id', $id)
+                ->where(fn (Builder $own) => $own->where('subject_id', $target)->orWhereNotNull('supersedes_id'))) : 0;
             $cardsClosed += $closed;
             $stopped = $this->stopReply($event, $turn, $payload['reopened_input_ids']);
             if (($closed > 0 || $stopped || isset($active[$id])) && ! $this->replyLeft($turn)) {

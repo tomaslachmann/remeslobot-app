@@ -4,7 +4,7 @@ import { isTemporaryFailure } from '@/api/rejection';
 import { ENTRIES_PAGE, type ConversationDay, type ConversationEntry, type ConversationSource } from '@/conversation/conversationSource';
 import { FIRST_RETRY_MS, LONGEST_RETRY_MS } from '@/conversation/stream/conversationSocket';
 
-type Days = InfiniteData<ConversationDay, string | null>;
+export type Days = InfiniteData<ConversationDay, string | null>;
 
 /** Záznamy dne doplněné o nové, seřazené podle `seq`, bez dvojitých (odpověď na PUT a stream). */
 function withEntries(day: ConversationDay, added: readonly ConversationEntry[]): ConversationDay {

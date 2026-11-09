@@ -7,7 +7,6 @@ ARG OSRM_VERSION
 ENV OSRM_VERSION=${OSRM_VERSION}
 
 # Obraz OSRM nemá nástroj na stažení extraktu ani healthcheck, proto curl.
-
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*

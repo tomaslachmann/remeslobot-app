@@ -204,7 +204,9 @@ final readonly class CustomerMode implements ScriptedMode
      * odvozeným z klíče volání, takže je to jediná zpráva tahu a záloha předání po ní nevznikne
      * ({@see answered()}); řemeslník má jen kartu. Tah končí (rozhodnutí manažera 7. 11. 2026:
      * zákazník v tahu nejvýš jednu odpověď), i když odchozí zprávy šablonu odmítnou: druhá odpověď by
-     * šla mimo kartu. Pak tah skončí zálohou.
+     * šla mimo kartu. Pak tah skončí zálohou a karta se stáhne (rozhodnutí zakladatele 9. 11. 2026
+     * k #796: „Kartu stáhnout, jen předání (Recommended)“): zákazníkovi zůstane „řekne vám to
+     * řemeslník“ a řemeslník má jednu věc k vyřízení, předání.
      *
      * TODO(#216): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
      */
@@ -213,7 +215,10 @@ final readonly class CustomerMode implements ScriptedMode
         $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, new ReplyPendingTemplate, InitiatedBy::Reply, TurnKey::pending($callKey), $turn->lastInputId);
 
         if (! $result->ok()) {
-            Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            if ($outcome->proposalId !== null) {
+                app(Proposals::class)->withdraw($this->actor($turn), $outcome->proposalId, "{$callKey}:refused");
+            }
         }
 
         return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $outcome->proposalId, endsTurn: true);

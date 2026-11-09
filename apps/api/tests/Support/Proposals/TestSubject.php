@@ -22,6 +22,11 @@ final class TestSubject implements ProposalSubject
         return null;
     }
 
+    public function roomIds(array $ids): array
+    {
+        return [];
+    }
+
     public function ownedBySubjectUser(): bool
     {
         return false;

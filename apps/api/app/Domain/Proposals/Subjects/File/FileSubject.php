@@ -30,6 +30,12 @@ final readonly class FileSubject implements ProposalSubject
         return FileCustomer::ofFile($id);
     }
 
+    /** Upozornění na soubor je technické, k zákazníkovi od něj nevede cesta. */
+    public function roomIds(array $ids): array
+    {
+        return [];
+    }
+
     public function ownedBySubjectUser(): bool
     {
         return false;

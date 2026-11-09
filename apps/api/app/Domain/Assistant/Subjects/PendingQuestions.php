@@ -5,8 +5,8 @@ namespace App\Domain\Assistant\Subjects;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Proposals\Actions\SupersedeProposal;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use Illuminate\Support\Str;
@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
 final readonly class PendingQuestions
 {
     public function __construct(
-        private Proposals $proposals,
+        private PendingProposals $proposals,
         private QuestionType $questions,
     ) {}
 
@@ -104,7 +104,7 @@ final readonly class PendingQuestions
     /** @return list<Proposal> */
     private function pending(SubjectRef $subject): array
     {
-        return $this->proposals->pendingForMerged($subject, QuestionType::NAME);
+        return $this->proposals->ofMerged($subject, QuestionType::NAME);
     }
 
     /**

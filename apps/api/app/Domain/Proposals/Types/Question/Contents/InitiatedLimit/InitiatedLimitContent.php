@@ -14,7 +14,7 @@ use InvalidArgumentException;
 /**
  * Otázka po stropu (#665). Nová otázka odkazuje na konkrétní staženou zprávu a pokus a nese její
  * text (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí; karta založená před #685
- * ho nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
+ * ho nemá. `withdrawal.channel` je kanál stažené zprávy (#547), karta založená před ním ho nemá. Starší oznámení bez odkazu zůstává jen k přečtení a nemůže nic odeslat.
  */
 final readonly class InitiatedLimitContent extends QuestionContentModule
 {
@@ -54,6 +54,9 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
             if (array_key_exists('text', $withdrawal)) {
                 PayloadFields::text($withdrawal, 'text', $code);
             }
+            if (array_key_exists('channel', $withdrawal)) {
+                PayloadFields::text($withdrawal, 'channel', $code);
+            }
         }
 
         try {
@@ -89,6 +92,7 @@ final readonly class InitiatedLimitContent extends QuestionContentModule
             'attempt' => ['type' => 'integer', 'minimum' => 1],
         ], [
             'text' => PayloadSchema::TEXT,
+            'channel' => PayloadSchema::TEXT,
         ]);
     }
 }

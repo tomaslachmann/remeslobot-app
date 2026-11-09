@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -33,6 +34,7 @@ final readonly class TurnQuestion
 
     public function __construct(
         private Proposals $proposals,
+        private PendingProposals $pendingProposals,
         private TurnSubjects $subjects,
         private QuestionContents $contents,
         private TurnJournal $journal,
@@ -97,7 +99,7 @@ final readonly class TurnQuestion
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {
         $unread = CompanyContext::run($run->turn->companyId, fn () => array_filter(
-            $this->proposals->pendingForMerged($subject, NoticeType::NAME),
+            $this->pendingProposals->ofMerged($subject, NoticeType::NAME),
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
         ));
 

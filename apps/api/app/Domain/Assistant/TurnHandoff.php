@@ -7,6 +7,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
@@ -27,6 +28,7 @@ final readonly class TurnHandoff
 {
     public function __construct(
         private Proposals $proposals,
+        private PendingProposals $pending,
         private TurnSubjects $subjects,
         private TurnJournal $journal,
     ) {}
@@ -65,7 +67,7 @@ final readonly class TurnHandoff
         $subject = $this->subjects->proposalSubjectOf($turn);
         $discount = $topic['requested_discount_bp'] ?? null;
 
-        foreach (CompanyContext::run($turn->companyId, fn () => $this->proposals->pendingForMerged($subject, QuestionType::NAME)) as $question) {
+        foreach (CompanyContext::run($turn->companyId, fn () => $this->pending->ofMerged($subject, QuestionType::NAME)) as $question) {
             $payload = $question->payload;
             if ($question->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
                 && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {

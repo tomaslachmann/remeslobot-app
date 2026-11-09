@@ -63,11 +63,7 @@ final readonly class ProposalEntries implements Consumer
         $raised ? $this->reference($event, $proposal, $userId) : $this->answer($event, $proposal, $userId);
     }
 
-    /**
-     * Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil.
-     * TODO(#631): kartu se subjektem věci (místnost, termín) z tahu `tradesman` zatím nezakládá žádný
-     * nástroj; první budou zápisové nástroje řemeslníka.
-     */
+    /** Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil. */
     private function owner(Proposal $proposal): ?string
     {
         if ($this->privateSubject($proposal)) {
@@ -96,6 +92,7 @@ final readonly class ProposalEntries implements Consumer
         if ($said === null) {
             return;
         }
+        // TODO(#777): když kartu schválí kolega a odeslání selže, vlastník rozhovoru se to nedozví a kolegovi karta zmizí.
         // Kartu nad společnou věcí může vyřídit i kolega: jeho rozhodnutí nejsou slova vlastníka rozhovoru.
         // Stažení `answered_by` nemá, kdo kartu zrušil, říká událost.
         if (! $this->privateSubject($proposal) && strtolower((string) ($proposal->answered_by ?? $this->withdrawnBy->person($proposal->id))) !== $userId) {

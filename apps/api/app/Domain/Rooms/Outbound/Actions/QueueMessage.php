@@ -91,7 +91,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
 
         // Po vrácení přiřazení už vstup nemusí patřit místnosti, kterou před zámkem vybral outbox.
         if (app(RoomTimeline::class)->replyInput($room->id, $this->replyToId) === null) {
-            throw new Rejection(RefuseOutbound::INPUT_GONE, 'Příchozí zpráva už v této místnosti není.');
+            throw new Rejection(RefuseOutbound::INPUT_GONE, 'Zpráva od zákazníka, na kterou to navazovalo, už tu není.');
         }
 
         if (! $this->allowedWhenSilent && $room->person_id !== null

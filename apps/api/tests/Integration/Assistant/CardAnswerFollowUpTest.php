@@ -197,7 +197,7 @@ it('5: „mluvím jen já“: žádná zpráva, řemeslník se dozví proč, i p
     FollowUpTurns::assertNoJob();
     expect(FollowUpTurns::turns($this->company))->toBe([])
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe($before)
-        ->and(cardNotices($this->company))->toBe(['Tvoji odpověď „'.CARD_OPTION.'“ jsem nepředala. Jana Nováková se to ode mě nedozví: máš nastavené, že tomuhle zákazníkovi píšeš jen ty. Napiš nebo zavolej, ať to ví.']);
+        ->and(cardNotices($this->company))->toBe(['Tvoji odpověď „'.CARD_OPTION.'“ se mi nepodařilo předat. Jana Nováková se to ode mě nedozví: máš nastavené, že tomuhle zákazníkovi píšeš jen ty. Napiš nebo zavolej, ať to ví.']);
 });
 
 it('5: místnost bez člověka: žádná zpráva, řemeslník se dozví proč', function () {
@@ -209,7 +209,7 @@ it('5: místnost bez člověka: žádná zpráva, řemeslník se dozví proč', 
 
     FollowUpTurns::assertNoJob();
     expect(FollowUpTurns::outbound($this->company, $room))->toBe($before)
-        ->and(cardNotices($this->company))->toBe(['Tvoji odpověď „'.CARD_OPTION.'“ jsem nepředala. Zákazník se to ode mě nedozví: nevím, kdo v téhle místnosti je, takže mu nemám jak napsat. Jestli na něj máš kontakt, ozvi se mu.']);
+        ->and(cardNotices($this->company))->toBe(['Tvoji odpověď „'.CARD_OPTION.'“ se mi nepodařilo předat. Zákazník se to ode mě nedozví: nevím, kdo v téhle místnosti je, takže mu nemám jak napsat. Jestli na něj máš kontakt, ozvi se mu.']);
 });
 
 it('5: překážka až po ťuknutí: bez modelu a bez zprávy, řemeslník dostane předání', function () {

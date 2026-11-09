@@ -97,6 +97,14 @@ interface QuestionContent extends Named
     public function customerInputId(array $payload): ?string;
 
     /**
+     * Má Bára uloženou odpověď na tuhle otázku předat zákazníkovi, kvůli kterému otázka vznikla (#810)?
+     * Výchozí `false`: vlastní cestu mají otázky s příkazem (#772) a ostatní jsou jen pro řemeslníka.
+     *
+     * @param  array<string, mixed>  $answer  uložená odpověď
+     */
+    public function relaysAnswer(array $answer): bool;
+
+    /**
      * Co s otázkou, když se vrátí přiřazení místnosti, ze které vznikla (#692). Výchozí: zavře se.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah

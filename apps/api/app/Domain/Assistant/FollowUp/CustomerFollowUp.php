@@ -13,6 +13,9 @@ use App\Domain\Events\CueSubject;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -21,7 +24,8 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Navazující tah (CONTEXT: Navazující tah; #731, zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“):
+ * Navazující tah (CONTEXT: Navazující tah; #731, zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“;
+ * #810, zakladatel 9. 11. 2026: „Bára to předá sama (Recommended)“ u rychlých tlačítek na kartě):
  * zákazník dostane jeden nový tah, jehož vstupem je to, co řemeslník řekl. Starý tah se nevrací: vyřízené
  * zprávy jsou jen historie, kurzor vstupů se neposouvá a nové zprávy zákazníka jdou běžnou cestou.
  *
@@ -47,7 +51,22 @@ final readonly class CustomerFollowUp
         private RoomTimeline $timeline,
         private ProposalSubjects $subjects,
         private TurnModes $modes,
+        private ProposalTypes $types,
+        private TurnOrigins $origins,
     ) {}
+
+    /**
+     * Má Bára odpověď z karty předat zákazníkovi (#810)? Jen na otázku, kterou položila kvůli němu v jeho
+     * tahu; která odpověď se předává, říká druh návrhu ({@see RelayedAnswerType}). Karty z tahu řemeslníka
+     * mají cestu do jeho rozhovoru (#761).
+     */
+    public function relaysAnswer(Proposal $proposal): bool
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal)
+            && $proposal->turn_id !== null && $this->origins->fromCustomer($proposal->turn_id);
+    }
 
     /** Aktuální místnost zákazníka návrhu (i po přesměrování); `null` = návrh žádného zákazníka nemá. */
     public function room(Proposal $proposal): ?string
@@ -110,21 +129,19 @@ final readonly class CustomerFollowUp
         if ($this->journal->running($companyId, $subjectType, $roomId) !== null) {
             return false;
         }
-        [$proposal, $obstacle] = CompanyContext::run($companyId, function () use ($proposalId, $mode): array {
+        [$inputs, $obstacle] = CompanyContext::run($companyId, function () use ($proposalId, $mode): array {
             $proposal = Proposal::query()->find($proposalId);
 
-            return [$proposal, $proposal === null ? null : $this->obstacle($proposal, $mode)];
+            return $proposal === null ? [null, null] : [$this->inputs($proposal), $this->obstacle($proposal, $mode)];
         });
-        $input = $proposal?->payload['last_input_id'] ?? null;
 
-        if (! is_string($input)) {
+        if ($inputs === null) {
             Log::warning('Navazující tah nevznikl, návrh ani zpráva k němu nejsou.', ['company_id' => $companyId, 'proposal_id' => $proposalId, 'room_id' => $roomId]);
 
             return true;
         }
-        $after = $proposal->payload['after_input_id'] ?? null;
         $turn = $this->followUps->start(
-            $companyId, $mode, $subjectType, $roomId, is_string($after) ? $after : null, $input,
+            $companyId, $mode, $subjectType, $roomId, $inputs['after'], $inputs['last'],
             app(TurnContext::class)->agentVersion($mode), $proposalId,
         );
 
@@ -144,9 +161,27 @@ final readonly class CustomerFollowUp
      */
     private function input(string $roomId, Proposal $proposal, AssistantMode $mode): ?RoomMessage
     {
-        $id = $proposal->payload['last_input_id'] ?? null;
-        $input = is_string($id) ? $this->timeline->replyInput(RoomRedirect::resolve($roomId)->id, $id) : null;
+        $id = $this->inputs($proposal)['last'] ?? null;
+        $input = $id === null ? null : $this->timeline->replyInput(RoomRedirect::resolve($roomId)->id, $id);
 
         return $input !== null && in_array($input->channel, $this->modes->of($mode)->sources(), true) ? $input : null;
+    }
+
+    /**
+     * Zprávy zákazníka, kvůli kterým návrh vznikl: předání je nese v obsahu, otázka z `ask_tradesman` ne
+     * a má je tah, který ji položil (#810; obsah zůstává, je podepsaný `payload_hash` i u starších karet).
+     *
+     * @return array{after: ?string, last: string}|null
+     */
+    private function inputs(Proposal $proposal): ?array
+    {
+        $last = $proposal->payload['last_input_id'] ?? null;
+
+        if (! is_string($last)) {
+            return $proposal->turn_id === null ? null : $this->followUps->inputsOf($proposal->turn_id);
+        }
+        $after = $proposal->payload['after_input_id'] ?? null;
+
+        return ['after' => is_string($after) ? $after : null, 'last' => $last];
     }
 }

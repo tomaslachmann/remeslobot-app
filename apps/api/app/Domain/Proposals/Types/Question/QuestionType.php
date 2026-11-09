@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SpokenAnswerType;
@@ -24,7 +25,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
-final readonly class QuestionType implements ClosableInConversationType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements ClosableInConversationType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -143,12 +144,13 @@ final readonly class QuestionType implements ClosableInConversationType, SpokenA
     /** Vybraná možnost, nebo jeho vlastní slova. */
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        if ($this->spokenQuestion($proposal) === null) {
-            return null;
-        }
-        $said = $proposal->answer['option'] ?? $proposal->answer['text'] ?? null;
+        return $this->spokenQuestion($proposal) === null ? null : $proposal->answerWords();
+    }
 
-        return is_string($said) ? $said : null;
+    /** Říká obsah otázky; obsah, který registr nezná, nic nepředává (fail-closed). */
+    public function relaysAnswer(Proposal $proposal): bool
+    {
+        return $this->contents->tryOf($proposal->payload)?->relaysAnswer($proposal->answer ?? []) === true;
     }
 
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */

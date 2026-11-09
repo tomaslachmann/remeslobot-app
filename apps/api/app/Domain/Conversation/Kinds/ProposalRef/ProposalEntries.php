@@ -15,6 +15,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -35,7 +36,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Karta z tahu nad místností v žádném rozhovoru nevznikla. Po vyřízení dostane místo v rozhovoru toho,
  * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní
- * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Záznam je jen odkaz na návrh, slova zákazníka v něm nejsou.
+ * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823),
+ * rozhodnutí s důvodem spustí tah stejně jako u karty z rozhovoru.
  * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde.
  */
 final readonly class ProposalEntries implements Consumer
@@ -112,17 +114,17 @@ final readonly class ProposalEntries implements Consumer
         $this->append($proposal, $userId, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
     }
 
-    /**
-     * Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá.
-     *
-     * TODO(#823): po `SettlementOutcome::Failed` se Bára ozve sama, tady zatím tah nevzniká.
-     */
+    /** Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. */
     private function outcome(StoredEvent $event, Proposal $proposal): void
     {
         $decider = $proposal->turn_id !== null && $this->origins->outcomeGoesToDecider($proposal->turn_id) ? $this->decider($proposal) : null;
 
         if ($decider !== null) {
             $this->append($proposal, $decider, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, [], proposalId: $proposal->id));
+
+            if ($proposal->outcome === SettlementOutcome::Failed) {
+                $this->answer($event, $proposal, $decider);
+            }
         }
     }
 

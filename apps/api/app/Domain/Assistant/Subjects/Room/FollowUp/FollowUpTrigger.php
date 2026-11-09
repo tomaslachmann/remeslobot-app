@@ -5,26 +5,31 @@ namespace App\Domain\Assistant\Subjects\Room\FollowUp;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\FollowUp\UnrelayedAnswer;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
+use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Proposal;
 
 /**
- * Bára zavřela předání podle odpovědi řemeslníka v rozhovoru a má ji předat (#731): zákazník dostane
- * navazující tah. Událost zapisuje jen `AnswerInConversation`, takže odpověď na kartě ani zavření
- * s „nic mu nepiš“ žádný tah nespustí (#616, #731; zakladatel 8. 11. 2026: „Respektovat (Recommended)“).
+ * Zákazník dostane navazující tah, když má Bára předat, co řemeslník řekl: buď předání zavřela podle jeho
+ * odpovědi v rozhovoru (#731, událost `AnswerRelayRequested` znamená slib), nebo řemeslník ťukl na rychlé
+ * tlačítko karty, kterou položila kvůli zákazníkovi (#810, {@see CustomerFollowUp::relaysAnswer()}).
+ * Odpověď vlastními slovy na kartě ani zavření s „nic mu nepiš“ žádný tah nespustí (#616, #731;
+ * zakladatel 8. 11. 2026: „Respektovat (Recommended)“).
  *
  * Job jde do fronty v transakci konzumenta spolu s kurzorem, stejně jako {@see RoomTurnTrigger}:
  * po pádu se nic nezopakuje ani neztratí. Když zákazníkovi psát nešlo už při zavření, událost nevznikla a
- * řemeslníkovi to Bára řekla výsledkem nástroje ({@see CustomerFollowUp::obstacle()}); událost tedy znamená slib.
+ * řemeslníkovi to Bára řekla výsledkem nástroje ({@see CustomerFollowUp::obstacle()}). Ťuknutí žádný tah
+ * Báry nemá, takže překážku řemeslníkovi řekne zpráva ({@see UnrelayedAnswer}).
  */
 final readonly class FollowUpTrigger implements Consumer
 {
-    public function __construct(private CustomerFollowUp $followUps) {}
+    public function __construct(private CustomerFollowUp $followUps, private UnrelayedAnswer $unrelayed) {}
 
     public function name(): string
     {
@@ -38,15 +43,39 @@ final readonly class FollowUpTrigger implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        if (! $event->is(AnswerRelayRequested::class)) {
+        if ($event->is(AnswerRelayRequested::class)) {
+            $proposal = Proposal::query()->findOrFail($event->aggregateId);
+            $room = $this->followUps->room($proposal);
+
+            // Překážku, která vznikla po slibu, řeší job: tah skončí zálohou a řemeslník dostane předání.
+            if ($room !== null) {
+                $this->followUp($event, $room, $proposal);
+            }
+        } elseif ($event->is(ProposalAnswered::class)) {
+            $this->tapped($event);
+        }
+    }
+
+    /** Odpověď na kartě: tah vznikne jen u rychlého tlačítka na otázce kvůli zákazníkovi. */
+    private function tapped(StoredEvent $event): void
+    {
+        $proposal = Proposal::query()->find($event->aggregateId);
+        $room = $proposal !== null && $this->followUps->relaysAnswer($proposal) ? $this->followUps->room($proposal) : null;
+
+        if ($proposal === null || $room === null) {
             return;
         }
-        $proposal = Proposal::query()->findOrFail($event->aggregateId);
-        $room = $this->followUps->room($proposal);
+        $obstacle = $this->followUps->obstacle($proposal, AssistantMode::Customer);
 
-        // Překážku, která vznikla po slibu, řeší job: tah skončí zálohou a řemeslník dostane předání.
-        if ($room !== null) {
-            dispatch(new RunFollowUpTurn($event->companyId, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $proposal->id));
+        if ($obstacle === null) {
+            $this->followUp($event, $room, $proposal);
+        } else {
+            $this->unrelayed->tell($event->companyId, $proposal, $room, $obstacle);
         }
+    }
+
+    private function followUp(StoredEvent $event, string $room, Proposal $proposal): void
+    {
+        dispatch(new RunFollowUpTurn($event->companyId, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $proposal->id));
     }
 }

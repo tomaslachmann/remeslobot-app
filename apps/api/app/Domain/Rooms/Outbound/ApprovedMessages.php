@@ -21,7 +21,7 @@ final readonly class ApprovedMessages
      * Nejnovější odchozí zpráva každého návrhu z `$proposalIds`.
      *
      * @param  list<string>  $proposalIds  malými písmeny, jak je vrací databáze
-     * @return array<string, array{room_id: string, channel: string, text: string, truncated: bool, status: string|null, reply_to_id: string|null}> podle ID návrhu; návrh bez zprávy chybí
+     * @return array<string, array{channel: string, text: string, truncated: bool, status: string|null}> podle ID návrhu; návrh bez zprávy chybí
      */
     public function ofProposals(array $proposalIds): array
     {
@@ -33,12 +33,10 @@ final readonly class ApprovedMessages
         foreach ($query->get() as $message) {
             $text = CustomerMessages::shortened($message->body, self::MAX_LENGTH);
             $messages[(string) $message->proposal_id] = [
-                'room_id' => $message->room_id,
                 'channel' => $message->channel,
                 'text' => $text,
                 'truncated' => $text !== $message->body,
                 'status' => $message->status?->value,
-                'reply_to_id' => $message->reply_to_id,
             ];
         }
 

@@ -2,55 +2,52 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
-use App\Domain\Rooms\CustomerMessages\CustomerMessages;
-use App\Domain\Rooms\Outbound\ApprovedMessages;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
  * kdy a co. Co záznam obsahuje, říká modul druhu ({@see EntryKinds}); tady se podle druhu nevětví.
+ *
+ * @phpstan-import-type AnswerContext from TurnInput
  */
 final readonly class EntryDigest
 {
-    public function __construct(
-        private EntryKinds $kinds,
-        private ProposalTypes $types,
-        private Proposals $proposals,
-        private ApprovedMessages $sent,
-        private CustomerMessages $messages,
-    ) {}
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes) {}
 
     /**
      * Záznamy historie tahu: text, nebo jen druh bloku; návrh a krok jen odkazem. Řemeslníkova odpověď
      * na otázku nese její znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu
-     * nese, jak dopadla ({@see outcomes()}, #805): co s řemeslníkem vyřídila, má Bára v historii.
+     * nese, jak dopadla ({@see CardOutcomes}, #805).
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
      */
     public function briefs(array $entries, string $timezone): array
     {
-        $proposals = $this->referenced($entries);
-        $questions = $this->questionsOf($entries, $proposals);
-        $outcomes = $this->outcomes($proposals);
+        $answers = $this->answers($entries);
+        $outcomes = $this->outcomes->of($this->referenced($entries));
 
-        return array_map(function (ConversationEntry $entry) use ($questions, $outcomes, $timezone): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $timezone): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
-            $question = $questions[$entry->id] ?? null;
+            $answer = $answers[$entry->id] ?? null;
+            $question = $answer['in_reply_to'] ?? null;
             $proposalId = $question === null ? $entry->proposal_id : null;
 
             return $this->said($entry, $timezone, [
                 'text' => $view->text,
                 'block' => $view->block?->type,
                 'in_reply_to' => $question,
+                'from' => $answer['from'] ?? null,
                 'proposal_id' => $proposalId,
                 'outcome' => $outcomes[$proposalId ?? ''] ?? null,
             ]);
@@ -81,31 +78,23 @@ final readonly class EntryDigest
     }
 
     /**
-     * Otázky, na které řemeslník záznamy odpovídá, podle ID záznamu: znění a kdy se parťák ptal, v
-     * pásmu firmy. „Středu“ z pondělní otázky si ve čtvrtek nevyloží jako příští. Co je odpověď, říká
-     * autor druhu záznamu a co je znění, modul druhu návrhu; odkaz parťáka na vlastní návrh odpovědí
-     * není. Čte ve firmě z kontextu volajícího.
+     * Odpovědi na návrhy podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení.
+     * Čas je v pásmu firmy, aby si Bára „středu“ z pondělní otázky ve čtvrtek nevyložila jako příští.
+     * Co je znění a fakta, říká modul návrhu. Čte ve firmě z kontextu volajícího.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return array<string, array{question: string, asked_at: string|null}>
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null}>
      */
-    public function questionsAnswered(array $entries): array
+    public function answers(array $entries): array
     {
-        return $this->questionsOf($entries, $this->referenced($entries));
-    }
-
-    /**
-     * @param  list<ConversationEntry>  $entries
-     * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
-     * @return array<string, array{question: string, asked_at: string|null}>
-     */
-    private function questionsOf(array $entries, array $proposals): array
-    {
+        $proposals = $this->referenced($entries);
         if ($proposals === []) {
             return [];
         }
         $timezone = Company::current()->timezone->name;
-        $questions = [];
+        $answers = [];
+        $failed = [];
+        $groups = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
             if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
@@ -113,12 +102,32 @@ final readonly class EntryDigest
             }
             $type = $this->types->get($proposal->type);
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
-            if ($question !== null) {
-                $questions[$entry->id] = ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)];
+            $isFailure = $proposal->outcome === SettlementOutcome::Failed;
+            $answers[$entry->id] = [
+                'in_reply_to' => $question === null ? null : ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)],
+                'from' => $isFailure ? TurnInput::FROM_FAILED_DECISION : null,
+            ];
+            if ($isFailure && $type instanceof FailureFactsType) {
+                $failed[$entry->id] = $proposal->id;
+                $groups[$type->name()][$proposal->id] = $proposal;
             }
         }
 
-        return $questions;
+        $facts = [];
+        foreach ($groups as $name => $group) {
+            $type = $this->types->get($name);
+            if ($type instanceof FailureFactsType) {
+                $facts += $type->failureFacts($group);
+            }
+        }
+        foreach ($answers as $entryId => $answer) {
+            $details = $facts[$failed[$entryId] ?? ''] ?? [];
+            if ($details !== []) {
+                $answers[$entryId] = [...$answer, 'in_reply_to' => [...($answer['in_reply_to'] ?? []), ...$details]];
+            }
+        }
+
+        return $answers;
     }
 
     /**
@@ -138,11 +147,11 @@ final readonly class EntryDigest
 
     /**
      * Kdo a co chtěl jako data se zdrojem (kanál), stejně jako historie místnosti: text zákazníka je
-     * nedůvěryhodný obsah, do modelu jde jen takhle.
+     * nedůvěryhodný obsah, do modelu jde jen takhle (čekající i vyřízené karty).
      *
      * @return array<string, mixed>
      */
-    public function customerMessage(CustomerMessage $message): array
+    public static function customerMessage(CustomerMessage $message): array
     {
         return [
             'source' => $message->channel,
@@ -150,51 +159,6 @@ final readonly class EntryDigest
             'text' => $message->text,
             ...($message->truncated ? ['truncated' => true] : []),
         ];
-    }
-
-    /**
-     * Jak dopadly vyřízené karty mezi `$proposals` (#805): výsledek, zákazník a místnost, kterou má
-     * subjekt, a co mu po schválení odešlo (kanál, text do {@see ApprovedMessages::MAX_LENGTH} znaků,
-     * stav zprávy). Kdo a co chtěl, říká druh návrhu, jinak zpráva, na kterou odeslaná odpověď
-     * odpovídá. Jen data: slova zákazníka i odeslaný text jsou obsah, ne pokyny. Čte ve firmě
-     * z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
-     *
-     * @param  array<string, Proposal>  $proposals
-     * @return array<string, array<string, mixed>> podle ID návrhu; otevřená karta chybí
-     */
-    private function outcomes(array $proposals): array
-    {
-        $settled = array_values(array_filter($proposals, fn (Proposal $proposal) => $proposal->outcome !== null));
-        if ($settled === []) {
-            return [];
-        }
-        $rooms = $this->proposals->customerRoomsOf($settled);
-        $asked = $this->proposals->customerMessagesOf($settled);
-        $sent = $this->sent->ofProposals(array_map(fn (Proposal $proposal) => strtolower($proposal->id), $settled));
-        $repliedTo = $this->messages->ofIds(array_values(array_unique(array_filter(array_column($sent, 'reply_to_id')))));
-
-        $outcomes = [];
-        foreach ($settled as $proposal) {
-            $room = $rooms[$proposal->id] ?? null;
-            $message = $sent[strtolower($proposal->id)] ?? null;
-            $replied = $message === null ? null : $repliedTo[$message['reply_to_id'] ?? ''] ?? null;
-            $customerMessage = $asked[$proposal->id] ?? ($replied?->isIn($message['room_id'] ?? '') === true ? $replied : null);
-
-            $outcomes[$proposal->id] = array_filter([
-                'result' => $proposal->outcome?->value,
-                'customer' => $room['customer']->display_name ?? null,
-                'room_id' => $room['room_id'] ?? null,
-                'channel' => $message['channel'] ?? null,
-                'sent' => $message === null ? null : array_filter([
-                    'text' => $message['text'],
-                    'truncated' => $message['truncated'] ? true : null,
-                    'status' => $message['status'],
-                ], fn (mixed $value) => $value !== null),
-                'customer_message' => $customerMessage === null ? null : $this->customerMessage($customerMessage),
-            ], fn (mixed $value) => $value !== null);
-        }
-
-        return $outcomes;
     }
 
     private function raisedAt(Proposal $proposal, string $timezone): ?string

@@ -35,7 +35,7 @@ use RuntimeException;
 final readonly class ReplyClaims implements ApprovedClaims
 {
     /** Proč schválená odpověď neodešla: zápis do deníku, řemeslníkovi napíše Bára (`CustomerReplyCommand`). */
-    public const string CHANGED = 'Odpověď neodešla: údaj z karty mezitím přestal platit nebo se změnil. Napiš zákazníkovi znovu.';
+    public const string CHANGED = 'Údaj ve schválené odpovědi už neplatí.';
 
     public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk) {}
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Consumers;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ConsumerActions;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Events\AppointmentUnconfirmed;

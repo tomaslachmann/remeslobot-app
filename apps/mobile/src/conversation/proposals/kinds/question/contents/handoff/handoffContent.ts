@@ -1,7 +1,7 @@
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent, QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
-import { customerMessageCard } from '@/conversation/proposals/kinds/question/contents/customerMessage/customerMessageCard';
+import { customerMessageCard } from '@/conversation/proposals/customer/message/customerMessageCard';
 
 type HandoffPayload = QuestionPayloadOf<'handoff'>;
 

@@ -17,6 +17,7 @@ use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Routing\RoutingServiceProvider;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Domain\Sms\SmsServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
@@ -31,6 +32,7 @@ return [
     EventsServiceProvider::class,
     FilesServiceProvider::class,
     BusinessRegisterServiceProvider::class,
+    RoutingServiceProvider::class,
     CompanyServiceProvider::class,
     SubscriptionsServiceProvider::class,
     CalendarServiceProvider::class,

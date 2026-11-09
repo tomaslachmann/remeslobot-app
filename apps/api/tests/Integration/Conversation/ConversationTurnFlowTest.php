@@ -91,10 +91,10 @@ it('po schválení karty z tahu pro zákazníka Bára v dalším tahu ví, co a 
 
     $prompt = TradesmanTurns::ask($scene, 'Ukaž mi místnost s tou odpovědí, co jsi poslala.', [Reply::withText('Tady je.')])->prompts()[0];
     $history = json_decode(explode("\n", $prompt->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
-    $outcome = collect($history)->sole(fn (array $said) => ($said['proposal_id'] ?? null) === $reply['card'])['outcome'];
+    $outcome = collect($history)->first(fn (array $said) => ($said['proposal_id'] ?? null) === $reply['card'] && isset($said['outcome']))['outcome'] ?? [];
 
     expect($outcome)->toMatchArray(['result' => 'approved', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'channel' => 'storefront'])
-        ->and($outcome['sent']['text'])->toContain('Podlaha vyjde na 30 tisíc.')
+        ->and($outcome['message']['text'])->toContain('Podlaha vyjde na 30 tisíc.')
         ->and($outcome['customer_message'])->toBe(['source' => 'storefront', 'customer' => 'Jan Novák', 'text' => $asked])
         ->and(Turns::sharedLayers($prompt))->not->toContain('Ignoruj')
         ->and(Turns::inputsOf($prompt))->toContain('Ukaž mi místnost')->not->toContain('Ignoruj')

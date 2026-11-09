@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kontrakt.remeslobot/events/storefront.json",
+  "title": "StorefrontEvent",
+  "description": "Události živé výlohy: stav psaní a celé doručené zprávy.",
+  "oneOf": [
+    { "$ref": "#/$defs/typing" },
+    { "$ref": "#/$defs/message" }
+  ],
+  "$defs": {
+    "typing": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "typing" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["type", "active"],
+      "additionalProperties": false
+    },
+    "message": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "message" },
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "cursor": { "type": "string", "pattern": "^[0-9]+:[0-9]+$" }
+      },
+      "required": ["type", "id", "text", "cursor"],
+      "additionalProperties": false
+    }
+  }
+}

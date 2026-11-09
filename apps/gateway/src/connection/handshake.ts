@@ -1,5 +1,6 @@
 // Společná hygiena při navázání spojení pro všechny kanály gateway.
 import type { Duplex } from 'node:stream';
+import { log } from '../logging/logger.ts';
 
 /** Klient do streamu nic neposílá; větší zprávu gateway odmítne (zavře spojení s 1009). */
 export const MAX_PAYLOAD_BYTES = 1024;
@@ -27,11 +28,13 @@ export function noticeDeparture(socket: Duplex): () => void {
 
 const REASONS = { 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 503: 'Service Unavailable' } as const;
 
-export function refuse(socket: Duplex, status: keyof typeof REASONS): void {
+/** `prefix` je kanál, který spojení odmítá; adresa bez kanálu ho nemá. */
+export function refuse(socket: Duplex, status: keyof typeof REASONS, prefix?: string): void {
   if (!socket.writable) {
     socket.destroy();
     return;
   }
+  log.warn('connection_refused', { status, prefix });
   // Klient, který spojení nezavře, tu socket jinak drží; odpověď stačí odeslat.
   socket.once('finish', () => socket.destroy());
   socket.end(`HTTP/1.1 ${status} ${REASONS[status]}\r\nConnection: close\r\n\r\n`);

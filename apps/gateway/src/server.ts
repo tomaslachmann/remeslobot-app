@@ -5,6 +5,7 @@ import { appSockets } from './conversation/app-socket.ts';
 import type { Identify } from './conversation/identify.ts';
 import { handleInternal, INTERNAL_PREFIX } from './conversation/internal.ts';
 import { ConversationRelay } from './conversation/relay.ts';
+import { log } from './logging/logger.ts';
 import type { WatchOptions } from './conversation/watcher.ts';
 import { storefrontAsset } from './storefront/asset.ts';
 import { storefrontSockets, type StorefrontOptions } from './storefront/socket.ts';
@@ -48,14 +49,20 @@ export function createGateway(options: GatewayOptions = {}): Gateway {
       refuse(socket, 404);
       return;
     }
-    channel.upgrade(req, socket, head).catch(() => socket.destroy());
+    channel.upgrade(req, socket, head).catch((error: unknown) => {
+      log.error('upgrade_failed', { prefix: channel.prefix, error });
+      socket.destroy();
+    });
   });
   app.on('close', () => { for (const channel of channels) channel.close(); });
 
   const internal = createServer((req, res) => {
     if (health(req.method, req.url, res)) return;
     if (req.url?.startsWith(INTERNAL_PREFIX)) {
-      handleInternal(req, res, relay, options.relaySecret).catch(() => res.writeHead(500).end());
+      handleInternal(req, res, relay, options.relaySecret).catch((error: unknown) => {
+        log.error('relay_failed', { status: 500, prefix: INTERNAL_PREFIX, error });
+        res.writeHead(500).end();
+      });
       return;
     }
     res.writeHead(404).end();

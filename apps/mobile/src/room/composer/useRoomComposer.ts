@@ -37,7 +37,8 @@ type UndoAttempt = { readonly write: IdempotentWrite; running: boolean };
 
 /**
  * Psaní zákazníkovi a vrácení čekající zprávy (#184). Všechno je online, nic nečeká ve frontě
- * (ADR 0043): bez spojení je odeslání chyba a text zůstane v poli. Text odejde přesně tak, jak
+ * (ADR 0043): co začne bez spojení, je chyba a text zůstane v poli; rozběhnuté odeslání přerušené
+ * výpadkem klient API chvíli opakuje (`interruptedWriteRetry`), mezitím běží odesílání. Text odejde přesně tak, jak
  * je napsaný. Klíč idempotence patří obsahu: stejný text stejným kanálem po nejisté chybě nese
  * tentýž klíč, ať se mezi tím v poli dělo cokoli. Druhé ťuknutí během odesílání nic nepošle
  * (stav by se překreslil pozdě, hlídají to refy); odeslání a vrácení neběží přes sebe.

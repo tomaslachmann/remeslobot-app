@@ -26,7 +26,7 @@ Platí pro každý ticket, i když to ticket výslovně neopakuje. Ticket je hot
 ## Mobil (u ticketů, které se mobilu týkají)
 - Hlavní akce jde palcem jedné ruky a v rukavicích; nic není dostupné jen skrytým gestem.
 - Velké systémové písmo nic nezkracuje a čtečka čte ve stejném pořadí jako oko.
-- Bez signálu aplikace ukáže poslední data a lišta říká, že není online; v mobilu nic nečeká kromě krátkého opakování odpovědi z oznámení (ADR 0043). Každý požadavek nese idempotenční klíč z telefonu.
+- Bez signálu aplikace ukáže poslední data a lišta říká, že není online; v mobilu nic nečeká kromě krátkého opakování odpovědi z oznámení a rozběhnutého zápisu přerušeného výpadkem (ADR 0043). Každý požadavek nese idempotenční klíč z telefonu.
 - iOS i Android, každý na skutečném zařízení aspoň jednou.
 
 ## Dokumentace

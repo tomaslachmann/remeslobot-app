@@ -243,11 +243,10 @@ async function failingSends() {
   return { input, send, release };
 }
 
-it('dvě neodeslané zprávy se vrátí v pořadí, v jakém byly napsané', async () => {
+it('neodeslaná zpráva se vrátí před to, co se mezitím napsalo', async () => {
   const { input, send, release } = await failingSends();
   await send('A');
   await send('B');
-  await release();
   await release();
 
   expect(input()?.props.value).toBe('A B');
@@ -421,19 +420,6 @@ it('klepnutí na Minule během načítání prázdného dne neztratí novou odpo
   await settle();
 
   expect(said(screen)).toContain('Odpověď.');
-});
-
-it('text upravený řemeslníkem další neúspěch nerozsekne', async () => {
-  const { input, send, release } = await failingSends();
-  await send('Ahoj');
-  await send('B');
-  await release();
-  expect(input()?.props.value).toBe('Ahoj');
-
-  await act(async () => input()?.props.onChangeText('Ahojky'));
-  await release();
-
-  expect(input()?.props.value).toBe('B Ahojky');
 });
 
 it('po nepovedeném prvním načtení událost ze serveru obrazovku jednou obnoví', async () => {

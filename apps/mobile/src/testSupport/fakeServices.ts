@@ -12,8 +12,8 @@ import { signInDeps } from './signInDeps';
  * `Services` bez přetypování: služba, která přibude a tady chybí, shodí typecheck.
  * UUID jsou `uuid-1`, `uuid-2`…
  */
-export function fakeServices(handler: Parameters<typeof fakeServer>[0]) {
-  const { server, store, deps } = signInDeps(handler);
+export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?: Parameters<typeof fakeServer>[1]) {
+  const { server, store, deps } = signInDeps(handler, options);
   let uuids = 0;
   const socket = {
     companies: [] as string[],

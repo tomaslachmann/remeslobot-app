@@ -6,6 +6,7 @@ export const conversationTexts = {
   drawer: 'Šuplík',
   loading: 'Načítám rozhovor',
   retry: 'Zkusit znovu',
+  stillSending: roomTexts.composer.stillSending,
   /** Přemýšlení (#705, návrh 35): nápověda čtečky je volba agenta, návrh ji nemá. */
   thinking: {
     now: 'Bára přemýšlí',

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
 import { buttonNamed, tap, textsOf } from '@/testSupport/renderNative';
-import { fullPage, heardMessages, history, message, messageRequests, openRoom as open, roomRequests, scrollTo, serveRoom as serve, setUpRoomScreen, settle } from '@/testSupport/roomScreen';
+import { bathroom, choose, fullPage, heardMessages, history, layOut, later, message, messageRequests, openRoom as open, radio, roomRequests, scrollTo, serveRoom as serve, setUpRoomScreen, settle } from '@/testSupport/roomScreen';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -195,4 +195,84 @@ it('chyba serveru bez signálu mlčet nemusí: lišta o ní neví', async () => 
 
   expect(textsOf(screen)).toContain('Něco se pokazilo na naší straně. Zkus to znovu.');
   await tap(buttonNamed(screen, RETRY));
+});
+
+const JOB = 'Koupelna 2024';
+const checked = (screen: Awaited<ReturnType<typeof open>>, label: string) => radio(screen, label)?.props.accessibilityState.checked;
+
+it('bez signálu ťuknutí na filtr zakázky nic nesmaže, nic nenačítá a zaškrtnutí nezmění', async () => {
+  const server = serve();
+  const screen = await open();
+  await setOnline(false);
+  const reads = messageRequests(server).length;
+
+  await tap(radio(screen, JOB));
+  await settle();
+
+  expect(heardMessages(screen)).toHaveLength(history.length);
+  expect(messageRequests(server)).toHaveLength(reads);
+  expect(checked(screen, JOB)).toBe(false);
+  expect(checked(screen, 'Všechno')).toBe(true);
+  expect(buttonNamed(screen, RETRY)).toBeUndefined();
+});
+
+it('po připojení filtr zase funguje', async () => {
+  const server = serve();
+  const screen = await open();
+  await setOnline(false);
+  await tap(radio(screen, JOB));
+  await setOnline(true);
+
+  await choose(screen, JOB);
+
+  expect(messageRequests(server).at(-1)?.query.job_id).toBe(bathroom);
+  expect(checked(screen, JOB)).toBe(true);
+});
+
+it('výpadek až během čtení filtru: zprávy i zaškrtnutí se vrátí a „Zkusit znovu“ zkusí ten filtr', async () => {
+  let reply: 'network' | { status: number; body: unknown } = { status: 200, body: { messages: history } };
+  const server = serve(({ query }) => (query.job_id ? reply : { status: 200, body: { messages: history } }));
+  const screen = await open();
+  reply = 'network';
+
+  await tap(radio(screen, JOB));
+  await settle();
+  await layOut(screen);
+
+  expect(heardMessages(screen)).toHaveLength(history.length);
+  expect(checked(screen, 'Všechno')).toBe(true);
+  expect(textsOf(screen)).toContain(networkFailure.message);
+
+  reply = { status: 200, body: { messages: [history[3]] } };
+  await tap(buttonNamed(screen, RETRY));
+  await settle();
+  await layOut(screen);
+
+  expect(messageRequests(server).at(-1)?.query.job_id).toBe(bathroom);
+  expect(heardMessages(screen)).toHaveLength(1);
+  expect(checked(screen, JOB)).toBe(true);
+});
+
+it('během čtení filtru zprávy nezůstanou: patří k jiné zakázce', async () => {
+  const reply = later<{ status: number; body: unknown }>();
+  serve(({ query }) => (query.job_id ? reply.promise : { status: 200, body: { messages: history } }));
+  const screen = await open();
+
+  await tap(radio(screen, JOB));
+  await settle();
+
+  expect(heardMessages(screen)).toHaveLength(0);
+  expect(checked(screen, JOB)).toBe(true);
+});
+
+it('filtr, který server odmítne, se nevrací: výpadek to není', async () => {
+  serve(({ query }) => (query.job_id ? { status: 500 } : { status: 200, body: { messages: history } }));
+  const screen = await open();
+
+  await tap(radio(screen, JOB));
+  await settle();
+
+  expect(heardMessages(screen)).toHaveLength(0);
+  expect(checked(screen, JOB)).toBe(true);
+  expect(textsOf(screen)).toContain('Něco se pokazilo na naší straně. Zkus to znovu.');
 });

@@ -53,8 +53,8 @@ final readonly class CloseHandoffTool implements TurnTool
 
     public const string SETTLED = 'Vyřízeno, tahle věc na řemeslníka už nečeká.';
 
-    /** Zákazník se to dozví v samostatném tahu; cena, termín, dostupnost a sleva jdou přes kartu (#731). */
-    public const string CLOSED = self::SETTLED.' Zákazník: %s. Zákazníkovi to hned napíšeš podle slov řemeslníka, samostatně. Řekni řemeslníkovi po pravdě, že to předáš, a komu, ať pozná případnou záměnu, a když v tom je cena, termín, dostupnost nebo sleva, že řemeslníkovi přijde karta ke schválení.';
+    /** Zákazník se to dozví v samostatném tahu; přes kartu jde jen sleva (#830). */
+    public const string CLOSED = self::SETTLED.' Zákazník: %s. Zákazníkovi napíšeš podle slov řemeslníka hned po tomhle sama, teď pro to nic dalšího nevolej a žádnou zprávu nepřipravuj. Řekni řemeslníkovi po pravdě, že to předáš, a komu, ať pozná případnou záměnu, a když v tom je sleva, že řemeslníkovi přijde karta ke schválení.';
 
     /** Řemeslník vzkaz nechce (zakladatel 8. 11. 2026: „Respektovat (Recommended)“). */
     public const string KEPT = self::SETTLED.' Zákazník: %s. Zákazníkovi nic nenapíšeš, řemeslník to tak chce. Řekni mu, koho se to týkalo, ať pozná případnou záměnu.';
@@ -133,14 +133,15 @@ final readonly class CloseHandoffTool implements TurnTool
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
             return ToolOutcome::error(self::NOT_WAITING);
         }
-        if (! $this->isHisWords($run, trim($said))) {
+        $message = $this->hisMessages($run, trim($said));
+        if ($message === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
         // Slib se dává podle stavu před zavřením: známá překážka žádnou událost nezapíše, Bára ji řekne hned.
         $obstacle = $this->obstacle($run, strtolower($id));
 
-        return $this->outcome($run, strtolower($id), $tell, $obstacle, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell && $obstacle === null), $run->idempotencyKey));
+        return $this->outcome($run, strtolower($id), $tell, $obstacle, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell && $obstacle === null, $message), $run->idempotencyKey));
     }
 
     private function outcome(ToolRun $run, string $id, bool $tell, ?string $obstacle, Result $result): ToolOutcome
@@ -208,27 +209,22 @@ final readonly class CloseHandoffTool implements TurnTool
     }
 
     /**
-     * Řekl to opravdu on? `$said` musí být v některé jeho zprávě z tohoto tahu jako celá slova; mezery
-     * a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho slova, ne že patří k téhle
-     * věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty projde.
+     * Všechny jeho zprávy z tohoto tahu za sebou, ať kontrola vidí i výhradu z další zprávy; `null` = neřekl
+     * to. `$said` musí být v některé z nich jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho
+     * slova, ne že patří k téhle věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty projde.
      */
-    private function isHisWords(ToolRun $run, string $said): bool
+    private function hisMessages(ToolRun $run, string $said): ?string
     {
         $words = Str::squish($said);
         if (mb_strlen($words) < self::MIN_SAID_LENGTH) {
-            return false;
+            return null;
         }
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
+        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => $input->from !== TurnInput::FROM_FAILED_DECISION));
 
-        foreach ($inputs->items as $input) {
-            if ($input->from !== TurnInput::FROM_FAILED_DECISION && self::containsWholeWords(Str::squish($input->body), $words)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
     }
 
     /**

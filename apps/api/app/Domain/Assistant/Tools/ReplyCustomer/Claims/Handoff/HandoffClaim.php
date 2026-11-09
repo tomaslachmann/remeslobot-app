@@ -6,8 +6,10 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 
@@ -26,10 +28,14 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * Sleva mimo rozsah se bere jako neřečená částka a téma zůstává. Bez šablony tvrzení oporu nemá
  * a tah skončí obyčejným předáním.
  *
+ * Po odpovědi řemeslníka už není co předávat (#830): v navazujícím tahu tvrzení neplatí a Bára dostane
+ * další pokus. Když tah řemeslníkovi otázku už položil, druhá karta nevznikne jen u tématu „něco jiného“
+ * bez slevy: sleva, reklamace a termín práce se u něj musí objevit, kód otázku tahu číst neumí (ADR 0041).
+ *
  * TODO(#215): šablonu vybírá kód; model si ji zvolí (`template_id`), až budou `MessageTemplates`.
  * TODO(#273): `quote_id` je zatím vždy `null`, nabídky ještě nejsou.
  */
-final readonly class HandoffClaim implements ClaimKind, Free, HandsOff
+final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff
 {
     public const string NAME = 'handoff';
 
@@ -40,6 +46,9 @@ final readonly class HandoffClaim implements ClaimKind, Free, HandsOff
         'work_date' => 'na termín práce se zeptám řemeslníka',
         'other' => 'na to se zeptám řemeslníka',
     ];
+
+    /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
+    private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, zavolej skip_customer_reply.';
 
     public function name(): string
     {
@@ -86,6 +95,22 @@ final readonly class HandoffClaim implements ClaimKind, Free, HandsOff
     public function endsTurnWithoutSupport(): bool
     {
         return true;
+    }
+
+    /** Bez šablony rada není: tvrzení oporu nemá a tah skončí obyčejným předáním. */
+    public function retryAdvice(array $claim, ScriptContent $script): ?string
+    {
+        return $script->template(HandoffTemplate::NAME) === null ? null : self::ALREADY_ANSWERED;
+    }
+
+    public function appliesIn(TurnSource $source): bool
+    {
+        return ! $source->followsUp();
+    }
+
+    public function questionSuffices(array $claim): bool
+    {
+        return $claim['topic_kind'] === 'other' && $this->topic($claim)['requested_discount_bp'] === null;
     }
 
     public function topic(array $claim): array

@@ -42,9 +42,9 @@ final class FollowUpTurns
     }
 
     /** Řemeslník v rozhovoru odpoví a Bára předání zavře; `$meanwhile` proběhne před konzumenty událostí. Vrátí výsledek nástroje. */
-    public static function close(Appointments $scene, string $handoff, string $said = self::DISCOUNT, bool $tell = true, ?Closure $meanwhile = null): string
+    public static function close(Appointments $scene, string $handoff, string $said = self::DISCOUNT, bool $tell = true, ?Closure $meanwhile = null, ?string $message = null): string
     {
-        $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => $said, 'tell_customer' => $tell], id: 'call_close'), Reply::withText('Hotovo.')]);
+        $model = TradesmanTurns::ask($scene, $message ?? $said, [Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => $said, 'tell_customer' => $tell], id: 'call_close'), Reply::withText('Hotovo.')]);
         if ($meanwhile !== null) {
             $meanwhile();
         }

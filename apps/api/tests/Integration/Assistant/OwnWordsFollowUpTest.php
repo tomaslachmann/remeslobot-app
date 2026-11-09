@@ -103,7 +103,7 @@ it('2: opakované doručení události: jeden tah a jedna zpráva', function () 
         ->and(array_count_values(FollowUpTurns::outbound($this->company, $room))[CardAnswers::REPLY])->toBe(1);
 });
 
-it('3: slova s cenou: zpráva jde řemeslníkovi ke schválení a sama neodejde', function () {
+it('3: slova s cenou odejdou rovnou a druhá karta nevznikne (#830)', function () {
     $room = FollowUpTurns::room($this->company);
     $card = CardAnswers::ask($this->company, $room);
     $before = FollowUpTurns::outbound($this->company, $room);
@@ -112,10 +112,8 @@ it('3: slova s cenou: zpráva jde řemeslníkovi ke schválení a sama neodejde'
     ownWordsAnswered($this, $card, OWN_WORDS_PRICE);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
 
-    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, ReplyTurns::PENDING_TEXT])
-        ->and(FollowUpTurns::outbound($this->company, $room))->not->toContain($text)
-        ->and(FollowUpTurns::cards($this->company))->toHaveCount(1)
-        ->and(json_decode(FollowUpTurns::cards($this->company)[0]->payload, true)['command']['input']['reply']['text'])->toBe($text);
+    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, $text])
+        ->and(FollowUpTurns::cards($this->company))->toBe([]);
 });
 
 it('4: otázka bez zákazníka: odpověď vlastními slovy žádný tah nespustí', function (Closure $card) {
@@ -206,11 +204,11 @@ it('8: žádost o termín a schválení navazující tah nespustí, tlačítko z
 
     CardAnswers::answer($this->scene, $card, ['option' => CardAnswers::PRICE]);
     $job = FollowUpTurns::job();
-    $model = FollowUpTurns::run($job, [ReplyTurns::call('Odvoz vás vyjde na 500 Kč.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+    $model = FollowUpTurns::run($job, [ReplyTurns::call('Řemeslník vám dá slevu 10 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
     CardAnswers::answer($this->scene, FollowUpTurns::cards($this->company)[0]->id, ['decision' => 'approve']);
 
     expect(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0]['body'])->toBe(CardAnswers::PRICE)
-        ->and(FollowUpTurns::outbound($this->company, $room))->toContain('Odvoz vás vyjde na 500 Kč.')
+        ->and(FollowUpTurns::outbound($this->company, $room))->toContain('Řemeslník vám dá slevu 10 %.')
         ->and(CardAnswers::notices($this->company))->toBe([]);
     Queue::assertPushed(RunFollowUpTurn::class, 1);
 });

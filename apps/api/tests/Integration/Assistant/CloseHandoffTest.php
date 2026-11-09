@@ -143,7 +143,7 @@ it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, �
     $proposal = readProposal($this->scene->company, $handoff);
 
     expect($proposal->status)->toBe(ProposalStatus::Answered)
-        ->and($proposal->answer)->toBe(['text' => TRADESMAN_SAID])
+        ->and($proposal->answer)->toBe(['text' => TRADESMAN_SAID, 'message' => TRADESMAN_SAID])
         ->and($proposal->answered_by)->toBe($this->scene->workerId)
         ->and(closeResults($model))->toBe([[CloseHandoffTool::closedFor(null), false]]);
 });
@@ -283,7 +283,8 @@ it('jeho slova na hranici projdou a uloží se, jak je Bára poslala', function 
     $model = TradesmanTurns::ask($this->scene, $message, [closeHandoffCall($handoff, $said), Reply::withText('Dobře.')]);
 
     expect(closeResults($model))->toBe([[CloseHandoffTool::closedFor(null), false]])
-        ->and(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => $said]);
+        ->and(readProposal($this->scene->company, $handoff)->answer['text'])->toBe(trim($said))
+        ->and(readProposal($this->scene->company, $handoff)->answer['message'])->toBe($message);
 })->with([
     'celé slovo před čárkou' => ['ne, tu slevu ne', 'ne'],
     'první výskyt uvnitř slova, další na hranici' => ['nechci, ne', 'ne'],
@@ -307,7 +308,7 @@ it('dvě písmena jako odpověď stačí', function () {
 
     TradesmanTurns::ask($this->scene, 'Ne', [closeHandoffCall($handoff, 'Ne'), Reply::withText('Dobře.')]);
 
-    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Ne']);
+    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Ne', 'message' => 'Ne']);
 });
 
 it('mezery okolo jeho slov se neověřují ani neukládají', function () {
@@ -315,7 +316,7 @@ it('mezery okolo jeho slov se neověřují ani neukládají', function () {
 
     TradesmanTurns::ask($this->scene, 'Slevu dám.', [closeHandoffCall($handoff, "  Slevu dám.\n"), Reply::withText('Dobře.')]);
 
-    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Slevu dám.']);
+    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Slevu dám.', 'message' => 'Slevu dám.']);
 });
 
 it('otázku jiného druhu Bára nezavře, zůstane na tlačítkách', function () {

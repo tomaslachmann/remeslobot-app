@@ -55,6 +55,12 @@ final class Proposal extends Model
         return Answer::wordsOf($this->answer ?? []);
     }
 
+    /** Jeho zprávy z tahu v rozhovoru ({@see Answer::messageOf()}). */
+    public function answerMessage(): ?string
+    {
+        return Answer::messageOf($this->answer ?? []);
+    }
+
     /** Přímý nástupce (stopa v deníku). */
     public function successorId(): ?string
     {

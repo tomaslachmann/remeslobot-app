@@ -55,7 +55,9 @@ final readonly class FollowUpSource implements TurnSource
         $said = $proposal?->answerWords();
         $question = $this->question($proposal);
 
-        return $said === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $said, ...($question === null ? [] : ['question' => $question])]]];
+        $message = $proposal?->answerMessage();
+
+        return $said === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $said, ...($message === null ? [] : ['message' => $message]), ...($question === null ? [] : ['question' => $question])]]];
     }
 
     public function templateOnFallback(): bool

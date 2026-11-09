@@ -75,7 +75,7 @@ it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani n
     $handoff = FollowUpTurns::handoff($company, $room);
     FollowUpTurns::close($this->scene, $handoff);
 
-    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá a pošle vám nabídku.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá a pošle vám nabídku.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::PENDING_TEXT])
         ->and(Turns::handoffs($company))->toHaveCount(1)
@@ -83,8 +83,8 @@ it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani n
         ->and(json_decode(FollowUpTurns::cards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Řemeslník vám slevu dá a pošle vám nabídku.')
         ->and($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([
-            ['kind' => 'relayed_terms', 'rests_on' => 'tradesman_words'],
-            ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT]],
+            ['kind' => 'relayed_discount', 'rests_on' => 'tradesman_words'],
+            ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT, 'message' => FollowUpTurns::DISCOUNT]],
         ]);
 });
 
@@ -92,7 +92,7 @@ it('po schválení karty dostane zákazník přesně text, který řemeslník vi
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room));
-    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
     Proposals::answer($company, Proposals::tradesman($company), FollowUpTurns::cards($company)[0]->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();

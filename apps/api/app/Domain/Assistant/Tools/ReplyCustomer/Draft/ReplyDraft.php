@@ -28,7 +28,7 @@ use App\Support\Tenancy\CompanyContext;
  * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy, místnost, tvrzení ověřená
  * scénářem, strop verdiktu z brány, kontrakt zástupných míst a kontrolní volání. Jediná cesta pro
  * odpověď, která odejde hned, i pro odpověď na kartu schválení (#630): řemeslník schvaluje text, který
- * prošel stejnou kontrolou. Nic neposílá; zakládá jen otázku předání, když odpověď nese tvrzení `handoff`
+ * prošel stejnou kontrolou. Nic neposílá; jen u tvrzení `handoff` může založit otázku předání ({@see raise()})
  * ({@see compose()}, {@see handedOff()}). Vrátí hotovou odpověď, nebo výsledek pro model.
  * Hotová odpověď je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí),
  * `draft` (text modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
@@ -58,7 +58,7 @@ final readonly class ReplyDraft
      */
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
-        $topics = $this->topics($call, $run->turn);
+        $topics = $this->replyClaims->handoffs($this->handoffClaims($call, $run->turn));
         $reply = (count($topics) > 1 ? $this->failed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
             ?? $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
 
@@ -83,7 +83,7 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Řemeslník dostane jednu otázku s tématem a slevou, klíčem tahu, takže po obnově druhá nevznikne.
+     * Řemeslník dostane nejvýš jednu otázku s tématem a slevou ({@see raise()}), klíčem tahu, takže po obnově druhá nevznikne.
      * Když totéž v místnosti už čeká ({@see TurnHandoff::waiting()}), nová otázka nevznikne: řemeslník
      * dostane jen zprávu, že se zákazník ozval znovu, a odkaz v kroku tahu zálohu odradí od obyčejného předání. Zákazník dostane
      * v obou případech šablonu předání od zálohy režimu ({@see TurnMode::fallBack()}).
@@ -97,7 +97,7 @@ final readonly class ReplyDraft
         $waiting = $this->handoff->waiting($run->turn, $topic);
 
         if ($waiting === null) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $this->templateFollows($run->turn), [], $topic);
+            $this->raise($call, $run, $this->templateFollows($run->turn), $topic);
 
             return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true);
         }
@@ -107,10 +107,10 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Předání vedle jiných tvrzení: otázka vznikne až s odpovědí, která prošla, nebo když tah končí
+     * Předání vedle jiných tvrzení: otázka ({@see raise()}) vznikne až s odpovědí, která prošla, nebo když tah končí
      * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když odpověď prošla
      * a totéž už čeká, řemeslník dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem:
-     * klíč zprávy z volání patří zprávě o odeslané odpovědi. Bez odpovědi vznikne jedna karta s tématem,
+     * klíč zprávy z volání patří zprávě o odeslané odpovědi. Bez odpovědi je to jedna karta s tématem,
      * zákazník dostal jen šablonu a řemeslník má vědět, o co šlo.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome  $reply
@@ -124,7 +124,7 @@ final readonly class ReplyDraft
         $waiting = is_array($reply) ? $this->handoff->waiting($run->turn, $topic) : null;
 
         if ($waiting === null) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), [], $topic);
+            $this->raise($call, $run, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), $topic);
 
             return;
         }
@@ -136,13 +136,15 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Témata předání v odpovědi; bez tvrzení, které umí předat, se scénář nečte.
+     * Otázka předání; když modulu druhu stačí otázka, kterou tah už položil, druhá karta nevznikne (#830).
      *
-     * @return list<array<string, mixed>>
+     * @param  array<string, mixed>  $topic
      */
-    private function topics(ToolCall $call, AssistantTurn $turn): array
+    private function raise(ToolCall $call, ToolRun $run, bool $customerNotified, array $topic): void
     {
-        return $this->replyClaims->handoffs($this->handoffClaims($call, $turn));
+        if (! $this->replyClaims->questionSuffices($call) || ! $this->questions->askedIn($run->turn)) {
+            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $customerNotified, [], $topic);
+        }
     }
 
     /**

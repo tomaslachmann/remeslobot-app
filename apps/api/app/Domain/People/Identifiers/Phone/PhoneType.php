@@ -2,10 +2,12 @@
 
 namespace App\Domain\People\Identifiers\Phone;
 
+use App\Domain\People\Identifiers\AcceptsUnverified;
 use App\Domain\People\Identifiers\IdentifierType;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberFormat;
+use libphonenumber\PhoneNumberType;
 use libphonenumber\PhoneNumberUtil;
 
 /**
@@ -13,7 +15,7 @@ use libphonenumber\PhoneNumberUtil;
  * Produkční poskytovatel regionu vyžaduje aktivní kontext firmy. Číslo, které podle plánu
  * číslování neexistuje, je neplatné, aby se nikdo nespároval podle překlepu.
  */
-final class PhoneType implements IdentifierType
+final class PhoneType implements AcceptsUnverified, IdentifierType
 {
     /**
      * Tvar telefonního čísla: volitelně `tel:`, pak jen `+`, číslice, mezery a oddělovače
@@ -51,6 +53,17 @@ final class PhoneType implements IdentifierType
         }
 
         return $numbers->format($number, PhoneNumberFormat::E164);
+    }
+
+    /**
+     * Placená linka jako neověřený kontakt neprojde (rozhodnutí manažera k review #820): řemeslník na
+     * kontakt ťukne a volá, cizí člověk by ho tak jedním ťuknutím poslal na drahé číslo.
+     */
+    public function acceptsUnverified(string $normalized): bool
+    {
+        $numbers = PhoneNumberUtil::getInstance();
+
+        return $numbers->getNumberType($numbers->parse($normalized)) !== PhoneNumberType::PREMIUM_RATE;
     }
 
     /** Mezinárodní zápis s mezerami, jako v návrhu („+420 777 123 456“). */

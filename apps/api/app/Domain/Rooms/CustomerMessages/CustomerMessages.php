@@ -20,9 +20,6 @@ final readonly class CustomerMessages
     /** Kolik znaků textu nese karta i kontext; celá zpráva je v historii místnosti (moje rozhodnutí, #645). */
     public const int MAX_LENGTH = 500;
 
-    /** Tvrdý strop: jeden znak má v Unicode neomezeně kombinujících značek. */
-    private const int MAX_CODE_POINTS = self::MAX_LENGTH * 4;
-
     /**
      * @param  list<string>  $ids  malými písmeny, jak je vrací databáze
      * @return array<string, CustomerMessage> podle ID zprávy; zpráva, která tu není, chybí
@@ -49,13 +46,14 @@ final readonly class CustomerMessages
     }
 
     /**
-     * Prvních {@see self::MAX_LENGTH} znaků, jak je vidí člověk: řez nerozdělí písmeno ani emoji.
-     * Jen znak přes {@see self::MAX_CODE_POINTS} kódových bodů se rozdělí.
+     * Prvních `$length` znaků (výchozí {@see self::MAX_LENGTH}), jak je vidí člověk: řez nerozdělí
+     * písmeno ani emoji. Tvrdý strop jsou čtyři kódové body na znak: jeden znak má v Unicode
+     * neomezeně kombinujících značek, jen takový se rozdělí.
      */
-    private static function shortened(string $body): string
+    public static function shortened(string $body, int $length = self::MAX_LENGTH): string
     {
-        $text = grapheme_substr($body, 0, self::MAX_LENGTH);
+        $text = grapheme_substr($body, 0, $length);
 
-        return mb_substr($text === false ? $body : $text, 0, self::MAX_CODE_POINTS);
+        return mb_substr($text === false ? $body : $text, 0, $length * 4);
     }
 }

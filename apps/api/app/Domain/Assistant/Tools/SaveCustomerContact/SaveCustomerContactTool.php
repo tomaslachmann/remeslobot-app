@@ -119,7 +119,7 @@ final readonly class SaveCustomerContactTool implements TurnTool
             Person::query()->with('identifiers')->whereIn('id', $personIds)->get(),
             app(AssistantPersonas::class)->of($run->turn->companyId),
         ]);
-        $names = $owners->map(fn (Person $person) => $person->display_name ?? $person->shownIdentifier() ?? 'bez jména')->implode(', ');
+        $names = $owners->map(fn (Person $person) => $person->shownName() ?? 'bez jména')->implode(', ');
 
         return sprintf($persona->gender->pick(...self::MATCHED_NOTICE), $names);
     }

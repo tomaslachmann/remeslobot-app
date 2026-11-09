@@ -73,15 +73,21 @@ function contactNotices(Company $company): array
 it('1: jméno a platný telefon se uloží k člověku místnosti jako neověřené a řemeslník je vidí', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
+    $other = People::create($a, 'Jana Nováková', '+420602111222');
+    $otherRoom = (string) Rooms::sms($a, '+420602111222', 'Dobrý den.')->roomId;
 
-    $model = contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777 123 456', 'room_id' => 'jiná', 'person_id' => 'jiný']);
+    $model = contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777 123 456', 'room_id' => $otherRoom, 'person_id' => $other]);
     $person = roomPersonRecord($a, $room);
+    $untouched = People::load($a, $other);
 
     expect(contactResult($model))->toBe(SaveCustomerContactTool::SAVED)
         ->and($person->display_name)->toBe('Karel Novák')
         ->and($person->unverified_contacts)->toBe(['phone' => '+420777123456'])
         ->and($person->identifiers)->toHaveCount(0)
-        ->and($person->shownUnverifiedContacts())->toBe([['type' => 'phone', 'value' => '+420 777 123 456']]);
+        ->and($person->shownUnverifiedContacts())->toBe([['type' => 'phone', 'value' => '+420 777 123 456']])
+        ->and($untouched['person']->display_name)->toBe('Jana Nováková')
+        ->and($untouched['person']->unverified_contacts)->toBeNull()
+        ->and($untouched['identifiers'])->toBe(['phone:+420602111222']);
 });
 
 it('2: jméno a platný e-mail bez telefonu stačí', function () {
@@ -178,6 +184,7 @@ it('4: telefon jiného člověka firmy se k němu nepřipojí, zákazník o něm
     expect(contactResult($model))->toBe(SaveCustomerContactTool::SAVED)
         ->and(CompanyContext::run($a->id, fn () => RoomCustomer::of($room)))->toBe($storefrontPerson)
         ->and(People::load($a, $owner)['identifiers'])->toBe(['phone:+420777123456'])
+        ->and(People::load($a, $owner)['person']->unverified_contacts)->toBeNull()
         ->and(roomPersonRecord($a, $room)->unverified_contacts)->toBe(['phone' => '+420777123456'])
         ->and(roomPersonRecord($a, $room)->identifiers)->toHaveCount(0)
         ->and($prompts)->not->toContain('Jana Nováková')->not->toContain('Tajná zakázka')

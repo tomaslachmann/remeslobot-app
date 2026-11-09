@@ -11,6 +11,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonUnverifiedContactRecorded;
+use App\Domain\People\Identifiers\AcceptsUnverified;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
@@ -18,7 +19,6 @@ use App\Domain\People\Names\NameForms;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\People\PersonLookup;
-use App\Domain\People\UnverifiedContacts\PremiumRate\PremiumRateNumbers;
 
 /**
  * Zákazník o sobě řekl telefon nebo e-mail, případně i jméno (#804, zakladatel: „Kontakt se uloží jako neověřený,
@@ -29,7 +29,7 @@ use App\Domain\People\UnverifiedContacts\PremiumRate\PremiumRateNumbers;
  * jméno jsou data od zákazníka: jméno doplní jen člověku bez jména, existující nikdy nepřepíše.
  *
  * Jméno je dobrovolné (rozhodnutí manažera k review #820), povinný je aspoň jeden platný kontakt.
- * Placená linka se bere jako neplatný kontakt ({@see PremiumRateNumbers}).
+ * Kontakt, který druh identifikátoru jako neověřený nepřijme (placená linka, {@see AcceptsUnverified}), je neplatný.
  * Odmítnutí: `missing_contact`, `invalid_identifier` (nic se neuloží ani částečně).
  * Třída rizika je volná: zápis bez dopadu ven, zákazník ho nemůže obrátit proti nikomu jinému.
  * Člověka dává tah, nikdy argument modelu; pod stropem brány ho `Actions::run` ověří proti rozsahu.
@@ -61,7 +61,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
         $types = app(IdentifierTypes::class);
         $identifiers = PersonRecords::lockIdentifiers($context, array_map(
-            fn (string $type) => PremiumRateNumbers::refuse($types->identify($type, $this->contacts[$type])),
+            fn (string $type) => $types->identifyUnverified($type, $this->contacts[$type]),
             array_keys($this->contacts),
         ));
         $person = LockedAggregate::find(Person::class, $this->personId);

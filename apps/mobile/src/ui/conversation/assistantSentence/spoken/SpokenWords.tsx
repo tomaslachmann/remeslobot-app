@@ -1,54 +1,15 @@
-import { memo, useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useMemo } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReduceMotionAnswer } from '@/ui/motion/useReduceMotion';
-import { plainRun, sameRuns, type TextRun } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
-import { Runs } from '@/ui/conversation/assistantSentence/markup/Runs';
+import { plainRun } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
 import { SentenceRow } from '@/ui/conversation/assistantSentence/markup/SentenceRow';
 import { colors, motion, sentenceSizes, typography } from '@/ui/theme';
+import { ArrivingWord, type WordLook } from './ArrivingWord';
 import { useWordReveal, wordLines } from './wordReveal';
 
 const { sentenceWord: pace } = motion;
-const [x1, y1, x2, y2] = motion.arrivalCurve;
 
-type WordProps = { runs: readonly TextRun[]; shown: boolean; still: boolean };
-
-const sameWord = (a: WordProps, b: WordProps) => a.shown === b.shown && a.still === b.still && sameRuns(a.runs, b.runs);
-
-/**
- * Slovo se jednou vynoří zespodu a dosedne přesně na místo. Hýbe se jen obal v nativním vlákně,
- * text se nepřekresluje, takže po dosednutí nic nevibruje. Rozmazání z návrhu se nekreslí.
- */
-const Word = memo(function Word({ runs, shown, still }: WordProps) {
-  const [arrival] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    if (!shown) return undefined;
-    if (still) {
-      arrival.setValue(1);
-      return undefined;
-    }
-    const animation = Animated.timing(arrival, { toValue: 1, duration: pace.duration, easing: Easing.bezier(x1, y1, x2, y2), useNativeDriver: true });
-    animation.start();
-
-    return () => animation.stop();
-  }, [arrival, shown, still]);
-
-  const look = useMemo(
-    () => ({
-      opacity: arrival,
-      transform: [{ translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [typography.sentence.fontSize * pace.riseEm, 0] }) }],
-    }),
-    [arrival],
-  );
-
-  return (
-    <Animated.View style={look}>
-      <Text style={styles.word}>
-        <Runs runs={runs} />
-      </Text>
-    </Animated.View>
-  );
-}, sameWord);
+const sentenceLook: WordLook = { textStyle: { ...typography.sentence, color: colors.text.ink }, duration: pace.duration, rise: typography.sentence.fontSize * pace.riseEm };
 
 type Props = { text: string; complete: boolean; onDone?: () => void };
 
@@ -70,12 +31,12 @@ export function SpokenWords({ text, complete, onDone }: Props) {
 
     return (
       // Značka seznamu tempo neřídí, přijde se svým prvním slovem.
-      <SentenceRow key={lineIndex} mark={line.mark ? <Word runs={plainRun(line.mark.shown)} shown={first < visible} still={still} /> : null}>
+      <SentenceRow key={lineIndex} mark={line.mark ? <ArrivingWord runs={plainRun(line.mark.shown)} shown={first < visible} still={still} look={sentenceLook} /> : null}>
         <View style={[styles.words, { columnGap: sentenceSizes.wordGap * fontScale }]}>
           {line.words.map((word) => {
             const position = index++;
 
-            return <Word key={`${position}:${word.plain}`} runs={word.runs} shown={position < visible} still={still} />;
+            return <ArrivingWord key={`${position}:${word.plain}`} runs={word.runs} shown={position < visible} still={still} look={sentenceLook} />;
           })}
         </View>
       </SentenceRow>
@@ -85,5 +46,4 @@ export function SpokenWords({ text, complete, onDone }: Props) {
 
 const styles = StyleSheet.create({
   words: { flexDirection: 'row', flexWrap: 'wrap' },
-  word: { ...typography.sentence, color: colors.text.ink },
 });

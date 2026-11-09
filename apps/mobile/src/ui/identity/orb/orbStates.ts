@@ -4,7 +4,7 @@ import { motion } from '@/ui/theme';
  * Stav koule: slovo, velikost koule, jestli se koule hýbe a jakým tempem. Slovo je vždy u stavu, koule
  * sama stav neříká (8b, pravidlo 3); je inkoustem jako v kartách 8c (rozhodnutí zakladatele
  * k #424). Velikost podle prototypu návrhu (mluví 1.12, poslouchá 0.92, jinak 1); hýbe se,
- * jen když Bára mluví („Identita“) a když poslouchá nahrávání („Hlas · nahrávání“).
+ * jen když Bára mluví („Identita“), když poslouchá nahrávání („Hlas · nahrávání“) a když přemýšlí (návrh 35).
  */
 export type OrbStateLook = {
   readonly word: string;
@@ -14,7 +14,14 @@ export type OrbStateLook = {
   readonly tempo: OrbTempo;
 };
 
-export type OrbTempo = { readonly breathe: number; readonly spin: number };
+export type OrbTempo = {
+  readonly breathe: number;
+  readonly spin: number;
+  /** Kam koule dýchá; bez něj z klidu o `motion.orbBreathe`. */
+  readonly breathScale?: readonly [number, number];
+  /** O kolik ms později se rozdýchá. */
+  readonly startAfter?: number;
+};
 
 const calm = motion.orbTempo.calm;
 
@@ -32,6 +39,8 @@ export const orbStates = {
    */
   hearing: { word: 'poslouchá', scale: 1, moves: true, tempo: motion.orbTempo.hearing },
   holding: { word: 'poslouchá', scale: 1, moves: true, tempo: motion.orbTempo.holding },
+  /** Bára přemýšlí nad odpovědí (návrh 35, #705). */
+  thinking: { word: 'přemýšlí', scale: 1, moves: true, tempo: motion.orbTempo.thinking },
   awaitingConsent: { word: 'čeká na souhlas', scale: 1, moves: false, tempo: calm },
 } as const satisfies Record<string, OrbStateLook>;
 

@@ -8,7 +8,7 @@ const notice = (id: string, message?: CustomerMessage, customer?: ProposalOf<'no
   id,
   type: 'notice',
   status: 'pending',
-  payload: { text: 'Zákazník se znovu ozval.' },
+  payload: { text: 'Znovu píše zákazník.' },
   appointments: [],
   answer_options: [{ acknowledged: true }],
   free_text_field: null,

@@ -31,7 +31,7 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class TurnQuestion
 {
     /** Text oznámení řemeslníkovi; místnost nese subjekt návrhu, poslední zprávu tahu `customer_input_id` (#856). */
-    public const string CUSTOMER_BACK = 'Zákazník se znovu ozval.';
+    public const string CUSTOMER_BACK = 'Znovu píše zákazník.';
 
     public function __construct(
         private Proposals $proposals,
@@ -94,7 +94,8 @@ final readonly class TurnQuestion
      *
      * TODO(#245): telefon oznámení zatím nedostane. Deduplikace pak znamená, že nepřečtené oznámení,
      * nový dotaz a `waiting_for` u řemeslníka nic nového neudělají a zákazník přitom dostane šablonu
-     * předání; při #245 se k tomu vrátit.
+     * předání; při #245 se k tomu vrátit. Karta nepřečteného oznámení přitom ukazuje zprávu, která ho
+     * vyvolala, ne nejnovější (#856); oznámení se nepřepisuje.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {

@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\People\Actions\RecordPersonNameForms;
@@ -11,6 +12,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -139,6 +141,7 @@ it('potvrzená karta termínu: výtah nese stav agreed, čas v pásmu firmy, dru
 
     expect($scene->load($appointment)->state->value)->toBe('agreed')
         ->and(digestOutcome($scene, $card))->toBe([
+            'type' => 'question',
             'result' => 'answered',
             'customer' => 'Jana Horáková',
             'room_id' => $room,
@@ -282,6 +285,7 @@ it('schválená karta: výtah nese výsledek, zákazníka, místnost, kanál, zp
     $sent = digestMessage($this->scene->company, $reply['room'], $reply['card']);
 
     expect(digestOutcome($this->scene, $reply['card']))->toBe([
+        'type' => 'approval',
         'result' => 'approved',
         'customer' => 'Jan Novák',
         'room_id' => $reply['room'],
@@ -313,7 +317,7 @@ it('vrácená zpráva: výtah nese stav undone, ne že odešla', function () {
 it('zamítnutá karta: výtah nese výsledek, zákazníka, místnost a slova zákazníka, zpráva není', function () {
     $reply = CustomerReplyCards::decided($this->scene->company, $this->scene->workerId, DIGEST_ASKED, DIGEST_REPLY, 'decline');
 
-    expect(digestOutcome($this->scene, $reply['card']))->toBe(['result' => 'declined', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
+    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'result' => 'declined', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
         ->and(Outbound::outgoing($this->scene->company, $reply['room']))->toBe([]);
 });
 
@@ -324,7 +328,7 @@ it('stažená karta (řemeslník potvrdil zrušení): výtah nese withdrawn, zpr
     expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($this->scene->company->id, $this->scene->workerId), $reply['card'], (string) Str::uuid7())->ok())->toBeTrue();
     CustomerReplyCards::drain();
 
-    expect(digestOutcome($this->scene, $reply['card']))->toBe(['result' => 'withdrawn', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA]);
+    expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'result' => 'withdrawn', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA]);
 });
 
 it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník podle identifikátoru', function () {
@@ -334,7 +338,7 @@ it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník p
     $shown = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($card['person'])->shownIdentifier());
 
     expect($shown)->not->toBeNull()
-        ->and(digestOutcome($this->scene, $card['card']))->toBe(['result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
+        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
 });
 
 it('nadiktovaná zpráva: výtah nese zprávu, ale ne poslední zprávu zákazníka z místnosti', function () {
@@ -361,17 +365,34 @@ it('vyřízená karta bez místnosti nese jen výsledek; starou kartu s obsahem,
     Proposals::answer($company, $this->scene->workerId, $card, ['text' => 'Zítra po obědě.']);
     CustomerReplyCards::drain();
 
-    expect(digestOutcome($this->scene, $card))->toBe(['result' => 'answered']);
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered']);
 
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['payload' => json_encode(['kind' => 'retired_kind', 'text' => 'Kdy?'], JSON_THROW_ON_ERROR)]);
 
-    expect(digestOutcome($this->scene, $card))->toBe(['result' => 'answered']);
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered']);
 
     // Zrušený celý druh karty: odpověď řemeslníka na ni ve výtahu zůstane, jen bez znění otázky.
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);
 
-    expect(digestOutcome($this->scene, $card))->toBe(['result' => 'answered'])
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'retired_type', 'result' => 'answered'])
         ->and(collect(digestHistory($this->scene))->firstWhere('text', 'Zítra po obědě.'))->not->toHaveKey('in_reply_to');
+});
+
+it('oznámení vzaté na vědomí: výtah nese druh notice a zprávu zákazníka, karta do místnosti nic nedala (#856)', function () {
+    [$scene, $room] = digestNamedScene($this->scene);
+    $input = Rooms::sms($scene->company, '+420731000444', 'Prosím Vás, ozve se mi někdo?');
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make(NoticeType::NAME, ['text' => TurnQuestion::CUSTOMER_BACK, NoticeType::CUSTOMER_INPUT => $input->messageId], $room, turnId: Turns::finished($scene->company, AssistantMode::Customer, $room))));
+    CustomerReplyCards::drain();
+
+    digestDecide($scene, $card, ['acknowledged' => true]);
+
+    expect(digestOutcome($scene, $card))->toBe([
+        'type' => 'notice',
+        'result' => 'answered',
+        'customer' => 'Jana Horáková',
+        'room_id' => $room,
+        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?'],
+    ]);
 });
 
 it('fakta neprovedené odpovědi: zkrácený schválený text nese, že je zkrácený', function () {

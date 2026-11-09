@@ -40,7 +40,7 @@ function listedNotices(mixed $test): TestResponse
 /** Oznámení „znovu ozval“ s odkazem na zprávu `$input` v místnosti `$room`. */
 function noticeAbout(mixed $test, string $room, string $input): void
 {
-    Proposals::id(Proposals::raise($test->company, NoticeType::NAME, ['text' => 'Zákazník se znovu ozval.', NoticeType::CUSTOMER_INPUT => $input], $room));
+    Proposals::id(Proposals::raise($test->company, NoticeType::NAME, ['text' => 'Znovu píše zákazník.', NoticeType::CUSTOMER_INPUT => $input], $room));
 }
 
 it('oznámení s odkazem na zprávu řekne kdo a co a vede do místnosti té zprávy', function () {
@@ -52,7 +52,7 @@ it('oznámení s odkazem na zprávu řekne kdo a co a vede do místnosti té zpr
 
     expect($notice['customer_message'])->toMatchArray(['customer' => 'Jana Horáková', 'text' => 'Ozve se mi někdo ohledně té podlahy?', 'truncated' => false, 'channel' => 'sms'])
         ->and($notice['room_id'])->toBe($input->roomId)
-        ->and($notice['payload']['text'])->toBe('Zákazník se znovu ozval.');
+        ->and($notice['payload']['text'])->toBe('Znovu píše zákazník.');
 });
 
 it('člověk bez jména: zpráva ano, jméno null, číslo nese člověk návrhu', function () {
@@ -93,5 +93,5 @@ it('zpráva z jiné místnosti se k oznámení nedostane', function () {
 it('odkaz musí být UUID: jiný obsah oznámení nevznikne', function (mixed $reference) {
     $room = (string) Rooms::sms($this->company, NOTICE_CUSTOMER_PHONE)->roomId;
 
-    expect(Proposals::raise($this->company, NoticeType::NAME, ['text' => 'Zákazník se znovu ozval.', NoticeType::CUSTOMER_INPUT => $reference], $room)->ok())->toBeFalse();
+    expect(Proposals::raise($this->company, NoticeType::NAME, ['text' => 'Znovu píše zákazník.', NoticeType::CUSTOMER_INPUT => $reference], $room)->ok())->toBeFalse();
 })->with(['text' => ['zpráva-1'], 'null' => [null]]);

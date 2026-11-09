@@ -13,7 +13,7 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(() => resetNativeSystem());
 afterEach(unmountAll);
 
-/** Oznámení „Zákazník se znovu ozval.“ (`TurnQuestion::noticeCustomerBack`), jak ho vrací výpis. */
+/** Oznámení „Znovu píše zákazník.“ (`TurnQuestion::noticeCustomerBack`), jak ho vrací výpis. */
 const customerBack = (id: string, room_id: string | null) => ({
   id,
   type: 'notice',
@@ -24,7 +24,7 @@ const customerBack = (id: string, room_id: string | null) => ({
   room_id,
   turn_id: null,
   appointments: [],
-  payload: { text: 'Zákazník se znovu ozval.' },
+  payload: { text: 'Znovu píše zákazník.' },
   answer_options: [{ acknowledged: true }],
 });
 

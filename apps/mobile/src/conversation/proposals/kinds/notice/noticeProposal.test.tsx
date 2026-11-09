@@ -23,7 +23,7 @@ afterEach(async () => {
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 
-const BACK = 'Zákazník se znovu ozval.';
+const BACK = 'Znovu píše zákazník.';
 const STAMP = 'SMS dnes 11:02';
 const received = { channel: 'sms', received_at: new Date(2026, 10, 8, 11, 2).toISOString() };
 

@@ -15,7 +15,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
- * vyřídila, má v dalším tahu jako data. Výsledek, zákazník a místnost, kterou má subjekt karty,
+ * vyřídila, má v dalším tahu jako data. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
+ * vědomí a zákazníkovi neodpověděl), výsledek, zákazník a místnost, kterou má subjekt karty,
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}
  * znaků a stav: zpráva ve frontě nebo vrácená neodešla). U karty nad termínem i ten termín, jak
  * je teď (potvrzení zákazníkovi jde mimo zprávu karty a termín se může později zrušit). Kdo a co
@@ -53,6 +54,7 @@ final readonly class CardOutcomes
             $customerMessage = $asked[$proposal->id] ?? null;
 
             $outcomes[$proposal->id] = array_filter([
+                'type' => $proposal->type,
                 'result' => $proposal->outcome?->value,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,

@@ -16,6 +16,7 @@ use App\Domain\Location\GeoPoint;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 
 /*
  * Výchozí místo člena firmy (#819) přes `Actions::run`: člen ho nastaví jen sám sobě, verze,
@@ -48,10 +49,10 @@ function homeStored(Actor $member): array
     });
 }
 
+/** @return list<array<string, mixed>> obsahy událostí o změně výchozího místa */
 function homeEvents(Company $company): array
 {
-    return CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'member.home_base_changed')
-        ->pluck('payload')->map(fn ($payload) => json_decode((string) $payload, true))->all());
+    return array_column(CompanyActions::events($company, 'member.home_base_changed'), 'payload');
 }
 
 it('člen si zapíše výchozí místo s polohou, verze členství povyšuje a událost nese jen verzi', function () {

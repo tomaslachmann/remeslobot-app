@@ -33,7 +33,7 @@ final class Membership extends Model
 
     /**
      * Výchozí místo je jen pro firmu člena a zákazník ho nikdy nevidí (#819): z převodu členství
-     * na pole nebo JSON vypadne, čte se jen přes {@see homeBase()}.
+     * na pole nebo JSON vypadne, čte se jen přes `homeBase()`.
      *
      * @var list<string>
      */

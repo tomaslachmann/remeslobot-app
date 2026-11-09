@@ -17,6 +17,9 @@ use App\Domain\Jobs\JobLookup;
  */
 final readonly class CustomerJobs
 {
+    /** Začátek odmítnutí zakázky, která mezi otevřenými zakázkami zákazníka není ({@see self::openId()}). */
+    public const string NOT_OPEN = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti.';
+
     public function __construct(private JobLookup $jobs) {}
 
     /**
@@ -27,6 +30,19 @@ final readonly class CustomerJobs
     public function open(?string $personId): array
     {
         return $personId === null ? [] : array_map(self::facts(...), $this->jobs->forPerson($personId));
+    }
+
+    /**
+     * `job_id` od modelu jako ID otevřené zakázky zákazníka, nebo `null`, když mezi jeho otevřenými
+     * není (cizí, uzavřená, neexistující). Zápisové nástroje subjektu tím ověřují zakázku, kterou
+     * Bára vybrala; proč ji odmítly, říká každý svým textem za {@see self::NOT_OPEN}.
+     */
+    public function openId(string $personId, string $jobId): ?string
+    {
+        $id = strtolower($jobId);
+        $open = array_map(fn (Job $job) => $job->id, $this->jobs->forPerson($personId));
+
+        return in_array($id, $open, true) ? $id : null;
     }
 
     /** @return array{id: string, title: string, status: string, has_address: bool} */

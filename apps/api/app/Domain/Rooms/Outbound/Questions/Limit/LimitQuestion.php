@@ -31,7 +31,8 @@ use LogicException;
  * klíč za zprávu a pokus drží opakované zpracování téhož stažení na jediné otázce. Den je ten,
  * za který převzetí počítalo strop; nese ho událost stažení (review #186, kolo 3, O2).
  *
- * Karta nese text zprávy (`withdrawal.text`, #685), aby řemeslník věděl, s čím souhlasí.
+ * Karta nese text zprávy (`withdrawal.text`, #685) a její kanál (`withdrawal.channel`, #547), aby
+ * řemeslník věděl, s čím a kudy souhlasí.
  */
 final readonly class LimitQuestion implements WithdrawalQuestion
 {
@@ -85,7 +86,7 @@ final readonly class LimitQuestion implements WithdrawalQuestion
                 'kind' => InitiatedLimitContent::NAME,
                 'local_date' => $day,
                 'limit' => InitiatedLimit::PER_DAY,
-                'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt, 'text' => $message->body],
+                'withdrawal' => ['message_id' => $message->id, 'attempt' => $attempt, 'text' => $message->body, 'channel' => $message->channel],
             ],
             $key,
         ));

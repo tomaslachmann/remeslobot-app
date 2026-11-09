@@ -4,7 +4,7 @@ namespace App\Http\Resources\Proposals;
 
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\OpenProposal;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Http\Resources\Rooms\RoomResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -21,6 +21,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * (`received_at`, #674). Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
  * `turn_id` je tah parťáka, ve kterém návrh vznikl (`null` mimo tah): aplikace podle něj drží kartu
  * u věty toho tahu, i když záznam návrhu v rozhovoru ještě nedorazil (#651).
+ * `room_id` je místnost zákazníka návrhu (#547): u subjektu místnost ona sama, u termínu místnost
+ * zákazníka jeho zakázky, když ji má. `customer` je člověk té místnosti ve tvaru `person` hlavičky
+ * místnosti; chybí u návrhu bez místnosti i u místnosti bez člověka (skryté číslo: `room_id` je,
+ * `customer` není a aplikace řekne, že jde o neznámého ze skrytého čísla).
  *
  * @property OpenProposal $resource
  */
@@ -28,7 +32,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null} */
     public function toArray(Request $request): array
     {
         $proposal = $this->resource->proposal;
@@ -48,10 +52,11 @@ final class OpenProposalResource extends JsonResource
                 'channel' => $message->channel,
                 'received_at' => $message->receivedAt->toIso8601ZuluString('microsecond'),
             ])]),
+            ...($this->resource->customer === null ? [] : ['customer' => RoomResource::person($this->resource->customer)]),
             'answer_options' => $this->resource->options->choices,
             'free_text_field' => $this->resource->options->freeTextField,
             'requires_signature' => $proposal->requires_signature,
-            'room_id' => $proposal->subject_type === RoomSubject::NAME ? $proposal->subject_id : null,
+            'room_id' => $this->resource->roomId,
             'turn_id' => $proposal->turn_id,
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
         ];

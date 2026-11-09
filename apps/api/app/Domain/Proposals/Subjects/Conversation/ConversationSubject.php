@@ -34,6 +34,12 @@ final readonly class ConversationSubject implements ProposalSubject
         return null;
     }
 
+    /** Rozhovor řemeslníka se zákazníkem místnost nesdílí. */
+    public function roomIds(array $ids): array
+    {
+        return [];
+    }
+
     /** Rozhovor je soukromý: návrh v něm vidí a zodpoví jen jeho vlastník. */
     public function ownedBySubjectUser(): bool
     {

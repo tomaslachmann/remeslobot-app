@@ -34,6 +34,39 @@ final class RoomCustomer
         return $personId !== null && Person::query()->findOrFail($personId)->reply_mode !== ReplyMode::Silent;
     }
 
+    /**
+     * Kde je místnost teď a kdo v ní je, hromadně pro výpis návrhů (#547). `customer` je `null`
+     * u místnosti bez člověka; identifikátory člověka jsou načtené předem. Místnost jiné firmy pod
+     * RLS neexistuje a ve výsledku chybí.
+     *
+     * @param  list<string>  $roomIds  malými písmeny, jak je vrací databáze
+     * @return array<string, array{room_id: string, customer: Person|null}> podle ID z `$roomIds`
+     */
+    public static function ofRooms(array $roomIds): array
+    {
+        $rooms = RoomRedirect::resolveMany($roomIds);
+        $people = Person::query()->with('identifiers')
+            ->whereIn('id', array_values(array_unique(array_filter(array_map(fn (Room $room) => $room->person_id, $rooms), is_string(...)))))
+            ->get()->keyBy('id');
+
+        return array_map(fn (Room $room) => [
+            'room_id' => $room->id,
+            'customer' => $room->person_id === null ? null : $people->get($room->person_id),
+        ], $rooms);
+    }
+
+    /**
+     * Místnosti lidí `$personIds`; člověk má nejvýš jednu, člověk bez ní chybí.
+     *
+     * @param  list<string>  $personIds
+     * @return array<string, string> ID místnosti podle ID člověka
+     */
+    public static function roomIdsOfPeople(array $personIds): array
+    {
+        /** @var array<string, string> */
+        return Room::query()->whereIn('person_id', $personIds)->pluck('id', 'person_id')->all();
+    }
+
     /** @throws ModelNotFoundException */
     public static function ofMessage(string $messageId): ?string
     {

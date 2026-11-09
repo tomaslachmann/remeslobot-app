@@ -8,6 +8,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
@@ -20,6 +21,7 @@ use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -141,8 +143,8 @@ final readonly class Proposals
     /**
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
      * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
-     * co chtěl (#645). Termíny a zprávy se čtou najednou pro celý výpis; termín, který ve firmě není,
-     * v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
+     * co chtěl (#645), s místností zákazníka a jejím člověkem (#547). Termíny, zprávy, místnosti i lidé se
+     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments` a zprávy zákazníka; člen vidí jen své zakázky.
      *
@@ -157,13 +159,39 @@ final readonly class Proposals
         $ids = array_values(array_unique(array_merge(...array_column($stored, 'appointment_ids'))));
         $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);
         $messages = $this->customerMessagesOf($proposals);
+        $rooms = $this->customerRoomsOf($proposals);
 
         return array_map(fn (Proposal $proposal, array $read) => new OpenProposal(
             $proposal,
             $read['options'],
             array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $read['appointment_ids']), is_array(...))),
             $messages[$proposal->id] ?? null,
+            $rooms[$proposal->id]['room_id'] ?? null,
+            $rooms[$proposal->id]['customer'] ?? null,
         ), $proposals, $stored);
+    }
+
+    /**
+     * Místnost zákazníka a její člověk u návrhů `$proposals`: kterou místnost má subjekt, říká
+     * jeho modul, jeden dotaz na druh subjektu.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, array{room_id: string, customer: Person|null}> podle ID návrhu; návrh bez místnosti chybí
+     */
+    private function customerRoomsOf(array $proposals): array
+    {
+        $roomIds = [];
+        foreach (collect($proposals)->groupBy('subject_type') as $type => $group) {
+            $ofSubject = $this->subjects->get((string) $type)->roomIds(array_values($group->pluck('subject_id')->unique()->all()));
+            foreach ($group as $proposal) {
+                if (isset($ofSubject[$proposal->subject_id])) {
+                    $roomIds[$proposal->id] = $ofSubject[$proposal->subject_id];
+                }
+            }
+        }
+        $rooms = RoomCustomer::ofRooms(array_values(array_unique($roomIds)));
+
+        return array_filter(array_map(fn (string $roomId) => $rooms[$roomId] ?? null, $roomIds), is_array(...));
     }
 
     /**

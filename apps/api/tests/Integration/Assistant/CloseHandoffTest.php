@@ -20,6 +20,7 @@ use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\RoomCustomer;
@@ -204,6 +205,36 @@ it('slova, která v jeho zprávě nejsou, se nezapíšou a předání dál ček�
 
     expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_HIS_WORDS, true]])
         ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('důvod neprovedeného schválení nejsou řemeslníkova slova pro zákazníka', function () {
+    $scene = $this->scene;
+    Proposals::registerTestModules();
+    $handoff = raisedHandoff($scene);
+    $room = readProposal($scene->company, $handoff)->subject_id;
+    $turn = Turns::finished($scene->company, AssistantMode::Customer, $room);
+    app(EventConsumers::class)->run();
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('approval', [
+        'text' => 'Poslat odpověď?',
+        'command' => ['type' => 'test_command', 'input' => ['fail' => true]],
+    ], $room, turnId: $turn)));
+    expect(Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
+    expect(readProposal($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed);
+    $outbound = TradesmanTurns::outbound($scene->company);
+
+    $model = FakeModel::swap([
+        closeHandoffCall($handoff, 'Testovací příkaz odmítnut.'),
+        Reply::withText('Odpověď se neposlala.'),
+    ]);
+    TradesmanTurns::run($scene);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_HIS_WORDS, true]])
+        ->and(readProposal($scene->company, $handoff)->status)->toBe(ProposalStatus::Pending)
+        ->and(TradesmanTurns::outbound($scene->company))->toBe($outbound);
+    Queue::assertNotPushed(RunFollowUpTurn::class);
 });
 
 it('slova ze starší zprávy se nepočítají, platí jen zprávy z tohoto tahu', function () {

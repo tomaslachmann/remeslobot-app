@@ -7,16 +7,17 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
-use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Steps\Steps;
 
@@ -29,7 +30,7 @@ use App\Domain\Steps\Steps;
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje.
  */
-final readonly class ApprovalType implements SpokenAnswerType
+final readonly class ApprovalType implements FailureFactsType
 {
     public const string NAME = 'approval';
 
@@ -177,8 +178,8 @@ final readonly class ApprovalType implements SpokenAnswerType
     }
 
     /**
-     * Důvod skládá modul příkazu, ne Bára, a do rozhovoru jde jako slova řemeslníka: píše se tak, aby
-     * se tak dal číst. Konflikt verze žádnou větu nemá, jen technickou zprávu s názvem třídy a ID, a
+     * Důvod skládá modul příkazu jako fakt. Záznam se váže k řemeslníkovu rozhodnutí a důvod
+     * popisuje jeho výsledek. Konflikt verze má jen technickou zprávu s názvem třídy a ID, a
      * ta do rozhovoru nepatří.
      *
      * TODO(#780): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
@@ -190,6 +191,32 @@ final readonly class ApprovalType implements SpokenAnswerType
         $reason = ($result['outcome'] ?? null) === Outcome::Conflict->value ? 'mezitím se to změnilo.' : ($result['reason'] ?? null);
 
         return is_string($reason) ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
+    }
+
+    public function failureFacts(array $proposals): array
+    {
+        $groups = [];
+        foreach ($proposals as $id => $proposal) {
+            try {
+                $call = $this->call($proposal->payload);
+            } catch (Rejection) {
+                continue;
+            }
+            $groups[$call->name][$id] = [
+                'subject' => new SubjectRef($proposal->subject_type, $proposal->subject_id),
+                'input' => $call->input,
+            ];
+        }
+
+        $facts = [];
+        foreach ($groups as $name => $calls) {
+            $command = $this->commands->find($name);
+            if ($command instanceof FailureFactsCommand) {
+                $facts += $command->failureFacts($calls);
+            }
+        }
+
+        return $facts;
     }
 
     /** Schválení z vrácených zpráv už nemá nad čím stát. */

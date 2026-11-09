@@ -7,22 +7,18 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Proposals\Actions\RaisedProposal;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\RoomCustomer;
 use LogicException;
 
 /**
@@ -55,7 +51,7 @@ use LogicException;
  * schvalujícímu se Bára ozve v jeho rozhovoru (#823). Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
  * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
-final readonly class CustomerReplyCommand implements DeferredCommand
+final readonly class CustomerReplyCommand implements FailureFactsCommand
 {
     public const string NAME = 'customer_reply';
 
@@ -119,11 +115,6 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         $refusal = self::hasClaims($input['reply']) ? app(ApprovedClaims::class)->refusal($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply']) : null;
 
         if ($refusal !== null) {
-            $turnId = Proposal::query()->whereKey($command->proposalId)->value('turn_id');
-            if (! is_string($turnId) || ! $this->origins->outcomeGoesToDecider($turnId)) {
-                $this->tellTradesman($actor, $command);
-            }
-
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
@@ -143,22 +134,29 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         return $sent;
     }
 
-    /**
-     * Řemeslník schválil a karta mu zmizela, takže se od Báry dozví, že odpověď neodešla. Klíč je
-     * odvozený z ID návrhu: opakované zpracování zprávu nezdvojí. Když ji založit nejde, výjimka vrátí
-     * transakci exekutora a událost se zpracuje znovu, takže se zpráva neztratí.
-     */
-    private function tellTradesman(Actor $actor, ApprovedCommand $command): void
+    public function failureFacts(array $calls): array
     {
-        $persona = app(AssistantPersonas::class)->of($command->companyId);
-        $text = $persona->gender->pick('Tu odpověď jsem nakonec neposlala', 'Tu odpověď jsem nakonec neposlal')
-            .', mezitím se změnilo, o co se opírala. '
-            .$persona->tradesmanAddress->pick('Mrkneš na to?', 'Mrknete na to?');
+        $rooms = RoomCustomer::ofRooms(array_values(array_unique(array_map(
+            fn (array $call): string => $call['subject']->id,
+            $calls,
+        ))));
+        $facts = [];
+        foreach ($calls as $id => $call) {
+            $customer = $rooms[$call['subject']->id]['customer'] ?? null;
+            $name = $customer->display_name ?? $customer?->shownIdentifier();
+            try {
+                $reply = PayloadFields::object($call['input'], 'reply', 'invalid_payload');
+            } catch (Rejection) {
+                $reply = [];
+            }
+            $text = $reply['text'] ?? null;
+            $facts[$id] = [
+                ...($name === null ? [] : ['customer' => $name]),
+                ...(is_string($text) && trim($text) !== '' ? ['approved_message' => $text] : []),
+            ];
+        }
 
-        RaisedProposal::require(
-            app(Proposals::class)->raise($actor, new RaiseProposal(NoticeType::NAME, $command->subject->type, $command->subject->id, ['text' => $text], "proposal:{$command->proposalId}:claims_changed")),
-            'Zprávu řemeslníkovi o neodeslané odpovědi',
-        );
+        return $facts;
     }
 
     private static function hasClaims(mixed $reply): bool

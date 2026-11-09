@@ -11,6 +11,8 @@ export type CardContent = {
   readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName; readonly spoken?: string };
   /** Řádky nad textem bez oddělovačů, když karta nejdřív říká, komu a kudy (`ListRow`, 7j). */
   readonly lead?: readonly ReactElement[];
+  /** Slova někoho jiného nad textem, odlišená podkladem, ať se nepletou s tím, co říká karta. */
+  readonly quote?: Pick<CardContent, 'header' | 'text'>;
   /** Text: nadpis („E-mail pro Svobodu“), ukázka obsahu a co místo nadpisu a ukázky řekne čtečka, když napsané nestačí („…“ u zkrácené zprávy). */
   readonly text?: { readonly title?: string; readonly spokenTitle?: string; readonly body: string; readonly spoken?: string };
   /** Řádky položek pod sebou (řádek seznamu `ListRow`: dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo); karta mezi ně dá oddělovače. */

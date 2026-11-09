@@ -82,6 +82,18 @@ it('na kartu předání se řemeslník zeptá „S čím si nevíš rady?“ a t
         ->and($conversation)->not->toHaveKey('open_proposals_not_listed');
 });
 
+it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpovídá (#801)', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Horáková', '+420602111222');
+    $input = Rooms::sms($scene->company, '+420602111222', 'Stihli byste to ještě tenhle týden?');
+    Proposals::approval($scene->company, (string) $input->roomId, ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'V pátek v osm to stihnu.'], 'reply_to_input_id' => $input->messageId,
+    ]]);
+
+    expect(openProposalsAsk($scene)['open_proposals'][0]['customer_message'])
+        ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?']);
+});
+
 it('izolace firem: návrh cizí firmy v kontextu není, vlastní ano', function () {
     $scene = Appointments::scene();
     $own = openProposalsQuestion($scene, Proposals::room($scene->company, '+420602111222'), 'Kdy můžeš k Novákům?');

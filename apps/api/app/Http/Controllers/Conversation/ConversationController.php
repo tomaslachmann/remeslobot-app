@@ -47,8 +47,8 @@ final class ConversationController extends Controller
      *
      * Otázky, které ten den Bára nahradila novější (CONTEXT: Nahrazení otázky), jsou v
      * `superseded_proposals`, nahrazení nepřidává záznam a neposouvá `seq`. Zůstávají tu i po
-     * odpovědi na nástupce, po restartu aplikace a při čtení staršího dne s `date`. Pole chybí, když
-     * ten den žádná otázka nahrazena nebyla.
+     * odpovědi na nástupce, po restartu aplikace a při čtení staršího dne s `date`. Prázdný seznam
+     * znamená, že ten den žádná otázka nahrazena nebyla. Den, kde byla jen stopa, `previous_day` nenabídne.
      */
     public function day(ConversationDayRequest $request, Conversation $conversation): ConversationDayResource
     {

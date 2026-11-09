@@ -50,7 +50,7 @@ function dayOf(mixed $test, string $token, string $company, ?string $date = null
 /** @return list<string> ID nahrazených otázek ve stopě dne */
 function tracedIn(TestResponse $day): array
 {
-    return array_column($day->assertOk()->json('superseded_proposals') ?? [], 'proposal_id');
+    return array_column($day->assertOk()->json('superseded_proposals'), 'proposal_id');
 }
 
 /** @return array<string, array<string, mixed>> návrhy z výpisu podle ID */
@@ -85,14 +85,14 @@ it('nahrazená otázka nechá stopu ve dni bez ťuknutí a bez nového záznamu'
         ->and($day->json('entries'))->toBe([]);
 });
 
-it('den bez nahrazení pole nemá, ani když Bára otázku jen stáhne', function () {
+it('den bez nahrazení má prázdnou stopu, ani když Bára otázku jen stáhne', function () {
     $withdrawn = Proposals::question($this->firm, $this->room);
     expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->firm->id), $withdrawn, (string) Str::uuid7())->ok())->toBeTrue();
 
     $day = dayOf($this, $this->token, $this->companyId)->assertOk();
 
     ApiContract::matches($day, 'GET', CONVERSATION_DAY);
-    expect($day->json())->not->toHaveKey('superseded_proposals');
+    expect($day->json('superseded_proposals'))->toBe([]);
 });
 
 it('stopa zůstane po odpovědi na nástupce, kdy výpis žádnou otázku nenese', function () {
@@ -122,6 +122,27 @@ it('stopa patří ke dni nahrazení v pásmu firmy, i když otázka vznikla dř�
 
     expect(tracedIn(dayOf($this, $this->token, $this->companyId, '2026-11-09')))->toBe([])
         ->and(tracedIn(dayOf($this, $this->token, $this->companyId, '2026-11-10')))->toBe([$old]);
+});
+
+it('nahrazení přesně o půlnoci firmy patří k novému dni', function () {
+    $old = Proposals::question($this->firm, $this->room);
+    // 23:00 UTC je 10. 11. 00:00 v Praze: spodní mez dne platí, horní ne.
+    $this->travelTo('2026-11-09 23:00:00');
+    replaceOpenQuestion($this->firm, $this->room, $old);
+
+    expect(tracedIn(dayOf($this, $this->token, $this->companyId, '2026-11-09')))->toBe([])
+        ->and(tracedIn(dayOf($this, $this->token, $this->companyId, '2026-11-10')))->toBe([$old]);
+});
+
+it('stopy jsou podle času nahrazení, ne podle pořadí zápisu', function () {
+    $later = Proposals::question($this->firm, $this->room);
+    $earlier = Proposals::question($this->firm, $this->room);
+    $this->travelTo('2026-11-09 10:00:00');
+    replaceOpenQuestion($this->firm, $this->room, $later);
+    $this->travelTo('2026-11-09 09:00:00');
+    replaceOpenQuestion($this->firm, $this->room, $earlier);
+
+    expect(tracedIn(dayOf($this, $this->token, $this->companyId)))->toBe([$earlier, $later]);
 });
 
 it('v řetězu nahrazení má stopu každý článek, od nejstaršího', function () {

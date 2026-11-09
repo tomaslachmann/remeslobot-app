@@ -8,6 +8,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
+use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
@@ -103,15 +104,29 @@ final readonly class ProposalEntries implements Consumer
         if ($said === null) {
             return;
         }
-        // TODO(#777): když kartu schválí kolega a odeslání selže, vlastník rozhovoru se to nedozví a kolegovi karta zmizí.
-        // Kartu nad společnou věcí může vyřídit i kolega: jeho rozhodnutí nejsou slova vlastníka rozhovoru.
-        if (! $this->privateSubject($proposal) && $this->decider($proposal) !== $userId) {
-            Log::info('Kartu vyřídil někdo jiný než vlastník rozhovoru.', ['proposal_id' => $proposal->id]);
+        // Rozhodnutí kolegy patří do rozhovoru jako zpráva od Báry (#777).
+        if (! $this->privateSubject($proposal) && ($decider = $this->decider($proposal)) !== $userId) {
+            if ($decider !== null) {
+                $this->colleagueNotice($event, $proposal, $userId);
+            }
 
             return;
         }
 
         $this->append($proposal, $userId, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
+    }
+
+    private function colleagueNotice(StoredEvent $event, Proposal $proposal, string $userId): void
+    {
+        // Text vychází jen z výsledku, bez volného textu z návrhu nebo z odmítnutí příkazu.
+        $text = match ($proposal->outcome) {
+            SettlementOutcome::Failed => 'Kolega kartu schválil, ale nepodařilo se mi to provést.',
+            SettlementOutcome::Declined => 'Kolega kartu zamítl.',
+            SettlementOutcome::Withdrawn => 'Kolega kartu zrušil.',
+            default => 'Kolega kartu vyřídil.',
+        };
+
+        $this->append($proposal, $userId, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_colleague_notice:{$proposal->id}"), $userId, TextAssistantKind::NAME, ['text' => $text]));
     }
 
     /** Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. */

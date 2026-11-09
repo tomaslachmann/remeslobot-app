@@ -7,8 +7,8 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 
 /**
  * Druh tvrzení, se kterým Bára věc nechává na řemeslníkovi (CONTEXT: Předání): řemeslník dostane
- * otázku, co zákazník chce. Když je to v odpovědi jediné tvrzení, zákazník dostane jen šablonu předání;
- * vedle jiných tvrzení odpověď normálně pokračuje a otázka vznikne vedle ní.
+ * otázku, co zákazník chce, pokud mu nestačí ta, kterou tah už položil ({@see questionSuffices()}). Když je to
+ * v odpovědi jediné tvrzení, zákazník dostane jen šablonu předání; vedle jiných tvrzení odpověď normálně pokračuje.
  * Nástroj ani brána se neptají, o který druh jde, jen jestli tohle umí.
  */
 interface HandsOff
@@ -29,8 +29,10 @@ interface HandsOff
     public function appliesIn(TurnSource $source): bool;
 
     /**
-     * Stačí řemeslníkovi otázka, kterou mu tah už položil ({@see TurnQuestion::askedIn()})? Pak další
-     * karta nevznikne a zákazník šablonu dostane dál.
+     * Stačí u tohoto tvrzení řemeslníkovi otázka, kterou mu tah už položil ({@see TurnQuestion::askedIn()})?
+     * Pak další karta nevznikne a zákazník šablonu dostane dál.
+     *
+     * @param  array<string, mixed>  $claim  tvrzení, kterému {@see ClaimKind::support()} dalo oporu
      */
-    public function questionSuffices(): bool;
+    public function questionSuffices(array $claim): bool;
 }

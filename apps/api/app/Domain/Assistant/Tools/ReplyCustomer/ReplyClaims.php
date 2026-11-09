@@ -197,7 +197,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     /** Stačí místo předání z téhle odpovědi otázka, kterou tah už položil? Rozhoduje modul druhu. */
     public function questionSuffices(ToolCall $call): bool
     {
-        return array_any(self::claims($call), fn (array $claim): bool => ($kind = $this->kindOf($claim)) instanceof HandsOff && $kind->questionSuffices());
+        return array_any(self::claims($call), fn (array $claim): bool => ($kind = $this->kindOf($claim)) instanceof HandsOff && $kind->questionSuffices($claim));
     }
 
     /**

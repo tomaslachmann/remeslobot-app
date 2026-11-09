@@ -155,7 +155,7 @@ it('2: dvojité ťuknutí je jedno rozhodnutí a opakovaná událost nepřidá t
         ->and(array_count_values(FollowUpTurns::outbound($this->company, $room))[CARD_REPLY])->toBe(1);
 });
 
-it('3: možnost s cenou jde řemeslníkovi ke schválení a sama neodejde; schválení další tah nespustí', function () {
+it('3: možnost s cenou odejde rovnou a druhá karta nevznikne (#830)', function () {
     $room = FollowUpTurns::room($this->company);
     $card = cardAsked($this->company, $room);
     $before = FollowUpTurns::outbound($this->company, $room);
@@ -163,6 +163,19 @@ it('3: možnost s cenou jde řemeslníkovi ke schválení a sama neodejde; schv�
 
     cardTapped($this, $card, CARD_PRICE);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+
+    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, $text])
+        ->and(FollowUpTurns::cards($this->company))->toBe([]);
+});
+
+it('3: možnost se slevou jde řemeslníkovi ke schválení a sama neodejde; schválení další tah nespustí', function () {
+    $room = FollowUpTurns::room($this->company);
+    $card = cardAsked($this->company, $room);
+    $before = FollowUpTurns::outbound($this->company, $room);
+    $text = 'Řemeslník vám dá slevu 10 %.';
+
+    cardTapped($this, $card, CARD_PRICE);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
     expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, ReplyTurns::PENDING_TEXT])
         ->and(FollowUpTurns::cards($this->company))->toHaveCount(1)

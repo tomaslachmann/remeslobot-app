@@ -29,8 +29,8 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * a tah skončí obyčejným předáním.
  *
  * Po odpovědi řemeslníka už není co předávat (#830): v navazujícím tahu tvrzení neplatí a Bára dostane
- * další pokus, aby zákazníkovi napsala, co z jeho slov platí. Když tah řemeslníkovi otázku už položil,
- * druhá karta nevznikne; zákazník šablonu dostane jako jindy.
+ * další pokus. Když tah řemeslníkovi otázku už položil, druhá karta nevznikne jen u tématu „něco jiného“
+ * bez slevy: sleva, reklamace a termín práce se u něj musí objevit, kód otázku tahu číst neumí (ADR 0041).
  *
  * TODO(#215): šablonu vybírá kód; model si ji zvolí (`template_id`), až budou `MessageTemplates`.
  * TODO(#273): `quote_id` je zatím vždy `null`, nabídky ještě nejsou.
@@ -48,7 +48,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     ];
 
     /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
-    private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Napiš zákazníkovi vlastními slovy, co z toho platí. Když ti v jeho slovech něco chybí, zeptej se ho.';
+    private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, nepiš mu.';
 
     public function name(): string
     {
@@ -108,9 +108,9 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
         return ! $source->followsUp();
     }
 
-    public function questionSuffices(): bool
+    public function questionSuffices(array $claim): bool
     {
-        return true;
+        return $claim['topic_kind'] === 'other' && $this->topic($claim)['requested_discount_bp'] === null;
     }
 
     public function topic(array $claim): array

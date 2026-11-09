@@ -101,17 +101,22 @@ final readonly class ConversationTurnSubject implements TurnSubject
     }
 
     /**
-     * Shrnutí a záznamy po něm, bez něj poslední záznamy. Shrnutí, které sahá za první vstup tahu
-     * (tah se obnovil pozdě), se nepoužije: mluvilo by o tom, co bylo až po vstupu.
+     * Shrnutí a záznamy po něm, bez něj poslední záznamy. Doslova má Bára vždy aspoň okno
+     * {@see self::HISTORY_LIMIT}, i když se kryje s poznámkami: čísla a časy v poznámkách nejsou.
+     * Shrnutí, které sahá za první vstup tahu (tah se obnovil pozdě), se nepoužije: mluvilo by
+     * o tom, co bylo až po vstupu. Vypnuté shrnutí se nepoužije vůbec.
      *
      * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>}
      */
     private function history(TurnInputs $inputs, string $timezone): array
     {
-        $firstSeq = ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq');
-        $summary = ConversationSummary::query()->where('to_seq', '<', $firstSeq)->first();
+        $firstSeq = ConversationEntry::query()->whereKey($inputs->first()->id)->first()->seq ?? 0;
+        $summary = config()->boolean('ai.conversation_summary.enabled')
+            ? ConversationSummary::query()->where('user_id', UserContext::active())->where('to_seq', '<', $firstSeq)->first()
+            : null;
+        $after = $summary === null ? null : min($summary->to_seq, $firstSeq - 1 - self::HISTORY_LIMIT);
         $entries = ConversationEntry::query()->where('seq', '<', $firstSeq)
-            ->when($summary, fn (Builder $query, ConversationSummary $kept) => $query->where('seq', '>', $kept->to_seq))
+            ->when($after !== null, fn (Builder $query) => $query->where('seq', '>', $after))
             ->orderByDesc('seq')->limit($summary === null ? self::HISTORY_LIMIT : self::HISTORY_AFTER_SUMMARY_LIMIT)
             ->get()->reverse()->values()->all();
 

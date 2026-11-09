@@ -33,6 +33,8 @@ use Illuminate\Support\Facades\RateLimiter;
  *
  * Že shrnutí neopisuje čísla, ceny, časy ani sliby, říká `summary.md` a kód to nekontroluje (ADR 0041).
  *
+ * TODO(#840): eval, který neopisování hlídá, zatím chybí.
+ *
  * TODO(#68): hledání v záznamech a kartách, ať si Bára přesnou hodnotu ze shrnutí dohledá podle `seq`.
  *
  * @phpstan-type SummaryDraft array{prompt: Prompt, fromSeq: int, toSeq: int, previousToSeq: int|null}
@@ -91,7 +93,7 @@ final readonly class ConversationSummaryComposer
 
             return;
         }
-        $text = self::text($reply);
+        $text = $reply->outputText('summary', self::MAX_LENGTH);
         if ($text === null) {
             Log::warning('Model vrátil místo shrnutí rozhovoru nepoužitelnou odpověď, platí záznamy.', ['company_id' => $companyId, 'user_id' => $owner]);
 
@@ -125,7 +127,8 @@ final readonly class ConversationSummaryComposer
 
         return [
             'prompt' => $this->prompt($data),
-            'fromSeq' => $current->from_seq ?? $picked[0]->seq,
+            // Přeskočené záznamy (mezera nad MAX_ENTRIES): začátek se posune, rozsah je souvislý.
+            'fromSeq' => $current !== null && $picked[0]->seq === $current->to_seq + 1 ? $current->from_seq : $picked[0]->seq,
             'toSeq' => $picked[count($picked) - 1]->seq,
             'previousToSeq' => $current?->to_seq,
         ];
@@ -144,13 +147,5 @@ final readonly class ConversationSummaryComposer
             thinking: $this->model->thinking(),
             stablePrefix: [PrefixSegment::short((string) file_get_contents(__DIR__.'/summary.md'))],
         );
-    }
-
-    private static function text(Reply $reply): ?string
-    {
-        $answer = json_decode($reply->text(), true);
-        $text = is_array($answer) && is_string($answer['summary'] ?? null) ? trim($answer['summary']) : '';
-
-        return $text === '' || mb_strlen($text) > self::MAX_LENGTH ? null : $text;
     }
 }

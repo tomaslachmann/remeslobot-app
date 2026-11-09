@@ -98,6 +98,18 @@ final readonly class Reply
     }
 
     /**
+     * Textové pole odpovědi podle schématu, bez okrajových mezer. `null`, když odpověď není JSON
+     * objekt (třeba uříznutá), pole chybí, je prázdné nebo delší než `$maxLength`.
+     */
+    public function outputText(string $field, int $maxLength): ?string
+    {
+        $output = json_decode($this->text(), true);
+        $value = is_array($output) && is_string($output[$field] ?? null) ? trim($output[$field]) : '';
+
+        return $value === '' || mb_strlen($value) > $maxLength ? null : $value;
+    }
+
+    /**
      * @return list<ToolCall>
      */
     public function toolCalls(): array

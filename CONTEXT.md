@@ -558,7 +558,7 @@ _Kód_: ConversationRead
 _Avoid_: přečteno, last seen
 
 **Shrnutí rozhovoru**:
-Poznámky, které si parťák píše ze starší části rozhovoru, aby po půl dni nezapomněl, o čem s řemeslníkem mluvil. Vzniká na pozadí po 30 nových záznamech, záznamy rozhovoru zůstávají beze změny a na ně i na karty se odkazuje; čísla, ceny, časy a sliby neopisuje. Sám není věc ani záznam rozhovoru.
+Poznámky, které si parťák píše ze starší části rozhovoru, aby po půl dni nezapomněl, o čem s řemeslníkem mluvil. Vzniká na pozadí, když se v rozhovoru nasbírá dost nových záznamů; záznamy rozhovoru zůstávají beze změny a na ně i na karty se odkazuje; čísla, ceny, časy a sliby neopisuje. Sám není věc ani záznam rozhovoru.
 _Kód_: ConversationSummary
 _Avoid_: kompakce, souhrn
 

@@ -147,6 +147,30 @@ it('po výmazu nebo výpadku se nedohání celá historie, jen poslední záznam
         ->toBe(range($to - ConversationSummaryComposer::MAX_ENTRIES + 1, $to));
 });
 
+it('při mezeře v záznamech shrnutí netvrdí, že je pokrývá: začátek se posune', function () {
+    $total = ConversationSummaryComposer::MAX_ENTRIES + 40;
+    Conversations::assistantTexts($this->company, $this->userId, $total);
+    ConversationSummaries::keep($this->company->id, $this->userId, 1, 10);
+    $model = FakeModel::swap([ConversationSummaries::reply('Dlouhý rozhovor.')]);
+
+    ConversationSummaries::compose($this->company->id, $this->userId);
+
+    $to = $total - ConversationSummaryComposer::KEPT_VERBATIM;
+    $kept = ConversationSummaries::kept($this->company->id, $this->userId);
+    expect(ConversationSummaries::prompts($model))->toHaveCount(1)
+        ->and([$kept?->from_seq, $kept?->to_seq])->toBe([$to - ConversationSummaryComposer::MAX_ENTRIES + 1, $to]);
+});
+
+it('job, který čekal ve frontě, po vypnutí shrnutí model nevolá', function () {
+    $model = FakeModel::swap();
+    Conversations::assistantTexts($this->company, $this->userId, ConversationSummaryComposer::THRESHOLD);
+    config(['ai.conversation_summary.enabled' => false]);
+
+    (new ComposeConversationSummary($this->company->id, $this->userId))->handle(app(ConversationSummaryComposer::class));
+
+    expect($model->prompts())->toBe([]);
+});
+
 it('když model selže nebo vrátí nepoužitelnou odpověď, shrnutí nevznikne a nic se nerozbije', function (Closure $reply) {
     FakeModel::swap([$reply]);
     Conversations::assistantTexts($this->company, $this->userId, ConversationSummaryComposer::THRESHOLD);

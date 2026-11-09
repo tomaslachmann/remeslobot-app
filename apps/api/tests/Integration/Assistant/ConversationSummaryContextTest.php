@@ -8,6 +8,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Conversation\ConversationSummaries;
 use Tests\Support\Conversations;
+use Tests\Support\Proposals;
 
 /*
  * Co si Bára pamatuje v dalším tahu (#807): shrnutí a záznamy po něm, bez shrnutí okno posledních
@@ -20,6 +21,7 @@ afterEach(fn () => Turns::repairInserts());
 
 beforeEach(function () {
     TradesmanTurns::install();
+    config(['ai.conversation_summary.enabled' => true]);
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $this->scene = Appointments::scene();
 });
@@ -39,13 +41,44 @@ function summaryHistory(array $conversation): array
 }
 
 it('tah dostane shrnutí a záznamy po jeho konci', function () {
-    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 25);
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 45);
     ConversationSummaries::keep($this->scene->company->id, $this->scene->workerId, 1, 20, 'Řešili jste dlažbu u Nováků (záznam 3).');
 
     $conversation = summaryConversation(TradesmanTurns::ask($this->scene, 'Co Novákovi?', [Reply::withText('Dlažbu.')]));
 
     expect($conversation['history_summary'])->toBe(['from_seq' => 1, 'to_seq' => 20, 'text' => 'Řešili jste dlažbu u Nováků (záznam 3).'])
-        ->and(summaryHistory($conversation))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(21, 25)));
+        ->and(summaryHistory($conversation))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(21, 45)));
+});
+
+it('hned po shrnutí má tah pořád aspoň dvacet posledních záznamů doslova', function () {
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 30);
+    ConversationSummaries::keep($this->scene->company->id, $this->scene->workerId, 1, 20);
+
+    $conversation = summaryConversation(TradesmanTurns::ask($this->scene, 'Co Novákovi?', [Reply::withText('Dlažbu.')]));
+
+    expect($conversation['history_summary']['to_seq'])->toBe(20)
+        ->and(summaryHistory($conversation))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(11, 30)));
+});
+
+it('vypnuté shrnutí se v tahu neobjeví a platí okno', function () {
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 45);
+    ConversationSummaries::keep($this->scene->company->id, $this->scene->workerId, 1, 20);
+    config(['ai.conversation_summary.enabled' => false]);
+
+    $conversation = summaryConversation(TradesmanTurns::ask($this->scene, 'Co Novákovi?', [Reply::withText('Dlažbu.')]));
+
+    expect($conversation)->not->toHaveKey('history_summary')
+        ->and(summaryHistory($conversation))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(26, 45)));
+});
+
+it('tah nevidí shrnutí kolegy', function () {
+    $colleague = Proposals::tradesman($this->scene->company);
+    Conversations::assistantTexts($this->scene->company, $colleague, 1);
+    ConversationSummaries::keep($this->scene->company->id, $colleague, 1, 1, 'Poznámky kolegy.');
+
+    $conversation = summaryConversation(TradesmanTurns::ask($this->scene, 'Co Novákovi?', [Reply::withText('Dlažbu.')]));
+
+    expect($conversation)->not->toHaveKey('history_summary');
 });
 
 it('bez shrnutí zůstává okno posledních dvaceti záznamů a klíč chybí', function () {

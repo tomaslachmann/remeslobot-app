@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Cache;
  *   `cache.lock_store`): druhé shrnutí téhož by jen utratilo peníze. Požadavek, který mezitím
  *   přijde, se zahodí a o nové požádá další záznam.
  * - Zkouší se jednou: shrnutí není povinnost, do té doby platí záznamy v historii.
- * - Vypnuté shrnutí (`ai.conversation_summary.enabled`, testy) nepošle nic.
+ * - Vypnuté shrnutí (`ai.conversation_summary.enabled`, testy) nepošle nic a job, který ve frontě
+ *   čekal, model nevolá.
  */
 final class ComposeConversationSummary implements ShouldBeUnique, ShouldQueue
 {
@@ -55,6 +56,8 @@ final class ComposeConversationSummary implements ShouldBeUnique, ShouldQueue
 
     public function handle(ConversationSummaryComposer $composer): void
     {
-        $composer->compose($this->companyId, $this->userId);
+        if (config()->boolean('ai.conversation_summary.enabled')) {
+            $composer->compose($this->companyId, $this->userId);
+        }
     }
 }

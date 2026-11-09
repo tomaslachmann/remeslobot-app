@@ -29,8 +29,8 @@ use Tests\Support\Proposals;
 
 /*
  * Karta z tahu nad místností má po vyřízení místo v rozhovoru toho, kdo ji vyřídil (#802, zakladatel
- * 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní v dalším tahu ví, ale sama nic
- * nepíše. Konzumenti vidí jen commitnuté události, proto čistá databáze.
+ * 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní v dalším tahu ví a po úspěšném
+ * odeslání sama nic nepíše. Konzumenti vidí jen commitnuté události, proto čistá databáze.
  */
 
 uses(CleanDatabase::class);
@@ -114,14 +114,28 @@ it('karta z tahu pro zákazníka: po vyřízení je jen odkaz v rozhovoru toho, 
     outcomeDecide($this->scene, $card = customerCard($this->scene), $decision);
 
     expectOutcomeWithoutTurn($this->scene);
-    expect(TradesmanTurns::api($this->scene)[0])->toMatchArray(['proposal_id' => $card, 'text' => null, 'block' => null, 'turn_id' => null]);
+    expect(TradesmanTurns::entries($this->scene))->toHaveCount(1);
+    expect(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => ConversationEntry::query()->sole()->proposal_id)))->toBe($card);
 })->with(['schválení' => 'approve', 'zamítnutí' => 'decline']);
 
-it('karta z tahu pro zákazníka: schválení, které neprošlo, má taky místo a tah nevznikne', function () {
+it('karta z tahu pro zákazníka: schválení, které neprošlo, má taky místo v rozhovoru', function () {
     outcomeDecide($this->scene, $card = customerCard($this->scene, ['fail' => true]), 'approve');
 
-    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed);
-    expectOutcomeWithoutTurn($this->scene);
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(outcomeKinds($this->scene))->toBe(['proposal_outcome']);
+});
+
+it('API: záznam výsledku karty aplikaci místo karty nedává, odkaz na návrh je null', function () {
+    outcomeDecide($this->scene, customerCard($this->scene), 'approve');
+
+    expect(TradesmanTurns::api($this->scene)[0])->toMatchArray(['kind' => 'proposal_outcome', 'proposal_id' => null, 'text' => null, 'block' => null, 'turn_id' => null]);
+});
+
+it('API: odkaz na kartu z rozhovoru s řemeslníkem pořád místo karty dává', function () {
+    $scene = $this->scene;
+    $card = outcomeRaise($scene->company, Turns::finished($scene->company, AssistantMode::Tradesman, $scene->workerId, 'conversation'), 'room', Proposals::room($scene->company));
+
+    expect(TradesmanTurns::api($scene)[0])->toMatchArray(['kind' => 'proposal_ref', 'proposal_id' => $card]);
 });
 
 it('karta z tahu pro zákazníka: ťuknutí na zrušení má místo, stažení Bárou ne', function () {

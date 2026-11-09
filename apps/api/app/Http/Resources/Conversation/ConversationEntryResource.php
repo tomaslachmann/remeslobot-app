@@ -12,8 +12,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Záznam rozhovoru pro aplikaci. Co je v `text` a `block`, říká druh záznamu (`kind`): text
- * řemeslníka a parťáka má `text`, blok má `block`, odkaz na návrh `proposal_id` a na krok deníku
- * `step_id`; ostatní pole jsou null. Blok má druh (`block.type`) a sloty podle druhu
+ * řemeslníka a parťáka má `text`, blok má `block`, místo karty návrhu v rozhovoru `proposal_id` a krok deníku
+ * `step_id`; ostatní pole jsou null. Záznam, který místem karty není (říká to druh), `proposal_id` nemá. Blok má druh (`block.type`) a sloty podle druhu
  * (`block.slots`); tvar slotů každého druhu je schéma jeho modulu v `app/Domain/Conversation/Blocks`
  * a kontrakt ho popisuje sjednocením podle `type` (`ConversationBlock`).
  * `author` říká, kdo záznam psal. `seq` je pořadí v rozhovoru napříč dny (kurzor pro dočtení),
@@ -48,7 +48,8 @@ final class ConversationEntryResource extends JsonResource
             'text' => $view->text,
             /** @var ConversationBlock|null */
             'block' => self::block($view),
-            'proposal_id' => $entry->proposal_id,
+            /** Návrh, jehož karta má v rozhovoru místo na tomto záznamu; `null`, když záznam místem karty není. */
+            'proposal_id' => $view->placesProposal ? $entry->proposal_id : null,
             'step_id' => $entry->step_id,
             'turn_id' => $entry->turn_id,
             'thinking' => $view->thinking?->body(),

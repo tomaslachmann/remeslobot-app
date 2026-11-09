@@ -30,7 +30,7 @@ final readonly class Things
     }
 
     /**
-     * Jména druhů záznamů, které jsou věcí (píše je parťák nebo systém), pro konzumenty logu,
+     * Jména druhů záznamů, které jsou věcí (píše je parťák nebo systém, kromě {@see NotAThing}), pro konzumenty logu,
      * kteří znají jen druh záznamu z události.
      *
      * @return list<string>

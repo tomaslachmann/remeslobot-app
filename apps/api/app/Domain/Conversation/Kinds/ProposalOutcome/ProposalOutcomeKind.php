@@ -12,8 +12,8 @@ use App\Domain\Conversation\Kinds\NotAThing;
 /**
  * Karta z tahu nad místností, kterou řemeslník vyřídil (#802): odkaz `proposal_id`, prázdný obsah. Jak
  * dopadla a co odešlo, se čte z návrhu, takže text zákazníka se do rozhovoru nekopíruje. Píše ho systém
- * a tah nespouští: Bára o kartě ví v dalším tahu, ale sama nenaváže. Aplikace ho neukazuje, kartu
- * řemeslník právě viděl.
+ * a sám tah nespouští: Bára o kartě ví v dalším tahu. Aplikace ho neukazuje a není to místo karty:
+ * vyřízená karta zůstane, kde byla, proto aplikace odkaz na návrh nedostane.
  */
 final readonly class ProposalOutcomeKind implements NotAThing
 {
@@ -37,6 +37,6 @@ final readonly class ProposalOutcomeKind implements NotAThing
 
     public function view(ConversationEntry $entry): EntryView
     {
-        return new EntryView;
+        return new EntryView(placesProposal: false);
     }
 }

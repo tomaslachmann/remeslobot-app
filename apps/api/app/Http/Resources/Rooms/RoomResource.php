@@ -36,17 +36,28 @@ final class RoomResource extends JsonResource
     {
         return [
             'id' => $this->resource->id,
-            'person' => $this->person === null ? null : [
-                'id' => $this->person->id,
-                'name' => $this->person->display_name,
-                'short_name' => $this->person->short_name,
-                'initial' => $this->person->initial,
-                'name_forms' => $this->person->name_forms,
-                'identifier' => $this->person->shownIdentifier(),
-            ],
+            'person' => $this->person === null ? null : self::person($this->person),
             'jobs' => RoomJobResource::collection($this->jobs),
             'channels' => $this->offer->channels,
             'reply_channel' => $this->offer->replyChannel,
+        ];
+    }
+
+    /**
+     * Člověk místnosti ve tvaru pro aplikaci, stejný v hlavičce místnosti i na kartě návrhu.
+     * `identifiers` hromadně načti předem.
+     *
+     * @return array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null}
+     */
+    public static function person(Person $person): array
+    {
+        return [
+            'id' => $person->id,
+            'name' => $person->display_name,
+            'short_name' => $person->short_name,
+            'initial' => $person->initial,
+            'name_forms' => $person->name_forms,
+            'identifier' => $person->shownIdentifier(),
         ];
     }
 }

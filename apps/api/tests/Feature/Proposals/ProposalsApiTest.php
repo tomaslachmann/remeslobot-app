@@ -67,17 +67,18 @@ it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a č
 
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals");
     $turn = fn (string $id) => Proposals::load(Companies::find($this->company), $id)->turn_id;
+    $customer = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/rooms/{$this->room}")->assertOk()->json('person');
 
     $list->assertOk()->assertExactJson(['proposals' => [
         [
-            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room, 'turn_id' => $turn($question),
+            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room, 'customer' => $customer, 'turn_id' => $turn($question),
             'payload' => ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']],
             'appointments' => [],
             'answer_options' => [['option' => 'zítra'], ['option' => 'v pátek']], 'free_text_field' => 'text',
             'requires_signature' => false, 'created_at' => '2026-11-09T08:15:00Z',
         ],
         [
-            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room, 'turn_id' => $turn($approval),
+            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room, 'customer' => $customer, 'turn_id' => $turn($approval),
             'payload' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
             'appointments' => [],
             'answer_options' => [['decision' => 'approve'], ['decision' => 'decline']], 'free_text_field' => null,
@@ -338,7 +339,7 @@ it('potvrzení zrušení cizího návrhu vrátí 404 a návrh zůstane otevřen�
     expect(Proposals::load($company, $id)->status)->toBe(ProposalStatus::CancelOffered);
 });
 
-it('vrací uložený payload ve tvaru pro daný druh a room_id jen pro místnost', function (string $type, array $payload, string $subject) {
+it('vrací uložený payload ve tvaru pro daný druh a room_id místnosti zákazníka', function (string $type, array $payload, string $subject) {
     $company = Companies::find($this->company);
     $subjectId = match ($subject) {
         'room' => $this->room,
@@ -354,12 +355,12 @@ it('vrací uložený payload ve tvaru pro daný druh a room_id jen pro místnost
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
 
     $list->assertJsonPath('proposals.0.id', $id)->assertJsonPath('proposals.0.type', $type)
-        ->assertJsonPath('proposals.0.room_id', $subject === 'room' ? $subjectId : null);
+        ->assertJsonPath('proposals.0.room_id', $subject === 'conversation' ? null : $this->room);
     expect($list->json('proposals.0.payload'))->toEqual($payload);
     ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 })->with([
     'notice bez místnosti' => ['notice', ['text' => 'Hotovo.'], 'conversation'],
-    'otázka k termínu bez místnosti' => ['question', ['kind' => 'text', 'text' => 'Platí termín?'], 'appointment'],
+    'otázka k termínu vede do místnosti zákazníka' => ['question', ['kind' => 'text', 'text' => 'Platí termín?'], 'appointment'],
     'approval bez textu' => ['approval', ['command' => ['type' => 'test_command', 'input' => ['fail' => true]]], 'room'],
     'question text bez možností' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?'], 'room'],
     'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.'], 'room'],

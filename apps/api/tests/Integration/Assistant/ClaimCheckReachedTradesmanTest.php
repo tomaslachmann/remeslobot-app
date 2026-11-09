@@ -146,13 +146,45 @@ it('co v tahu nenastalo, oporu nemá: bez volání nástroje podklad není a odp
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
 });
 
-it('nástroj, který selhal, podklad nedá', function () {
-    $a = Companies::create('Hájek instalatérství');
+it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
+    $failing->call($this);
 
-    $model = reachedTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => '']);
-
+    // Sloupec, ne podklad kontroly: v místnosti bez člověka odpověď ke kontrole vůbec nedojde.
     expect(RecordingDecision::output('call_tool')->isError)->toBeTrue()
-        ->and(reachedFacts($model))->toBe([]);
+        ->and(DB::connection(Connections::OWNER)->table('assistant_turn_steps')->whereNotNull('reached_tradesman')->count())->toBe(0);
+})->with([
+    'poznámka bez textu' => [function () {
+        $a = Companies::create('Hájek instalatérství');
+
+        return reachedTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => '']);
+    }],
+    'odmítnuté podržení: čas je obsazený' => [function () {
+        $this->travelTo(Appointments::at('2026-11-09 10:00'));
+        $scene = Appointments::scene();
+        $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 09:00+01,2026-11-12 11:00+01)']);
+        GrantedAreas::install(false);
+
+        return reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Oprava podlahy', 'work'));
+    }],
+    'poptávka bez známého zákazníka' => [function () {
+        $a = Companies::create('Hájek instalatérství');
+
+        return reachedTurn($a, (string) Rooms::sms($a, null, 'Potřebuju vyměnit baterii.')->roomId, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie']);
+    }],
+]);
+
+it('dvě volání téhož nástroje v tahu: podklad jen jednou', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $model = FakeModel::swap([
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.'], id: 'call_first'),
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Pes je hodný.'], id: 'call_second'),
+        ReplyTurns::call('Předala jsem to řemeslníkovi, ozve se vám.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, ReplyTurns::room($a));
+
+    expect(reachedFacts($model))->toBe(reached(NoteFromCustomerTool::REACHED));
 });
 
 it('co se stalo v dřívějším tahu, oporu nedá', function () {
@@ -187,10 +219,16 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
     Turns::run($a, ReplyTurns::room($a));
 
     expect(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
-        'má oporu jen v tvrzení tradesman_question k téže věci, nebo v podkladu reached_tradesman.',
+        'Slib, že mu to předá nebo se ozve, má oporu v tvrzení tradesman_question k téže věci, nebo v podkladu reached_tradesman.',
+        'že to ověří a že se ona nebo řemeslník ozve, bez určení kdy.',
         'Cenu, slevu, termín ani dostupnost nepodpírá.',
+        'Podklad dokládá jen předání té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín).',
+        'Slib, že se ho zeptá nebo že mu předá něco dalšího (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
-        'Co v tahu nenastalo, oporu nemá',
+        'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je',
+        OpenEnquiryTool::REACHED.' = ',
+        NoteFromCustomerTool::REACHED.' = ',
+        HoldAppointmentTool::REACHED.' = ',
     );
 });
 

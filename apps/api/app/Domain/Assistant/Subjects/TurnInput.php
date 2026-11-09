@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
  * Jeden vstup tahu (zpráva, později diktát nebo událost). Obsah od zákazníka je nedůvěryhodný:
  * model ho dostane jen v obalu `{source, received_at, body}` (návrh §1.2, vrstva 6).
  *
- * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string}
+ * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
  * @phpstan-type InputEnvelope array{source: string, received_at: string, body: string, in_reply_to?: AnswerContext, from?: string}
  */
 final readonly class TurnInput

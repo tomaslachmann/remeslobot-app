@@ -74,6 +74,16 @@ final class Person extends Model
     }
 
     /**
+     * Jak člověka pojmenovat, když jméno nemá: jméno, jinak identifikátor, kterým se ukáže
+     * v aplikaci; `null`, když nemá ani jedno. Jediné místo pro „komu“ ve faktech o kartě (#805,
+     * #824). Hromadně načti `identifiers` předem.
+     */
+    public function shownName(): ?string
+    {
+        return $this->display_name ?? $this->shownIdentifier();
+    }
+
+    /**
      * Identifikátor, kterým se člověk bez jména ukáže v aplikaci (první, který dostal), v zápisu
      * pro čtení; `null`, když žádný nemá. Hromadně načti `identifiers` předem.
      */

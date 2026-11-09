@@ -25,6 +25,22 @@ final readonly class CustomerMessage
     ) {}
 
     /**
+     * Kdo a co chtěl jako data pro model se zdrojem (kanál), stejně jako historie místnosti: text
+     * zákazníka je nedůvěryhodný obsah, do modelu jde jen takhle (čekající i vyřízené karty, #644, #805).
+     *
+     * @return array{source: string, customer?: string, text: string, truncated?: true}
+     */
+    public function forModel(): array
+    {
+        return [
+            'source' => $this->channel,
+            ...($this->customer === null ? [] : ['customer' => $this->customer]),
+            'text' => $this->text,
+            ...($this->truncated ? ['truncated' => true] : []),
+        ];
+    }
+
+    /**
      * Patří zpráva do místnosti `$roomId`? Přesunutá zpráva patří do své původní i do té, kde je
      * teď, takže návrh z místnosti před přiřazením ji pozná.
      */

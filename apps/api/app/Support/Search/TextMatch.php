@@ -29,22 +29,30 @@ final class TextMatch
      */
     public const float WORD_SIMILARITY_THRESHOLD = 0.55;
 
+    /** Nejdelší dotaz v znacích, stejná mez jako `maxLength` ve schématu nástrojů; delší se ořízne. */
+    public const int MAX_LENGTH = 120;
+
     /** Nejvíc slov dotazu, která se posuzují po jednom; další se v podobnosti nezohlední. */
     private const int MAX_WORDS = 8;
 
     /**
      * Zúží dotaz na řádky, kde aspoň jeden ze `$columns` vyhovuje `$text`, a seřadí je podle
-     * skóre sestupně (další řazení volajícího se přidá za něj). Prázdný dotaz nevyhovuje nic.
+     * skóre sestupně (další řazení volajícího se přidá za něj). Prázdný dotaz nevyhovuje nic,
+     * dotaz delší než {@see self::MAX_LENGTH} se ořízne.
+     *
+     * Index: GIN indexy z migrace `add_text_search` zatím slouží jen části `like`. Podmínka je
+     * `or` s `word_similarity()`, který index nepoužije, takže dotaz čte řádky firmy po jednom;
+     * pro pilot to stačí (TODO(#119): výkon až s velkými firmami).
      *
      * @template TModel of \Illuminate\Database\Eloquent\Model
      *
      * @param  Builder<TModel>  $query
-     * @param  non-empty-list<string>  $columns  sloupce podle kódu, nikdy vstup uživatele
+     * @param  non-empty-list<string>  $columns  sloupce podle kódu, nikdy vstup uživatele; každý musí mít index z migrace `add_text_search` ve výrazu `f_unaccent(lower(sloupec))`, jinak hledání čte celou tabulku
      * @return Builder<TModel>
      */
     public static function apply(Builder $query, array $columns, string $text): Builder
     {
-        $text = trim($text);
+        $text = trim(mb_substr(trim($text), 0, self::MAX_LENGTH));
 
         if ($text === '') {
             return $query->whereRaw('false');

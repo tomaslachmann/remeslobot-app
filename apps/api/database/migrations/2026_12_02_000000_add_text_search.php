@@ -8,9 +8,11 @@ use Illuminate\Support\Facades\DB;
  * s překlepem a se zkráceným jménem. Obě jsou `contrib` rozšíření výchozího obrazu Postgresu.
  *
  * Samotný `unaccent()` je `STABLE` a do indexu nejde, proto `f_unaccent(text)` označená
- * `IMMUTABLE` (slovník se v běhu nemění; schéma je v názvu napevno, aby funkce nezávisela
+ * `IMMUTABLE` (slovník `unaccent` se po instalaci rozšíření nemění, takže stejný vstup dá vždy
+ * stejný výstup a index zůstane platný; jen výměna slovníku by vyžadovala `reindex`; schéma je v názvu napevno, aby funkce nezávisela
  * na `search_path`). GIN indexy leží nad `f_unaccent(lower(sloupec))`, přesně ve výrazu, který
- * skládá `App\Support\Search\TextMatch`. Migrace jde pustit na prázdné i naplněné databázi:
+ * skládá `App\Support\Search\TextMatch`. `lower()` převádí podle locale databáze; obraz `postgres:18` (compose i `ci.yml`) má
+ * `en_US.utf8`, ve kterém `lower('Č')` je `č` (hlídá `TextMatchTest`). Migrace jde pustit na prázdné i naplněné databázi:
  * rozšíření ani funkce se nepřepisují a indexy se staví nad existujícími řádky.
  */
 return new class extends Migration

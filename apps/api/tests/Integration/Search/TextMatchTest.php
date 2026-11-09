@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Jobs\Job;
 use App\Domain\People\PersonSearch;
 use App\Support\Search\TextMatch;
@@ -22,12 +24,17 @@ uses(CleanDatabase::class);
 const SEARCH_NAMES = [
     'Jan Dvořák', 'Jana Nováková', 'Petr Novák', 'Marie Novotná', 'Petr Novotný', 'Eva Svobodová', 'Petr Svoboda',
     'Pavel Horák', 'Karel Malý', 'Jan Procházka', 'Jan Kučera', 'Petr Černý', 'Jan Hájek', 'Hans Müller',
-    'Piotr Kowalski', 'Minh Nguyễn', 'SVJ Sluneční 12', 'SVJ Lipová 3', 'Hájek instalatérství s.r.o.', 'Ing. Zdeněk Pokorný',
+    'Piotr Kowalski', 'Minh Nguyễn', 'SVJ Sluneční 12', 'SVJ Lipová 3', 'Hájek instalatérství s.r.o.', 'Ing. Zdeněk Pokorný', 'Řehoř Šebesta',
 ];
 
 /** @return array<string, array{string, string, list<string>}> dotaz, hledané jméno, jména, která se nesmí objevit */
 dataset('search queries', [
     'bez diakritiky' => ['dvorak', 'Jan Dvořák', ['Pavel Horák', 'Petr Novák']],
+    'malé č proti velkému Č' => ['černý', 'Petr Černý', ['Karel Malý']],
+    'velké Ř proti malému ř' => ['ŘEHOŘ', 'Řehoř Šebesta', ['Jan Hájek']],
+    'Novák nepřivede Novotného' => ['Novák', 'Petr Novák', ['Petr Novotný', 'Marie Novotná']],
+    'Novotný nepřivede Nováka' => ['Novotný', 'Petr Novotný', ['Petr Novák', 'Jana Nováková']],
+    'Jan Novakova nepřivede Novotné' => ['Jan Novakova', 'Jana Nováková', ['Marie Novotná', 'Petr Novotný']],
     'ženský tvar bez diakritiky' => ['novakova', 'Jana Nováková', ['Petr Svoboda', 'Jan Dvořák']],
     'překlep' => ['Svobda', 'Petr Svoboda', ['Jan Dvořák', 'Jan Hájek']],
     'mužský tvar' => ['Novotny', 'Petr Novotný', ['Petr Novák', 'Pavel Horák']],
@@ -57,6 +64,23 @@ it('hledání lidí najde jméno bez diakritiky, s překlepem i v jiném tvaru a
 
     expect($found)->toContain($expected)->and(array_intersect($found, $forbidden))->toBe([]);
 })->with('search queries');
+
+it('dotaz se ořízne na mez schématu, aby like a tsvector nedostaly neomezený vstup', function () {
+    $bindings = TextMatch::apply(Job::query(), ['title'], str_repeat('a', 500))->getBindings();
+
+    expect($bindings)->not->toBeEmpty()
+        ->and(max(array_map(mb_strlen(...), $bindings)))->toBeLessThanOrEqual(TextMatch::MAX_LENGTH + 2);
+});
+
+it('podobnostní shoda není jistota: Svobda najde Svobodu jen jako kandidáta', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = People::create($company, 'Petr Svoboda', '+420777000001');
+
+    [$certain, $candidates] = CompanyContext::run($company->id, fn () => PersonTargets::certain(new ToolCall('call_1', 'get_person_contact', '{"name":"Svobda"}'), 5));
+
+    expect($certain)->toBeNull()
+        ->and(array_map(fn ($person) => $person->id, $candidates))->toBe([$id]);
+});
 
 it('přesná část jména se najde jako dřív, při shodě podle jména', function () {
     $company = Companies::create('Hájek podlahy');

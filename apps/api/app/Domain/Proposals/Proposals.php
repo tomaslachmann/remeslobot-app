@@ -202,12 +202,12 @@ final readonly class Proposals
 
     /**
      * Místnost zákazníka a její člověk u návrhů `$proposals`: kterou místnost má subjekt, říká
-     * jeho modul, jeden dotaz na druh subjektu.
+     * jeho modul, jeden dotaz na druh subjektu. Pro výpis karet a výtah historie rozhovoru (#805).
      *
      * @param  list<Proposal>  $proposals
      * @return array<string, array{room_id: string, customer: Person|null}> podle ID návrhu; návrh bez místnosti chybí
      */
-    private function customerRoomsOf(array $proposals): array
+    public function customerRoomsOf(array $proposals): array
     {
         $subjectIds = [];
         foreach ($proposals as $proposal) {

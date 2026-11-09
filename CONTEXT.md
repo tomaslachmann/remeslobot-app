@@ -557,6 +557,11 @@ Poslední záznam, který řemeslník ve svém rozhovoru skutečně viděl na ob
 _Kód_: ConversationRead
 _Avoid_: přečteno, last seen
 
+**Shrnutí rozhovoru**:
+Poznámky, které si parťák píše ze starší části rozhovoru, aby po půl dni nezapomněl, o čem s řemeslníkem mluvil. Vzniká na pozadí po 30 nových záznamech, záznamy rozhovoru zůstávají beze změny a na ně i na karty se odkazuje; čísla, ceny, časy a sliby neopisuje. Sám není věc ani záznam rozhovoru.
+_Kód_: ConversationSummary
+_Avoid_: kompakce, souhrn
+
 **Věta o změnách**:
 Jedna věta, kterou parťák řekne po otevření aplikace o tom, co se v rozhovoru stalo od Minule: jmenuje lidi a věci („Mezitím ti Horáková potvrdila středu a Novák zaplatil.“). Parťák ji skládá předem; dokud pro aktuální změny není hotová, řekne větu z počtů. Sama není věc.
 _Kód_: ChangeSentence

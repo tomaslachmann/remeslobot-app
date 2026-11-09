@@ -62,6 +62,8 @@
         <env name="AI_DRIVER" value="fake"/>
         <!-- Příprava věty o změnách by v synchronní frontě volala model uprostřed cizích testů; testy přípravy ji zapnou samy. -->
         <env name="AI_CHANGE_SENTENCE" value="false" force="true"/>
+        <!-- Shrnutí rozhovoru by v synchronní frontě volalo model uprostřed cizích testů; testy shrnutí ho zapnou samy. -->
+        <env name="AI_CONVERSATION_SUMMARY" value="false" force="true"/>
         <env name="FILES_SCANNER" value="fake"/>
         <env name="BUSINESS_REGISTER_DRIVER" value="fake"/>
         <env name="GEOCODING_DRIVER" value="fake"/>

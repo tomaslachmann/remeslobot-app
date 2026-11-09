@@ -10,8 +10,7 @@ use Illuminate\Support\Str;
 
 /**
  * Koho nástroj myslí: `person_id` z předchozího výsledku, jinak lidé podle jména `name` z volání.
- * Sdílí ho nástroje, které model posílá s člověkem podle jména (`visits`, `person_contact`,
- * `name_person`). Volá se v kontextu firmy.
+ * Sdílí ho nástroje, které model posílá s člověkem podle jména. Volá se v kontextu firmy.
  */
 final class PersonTargets
 {

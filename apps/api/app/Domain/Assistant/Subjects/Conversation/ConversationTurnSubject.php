@@ -83,12 +83,15 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $now = TurnClock::now();
         [$summary, $history] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
+        $memory = $this->memory->for($turn);
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.
             ...($name === null ? [] : ['tradesman_name' => $name]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
-            'memory' => $this->memory->for($turn),
+            // Co si Bára pamatuje (#69). Dokud nic, klíč chybí: prázdná paměť v kontextu vypadá jako místo,
+            // kam si umí zapsat, a pak to řemeslníkovi nabízí (#591).
+            ...($memory === [] ? [] : ['memory' => $memory]),
             // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.
             ...$this->waiting->of($turn->subjectId, $timezone),
             // Co si Bára pamatuje ze starší části rozhovoru (#807); dokud nic, klíč chybí.

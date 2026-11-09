@@ -4,8 +4,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Proposals\OpenProposal;
@@ -150,4 +153,22 @@ it('soukromý rozhovor: otázka z vlastního rozhovoru v kontextu je, z rozhovor
     openProposalsQuestion($scene, $colleague, 'Mám ti připomenout servis auta?', 'conversation');
 
     expect(array_column(openProposalsAsk($scene)['open_proposals'], 'id'))->toBe([$own]);
+});
+
+it('dokud si Bára nic nepamatuje, kontext rozhovoru o paměti nic nenese (#591)', function () {
+    expect(openProposalsAsk(Appointments::scene()))->not->toHaveKey('memory');
+});
+
+it('co si Bára pamatuje, v kontextu rozhovoru je (#591)', function () {
+    app()->instance(MemoryRecall::class, new class implements MemoryRecall
+    {
+        public function for(AssistantTurn $turn): array
+        {
+            return ['Fakturuje vždy do pátku.'];
+        }
+    });
+    // Subjekt tahu drží paměť z konstruktoru: registr subjektů se postaví znovu.
+    app()->forgetInstance(TurnSubjects::class);
+
+    expect(openProposalsAsk(Appointments::scene())['memory'])->toBe(['Fakturuje vždy do pátku.']);
 });

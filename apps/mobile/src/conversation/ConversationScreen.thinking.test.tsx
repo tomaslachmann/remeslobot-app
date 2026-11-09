@@ -311,3 +311,25 @@ it('karta počká, i když se přemýšlení přehrává déle než ticho', asyn
   await elapse(25_000, 130);
   expect(textsOf(screen)).toContain(CARD);
 });
+
+it('kolo z dřívějšího tahu + nová věta + konec kola = koule pro novou větu', async () => {
+  const { added, event, thought, thinkingNow } = await asked([]);
+  await thought();
+  await elapse(2_000);
+  await added(entry(3, 'tradesman', 'A co pozítří?'));
+  await event('text_delta', { text: SENTENCE });
+
+  await elapse(PLAYED + appearAfter + 100);
+
+  expect(thinkingNow()).toBe(true);
+});
+
+it('když je nejnovější odpověď, koule pod dřívější větou nezůstane: záznam nemá vazbu na otázku', async () => {
+  const { added, thinkingNow } = await asked();
+  await elapse(appearAfter);
+
+  await added(entry(3, 'tradesman', 'A co pozítří?'), entry(4, 'assistant', 'Hned to bude.', 'turn-0'));
+  await elapse(appearAfter + 100);
+
+  expect(thinkingNow()).toBe(false);
+});

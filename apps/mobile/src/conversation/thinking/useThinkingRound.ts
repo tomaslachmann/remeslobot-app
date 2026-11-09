@@ -25,6 +25,7 @@ export function useThinkingRound(today: readonly ConversationEntry[], settledSeq
     moving.current = !reduceMotion;
   }, [reduceMotion]);
 
+  // Jen nejnovější: asistentův záznam nemá vazbu na otázku a koule pod větou, na kterou žádný tah nepřijde, je horší než chvíle prázdna.
   const newest = today.at(-1);
   const awaited = settledSeq !== null && newest?.author === 'tradesman' && newest.seq > settledSeq ? newest.seq : null;
   const answer = settledSeq === null ? undefined : today.findLast((entry) => entry.author === 'assistant' && entry.text !== null && entry.seq > settledSeq);
@@ -32,10 +33,11 @@ export function useThinkingRound(today: readonly ConversationEntry[], settledSeq
   const answerTurn = answer?.turn_id ?? null;
 
   // I po konci kola: věta, která přišla, když ještě běželo, na kouli teprve čeká.
-  const takesSentence = state.round === null || state.round.sentenceSeq === 0;
+  const noRound = state.round === null;
+  const unclaimed = state.round?.sentenceSeq === 0;
   useEffect(() => {
-    if (awaited !== null && takesSentence) setState((current) => sentenceSeen(current, awaited, Date.now()));
-  }, [awaited, takesSentence]);
+    if (awaited !== null && (noRound || unclaimed)) setState((current) => sentenceSeen(current, awaited, Date.now()));
+  }, [awaited, noRound, unclaimed]);
 
   useEffect(() => {
     if (answerSeq !== undefined) setState((current) => answerRecorded(current, answerTurn, answerSeq, Date.now()));

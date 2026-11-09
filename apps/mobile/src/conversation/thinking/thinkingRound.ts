@@ -54,6 +54,9 @@ const roundFrom = (sentenceSeq: number, startedAt: number, appearsAt: number): T
   words: [],
 });
 
+/** Záznam věty může dorazit až po první myšlence jejího tahu; pozdější věta je nová, ne tahle. */
+const SENTENCE_LATE_BY_MS = 1_000;
+
 const concerns = (round: ThinkingRound, turnId: string | null) => round.turnId === null || round.turnId === turnId;
 
 /** Konec kola: co bylo slyšet, zůstane sbalené u tahu. Koule bez textu po sobě nic nenechá. */
@@ -67,14 +70,15 @@ function finish(state: ThinkingState): ThinkingState {
 
 /**
  * Řemeslník něco řekl: koule se ukáže, jestli do 0,4 s nepřijde odpověď. Běžící kolo nepřeruší, věta
- * počká, až skončí. Kolo, které začala až myšlenka, si větu vezme za svou: záznam věty dorazil později.
+ * počká, až skončí. Kolo, které právě začala myšlenka, si větu vezme za svou: záznam věty dorazil později.
+ * Kolo z dřívějšího tahu (znovu otevřený rozhovor, pokračování po tichu) běží déle a novou větu si nevezme.
  */
 export function sentenceSeen(state: ThinkingState, seq: number, now: number): ThinkingState {
   const { round } = state;
   if (seq <= state.lastSentenceSeq) return state;
   if (round === null) return { ...state, lastSentenceSeq: seq, round: roundFrom(seq, now, now + pace.appearAfter) };
 
-  return round.sentenceSeq === 0 ? { ...state, lastSentenceSeq: seq, round: { ...round, sentenceSeq: seq } } : state;
+  return round.sentenceSeq === 0 && now - round.startedAt <= SENTENCE_LATE_BY_MS ? { ...state, lastSentenceSeq: seq, round: { ...round, sentenceSeq: seq } } : state;
 }
 
 /** Kolo pro myšlenku, před kterou žádné neběželo. Tah, který po tichu pokračuje, naváže na svůj text a začátek. */

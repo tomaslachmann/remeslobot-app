@@ -161,3 +161,11 @@ it('tah, který po tichu pokračuje, naváže na svůj text a začátek', () => 
   const done = tick(answerStarted(resumed, 'turn-1', later), later + 60_000);
   expect(done.finished.get('turn-1')).toMatchObject({ text: `${THOUGHT}\n\nMáš volno.`, durationMs: 40_000 });
 });
+
+it('kolo z dřívější myšlenky si novou větu nevezme a po konci kola koule přijde', () => {
+  const earlier = thoughtHeard(noThinking, 'turn-1', THOUGHT, T0, true);
+  const during = sentenceSeen(earlier, 7, T0 + 5_000);
+
+  expect(during).toBe(earlier);
+  expect(sentenceSeen({ ...during, round: null }, 7, T0 + 6_000).round?.sentenceSeq).toBe(7);
+});

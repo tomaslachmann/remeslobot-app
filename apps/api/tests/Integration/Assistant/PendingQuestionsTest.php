@@ -239,7 +239,7 @@ it('tah s waiting_for nechá řemeslníkovi oznámení o místnosti, jedno, doku
     // Model nesouvisející dotaz přehlédl a nic dalšího nepoložil: řemeslník se to přesto dozví.
     $back('Tak co? A kolik bude stát montáž a přijedete v sobotu?');
     [$notice] = backNotices($company);
-    expect($notice->payload)->toBe(['text' => TurnQuestion::CUSTOMER_BACK])
+    expect($notice->payload)->toMatchArray(['text' => TurnQuestion::CUSTOMER_BACK])
         ->and($notice->subject_type)->toBe(RoomSubject::NAME)
         ->and($notice->subject_id)->toBe($room)
         ->and($notice->status)->toBe(ProposalStatus::Pending);

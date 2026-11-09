@@ -30,7 +30,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class TurnQuestion
 {
-    /** Text oznámení řemeslníkovi; odkaz na zprávy nese subjekt návrhu (místnost). */
+    /** Text oznámení řemeslníkovi; místnost nese subjekt návrhu, poslední zprávu tahu `customer_input_id` (#856). */
     public const string CUSTOMER_BACK = 'Zákazník se znovu ozval.';
 
     public function __construct(
@@ -103,7 +103,7 @@ final readonly class TurnQuestion
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
         ));
 
-        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject);
+        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject, $run->turn->lastInputId);
     }
 
     /**

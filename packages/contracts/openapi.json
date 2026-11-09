@@ -3486,6 +3486,10 @@
                                 "properties": {
                                     "text": {
                                         "type": "string"
+                                    },
+                                    "customer_input_id": {
+                                        "type": "string",
+                                        "format": "uuid"
                                     }
                                 },
                                 "required": [

@@ -209,6 +209,25 @@ it('týden: položka bez platného času do žádného řádku nepatří a čís
     ]);
 });
 
+it('týden: strop ořízne termíny, řádky dnů se počítají z těch, které se vešly', function () {
+    $brief = app(BlockTypes::class)->brief(new Block('schedule_week', ['appointments' => [
+        ...array_fill(0, 6, ['start' => '2026-11-09T08:00:00+01:00']),
+        ...array_fill(0, 6, ['start' => '2026-11-10T08:00:00+01:00']),
+    ]]))->body()['slots'];
+
+    expect(array_column($brief['appointments'], 'n'))->toBe([1, 1, 1, 1, 1, 1, 2, 2, 2, 2])
+        ->and($brief['omitted'])->toBe(2);
+});
+
+it('týden: pořadí řádku je podle kalendáře, i když termíny přijdou přeházené', function () {
+    $brief = app(BlockTypes::class)->brief(new Block('schedule_week', ['appointments' => [
+        ['start' => '2026-11-11T08:00:00+01:00'],
+        ['start' => '2026-11-09T08:00:00+01:00'],
+    ]]))->body()['slots']['appointments'];
+
+    expect(array_column($brief, 'n'))->toBe([2, 1]);
+});
+
 it('návštěvy: n 1 je ta nejnovější, jak je řemeslník vidí nahoře', function () {
     $newer = ['start' => '2026-11-05T08:00:00+01:00', 'end' => '2026-11-05T09:00:00+01:00'];
     $older = ['start' => '2026-10-13T08:00:00+02:00', 'end' => '2026-10-13T09:00:00+02:00'];

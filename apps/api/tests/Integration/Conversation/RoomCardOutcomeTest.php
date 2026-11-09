@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
@@ -118,11 +119,44 @@ it('karta z tahu pro zákazníka: po vyřízení je jen odkaz v rozhovoru toho, 
     expect(UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => ConversationEntry::query()->sole()->proposal_id)))->toBe($card);
 })->with(['schválení' => 'approve', 'zamítnutí' => 'decline']);
 
-it('karta z tahu pro zákazníka: schválení, které neprošlo, má taky místo v rozhovoru', function () {
-    outcomeDecide($this->scene, $card = customerCard($this->scene, ['fail' => true]), 'approve');
+it('neprovedené schválení: Bára napíše jednou a jen tomu, kdo kartu schválil', function () {
+    $scene = $this->scene;
+    $user = Companies::user();
+    Companies::addMember($scene->company, $user);
+    $colleague = $user->id;
+    $approver = new Appointments($scene->company, $colleague, $scene->customerId, $scene->jobId);
+    $other = Companies::create('Novák instalace');
+    Companies::addMember($other, $user);
+    $card = customerCard($scene, ['fail' => true]);
 
-    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(outcomeKinds($this->scene))->toBe(['proposal_outcome']);
+    expect(Proposals::answer($scene->company, $colleague, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+    outcomeDrain();
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed);
+    outcomeTurns(1);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->companyId === $scene->company->id
+        && $job->subjectType === 'conversation' && $job->subjectId === $colleague && $job->mode === AssistantMode::Tradesman);
+
+    $notice = 'Odpověď se neposlala. Podíváme se na ni spolu?';
+    $model = FakeModel::swap([Reply::withText($notice)]);
+    TradesmanTurns::run($approver);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+    expect($inputs)->toHaveCount(1)
+        ->and($inputs[0]['body'])->toBe('Schváleno, ale nešlo to: Testovací příkaz odmítnut.')
+        ->and($inputs[0]['in_reply_to']['question'])->toBe('Poslat odpověď?');
+
+    replayOutcome($scene, $card);
+    TradesmanTurns::run($approver);
+
+    outcomeTurns(1);
+    expect($model->prompts())->toHaveCount(1)
+        ->and(TradesmanTurns::entries($approver))->toBe([
+            ['proposal_outcome', []],
+            ['text_user', ['text' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.']],
+            ['text_assistant', ['text' => $notice]],
+        ])
+        ->and(outcomeKinds($scene))->toBe([])
+        ->and(Conversations::visible($other, $colleague))->toBe(0);
 });
 
 it('API: záznam výsledku karty aplikaci místo karty nedává, odkaz na návrh je null', function () {
@@ -190,14 +224,18 @@ it('Bára v dalším tahu výsledek karty má v historii a vstupem je jen nová 
         ->and(json_encode($model->prompts()[0], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain($card);
 });
 
-it('opakované zpracování vyřízené karty druhý záznam nezaloží', function () {
-    outcomeDecide($this->scene, $card = customerCard($this->scene), 'approve');
-
-    CompanyContext::run($this->scene->company->id, function () use ($card) {
+function replayOutcome(Appointments $scene, string $card): void
+{
+    CompanyContext::run($scene->company->id, function () use ($card) {
         $row = DB::table('domain_events')->where('type', 'proposal.settled')->where('aggregate_id', $card)->first();
         app(ProposalEntries::class)->handle(StoredEvent::fromRow($row, app(EventTypes::class)));
     });
     outcomeDrain();
+}
+
+it('opakované zpracování vyřízené karty druhý záznam nezaloží', function () {
+    outcomeDecide($this->scene, $card = customerCard($this->scene), 'approve');
+    replayOutcome($this->scene, $card);
 
     expectOutcomeWithoutTurn($this->scene);
 });
@@ -207,7 +245,7 @@ it('izolace firem: karta firmy A s tahem pro zákazníka firmy B do žádného r
     $company = $this->scene->company;
     $room = Proposals::room($company);
 
-    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($other, AssistantMode::Customer, $room), 'room', $room), 'approve');
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($other, AssistantMode::Customer, $room), 'room', $room, ['fail' => true]), 'approve');
 
     expect(outcomeKinds($this->scene))->toBe([]);
     outcomeTurns(0);

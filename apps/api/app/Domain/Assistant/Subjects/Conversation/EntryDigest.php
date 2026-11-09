@@ -6,9 +6,13 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
@@ -72,7 +76,7 @@ final readonly class EntryDigest
      * není. Čte ve firmě z kontextu volajícího.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return array<string, array{question: string, asked_at: string|null}>
+     * @return array<string, array{question: string, asked_at: string|null, customer?: string, approved_message?: string}>
      */
     public function questionsAnswered(array $entries): array
     {
@@ -90,11 +94,34 @@ final readonly class EntryDigest
             $type = $this->types->get($proposal->type);
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
             if ($question !== null) {
-                $questions[$entry->id] = ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)];
+                $questions[$entry->id] = [
+                    'question' => $question,
+                    'asked_at' => $this->raisedAt($proposal, $timezone),
+                    ...$this->failedReply($proposal),
+                ];
             }
         }
 
         return $questions;
+    }
+
+    /** @return array{customer?: string, approved_message?: string} */
+    private function failedReply(Proposal $proposal): array
+    {
+        $command = $proposal->payload['command'] ?? null;
+        if ($proposal->outcome !== SettlementOutcome::Failed || $proposal->subject_type !== RoomSubject::NAME
+            || ($command['type'] ?? null) !== CustomerReplyCommand::NAME) {
+            return [];
+        }
+
+        $customer = RoomCustomer::ofRooms([$proposal->subject_id])[$proposal->subject_id]['customer'] ?? null;
+        $name = $customer?->display_name ?? $customer?->shownIdentifier();
+        $text = $command['input']['reply']['text'] ?? null;
+
+        return [
+            ...($name === null ? [] : ['customer' => $name]),
+            ...(is_string($text) ? ['approved_message' => $text] : []),
+        ];
     }
 
     /**

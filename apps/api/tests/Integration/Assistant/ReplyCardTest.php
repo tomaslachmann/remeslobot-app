@@ -6,6 +6,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -25,7 +26,9 @@ use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -90,10 +93,15 @@ function replyCardRaised(Company $company, string $id): array
     return [$room, replyCards($company)[0]->id];
 }
 
-function replyCardApprove(Company $company, string $card): void
+function replyCardApprove(Company $company, string $card): string
 {
-    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
+    $userId = Proposals::tradesman($company);
+    Proposals::answer($company, $userId, $card, ['decision' => 'approve']);
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
+
+    return $userId;
 }
 
 it('bez povolení oblasti: karta s orientační cenou, zákazník hned „ověřím a ozvu se“, tah končí bez předání', function () {
@@ -141,6 +149,7 @@ it('po schválení odejde odpověď s cenou, kterou řemeslník na kartě viděl
     [$room, $card] = replyCardRaised($company, PriceList::confirmedItem($company));
 
     replyCardApprove($company, $card);
+    Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation');
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.'])
@@ -148,31 +157,35 @@ it('po schválení odejde odpověď s cenou, kterou řemeslník na kartě viděl
         ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('body', 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')->value('initiated_by')))->toBe('reply');
 });
 
-it('cena se mezi kartou a schválením změnila: odpověď neodejde a řemeslníkovi napíše Bára, jen v jeho firmě', function () {
+it('cena se po přípravě karty změnila: Bára dostane důvod, schválený text a příjemce', function () {
     $company = Companies::create('Hájek podlahy');
-    $other = Companies::create('Malíři');
     $id = PriceList::confirmedItem($company);
     [$room, $card] = replyCardRaised($company, $id);
     expect(PriceList::changePrice($company, $id, 90000)->ok())->toBeTrue();
 
-    replyCardApprove($company, $card);
+    $approver = replyCardApprove($company, $card);
     $settled = CompanyContext::run($company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
         ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
-        ->and(replyCardNotices($company))->toBe(['Tu odpověď jsem nakonec neposlala, mezitím se změnilo, o co se opírala. Mrkneš na to?'])
-        ->and(replyCardNotices($other))->toBe([])
+        ->and(replyCardNotices($company))->toBe([])
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->companyId === $company->id
+        && $job->subjectType === 'conversation' && $job->subjectId === $approver);
+    TradesmanTurns::install();
+    $model = FakeModel::swap([Reply::withText('Cena se mezitím změnila, tak jsem odpověď neposlala. Mám ji upravit?')]);
+    TradesmanTurns::run(new Appointments($company, $approver, '', ''));
+    $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
+
+    expect($input['body'])->toContain(ReplyClaims::CHANGED)
+        ->and($input['in_reply_to'])->toMatchArray([
+            'customer' => '+420 777 123 456',
+            'approved_message' => 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.',
+        ]);
 });
 
-it('zpráva o neodeslané odpovědi je v rodě a oslovení persony a při opakovaném provedení se nezdvojí', function () {
-    app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
-    {
-        public function of(string $companyId): AssistantPersona
-        {
-            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Formal);
-        }
-    });
+it('opakované odmítnutí odpovědi z karty nezaloží vedle rozhovoru oznámení', function () {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     [, $card] = replyCardRaised($company, $id);
@@ -184,7 +197,7 @@ it('zpráva o neodeslané odpovědi je v rodě a oslovení persony a při opakov
     $repeated = CompanyContext::run($company->id, fn () => app(CustomerReplyCommand::class)->execute(Actor::assistant($company->id)->under(VerdictCeiling::explicit()), $approved));
 
     expect($repeated->data['code'])->toBe(CustomerReplyCommand::CLAIMS_CHANGED)
-        ->and(replyCardNotices($company))->toBe(['Tu odpověď jsem nakonec neposlal, mezitím se změnilo, o co se opírala. Mrknete na to?']);
+        ->and(replyCardNotices($company))->toBe([]);
 });
 
 it('kontrola u karty najde slib bez tvrzení: karta nevznikne, model má další pokus, druhý projde na kartu', function () {

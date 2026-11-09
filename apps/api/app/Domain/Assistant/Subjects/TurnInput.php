@@ -22,7 +22,7 @@ final readonly class TurnInput
         /**
          * Na co vstup odpovídá: znění otázky, kterou parťák položil, a kdy se ptal (#703).
          *
-         * @var array{question: string, asked_at: string|null}|null
+         * @var array{question: string, asked_at: string|null, customer?: string, approved_message?: string}|null
          */
         public ?array $inReplyTo = null,
         /** Od koho vstup je, když to není zákazník ({@see self::FROM_TRADESMAN}); `source` je pak kanál, kterým Bára odpoví. */
@@ -32,7 +32,7 @@ final readonly class TurnInput
     /**
      * Obal pro model.
      *
-     * @return array{source: string, received_at: string, body: string, in_reply_to?: array{question: string, asked_at: string|null}, from?: string}
+     * @return array{source: string, received_at: string, body: string, in_reply_to?: array{question: string, asked_at: string|null, customer?: string, approved_message?: string}, from?: string}
      */
     public function envelope(): array
     {

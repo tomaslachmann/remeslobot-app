@@ -52,7 +52,7 @@ use LogicException;
  * se zástupnými místy a tvrzení. Před odesláním je port ({@see ApprovedClaims}) ověří znovu proti
  * aktuálnímu scénáři: když položka mezitím přestala platit nebo by text vyšel jinak, zpráva
  * neodejde, příkaz vrátí odmítnutí `claims_changed` s důvodem, návrh skončí „neprovedeno“ a
- * řemeslníkovi přijde zpráva, protože karta mu po schválení zmizí. Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
+ * schvalujícímu se Bára ozve v jeho rozhovoru (#823). Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
  * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
@@ -119,7 +119,10 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         $refusal = self::hasClaims($input['reply']) ? app(ApprovedClaims::class)->refusal($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply']) : null;
 
         if ($refusal !== null) {
-            $this->tellTradesman($actor, $command);
+            $turnId = Proposal::query()->whereKey($command->proposalId)->value('turn_id');
+            if (! is_string($turnId) || ! $this->origins->outcomeGoesToDecider($turnId)) {
+                $this->tellTradesman($actor, $command);
+            }
 
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }

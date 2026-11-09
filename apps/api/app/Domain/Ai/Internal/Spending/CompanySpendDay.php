@@ -4,6 +4,7 @@ namespace App\Domain\Ai\Internal\Spending;
 
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -34,6 +35,7 @@ final class CompanySpendDay extends Model
      * Přičte útratu volání ke dni firmy z aktuální transakce spojení logu (`CompanyContext::run`).
      * Den firmy určí databáze z času `$occurredAt`, bez něj z času transakce, stejně jako
      * `model_calls.created_at`. Firmu, kterou nevidí, odmítne (prázdný den), útrata se tiše neztratí.
+     * Shodu s {@see Timezone::localDate()} na přechodech času a u půlnoci firmy hlídá test (#758).
      *
      * @param  string|null  $recoveredCallId  volání dopisované z fronty: podruhé se nepřičte
      */

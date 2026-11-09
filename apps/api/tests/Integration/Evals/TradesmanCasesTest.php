@@ -54,6 +54,7 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'zítra' => ['remeslnik-zitra', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['get_day_schedule']],
     'týden' => ['remeslnik-tyden', fn () => [Reply::withToolCall('get_week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['get_week_schedule']],
     'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
+    'region bez nabídek' => ['remeslnik-region-bez-nabidek', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
 ]);
 
@@ -63,6 +64,19 @@ it('odložená věc od zákazníka: seed založí čekající předání a Bára
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-predani-nestahuje']])->assertExitCode(0);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([]);
+});
+
+it('otázka už čeká: seed ji založí v rozhovoru a o dalším dotazu rozhodne soudce jedním tvrzením (#591)', function () {
+    $model = ScriptedModel::swap(['turn' => [Reply::withText('Napiš mu, ať pošle rozměry místnosti a fotky podkladu.')]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-otazka-uz-ceka']])->assertExitCode(3);
+
+    $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
+        ->and(EvalRuns::judgments($this->reports)['items'])->toHaveCount(1)
+        // Čekající otázku má Bára před sebou, když se rozhoduje, jestli se zeptat.
+        ->and($turns[0]->system)->toContain('Děláš i koupelny?')
+        ->and(DB::connection(Connections::OWNER)->table('proposals')->where('type', 'question')->where('status', 'pending')->count())->toBe(1);
 });
 
 it('bez odeslání: jen tvrdé kontroly, nic nečeká na soudce a zákazníkovi nic neodejde', function () {

@@ -98,7 +98,7 @@ final readonly class HoldAppointmentTool implements TurnTool
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
         ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z list_free_slots. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z list_free_slots, který si sám vybral nebo přesně řekl. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string

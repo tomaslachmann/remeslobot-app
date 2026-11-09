@@ -33,10 +33,20 @@ final class SpokenTime
     /** Okamžik do věty s předložkou, v pásmu firmy („ve středu 11. listopadu ve 14:00“). */
     public static function on(CarbonImmutable $at, Timezone $timezone): string
     {
-        $local = $at->setTimezone($timezone->name);
-        $hour = in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v';
+        return self::onSameDay([$at], $timezone);
+    }
 
-        return self::onDay($timezone->localDate($at))." {$hour} ".$local->format('G:i');
+    /**
+     * Víc okamžiků téhož dne do věty, den jen jednou („v pondělí 16. listopadu v 8:00, v 10:00 nebo ve 13:00“).
+     *
+     * @param  non-empty-list<CarbonImmutable>  $times
+     */
+    public static function onSameDay(array $times, Timezone $timezone): string
+    {
+        $hours = array_map(fn (CarbonImmutable $at): string => self::atHour($at, $timezone), $times);
+        $last = array_pop($hours);
+
+        return self::onDay($timezone->localDate($times[0])).' '.($hours === [] ? $last : implode(', ', $hours)." nebo {$last}");
     }
 
     /** Okno téhož dne do věty, v pásmu firmy („ve středu 18. listopadu od 8:00 do 16:00“). */
@@ -59,6 +69,14 @@ final class SpokenTime
         $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'EEEE d. M.');
 
         return (string) $formatter->format($date->utcMidnight());
+    }
+
+    /** Hodina s předložkou („v 8:00“, „ve 13:00“). */
+    private static function atHour(CarbonImmutable $at, Timezone $timezone): string
+    {
+        $local = $at->setTimezone($timezone->name);
+
+        return (in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v').' '.$local->format('G:i');
     }
 
     private static function formatted(DateTimeImmutable $at, Timezone $timezone, string $pattern): string

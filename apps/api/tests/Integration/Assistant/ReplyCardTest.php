@@ -270,22 +270,30 @@ it('obnova tahu po kartě: druhá karta, druhá šablona ani druhá kontrola nev
         ->and(Turns::all($company)[0]->state)->toBe('done');
 });
 
-it('odchozí zprávy šablonu odmítnou: tah přesto končí, model se nevolá a zákazník dostane šablonu předání', function () {
+it('odchozí zprávy šablonu odmítnou: karta se stáhne, řemeslník má jen předání a zákazník jen šablonu předání (#796)', function () {
     app()->bind(OutboundMessages::class, RecordingOutbound::class);
     RecordingOutbound::reset();
     RecordingOutbound::$rejectWith = 'limit';
     RecordingOutbound::$rejectOnly = ReplyPendingTemplate::class;
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
+    $room = replyCardRoom($company);
     $model = FakeModel::swap([replyCardCall($id), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
-    Turns::run($company, replyCardRoom($company));
+    Turns::run($company, $room);
     $turn = Turns::all($company)[0];
+    $card = replyCards($company)[0];
+    $open = CompanyContext::run($company->id, fn () => DB::table('proposals')->whereIn('status', ['pending', 'cancel_offered'])->pluck('id')->all());
+    $outbound = Turns::outbound($company, $room);
 
     expect($model->remaining())->toBe(1)
-        ->and(replyCards($company))->toHaveCount(1)
+        ->and($card->status)->toBe('withdrawn')
         ->and(array_map(fn (array $sent) => $sent['message']->content::class, RecordingOutbound::$sent))->toBe([ReplyPendingTemplate::class, HandoffTemplate::class])
+        ->and($outbound)->toHaveCount(1)
+        ->and($outbound[0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT)
         ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)])
+        ->and($open)->toHaveCount(1)
+        ->and($open)->not->toContain($card->id)
         ->and($turn->state)->toBe('done');
 });
 

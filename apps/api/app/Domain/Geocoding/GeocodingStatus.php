@@ -7,7 +7,7 @@ enum GeocodingStatus: string
 {
     /** Ověřené místo s polohou; vzniká až z potvrzeného návrhu. */
     case Resolved = 'resolved';
-    /** Jeden nebo víc návrhů; potvrdit nebo vybrat musí člověk. */
+    /** Jeden nebo víc návrhů; Bára je porovná s tím, co zákazník řekl, a když se liší, zeptá se ho. */
     case NeedsConfirmation = 'needs_confirmation';
     case NotFound = 'not_found';
     /** Poskytovatel neodpověděl, nemá klíč nebo vrátil chybu; výsledek nic neříká o tom, jestli adresa existuje. */

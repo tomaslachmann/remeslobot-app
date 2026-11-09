@@ -4,8 +4,9 @@ namespace App\Domain\Geocoding;
 
 /**
  * Ověřené místo. Trvale uložit smí volající jen `placeId`; souřadnice nejvýš 30 dní, pak je znovu
- * získá přes {@see Geocoding::location()}. Podmínky Google a výjimka pro adresu vybranou člověkem
- * jsou rozepsané v #816.
+ * získá přes {@see Geocoding::location()}. Text `address` patří Google: výjimka platí jen pro adresu,
+ * kterou si uživatel sám vybral při psaní. Když zákazník nic nevybral, ukládá se jeho text (#818).
+ * Rozbor podmínek je v #816.
  */
 final readonly class GeocodedPlace
 {

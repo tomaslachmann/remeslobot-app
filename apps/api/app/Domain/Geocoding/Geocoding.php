@@ -13,12 +13,13 @@ namespace App\Domain\Geocoding;
 interface Geocoding
 {
     /**
-     * Návrhy k potvrzení člověkem. Adresa jde k poskytovateli beze změny. Ani jediný návrh není
-     * jistá adresa: „Dlouhá 1“ může vrátit jen „Dlouhá 12“ v jiné obci.
+     * Návrhy adresy. Adresa jde k poskytovateli beze změny. Kód mezi návrhy nevybírá, protože ani
+     * jediný návrh není sám jistá adresa: „Dlouhá 1“ může vrátit jen „Dlouhá 12“ v jiné obci. Bára
+     * návrh porovná s tím, co zákazník řekl, a když se liší, zeptá se ho.
      */
     public function search(string $address): GeocodingResult;
 
-    /** Místo, které člověk potvrdil, nebo uložený odkaz na něj. Jen tady vzniká `resolved`. */
+    /** Místo z potvrzeného návrhu nebo uložený odkaz na něj. Jen tady vzniká `resolved`. */
     public function place(string $placeId): GeocodingResult;
 
     /** Jen poloha uloženého místa, pro výpočet dojezdů. Smí pocházet z krátkodobé paměti firmy. */

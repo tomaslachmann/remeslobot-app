@@ -27,7 +27,7 @@ it('potvrzený návrh je ověřené místo s polohou', function () {
         ->and($result->candidates)->toBe([]);
 });
 
-it('návrhy nevybírá, i jediný vrátí člověku k potvrzení', function (array $candidates) {
+it('návrhy nevybírá a vrátí i jediný', function (array $candidates) {
     app(FakeGeocoding::class)->offer('Nová 5', ...$candidates);
 
     $result = app(Geocoding::class)->search('Nová 5');

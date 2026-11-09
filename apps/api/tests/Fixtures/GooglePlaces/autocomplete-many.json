@@ -7,9 +7,6 @@
       }
     },
     {
-      "queryPrediction": { "text": { "text": "nová 5" } }
-    },
-    {
       "placePrediction": {
         "placeId": "ChIJ-testovaci-nova-5-kolin",
         "text": { "text": "Nová 5, 280 02 Kolín, Česko" }

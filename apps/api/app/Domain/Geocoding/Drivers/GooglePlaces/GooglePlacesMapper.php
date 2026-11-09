@@ -9,9 +9,8 @@ use App\Domain\Geocoding\GeocodedPlace;
 final class GooglePlacesMapper
 {
     /**
-     * Návrhy z `places:autocomplete`. Dotazové návrhy (`queryPrediction`) nejsou adresy a
-     * přeskočí se. Cokoli jiného neúplného znamená změněné API: celá odpověď je null, aby se
-     * z vadných dat nestalo tiché „nenalezeno“.
+     * Návrhy z `places:autocomplete`. Neúplná položka znamená změněné API: celá odpověď je null,
+     * aby se z vadných dat nestalo tiché „nenalezeno“.
      *
      * @param  array<mixed>  $suggestions
      * @return list<AddressCandidate>|null
@@ -20,9 +19,6 @@ final class GooglePlacesMapper
     {
         $candidates = [];
         foreach ($suggestions as $suggestion) {
-            if (is_array($suggestion) && isset($suggestion['queryPrediction']) && ! isset($suggestion['placePrediction'])) {
-                continue;
-            }
             $candidate = is_array($suggestion) ? self::candidate($suggestion['placePrediction'] ?? null) : null;
             if ($candidate === null) {
                 return null;

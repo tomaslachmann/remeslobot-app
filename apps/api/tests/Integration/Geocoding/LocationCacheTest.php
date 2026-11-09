@@ -75,7 +75,8 @@ it('poloha se ukládá nejvýš na 28 dní a podle času databáze', function ()
     placeFor($a);
 
     $days = DB::connection(Connections::OWNER)->selectOne('select extract(epoch from expires_at - now()) / 86400 as days from geocoded_locations')->days;
-    expect((float) $days)->toBeGreaterThan(27.9)->toBeLessThan(28.01);
+    // `timestamp(0)` zaokrouhlí `expires_at` na sekundu, proto může být o zlomek sekundy nad 28 dny.
+    expect((float) $days)->toBeGreaterThan(27.9)->toBeLessThanOrEqual(28 + 1 / 86400);
 });
 
 it('poloha nepřejde k jiné firmě: druhá firma ji nevidí a ptá se Google sama', function () {
@@ -95,9 +96,12 @@ it('prošlá poloha se nepoužije a Google se zeptá znovu', function () {
     DB::connection(Connections::OWNER)->update("update geocoded_locations set expires_at = now() - interval '1 minute'");
 
     $location = locationFor($a);
+    locationFor($a);
 
     expect($location->status)->toBe(GeocodingStatus::Resolved);
+    // Nová odpověď lhůtu obnovila, takže třetí dotaz už Google nevolá.
     Http::assertSentCount(2);
+    expect(DB::connection(Connections::OWNER)->selectOne('select expires_at > now() as valid from geocoded_locations')->valid)->toBeTrue();
 });
 
 it('úklid pod retenční rolí smaže prošlé polohy napříč firmami a platné nechá', function () {

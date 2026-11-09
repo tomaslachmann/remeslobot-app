@@ -90,7 +90,7 @@ it('adresa bez ulice vezme číslo z premise a obec ze sublocality', function ()
         ->toBe(['25', 'Horní Lhota', '763 23', 'Zlínský kraj', 'CZ']);
 });
 
-it('víc návrhů vrátí k výběru, dotazové návrhy přeskočí a detail nevolá', function () {
+it('víc návrhů vrátí bez výběru a detail nevolá', function () {
     Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-many.json'))]);
 
     $result = app(GooglePlacesGeocoding::class)->search('Nová 5');
@@ -165,6 +165,17 @@ it('výpadek, chyba i nečekaná odpověď jsou nedostupnost, ne výjimka', func
     'překročený limit' => fn () => Http::response(['error' => ['code' => 429, 'status' => 'RESOURCE_EXHAUSTED']], 429),
     'odpověď není JSON' => fn () => Http::response('<html>'),
 ]);
+
+it('zpráva výjimky se do logu nedostane, nese adresu požadavku s place_id', function () {
+    Http::fake([PLACES.'*' => fn () => throw new ConnectionException('cURL error 28 for '.PLACES.'places/tajne-id')]);
+    Log::spy();
+
+    app(GooglePlacesGeocoding::class)->place('tajne-id');
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(
+        fn (string $message, array $context = []) => ! str_contains($message.json_encode($context), 'tajne-id'),
+    );
+});
 
 it('nepovolený požadavek v testech adaptér nezamlčí', function () {
     expect(fn () => app(GooglePlacesGeocoding::class)->place('id'))->toThrow(StrayRequestException::class);

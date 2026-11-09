@@ -59,13 +59,13 @@ final class FakeGeocoding implements GeocodingDriver
         return PlaceLocation::from($this->place($placeId));
     }
 
-    /** Na přesně tuto adresu vrátí návrhy k potvrzení člověkem. */
+    /** Na přesně tuto adresu vrátí tyto návrhy. */
     public function offer(string $address, AddressCandidate ...$candidates): void
     {
         $this->offers[$address] = array_values($candidates);
     }
 
-    /** Místa, která jdou najít podle `placeId` (třeba návrh, který člověk potvrdil). */
+    /** Místa, která jdou najít podle `placeId` (třeba potvrzený návrh). */
     public function add(GeocodedPlace ...$places): void
     {
         foreach ($places as $place) {

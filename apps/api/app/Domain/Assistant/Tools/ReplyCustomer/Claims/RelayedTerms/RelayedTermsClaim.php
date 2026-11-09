@@ -31,7 +31,7 @@ final readonly class RelayedTermsClaim implements ClaimKind, ConfirmUntilGranted
     public function schema(): array
     {
         return StrictSchema::object([
-            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Cena, termín, dostupnost (kdy má čas nebo kdy přijede) nebo sleva, kterou řekl řemeslník a máš ji předat zákazníkovi. Jen když vstup má from tradesman_answer. Řekni to jeho slovy a nic nepřidávej.'],
+            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Cena, termín, dostupnost (kdy má čas nebo kdy přijede) nebo sleva, kterou řekl řemeslník a máš ji předat zákazníkovi. Jen když vstup má from tradesman_answer. Řekni to jeho slovy a nic nepřidávej. Když v jeho slovech cena, termín, dostupnost ani sleva nejsou (třeba „ano, odvezu to“), tohle tvrzení nedávej a pošli prázdný seznam: jeho slova kontrola zná.'],
         ]);
     }
 

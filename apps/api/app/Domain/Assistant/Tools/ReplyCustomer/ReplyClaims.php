@@ -13,6 +13,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
@@ -37,7 +38,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     /** Proč schválená odpověď neodešla: zápis do deníku, řemeslníkovi napíše Bára (`CustomerReplyCommand`). */
     public const string CHANGED = 'Odpověď neodešla: údaj z karty mezitím přestal platit nebo se změnil. Napiš zákazníkovi znovu.';
 
-    public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk) {}
+    public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk, private TurnSources $sources) {}
 
     /**
      * Scénář tahu a tvrzení volání v pořadí odpovědi: druh (`null` = druh, který registr nezná)
@@ -48,10 +49,28 @@ final readonly class ReplyClaims implements ApprovedClaims
     public function of(ToolCall $call, AssistantTurn $turn): array
     {
         // Druh smí číst i data firmy mimo scénář (#624), proto běží v kontextu firmy tahu.
-        return CompanyContext::run($turn->companyId, fn (): array => $this->resolved(
-            $this->script->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt),
-            self::claims($call),
-        ));
+        return CompanyContext::run($turn->companyId, function () use ($call, $turn): array {
+            [$script, $resolved] = $this->resolved(
+                $this->script->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt),
+                self::claims($call),
+            );
+
+            return [$script, $this->applying($resolved, $turn)];
+        });
+    }
+
+    /**
+     * Předání, které v tahu neplatí ({@see HandsOff::appliesIn()}), nemá oporu: nic se neprovede a dál
+     * rozhoduje druh jako u každého tvrzení bez opory.
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved
+     * @return list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>
+     */
+    private function applying(array $resolved, AssistantTurn $turn): array
+    {
+        $source = $this->sources->of($turn);
+
+        return array_map(fn (array $item): array => $item['kind'] instanceof HandsOff && ! $item['kind']->appliesIn($source) ? [...$item, 'support' => null] : $item, $resolved);
     }
 
     /**
@@ -173,6 +192,12 @@ final readonly class ReplyClaims implements ApprovedClaims
     public function offersHandoff(ToolCall $call): bool
     {
         return array_any(self::claims($call), fn (array $claim): bool => $this->kindOf($claim) instanceof HandsOff);
+    }
+
+    /** Stačí místo předání z téhle odpovědi otázka, kterou tah už položil? Rozhoduje modul druhu. */
+    public function questionSuffices(ToolCall $call): bool
+    {
+        return array_any(self::claims($call), fn (array $claim): bool => ($kind = $this->kindOf($claim)) instanceof HandsOff && $kind->questionSuffices());
     }
 
     /**

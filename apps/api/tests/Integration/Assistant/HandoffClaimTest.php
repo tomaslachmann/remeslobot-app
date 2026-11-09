@@ -4,7 +4,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
@@ -452,20 +451,6 @@ it('výpis návrhů dá aplikaci téma a slevu předání a sedí na kontrakt', 
     ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 
     expect($list->json('proposals.0.payload'))->toMatchArray(['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]);
-});
-
-it('předání po ask_tradesman v témže tahu slevu neztratí a šablona je jedna', function () {
-    [$company, $room] = handoffClaimRoom();
-    FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
-        ReplyTurns::call('Zeptám se.', [handoffClaim()]),
-    ]);
-
-    Turns::run($company, $room);
-
-    expect(Turns::handoffs($company))->toHaveCount(1)
-        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['requested_discount_bp' => 2000])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('nástroj nabízí tvrzení handoff s tématem a slevou a řekne Báře, že to nechá na řemeslníkovi', function () {

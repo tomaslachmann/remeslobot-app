@@ -58,7 +58,7 @@ final readonly class ReplyDraft
      */
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
-        $topics = $this->topics($call, $run->turn);
+        $topics = $this->replyClaims->handoffs($this->handoffClaims($call, $run->turn));
         $reply = (count($topics) > 1 ? $this->failed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
             ?? $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
 
@@ -97,7 +97,7 @@ final readonly class ReplyDraft
         $waiting = $this->handoff->waiting($run->turn, $topic);
 
         if ($waiting === null) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $this->templateFollows($run->turn), [], $topic);
+            $this->raise($call, $run, $this->templateFollows($run->turn), $topic);
 
             return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true);
         }
@@ -124,7 +124,7 @@ final readonly class ReplyDraft
         $waiting = is_array($reply) ? $this->handoff->waiting($run->turn, $topic) : null;
 
         if ($waiting === null) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), [], $topic);
+            $this->raise($call, $run, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), $topic);
 
             return;
         }
@@ -136,13 +136,15 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Témata předání v odpovědi; bez tvrzení, které umí předat, se scénář nečte.
+     * Otázka předání; když modulu druhu stačí otázka, kterou tah už položil, druhá karta nevznikne (#830).
      *
-     * @return list<array<string, mixed>>
+     * @param  array<string, mixed>  $topic
      */
-    private function topics(ToolCall $call, AssistantTurn $turn): array
+    private function raise(ToolCall $call, ToolRun $run, bool $customerNotified, array $topic): void
     {
-        return $this->replyClaims->handoffs($this->handoffClaims($call, $turn));
+        if (! $this->replyClaims->questionSuffices($call) || ! $this->questions->askedIn($run->turn)) {
+            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $customerNotified, [], $topic);
+        }
     }
 
     /**

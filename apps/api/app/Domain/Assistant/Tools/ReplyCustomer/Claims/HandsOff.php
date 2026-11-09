@@ -2,6 +2,9 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
+use App\Domain\Assistant\Sources\TurnSource;
+use App\Domain\Assistant\Tools\TurnQuestion;
+
 /**
  * Druh tvrzení, se kterým Bára věc nechává na řemeslníkovi (CONTEXT: Předání): řemeslník dostane
  * otázku, co zákazník chce. Když je to v odpovědi jediné tvrzení, zákazník dostane jen šablonu předání;
@@ -18,4 +21,16 @@ interface HandsOff
      * @return array<string, mixed>
      */
     public function topic(array $claim): array;
+
+    /**
+     * Platí tvrzení v tahu z tohoto zdroje? `false` = oporu nemá: řemeslník nic nedostane a tvrzení dopadne
+     * jako každé bez opory, Báře poradí {@see GuidesRetry}.
+     */
+    public function appliesIn(TurnSource $source): bool;
+
+    /**
+     * Stačí řemeslníkovi otázka, kterou mu tah už položil ({@see TurnQuestion::askedIn()})? Pak další
+     * karta nevznikne a zákazník šablonu dostane dál.
+     */
+    public function questionSuffices(): bool;
 }

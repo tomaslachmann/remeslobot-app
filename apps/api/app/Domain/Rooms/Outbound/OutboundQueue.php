@@ -25,7 +25,7 @@ final readonly class OutboundQueue implements OutboundMessages
         try {
             $body = $message->content->text($message->persona);
         } catch (Rejection $rejection) {
-            return $this->actions->run($actor, RefuseOutbound::content($message->roomId, null, $rejection), "{$idempotencyKey}:refused");
+            return $this->actions->run($actor, RefuseOutbound::content($message->roomId, null, $rejection), RefuseOutbound::key($idempotencyKey));
         }
         $references = $message->content->references();
         $result = $this->actions->run($actor, new QueueMessage(
@@ -49,5 +49,14 @@ final readonly class OutboundQueue implements OutboundMessages
         }
 
         return $result;
+    }
+
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+    {
+        $input = ['body' => $body, ...($channel === null ? [] : ['channel' => $channel])];
+        $sameRoom = ['roomId' => $roomIds];
+
+        return $this->actions->completedWith($actor, QueueMessage::class, $idempotencyKey, $input, $sameRoom)
+            ?? $this->actions->rejectedWith($actor, QueueMessage::class, $idempotencyKey, $input, $sameRoom);
     }
 }

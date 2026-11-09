@@ -24,5 +24,6 @@ it('klíč patří stejnému typu a aktérovi, včetně jeho druhu a identity', 
     expect(fn () => $actions->run($actor, $command, 'identity-key'))->toThrow(IdempotencyKeyConflict::class)
         ->and($actions->completed($actor, $command::class, 'identity-key'))->toBeNull()
         ->and(fn () => $actions->completedWith($actor, $command::class, 'identity-key', []))->toThrow(IdempotencyKeyConflict::class)
-        ->and($actions->completed($original, Counter::class, 'identity-key')?->replayed)->toBeTrue();
+        ->and($actions->completed($original, Counter::class, 'identity-key')?->replayed)->toBeTrue()
+        ->and($actions->completedWith($original, Counter::class, 'identity-key', [])?->replayed)->toBeTrue();
 })->with(['jiný typ' => ['type'], 'jiný druh aktéra' => ['kind'], 'jiný aktér' => ['id']]);

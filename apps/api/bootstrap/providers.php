@@ -9,6 +9,7 @@ use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
@@ -42,6 +43,7 @@ return [
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
     AppointmentsServiceProvider::class,
+    DrawerServiceProvider::class,
     RoomsServiceProvider::class,
     StepsServiceProvider::class,
     ConversationServiceProvider::class,

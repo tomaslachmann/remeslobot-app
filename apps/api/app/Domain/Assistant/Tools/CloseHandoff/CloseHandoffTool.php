@@ -230,14 +230,20 @@ final readonly class CloseHandoffTool implements TurnTool
         return false;
     }
 
-    /** Stačí jeden výskyt na hranici slov: dřívější uvnitř slova („nechci, ne“) nevadí. Poloha je v bajtech, UTF-8 se najde jen na začátku znaku. */
+    /**
+     * Stačí jeden výskyt, který není kouskem jiného slova: dřívější uvnitř slova („nechci, ne“) nevadí.
+     * Okraj se hlídá jen tam, kde jeho slova samy začínají nebo končí písmenem či číslicí: „Ne,“ v „Ne,díky“ kousek jiného slova není.
+     * Poloha je v bajtech, UTF-8 se najde jen na začátku znaku.
+     */
     private static function containsWholeWords(string $message, string $words): bool
     {
         $offset = 0;
         while (($at = strpos($message, $words, $offset)) !== false) {
             $before = mb_substr(substr($message, 0, $at), -1);
             $after = mb_substr(substr($message, $at + strlen($words)), 0, 1);
-            if (! self::continuesWord($before) && ! self::continuesWord($after)) {
+            $cutAtStart = self::continuesWord(mb_substr($words, 0, 1)) && self::continuesWord($before);
+            $cutAtEnd = self::continuesWord(mb_substr($words, -1)) && self::continuesWord($after);
+            if (! $cutAtStart && ! $cutAtEnd) {
                 return true;
             }
             $offset = $at + 1;

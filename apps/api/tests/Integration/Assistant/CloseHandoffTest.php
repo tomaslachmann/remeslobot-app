@@ -266,6 +266,8 @@ it('jeho slova na hranici projdou a uloží se, jak je Bára poslala', function 
     'zalomení řádku u Báry' => ['slevu dám', "slevu\r\ndám"],
     'nezlomitelná mezera ve zprávě' => ["slevu\u{00A0}dám", 'slevu dám'],
     'interpunkce patří k jeho slovům' => ['Ne. Tu slevu nedám.', 'Ne.'],
+    'čárka na konci a hned další slovo' => ['Ne,díky', 'Ne,'],
+    'tečka na konci a hned další věta' => ['Přijedu v úterý.Zavolám', 'Přijedu v úterý.'],
 ]);
 
 it('dvě písmena jako odpověď stačí', function () {

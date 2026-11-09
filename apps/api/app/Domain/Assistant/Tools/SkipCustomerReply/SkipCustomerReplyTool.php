@@ -25,6 +25,9 @@ use App\Domain\Assistant\Tools\TurnTool;
  * zprávou zákazníka by zákazník zůstal bez odpovědi, tam ho nástroj odmítne. Tah, který ho použil, je
  * vyřízený ({@see self::skipped()}). Když Bára neodpoví ani ho nepoužije, záloha zůstává: předání se neztratí.
  * Nic nezapisuje ani neposílá, třída rizika je čtení (značka `Free`).
+ *
+ * TODO(#746): eval sada zatím neumí navazující tah; chybí v ní případ „nic mu nepiš“ a „Ne“ k nástroji
+ * `skip_customer_reply` a odpovědi na kartu (#827).
  */
 final readonly class SkipCustomerReplyTool implements Free, TurnTool
 {
@@ -36,6 +39,8 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
     public const string SKIPPED = 'Zákazníkovi nic nepíšeš, řemeslník se mu ozve sám.';
 
     public const string NOT_HERE = 'Tohle jde jen, když předáváš, co řekl řemeslník. Zákazník čeká na odpověď: odpověz mu, nebo se zeptej řemeslníka.';
+
+    public function __construct(private TurnSources $sources, private TurnJournal $journal) {}
 
     public function name(): string
     {
@@ -69,7 +74,7 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        if (! app(TurnSources::class)->of($run->turn)->followsUp()) {
+        if (! $this->sources->of($run->turn)->followsUp()) {
             return ToolOutcome::error(self::NOT_HERE);
         }
 
@@ -79,6 +84,6 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
     /** Použila Bára v tahu `$turn` nástroj a prošel? Pak je tah vyřízený bez zprávy zákazníkovi. */
     public function skipped(AssistantTurn $turn): bool
     {
-        return app(TurnJournal::class)->steps($turn)->succeeded(self::NAME);
+        return $this->journal->steps($turn)->succeeded(self::NAME);
     }
 }

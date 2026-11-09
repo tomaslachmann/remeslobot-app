@@ -21,8 +21,8 @@ beforeEach(function () {
     $this->assistant = Actor::assistantFor($this->company->id, $this->userId);
 });
 
-it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh a na krok', function () {
-    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'text_assistant', 'block', 'proposal_ref', 'step_ref']);
+it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty a odkaz na krok', function () {
+    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref']);
 });
 
 it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (string $kind, array $body, bool $proposal, bool $step) {
@@ -48,6 +48,8 @@ it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (strin
     'návrh bez odkazu' => ['proposal_ref', [], false, false],
     'návrh s obsahem' => ['proposal_ref', ['text' => 'x'], true, false],
     'návrh s odkazem na krok' => ['proposal_ref', [], true, true],
+    'výsledek karty bez odkazu' => ['proposal_outcome', [], false, false],
+    'výsledek karty s obsahem' => ['proposal_outcome', ['text' => 'x'], true, false],
     'krok bez odkazu' => ['step_ref', [], false, false],
     'krok s odkazem na návrh' => ['step_ref', [], true, false],
 ]);

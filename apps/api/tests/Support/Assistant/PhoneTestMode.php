@@ -116,6 +116,11 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->proposalOrigin();
     }
 
+    public function cardOutcomeGoesToDecider(): bool
+    {
+        return $this->customer->cardOutcomeGoesToDecider();
+    }
+
     public function stream(AssistantTurn $turn): ?Closure
     {
         return $this->customer->stream($turn);

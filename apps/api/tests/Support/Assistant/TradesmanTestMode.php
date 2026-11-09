@@ -81,6 +81,11 @@ final class TradesmanTestMode implements TurnMode
         return InitiatedBy::Tradesman;
     }
 
+    public function cardOutcomeGoesToDecider(): bool
+    {
+        return false;
+    }
+
     public function instructions(): string
     {
         return 'Testovací režim řemeslníka.';

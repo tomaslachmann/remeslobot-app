@@ -94,6 +94,13 @@ interface TurnMode extends Named
     public function proposalOrigin(): InitiatedBy;
 
     /**
+     * Patří karta z tahu v tomto režimu po vyřízení do rozhovoru toho, kdo ji vyřídil (#802)? Tah nad
+     * místností v žádném rozhovoru s řemeslníkem neběžel, ale kdo s Bárou kartu vyřídil, s ní o ní dál
+     * mluví. Karta z rozhovoru s řemeslníkem má místo tam, kde vznikla, proto tam `false`.
+     */
+    public function cardOutcomeGoesToDecider(): bool;
+
+    /**
      * Kam jdou události streamu odpovědi modelu, jak přicházejí (návrh §1.7): `text_delta` jen
      * řemeslníkovi v aplikaci, zákazníkovi nikdy (dostane až celou zprávu po kontrole, §1.3).
      * `null` = režim nestreamuje. Příjemce nesmí vyhodit: stream je jen zrychlení, odpověď platí

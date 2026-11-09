@@ -523,7 +523,7 @@ _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
 **Záznam rozhovoru**:
-Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, místo, kde se v rozhovoru objevil návrh či krok, nebo výsledek karty z tahu nad místností u toho, kdo ji vyřídil. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
@@ -533,7 +533,7 @@ _Kód_: EntryThinking, `thinking_delta`
 _Avoid_: reasoning, úvaha
 
 **Věc**:
-Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
+Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají, stejně jako výsledek karty, kterou vyřídil sám.
 _Kód_: Things
 _Avoid_: akce, událost
 

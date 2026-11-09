@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * Původ návrhu podle režimu tahu, který ho založil ({@see TurnMode::proposalOrigin()}), režim
- * tahu pro podnět po předání a vlastník rozhovoru tahu. Čte `assistant_turns` hlavním spojením pod
+ * tahu pro podnět po předání, vlastník rozhovoru tahu a kam patří výsledek karty. Čte `assistant_turns` hlavním spojením pod
  * RLS firmy z kontextu (provedení návrhu, konzumenti podnětů a záznamů rozhovoru).
  */
 final readonly class ModeTurnOrigins implements TurnOrigins
@@ -21,10 +21,7 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     public function allowed(string $turnId): ?InitiatedBy
     {
-        // Model režim přetypuje na AssistantMode (cast), proto se pozná podle případu výčtu.
-        $mode = Str::isUuid($turnId) ? TurnRecord::query()->whereKey($turnId)->value('mode') : null;
-
-        return $mode instanceof AssistantMode ? $this->modes->find($mode->value)?->proposalOrigin() : null;
+        return $this->moduleOf($turnId)?->proposalOrigin();
     }
 
     public function fromCustomer(string $turnId): bool
@@ -40,5 +37,18 @@ final readonly class ModeTurnOrigins implements TurnOrigins
             : null;
 
         return is_string($owner) ? strtolower($owner) : null;
+    }
+
+    public function outcomeGoesToDecider(string $turnId): bool
+    {
+        return $this->moduleOf($turnId)?->cardOutcomeGoesToDecider() === true;
+    }
+
+    private function moduleOf(string $turnId): ?TurnMode
+    {
+        // Model režim přetypuje na AssistantMode (cast), proto se pozná podle případu výčtu.
+        $mode = Str::isUuid($turnId) ? TurnRecord::query()->whereKey($turnId)->value('mode') : null;
+
+        return $mode instanceof AssistantMode ? $this->modes->find($mode->value) : null;
     }
 }

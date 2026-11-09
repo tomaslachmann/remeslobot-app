@@ -137,6 +137,12 @@ final readonly class CustomerMode implements ScriptedMode
         return InitiatedBy::Reply;
     }
 
+    /** Zákazníkova věc: Bára u ní s řemeslníkem nebyla, ale kdo kartu vyřídil, se jí na to může zeptat (#802). */
+    public function cardOutcomeGoesToDecider(): bool
+    {
+        return true;
+    }
+
     /** Zákazníkovi se tokeny nestreamují (návrh §1.3): dostane jen celou zprávu po kontrole. */
     public function stream(AssistantTurn $turn): ?Closure
     {

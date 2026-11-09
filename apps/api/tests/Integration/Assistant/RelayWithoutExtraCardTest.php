@@ -115,6 +115,19 @@ it('2: cena a termín z ťuknutí odejdou rovnou s tvrzením relayed_terms, kart
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe(['kind' => 'relayed_terms', 'rests_on' => 'tradesman_words']);
 });
 
+it('2: relayed_terms u odpovědi bez ceny odejde taky, kontrola ví, že cena v ní být nemusí', function () {
+    $company = $this->scene->company;
+    $room = relayTapped($this->scene, 'Ano');
+    $before = FollowUpTurns::outbound($company, $room);
+    $text = 'Ano, odvezu vám i starou podlahu.';
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [RELAY_TERMS]), ReplyTurns::checkPasses()]);
+
+    expect(FollowUpTurns::outbound($company, $room))->toBe([...$before, $text])
+        ->and(FollowUpTurns::cards($company))->toBe([])
+        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain('Tvrzení relayed_terms neznamená, že v odpovědi musí být cena nebo termín');
+});
+
 it('3: totéž s odpovědí, kterou řemeslník napsal vlastními slovy', function () {
     $company = $this->scene->company;
     $room = relayAnswered($this->scene, 'Řekni mu, že odvoz bude za 500 Kč v úterý.');

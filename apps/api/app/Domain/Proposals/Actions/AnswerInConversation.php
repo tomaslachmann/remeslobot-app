@@ -19,7 +19,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * „Bára ji zavře sama (Recommended)“): že je to odpověď, posoudil model, kód hlídá jen to, co je
  * jeho. Návrh musí patřit firmě (404 pod RLS), být otevřený (`already_decided`) a jeho obsah to
  * musí dovolovat ({@see ClosableInConversationType}, ne větvení podle druhu): řemeslník jedná slovy,
- * Bára je jen zapíše. Odpověď je totéž co odpověď vlastními slovy na kartě: `{"text": …}`.
+ * Bára je jen zapíše. Odpověď je totéž co odpověď vlastními slovy na kartě: `{"text": …}`, navíc s celou zprávou.
  * Třída `FreeForUser` (ADR 0041): akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
  */
 final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, FreeForUser
@@ -32,6 +32,8 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
         public string $said,
         /** Slíbila Bára, že to zákazníkovi předá? Model chtěl vzkaz (`tell_customer`, #731) a při zavření mu nic nebránilo. */
         public bool $tellCustomer = false,
+        /** Celá jeho zpráva, ze které `said` je (#830): dostane ji kontrola odpovědi, zákazníkovi nejde. */
+        public ?string $message = null,
     ) {}
 
     /** @throws Rejection */
@@ -45,7 +47,7 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
             throw new Rejection('not_closable_in_conversation', 'Tenhle návrh se odpovědí v rozhovoru nezavírá.');
         }
 
-        $answered = Decisions::answerInConversation($context, $proposal->id, $this->said);
+        $answered = Decisions::answerInConversation($context, $proposal->id, $this->said, $this->message);
 
         if ($this->tellCustomer) {
             $context->record(AnswerRelayRequested::class, $proposal->id, []);

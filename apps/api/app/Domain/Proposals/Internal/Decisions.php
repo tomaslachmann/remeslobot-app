@@ -43,22 +43,23 @@ final class Decisions
      *
      * @throws Rejection
      */
-    public static function answerInConversation(ActionContext $context, string $proposalId, string $said): array
+    public static function answerInConversation(ActionContext $context, string $proposalId, string $said, ?string $message = null): array
     {
         if (! $context->actor->assistsUser()) {
             throw new Rejection('answer_by_tradesman', 'Takhle odpovídá jen parťák za uživatele.');
         }
 
-        return self::decideAnswer($context, $proposalId, ['text' => $said], null, null);
+        return self::decideAnswer($context, $proposalId, ['text' => $said], null, null, $message === null ? [] : ['message' => $message]);
     }
 
     /**
      * @param  array<string, mixed>  $answer
+     * @param  array<string, mixed>  $beside  co se uloží vedle odpovědi; přes druh návrhu nejde, klient to poslat nemůže
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature): array
+    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature, array $beside = []): array
     {
         $proposal = self::load($context, $proposalId);
         if ($proposal->status === ProposalStatus::Withdrawn) {
@@ -77,7 +78,7 @@ final class Decisions
         }
 
         self::decide($proposal, ProposalStatus::open(), ProposalStatus::Answered, [
-            'answer' => json_encode((object) $accepted->value, JSON_THROW_ON_ERROR),
+            'answer' => json_encode((object) [...$accepted->value, ...$beside], JSON_THROW_ON_ERROR),
             'answered_by' => $context->actor->id,
             'answered_at' => now(),
             'signature' => $signature,

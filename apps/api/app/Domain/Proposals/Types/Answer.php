@@ -28,4 +28,16 @@ final readonly class Answer
 
         return is_string($said) ? $said : null;
     }
+
+    /**
+     * Celá zpráva z rozhovoru, ze které jeho slova jsou (#830); odpověď z karty ji nemá.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function messageOf(array $answer): ?string
+    {
+        $message = $answer['message'] ?? null;
+
+        return is_string($message) ? $message : null;
+    }
 }

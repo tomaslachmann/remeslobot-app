@@ -61,10 +61,10 @@ function relayHandoff(string $topic = 'other', ?int $discount = null): array
 }
 
 /** Řemeslník odpověděl na předání větou `$said`; vrátí místnost, navazující tah čeká ve frontě. */
-function relayAnswered(Appointments $scene, string $said = FollowUpTurns::PLAIN): string
+function relayAnswered(Appointments $scene, string $said = FollowUpTurns::PLAIN, ?string $message = null): string
 {
     $room = FollowUpTurns::room($scene->company);
-    FollowUpTurns::close($scene, FollowUpTurns::handoff($scene->company, $room), $said);
+    FollowUpTurns::close($scene, FollowUpTurns::handoff($scene->company, $room), $said, message: $message);
 
     return $room;
 }
@@ -122,6 +122,22 @@ it('3: totéž s odpovědí, kterou řemeslník napsal vlastními slovy', functi
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(RELAY_PRICE, [RELAY_TERMS]), ReplyTurns::checkPasses()]);
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, RELAY_PRICE])
+        ->and(FollowUpTurns::cards($company))->toBe([]);
+});
+
+it('12: kontrola dostane celou jeho zprávu, i když Bára předává jen její část', function () {
+    $company = $this->scene->company;
+    $whole = 'Možná bych to udělal za 500, ale ještě si to promyslím.';
+    $room = relayAnswered($this->scene, 'udělal za 500', $whole);
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(RELAY_PRICE, [RELAY_TERMS]), ReplyTurns::checkFinds('ještě si to rozmýšlí, doptej se ho'), Reply::withText('Zeptám se ho.')]);
+    $check = ReplyTurns::checkCalls($model)[0];
+
+    expect(ReplyTurns::checkedClaims($check)[1])->toBe(['kind' => 'tradesman_words', 'content' => ['said' => 'udělal za 500', 'message' => $whole]])
+        ->and($check->stablePrefix[0]->text)->toContain('že si to ještě rozmýšlí')
+        ->and(Turns::inputsOf(FollowUpTurns::turnPrompt($model)))->toContain('udělal za 500')->not->toContain('promyslím')
+        ->and(ReplyTurns::results($model)[0][0])->toContain('doptej se ho')
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toBe([]);
 });
 

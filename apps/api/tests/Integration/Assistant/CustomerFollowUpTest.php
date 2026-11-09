@@ -84,7 +84,7 @@ it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani n
         ->and($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->toEqual([
             ['kind' => 'relayed_discount', 'rests_on' => 'tradesman_words'],
-            ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT]],
+            ['kind' => 'tradesman_words', 'content' => ['said' => FollowUpTurns::DISCOUNT, 'message' => FollowUpTurns::DISCOUNT]],
         ]);
 });
 

@@ -5,7 +5,7 @@ import { backOnlyHeader } from '@/ui/screen/stackOptions';
 /** Dokument otevřený odkazem zvenku nebo po obnovení trasy se vrátí na hlavní obrazovku. */
 export const unstable_settings = { anchor: 'index' };
 
-const drawerEntrySheet = { presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } } as const;
+const drawerEntrySheet = { presentation: 'transparentModal', animation: 'none' } as const;
 
 /**
  * Přihlášený uživatel s úplným účtem. Zařízení s push tokenem se registruje tady. Dokument

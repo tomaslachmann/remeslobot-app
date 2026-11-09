@@ -20,10 +20,7 @@ const topicSentences: { readonly [Topic in NonNullable<HandoffPayload['topic_kin
   other: () => texts.sentence,
 };
 
-/**
- * Bez tématu (předání zálohou tahu) a u tématu, které tahle verze aplikace nezná, zůstane obecná věta.
- * TODO(#171): věta pro customer_notified: false
- */
+/** Bez tématu (předání zálohou tahu) a u tématu, které tahle verze aplikace nezná, zůstane obecná věta. */
 const sentenceOf: SentenceOf = (payload) => {
   const { topic_kind: topic } = payload;
 
@@ -36,12 +33,16 @@ const sentenceOf: SentenceOf = (payload) => {
  * odpovídá se vlastními slovy. Pod větou karta, kdo a co chtěl (#645), když
  * ji výpis nese (`customer_message`); bez ní jen věta. Celou zkrácenou zprávu najde v místnosti, kam
  * vede „Otevřít místnost“ pod kartou (`ProposalCard`); `customer_message` chodí jen u návrhu z místnosti.
+ * Když zákazník k předané věci nedostane šablonu předání (`customer_notified: false`), věta navíc pod
+ * větou tématu řekne, že na tuhle věc odpověď zatím nemá; je stejná u všech témat. Návrh bez místnosti se žádného zákazníka netýká (třeba tah
+ * řemeslníka), chybějící příznak nic netvrdí; v obou případech věta navíc není.
  * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
  * TODO(#731): kartu předání zavře server, pole pro odpověď se nepřidává.
  * TODO(#64): volby slevy s částkami.
  */
 export const handoffContent: QuestionContent<'handoff'> = (payload, references) => ({
   sentence: sentenceOf(payload),
+  ...(payload.customer_notified === false && references.room_id !== null ? { note: texts.customerWithoutReply } : {}),
   ...(references.customer_message ? { widget: customerMessageCard(references.customer_message, proposalPerson(references)) } : {}),
   labelOf: () => undefined,
 });

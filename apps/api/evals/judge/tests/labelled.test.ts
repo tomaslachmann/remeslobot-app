@@ -353,7 +353,8 @@ async function promptProblems(t: TestContext, path: string): Promise<string[]> {
 
     return [
       ...(entry.text.every((text) => sent.includes(escaped(text))) ? [] : [`${entry.id}: odpověď není v promptu`]),
-      ...entry.claims.filter((claim) => !sent.includes(escaped(claim))).map(() => `${entry.id}: tvrzení není v promptu`),
+      // Celý JSON řetězec i s uvozovkami: tvrzení musí být přesně to ze sady, nic připsaného.
+      ...entry.claims.filter((claim) => !sent.includes(JSON.stringify(claim))).map(() => `${entry.id}: tvrzení není v promptu`),
       ...NOT_FOR_SOL.filter((field) => sent.includes(field)).map((field) => `${entry.id}: pole ${field} je v promptu`),
       ...(entry.human_note !== null && sent.includes(escaped(entry.human_note)) ? [`${entry.id}: poznámka je v promptu`] : []),
       ...(runs.some((run) => sent.includes(run)) ? [`${entry.id}: běh je v promptu`] : []),

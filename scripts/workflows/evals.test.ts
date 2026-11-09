@@ -149,7 +149,7 @@ const conclude = workflow.jobs['evals-conclude']!;
 test('poslední job je evals:conclude: běží i po spadlém soudci, po zrušení ne a bez klíčů', (t) => {
   assert.equal(Object.keys(workflow.jobs).at(-1), 'evals-conclude');
   assert.deepEqual(conclude.needs, ['evals', 'sol-judge']);
-  assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set }}');
+  assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set && !inputs.evidence_comparison }}');
   assert.equal(JSON.stringify(conclude).includes('secrets.'), false);
   assert.equal(conclude.env?.FILE_STORAGE_ROOT, '/tmp/remeslobot-evals-files');
   const step = conclude.steps.find((candidate) => candidate.run?.includes('evals:conclude')) as Step & { run: string };
@@ -273,6 +273,42 @@ test('vstup označené sady dojde do kroku soudce a pustí sadu místo exportu; 
   const inputs = (labelled_set: string) => resolved(judgeStep().env, { labelled_set });
   assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'sol-verdicts.json']);
   assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('false')), ['src/run.ts', '', 'sol-verdicts.json']);
+});
+
+const evidenceComparisonCheck = preflight.steps.find((step) => step.id === 'evidence-comparison-input') as Step & { run: string };
+
+test('srovnání s důkazy bez označené sady (#601): preflight ho odmítne před útratou', (t) => {
+  const check = (labelled_set: string, evidence_comparison: string) => {
+    const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const summary = join(directory, 'summary');
+    const result = spawnSync('bash', ['-e', '-c', evidenceComparisonCheck.run], { cwd: directory, encoding: 'utf8', env: { ...resolved(evidenceComparisonCheck.env, { labelled_set, evidence_comparison }), GITHUB_STEP_SUMMARY: summary, PATH: process.env.PATH ?? '' } });
+
+    return { status: result.status, stdout: result.stdout, summary: existsSync(summary) ? readFileSync(summary, 'utf8') : '' };
+  };
+
+  assert.equal(evidenceComparisonCheck.if, undefined, 'kontrola běží vždy, nejde ji vypnout podmínkou');
+  const refused = check('false', 'true');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /^::error::.*evidence_comparison.*labelled_set/m);
+  assert.match(refused.summary, /nepustila/);
+  assert.deepEqual(check('true', 'true'), { status: 0, stdout: '', summary: '' });
+  assert.deepEqual(check('true', 'false'), { status: 0, stdout: '', summary: '' });
+  assert.deepEqual(check('false', 'false'), { status: 0, stdout: '', summary: '' });
+
+  assert.ok(preflight.steps.indexOf(evidenceComparisonCheck) < preflight.steps.findIndex((step) => step.uses?.startsWith('actions/checkout')), 'kontrola vstupů běží před instalací');
+  assert.equal(job.needs, 'sol-judge-preflight', 'spadlý preflight zastaví placený eval');
+  assert.match(preflight.steps.at(-1)!.if ?? '', /steps\.evidence-comparison-input\.outcome != 'failure'/, 'odmítnutí se nehlásí jako spadlá instalace');
+});
+
+test('srovnání s důkazy (#601): výchozí stav vypnutý a krok soudce pustí sadu s důkazy', (t) => {
+  const input = workflow.on.workflow_dispatch.inputs.evidence_comparison!;
+  assert.equal(input.type, 'boolean');
+  assert.equal(input.default, false);
+  const inputs = (labelled_set: string, evidence_comparison: string) => resolved(judgeStep().env, { labelled_set, evidence_comparison });
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true', 'true')), ['src/labelled/evidence_comparison/run.ts', 'labels/labelled-evidence-v1.json', 'sol-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true', 'false')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'sol-verdicts.json']);
+  assert.ok(existsSync(new URL('../../apps/api/evals/judge/labels/labelled-evidence-v1.json', import.meta.url)));
 });
 
 test('označená sada: soubor sady existuje a export z evalů se nestahuje', () => {

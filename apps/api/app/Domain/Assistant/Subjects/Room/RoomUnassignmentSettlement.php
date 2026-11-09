@@ -107,7 +107,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             }
         }
 
-        $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed], ...$this->closeMessageCards($event, $payload['message_ids'] ?? [])]);
+        $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed], ...$this->closeMessageCards($event, $target, $payload['message_ids'] ?? [])]);
 
         foreach ($modes as $mode) {
             dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $target, $mode));
@@ -129,13 +129,13 @@ final readonly class RoomUnassignmentSettlement implements Consumer
      * @param  list<string>  $messageIds
      * @return list<array{ClosingNote, int}>
      */
-    private function closeMessageCards(StoredEvent $event, array $messageIds): array
+    private function closeMessageCards(StoredEvent $event, string $target, array $messageIds): array
     {
         $closed = [];
         foreach (RoomMessage::query()->whereKey($messageIds)->orderBy('id')->get() as $message) {
             foreach ($this->questions->all() as $question) {
                 $prefix = $question->keyPrefix($message->id);
-                $closed[] = [$question->closingNote($message), $this->close($event, [$event->payload['target_room_id']], fn (Builder $cards) => $cards->where('idempotency_key', 'like', "{$prefix}%"))];
+                $closed[] = [$question->closingNote($message), $this->close($event, [$target], fn (Builder $cards) => $cards->where('idempotency_key', 'like', "{$prefix}%"))];
             }
         }
 

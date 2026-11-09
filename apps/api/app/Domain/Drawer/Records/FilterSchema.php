@@ -11,8 +11,12 @@ use InvalidArgumentException;
  */
 final readonly class FilterSchema
 {
+    public const string FROM = 'from';
+
+    public const string TO = 'to';
+
     /**
-     * @param  array<string, array<string, mixed>>  $properties  jméno pole => JSON Schema hodnoty ({@see reference()}, {@see oneOf()}, {@see date()})
+     * @param  array<string, array<string, mixed>>  $properties  jméno pole => JSON Schema hodnoty ({@see reference()}, {@see oneOf()}, {@see date()}, {@see period()})
      */
     public function __construct(public array $properties = [])
     {
@@ -45,13 +49,28 @@ final readonly class FilterSchema
     }
 
     /**
-     * Den (`2026-11-09`); období jsou dvě taková pole, od a do.
+     * Den (`2026-11-09`).
      *
      * @return array<string, mixed>
      */
     public static function date(string $description): array
     {
         return ['type' => 'string', 'format' => 'date', 'description' => $description];
+    }
+
+    /**
+     * Období jako pole {@see FROM} a {@see TO}, stejně pojmenovaná u každého druhu, aby šlo
+     * hledat napříč druhy v jednom období; rozbalí se do polí schématu (`...FilterSchema::period()`).
+     *
+     * @param  string  $what  čeho je to období („Vznik zakázky“)
+     * @return array<string, array<string, mixed>>
+     */
+    public static function period(string $what): array
+    {
+        return [
+            self::FROM => self::date("{$what}: od tohoto dne včetně."),
+            self::TO => self::date("{$what}: do tohoto dne včetně."),
+        ];
     }
 
     /**

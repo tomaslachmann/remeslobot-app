@@ -10,6 +10,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
@@ -17,13 +18,17 @@ use Tests\Support\Arch\RegistryModules;
 /*
  * Druhy záznamů šuplíku (#842) jsou moduly v registru a `excluded()` je jejich pevná hranice
  * (osobní údaje, finance podle role). Tabulka testů schválená zakladatelem, řádek 1: druh bez
- * `excluded()` ani značky = registr nevznikne, takže aplikace s ním nenastartuje čtení záznamů.
+ * `excluded()` ani markeru = aplikace nenastartuje.
  */
 const DRAWER_DIR = 'app/Domain/Drawer';
 
 const DRAWER_REGISTRIES = ['Records'];
 
-/** Testovací druh: všechno kromě `excluded()`, kterou dodá potomek. */
+/**
+ * Testovací druh: všechno kromě `excluded()`, kterou dodá potomek.
+ *
+ * @implements RecordKind<Person>
+ */
 abstract class ArchRecordKind implements RecordKind
 {
     public function name(): string
@@ -41,17 +46,22 @@ abstract class ArchRecordKind implements RecordKind
         return new FilterSchema;
     }
 
-    public function search(TextQuery $query, Actor $actor, int $limit): array
+    public function source(Actor $actor): Builder
     {
-        return [];
+        return Person::query();
     }
 
-    public function list(RecordQuery $query, Actor $actor): RecordPage
+    public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         return new RecordPage([], 0);
     }
 
-    public function read(RecordAddress $address, Actor $actor): ?array
+    public function list(Builder $records, RecordQuery $query): RecordPage
+    {
+        return new RecordPage([], 0);
+    }
+
+    public function read(Builder $records, RecordAddress $address): ?array
     {
         return null;
     }
@@ -68,6 +78,17 @@ final class ArchSilentKind extends ArchRecordKind
     {
         // Komentář ani odřádkování z prázdné hranice hranici neudělá.
         return $query;
+    }
+}
+
+/** Dotaz nevrací jen tak, ale ani na něm nic nevolá: hranice pořád chybí. */
+final class ArchDetourKind extends ArchRecordKind
+{
+    public function excluded(Builder $query, Actor $actor): Builder
+    {
+        $same = $query;
+
+        return $same;
     }
 }
 
@@ -110,7 +131,10 @@ final class ArchMarkedNarrowingKind extends ArchRecordKind implements NothingToE
 /** Skládá kód SQL jinak než přes `TextMatch` a `RecordQuery`? */
 function composesSqlItself(string $code): bool
 {
-    return preg_match('~Raw\s*\(|\bDB\s*::|\bi?like\b|->\s*(?:getQuery|toBase|getConnection)\s*\(~i', PhpFiles::withoutComments($code)) === 1;
+    $raw = 'Raw\s*\(|Like\s*\(|\bDB\s*::|\bExpression\b|->\s*(?:getQuery|toBase|getConnection)\s*\(';
+    $operators = '\b(?:i?like|similar\s+to|regexp|rlike)\b|[\'"]\s*!?~~?\*?\s*[\'"]';
+
+    return preg_match("#{$raw}|{$operators}#i", PhpFiles::withoutComments($code)) === 1;
 }
 
 /**
@@ -127,9 +151,17 @@ function recordKindModuleFiles(): array
     );
 }
 
-test('druh bez excluded() ani značky NothingToExclude: registr nevznikne', function () {
-    expect(fn () => new RecordKinds([new ArchSilentKind]))
-        ->toThrow(LogicException::class, 'nic nevyřazuje a nemá značku');
+test('druh bez excluded() ani markeru NothingToExclude: registr nevznikne', function () {
+    expect(fn () => new RecordKinds([new ArchSilentKind]))->toThrow(LogicException::class, 'nic nevyřazuje a nemá značku')
+        ->and(fn () => new RecordKinds([new ArchDetourKind]))->toThrow(LogicException::class, 'nic nevyřazuje a nemá značku');
+});
+
+test('aplikace registr sestaví při startu, ne až při prvním čtení', function () {
+    $provider = PhpFiles::withoutComments(PhpFiles::under(DRAWER_DIR)[DRAWER_DIR.'/DrawerServiceProvider.php']);
+
+    expect($provider)->toMatch('~function\s+boot\s*\(\)~')
+        ->toMatch('~->booted\s*\(~')
+        ->toMatch('~->make\s*\(\s*RecordKinds::class\s*\)~');
 });
 
 test('značka bez důvodu nebo u druhu, který vyřazuje, neprojde', function () {
@@ -159,16 +191,24 @@ test('každý druh v modulech má vyřazování, nebo značku s důvodem', funct
     expect(true)->toBeTrue();
 });
 
-test('druh neskládá SQL z textu dotazu jinak než přes TextMatch a RecordQuery', function () {
-    expect(composesSqlItself('$query->whereRaw("title like \'%{$text}%\'");'))->toBeTrue()
-        ->and(composesSqlItself('$query->where("title", "ilike", $text);'))->toBeTrue()
-        ->and(composesSqlItself('DB::select($sql);'))->toBeTrue()
-        ->and(composesSqlItself('$query->toBase()->orderByRaw($text);'))->toBeTrue()
-        ->and(composesSqlItself('// whereRaw jen v komentáři'."\n".'$text->apply($query, ["title"]); $query->where("status", $status);'))->toBeFalse();
+test('druh neskládá SQL z textu dotazu jinak než přes TextMatch a RecordQuery', function (string $code) {
+    expect(composesSqlItself($code))->toBeTrue();
+})->with([
+    'whereRaw' => ['$query->whereRaw("title like \'%{$text}%\'");'],
+    'operátor ilike' => ['$query->where("title", "ilike", $text);'],
+    'whereLike' => ['$query->whereLike("title", "%{$text}%");'],
+    'orWhereLike' => ['$query->orWhereLike("title", $text);'],
+    'DB' => ['DB::select($sql);'],
+    'holý dotaz' => ['$query->toBase()->orderByRaw($text);'],
+    'Expression' => ['$query->orderBy(new Expression($text));'],
+    'regex operátor' => ['$query->where("title", "~*", $text);'],
+    'záporný regex operátor' => ["\$query->where('title', '!~', \$text);"],
+    'similar to' => ['$query->where("title", "similar to", $text);'],
+]);
 
-    $violations = array_keys(array_filter(recordKindModuleFiles(), composesSqlItself(...)));
-
-    expect($violations)->toBe([]);
+test('moduly druhů SQL samy neskládají', function () {
+    expect(composesSqlItself('// whereRaw jen v komentáři'."\n".'$text->apply($query, ["title"]); $query->where("status", $status)->where("id", "=", $id);'))->toBeFalse()
+        ->and(array_keys(array_filter(recordKindModuleFiles(), composesSqlItself(...))))->toBe([]);
 });
 
 test('jádro šuplíku nezná jména druhů a nevětví se podle druhu', function () {

@@ -12,11 +12,16 @@ use Illuminate\Database\Eloquent\Model;
  * Druh záznamu šuplíku (CONTEXT: Druh záznamu, #842): lidé, zakázky, návštěvy, později doklady,
  * platby, paměť. Každý druh je modul ve vlastní podsložce a sám říká, jak se v něm hledá, podle
  * čeho se filtruje, jak vypadá řádek výsledku, jak se čte celý záznam a co se z něj vyřazuje.
- * Obecné čtení (#843) druh jen najde v {@see RecordKinds} a o konkrétním druhu nic neví: nový
+ *
+ * Záznamy se čtou jen přes {@see RecordKinds} (`search`, `list`, `read`): registr vezme
+ * {@see source()}, zúží ho o pevnou hranici {@see excluded()} a teprve takový dotaz druhu podá.
+ * Druh tak na hranici zapomenout nemůže a obecné čtení (#843) o konkrétním druhu nic neví: nový
  * druh je nový modul a registrace.
  *
- * Volá se ve firmě z `CompanyContext::run()`. Text dotazu se do SQL dostane jen přes
- * {@see TextQuery} a {@see RecordQuery}, druh ho sám do dotazu neskládá (hlídá `RecordKindsTest`).
+ * Text dotazu se do SQL dostane jen přes {@see TextQuery} a {@see RecordQuery}, druh ho sám do
+ * dotazu neskládá (hlídá `RecordKindsTest`).
+ *
+ * @template TModel of Model
  */
 interface RecordKind extends Named
 {
@@ -26,29 +31,42 @@ interface RecordKind extends Named
      */
     public function section(): string;
 
-    /** Pole, podle kterých smí {@see list()} filtrovat. */
+    /** Pole, podle kterých jde druh filtrovat, při výpisu i při hledání textem. */
     public function filters(): FilterSchema;
 
     /**
-     * Nejvýš `$limit` záznamů, které odpovídají textu, od nejlepší shody.
+     * Všechny záznamy druhu, které aktérovi patří k ruce (návštěvy jen jeho), ještě bez pevné
+     * hranice: tu přidá registr. Volá ho jen {@see RecordKinds}.
      *
-     * @return list<RecordRow>
+     * @return Builder<TModel>
      */
-    public function search(TextQuery $query, Actor $actor, int $limit): array;
+    public function source(Actor $actor): Builder;
 
     /**
-     * Stránka záznamů podle filtrů; dotaz už prošel schématem druhu ({@see RecordQuery::of()}).
+     * Záznamy, které odpovídají textu a filtrům dotazu, od nejlepší shody: nejvýš `limit` řádků
+     * a počet všech shod ({@see RecordQuery::top()}).
      *
-     * @throws Rejection kurzor není z předchozí stránky
+     * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
      */
-    public function list(RecordQuery $query, Actor $actor): RecordPage;
+    public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage;
 
     /**
-     * Celý záznam s adresami navázaných záznamů; `null`, když záznam ve firmě není nebo je vyřazený.
+     * Stránka záznamů podle filtrů dotazu ({@see RecordQuery::page()}).
      *
+     * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
+     *
+     * @throws Rejection kurzor není z předchozí stránky tohoto dotazu
+     */
+    public function list(Builder $records, RecordQuery $query): RecordPage;
+
+    /**
+     * Celý záznam s adresami navázaných záznamů; `null`, když mezi `$records` není (jiná firma,
+     * neexistuje, je vyřazený).
+     *
+     * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
      * @return array<string, mixed>|null
      */
-    public function read(RecordAddress $address, Actor $actor): ?array;
+    public function read(Builder $records, RecordAddress $address): ?array;
 
     /**
      * Co smí druh sčítat (`get_total`, #846); druh bez součtů vrací prázdný seznam.
@@ -59,11 +77,9 @@ interface RecordKind extends Named
 
     /**
      * Pevná hranice druhu: zúží dotaz o záznamy, které aktér vidět nesmí (omezení zpracování,
-     * role). Každé hledání, výpis i čtení druhu jde přes ni. Druh, který zatím nic nevyřazuje,
-     * to říká výslovně značkou {@see NothingToExclude} a dotaz vrací beze změny; jinak registr
-     * nevznikne ({@see RecordKinds}).
-     *
-     * @template TModel of Model
+     * role). Volá ji registr před každým hledáním, výpisem i čtením. Druh, který zatím nic
+     * nevyřazuje, to říká výslovně značkou {@see NothingToExclude} a dotaz vrací beze změny;
+     * jinak registr nevznikne a aplikace nenastartuje ({@see RecordKinds}).
      *
      * @param  Builder<TModel>  $query
      * @return Builder<TModel>

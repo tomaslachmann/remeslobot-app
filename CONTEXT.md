@@ -832,8 +832,8 @@ _Avoid_: popisek, label
 ## Šuplík
 
 **Druh záznamu**:
-Co za záznam v šuplíku je: člověk, zakázka, návštěva, později doklad, platba, paměť. Každý druh je modul v registru a sám říká, jak se v něm hledá, podle čeho se filtruje, jak vypadá řádek výsledku, jak se čte celý záznam a co se z něj vyřazuje (omezení zpracování, role). Bára i přihrádky čtou záznamy obecně přes registr; nový druh je nový modul, čtení se nemění.
-_Kód_: RecordKind (registr `RecordKinds`)
+Co za záznam v šuplíku je: člověk, zakázka, návštěva, později doklad nebo platba. Druh určuje, jak se záznam hledá, čte a kdo ho smí vidět.
+_Kód_: RecordKind
 _Avoid_: typ záznamu, entita, tabulka
 
 **Adresa záznamu**:

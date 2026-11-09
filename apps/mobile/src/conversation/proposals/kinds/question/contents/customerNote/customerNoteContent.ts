@@ -1,7 +1,7 @@
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
-import { customerQuote } from '@/conversation/proposals/kinds/question/contents/customerQuote/customerQuote';
+import { customerQuote } from '@/conversation/proposals/customer/quote/customerQuote';
 import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/optionLabels/labelsFrom';
 
 const texts = proposalTexts.customerNote;

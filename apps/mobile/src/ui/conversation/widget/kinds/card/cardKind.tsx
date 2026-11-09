@@ -2,16 +2,18 @@ import { DividedRows } from '@/ui/rows/dividedRows/DividedRows';
 import { colors, radii, shadows, widgetSizes } from '@/ui/theme';
 import type { WidgetKind } from '@/ui/conversation/widget/widgetKind';
 import { CardHeader } from './CardHeader';
+import { CardQuote } from './CardQuote';
 import { CardText } from './CardText';
 import { CardTotal } from './CardTotal';
 import type { CardContent } from './cardContent';
 
-/** Obsah karty pod sebou: hlavička, komu a kudy, text, řádky a patička se součtem; co obrazovka nepodá, není. */
-function CardBody({ header, lead, text, rows, total }: CardContent) {
+/** Obsah karty pod sebou: hlavička, komu a kudy, citát, text, řádky a patička se součtem; co obrazovka nepodá, není. */
+function CardBody({ header, lead, quote, text, rows, total }: CardContent) {
   return (
     <>
       {header ? <CardHeader {...header} /> : null}
       {lead}
+      {quote ? <CardQuote {...quote} /> : null}
       {text ? <CardText {...text} /> : null}
       {rows ? <DividedRows look="widget">{rows}</DividedRows> : null}
       {total ? <CardTotal {...total} /> : null}

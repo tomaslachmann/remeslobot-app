@@ -12,7 +12,7 @@ use App\Support\Tenancy\UserContext;
  * Co čeká na rozhodnutí řemeslníka (#644): otevřené návrhy firmy napříč subjekty, jak je vidí ve výpisu
  * v aplikaci ({@see Proposals::waiting()}, #170, #645), jako podklad pro tah nad jeho rozhovorem. U každého
  * druh, stav, kdy vznikl a obsah ({@see EntryDigest::proposal()}), termíny, na které odkazuje, a kdo a co
- * chtěl (u předání zpráva zákazníka, kvůli které vzniklo). `id` je stejné jako `proposal_id` v historii,
+ * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá). `id` je stejné jako `proposal_id` v historii,
  * takže parťák pozná kartu, na kterou se řemeslník ptá. Text zákazníka je nedůvěryhodný obsah: jde jen
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
  *

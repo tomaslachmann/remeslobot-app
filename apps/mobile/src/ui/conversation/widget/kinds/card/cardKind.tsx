@@ -6,11 +6,12 @@ import { CardText } from './CardText';
 import { CardTotal } from './CardTotal';
 import type { CardContent } from './cardContent';
 
-/** Obsah karty pod sebou: hlavička, text, řádky a patička se součtem; co obrazovka nepodá, není. */
-function CardBody({ header, text, rows, total }: CardContent) {
+/** Obsah karty pod sebou: hlavička, komu a kudy, text, řádky a patička se součtem; co obrazovka nepodá, není. */
+function CardBody({ header, lead, text, rows, total }: CardContent) {
   return (
     <>
       {header ? <CardHeader {...header} /> : null}
+      {lead}
       {text ? <CardText {...text} /> : null}
       {rows ? <DividedRows look="widget">{rows}</DividedRows> : null}
       {total ? <CardTotal {...total} /> : null}

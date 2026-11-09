@@ -5,9 +5,11 @@ import { colors, minimumTouchTarget, spacing, typography } from '@/ui/theme';
 import { renderTrailing, spokenTrailing, type RowTrailing } from './trailing/trailingKinds';
 
 type Props = {
-  /** Avatar člověka nebo dlaždice kategorie; jméno a název nese `title`, čtečka ji přeskočí. */
-  leading: ReactNode;
+  /** Avatar člověka nebo dlaždice kategorie; jméno a název nese `title`, čtečka ji přeskočí. Bez něj text začíná u okraje. */
+  leading?: ReactNode;
   title: string;
+  /** Co místo názvu řekne čtečka, když se napsaný nedá přečíst. */
+  spoken?: string;
   /** Druhá řádka („Dejvice · Podlaha 2026“). */
   subtitle?: string;
   /** Obsah vpravo z registru (hodnota, odznak, částka se stavem). Bez něj má řádek s ťuknutím šipku. */
@@ -25,22 +27,24 @@ const chevron: RowTrailing = { kind: 'chevron' };
  * řádky textu, vpravo hodnota, odznak nebo šipka. Jeden řádek pro zákazníky, doklady, termíny
  * i přístupy. Čtečka čte řádek jako celek v pořadí, jak ho vidí oko; akce vpravo je zvlášť.
  */
-export function ListRow({ leading, title, subtitle, trailing, action, onPress }: Props) {
+export function ListRow({ leading, title, spoken, subtitle, trailing, action, onPress }: Props) {
   const end = trailing ?? (onPress ? chevron : undefined);
-  const spoken = [title, subtitle, end ? spokenTrailing(end) : null].filter(Boolean).join(', ');
+  const label = [spoken ?? title, subtitle, end ? spokenTrailing(end) : null].filter(Boolean).join(', ');
 
   return (
     <View style={styles.row}>
       <Pressable
         accessible
         accessibilityRole={onPress ? 'button' : undefined}
-        accessibilityLabel={spoken}
+        accessibilityLabel={label}
         onPress={onPress}
         style={styles.content}
       >
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {leading}
-        </View>
+        {leading ? (
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {leading}
+          </View>
+        ) : null}
         <View style={styles.texts}>
           <Text style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}

@@ -49,6 +49,16 @@ test('nesledovaný soubor na disku kontrolu neshodí, přidaný do gitu ano', (t
   assert.match(result.stderr, /scripts\/local\.mjs: JavaScript/);
 });
 
+test('klíč končící lomítkem tu adresář nevyjme', (t) => {
+  const { add, exceptions, run } = fixture(t);
+  add('apps/mobile/config.js');
+  exceptions({ 'apps/mobile/': 'https://example.com/docs' });
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /apps\/mobile\/config\.js: JavaScript/);
+  assert.match(result.stderr, /Výjimka apps\/mobile\/ už neplatí/);
+});
+
 test('výjimka potřebuje důvod s odkazem na dokumentaci a musí být použitá', (t) => {
   const { add, exceptions, run } = fixture(t);
   add('apps/mobile/metro.config.js');

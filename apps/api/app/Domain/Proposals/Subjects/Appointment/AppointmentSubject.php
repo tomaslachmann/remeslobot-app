@@ -50,4 +50,9 @@ final readonly class AppointmentSubject implements ProposalSubject
     {
         return null;
     }
+
+    public function mergedIds(string $id): array
+    {
+        return [$id];
+    }
 }

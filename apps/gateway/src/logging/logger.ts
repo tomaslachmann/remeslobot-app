@@ -1,0 +1,46 @@
+// Provozní log gateway (#757): jeden JSON na řádek na stdout, bez závislostí. Tvar záznamu je
+// uzavřený (úroveň, událost, kód, prefix cesty, port, druh chyby), aby se do logu nedostal token,
+// cookie, ID relace, tělo ani text zprávy. Proto z chyby jde jen její druh, nikdy `message`:
+// v textu chyby může být cokoli z toho.
+type Level = 'info' | 'warn' | 'error';
+
+export type LogEvent =
+  | 'gateway_listening'
+  | 'relay_listening'
+  | 'connection_refused'
+  | 'upgrade_failed'
+  | 'relay_failed'
+  | 'identify_failed'
+  | 'identify_recheck_failed'
+  | 'storefront_api_failed'
+  | 'storefront_poll_refused';
+
+export interface LogFields {
+  /** Stav HTTP, nebo kód zavření WebSocketu, když se spojení odmítá až po handshaku. */
+  status?: number;
+  /** Konstanta kanálu, nikdy adresa požadavku: v té je ID firmy, slug a kurzor. */
+  prefix?: string | undefined;
+  port?: number;
+  /** Zachycená chyba; do logu jde jen její druh. */
+  error?: unknown;
+}
+
+/** Jména vestavěných chyb; `name` jde nastavit na cokoli, proto seznam a ne přímé převzetí. */
+const KNOWN_ERRORS: ReadonlySet<string> = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'URIError', 'TimeoutError', 'AbortError']);
+
+function errorKind(error: unknown): string {
+  return error instanceof Error && KNOWN_ERRORS.has(error.name) ? error.name : 'unknown';
+}
+
+// Pole se vypisují jednotlivě: rozbalení objektu by propustilo i to, co typ nezná.
+// `console.log` a ne `process.stdout.write`: chyba zápisu (EPIPE) tak gateway neshodí.
+function write(level: Level, event: LogEvent, fields: LogFields): void {
+  const { status, prefix, port, error } = fields;
+  console.log(JSON.stringify({ level, event, status, prefix, port, error: 'error' in fields ? errorKind(error) : undefined }));
+}
+
+export const log = {
+  info: (event: LogEvent, fields: LogFields = {}) => write('info', event, fields),
+  warn: (event: LogEvent, fields: LogFields = {}) => write('warn', event, fields),
+  error: (event: LogEvent, fields: LogFields = {}) => write('error', event, fields),
+};

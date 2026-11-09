@@ -4,10 +4,12 @@ namespace App\Domain\Assistant\Subjects;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Proposals\Actions\SupersedeProposal;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use Illuminate\Support\Str;
 
 /**
  * Čekající otázky řemeslníkovi k subjektu, jak je smí znát tah (čte v kontextu firmy volajícího).
@@ -15,11 +17,14 @@ use App\Domain\Proposals\Types\Question\QuestionType;
  * `id` a čas (zakladatel 7. 11. 2026: „Text jen z tahů zákazníka“). Text dostane jen otázka, kterou
  * položil tah téhož režimu a kterou jde nahradit: je to věta parťáka k tomuto rozhovoru. Bez záznamu
  * tahu text není (fail-closed). Možnosti ani druh obsahu se neposílají, druh prozrazuje pravidla firmy.
+ *
+ * Člověk ví, na co se už ptal, i když řemeslník mezitím místnost přiřadil (#619): čte se i ze spojených
+ * subjektů. Text navíc jen z tahu nad některým z nich, ať po vrácení přiřazení nejde do cizího rozhovoru.
  */
 final readonly class PendingQuestions
 {
     public function __construct(
-        private Proposals $proposals,
+        private PendingProposals $proposals,
         private QuestionType $questions,
     ) {}
 
@@ -66,6 +71,20 @@ final readonly class PendingQuestions
     }
 
     /**
+     * Subjekt, pod kterým otázka `$id` ze spojených subjektů opravdu leží, i vyřízená, ať akce nahrazení
+     * řekne proč ne. Nástupce vzniká tam, kde je předchůdce ({@see SupersedeProposal}), a po vrácení
+     * přiřazení tam zůstane. Otázka odjinud vrátí `$subject`: akce ji odmítne jako dřív.
+     */
+    public function holderOf(SubjectRef $subject, string $id): SubjectRef
+    {
+        $holder = Str::isUuid($id)
+            ? Proposal::query()->whereKey($id)->where('subject_type', $subject->type)->whereIn('subject_id', $this->proposals->mergedIds($subject))->value('subject_id')
+            : null;
+
+        return is_string($holder) ? new SubjectRef($subject->type, $holder) : $subject;
+    }
+
+    /**
      * Otázky v jediné podobě, jakou smí tah znát: `id`, čas a text, když ho smí číst. Bez možností a druhu.
      *
      * @param  list<Proposal>  $questions
@@ -85,7 +104,7 @@ final readonly class PendingQuestions
     /** @return list<Proposal> */
     private function pending(SubjectRef $subject): array
     {
-        return $this->proposals->pendingFor($subject, QuestionType::NAME);
+        return $this->proposals->ofMerged($subject, QuestionType::NAME);
     }
 
     /**
@@ -97,11 +116,16 @@ final readonly class PendingQuestions
     private function readable(AssistantTurn $turn, array $questions): array
     {
         $turnIds = array_values(array_filter(array_map(fn (Proposal $question) => $question->turn_id, $questions)));
-        $sameMode = TurnRecord::query()->whereIn('id', $turnIds)->where('mode', $turn->mode)->pluck('id')->all();
+        $askedOver = TurnRecord::query()->whereIn('id', $turnIds)->where('mode', $turn->mode)->pluck('subject_id', 'id')->all();
         $texts = [];
+        $merged = [];
         foreach ($questions as $question) {
             $text = $question->payload['text'] ?? null;
-            if (is_string($text) && in_array($question->turn_id, $sameMode, true) && $this->questions->canSupersede($question->payload)) {
+            if (! is_string($text) || ! isset($askedOver[(string) $question->turn_id]) || ! $this->questions->canSupersede($question->payload)) {
+                continue;
+            }
+            $merged[$question->subject_id] ??= $this->proposals->mergedIds(new SubjectRef($question->subject_type, $question->subject_id));
+            if (in_array($askedOver[(string) $question->turn_id], $merged[$question->subject_id], true)) {
                 $texts[$question->id] = $text;
             }
         }

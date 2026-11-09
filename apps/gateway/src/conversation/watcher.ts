@@ -4,6 +4,7 @@
 import type { WebSocket } from 'ws';
 import { CLOSE_UNAUTHORIZED } from '../connection/handshake.ts';
 import { Heartbeat, HEARTBEAT_MS } from '../connection/heartbeat.ts';
+import { log } from '../logging/logger.ts';
 import type { Identify } from './identify.ts';
 
 export interface WatchOptions {
@@ -51,8 +52,9 @@ export class Watcher {
       try {
         const identity = await this.identify(watched.authorization, watched.company);
         if ('refused' in identity || identity.user !== watched.user) ws.close(CLOSE_UNAUTHORIZED, 'Přístup skončil');
-      } catch {
+      } catch (error) {
         // API je dočasně nedostupné: spojení zůstane, ověří se při dalším intervalu.
+        log.warn('identify_recheck_failed', { error });
       }
     }));
   }

@@ -16,7 +16,6 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
@@ -257,20 +256,6 @@ final readonly class Proposals
         }
 
         return $found;
-    }
-
-    /**
-     * Čekající návrhy druhu `$type` k subjektu, od nejstaršího.
-     *
-     * @return list<Proposal>
-     */
-    public function pendingFor(SubjectRef $subject, string $type): array
-    {
-        $proposals = $this->open()->where('status', ProposalStatus::Pending)->where('type', $type)
-            ->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->orderBy('created_at')->orderBy('id')->get();
-
-        return array_values($proposals->all());
     }
 
     /**

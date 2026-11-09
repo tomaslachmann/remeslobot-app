@@ -96,7 +96,10 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         $modes = [];
         foreach ($covering + $active + $queued as $id => $turn) {
             // Karty zavřít dřív, než se Jana dočká nového tahu: ten je pak v kontextu nevidí.
-            $closed = isset($covering[$id]) ? $this->close($event, fn (Builder $cards) => $cards->where('turn_id', $id)) : 0;
+            // Nástupce otázky ze spojené místnosti leží u předchůdce (#619), vznikl ale z vrácené zprávy stejně jako karta u Jany.
+            // Jiná karta tahu mimo cíl se nezavírá: předání, že se zákazník nic nedozvěděl, patří do vrácené místnosti.
+            $closed = isset($covering[$id]) ? $this->close($event, fn (Builder $cards) => $cards->where('turn_id', $id)
+                ->where(fn (Builder $own) => $own->where('subject_id', $target)->orWhereNotNull('supersedes_id'))) : 0;
             $cardsClosed += $closed;
             $stopped = $this->stopReply($event, $turn, $payload['reopened_input_ids']);
             if (($closed > 0 || $stopped || isset($active[$id])) && ! $this->replyLeft($turn)) {
@@ -106,7 +109,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             }
         }
 
-        $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed], ...$this->closeMessageCards($event, $payload['message_ids'] ?? [])]);
+        $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed], ...$this->closeMessageCards($event, $target, $payload['message_ids'] ?? [])]);
 
         foreach ($modes as $mode) {
             dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $target, $mode));
@@ -128,13 +131,13 @@ final readonly class RoomUnassignmentSettlement implements Consumer
      * @param  list<string>  $messageIds
      * @return list<array{ClosingNote, int}>
      */
-    private function closeMessageCards(StoredEvent $event, array $messageIds): array
+    private function closeMessageCards(StoredEvent $event, string $target, array $messageIds): array
     {
         $closed = [];
         foreach (RoomMessage::query()->whereKey($messageIds)->orderBy('id')->get() as $message) {
             foreach ($this->questions->all() as $question) {
                 $prefix = $question->keyPrefix($message->id);
-                $closed[] = [$question->closingNote($message), $this->close($event, fn (Builder $cards) => $cards->where('idempotency_key', 'like', "{$prefix}%"))];
+                $closed[] = [$question->closingNote($message), $this->close($event, fn (Builder $cards) => $cards->where('subject_id', $target)->where('idempotency_key', 'like', "{$prefix}%"))];
             }
         }
 
@@ -142,14 +145,13 @@ final readonly class RoomUnassignmentSettlement implements Consumer
     }
 
     /**
-     * Zavře otevřené karty v místnosti, kterých se vrácení týká, a jen ty, které se podle svého modulu
+     * Zavře otevřené karty místností, kterých se vrácení týká (které, určí `$scope`), a jen ty, které se podle svého modulu
      * mají zavřít. Souběh s ťuknutím rozhodne podmíněný zápis: zavřená karta dostane odpověď „už
      * vyřízeno“, zodpovězená se nezavře.
      */
     private function close(StoredEvent $event, Closure $scope): int
     {
         $query = Proposal::query()->where('subject_type', RoomSubject::NAME)
-            ->where('subject_id', $event->payload['target_room_id'])
             ->whereIn('status', ProposalStatus::open());
         $scope($query);
 

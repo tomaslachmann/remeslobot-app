@@ -8,6 +8,7 @@ import { CallGate } from '../connection/call-gate.ts';
 import type { SocketChannel } from '../connection/channel.ts';
 import { CLOSE_UNAUTHORIZED, ignoreSocketError, MAX_PAYLOAD_BYTES, noticeDeparture, refuse } from '../connection/handshake.ts';
 import { Heartbeat } from '../connection/heartbeat.ts';
+import { log } from '../logging/logger.ts';
 import { clientAddressKey } from './client-address.ts';
 import { ConnectionCaps, STOREFRONT_LIMITS, type StorefrontLimits } from './limits.ts';
 
@@ -46,6 +47,7 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
 
   // Prohlížeč odmítnutí při handshaku uvidí jen jako 1006 a zkoušel by to znovu. Tady ví, že nemá.
   const deny = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    log.warn('connection_refused', { status: CLOSE_UNAUTHORIZED, prefix: STOREFRONT_PREFIX });
     sockets.handleUpgrade(req, socket, head, (ws) => {
       const timer = setTimeout(() => ws.terminate(), limits.deniedCloseMs);
       timer.unref();
@@ -57,15 +59,15 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
 
   async function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     socket.on('error', ignoreSocketError);
-    if (api === undefined || origin === undefined) return refuse(socket, 503);
+    if (api === undefined || origin === undefined) return refuse(socket, 503, STOREFRONT_PREFIX);
     const url = new URL(req.url ?? '/', 'http://gateway');
     const segment = url.pathname.slice(STOREFRONT_PREFIX.length);
-    if (!segment || segment.includes('/')) return refuse(socket, 404);
+    if (!segment || segment.includes('/')) return refuse(socket, 404, STOREFRONT_PREFIX);
 
     // Strop platí i pro spojení, které se potom odmítne; `ws` navíc může handshake odmítnout bez
     // zavolání obsluhy, proto místo vrací až zavření socketu.
     const release = caps.take(clientAddressKey(req, trustedProxies));
-    if (release === null) return refuse(socket, 503);
+    if (release === null) return refuse(socket, 503, STOREFRONT_PREFIX);
     socket.once('close', release);
 
     const cookie = req.headers.cookie;
@@ -73,6 +75,10 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
 
     const gone = new AbortController();
     socket.once('close', () => gone.abort(new Error('Klient odešel.')));
+    // Odchod klienta volání přeruší, ale chyba to není.
+    const noteFailure = (error: unknown) => {
+      if (!gone.signal.aborted) log.error('storefront_api_failed', { prefix: STOREFRONT_PREFIX, error });
+    };
     const slug = decodeURIComponent(segment);
     let cursor = url.searchParams.get('after') ?? '0:0';
     const pull = () => api.GET('/storefront/{slug}/live', {
@@ -83,14 +89,18 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
     });
 
     const stopWatching = noticeDeparture(socket);
-    const first = await calls.run(pull, gone.signal).catch(() => null);
+    const first = await calls.run(pull, gone.signal).catch((error: unknown) => {
+      noteFailure(error);
+
+      return null;
+    });
     stopWatching();
-    if (first?.data === undefined) return temporary(first?.response.status ?? 503) ? refuse(socket, 503) : deny(req, socket, head);
+    if (first?.data === undefined) return temporary(first?.response.status ?? 503) ? refuse(socket, 503, STOREFRONT_PREFIX) : deny(req, socket, head);
 
     // Klient odešel, zatímco odpověď doputovala: socket je zavřený a místo by se už nevrátilo.
     if (socket.destroyed) return;
     const releaseSession = caps.takeSession(first.data.session_key);
-    if (releaseSession === null) return refuse(socket, 503);
+    if (releaseSession === null) return refuse(socket, 503, STOREFRONT_PREFIX);
     socket.once('close', releaseSession);
 
     const initial = first.data;
@@ -132,9 +142,13 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
           if (result.data !== undefined) {
             publish(result.data);
           } else {
+            log.warn('storefront_poll_refused', { status: result.response.status, prefix: STOREFRONT_PREFIX });
             ws.close(temporary(result.response.status) ? CLOSE_RETRY_LATER : CLOSE_UNAUTHORIZED);
           }
-        }).catch(() => ws.close(CLOSE_RETRY_LATER));
+        }).catch((error: unknown) => {
+          noteFailure(error);
+          ws.close(CLOSE_RETRY_LATER);
+        });
       };
       publish(initial);
     });

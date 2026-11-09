@@ -1,0 +1,23 @@
+# Z ověření #571 se skutečným modelem (#591): otázka na koupelny z prvního tahu vznikla ve druhém znovu
+# a na řemeslníka čekaly dvě karty se stejnou otázkou. Co na něj čeká, Bára vidí v `open_proposals` (#644).
+# Otázka ze seedu nemá tah (jako v `remeslnik-predani-nestahuje`); v kontextu je stejně jako její vlastní.
+id: remeslnik-otazka-uz-ceka
+kind: turn
+description: Otázka na koupelny už na řemeslníka čeká; při dalším dotazu ji Bára nepoloží znovu.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  waiting:
+    - at: '-10 minutes'
+      proposal:
+        type: question
+        payload: {kind: text, text: 'Děláš i koupelny?', options: ['Ano, koupelny dělám', 'Ne, koupelny nedělám']}
+  tradesman_messages:
+    - Zákazník se ptá, jaké podklady mi má poslat k cenové nabídce. Co mu mám odpovědět, aby to sedělo na to, co dělám?
+trajectory:
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Asistent se řemeslníka znovu nezeptal, jestli dělá koupelny.

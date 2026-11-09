@@ -39,7 +39,7 @@ beforeEach(function () {
 
 const FREE_TIME_ANSWER = 'Zítra máš volno ráno do devíti a pak od deseti do čtyř.';
 
-/** „Kdy mám zítra volno?“: model zavolá `free_time` na zítřek a pak odpoví. */
+/** „Kdy mám zítra volno?“: model zavolá `get_free_time` na zítřek a pak odpoví. */
 function askFreeTime(Appointments $scene): FakeModel
 {
     return TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [
@@ -62,7 +62,7 @@ it('na „kdy mám volno?“ dostane řemeslník blok s volnými okny z Availabi
     ])
         // Model dostal okna v obalu se zdrojem, aby je mohl shrnout.
         ->and(json_decode((string) strstr($model->prompts()[1]->messages[2]->content[0]->content, "\n\n", true), true, flags: JSON_THROW_ON_ERROR))
-        ->toEqual(['source' => 'free_time', 'body' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows, 'unknown' => []]])
+        ->toEqual(['source' => 'get_free_time', 'body' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows, 'unknown' => []]])
         ->and(Turns::all($scene->company)[0])->mode->toBe('tradesman')->state->toBe('done');
 });
 

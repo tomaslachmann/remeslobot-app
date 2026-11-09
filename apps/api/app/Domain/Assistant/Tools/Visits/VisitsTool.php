@@ -23,7 +23,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 
 /**
- * Čtecí nástroj `visits(name, person_id)` (#219, „Kdy jsem byl u Malého?“): domluvené termíny
+ * Čtecí nástroj `list_visits(name, person_id)` (#219, „Kdy jsem byl u Malého?“): domluvené termíny
  * řemeslníka u zákazníka, které už proběhly, od nejnovějšího, jako blok návštěv. Zákazníka najde
  * podle jména ({@see PersonSearch}); když se jménem shoduje víc lidí, vrátí je modelu a ten se
  * zeptá, kterého řemeslník myslí, a pošle jeho `person_id`. Kalendář je vždy uživatele, za kterého
@@ -31,7 +31,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class VisitsTool implements Free, TurnTool
 {
-    public const string NAME = 'visits';
+    public const string NAME = 'list_visits';
 
     /** Kolik lidí se stejným jménem model dostane na výběr a kolik návštěv nejvýš (moje volba, implementace). */
     public const int LIMIT = 5;

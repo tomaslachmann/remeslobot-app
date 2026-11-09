@@ -15,7 +15,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
 
 /**
- * Poznámka od zákazníka `note_from_customer(text)` (rozhodnutí manažera G3 k #345, návrh §4.1,
+ * Poznámka od zákazníka `relay_customer_note(text)` (rozhodnutí manažera G3 k #345, návrh §4.1,
  * K5): v režimech zákazníka parťák nemá `remember`. Z volání vznikne otázka řemeslníkovi se
  * slovy zákazníka a původem „od zákazníka“ ({@see CustomerNoteContent}: Zapamatovat / Zahodit)
  * přes {@see TurnQuestion}, stejný modul otázky jako `ask_tradesman`. Subjekt dává tah, nikdy
@@ -33,7 +33,7 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteConten
  */
 final readonly class NoteFromCustomerTool implements TurnTool
 {
-    public const string NAME = 'note_from_customer';
+    public const string NAME = 'relay_customer_note';
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745); text poznámky je od zákazníka a oporou není. */
     public const string REACHED = 'customer_note_delivered';

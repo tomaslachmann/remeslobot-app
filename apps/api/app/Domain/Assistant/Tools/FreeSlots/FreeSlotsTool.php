@@ -26,20 +26,20 @@ use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
- * Čtecí nástroj subjektu `free_slots(kind, from, to)` (#435; zakladatel: „Samostatný ticket
+ * Čtecí nástroj subjektu `list_free_slots(kind, from, to)` (#435; zakladatel: „Samostatný ticket
  * (Doporučeno)“, „Jen customer a phone (Doporučeno)“): Bára se podívá do kalendáře řemeslníka, kdy
  * má volno v období, na které se zákazník ptá ({@see AlternativeSlots::windows()}). Dává jí jen
  * kalendář do ruky; kdy čas nabídne nebo podrží, posoudí podle kontextu (#444).
  *
  * Výsledek jsou jen okna volna, jejich délka a odkud nabízet jde: žádný termín, zakázka, člověk ani
  * důvod, proč je jinde obsazeno. Čas je v pásmu firmy. Každé okno má `id` ({@see FreeWindow}), podle
- * kterého ho Bára zákazníkovi řekne tvrzením `free_window` (#711). Na rozdíl od `free_time` (řemeslníkovi) neví-li
+ * kterého ho Bára zákazníkovi řekne tvrzením `free_window` (#711). Na rozdíl od `get_free_time` (řemeslníkovi) neví-li
  * kalendář všechno, neřekne nic: neznámé není volné. Řemeslník je {@see TurnWorker}, zákazník
  * z místnosti tahu; nic z toho není argument modelu. Čte pod RLS firmy tahu. Třída rizika je čtení.
  */
 final readonly class FreeSlotsTool implements Free, TurnTool
 {
-    public const string NAME = 'free_slots';
+    public const string NAME = 'list_free_slots';
 
     /** Na kolik let dopředu od dneška firmy Bára volno hledá (moje rozhodnutí, manažer). */
     public const int MAX_YEARS_AHEAD = 1;

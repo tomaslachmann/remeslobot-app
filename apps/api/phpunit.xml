@@ -66,6 +66,7 @@
         <env name="BUSINESS_REGISTER_DRIVER" value="fake"/>
         <env name="GEOCODING_DRIVER" value="fake"/>
         <env name="GOOGLE_PLACES_API_KEY" value=""/>
+        <env name="ROUTING_DRIVER" value="fake"/>
         <!-- Okno údržby podle skutečného času by sadu v noci shodilo; testy okna ho zapnou samy. -->
         <env name="FILES_MAINTENANCE_ENABLED" value="false" force="true"/>
         <env name="ANTHROPIC_API_KEY" value=""/>

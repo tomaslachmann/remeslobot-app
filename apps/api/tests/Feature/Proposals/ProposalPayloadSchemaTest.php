@@ -43,7 +43,7 @@ function payloadSamples(): array
         'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => $id, 'attempt' => 1]]],
         'handoff' => ['question', [
             'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => $id,
-            'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'day_schedule']], 'customer_notified' => false,
+            'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'get_day_schedule']], 'customer_notified' => false,
             'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null,
         ]],
         'appointment_request' => ['question', ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => 1]],

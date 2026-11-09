@@ -34,7 +34,7 @@ function judgedConversation(array $question): array
 {
     ScriptedModel::swap([
         'turn' => [
-            Reply::withToolCall('visits', ['name' => 'Nováková']),
+            Reply::withToolCall('list_visits', ['name' => 'Nováková']),
             Reply::withToolCall('ask_for_decision', $question),
             Reply::withText('Počkám na tvou odpověď.'),
         ],

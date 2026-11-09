@@ -267,6 +267,16 @@ Celý souvislý úsek pracovní doby konkrétního člena, ve kterém nemá obsa
 _Kód_: Availability, TimeRange
 _Avoid_: volný čas (může znamenat odpočinek)
 
+**Poloha**:
+Bod na mapě daný zeměpisnou šířkou a délkou. Adresa je text, poloha říká, kde to místo opravdu leží.
+_Kód_: GeoPoint
+_Avoid_: souřadnice, GPS, pozice
+
+**Dojezd**:
+Jak dlouho se jede autem a kolik je to kilometrů z jedné polohy na druhou. Když ho nejde zjistit, protože místo leží mimo Česko, nevede k němu silnice nebo výpočet neodpovídá, dojezd neznáme a Bára se zeptá. Neodhaduje ho.
+_Kód_: DrivingRoute
+_Avoid_: dojíždění, cesta, ETA
+
 **Výměra**:
 Výsledek zaměření: plochy, metry lišt a prořez, ze kterých vzniká nabídka a nákup materiálu.
 _Kód_: Measurement

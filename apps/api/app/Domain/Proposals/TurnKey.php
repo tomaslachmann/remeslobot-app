@@ -48,6 +48,15 @@ final class TurnKey
     }
 
     /**
+     * Uložení adresy s nabídkou míst z geocodingu (#866). Nabídka se po obnově tahu může lišit,
+     * proto klíč nese její otisk: stejná nabídka se přehraje, jiná je nové uložení.
+     */
+    public static function offer(string $callKey, string $fingerprint): string
+    {
+        return "{$callKey}:offer:{$fingerprint}";
+    }
+
+    /**
      * Šablona zákazníkovi k odpovědi z volání, která čeká na kartě schválení (#630): klíč volání
      * nese karta sama.
      */

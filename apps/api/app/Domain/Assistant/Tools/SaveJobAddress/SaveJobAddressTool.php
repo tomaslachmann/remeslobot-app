@@ -168,7 +168,7 @@ final readonly class SaveJobAddressTool implements TurnTool
     private function saveOffered(ToolRun $run, string $jobId, string $address, array $candidates): Result
     {
         $offered = array_map(fn (AddressCandidate $candidate) => $candidate->placeId, $candidates);
-        $key = "{$run->idempotencyKey}:offer:".hash('xxh128', implode("\n", $offered));
+        $key = TurnKey::offer($run->idempotencyKey, hash('xxh128', implode("\n", $offered)));
 
         return app(Actions::class)->run($run->actor(), new SetJobSite($jobId, $address, offeredPlaceIds: $offered), $key);
     }

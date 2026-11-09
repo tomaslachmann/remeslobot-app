@@ -125,9 +125,11 @@ type Props = {
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
  * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
  * (#547): jedno místo pro všechny druhy, moduly o ní nevědí; vedle ní kontakt, který zákazník uvedl
- * sám (#804), a místo realizace zakázky termínu nebo jeho poptávek (#867), ať je i na kartě, kde řemeslník rozhoduje. Nic neposílá, jen přejde na obrazovku,
- * takže nečeká na signál ani na rozběhlou odpověď (ADR 0043). Bez signálu jsou schválení i odpovědi
- * neaktivní: jedno místo pro všechny druhy, moduly o signálu nevědí.
+ * sám (#804). Nic neposílá, jen přejde na obrazovku, takže nečeká na signál ani na rozběhlou odpověď
+ * (ADR 0043). Místo realizace zakázky termínu nebo poptávek zákazníka (#867) je na kartě, kde
+ * řemeslník rozhoduje, i bez místnosti: termín zakázky zákazníka, který ještě nenapsal, místnost
+ * nemá a adresu má. Bez signálu jsou schválení i odpovědi neaktivní: jedno místo pro všechny druhy,
+ * moduly o signálu nevědí.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
@@ -138,7 +140,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
   if (face === null) return null;
   const locked = state.busy !== null || !online;
   const hint = online ? undefined : offlineMessage;
-  const { room_id: roomId } = proposal;
+  const { room_id: roomId, job_sites: sites = [] } = proposal;
   const { sentence, note, widget, approval, replies } = face;
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -172,11 +174,11 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
-      {roomId === null ? null : (
+      {roomId === null && sites.length === 0 ? null : (
         <View style={styles.room}>
-          <JobSites jobs={proposal.job_sites ?? []} />
+          <JobSites jobs={sites} />
           <UnverifiedContacts contacts={proposal.customer?.unverified_contacts ?? []} />
-          <Button variant="secondary" size="M" icon="usersThree" label={proposalTexts.openRoom} onPress={() => onOpenRoom(roomId)} />
+          {roomId === null ? null : <Button variant="secondary" size="M" icon="usersThree" label={proposalTexts.openRoom} onPress={() => onOpenRoom(roomId)} />}
         </View>
       )}
     </View>

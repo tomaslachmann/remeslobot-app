@@ -4,10 +4,14 @@ use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -22,6 +26,7 @@ use Tests\Support\Rooms;
 const SITE_CUSTOMER_PHONE = '+420731000111';
 const SITE_ADDRESS = 'Dlouhá 12, Kolín';
 const OTHER_SITE_ADDRESS = 'U Hřiště 3, Kutná Hora';
+const FOREIGN_SITE_ADDRESS = 'Tajná 1, Brno';
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -61,10 +66,16 @@ function firstCard(mixed $test): array
  */
 function cards(mixed $test): array
 {
+    return cardList($test)->json('proposals');
+}
+
+/** Odpověď výpisu návrhů, ověřená proti kontraktu. */
+function cardList(mixed $test): TestResponse
+{
     $list = $test->withToken($test->token)->getJson("/api/companies/{$test->company->id}/proposals")->assertOk();
     ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 
-    return $list->json('proposals');
+    return $list;
 }
 
 /** Zakázka „Kuchyň“ zákazníka, už domluvená, s termínem a oznámením k němu; vrátí ID zakázky. */
@@ -159,3 +170,50 @@ it('karta termínu zakázky bez místa adresu nemá a k poptávce zákazníka se
         ->and($card['room_id'])->toBe($this->room)
         ->and($card)->not->toHaveKey('job_sites');
 });
+
+it('karta srážky dvou podržení ukáže místa obou zakázek v pořadí termínů, každé jednou', function () {
+    // Poptávky zákazníka by šly od nejstarší (Koupelna, Kuchyň); karta s termíny jde po termínech.
+    $kept = Jobs::create($this->company, $this->person, 'Koupelna', SITE_ADDRESS);
+    $this->travel(1)->seconds();
+    $later = Jobs::create($this->company, $this->person, 'Kuchyň', OTHER_SITE_ADDRESS);
+    $workerId = Appointments::scene($this->company)->workerId;
+    $laterScene = new Appointments($this->company, $workerId, $this->person, $later);
+    $keptScene = new Appointments($this->company, $workerId, $this->person, $kept);
+    $laterId = $laterScene->held($laterScene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $keptId = $keptScene->held($keptScene->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    $this->travel(1)->seconds();
+    Proposals::raise($this->company, 'question', ['kind' => 'appointment_collision', 'version' => 1, 'appointment_id' => $laterId, 'kept_appointment_id' => $keptId, 'kept_version' => 1, 'alternatives' => []], $this->room);
+
+    $card = firstCard($this);
+
+    expect(array_column($card['appointments'], 'appointment_id'))->toBe([$laterId, $keptId])
+        ->and($card['job_sites'])->toBe([
+            ['id' => $later, 'title' => 'Kuchyň', 'site' => ['address' => OTHER_SITE_ADDRESS, 'verified' => false]],
+            ['id' => $kept, 'title' => 'Koupelna', 'site' => ['address' => SITE_ADDRESS, 'verified' => false]],
+        ]);
+});
+
+it('karta oznámení s nedostupným termínem nemá termín, místnost ani místo realizace', function (bool $foreign) {
+    Jobs::create($this->company, $this->person, 'Koupelna', SITE_ADDRESS);
+    agreedJobWithAppointmentCard($this, OTHER_SITE_ADDRESS);
+    $notice = firstCard($this)['id'];
+    $foreignAppointment = function (): string {
+        $scene = Appointments::scene(Companies::create('Novák instalace'), '602333444');
+        $job = Jobs::create($scene->company, $scene->customerId, 'Tajná zakázka', FOREIGN_SITE_ADDRESS);
+        $ofJob = new Appointments($scene->company, $scene->workerId, $scene->customerId, $job);
+
+        return $ofJob->held($ofJob->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    };
+    $unavailable = $foreign ? $foreignAppointment() : (string) Str::uuid7();
+
+    // Založení ověřuje subjekt. Nastavíme nedostupný odkaz až v uloženém oznámení.
+    CompanyActions::run($this->company, new RunStatement('update proposals set subject_id = ? where id = ?', [$unavailable, $notice]));
+
+    $list = cardList($this);
+    $card = $list->json('proposals.0');
+
+    expect($card['appointments'])->toBe([])
+        ->and($card['room_id'])->toBeNull()
+        ->and($card)->not->toHaveKey('job_sites')
+        ->and($list->content())->not->toContain('Tajn');
+})->with(['neexistující termín' => false, 'termín jiné firmy' => true]);

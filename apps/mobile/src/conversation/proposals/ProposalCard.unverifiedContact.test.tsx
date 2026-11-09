@@ -38,6 +38,19 @@ it('e-mail otevře poštu, druh, který aplikace nezná, tlačítko nemá', asyn
   expect(buttonNamed(card, '123 (neověřené)')).toBeUndefined();
 });
 
+it.each([
+  ['?subject=Faktura&body=Zaplat&to=x@evil.cz', 'mailto:%3Fsubject%3DFaktura%26body%3DZaplat%26to%3Dx@evil.cz'],
+  ['karel?bcc=evil@example.cz', 'mailto:karel%3Fbcc%3Devil@example.cz'],
+  ['?attach=/etc/passwd&to=x@evil.cz', 'mailto:%3Fattach%3D%2Fetc%2Fpasswd%26to%3Dx@evil.cz'],
+])('e-mail %s nepřidá do konceptu nic navíc', async (value, href) => {
+  const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const card = await show(withContacts(kinds[0][1]('r-7'), [{ type: 'email', value }]));
+
+  await tap(buttonNamed(card, `${value} (neověřené)`));
+
+  expect(openURL).toHaveBeenCalledExactlyOnceWith(href);
+});
+
 it('bez uvedeného kontaktu tlačítko není', async () => {
   const card = await show(withContacts(kinds[0][1]('r-7')));
 

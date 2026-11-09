@@ -45,10 +45,20 @@ const statusFaces = new Map<string, (face: ProposalFace) => ProposalFace>([
   ],
 ]);
 
+/**
+ * E-mail píše zákazník a server ověří jen jeho tvar, ten ale pustí i `?bcc=…` před zavináčem. Zakódovaná
+ * část před posledním `@` nemůže do konceptu přidat příjemce, předmět ani přílohu.
+ */
+function mailtoHref(value: string): string {
+  const at = value.lastIndexOf('@');
+
+  return `mailto:${encodeURIComponent(value.slice(0, at))}${value.slice(at)}`;
+}
+
 /** Jak se ozvat na kontakt podle druhu; druh, který aplikace nezná, tlačítko nedostane. */
-const contactRoutes: Readonly<Record<string, { readonly scheme: string; readonly icon: IconName }>> = {
-  phone: { scheme: 'tel:', icon: 'phone' },
-  email: { scheme: 'mailto:', icon: 'email' },
+const contactRoutes: Readonly<Record<string, { readonly href: (value: string) => string; readonly icon: IconName }>> = {
+  phone: { href: (value) => `tel:${value.replaceAll(' ', '')}`, icon: 'phone' },
+  email: { href: mailtoHref, icon: 'email' },
 };
 
 /** Tlačítka na neověřené kontakty zákazníka (#804): ťuknutí otevře volání nebo mail, ozývá se řemeslník sám. */
@@ -56,7 +66,7 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
   return contacts.flatMap(({ type, value }) => {
     const route = Object.hasOwn(contactRoutes, type) ? contactRoutes[type] : undefined;
     if (route === undefined) return [];
-    const open = () => void Linking.openURL(`${route.scheme}${value.replaceAll(' ', '')}`).catch(() => undefined);
+    const open = () => void Linking.openURL(route.href(value)).catch(() => undefined);
 
     return [<Button key={`${type}:${value}`} variant="secondary" size="M" icon={route.icon} label={roomTexts.unverifiedContact(value)} onPress={open} />];
   });

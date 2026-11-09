@@ -41,7 +41,7 @@ it('přihrádek je devět a jejich pořadí se nemění, ať se v šuplíku děj
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });
 
-it('ukáže nejvýš tři poslední dny, kdy něco bylo, od nejnovějšího a každý jedním řádkem', function () {
+it('ukáže nejvýš tři poslední dny, kdy něco bylo, od nejnovějšího; dnešek se jmenuje Dnes', function () {
     $company = Companies::find($this->company);
     $this->travelTo('2026-11-02 09:00:00');
     Conversations::assistantTexts($company, $this->userId, 4);
@@ -58,7 +58,7 @@ it('ukáže nejvýš tři poslední dny, kdy něco bylo, od nejnovějšího a ka
 
     expect($entry->json('today'))->toBe('2026-11-06')
         ->and($entry->json('recent_days'))->toBe([
-            ['date' => '2026-11-06', 'things' => 1, 'line' => 'pátek · 1 věc'],
+            ['date' => '2026-11-06', 'things' => 1, 'line' => 'Dnes · 1 věc'],
             ['date' => '2026-11-05', 'things' => 5, 'line' => 'čtvrtek · 5 věcí'],
             ['date' => '2026-11-03', 'things' => 2, 'line' => 'úterý · 2 věci'],
         ]);

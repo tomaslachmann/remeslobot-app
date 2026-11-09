@@ -2,15 +2,18 @@
 
 namespace App\Http\Resources\Drawer;
 
-use App\Domain\Conversation\Days\FoldedDay;
+use App\Domain\Drawer\Entry\RecentDay;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Den na vstupu do šuplíku složený do jednoho řádku (CONTEXT: Složený den): datum, počet věcí
- * a řádek pro řemeslníka („středa · 9 věcí“).
+ * a řádek pro řemeslníka („Dnes · 11 věcí“ u dneška firmy, jinak „středa · 9 věcí“).
  *
- * @property FoldedDay $resource
+ * TODO(#290): stejný tvar (`date`, `things`, `line`) má `previous_day` v `ConversationDayResource`;
+ * až přihrádka Dny přidá výpis dnů, sjednotit na jeden sdílený resource složeného dne.
+ *
+ * @property RecentDay $resource
  */
 final class DrawerDayResource extends JsonResource
 {
@@ -21,6 +24,6 @@ final class DrawerDayResource extends JsonResource
     {
         $day = $this->resource;
 
-        return ['date' => (string) $day->date, 'things' => $day->things, 'line' => $day->line()];
+        return ['date' => (string) $day->date, 'things' => $day->things, 'line' => $day->line];
     }
 }

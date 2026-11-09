@@ -4,6 +4,7 @@ namespace App\Domain\Drawer;
 
 use App\Domain\Conversation\Conversation;
 use App\Domain\Drawer\Entry\DrawerEntry;
+use App\Domain\Drawer\Entry\RecentDay;
 use App\Domain\Drawer\Sections\Sections;
 
 /**
@@ -25,7 +26,11 @@ final readonly class Drawer
      * (prázdný den se přeskočí stejně jako nad dneškem v rozhovoru, #220), od nejnovějšího včetně
      * dneška, a přihrádky v pevném pořadí registru ({@see Sections}).
      *
-     * TODO(#290): věta dne od parťáka (návrh 10a, 11e) ještě není, den je zatím řádek z počtu věcí.
+     * Den je řádek z počtu věcí, dnešek se jmenuje „Dnes“ (zakladatel k #287: „Zatím počet věcí“,
+     * „Tři poslední dny s věcmi“). TODO(#290): věta dne od parťáka (návrh 10a, 11e).
+     *
+     * TODO(#290): dny se čtou po jednom přes `foldedBefore()` (dva dotazy na den); až přihrádka Dny
+     * zavede výpis dnů, nahradit jedním dotazem `Conversation::recentFolded(int $limit)`.
      */
     public function entry(): DrawerEntry
     {
@@ -38,7 +43,7 @@ final readonly class Drawer
             if ($day === null) {
                 break;
             }
-            $days[] = $day;
+            $days[] = RecentDay::of($day, $today);
             $before = $day->date;
         }
 

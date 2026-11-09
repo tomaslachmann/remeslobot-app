@@ -16,6 +16,7 @@ final class DrawerController extends Controller
      *
      * `recent_days` jsou nejvýš tři poslední dny, kdy v rozhovoru řemeslníka byla nějaká věc, od
      * nejnovějšího a včetně dneška (`today`, den firmy v jejím pásmu); den bez věcí se přeskočí.
+     * `line` je řádek dne pro řemeslníka: „Dnes · 11 věcí“ u dneška, jinak „středa · 9 věcí“.
      * `sections` je devět přihrádek v pořadí, které se nikdy samo nemění: aplikace je kreslí tak,
      * jak přišly, a neřadí je.
      */

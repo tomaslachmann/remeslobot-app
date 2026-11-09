@@ -923,7 +923,7 @@
         "/companies/{company}/drawer": {
             "get": {
                 "operationId": "companies.drawer.show",
-                "description": "`recent_days` jsou nejv\u00fd\u0161 t\u0159i posledn\u00ed dny, kdy v rozhovoru \u0159emesln\u00edka byla n\u011bjak\u00e1 v\u011bc, od\nnejnov\u011bj\u0161\u00edho a v\u010detn\u011b dne\u0161ka (`today`, den firmy v jej\u00edm p\u00e1smu); den bez v\u011bc\u00ed se p\u0159esko\u010d\u00ed.\n`sections` je dev\u011bt p\u0159ihr\u00e1dek v po\u0159ad\u00ed, kter\u00e9 se nikdy samo nem\u011bn\u00ed: aplikace je kresl\u00ed tak,\njak p\u0159i\u0161ly, a ne\u0159ad\u00ed je.",
+                "description": "`recent_days` jsou nejv\u00fd\u0161 t\u0159i posledn\u00ed dny, kdy v rozhovoru \u0159emesln\u00edka byla n\u011bjak\u00e1 v\u011bc, od\nnejnov\u011bj\u0161\u00edho a v\u010detn\u011b dne\u0161ka (`today`, den firmy v jej\u00edm p\u00e1smu); den bez v\u011bc\u00ed se p\u0159esko\u010d\u00ed.\n`line` je \u0159\u00e1dek dne pro \u0159emesln\u00edka: \u201eDnes \u00b7 11 v\u011bc\u00ed\u201c u dne\u0161ka, jinak \u201est\u0159eda \u00b7 9 v\u011bc\u00ed\u201c.\n`sections` je dev\u011bt p\u0159ihr\u00e1dek v po\u0159ad\u00ed, kter\u00e9 se nikdy samo nem\u011bn\u00ed: aplikace je kresl\u00ed tak,\njak p\u0159i\u0161ly, a ne\u0159ad\u00ed je.",
                 "summary": "Vstup do \u0161upl\u00edku: posledn\u00ed dny po jednom \u0159\u00e1dku a p\u0159ihr\u00e1dky v pevn\u00e9m po\u0159ad\u00ed",
                 "tags": [
                     "Drawer"

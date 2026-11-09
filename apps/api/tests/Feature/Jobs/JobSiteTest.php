@@ -90,16 +90,24 @@ it('místo, které k adrese zakázky nikdo nenabídl, neověří a nic nezmění
     'prázdné place_id' => [['place-kolin'], ' '],
 ]);
 
-it('ověřit podruhé stejným místem už nejde, nabídka skončila', function () {
+it('ověřit podruhé týmž místem nic nemění, jiným místem už nejde', function () {
     [$a] = Companies::two();
     $jobId = jobWithoutSite($a);
-    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin', 'place-kutna-hora']));
     Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
 
-    $result = Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
+    $again = Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
+    $other = Jobs::run($a, new SetJobSite($jobId, null, 'place-kutna-hora'));
 
-    expect($result->data['code'])->toBe('place_not_offered')
-        ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite('Dlouhá 12, Kolín', 'place-kolin'));
+    $job = Jobs::load($a, $jobId);
+
+    expect($again->outcome)->toBe(Outcome::Ok)
+        ->and($again->data)->toMatchArray(['job_id' => $jobId, 'verified' => true, 'version' => 3])
+        ->and($other->outcome)->toBe(Outcome::Rejected)
+        ->and($other->data['code'])->toBe('place_not_offered')
+        ->and($job->site())->toEqual(new JobSite('Dlouhá 12, Kolín', 'place-kolin'))
+        ->and($job->version)->toBe(3)
+        ->and(Jobs::events($a))->toHaveCount(3);
 });
 
 it('nová adresa bez místa dřívější ověření i nabídku nahradí', function () {
@@ -157,19 +165,42 @@ it('stejný text znovu nic nemění: ověřené místo zůstane ověřené, bez 
         ->and(Jobs::events($a))->toHaveCount(3);
 });
 
-it('stejný text u neověřeného místa nabídku nepřepíše', function () {
+it('stejný text u neověřeného místa s novou, jinou nabídkou nabídku nahradí', function () {
     [$a] = Companies::two();
     $jobId = jobWithoutSite($a);
     Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
 
-    $result = Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-jine']));
+    $result = Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-jine', 'place-kolin']));
+
+    $job = Jobs::load($a, $jobId);
+    $events = Jobs::events($a);
+
+    expect($result->data)->toMatchArray(['verified' => false, 'version' => 3])
+        ->and($job->site())->toEqual(new JobSite('Dlouhá 12, Kolín'))
+        ->and($job->offeredPlaceIds())->toBe(['place-jine', 'place-kolin'])
+        ->and($events)->toHaveCount(3)
+        ->and($events[2]['payload'])->toBe(['verified' => false]);
+});
+
+it('stejný text u neověřeného místa bez nové nabídky nic nemění', function (array $offered) {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin', 'place-kutna-hora']));
+
+    $result = Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: $offered));
 
     $job = Jobs::load($a, $jobId);
 
-    expect($result->data)->toMatchArray(['verified' => false, 'version' => 2])
-        ->and($job->offeredPlaceIds())->toBe(['place-kolin'])
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($result->data)->toMatchArray(['verified' => false, 'version' => 2])
+        ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kutna-hora'])
+        ->and($job->version)->toBe(2)
         ->and(Jobs::events($a))->toHaveCount(2);
-});
+})->with([
+    'prázdná nabídka (výpadek geocodingu)' => [[]],
+    'stejná nabídka' => [['place-kolin', 'place-kutna-hora']],
+    'stejná nabídka v jiném pořadí' => [['place-kutna-hora', 'place-kolin']],
+]);
 
 it('uzavřená zakázka místo realizace nemění', function (?string $address, ?string $placeId) {
     [$a] = Companies::two();

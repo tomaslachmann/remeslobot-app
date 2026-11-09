@@ -20,12 +20,14 @@ use App\Domain\Jobs\JobStatusPolicy;
  *
  * - `address` uloží adresu jako neověřenou („Hned neověřená“) a zapamatuje si `place_id`, která
  *   k ní geocoding nabídl („Pamatovat nabídnuté“). Dřívější ověření i nabídku nahradí. Stejný
- *   text, jaký zakázka už má, nic nemění: ověřené místo zůstane ověřené, verze se neposune
- *   a událost nevznikne.
+ *   text, jaký zakázka už má, ověřené místo nemění. U neověřeného nahradí nabídku, jen když
+ *   přišla nová a jiná (review #869, 2. kolo): Bára pak potvrzuje místo, které zákazníkovi
+ *   opravdu nabídla. Prázdná nebo stejná nabídka nemění nic, ani verzi, ani událost.
  * - `placeId` místo ověří, jen když je mezi nabídnutými k adrese, kterou zakázka právě má; jiné
  *   odmítne (`place_not_offered`). Text se při ověření nemění, zůstává ten, ke kterému bylo místo
  *   nabídnuto (review #869 S1): jinak by nová adresa dostala polohu té staré. Nový text jde vždy
- *   první cestou, s novou nabídkou. Nabídka ověřením končí.
+ *   první cestou, s novou nabídkou. Nabídka ověřením končí; ověřit znovu týmž místem nic
+ *   nemění, jiným místem už nejde.
  *
  * Adresa je text zákazníka, nikdy text od poskytovatele; souřadnice se neukládají (rozbor podmínek
  * v #816). Geocoding akce nevolá, je to síť mimo transakci: návrhy i potvrzené `place_id` jí dává
@@ -92,8 +94,8 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
         }
         $offered = $this->offered();
         $current = $job->site();
-        if ($current !== null && $current->address === $site->address) {
-            return ['job_id' => $job->id, 'verified' => $current->verified(), 'version' => $job->version];
+        if ($current !== null && $current->address === $site->address && ($current->verified() || ! self::offersAnew($offered, $job->offeredPlaceIds()))) {
+            return self::unchanged($job, $current);
         }
 
         return JobRecords::setSite($context, $job, $site, $offered);
@@ -107,11 +109,35 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
     private function verify(ActionContext $context, Job $job, string $placeId): array
     {
         $current = $job->site();
+        if ($current !== null && $current->placeId === $placeId) {
+            return self::unchanged($job, $current);
+        }
         if ($current === null || ! in_array($placeId, $job->offeredPlaceIds(), true)) {
             throw new Rejection('place_not_offered', 'Tohle místo k adrese zakázky nikdo nenabídl.');
         }
 
         return JobRecords::setSite($context, $job, new JobSite($current->address, $placeId), []);
+    }
+
+    /**
+     * Nová nabídka ke stejnému textu stojí za zápis, jen když nějaká je a liší se od uložené:
+     * prázdná (třeba výpadek geocodingu) dřívější nabídku nesmaže.
+     *
+     * @param  list<string>  $offered
+     * @param  list<string>  $stored
+     */
+    private static function offersAnew(array $offered, array $stored): bool
+    {
+        sort($offered);
+        sort($stored);
+
+        return $offered !== [] && $offered !== $stored;
+    }
+
+    /** @return array{job_id: string, verified: bool, version: int} */
+    private static function unchanged(Job $job, JobSite $site): array
+    {
+        return ['job_id' => $job->id, 'verified' => $site->verified(), 'version' => $job->version];
     }
 
     /**

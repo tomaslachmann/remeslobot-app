@@ -4,12 +4,14 @@ namespace App\Domain\Appointments;
 
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Appointments\Consumers\CustomerConfirmations;
 use App\Domain\Appointments\Consumers\CustomerReminders;
 use App\Domain\Appointments\Consumers\LostCollisions;
 use App\Domain\Appointments\Consumers\OrphanedReschedules;
 use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
+use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Appointments\Events\AppointmentEnded;
@@ -30,6 +32,7 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
+use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\EndAppointment\EndAppointment;
 use App\Domain\Appointments\Timers\EscalateUnconfirmed\EscalateUnconfirmed;
@@ -39,12 +42,13 @@ use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul termínů (#27): druhy termínu, aktéři a časovače jako moduly v registrech, pevné
  * hranice parťáka, typy událostí, konzumenti (otázky a oznámení řemeslníkovi, připomínka
- * zákazníkovi, uvolnění přesunu se zrušeným původním a prohraných podržení) a zdroj termínů pro kalendář. Nový druh, aktér nebo časovač = nový modul
+ * zákazníkovi a potvrzení termínu zákazníkovi, uvolnění přesunu se zrušeným původním a prohraných podržení) a zdroj termínů pro kalendář. Nový druh, aktér nebo časovač = nový modul
  * a registrace tady.
  */
 final class AppointmentsServiceProvider extends ServiceProvider
@@ -77,8 +81,9 @@ final class AppointmentsServiceProvider extends ServiceProvider
         ], EventsServiceProvider::TYPES);
         $this->app->tag([
             TradesmanQuestions::class, TradesmanNotices::class, CustomerReminders::class, StaleQuestions::class,
-            OrphanedReschedules::class, LostCollisions::class,
+            OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
         ], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([StillAgreedRecheck::class], RoomsServiceProvider::RECHECKS);
     }
 
     public function boot(): void

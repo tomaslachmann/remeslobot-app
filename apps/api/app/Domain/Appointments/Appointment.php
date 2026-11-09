@@ -73,6 +73,12 @@ final class Appointment extends Model
             ->whereIn('state', array_column(Side::awaitingStates(), 'value'));
     }
 
+    /** Platí domluvený čas dál: termín je domluvený a nejedná se o jeho přesunu? */
+    public function standsAgreed(): bool
+    {
+        return $this->state === AppointmentState::Agreed && self::pendingRescheduleOf($this->id)->doesntExist();
+    }
+
     /**
      * Termíny zakázky (i skončené), od nejstaršího.
      *

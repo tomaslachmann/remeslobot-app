@@ -11,7 +11,7 @@ use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 
 /**
  * Řemeslník odpověděl, jestli jeho výslovný zákaz víkendu v okně zpráv platí i pro připomínky
- * termínů ({@see WeekendWindow}). Odpověď se pamatuje jako privilegium firmy (zakladatel
+ * termínů ({@see WeekendWindow}); stejné pravidlo platí i pro potvrzení termínu zákazníkovi (#673). Odpověď se pamatuje jako privilegium firmy (zakladatel
  * 3. 11. 2026: „privilegia davame vpodstate na vse“). Mění ji jen řemeslník, stejně jako okno.
  * S „smí“ se zruší zdržení čekajícím zprávám s víkendovým oknem, takže připomínka, kvůli které se
  * Bára ptala, odejde ještě ve své platnosti (zakladatel: „Hned při zdržení (Doporučeno)“).

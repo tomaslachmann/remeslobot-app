@@ -18,4 +18,10 @@ interface Recheck extends Named
 {
     /** Běží v kontextu firmy nad zprávou zamčenou do konce transakce. */
     public function stillValid(RoomMessage $message): bool;
+
+    /**
+     * Zeptat se u opakovaného pokusu řemeslníka „Poslat i tak?“. `false`, když by zpráva odejít
+     * nemohla ani s jeho souhlasem: přeověření by ji stáhlo znovu.
+     */
+    public function askOnRetry(): bool;
 }

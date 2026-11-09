@@ -17,7 +17,8 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Připomínka termínu neodešla, protože řemeslník má v okně zpráv víkend výslovně zakázaný
- * ({@see WeekendWindow}): Bára se ho zeptá, jestli zákaz platí i pro připomínky termínů.
+ * ({@see WeekendWindow}): Bára se ho zeptá, jestli zákaz platí i pro připomínky termínů. Stejné
+ * pravidlo platí i pro potvrzení termínu zákazníkovi (#673).
  * Jedna otázka na firmu: otevřená nebo zodpovězená otázka další nezaloží, i když se odpověď
  * ještě neprovedla; po provedené odpovědi se už neptá ani okno ({@see WeekendWindow::wider()}).
  */

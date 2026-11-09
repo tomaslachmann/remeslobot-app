@@ -4,7 +4,7 @@
 // Bez tajemství je vypnutý.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ConversationRelayMessage } from '@remeslobot/contracts';
+import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import type { ConversationRelay } from './relay.ts';
 
 export const INTERNAL_PREFIX = '/internal/conversation/';
@@ -12,7 +12,7 @@ export const INTERNAL_PREFIX = '/internal/conversation/';
 /** Největší zpráva, kterou relé přijme; nese i celý text volání modelu, co se nevejde, aplikace dočte ze záznamu. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-const MESSAGE_TYPES: readonly string[] = ['turn_event', 'entry_added', 'proposal_raised'] satisfies ConversationRelayMessage['type'][];
+const MESSAGE_TYPES: readonly string[] = ['turn_event', 'entry_added', 'proposal_raised'] satisfies ConversationStreamMessage['type'][];
 
 export async function handleInternal(req: IncomingMessage, res: ServerResponse, relay: ConversationRelay, secret: string | undefined): Promise<void> {
   const [companyId, userId, ...rest] = (req.url ?? '').slice(INTERNAL_PREFIX.length).split('/');
@@ -46,7 +46,7 @@ function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest();
 }
 
-async function readMessage(req: IncomingMessage): Promise<ConversationRelayMessage | null> {
+async function readMessage(req: IncomingMessage): Promise<ConversationStreamMessage | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -64,6 +64,6 @@ async function readMessage(req: IncomingMessage): Promise<ConversationRelayMessa
 }
 
 // Tvar zprávy hlídá API (test proti slovníku); relé ověří jen druh, aby nepřeposlalo cokoli.
-function isMessage(value: unknown): value is ConversationRelayMessage {
+function isMessage(value: unknown): value is ConversationStreamMessage {
   return typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string' && MESSAGE_TYPES.includes(value.type);
 }

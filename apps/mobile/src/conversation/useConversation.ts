@@ -7,6 +7,7 @@ import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource, type ConversationEntry } from './conversationSource';
 import { useReadFailure } from './failures/useReadFailure';
 import { proposalsKey } from './proposals/proposalSource';
+import { useSupersededToday } from './proposals/superseded/useSupersededToday';
 import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
 import { useThinkingRound } from './thinking/useThinkingRound';
@@ -28,6 +29,7 @@ export function useConversation(userId: string, companyId: string) {
   const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
   const key = useMemo(() => ['conversation', userId, companyId], [userId, companyId]);
   const { today, catchUp, reconnected, afterFetch, sent } = useCatchUp(client, key, source);
+  const supersededToday = useSupersededToday(client, key, source);
   const days = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as string | null,
@@ -169,6 +171,8 @@ export function useConversation(userId: string, companyId: string) {
     clearSendError: useCallback(() => setSendError(null), []),
     send,
     seen: source.seen,
+    /** Nahrazené otázky dneška přímo ze serveru; zapíše je i do dne v cache. */
+    supersededToday,
     retry: () => void days.refetch(),
     // Klepnutí během načítání by se ztratilo, starší den se načte hned po něm.
     loadOlder: () => {

@@ -71,6 +71,12 @@ const arriveAtNewest = async (screen: TestInstance) => {
   await act(async () => list(screen)?.props.onContentSizeChange(390, 4000));
 };
 
+/** Změna výpisu dorazí přes časovač a karta se podrží až v dalším kole: bez toho by opakování posunu závodilo s vykreslením bez karty. */
+const deliverListChange = async () => {
+  await quiet(1);
+  await quiet(1);
+};
+
 const viewable = async (screen: TestInstance, ...keys: string[]) => {
   await act(async () => list(screen)?.props.onViewableItemsChanged({ viewableItems: keys.map((key) => ({ item: { key } })) }));
 };
@@ -286,7 +292,7 @@ it('řádek za změřeným úsekem seznam dorovná: skočí na odhad a zkusí to
   expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0)]);
 });
 
-it('když se karta při opakování ztratí, posun skončí', async () => {
+it('karta, která při opakování zmizí z výpisu, zůstane v rozhovoru jako stopa a posun ji dál najde', async () => {
   let shown = [proposal('p-a')];
   const { screen, client } = await openPinned(() => shown);
   await tap(buttonNamed(screen, PIN));
@@ -296,9 +302,11 @@ it('když se karta při opakování ztratí, posun skončí', async () => {
   await act(async () => {
     await client.refetchQueries();
   });
-  await quiet(200);
+  await deliverListChange();
+  await quiet(198);
 
-  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0)]);
+  expect(textsOf(screen)).toContain('Už vyřízeno.');
+  expect(nativeSystem.scrollsToIndex).toEqual([toRow(0), toRow(0)]);
 });
 
 it('odhad se netrefil: po dojetí se posun zkusí znovu, jen omezeněkrát', async () => {

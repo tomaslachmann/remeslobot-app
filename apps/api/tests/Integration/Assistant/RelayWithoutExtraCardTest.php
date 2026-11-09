@@ -360,11 +360,12 @@ it('11: handoff vedle relayed_discount nezaloží kartu ani otázku a Bára dost
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
-it('11: handoff dvakrát: pokusy dojdou, zákazník nedostane nic a řemeslník dostane předání', function () {
+it('11: handoff třikrát: pokusy dojdou (chyba kontraktu má o volání víc), zákazník nedostane nic a řemeslník dostane předání', function () {
     $company = $this->scene->company;
     $room = relayAnswered($this->scene);
+    $handoff = fn (string $id) => ReplyTurns::call('Předám mu to.', [relayHandoff()], $id);
 
-    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Předám mu to.', [relayHandoff()]), ReplyTurns::call('Předám mu to.', [relayHandoff()], 'call_retry')]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [$handoff('call_reply'), $handoff('call_retry'), $handoff('call_third')]);
 
     expect(ReplyTurns::results($model)[0][0])->toContain(RELAY_ADVICE)
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])

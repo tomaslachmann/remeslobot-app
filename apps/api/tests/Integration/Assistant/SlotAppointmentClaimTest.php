@@ -288,12 +288,12 @@ it('termín podržený v dřívějším tahu: Bára odkáže na čekající otá
         ->and(array_slice(array_column(Turns::outbound($scene->company, $room), 'body'), $sentBefore))->toBe(['Ověřím to a ozvu se vám.']);
 });
 
-it('Bára termín čekající na řemeslníka zkusí říct podruhé: tah skončí bez karty a bez druhé otázky', function () {
+it('Bára termín čekající na řemeslníka zkouší říct znovu a znovu: po třetí chybě kontraktu tah skončí bez karty a bez druhé otázky', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
     $cite = fn (string $id) => fn () => ReplyTurns::call('Podržela jsem vám {claim:1}.', [['kind' => 'appointment', 'appointment_id' => HoldTurns::appointments($scene)[0]->id]], $id);
-    $model = FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), $cite('call_first'), $cite('call_second'), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), $cite('call_first'), $cite('call_second'), $cite('call_third'), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($scene->company, $room);
 

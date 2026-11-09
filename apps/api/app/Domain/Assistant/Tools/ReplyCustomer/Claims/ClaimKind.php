@@ -52,7 +52,8 @@ interface ClaimKind extends Named
     /**
      * Skončí tah hned, když tvrzení nemá oporu ({@see support()} vrátí `null`)? `true` = odpověď
      * neodejde, další pokus není a tah skončí zálohou předání (zákazník šablonu, řemeslník otázku);
-     * `false` = model dostane chybu a jeden další pokus.
+     * `false` = model dostane chybu a další pokus: je to chyba kontraktu, která poslední pokus nespotřebuje;
+     * věcné nálezy kontroly nejvýš dva, neúspěšná volání celkem nejvýš tři (`ReplyAttempts`, #854).
      */
     public function endsTurnWithoutSupport(): bool;
 }

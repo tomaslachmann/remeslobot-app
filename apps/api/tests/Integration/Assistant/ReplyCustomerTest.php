@@ -191,7 +191,7 @@ it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
 
     expect(Turns::outbound($a, $room))->toBe([])
-        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')])))->findings($a->id, 'Přijedeme.', []))->not->toBe([]);
+        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')])))->findings($a->id, 'Přijedeme.', [], []))->not->toBe([]);
 });
 
 it('odpověď kontroly bez seznamu nálezů nebo úplně prázdná odpověď nepustí', function (string $answer) {
@@ -204,7 +204,7 @@ it('odpověď kontroly bez seznamu nálezů nebo úplně prázdná odpověď nep
     expect(Turns::outbound($a, $room))->toBe([]);
 })->with(['jen příznak true' => '{"unsupported_claims":true}', 'jen příznak false' => '{"unsupported_claims":false}', 'prázdný objekt' => '{}']);
 
-it('tvrzení s frází: kód doplní jen frázi, kontrola vidí hotový text; bez použití nebo s místem navíc is_error bez kontroly', function () {
+it('tvrzení s frází: bez použití nebo s místem navíc is_error bez kontroly a bez spotřeby posledního pokusu; pak kód doplní frázi a kontrola vidí text se zástupným místem', function () {
     registerPhraseClaim();
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
@@ -212,20 +212,18 @@ it('tvrzení s frází: kód doplní jen frázi, kontrola vidí hotový text; be
     $model = FakeModel::swap([
         ReplyTurns::call('Bude to levné.', [$claim]),
         ReplyTurns::call('Vyjde to {claim:2}.', [$claim], 'call_second'),
+        ReplyTurns::call('Vyjde to {claim:1}.', [$claim], 'call_third'),
+        ReplyTurns::checkPasses(),
     ]);
 
     Turns::run($a, $room);
+    $check = ReplyTurns::checkCalls($model)[0];
 
-    expect(array_column(ReplyTurns::results($model), 1))->toBe([true])
-        ->and(ReplyTurns::checkCalls($model))->toBe([])
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
-
-    $room2 = (string) Rooms::sms($a, '+420602111222', 'A kolik?')->roomId;
-    $model = FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}.', [$claim]), ReplyTurns::checkPasses()]);
-    Turns::run($a, $room2);
-
-    expect(array_column(Turns::outbound($a, $room2), 'body'))->toBe(['Vyjde to od 350 Kč za m².'])
-        ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('Vyjde to od 350 Kč za m².', '"phrase":"od 350 Kč za m²"');
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([true, true])
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Vyjde to od 350 Kč za m².'])
+        ->and(ReplyTurns::checkInput($check)['reply'])->toBe('Vyjde to {claim:1}.')
+        ->and(ReplyTurns::firstMessage($check))->toContain('"phrase":"od 350 Kč za m²"')->not->toContain('Vyjde to od 350');
 });
 
 it('místo {claim:n} u tvrzení bez fráze (info) je is_error: Bára to řekne vlastními slovy', function () {

@@ -330,10 +330,10 @@ it('dvě předání v jedné odpovědi: model je opraví na jedno a sleva se nez
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
-it('dvě předání i napodruhé: tah skončí obyčejným předáním, zákazník jen šablonu', function () {
+it('dvě předání i napodruhé a napotřetí: tah skončí obyčejným předáním, zákazník jen šablonu', function () {
     [$company, $room] = handoffClaimRoom();
     $twice = [handoffClaim('complaint', null), handoffClaim()];
-    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', $twice), ReplyTurns::call('Zeptám se.', $twice, 'call_second'), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', $twice), ReplyTurns::call('Zeptám se.', $twice, 'call_second'), ReplyTurns::call('Zeptám se.', $twice, 'call_third'), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 

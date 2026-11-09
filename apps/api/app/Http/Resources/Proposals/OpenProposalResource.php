@@ -3,7 +3,8 @@
 namespace App\Http\Resources\Proposals;
 
 use App\Domain\Conversation\Blocks\ScheduleSlots;
-use App\Domain\Proposals\OpenProposal;
+use App\Domain\Jobs\Job;
+use App\Http\Resources\Rooms\RoomJobResource;
 use App\Http\Resources\Rooms\RoomResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -27,25 +28,30 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * zákazníka jeho zakázky, když ji má. `customer` je člověk té místnosti ve tvaru `person` hlavičky
  * místnosti; chybí u návrhu bez místnosti i u místnosti bez člověka (skryté číslo: `room_id` je,
  * `customer` není a aplikace řekne, že jde o neznámého ze skrytého čísla).
+ * `job_sites` jsou zakázky, jejichž místo realizace karta ukáže (#867): u návrhu s termínem zakázka
+ * toho termínu v jakémkoli stavu, u návrhu bez termínu poptávky toho člověka od nejstarší; vždy jen
+ * zakázky, které místo mají, s `site` ve stejném tvaru jako u zakázky v místnosti. Chybí, když
+ * žádná taková není. Které to jsou, skládá {@see ProposalCards}.
  *
- * @property OpenProposal $resource
+ * @property ProposalCard $resource
  */
 final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
-        $proposal = $this->resource->proposal;
-        $message = $this->resource->customerMessage;
+        $open = $this->resource->open;
+        $proposal = $open->proposal;
+        $message = $open->customerMessage;
 
         return [
             'id' => $proposal->id,
             'type' => $proposal->type,
             'status' => $proposal->status->value,
             'payload' => $proposal->payload,
-            'appointments' => ScheduleSlots::forBlock($this->resource->appointments),
+            'appointments' => ScheduleSlots::forBlock($open->appointments),
             ...($message === null ? [] : ['customer_message' => ScheduleSlots::withoutMissingShort([
                 'customer' => $message->customer,
                 'customer_short' => $message->customerShort,
@@ -54,11 +60,12 @@ final class OpenProposalResource extends JsonResource
                 'channel' => $message->channel,
                 'received_at' => $message->receivedAt->toIso8601ZuluString('microsecond'),
             ])]),
-            ...($this->resource->customer === null ? [] : ['customer' => RoomResource::person($this->resource->customer)]),
-            'answer_options' => $this->resource->options->choices,
-            'free_text_field' => $this->resource->options->freeTextField,
+            ...($open->customer === null ? [] : ['customer' => RoomResource::person($open->customer)]),
+            ...($this->resource->jobSites === [] ? [] : ['job_sites' => array_map(fn (Job $job) => ['id' => $job->id, 'title' => $job->title, 'site' => RoomJobResource::site($job)], $this->resource->jobSites)]),
+            'answer_options' => $open->options->choices,
+            'free_text_field' => $open->options->freeTextField,
             'requires_signature' => $proposal->requires_signature,
-            'room_id' => $this->resource->roomId,
+            'room_id' => $open->roomId,
             'turn_id' => $proposal->turn_id,
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
             ...($proposal->supersedes_id === null ? [] : ['supersedes_id' => $proposal->supersedes_id]),

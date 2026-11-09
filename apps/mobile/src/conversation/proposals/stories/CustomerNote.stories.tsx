@@ -19,6 +19,17 @@ const note: ProposalOf<'question'> = {
   turn_id: null,
 };
 
+/** Otázka k termínu: karta ukáže místo zakázky toho termínu, ne poptávky zákazníka (#867). Místnost má jen zákazník, který už napsal. */
+const appointmentRequest: ProposalOf<'question'> = {
+  ...note,
+  id: 'p-request',
+  payload: { kind: 'appointment_request', appointment_id: 'a-3', version: 1 },
+  appointments: [{ appointment_id: 'a-3', start: '2026-11-11T10:00:00+01:00', end: '2026-11-11T11:00:00+01:00', kind: 'survey', state: 'awaiting_tradesman', customer: 'Jana Horáková', customer_short: 'Horáková', job: 'Kuchyň' }],
+  answer_options: [{ option: 'confirm' }, { option: 'propose' }, { option: 'decline' }],
+  room_id: null,
+  job_sites: [{ id: 'job-2', title: 'Kuchyň', site: { address: 'U Hřiště 3, Kutná Hora', verified: true } }],
+};
+
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
@@ -30,13 +41,31 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Kdo to řekl (20a): jméno stojí samo, nic se neskloňuje; bez místnosti obecný popisek. */
+/** Kdo to řekl (20a): jméno stojí samo, nic se neskloňuje; bez místnosti obecný popisek. Místo realizace (#867): u poptávek zákazníka i u zakázky termínu, i bez místnosti. */
 export const Cards: Story = {
   name: 'Karty',
   render: () => (
     <StoryPage>
       <StorySection title="Známý zákazník" layout="column">
         <Shown proposal={{ ...note, customer: horakova }} />
+      </StorySection>
+      <StorySection title="S místem realizace poptávek" layout="column">
+        <Shown
+          proposal={{
+            ...note,
+            customer: horakova,
+            job_sites: [
+              { id: 'job-1', title: 'Koupelna', site: { address: 'Dlouhá 12, Kolín', verified: false } },
+              { id: 'job-2', title: 'Kuchyň', site: { address: 'U Hřiště 3, Kutná Hora', verified: true } },
+            ],
+          }}
+        />
+      </StorySection>
+      <StorySection title="Termín s místem jeho zakázky" layout="column">
+        <Shown proposal={{ ...appointmentRequest, room_id: 'r-1', customer: horakova }} />
+      </StorySection>
+      <StorySection title="Termín s místem zakázky, zákazník ještě nenapsal (bez místnosti)" layout="column">
+        <Shown proposal={appointmentRequest} />
       </StorySection>
       <StorySection title="Jen identifikátor" layout="column">
         <Shown proposal={{ ...note, customer: { ...horakova, name: null, short_name: null, initial: null } }} />

@@ -20,6 +20,8 @@ export const proposalTexts = {
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
   openRoom: 'Otevřít místnost',
+  /** Místo realizace na kartě (#867), u zakázky termínu i u poptávky: název zakázky a adresa, jak ji dá `roomTexts.site`. */
+  jobSite: (job: string, site: string) => `${job}: ${site}`,
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,

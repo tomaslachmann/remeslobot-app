@@ -306,6 +306,48 @@ it('9: po odmítnutí vrátí jiný text pod stejným klíčem původní odmítn
     replayExpectSent($room['company'], $room['room'], 0);
 });
 
+it('9: odmítnutí při zařazení se přehraje, zpráva se nezařazuje znovu', function () {
+    $room = replayRoom($this);
+    $key = (string) Str::uuid7();
+    $port = new class implements OutboundMessages
+    {
+        public int $sends = 0;
+
+        public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
+        {
+            $this->sends++;
+            $forged = $this->sends === 1 ? (string) Str::uuid7() : $message->replyToId;
+
+            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->persona), $idempotencyKey);
+        }
+
+        public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+        {
+            return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey);
+        }
+    };
+    app()->instance(OutboundMessages::class, $port);
+
+    $first = replayWrite($this, $room, ['text' => 'Text.'], $key)->assertUnprocessable();
+    $second = replayWrite($this, $room, ['text' => 'Text.'], $key)->assertUnprocessable();
+
+    expect($first->json('code'))->toBe('input_gone')
+        ->and($second->json())->toBe($first->json())
+        ->and($port->sends)->toBe(1);
+    replayExpectSent($room['company'], $room['room'], 0);
+});
+
+it('9: odmítnutí hranice patří své místnosti, stejný klíč v jiné místnosti je konflikt', function () {
+    $room = replayRoom($this);
+    $other = ['token' => $room['token'], 'company' => $room['company'], ...Outbound::customer($room['company'], 'sms', '+420731000222')];
+    $key = (string) Str::uuid7();
+
+    expect(replayWrite($this, $room, ['text' => 'Text.', 'channel' => 'email'], $key)->assertUnprocessable()->json('code'))->toBe('unreachable_channel')
+        ->and(replayWrite($this, $other, ['text' => 'Text.', 'channel' => 'email'], $key)->assertUnprocessable()->json('code'))->toBe(REPLAY_REUSED)
+        ->and(Outbound::outgoing($room['company'], $other['room']))->toBeEmpty();
+    replayExpectSent($room['company'], $room['room'], 0);
+});
+
 it('10: požadavek jiného člena firmy se stejným klíčem je konflikt a nic se nepošle', function () {
     $room = replayRoom($this);
     ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);

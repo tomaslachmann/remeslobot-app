@@ -197,7 +197,7 @@ final class InvocationLog
     private static function replay(stdClass $row, Actor $actor, string $type, string $json, array $oneOf): Result
     {
         $sameCommand = self::sameTypeAndActor($row, $type, $actor)
-            && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, $json]) === true
+            && ($json === '{}' || DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, $json]) === true)
             && self::matchesOneOf($row, $oneOf);
 
         return $sameCommand ? self::resume($row) : throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');

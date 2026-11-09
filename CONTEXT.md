@@ -829,6 +829,18 @@ Jak se na slot ptá parťák řemeslníka („komu“, „k čemu“, „množst
 _Kód_: SentenceSlots::label, SlotNames
 _Avoid_: popisek, label
 
+## Šuplík
+
+**Druh záznamu**:
+Co za záznam v šuplíku je: člověk, zakázka, návštěva, později doklad nebo platba. Druh určuje, jak se záznam hledá, čte a kdo ho smí vidět.
+_Kód_: RecordKind
+_Avoid_: typ záznamu, entita, tabulka
+
+**Adresa záznamu**:
+Trvalá adresa záznamu v šuplíku (vize 3.4): jméno druhu a ID záznamu, `{druh}/{uuid}`. Nese ji každý řádek výsledku a podle ní se záznam kdykoli znovu přečte celý; nemění se. Není to adresa místa zakázky.
+_Kód_: RecordAddress
+_Avoid_: odkaz, link, ID záznamu (samotné ID druh neříká)
+
 ## Zápisník
 
 Věci řemeslníka samotného, které jde odškrtnout.

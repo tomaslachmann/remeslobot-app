@@ -13,6 +13,9 @@ use App\Domain\Drawer\Records\RecordKinds;
  */
 final readonly class RecordFilterGuide
 {
+    /** Kde Bára vezme ID pro filtr, který odkazuje na jiný záznam ({@see FilterSchema::reference()}). */
+    public const string REFERENCES = 'ID člověka nebo zakázky pro filtr vezmi z adresy jejich záznamu (druh/id): je to část za lomítkem.';
+
     /**
      * @param  array<string, array{section: string, fields: list<string>}>  $kinds  druh => přihrádka a pole filtrů
      * @param  array<string, array<string, mixed>>  $properties  pole => JSON Schema s významem u každého druhu

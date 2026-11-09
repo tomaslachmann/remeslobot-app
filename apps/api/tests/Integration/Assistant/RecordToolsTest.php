@@ -258,6 +258,19 @@ it('filtr, který nemá žádný z hledaných druhů: nehledalo se nikde a výsl
         ->and(array_keys($body['skipped']))->toBe(['people']);
 });
 
+it('filtr, který nemá jen některý druh, a jinde nic: výsledek netvrdí „v šuplíku nic není“, Novák mezi lidmi je', function () {
+    ['scene' => $scene] = recordToolsScene();
+
+    $result = recordToolsAsk($scene, SearchRecordsTool::NAME, ['query' => 'Novák', 'from' => '2027-01-01']);
+    $body = recordToolsBody($result['text']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($body['items'])->toBe([])
+        ->and($body['hint'])->toStartWith('Kde se hledalo, nic takového není.')->toContain('skipped')
+        ->and($result['text'])->not->toContain('Nic takového v šuplíku není')
+        ->and(array_keys($body['skipped']))->toBe(['people']);
+});
+
 it('list_records stránkuje kurzorem bez duplicit a mezer', function () {
     ['scene' => $scene] = recordToolsScene();
     $addresses = [];

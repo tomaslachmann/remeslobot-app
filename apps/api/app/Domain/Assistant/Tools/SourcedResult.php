@@ -17,7 +17,7 @@ final class SourcedResult
 {
     /** Pro model, když je pokračovací stránka výpisu prázdná: předchozí stránky byly konec. */
     private const string NO_FURTHER = 'Dál už nic není: od minulé stránky se v šuplíku něco změnilo. '
-        .'Co máš z předchozích stránek, je celý výpis; když na něm záleží, vypiš si ho znovu od začátku.';
+        .'Víc, než co máš z předchozích stránek, ve výpisu není, a i to se mohlo změnit; když na tom záleží, vypiš si ho znovu od začátku.';
 
     public static function of(string $source, mixed $body, ?Block $block = null): ToolOutcome
     {

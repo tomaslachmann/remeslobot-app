@@ -4,32 +4,37 @@ namespace App\Domain\Jobs\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\Jobs\Events\JobSiteSet;
+use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobStatusPolicy;
 
 /**
- * Nastaví zakázce místo realizace (#865, rozhodnutí zakladatele v #818 z 9. 11. 2026).
+ * Nastaví zakázce místo realizace (#865, rozhodnutí zakladatele v #818 z 9. 11. 2026). Vyplněné je
+ * právě jedno z `address` a `placeId`, jinak je to odmítnutí `invalid_job_site`:
  *
- * - Bez `placeId` uloží adresu jako neověřenou („Hned neověřená“) a zapamatuje si `place_id`,
- *   která k ní geocoding nabídl („Pamatovat nabídnuté“). Dřívější ověření i nabídku nahradí.
- * - S `placeId` místo ověří, jen když je mezi nabídnutými k adrese, kterou zakázka právě má; jiné
- *   odmítne (`place_not_offered`), takže `place_id` odjinud ověřené místo nevyrobí. Nabídka tím
- *   končí.
+ * - `address` uloží adresu jako neověřenou („Hned neověřená“) a zapamatuje si `place_id`, která
+ *   k ní geocoding nabídl („Pamatovat nabídnuté“). Dřívější ověření i nabídku nahradí. Stejný
+ *   text, jaký zakázka už má, nic nemění: ověřené místo zůstane ověřené, verze se neposune
+ *   a událost nevznikne.
+ * - `placeId` místo ověří, jen když je mezi nabídnutými k adrese, kterou zakázka právě má; jiné
+ *   odmítne (`place_not_offered`). Text se při ověření nemění, zůstává ten, ke kterému bylo místo
+ *   nabídnuto (review #869 S1): jinak by nová adresa dostala polohu té staré. Nový text jde vždy
+ *   první cestou, s novou nabídkou. Nabídka ověřením končí.
  *
- * Adresa je v obou případech text zákazníka, nikdy text od poskytovatele; souřadnice se neukládají
- * (rozbor podmínek v #816). Geocoding akce nevolá, je to síť mimo transakci: návrhy i potvrzené
- * `place_id` jí dává volající. Adresa i `place_id` jsou data, ne pokyn.
+ * Adresa je text zákazníka, nikdy text od poskytovatele; souřadnice se neukládají (rozbor podmínek
+ * v #816). Geocoding akce nevolá, je to síť mimo transakci: návrhy i potvrzené `place_id` jí dává
+ * volající. Adresa i `place_id` jsou data, ne pokyn.
  *
- * Třída rizika je volná: zápis bez dopadu ven, zákazník jím nezmění nic cizího. Zakázka jiného
- * zákazníka pod stropem brány neprojde (`ConcernsCustomer`), zakázka jiné firmy je 404.
- * Odmítnutí: `invalid_job_site`, `invalid_offered_places`, `place_not_offered`.
+ * Uzavřená zakázka místo nemění (`job_closed`). Třída rizika je volná: zápis bez dopadu ven,
+ * zákazník jím nezmění nic cizího. Zakázka jiného zákazníka pod stropem brány neprojde
+ * (`ConcernsCustomer`), zakázka jiné firmy je 404.
+ * Odmítnutí: `invalid_job_site`, `invalid_offered_places`, `place_not_offered`, `job_closed`.
  *
  * TODO(#866): akci volá nástroj Báry v režimu zákazník; do té doby ji nikdo nevolá.
  */
@@ -43,11 +48,11 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
     private const int MAX_PLACE_ID_LENGTH = 512;
 
     /**
-     * @param  list<string>  $offeredPlaceIds  `place_id` návrhů k této adrese; jen bez `$placeId`
+     * @param  array<array-key, mixed>  $offeredPlaceIds  `place_id` návrhů k `$address`; tvar ověřuje akce
      */
     public function __construct(
         public string $jobId,
-        public string $address,
+        public ?string $address,
         public ?string $placeId = null,
         public array $offeredPlaceIds = [],
     ) {}
@@ -61,30 +66,56 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
     public function handle(ActionContext $context): array
     {
         $job = LockedAggregate::find(Job::class, $this->jobId);
-        $site = JobSite::fromText($this->address);
-        if ($site === null || mb_strlen($site->address) > self::MAX_ADDRESS_LENGTH) {
-            throw new Rejection('invalid_job_site', 'Místo realizace musí mít adresu do '.self::MAX_ADDRESS_LENGTH.' znaků.');
+        if (($this->address === null) === ($this->placeId === null)) {
+            throw new Rejection('invalid_job_site', 'Místo realizace se nastavuje adresou, nebo ověřuje nabídnutým místem, ne obojím.');
         }
-        $offered = $this->placeId === null ? $this->offered() : [];
-        if ($this->placeId !== null && ! in_array($this->placeId, $job->offeredPlaceIds(), true)) {
-            throw new Rejection('place_not_offered', 'Tohle místo k adrese zakázky nikdo nenabídl.');
+        if (app(JobStatusPolicy::class)->isTerminal($job->status)) {
+            throw new Rejection('job_closed', 'Uzavřená zakázka už místo realizace nemění.');
         }
-
-        $job->fill([
-            'job_site_address' => $site->address,
-            'job_site_place_id' => $this->placeId,
-            'job_site_offered_place_ids' => $offered === [] ? null : $offered,
-        ]);
-        AggregateVersion::advance($job, $job->version);
-        $job->save();
-        $context->record(JobSiteSet::class, $job->id, ['verified' => $this->placeId !== null]);
 
         // TODO(#296): adresa je osobní údaj u zakázky i ve vstupu příkazu (`action_invocations.input`); výmaz člověka ji musí smazat na obou místech (ADR 0040).
-        return ['job_id' => $job->id, 'verified' => $this->placeId !== null, 'version' => $job->version];
+        return $this->placeId !== null
+            ? $this->verify($context, $job, $this->placeId)
+            : $this->describe($context, $job, (string) $this->address);
     }
 
     /**
-     * Nabídnutá `place_id` bez opakování. Prázdný nebo přerostlý kus je chyba
+     * @return array{job_id: string, verified: bool, version: int}
+     *
+     * @throws Rejection
+     */
+    private function describe(ActionContext $context, Job $job, string $address): array
+    {
+        $site = JobSite::fromText($address);
+        if ($site === null || mb_strlen($site->address) > self::MAX_ADDRESS_LENGTH) {
+            throw new Rejection('invalid_job_site', 'Místo realizace musí mít adresu do '.self::MAX_ADDRESS_LENGTH.' znaků.');
+        }
+        $offered = $this->offered();
+        $current = $job->site();
+        if ($current !== null && $current->address === $site->address) {
+            return ['job_id' => $job->id, 'verified' => $current->verified(), 'version' => $job->version];
+        }
+
+        return JobRecords::setSite($context, $job, $site, $offered);
+    }
+
+    /**
+     * @return array{job_id: string, verified: bool, version: int}
+     *
+     * @throws Rejection
+     */
+    private function verify(ActionContext $context, Job $job, string $placeId): array
+    {
+        $current = $job->site();
+        if ($current === null || ! in_array($placeId, $job->offeredPlaceIds(), true)) {
+            throw new Rejection('place_not_offered', 'Tohle místo k adrese zakázky nikdo nenabídl.');
+        }
+
+        return JobRecords::setSite($context, $job, new JobSite($current->address, $placeId), []);
+    }
+
+    /**
+     * Nabídnutá `place_id` bez opakování. Cokoli jiného než krátký neprázdný text je chyba
      * volajícího, ne něco k tichému zahození: s neúplnou nabídkou by správné místo nešlo ověřit.
      *
      * @return list<string>
@@ -93,7 +124,7 @@ final readonly class SetJobSite implements Action, ConcernsCustomer, Free
      */
     private function offered(): array
     {
-        $valid = array_filter($this->offeredPlaceIds, fn (string $id) => trim($id) !== '' && strlen($id) <= self::MAX_PLACE_ID_LENGTH);
+        $valid = array_filter($this->offeredPlaceIds, fn (mixed $id) => is_string($id) && trim($id) !== '' && strlen($id) <= self::MAX_PLACE_ID_LENGTH);
         if (count($valid) !== count($this->offeredPlaceIds) || count($valid) > self::MAX_OFFERED_PLACES) {
             throw new Rejection('invalid_offered_places', 'Nabídnutá místa nejsou platný seznam.');
         }

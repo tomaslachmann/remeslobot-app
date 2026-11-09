@@ -12,7 +12,7 @@ use App\Domain\Jobs\Actions\SetJobSite;
  * `Geocoding::location()` (podmínky Google, rozbor v #816).
  *
  * Při založení zakázky vzniká u volajícího jako vstup akce, proto se ověřuje až v akci
- * ({@see self::validated()}): prázdná adresa je odmítnutí `invalid_job_site` přes `Actions::run`,
+ * ({@see self::forNewJob()}): prázdná adresa je odmítnutí `invalid_job_site` přes `Actions::run`,
  * ne výjimka mimo něj. Ověřené místo vzniká jen akcí {@see SetJobSite}.
  */
 final readonly class JobSite
@@ -43,7 +43,7 @@ final readonly class JobSite
      *
      * @throws Rejection
      */
-    public function validated(): self
+    public function forNewJob(): self
     {
         if (trim($this->address) === '') {
             throw new Rejection('invalid_job_site', 'Místo realizace musí mít adresu.');

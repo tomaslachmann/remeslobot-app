@@ -5,10 +5,12 @@ namespace App\Domain\Jobs\Internal;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Rejection;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
 use App\Domain\Jobs\Events\JobCreated;
+use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
@@ -106,6 +108,29 @@ final class JobRecords
             'version' => $job->version,
             'overridden' => $overridden,
         ];
+    }
+
+    /**
+     * Zapíše místo realizace a nabídku `place_id` k němu. Co smí být ověřené a kterým místem,
+     * rozhodl volající ({@see SetJobSite}); ověřené místo nabídku nedrží. V události je jen to,
+     * jestli je místo ověřené (ADR 0040).
+     *
+     * @param  list<string>  $offeredPlaceIds
+     * @return array{job_id: string, verified: bool, version: int}
+     */
+    public static function setSite(ActionContext $context, Job $job, JobSite $site, array $offeredPlaceIds): array
+    {
+        $job->fill([
+            'job_site_address' => $site->address,
+            'job_site_place_id' => $site->placeId,
+            'job_site_offered_place_ids' => $site->verified() || $offeredPlaceIds === [] ? null : $offeredPlaceIds,
+        ]);
+        AggregateVersion::advance($job, $job->version);
+        $job->save();
+
+        $context->record(JobSiteSet::class, $job->id, ['verified' => $site->verified()]);
+
+        return ['job_id' => $job->id, 'verified' => $site->verified(), 'version' => $job->version];
     }
 
     /**

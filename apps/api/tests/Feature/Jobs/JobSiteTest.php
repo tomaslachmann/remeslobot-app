@@ -2,9 +2,12 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\SetJobSite;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobStatus;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Tests\Support\Actions\RunStatement;
@@ -45,12 +48,12 @@ it('uloží adresu zákazníka jako neověřenou a zapamatuje si nabídnutá mí
         ->and($events)->toContainNoPersonalData(['Dlouhá 12, Kolín', 'Dlouhá', 'Kolín', 'place-kolin', 'place-kutna-hora']);
 });
 
-it('nabídnutým místem adresu ověří: zůstane text zákazníka a place_id, nabídka končí', function () {
+it('nabídnutým místem adresu ověří: text zákazníka zůstane, přibude place_id a nabídka končí', function () {
     [$a] = Companies::two();
     $jobId = jobWithoutSite($a);
-    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12 Kolín', offeredPlaceIds: ['place-kolin', 'place-kutna-hora']));
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin', 'place-kutna-hora']));
 
-    $result = Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', 'place-kolin'));
+    $result = Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
 
     $job = Jobs::load($a, $jobId);
     $events = Jobs::events($a);
@@ -70,7 +73,7 @@ it('místo, které k adrese zakázky nikdo nenabídl, neověří a nic nezmění
     $jobId = jobWithoutSite($a);
     Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: $offered));
 
-    $result = Jobs::run($a, new SetJobSite($jobId, 'Hradčanské náměstí 1, Praha', $placeId));
+    $result = Jobs::run($a, new SetJobSite($jobId, null, $placeId));
 
     $job = Jobs::load($a, $jobId);
 
@@ -91,9 +94,9 @@ it('ověřit podruhé stejným místem už nejde, nabídka skončila', function 
     [$a] = Companies::two();
     $jobId = jobWithoutSite($a);
     Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
-    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', 'place-kolin'));
+    Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
 
-    $result = Jobs::run($a, new SetJobSite($jobId, 'Úplně jiná adresa', 'place-kolin'));
+    $result = Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
 
     expect($result->data['code'])->toBe('place_not_offered')
         ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite('Dlouhá 12, Kolín', 'place-kolin'));
@@ -103,7 +106,7 @@ it('nová adresa bez místa dřívější ověření i nabídku nahradí', funct
     [$a] = Companies::two();
     $jobId = jobWithoutSite($a);
     Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
-    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', 'place-kolin'));
+    Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
 
     $result = Jobs::run($a, new SetJobSite($jobId, 'chata za lesem u Sázavy'));
 
@@ -114,6 +117,77 @@ it('nová adresa bez místa dřívější ověření i nabídku nahradí', funct
         ->and($job->offeredPlaceIds())->toBe([])
         ->and($job->version)->toBe(4);
 });
+
+it('adresu spolu s místem odmítne: nová adresa nedostane polohu té staré', function (?string $address, ?string $placeId) {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
+
+    $result = Jobs::run($a, new SetJobSite($jobId, $address, $placeId));
+
+    $job = Jobs::load($a, $jobId);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('invalid_job_site')
+        ->and($job->site())->toEqual(new JobSite('Dlouhá 12, Kolín'))
+        ->and($job->offeredPlaceIds())->toBe(['place-kolin'])
+        ->and($job->version)->toBe(2)
+        ->and(Jobs::events($a))->toHaveCount(2);
+})->with([
+    'nový text se starým místem' => ['Lesní 5, Sázava', 'place-kolin'],
+    'stejný text s místem' => ['Dlouhá 12, Kolín', 'place-kolin'],
+    'ani adresa, ani místo' => [null, null],
+]);
+
+it('stejný text znovu nic nemění: ověřené místo zůstane ověřené, bez verze a události', function () {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
+    Jobs::run($a, new SetJobSite($jobId, null, 'place-kolin'));
+
+    $result = Jobs::run($a, new SetJobSite($jobId, ' Dlouhá 12, Kolín ', offeredPlaceIds: ['place-jine']));
+
+    $job = Jobs::load($a, $jobId);
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($result->data)->toMatchArray(['job_id' => $jobId, 'verified' => true, 'version' => 3])
+        ->and($job->site())->toEqual(new JobSite('Dlouhá 12, Kolín', 'place-kolin'))
+        ->and($job->offeredPlaceIds())->toBe([])
+        ->and($job->version)->toBe(3)
+        ->and(Jobs::events($a))->toHaveCount(3);
+});
+
+it('stejný text u neověřeného místa nabídku nepřepíše', function () {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
+
+    $result = Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-jine']));
+
+    $job = Jobs::load($a, $jobId);
+
+    expect($result->data)->toMatchArray(['verified' => false, 'version' => 2])
+        ->and($job->offeredPlaceIds())->toBe(['place-kolin'])
+        ->and(Jobs::events($a))->toHaveCount(2);
+});
+
+it('uzavřená zakázka místo realizace nemění', function (?string $address, ?string $placeId) {
+    [$a] = Companies::two();
+    $jobId = jobWithoutSite($a);
+    Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
+    Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Lost, CloseReason::Price));
+
+    $result = Jobs::run($a, new SetJobSite($jobId, $address, $placeId));
+
+    $job = Jobs::load($a, $jobId);
+
+    expect($job->status)->toBe(JobStatus::Lost)
+        ->and($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('job_closed')
+        ->and($job->site())->toEqual(new JobSite('Dlouhá 12, Kolín'))
+        ->and($job->offeredPlaceIds())->toBe(['place-kolin'])
+        ->and($job->version)->toBe(3);
+})->with(['nová adresa' => ['Lesní 5, Sázava', null], 'ověření nabídnutým místem' => [null, 'place-kolin']]);
 
 it('adresu, kterou uložit nejde, odmítne a zakázku nechá být', function (string $address, array $offered, string $code) {
     [$a] = Companies::two();
@@ -132,6 +206,8 @@ it('adresu, kterou uložit nejde, odmítne a zakázku nechá být', function (st
     'prázdná adresa' => ["  \n ", [], 'invalid_job_site'],
     'přerostlá adresa' => [str_repeat('a', SetJobSite::MAX_ADDRESS_LENGTH + 1), [], 'invalid_job_site'],
     'prázdné nabídnuté místo' => ['Dlouhá 12, Kolín', ['place-kolin', ''], 'invalid_offered_places'],
+    'nabídnuté místo není text' => ['Dlouhá 12, Kolín', ['place-kolin', 123], 'invalid_offered_places'],
+    'nabídnuté místo je seznam' => ['Dlouhá 12, Kolín', [['place-kolin']], 'invalid_offered_places'],
     'příliš mnoho nabídnutých míst' => ['Dlouhá 12, Kolín', array_map(fn (int $i) => "place-{$i}", range(0, SetJobSite::MAX_OFFERED_PLACES)), 'invalid_offered_places'],
 ]);
 
@@ -160,16 +236,16 @@ it('při založení zakázky ověřené místo nevznikne', function () {
         ->and(Jobs::count($a))->toBe(0);
 });
 
-it('firma B místo zakázky firmy A nenastaví ani neověří: 404', function (?string $placeId) {
+it('firma B místo zakázky firmy A nenastaví ani neověří: 404', function (?string $address, ?string $placeId) {
     [$a, $b] = Companies::two();
     $jobId = jobWithoutSite($a);
     Jobs::run($a, new SetJobSite($jobId, 'Dlouhá 12, Kolín', offeredPlaceIds: ['place-kolin']));
 
-    expect(fn () => Jobs::run($b, new SetJobSite($jobId, 'Podvržená 1, Brno', $placeId)))->toThrow(ModelNotFoundException::class)
+    expect(fn () => Jobs::run($b, new SetJobSite($jobId, $address, $placeId)))->toThrow(ModelNotFoundException::class)
         ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite('Dlouhá 12, Kolín'))
         ->and(Jobs::load($a, $jobId)->offeredPlaceIds())->toBe(['place-kolin'])
         ->and(Jobs::events($b))->toBe([]);
-})->with(['neověřená' => [null], 'nabídnutým místem firmy A' => ['place-kolin']]);
+})->with(['nová adresa' => ['Podvržená 1, Brno', null], 'nabídnutým místem firmy A' => [null, 'place-kolin']]);
 
 it('databáze nepustí ověřené místo bez adresy ani spolu s nabídkou', function (string $set) {
     [$a] = Companies::two();

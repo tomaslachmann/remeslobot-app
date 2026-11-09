@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
@@ -13,7 +14,6 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Events\EventConsumers;
-use App\Domain\People\Actions\NamePerson;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -28,6 +28,8 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -40,17 +42,21 @@ use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     TradesmanTurns::install();
+    Outbound::registerTestModules();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     Queue::fake();
     $this->scene = Appointments::scene();
     draftDrain();
 });
 
-const DRAFT_TEXT = 'Dobrý den, dnes přijdu asi o hodinu později. Omlouvám se.';
+const DRAFT_TEXT = 'Řemeslník dnes přijde asi o hodinu později.';
 
 const DRAFT_INSTRUCTION = 'Napiš Novákové, že přijdu později.';
 
@@ -75,13 +81,8 @@ function novakova(Appointments $scene, string $phone = '+420777555444'): array
     return ['person' => $person, 'room' => $room];
 }
 
-function declined(Appointments $scene, string $person): void
-{
-    People::run($scene->company, new NamePerson($person, null, ['short_name' => 'Nováková', 'initial' => 'N', 'genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou']));
-}
-
 /** @param array<string, string> $input */
-function draftCall(Appointments $scene, array $input = ['name' => 'Nováková', 'text' => DRAFT_TEXT]): FakeModel
+function draftCall(Appointments $scene, array $input = ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT]): FakeModel
 {
     $model = TradesmanTurns::ask($scene, DRAFT_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, $input, id: 'call_draft'), Reply::withText('Máš to na kartě ke schválení.')]);
     draftDrain();
@@ -118,7 +119,6 @@ function draftAnswer(Appointments $scene, string $decision, ?string $userId = nu
 
 it('„Napiš Novákové“: karta s tím, co odejde, bez souhlasu nic neodešlo; po schválení je zařazená zpráva s tím textem ve správné místnosti', function () {
     $target = novakova($this->scene);
-    declined($this->scene, $target['person']);
     People::create($this->scene->company, 'Petr Malý', '+420602000111');
     Rooms::sms($this->scene->company, '+420602000111', 'Dobrý den.');
 
@@ -129,7 +129,7 @@ it('„Napiš Novákové“: karta s tím, co odejde, bez souhlasu nic neodešlo
     expect(draftOutbound($this->scene))->toBe([])
         ->and($card['subject_type'])->toBe('room')
         ->and($card['subject_id'])->toBe($target['room'])
-        ->and($payload['text'])->toBe('Novákové bych napsala takhle. Můžu to poslat?')
+        ->and($payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle a napřed se představím. Můžu to poslat?')
         ->and($payload['command'])->toEqual(['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => DRAFT_TEXT], 'reply_to_input_id' => null]])
         ->and(draftResult($model))->toBe(DraftCustomerMessageTool::READY);
 
@@ -138,9 +138,30 @@ it('„Napiš Novákové“: karta s tím, co odejde, bez souhlasu nic neodešlo
 
     expect($sent)->toHaveCount(1)
         ->and($sent[0]->room_id)->toBe($target['room'])
-        ->and($sent[0]->body)->toContain(DRAFT_TEXT)
+        ->and($sent[0]->body)->toBe(DRAFT_TEXT)
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
+
+    // Po převzetí k odeslání: jeden pozdrav, ten z představení.
+    Outbound::dispatch('2026-11-09 10:05');
+
+    expect(draftOutbound($this->scene)[0]->body)->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka. '.DRAFT_TEXT);
+});
+
+it('další zpráva v kanálu představení nedostane: karta o něm nemluví a text odejde beze změny', function () {
+    novakova($this->scene);
+    draftCall($this->scene);
+    draftAnswer($this->scene, 'approve');
+    Outbound::dispatch('2026-11-09 10:05');
+
+    draftCall($this->scene, ['name' => 'Jana Nováková', 'text' => 'Už je na cestě.']);
+    $card = (string) draftCards($this->scene)[1]['id'];
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);
+    draftDrain();
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect(json_decode(draftCards($this->scene)[1]['payload'], true)['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
+        ->and(draftOutbound($this->scene)[1]->body)->toBe('Už je na cestě.');
 });
 
 it('zamítnutá karta nic nepošle a Bára to ví jako jeho slova', function () {
@@ -158,7 +179,7 @@ it('obnovený tah po pádu před zápisem výsledku druhou kartu nezaloží', fu
     novakova($this->scene);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
-    expect(fn () => TradesmanTurns::ask($this->scene, DRAFT_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Nováková', 'text' => DRAFT_TEXT], id: 'call_draft')]))->toThrow(TurnFailed::class);
+    expect(fn () => TradesmanTurns::ask($this->scene, DRAFT_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], id: 'call_draft')]))->toThrow(TurnFailed::class);
     expect(draftCards($this->scene))->toHaveCount(1);
 
     Turns::repairInserts();
@@ -187,15 +208,15 @@ it('izolace firem: člověk z jiné firmy dopadne jako neexistující, jménem i
     $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
     $foreign = novakova($other);
 
-    $byId = draftCall($this->scene, ['name' => 'Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT]);
+    $byId = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT]);
 
-    expect(draftResult($byId))->toBe(DraftCustomerMessageTool::NOBODY)
+    expect(draftResult($byId))->toBe(PersonTargets::NOBODY)
         ->and(draftCards($this->scene))->toBe([])
         ->and(draftCards($other))->toBe([]);
 
     $byName = draftCall($this->scene);
 
-    expect(draftResult($byName))->toBe(DraftCustomerMessageTool::NOBODY)
+    expect(draftResult($byName))->toBe(PersonTargets::NOBODY)
         ->and(draftCards($this->scene))->toBe([]);
 });
 
@@ -222,7 +243,7 @@ it('víc lidí stejného jména: karta nevznikne, model dostane kandidáty a s p
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($second['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
 
-    draftCall($this->scene, ['name' => 'Nováková', 'person_id' => $second['person'], 'text' => DRAFT_TEXT]);
+    draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $second['person'], 'text' => DRAFT_TEXT]);
 
     expect(draftCards($this->scene))->toHaveCount(1)
         ->and(draftCards($this->scene)[0]['subject_id'])->toBe($second['room']);
@@ -237,16 +258,83 @@ it('člověku, který nikdy nepsal, není kam napsat: karta nevznikne, ať po sc
         ->and(draftCards($this->scene))->toBe([]);
 });
 
+it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_id ji model založí', function () {
+    $target = novakova($this->scene);
+
+    $model = draftCall($this->scene, ['name' => 'Nováková', 'text' => DRAFT_TEXT]);
+
+    expect(draftCards($this->scene))->toBe([])
+        ->and(draftResult($model))->toContain($target['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
+
+    draftCall($this->scene, ['name' => 'Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT]);
+
+    expect(draftCards($this->scene)[0]['subject_id'])->toBe($target['room']);
+});
+
+it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {
+    novakova($this->scene);
+    $petra = People::create($this->scene->company, 'Petra Nováková', '+420602555666');
+    Rooms::sms($this->scene->company, '+420602555666', 'Dobrý den.');
+
+    draftCall($this->scene, ['name' => 'Petra Nováková', 'person_id' => $petra, 'text' => DRAFT_TEXT]);
+
+    expect(json_decode(draftCards($this->scene)[0]['payload'], true)['text'])->toStartWith('Komu: Petra Nováková, +420 602 555 666.');
+});
+
+it('do místnosti, kde není jak doručit, karta nevznikne', function () {
+    $target = novakova($this->scene);
+    DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $target['person'])->delete();
+
+    $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT]);
+
+    expect(draftResult($model))->toBe(DraftCustomerMessageTool::UNREACHABLE)
+        ->and(draftCards($this->scene))->toBe([]);
+});
+
+it('tichá noc na pokyn řemeslníka neplatí: schválená karta ve 23:00 nečeká do rána', function () {
+    novakova($this->scene);
+    $this->travelTo(Appointments::at('2026-11-09 23:00'));
+    draftCall($this->scene);
+    draftAnswer($this->scene, 'approve');
+
+    expect(draftOutbound($this->scene)[0])->initiated_by->toBe(InitiatedBy::Tradesman)->held_until->toBeNull();
+});
+
+it('čtvrtá zpráva za den na pokyn řemeslníka odejde, strop hlídá jen to, co Bára zahájí sama', function () {
+    $target = novakova($this->scene);
+    foreach (range(1, 3) as $ignored) {
+        Outbound::send($this->scene->company, $target['room'], new ReminderTemplate, InitiatedBy::Assistant);
+    }
+    Outbound::dispatch('2026-11-09 10:05');
+    draftCall($this->scene);
+    draftAnswer($this->scene, 'approve');
+
+    Outbound::dispatch('2026-11-09 10:10');
+
+    expect(array_map(fn (RoomMessage $message) => $message->status?->value, draftOutbound($this->scene)))->toBe(['sent', 'sent', 'sent', 'sent']);
+});
+
+it('karta z tahu Hlídače zůstává `assistant`, i když v obsahu tvrdí původ řemeslníka', function () {
+    $target = novakova($this->scene);
+    $company = $this->scene->company;
+    $card = Proposals::id(Proposals::send($company, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => DRAFT_TEXT], 'reply_to_input_id' => null]]], $target['room'], turnId: Turns::finished($company, AssistantMode::Watcher, $target['room']))));
+
+    Proposals::answer($company, $this->scene->workerId, $card, ['decision' => 'approve']);
+    draftDrain();
+
+    expect(draftOutbound($this->scene)[0]->initiated_by)->toBe(InitiatedBy::Assistant);
+});
+
 it('prázdné znění kartu nezaloží', function () {
     novakova($this->scene);
 
-    $model = draftCall($this->scene, ['name' => 'Nováková', 'text' => "  \n "]);
+    $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'text' => "  \n "]);
 
     expect(draftResult($model))->toBe(DraftCustomerMessageTool::NO_TEXT)
         ->and(draftCards($this->scene))->toBe([]);
 });
 
-it('věta karty je v rodě persony a člověka bez tvarů jména Bára neskloňuje', function () {
+it('věta karty je v rodě persony', function () {
     app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
     {
         public function of(string $companyId): AssistantPersona
@@ -258,7 +346,7 @@ it('věta karty je v rodě persony a člověka bez tvarů jména Bára neskloňu
 
     draftCall($this->scene);
 
-    expect(json_decode(draftCards($this->scene)[0]['payload'], true)['text'])->toBe('Komu: Jana Nováková. Napsal bych takhle. Můžu to poslat?');
+    expect(json_decode(draftCards($this->scene)[0]['payload'], true)['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsal bych takhle a napřed se představím. Můžu to poslat?');
 });
 
 it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a nic neodejde', function () {

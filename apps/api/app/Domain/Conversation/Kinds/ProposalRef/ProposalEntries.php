@@ -92,6 +92,7 @@ final readonly class ProposalEntries implements Consumer
         if ($said === null) {
             return;
         }
+        // TODO(#777): když kartu schválí kolega a odeslání selže, vlastník rozhovoru se to nedozví a kolegovi karta zmizí.
         // Kartu nad společnou věcí může vyřídit i kolega: jeho rozhodnutí nejsou slova vlastníka rozhovoru.
         // Stažení `answered_by` nemá, kdo kartu zrušil, říká událost.
         if (! $this->privateSubject($proposal) && strtolower((string) ($proposal->answered_by ?? $this->withdrawnBy->person($proposal->id))) !== $userId) {

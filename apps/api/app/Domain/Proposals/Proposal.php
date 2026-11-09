@@ -48,6 +48,14 @@ final class Proposal extends Model
 
     protected $guarded = [];
 
+    /** Co řemeslník odpovědí řekl: vybraná možnost, nebo jeho vlastní slova; jiná odpověď slova nemá. */
+    public function answerWords(): ?string
+    {
+        $said = $this->answer['option'] ?? $this->answer['text'] ?? null;
+
+        return is_string($said) ? $said : null;
+    }
+
     /** Přímý nástupce (stopa v deníku). */
     public function successorId(): ?string
     {

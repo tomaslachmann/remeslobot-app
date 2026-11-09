@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Consumers;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ConsumerActions;
 use App\Domain\Appointments\Events\ChangeNotice;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Appointments\Parties\Parties;

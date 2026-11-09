@@ -53,6 +53,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return null;
     }
 
+    /** Výchozí: odpověď u řemeslníka zůstane (fail-closed, #810). */
+    public function relaysAnswer(array $answer): bool
+    {
+        return false;
+    }
+
     /** Výchozí: otázka z vrácených zpráv se zavře. */
     public function onRoomReturn(array $payload): RoomReturn
     {

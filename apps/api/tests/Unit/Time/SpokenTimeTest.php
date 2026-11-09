@@ -31,6 +31,16 @@ it('před hodinou se říká „ve“, kde to člověk řekne', function (int $h
     [12, 've'], [13, 've'], [14, 've'], [15, 'v'], [19, 'v'], [20, 've'], [21, 've'], [22, 've'], [23, 've'],
 ]);
 
+it('víc časů téhož dne: den jen jednou, předložka u každé hodiny a „nebo“ před poslední', function (array $hours, string $phrase) {
+    $times = array_map(fn (string $hour) => CarbonImmutable::parse("2026-11-16T{$hour}:00", 'Europe/Prague'), $hours);
+
+    expect(SpokenTime::onSameDay($times, Timezone::fromName('Europe/Prague')))->toBe($phrase);
+})->with([
+    'jeden' => [['08:00'], 'v pondělí 16. listopadu v 8:00'],
+    'dva' => [['08:00', '13:00'], 'v pondělí 16. listopadu v 8:00 nebo ve 13:00'],
+    'tři' => [['08:00', '10:00', '13:00'], 'v pondělí 16. listopadu v 8:00, v 10:00 nebo ve 13:00'],
+]);
+
 it('okamžik je v pásmu firmy, ne v UTC', function () {
     expect(SpokenTime::on(CarbonImmutable::parse('2026-11-11T23:30:00Z'), Timezone::fromName('Asia/Tokyo')))->toBe('ve čtvrtek 12. listopadu v 8:30');
 });

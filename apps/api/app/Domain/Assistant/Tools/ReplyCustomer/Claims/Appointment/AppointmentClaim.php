@@ -34,6 +34,8 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
 
     private const string AWAITING_TRADESMAN = 'Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Když k němu otázka čeká z dřívějška (pending_questions), nejdřív na ni odkaž přes ask_tradesman s waiting_for, ať řemeslník nedostane druhou. Pak zákazníkovi vlastními slovy napiš, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
 
+    private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment.';
+
     public function __construct(private JobLookup $jobs) {}
 
     public function name(): string
@@ -63,7 +65,13 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
-        return $this->ofCustomer($claim, $script)?->state === AppointmentState::AwaitingTradesman ? self::AWAITING_TRADESMAN : null;
+        $appointment = $this->ofCustomer($claim, $script);
+
+        return match ($appointment?->state) {
+            AppointmentState::AwaitingTradesman => self::AWAITING_TRADESMAN,
+            AppointmentState::Agreed => sprintf(self::AGREED, $appointment->id),
+            default => null,
+        };
     }
 
     public function riskType(): string

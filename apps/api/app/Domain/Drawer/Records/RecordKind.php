@@ -26,8 +26,10 @@ use Illuminate\Database\Eloquent\Model;
 interface RecordKind extends Named
 {
     /**
-     * Přihrádka šuplíku, do které druh patří (nápověda, kde řemeslník je).
-     * TODO(#287): přihrádky ještě nejsou, proto zatím jméno přihrádky jako text.
+     * Jméno přihrádky šuplíku, do které druh patří (nápověda, kde řemeslník je): jméno modulu
+     * z registru přihrádek (`Sections`, #287), třeba `people`.
+     * Je to text, ne typ: že jméno patří existující přihrádce, hlídá u zaregistrovaných druhů
+     * test (`tests/Feature/Drawer/DrawerEntryTest.php`), ne sestavení registru.
      */
     public function section(): string;
 

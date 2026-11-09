@@ -22,7 +22,8 @@ use Tests\Support\Arch\RegistryModules;
  */
 const DRAWER_DIR = 'app/Domain/Drawer';
 
-const DRAWER_REGISTRIES = ['Records'];
+// Přihrádky (#287) jsou druhý registr šuplíku: jejich moduly smějí znát své jméno (`people`), jádro ne.
+const DRAWER_REGISTRIES = ['Records', 'Sections'];
 
 /**
  * Testovací druh: všechno kromě `excluded()`, kterou dodá potomek.

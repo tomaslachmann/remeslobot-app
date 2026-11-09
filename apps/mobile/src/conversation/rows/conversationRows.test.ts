@@ -29,6 +29,7 @@ const page = (entries: ConversationEntry[], overrides: Partial<ConversationDay> 
   entries,
   previous_day: null,
   changes: { seen_seq: null, seen_on: null, things: 0, waiting: 0, sentence: 'Od včera se nic nezměnilo.' },
+  superseded_proposals: [],
   ...overrides,
 });
 

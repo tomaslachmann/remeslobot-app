@@ -31,7 +31,7 @@ const question = entry(1, 'tradesman', 'Co mám zítra?');
 const answer = entry(2, 'assistant', 'Zítra máš volno.', TURN);
 const card: ConversationEntry = { ...entry(2, 'assistant', null, TURN), kind: 'block', block: blockSamples.day };
 
-const day = (...entries: ConversationEntry[]): ConversationDay => ({ date: '2026-11-06', entries, previous_day: null, changes: null });
+const day = (...entries: ConversationEntry[]): ConversationDay => ({ date: '2026-11-06', entries, previous_day: null, changes: null, superseded_proposals: [] });
 
 const round = (overrides: Partial<ThinkingRound> = {}): ThinkingRound => ({
   turnId: TURN,

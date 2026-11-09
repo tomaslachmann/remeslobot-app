@@ -23,6 +23,7 @@ use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\UserContext;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -83,11 +84,40 @@ final readonly class Proposals
      */
     public function open(): Builder
     {
+        return $this->visible()->whereIn('status', ProposalStatus::open());
+    }
+
+    /**
+     * Otázky, které ve dni `$date` firmy z kontextu nahradily jinou (CONTEXT: Nahrazení otázky), od
+     * nejstarší: ze stejného výběru jako {@see open()}, jen bez ohledu na stav, takže stopa zůstane
+     * i po odpovědi na nástupce. Nástupce má subjekt předchůdce ({@see SupersedeProposal}), člen,
+     * který nástupce vidí, tedy viděl i nahrazenou otázku. Den nahrazení je den vzniku nástupce,
+     * obojí je jeden příkaz v jedné transakci.
+     *
+     * TODO(#596): po zavedení rolí omezit i tuhle stopu; člen vidí jen své zakázky.
+     *
+     * @return list<Proposal>
+     */
+    public function replacementsOn(LocalDate $date): array
+    {
+        $day = Company::current()->timezone->days($date, $date);
+
+        return array_values($this->visible()->whereNotNull('supersedes_id')
+            ->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
+            ->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /**
+     * Návrhy firmy z kontextu kromě těch ze soukromého rozhovoru jiného uživatele než z `UserContext`.
+     *
+     * @return Builder<Proposal>
+     */
+    private function visible(): Builder
+    {
         $user = UserContext::current();
 
-        return Proposal::query()->whereIn('status', ProposalStatus::open())
-            ->where(fn (Builder $query) => $query->whereNotIn('subject_type', $this->subjects->ownedBySubjectUser())
-                ->when($user !== null && Str::isUuid($user), fn (Builder $query) => $query->orWhere('subject_id', $user)));
+        return Proposal::query()->where(fn (Builder $query) => $query->whereNotIn('subject_type', $this->subjects->ownedBySubjectUser())
+            ->when($user !== null && Str::isUuid($user), fn (Builder $query) => $query->orWhere('subject_id', $user)));
     }
 
     /**

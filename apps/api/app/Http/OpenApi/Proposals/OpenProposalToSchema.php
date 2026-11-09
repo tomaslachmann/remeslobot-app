@@ -83,6 +83,10 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 ]),
                 'description' => 'Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla.',
             ],
+            'supersedes_id' => [
+                ...PayloadSchema::ID,
+                'description' => 'Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.',
+            ],
         ]));
         $mapping = [];
         foreach (app(ProposalTypes::class)->all() as $module) {

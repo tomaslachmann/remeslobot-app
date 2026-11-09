@@ -273,9 +273,9 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil, a podklady ze zdroje
-     * tahu: jazyk posoudí model, kód dodá fakta (rozhodnutí manažera k #626, #731). Není to druh tvrzení,
-     * model je neposílá.
+     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil, co se v tahu stalo
+     * u řemeslníka (#745) a podklady ze zdroje tahu: jazyk posoudí model, kód dodá fakta (rozhodnutí
+     * manažera k #626, #731). Není to druh tvrzení, model je neposílá.
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
      * @param  list<array<string, mixed>>  $supports
@@ -285,7 +285,8 @@ final readonly class ReplyDraft
     private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
-        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$facts]);
+        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event]], $this->journal->steps($turn)->reachedTradesman());
+        $findings = $this->check->findings($turn->companyId, $reply['text'], [...$supports, ...$questions, ...$reached, ...$facts]);
 
         if ($findings === []) {
             return $reply;

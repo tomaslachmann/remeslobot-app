@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $ceiling_person_id
  * @property bool $ceiling_granted
  * @property string|null $pending_question
+ * @property string|null $reached_tradesman
  * @property bool $is_error
  * @property int|null $latency_ms
  * @property CarbonImmutable $created_at

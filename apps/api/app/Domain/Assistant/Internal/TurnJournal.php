@@ -166,6 +166,7 @@ final class TurnJournal
             'action_invocation_id' => $outcome->actionInvocationId,
             'proposal_id' => $outcome->proposalId,
             'pending_question' => $outcome->pendingQuestion,
+            'reached_tradesman' => $outcome->reachedTradesman,
             'is_error' => $outcome->isError,
             'latency_ms' => $latencyMs,
         ]);

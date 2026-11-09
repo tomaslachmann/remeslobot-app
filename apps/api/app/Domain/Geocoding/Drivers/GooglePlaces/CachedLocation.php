@@ -3,6 +3,7 @@
 namespace App\Domain\Geocoding\Drivers\GooglePlaces;
 
 use App\Domain\Geocoding\PlaceLocation;
+use App\Domain\Location\GeoPoint;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,11 +59,11 @@ final class CachedLocation extends Model
             return null;
         }
 
-        return $row === null ? null : PlaceLocation::of($row->latitude, $row->longitude);
+        return $row === null ? null : PlaceLocation::of(new GeoPoint($row->latitude, $row->longitude));
     }
 
     /** Uloží čerstvou polohu z Google; lhůta běží znovu, protože je to nová odpověď. */
-    public static function remember(string $placeId, float $latitude, float $longitude, int $days): void
+    public static function remember(string $placeId, GeoPoint $point, int $days): void
     {
         $companyId = CompanyContext::current();
         if ($companyId === null) {
@@ -76,7 +77,7 @@ final class CachedLocation extends Model
                     latitude = excluded.latitude,
                     longitude = excluded.longitude,
                     expires_at = excluded.expires_at
-                SQL, [$companyId, $placeId, $latitude, $longitude, $days]));
+                SQL, [$companyId, $placeId, $point->latitude, $point->longitude, $days]));
         } catch (QueryException $e) {
             self::warn($e);
         }

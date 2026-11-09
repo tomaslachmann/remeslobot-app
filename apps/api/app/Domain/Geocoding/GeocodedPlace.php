@@ -2,6 +2,8 @@
 
 namespace App\Domain\Geocoding;
 
+use App\Domain\Location\GeoPoint;
+
 /**
  * Ověřené místo. Trvale uložit smí volající jen `placeId`; souřadnice nejvýš 30 dní, pak je znovu
  * získá přes {@see Geocoding::location()}. Text `address` patří Google: výjimka platí jen pro adresu,
@@ -18,7 +20,6 @@ final readonly class GeocodedPlace
         public ?string $postalCode,
         public ?string $region,
         public ?string $country,
-        public float $latitude,
-        public float $longitude,
+        public GeoPoint $point,
     ) {}
 }

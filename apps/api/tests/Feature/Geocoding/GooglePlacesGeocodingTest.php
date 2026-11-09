@@ -61,7 +61,7 @@ it('potvrzený návrh dá ověřené místo s polohou a částmi adresy', functi
     $result = app(GooglePlacesGeocoding::class)->place('ChIJ-testovaci-dlouha-12');
 
     expect($result->status)->toBe(GeocodingStatus::Resolved)
-        ->and((array) $result->place)->toBe([
+        ->and([...(array) $result->place, 'point' => (array) $result->place?->point])->toBe([
             'placeId' => 'ChIJ-testovaci-dlouha-12',
             'address' => 'Dlouhá 731/12, 110 00 Praha 1-Staré Město, Česko',
             'street' => 'Dlouhá 12',
@@ -69,8 +69,7 @@ it('potvrzený návrh dá ověřené místo s polohou a částmi adresy', functi
             'postalCode' => '110 00',
             'region' => 'Hlavní město Praha',
             'country' => 'CZ',
-            'latitude' => 50.0894,
-            'longitude' => 14.4239,
+            'point' => ['latitude' => 50.0894, 'longitude' => 14.4239],
         ]);
     Http::assertSent(function (Request $request) {
         parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);

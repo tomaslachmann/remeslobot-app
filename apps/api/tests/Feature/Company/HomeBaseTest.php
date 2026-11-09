@@ -140,7 +140,7 @@ it('místo člena jedné firmy druhá firma nevidí a číst jde jen ve vlastní
 it('potvrzený návrh geocodingu uloží jako odkaz na místo bez souřadnic a polohu vrátí geocoding', function () {
     [$company] = Companies::two();
     $member = homeMember($company);
-    app(FakeGeocoding::class)->add(new GeocodedPlace('place-1', 'Zahradní 77, 783 01 Horní Lhota, Česko', 'Zahradní 77', 'Horní Lhota', '783 01', 'Olomoucký kraj', 'CZ', 49.5938, 17.2509));
+    app(FakeGeocoding::class)->add(new GeocodedPlace('place-1', 'Zahradní 77, 783 01 Horní Lhota, Česko', 'Zahradní 77', 'Horní Lhota', '783 01', 'Olomoucký kraj', 'CZ', new GeoPoint(49.5938, 17.2509)));
     $homeBases = app(MemberHomeBases::class);
 
     $result = $homeBases->confirm($member, HOME_ADDRESS, 'place-1', 1, 'home-base-1');
@@ -172,7 +172,7 @@ it('když geocoding neodpoví nebo místo nezná, zůstane adresa bez polohy a v
 it('adresa bez návrhu geocodingu se uloží bez polohy a bez důvodu, odkaz na místo se uloží očištěný', function () {
     [$company] = Companies::two();
     $member = homeMember($company);
-    app(FakeGeocoding::class)->add(new GeocodedPlace('place-1', 'Zahradní 77, 783 01 Horní Lhota, Česko', 'Zahradní 77', 'Horní Lhota', '783 01', 'Olomoucký kraj', 'CZ', 49.5938, 17.2509));
+    app(FakeGeocoding::class)->add(new GeocodedPlace('place-1', 'Zahradní 77, 783 01 Horní Lhota, Česko', 'Zahradní 77', 'Horní Lhota', '783 01', 'Olomoucký kraj', 'CZ', new GeoPoint(49.5938, 17.2509)));
     $homeBases = app(MemberHomeBases::class);
 
     expect($homeBases->confirm($member, HOME_ADDRESS, null, 1)->data)->toEqual(['version' => 2, 'located' => false, 'unlocated_reason' => null])

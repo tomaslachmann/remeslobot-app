@@ -53,8 +53,8 @@ it('podruhé vezme polohu z paměti firmy a Google nevolá', function () {
     $first = locationFor($a);
     $second = locationFor($a);
 
-    expect([$first->status, $first->latitude, $first->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239])
-        ->and([$second->status, $second->latitude, $second->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239]);
+    expect([$first->status, $first->point?->latitude, $first->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239])
+        ->and([$second->status, $second->point?->latitude, $second->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239]);
     Http::assertSentCount(1);
 });
 

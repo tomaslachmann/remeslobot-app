@@ -3,11 +3,12 @@
 import { createApiClient } from '@remeslobot/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
+import { APP_PREFIX } from '../conversation/app-socket.ts';
 import { identifyWith } from '../conversation/identify.ts';
+import { INTERNAL_PREFIX } from '../conversation/internal.ts';
 import { COMPANY, connect, connected, post, SECRET, start, stopAll, tick, TOKEN, USER, type Running } from '../conversation/testing/harness.ts';
 import { STOREFRONT_PREFIX } from '../storefront/socket.ts';
 
-const APP_PREFIX = '/conversation/';
 const ORIGIN = 'http://vyloha.test';
 const COOKIE = 'storefront=tajna-cookie';
 const SESSION = 'tajna-relace-42';
@@ -136,7 +137,7 @@ it('chyba interního relé zanechá řádek bez těla zprávy', async () => {
   const res = await post(internal, MALFORMED, USER, { type: 'turn_event', turn_id: 'tah-1', event: { type: 'text_delta', text: TEXT } });
 
   expect(res.status).toBe(500);
-  expect(logged()).toEqual([{ level: 'error', event: 'relay_failed', status: 500, prefix: '/internal/conversation/', error: 'URIError' }]);
+  expect(logged()).toEqual([{ level: 'error', event: 'relay_failed', status: 500, prefix: INTERNAL_PREFIX, error: 'URIError' }]);
   expectNoSecrets();
 });
 

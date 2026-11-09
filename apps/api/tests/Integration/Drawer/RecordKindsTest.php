@@ -24,7 +24,7 @@ use Tests\Support\People;
  * Registr druhů záznamů a jejich typy (#842) nad testovacím druhem: skutečné druhy přijdou
  * v #862 a obecné čtení v #843. Testovací druh čte lidi, aby hledání a stránkování běžely nad
  * skutečnou tabulkou; registruje se jen tagem, jádro o něm neví. Hranici `excluded()` (lidé
- * beze jména) sám nikde nevolá: že platí, je práce registru.
+ * beze jména a „Utajený“) sám nikde nevolá: že platí, je práce registru.
  */
 
 uses(CleanDatabase::class);
@@ -91,7 +91,7 @@ final class ProbeRecordKind implements RecordKind
 
     public function excluded(Builder $query, Actor $actor): Builder
     {
-        return $query->whereNotNull('display_name');
+        return $query->whereNotNull('display_name')->where('display_name', '!=', 'Utajený');
     }
 
     /**
@@ -230,18 +230,21 @@ it('registr bez druhů neslibuje povolené druhy', function () {
 });
 
 it('pevnou hranici druhu přidá registr: vyřazený záznam se nenajde, nevypíše ani nepřečte', function () {
-    $company = companyWithPeople(['Jan Dvořák', null]);
+    // Člověka beze jména text nenajde nikdy, proto je tu i vyřazený se jménem.
+    $company = companyWithPeople(['Jan Dvořák', null, 'Utajený']);
     $kinds = recordKindsWithProbe();
     $actor = Actor::system($company->id);
     $unnamed = CompanyContext::run($company->id, fn () => Person::query()->whereNull('display_name')->firstOrFail()->id);
 
-    [$listed, $missing, $excluded] = CompanyContext::run($company->id, fn () => [
+    [$found, $listed, $missing, $excluded] = CompanyContext::run($company->id, fn () => [
+        $kinds->search(new TextQuery('utajeny'), $kinds->query('probe'), $actor),
         $kinds->list($kinds->query('probe'), $actor),
         $kinds->read('probe/'.Str::uuid7(), $actor),
         $kinds->read("probe/{$unnamed}", $actor),
     ]);
 
-    expect($listed->count)->toBe(1)
+    expect($found->toArray())->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
+        ->and($listed->count)->toBe(1)
         ->and(array_map(fn (RecordRow $row) => $row->title, $listed->items))->toBe(['Jan Dvořák'])
         ->and($missing)->toBeNull()
         ->and($excluded)->toBeNull()
@@ -340,8 +343,10 @@ it('kurzor, který není z předchozí stránky tohoto dotazu, je odmítnutí', 
     $foreign = base64Url((string) json_encode(['2026-11-09 10:00:00+00', (string) Str::uuid7()]));
     $notUuid = base64Url((string) json_encode(["2026-11-09' or true --", 'x']));
 
+    // Počet je i na další stránce za celý dotaz, ne za zbytek za kurzorem.
     expect($cursor)->not->toBeNull()
-        ->and($list($cursor)->items)->toHaveCount(1);
+        ->and($list($cursor)->items)->toHaveCount(1)
+        ->and($list($cursor)->count)->toBe(3);
 
     $rejected = [
         'nesmysl' => fn () => $list('???'),
@@ -358,8 +363,19 @@ it('kurzor, který není z předchozí stránky tohoto dotazu, je odmítnutí', 
         expect($call)->toThrow(Rejection::class, 'Kurzor není z předchozí stránky tohoto dotazu', $case);
     }
 
+    // Kurzor jednoho druhu neplatí pro stejný dotaz na jiný druh.
+    expect(fn () => RecordQuery::of('other', new FilterSchema, limit: 1, cursor: $cursor)->position('created_at'))->toThrow(Rejection::class, 'Kurzor není z předchozí stránky tohoto dotazu')
+        ->and(RecordQuery::of('probe', new FilterSchema, limit: 1, cursor: $cursor)->position('created_at'))->toBeArray();
+
     ProbeRecordKind::$byName = true;
     expect(fn () => $list($cursor))->toThrow(Rejection::class, 'Kurzor není z předchozí stránky tohoto dotazu');
+});
+
+it('kurzor jde složit jen za řádkem s klíčem UUID', function () {
+    $query = recordKindsWithProbe()->query('probe');
+
+    expect(fn () => $query->cursorAfter('2026-11-09 10:00:00+00', 'x', 'created_at'))->toThrow(LogicException::class, 'klíčem UUID')
+        ->and($query->cursorAfter(null, (string) Str::uuid7(), 'created_at'))->toContain('.');
 });
 
 it('adresa záznamu drží tvar druh/uuid', function () {

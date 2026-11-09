@@ -174,9 +174,15 @@ final readonly class RecordQuery
      * @param  int|string|null  $value  hodnota, podle které se řadí, jak ji vrátila databáze
      * @param  string  $id  klíč řádku (UUID)
      * @param  string  $order  podle čeho se řadí (sloupec nebo výraz)
+     *
+     * @throws LogicException klíč není UUID
      */
     public function cursorAfter(int|string|null $value, string $id, string $order): string
     {
+        if (! Str::isUuid($id)) {
+            throw new LogicException("Stránkovat jde jen s klíčem UUID, ne {$id}.");
+        }
+
         $payload = json_encode([$value, $id], JSON_THROW_ON_ERROR);
 
         return self::encode($payload).'.'.self::encode($this->signature($payload, $order));
@@ -215,9 +221,10 @@ final readonly class RecordQuery
             throw new Rejection('invalid_record_cursor', self::BAD_CURSOR);
         }
 
+        // Podpis říká, že obsah složil {@see cursorAfter()}; tady už jen typy.
         $value = $decoded[0] ?? null;
         $id = $decoded[1] ?? null;
-        if (! (is_int($value) || is_string($value) || $value === null) || ! is_string($id) || ! Str::isUuid($id)) {
+        if (! (is_int($value) || is_string($value) || $value === null) || ! is_string($id)) {
             throw new Rejection('invalid_record_cursor', self::BAD_CURSOR);
         }
 

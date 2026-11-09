@@ -137,7 +137,7 @@ final class RecordKinds extends NamedRegistry
      */
     private function records(RecordKind $kind, Actor $actor): Builder
     {
-        if ($actor->companyId === null || CompanyContext::active() !== $actor->companyId) {
+        if (CompanyContext::active() !== $actor->companyId) {
             throw new LogicException("Záznamy druhu {$kind->name()} jdou číst jen v CompanyContext::run() firmy aktéra.");
         }
 

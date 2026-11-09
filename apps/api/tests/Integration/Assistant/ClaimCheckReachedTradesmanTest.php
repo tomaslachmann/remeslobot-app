@@ -220,12 +220,12 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
 
     expect(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
         'Slib, že mu to předá nebo se ozve, má oporu v tvrzení tradesman_question k téže věci, nebo v podkladu reached_tradesman.',
-        'že to ověří a že se ona nebo řemeslník ozve, bez určení kdy.',
+        'že to ověří a že se parťák nebo řemeslník ozve, bez určení kdy.',
         'Cenu, slevu, termín ani dostupnost nepodpírá.',
         'Podklad dokládá jen předání té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín).',
         'Slib, že se ho zeptá nebo že mu předá něco dalšího (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
-        'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je',
+        'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předala jsem“ a „ověřím“ nález a „ozve se“ také, pokud ho nedokládají slova řemeslníka v tradesman_words.',
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',

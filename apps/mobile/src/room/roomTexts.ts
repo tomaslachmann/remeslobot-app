@@ -11,6 +11,8 @@ export const roomTexts = {
   everyone: (name: string) => `Místnost · ${name} vidí tvoje i Bářiny zprávy`,
   nobody: (name: string) => `Místnost · ${name} tyhle zprávy nevidí`,
   narrowed: (job: string) => `Místnost · zúženo na ${job}`,
+  /** Kontakt, který zákazník uvedl sám a nikdo ho neověřil (#804); hodnota je ze serveru. */
+  unverifiedContact: (value: string) => `${value} (neověřené)`,
   all: 'Všechno',
   filter: 'Zúžit historii na zakázku',
   retry: 'Zkusit znovu',

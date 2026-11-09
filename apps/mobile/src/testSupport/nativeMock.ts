@@ -197,6 +197,7 @@ export const reactNativeMock = {
   },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
+  Linking: { openURL: (_url: string) => Promise.resolve() },
   Platform: { OS: 'ios' },
   ScrollView: 'ScrollView',
   FlatList: flatListMock(nativeSystem),

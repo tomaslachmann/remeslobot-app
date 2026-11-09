@@ -224,15 +224,22 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'Slib, že mu to předá nebo se ozve, má oporu v tvrzení tradesman_question k téže věci, nebo v podkladu reached_tradesman.',
         'že to ověří a že se parťák nebo řemeslník ozve, bez určení kdy.',
         'Cenu, slevu, termín ani dostupnost nepodpírá.',
-        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín, kontakt): že mu to parťák předal,',
+        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín): že mu to parťák předal,',
         'Slib, že se ho zeptá, že ověří nebo mu předá něco dalšího (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ a „ověřím“ nález a „ozve se“ také, pokud ho nedokládají slova řemeslníka v tradesman_words.',
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',
-        SaveCustomerContactTool::REACHED.' = ',
     );
+});
+
+it('samotné uložení kontaktu není předání: kontrola o něm žádný podklad nedostane a slib „ozve se“ neopře', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $model = reachedTurn($a, ReplyTurns::room($a), SaveCustomerContactTool::NAME, ['name' => 'Karel Novák', 'phone' => '777123456']);
+
+    expect(reachedFacts($model))->toBe([])
+        ->and(DB::connection(Connections::OWNER)->table('assistant_turn_steps')->whereNotNull('reached_tradesman')->count())->toBe(0);
 });
 
 it('sloupec nese jen jméno události z kódu, u výsledku nástroje', function () {

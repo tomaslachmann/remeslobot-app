@@ -1,5 +1,5 @@
 import type { ComponentRef, Ref } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 import { Button } from '@/ui/controls/button/Button';
@@ -8,7 +8,9 @@ import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedRepl
 import { Widget } from '@/ui/conversation/widget/Widget';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
+import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import { roomTexts } from '@/room/roomTexts';
 import { approvalProposal } from './kinds/approval/approvalProposal';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
@@ -42,6 +44,23 @@ const statusFaces = new Map<string, (face: ProposalFace) => ProposalFace>([
     }),
   ],
 ]);
+
+/** Jak se ozvat na kontakt podle druhu; druh, který aplikace nezná, tlačítko nedostane. */
+const contactRoutes: Readonly<Record<string, { readonly scheme: string; readonly icon: IconName }>> = {
+  phone: { scheme: 'tel:', icon: 'phone' },
+  email: { scheme: 'mailto:', icon: 'email' },
+};
+
+/** Tlačítka na neověřené kontakty zákazníka (#804): ťuknutí otevře volání nebo mail, ozývá se řemeslník sám. */
+function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNullable<OpenProposal['customer']>['unverified_contacts']> }) {
+  return contacts.flatMap(({ type, value }) => {
+    const route = Object.hasOwn(contactRoutes, type) ? contactRoutes[type] : undefined;
+    if (route === undefined) return [];
+    const open = () => void Linking.openURL(`${route.scheme}${value.replaceAll(' ', '')}`).catch(() => undefined);
+
+    return [<Button key={`${type}:${value}`} variant="secondary" size="M" icon={route.icon} label={roomTexts.unverifiedContact(value)} onPress={open} />];
+  });
+}
 
 /** Jak návrh vypadá podle modulu svého druhu; `null`: tahle verze aplikace ho ukázat neumí. */
 export function faceOf(proposal: OpenProposal, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
@@ -82,7 +101,8 @@ type Props = {
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
  * Vyřízený návrh se složí do stopy. Návrh s místností (`room_id`) má pod kartou „Otevřít místnost“
- * (#547): jedno místo pro všechny druhy, moduly o ní nevědí. Nic neposílá, jen přejde na obrazovku,
+ * (#547): jedno místo pro všechny druhy, moduly o ní nevědí; vedle ní kontakt, který zákazník uvedl
+ * sám (#804), ať je i na kartě, kde řemeslník rozhoduje. Nic neposílá, jen přejde na obrazovku,
  * takže nečeká na signál ani na rozběhlou odpověď (ADR 0043). Bez signálu jsou schválení i odpovědi
  * neaktivní: jedno místo pro všechny druhy, moduly o signálu nevědí.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
@@ -131,6 +151,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
       {roomId === null ? null : (
         <View style={styles.room}>
+          <UnverifiedContacts contacts={proposal.customer?.unverified_contacts ?? []} />
           <Button variant="secondary" size="M" icon="usersThree" label={proposalTexts.openRoom} onPress={() => onOpenRoom(roomId)} />
         </View>
       )}
@@ -141,5 +162,5 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
 const styles = StyleSheet.create({
   proposal: { gap: spacing.m },
   note: { ...typography.footnote, ...textColorStyle(colors.text.inkSoft) },
-  room: { alignItems: 'flex-start' },
+  room: { alignItems: 'flex-start', gap: spacing.s },
 });

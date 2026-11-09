@@ -20,13 +20,14 @@ use App\Domain\People\PersonCustomer;
 use App\Domain\People\PersonLookup;
 
 /**
- * Zákazník o sobě řekl jméno a telefon nebo e-mail (#804, zakladatel: „Kontakt se uloží jako neověřený,
+ * Zákazník o sobě řekl telefon nebo e-mail, případně i jméno (#804, zakladatel: „Kontakt se uloží jako neověřený,
  * nikam se automaticky neposílá a nepropojí se s existujícím člověkem. Ozvat se může řemeslník sám.“).
  * Kontakt jde k člověku (`persons.unverified_contacts`, na druh jedna hodnota, nová nahradí starou), ne
  * mezi identifikátory: nepáruje zprávy a nechodí se na něj. Kontakt, který už firma má u jiného člověka,
  * se k tomu člověku nepřipojí; výsledek jen jmenuje jeho ID, aby se to řemeslník dozvěděl. Hodnota i
  * jméno jsou data od zákazníka: jméno doplní jen člověku bez jména, existující nikdy nepřepíše.
  *
+ * Jméno je dobrovolné (rozhodnutí manažera k review #820), povinný je aspoň jeden platný kontakt.
  * Odmítnutí: `invalid_name`, `missing_contact`, `invalid_identifier` (nic se neuloží ani částečně).
  * Třída rizika je volná: zápis bez dopadu ven, zákazník ho nemůže obrátit proti nikomu jinému.
  * Člověka dává tah, nikdy argument modelu; pod stropem brány ho `Actions::run` ověří proti rozsahu.
@@ -38,7 +39,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
      */
     public function __construct(
         public string $personId,
-        public string $name,
+        public ?string $name,
         public array $contacts,
     ) {}
 
@@ -53,9 +54,9 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
      */
     public function handle(ActionContext $context): array
     {
-        $name = trim($this->name);
-        if (! NameForms::storable($name)) {
-            throw new Rejection('invalid_name', 'Jméno chybí, nebo je moc dlouhé.');
+        $name = trim((string) $this->name);
+        if ($name !== '' && ! NameForms::storable($name)) {
+            throw new Rejection('invalid_name', 'Jméno je moc dlouhé nebo nečitelné.');
         }
         if ($this->contacts === []) {
             throw new Rejection('missing_contact', 'Chybí telefon nebo e-mail.');
@@ -85,7 +86,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
 
         $person->unverified_contacts = $stored === [] ? null : $stored;
-        if ($person->display_name === null) {
+        if ($person->display_name === null && $name !== '') {
             $person->display_name = $name;
             $changed = true;
             $context->record(PersonNamed::class, $person->id);

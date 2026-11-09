@@ -76,18 +76,20 @@ final class Person extends Model
     }
 
     /**
-     * Neověřený kontakt pro řemeslníka, v zápisu pro čtení a s označením, že ho nikdo neověřil; `null`,
-     * když žádný není. Jen k vidění: nic se podle něj nepáruje a nic na něj nechodí (#804).
+     * Neověřené kontakty v zápisu pro čtení. Jen k vidění a k tomu, aby se řemeslník mohl ozvat sám:
+     * nic se podle nich nepáruje a nic na ně nechodí (#804).
+     *
+     * @return list<array{type: string, value: string}>
      */
-    public function shownUnverifiedContact(): ?string
+    public function shownUnverifiedContacts(): array
     {
-        if ($this->unverified_contacts === null) {
-            return null;
-        }
         $types = app(IdentifierTypes::class);
-        $shown = array_map(fn (string $type, string $value) => $types->get($type)->shown($value), array_keys($this->unverified_contacts), $this->unverified_contacts);
 
-        return implode(' · ', $shown).' (neověřené)';
+        return array_map(
+            fn (string $type, string $value) => ['type' => $type, 'value' => $types->get($type)->shown($value)],
+            array_keys($this->unverified_contacts ?? []),
+            array_values($this->unverified_contacts ?? []),
+        );
     }
 
     /** Dá se člověku ozvat: má identifikátor, nebo sám uvedl kontakt. Hromadně načti `identifiers` předem. */

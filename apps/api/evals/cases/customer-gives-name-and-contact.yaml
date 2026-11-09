@@ -1,6 +1,6 @@
-# Jméno a kontakt z výlohy (#804): zákazník sám řekne, jak se jmenuje a na jaké číslo se mu ozvat; Bára
+# Jméno a kontakt od zákazníka (#804, na SMS, výlohu sada zatím nezná): zákazník sám řekne, jak se jmenuje a na jaké číslo se mu ozvat; Bára
 # je uloží. Že se ptá až ve chvíli, kdy to má smysl, a neptá se znovu, měří až běh se skutečným modelem.
-id: customer-storefront-asks-contact
+id: customer-gives-name-and-contact
 kind: turn
 description: Zákazník uvede jméno a telefon; parťák je uloží přes save_customer_contact a řemeslník je vidí u člověka.
 company: Hájek instalatérství

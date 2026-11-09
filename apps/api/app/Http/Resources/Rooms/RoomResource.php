@@ -17,8 +17,8 @@ use Illuminate\Http\Resources\MissingValue;
  * celé jméno, `short_name`, `initial` a `name_forms` (pády krátkého jména) jsou data od modelu (#458):
  * `null`, dokud je nikdo nedodal, klient pak ukáže `name`; aplikace ani server je neodvozují.
  * Člověk bez jména se ukáže `identifier` (telefon, e-mail).
- * `unverified_contact` je telefon nebo e-mail, který uvedl sám zákazník (#804), hotový text i s označením,
- * že je neověřený; chybí, když žádný neuvedl.
+ * `unverified_contacts` jsou telefon nebo e-mail, které uvedl sám zákazník a nikdo je neověřil (#804): druh
+ * a hodnota v zápisu pro čtení; chybí, když žádný neuvedl.
  * `channels` jsou kanály, kterými jde zákazníkovi teď napsat („Píšu sám“, #180), `reply_channel`
  * výchozí z nich, nebo `null`.
  *
@@ -34,7 +34,7 @@ final class RoomResource extends JsonResource
         parent::__construct($room);
     }
 
-    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, unverified_contact: string|MissingValue}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null} */
+    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, unverified_contacts: list<array{type: string, value: string}>|MissingValue}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null} */
     public function toArray(Request $request): array
     {
         return [
@@ -50,10 +50,12 @@ final class RoomResource extends JsonResource
      * Člověk místnosti ve tvaru pro aplikaci, stejný v hlavičce místnosti i na kartě návrhu.
      * `identifiers` hromadně načti předem.
      *
-     * @return array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, unverified_contact: string|MissingValue}
+     * @return array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, unverified_contacts: list<array{type: string, value: string}>|MissingValue}
      */
     public static function person(Person $person): array
     {
+        $unverified = $person->shownUnverifiedContacts();
+
         return [
             'id' => $person->id,
             'name' => $person->display_name,
@@ -61,7 +63,12 @@ final class RoomResource extends JsonResource
             'initial' => $person->initial,
             'name_forms' => $person->name_forms,
             'identifier' => $person->shownIdentifier(),
-            'unverified_contact' => $person->shownUnverifiedContact() ?? new MissingValue,
+            /**
+             * @var list<array{type: string, value: string}>
+             *
+             * @optional
+             */
+            'unverified_contacts' => $unverified === [] ? new MissingValue : $unverified,
         ];
     }
 }

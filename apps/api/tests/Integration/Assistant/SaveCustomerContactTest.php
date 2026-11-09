@@ -81,7 +81,7 @@ it('1: jméno a platný telefon se uloží k člověku místnosti jako neověře
         ->and($person->display_name)->toBe('Karel Novák')
         ->and($person->unverified_contacts)->toBe(['phone' => '+420777123456'])
         ->and($person->identifiers)->toHaveCount(0)
-        ->and($person->shownUnverifiedContact())->toBe('+420 777 123 456 (neověřené)');
+        ->and($person->shownUnverifiedContacts())->toBe([['type' => 'phone', 'value' => '+420 777 123 456']]);
 });
 
 it('2: jméno a platný e-mail bez telefonu stačí', function () {
@@ -107,17 +107,33 @@ it('3: neplatný telefon nebo e-mail se neuloží, ani jméno, a Bára se to doz
     'telefon' => [['phone' => '123']],
     'e-mail' => [['email' => 'neni-to-mail']],
     'platný telefon a neplatný e-mail' => [['phone' => '777123456', 'email' => 'neni-to-mail']],
-    'žádný kontakt' => [[]],
 ]);
 
-it('bez jména se neuloží nic', function () {
+it('zákazník jméno říct nechce: kontakt se uloží a člověk zůstane bez jména', function (array $input) {
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
 
-    $model = contactTurn($a, $room, ['name' => "  \u{200B} ", 'phone' => '777123456']);
+    $model = contactTurn($a, $room, [...$input, 'phone' => '602111222']);
+    $person = roomPersonRecord($a, $room);
+
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::SAVED)
+        ->and($person->display_name)->toBeNull()
+        ->and($person->unverified_contacts)->toBe(['phone' => '+420602111222']);
+})->with([
+    'jméno vynechal' => [[]],
+    'prázdné jméno' => [['name' => "  \u{200B} "]],
+]);
+
+it('samotné jméno bez kontaktu se neuloží', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = storefrontRoom($a);
+
+    $model = contactTurn($a, $room, ['name' => 'Karel Novák']);
+    $person = roomPersonRecord($a, $room);
 
     expect(contactResult($model))->toContain('Nic se neuložilo')
-        ->and(roomPersonRecord($a, $room)->unverified_contacts)->toBeNull();
+        ->and($person->display_name)->toBeNull()
+        ->and($person->unverified_contacts)->toBeNull();
 });
 
 it('4: telefon jiného člověka firmy se k němu nepřipojí, zákazník o něm nic nezjistí, řemeslník ano', function () {
@@ -219,21 +235,21 @@ it('v kontextu je, jestli se dá zákazníkovi ozvat, ale ne samotný kontakt', 
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
 
-    contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777123456']);
+    $before = contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777123456'])->prompts()[0]->system;
     Rooms::receive($a, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), 'A kdy přijedete?', senderPersonId: roomPersonRecord($a, $room)->id));
     $model = FakeModel::swap([Reply::withText('Vyřídím.')]);
     Turns::run($a, $room);
-    $context = json_encode($model->prompts()[0], JSON_UNESCAPED_UNICODE);
+    $after = $model->prompts()[0]->system;
 
-    expect($context)->toContain('has_contact')->not->toContain('+420777123456');
+    expect($before)->toContain('"has_contact": false')
+        ->and($after)->toContain('"has_contact": true')->not->toContain('+420777123456');
 });
 
-it('řekne řemeslníkovi, že kontakt má, a kontrola odpovědi se o to smí opřít', function () {
+it('uložení kontaktu řemeslníkovi nic nedoručuje: krok tahu nemá událost pro kontrolu odpovědi', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
 
     contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777123456']);
 
-    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('tool_call_id', 'call_contact')->where('kind', 'tool_result')->value('reached_tradesman')))
-        ->toBe(SaveCustomerContactTool::REACHED);
+    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('tool_call_id', 'call_contact')->where('kind', 'tool_result')->value('reached_tradesman')))->toBeNull();
 });

@@ -10,5 +10,5 @@ it('bez kontaktu zůstane řádka, jak byla', () => {
 });
 
 it('kontakt, který zákazník uvedl sám, je i s označením na řádce pod jménem', () => {
-  expect(roomContext(room({ unverified_contact: '+420 777 123 456 (neověřené)' }), null)).toBe('Místnost · Novák vidí tvoje i Bářiny zprávy · +420 777 123 456 (neověřené)');
+  expect(roomContext(room({ unverified_contacts: [{ type: 'phone', value: '+420 777 123 456' }] }), null)).toBe('Místnost · Novák vidí tvoje i Bářiny zprávy · +420 777 123 456 (neověřené)');
 });

@@ -1086,7 +1086,10 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
-                unverified_contact?: string;
+                unverified_contacts?: {
+                    type: string;
+                    value: string;
+                }[];
             };
             /**
              * Format: uuid
@@ -1322,7 +1325,10 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
-                unverified_contact?: string;
+                unverified_contacts?: {
+                    type: string;
+                    value: string;
+                }[];
             } | null;
             jobs: components["schemas"]["RoomJobResource"][];
             channels: string[];

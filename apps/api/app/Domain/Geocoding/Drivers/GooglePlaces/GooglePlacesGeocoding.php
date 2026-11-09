@@ -77,7 +77,7 @@ final class GooglePlacesGeocoding implements GeocodingDriver
             return $this->unexpected($response);
         }
         // Pod požadovaným ID: pod ním se poloha příště hledá, i když Google vrátí novější.
-        CachedLocation::remember($placeId, $place->latitude, $place->longitude, (int) self::config('location_ttl_days'));
+        CachedLocation::remember($placeId, $place->point, (int) self::config('location_ttl_days'));
 
         return GeocodingResult::resolved($place);
     }

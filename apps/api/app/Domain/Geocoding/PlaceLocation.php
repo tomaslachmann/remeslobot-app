@@ -2,24 +2,25 @@
 
 namespace App\Domain\Geocoding;
 
-/** Poloha uloženého místa: souřadnice jen u `resolved`, jinak stav jako u {@see GeocodingResult}. */
+use App\Domain\Location\GeoPoint;
+
+/** Poloha uloženého místa: bod jen u `resolved`, jinak stav jako u {@see GeocodingResult}. */
 final readonly class PlaceLocation
 {
     private function __construct(
         public GeocodingStatus $status,
-        public ?float $latitude,
-        public ?float $longitude,
+        public ?GeoPoint $point,
     ) {}
 
-    public static function of(float $latitude, float $longitude): self
+    public static function of(GeoPoint $point): self
     {
-        return new self(GeocodingStatus::Resolved, $latitude, $longitude);
+        return new self(GeocodingStatus::Resolved, $point);
     }
 
     public static function from(GeocodingResult $result): self
     {
         return $result->place === null
-            ? new self($result->status, null, null)
-            : self::of($result->place->latitude, $result->place->longitude);
+            ? new self($result->status, null)
+            : self::of($result->place->point);
     }
 }

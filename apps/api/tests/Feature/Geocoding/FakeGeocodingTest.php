@@ -7,6 +7,7 @@ use App\Domain\Geocoding\Drivers\GooglePlaces\GooglePlacesGeocoding;
 use App\Domain\Geocoding\GeocodedPlace;
 use App\Domain\Geocoding\Geocoding;
 use App\Domain\Geocoding\GeocodingStatus;
+use App\Domain\Location\GeoPoint;
 
 /*
  * Port geocodingu přes falešný adaptér: všechny čtyři výsledky tak, jak je uvidí volající.
@@ -14,7 +15,7 @@ use App\Domain\Geocoding\GeocodingStatus;
 
 function geocodedPlace(string $placeId = 'place-1'): GeocodedPlace
 {
-    return new GeocodedPlace($placeId, 'Dlouhá 12, 110 00 Praha 1, Česko', 'Dlouhá 12', 'Praha', '110 00', 'Hlavní město Praha', 'CZ', 50.0894, 14.4239);
+    return new GeocodedPlace($placeId, 'Dlouhá 12, 110 00 Praha 1, Česko', 'Dlouhá 12', 'Praha', '110 00', 'Hlavní město Praha', 'CZ', new GeoPoint(50.0894, 14.4239));
 }
 
 it('potvrzený návrh je ověřené místo s polohou', function () {
@@ -66,7 +67,7 @@ it('adresu předá beze změny a poloha známého místa jde přečíst podle pl
     $location = app(Geocoding::class)->location('vybrane-misto');
 
     expect($fake->queries())->toBe(['  Dlouhá   12 '])
-        ->and([$location->status, $location->latitude, $location->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239])
+        ->and([$location->status, $location->point?->latitude, $location->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239])
         ->and(app(Geocoding::class)->location('nezname')->status)->toBe(GeocodingStatus::NotFound);
 });
 

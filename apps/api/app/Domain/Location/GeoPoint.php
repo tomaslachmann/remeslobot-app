@@ -2,11 +2,7 @@
 
 namespace App\Domain\Location;
 
-/**
- * Poloha ve stupních WGS 84.
- *
- * TODO(#818): `GeocodedPlace` z #816 má převzít tento typ, až adresa ponese ověřenou polohu.
- */
+/** Poloha ve stupních WGS 84. */
 final readonly class GeoPoint
 {
     public function __construct(

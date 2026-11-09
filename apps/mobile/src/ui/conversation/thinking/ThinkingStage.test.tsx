@@ -67,12 +67,12 @@ it('při výměně řádku je předchozí řádek vidět od prvního vykreslení
   created.mockRestore();
 });
 
-it('čtečka přečte celé přemýšlení jednou, ne po slovech, a o začátku ji uvědomí jednou', async () => {
+it('čtečka přečte celé přemýšlení jednou, ne po slovech, a řádek sám nic neohlašuje', async () => {
   const screen = await render(THOUGHT);
   await playToEnd();
 
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([`${LABEL}: ${THOUGHT}`]);
-  expect(nativeSystem.announcements).toEqual([LABEL]);
+  expect(nativeSystem.announcements).toEqual([]);
 });
 
 it('s „Omezit pohyb“ je text hned a nic se nehýbe', async () => {

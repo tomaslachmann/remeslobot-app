@@ -100,7 +100,7 @@ final class ScheduleSlots
      */
     public static function brief(array $slots, array $keep, string $list): array
     {
-        return self::briefWith($slots, $keep, $list, fn (array $item): array => $item);
+        return self::briefWith($slots, $keep, $list, fn (array $briefs): array => $briefs);
     }
 
     /**
@@ -108,6 +108,7 @@ final class ScheduleSlots
      * pořadí `n` od 1 a `day`, český den v týdnu, aby věděla, co bylo „to třetí“. Oboje plyne z bloku.
      * Den je ze zápisu začátku s posunem, se kterým ho řemeslník v bloku vidí (pásmo firmy, ne UTC);
      * zápis bez platného času den nemá. Měsíc to nepoužívá: ukazuje mřížku dnů, položky v pořadí nevidí.
+     * Týden má řádky po dnech, proto {@see self::dayRowsBrief()}.
      *
      * @param  array<string, mixed>  $slots  sloty bloku; starý blok nemusí mít všechny
      * @param  list<string>  $keep  sloty, které výtah přebírá vedle seznamu
@@ -115,13 +116,41 @@ final class ScheduleSlots
      */
     public static function orderedBrief(array $slots, array $keep, string $list): array
     {
-        return self::briefWith($slots, $keep, $list, fn (array $item, int $index): array => ['n' => $index + 1, ...self::weekdayOf($item), ...$item]);
+        return self::briefWith($slots, $keep, $list, fn (array $briefs): array => array_map(
+            fn (array $item, int $index): array => ['n' => $index + 1, ...self::weekdayOf($item), ...$item],
+            $briefs,
+            array_keys($briefs),
+        ));
+    }
+
+    /**
+     * Výtah seznamu, který řemeslník vidí po dnech, jeden řádek na den se jmény za sebou: `n` je pořadí
+     * řádku mezi dny, které něco mají, takže termíny téhož dne mají stejné `n`; „to třetí“ je třetí
+     * řádek. Položka bez platného času do žádného dne nepatří, `n` ani `day` nemá.
+     *
+     * @param  array<string, mixed>  $slots  sloty bloku; starý blok nemusí mít všechny
+     * @param  list<string>  $keep  sloty, které výtah přebírá vedle seznamu
+     * @return array<string, mixed>
+     */
+    public static function dayRowsBrief(array $slots, array $keep, string $list): array
+    {
+        return self::briefWith($slots, $keep, $list, function (array $briefs): array {
+            $dates = array_unique(array_filter(array_map(self::dateOf(...), $briefs), is_string(...)));
+            sort($dates);
+            $rows = array_flip($dates);
+
+            return array_map(function (array $item) use ($rows): array {
+                $date = self::dateOf($item);
+
+                return [...($date === null ? [] : ['n' => $rows[$date] + 1]), ...self::weekdayOf($item), ...$item];
+            }, $briefs);
+        });
     }
 
     /**
      * @param  array<string, mixed>  $slots
      * @param  list<string>  $keep
-     * @param  Closure(array<array-key, mixed>, int): array<array-key, mixed>  $shown  položka výtahu a její index
+     * @param  Closure(list<array<array-key, mixed>>): list<array<array-key, mixed>>  $shown  položky výtahu, jak je Bára ukázala
      * @return array<string, mixed>
      */
     private static function briefWith(array $slots, array $keep, string $list, Closure $shown): array
@@ -132,7 +161,7 @@ final class ScheduleSlots
 
         return [
             ...self::briefValues(array_intersect_key($slots, array_flip($keep))),
-            $list => array_map($shown, $briefs, array_keys($briefs)),
+            $list => $shown($briefs),
             ...($omitted > 0 ? ['omitted' => $omitted] : []),
         ];
     }
@@ -147,6 +176,18 @@ final class ScheduleSlots
     private static function briefItem(array $item): array
     {
         return self::briefValues(array_intersect_key(array_replace(self::BRIEF_FIELDS, $item), self::BRIEF_FIELDS, $item));
+    }
+
+    /**
+     * Den položky ze strukturovaného zápisu začátku, jak ho čte mobil (`dateOf`); bez platného času nic.
+     *
+     * @param  array<array-key, mixed>  $item
+     */
+    private static function dateOf(array $item): ?string
+    {
+        $start = $item['start'] ?? null;
+
+        return is_string($start) && IsoTimeRange::instant($start) !== null ? substr($start, 0, 10) : null;
     }
 
     /**

@@ -85,7 +85,8 @@ function blockBriefCases(): array
 {
     return [
         'den' => ['schedule_day', ['date' => '2026-11-10', 'appointments' => shownParts(2)], ['date' => '2026-11-10', 'appointments' => [orderedBriefPart(0), orderedBriefPart(1)]]],
-        'týden' => ['schedule_week', ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => shownParts(1)], ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => [orderedBriefPart(0)]]],
+        // Týden: tři termíny jednoho dne jsou na obrazovce jeden řádek, proto všechny n 1.
+        'týden' => ['schedule_week', ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => shownParts(3)], ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => array_map(fn (int $index) => [...orderedBriefPart($index), 'n' => 1], range(0, 2))]],
         // Měsíc je mřížka dnů, položky v pořadí řemeslník nevidí: ani pořadí, ani den.
         'měsíc' => ['schedule_month', ['month' => '2026-11', 'appointments' => shownParts(1)], ['month' => '2026-11', 'appointments' => [briefPart(0)]]],
         'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [orderedBriefPart(0)]]],
@@ -181,11 +182,49 @@ it('den v týdnu je den, který řemeslník v bloku vidí, ne den podle UTC', fu
     'letní čas: 22:30 UTC je už další den' => ['2026-07-01T00:30:00+02:00', 'středa'],
 ]);
 
+it('týden: n je řádek dne, jak ho řemeslník vidí, ne termín', function () {
+    $starts = ['2026-11-09T08:00:00+01:00', '2026-11-09T10:00:00+01:00', '2026-11-09T13:00:00+01:00', '2026-11-11T09:00:00+01:00', '2026-11-12T14:00:00+01:00'];
+    $parts = array_map(fn (string $start) => ['start' => $start, 'end' => $start], $starts);
+
+    $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'schedule_week', 'slots' => ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => array_map(fn (array $part) => [...shownPart(0), ...$part], $parts)]])['block']['slots']['appointments'];
+
+    expect(array_column($brief, 'n'))->toBe([1, 1, 1, 2, 3])
+        ->and(array_column($brief, 'day'))->toBe(['pondělí', 'pondělí', 'pondělí', 'středa', 'čtvrtek'])
+        ->and(array_keys($brief[3]))->toBe(['n', 'day', 'start', 'end', 'kind', 'state', 'customer', 'job']);
+});
+
+it('týden: položka bez platného času do žádného řádku nepatří a číslování nezmění', function () {
+    $brief = app(BlockTypes::class)->brief(new Block('schedule_week', ['appointments' => [
+        ['start' => '2026-11-09T08:00:00+01:00', 'job' => 'Pondělí'],
+        ['start' => 've čtvrtek ráno', 'job' => 'Čas slovy'],
+        ['job' => 'Bez času'],
+        ['start' => '2026-11-11T09:00:00+01:00', 'job' => 'Středa'],
+    ]]))->body()['slots']['appointments'];
+
+    expect($brief)->toBe([
+        ['n' => 1, 'day' => 'pondělí', 'start' => '2026-11-09T08:00:00+01:00', 'job' => 'Pondělí'],
+        ['start' => 've čtvrtek ráno', 'job' => 'Čas slovy'],
+        ['job' => 'Bez času'],
+        ['n' => 2, 'day' => 'středa', 'start' => '2026-11-11T09:00:00+01:00', 'job' => 'Středa'],
+    ]);
+});
+
+it('návštěvy: n 1 je ta nejnovější, jak je řemeslník vidí nahoře', function () {
+    $newer = ['start' => '2026-11-05T08:00:00+01:00', 'end' => '2026-11-05T09:00:00+01:00'];
+    $older = ['start' => '2026-10-13T08:00:00+02:00', 'end' => '2026-10-13T09:00:00+02:00'];
+
+    $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'visits', 'slots' => ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => [[...shownPart(0), ...$newer], [...shownPart(1), ...$older]]]])['block']['slots']['visits'];
+
+    expect(array_column($brief, 'n'))->toBe([1, 2])
+        ->and(array_column($brief, 'start'))->toBe([$newer['start'], $older['start']])
+        ->and(array_column($brief, 'day'))->toBe(['čtvrtek', 'úterý']);
+});
+
 it('strop platí i se seznamem v pořadí: čísla jen u vešlých položek, texty do 80 znaků', function () {
     $long = str_repeat('Š', 300);
     $parts = array_map(fn (int $index) => shownPart($index, $long, $long), range(0, 29));
 
-    $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'schedule_week', 'slots' => ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => $parts]])['block']['slots'];
+    $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'schedule_day', 'slots' => ['date' => '2026-11-10', 'appointments' => $parts]])['block']['slots'];
 
     expect(array_column($brief['appointments'], 'n'))->toBe(range(1, 10))
         ->and($brief['omitted'])->toBe(20)

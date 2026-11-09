@@ -55,6 +55,14 @@ final class RoomCustomer
         ], $rooms);
     }
 
+    /** ID místnosti člověka, kam se mu píše; `null`, když ji nemá, nebo je přesměrovaná jinam. */
+    public static function roomIdOfPerson(string $personId): ?string
+    {
+        $room = Room::query()->where('person_id', $personId)->whereNull('assigned_room_id')->value('id');
+
+        return is_string($room) ? $room : null;
+    }
+
     /**
      * Místnosti lidí `$personIds`; člověk má nejvýš jednu, člověk bez ní chybí.
      *

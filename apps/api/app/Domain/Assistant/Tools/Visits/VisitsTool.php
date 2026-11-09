@@ -38,6 +38,9 @@ final readonly class VisitsTool implements Free, TurnTool
 
     public const int VISITS = 20;
 
+    /** Na co se řemeslníka zeptat, když jménu nikdo neodpovídá. */
+    private const string ASK_NOBODY = 'Zeptej se řemeslníka, jak se zákazník jmenuje.';
+
     private const string DESCRIPTION = 'Kdy byl řemeslník u zákazníka: jeho domluvené termíny u něj, které už proběhly, od nejnovějšího. '
         .'Řemeslník je uvidí jako blok návštěv. Pošli jméno zákazníka v 1. pádě (Malý, ne Malého). '
         .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli jeho person_id.';
@@ -75,16 +78,12 @@ final readonly class VisitsTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ToolOutcome {
-            $people = PersonTargets::of($call, self::LIMIT);
+            $person = PersonTargets::single(self::NAME, PersonTargets::of($call, self::LIMIT), self::ASK_NOBODY);
 
-            if ($people === []) {
-                return new ToolOutcome('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se zákazník jmenuje.');
-            }
-            if (count($people) > 1) {
-                return PersonTargets::candidates(self::NAME, $people);
+            if ($person instanceof ToolOutcome) {
+                return $person;
             }
             $timezone = TradesmanCalendar::timezone($run);
-            $person = $people[0];
             $visits = app(WorkerSchedule::class)->visits(TradesmanCalendar::worker($run), $person->id, CarbonImmutable::now(), $timezone, self::VISITS);
 
             return SourcedResult::of(

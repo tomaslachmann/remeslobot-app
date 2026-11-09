@@ -23,7 +23,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -150,10 +150,10 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         if ($person === null) {
             return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
         }
-        $room = Room::query()->where('person_id', $person->id)->whereNull('assigned_room_id')->value('id');
-        $channel = is_string($room) ? app(CustomerOutbox::class)->offer($room)->replyChannel : null;
+        $room = RoomCustomer::roomIdOfPerson($person->id);
+        $channel = $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
 
-        return ! is_string($room) || $channel === null ? new ToolOutcome(self::UNREACHABLE) : new Deferral(
+        return $room === null || $channel === null ? new ToolOutcome(self::UNREACHABLE) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($run, $person, AiDisclosure::owedIn($room, $channel)),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),

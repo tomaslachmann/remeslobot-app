@@ -18,6 +18,8 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -128,6 +130,16 @@ it('bez povolení oblasti: karta s orientační cenou, zákazník hned „ověř
         ->and(Turns::all($company)[0]->state)->toBe('done');
 });
 
+it('karta z tahu ukáže zprávu zákazníka, na kterou odpovídá (#801)', function () {
+    $company = Companies::create('Hájek podlahy');
+
+    [, $card] = replyCardRaised($company, PriceList::confirmedItem($company));
+    $messages = CompanyContext::run($company->id, fn () => app(DomainProposals::class)->customerMessagesOf([Proposal::query()->findOrFail($card)]));
+
+    expect($messages[$card]->text)->toBe('Kolik stojí vinyl na 12 m²?')
+        ->and($messages[$card]->channel)->toBe('sms');
+});
+
 it('šablona i věta karty jsou v rodě persony', function () {
     app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
     {
@@ -174,11 +186,12 @@ it('cena se po přípravě karty změnila: Bára dostane důvod, schválený tex
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->companyId === $company->id
         && $job->subjectType === 'conversation' && $job->subjectId === $approver);
     TradesmanTurns::install();
-    $model = FakeModel::swap([Reply::withText('Cena se mezitím změnila, tak jsem odpověď neposlala. Mám ji upravit?')]);
+    $model = FakeModel::swap([Reply::withText('Odpověď jsem neposlala, protože údaj v ní už neplatí. Mám ji upravit?')]);
     TradesmanTurns::run(new Appointments($company, $approver, '', ''));
     $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
 
-    expect($input['body'])->toContain(ReplyClaims::CHANGED)
+    expect($input['body'])->toBe('Schváleno, ale nešlo to: Údaj ve schválené odpovědi už neplatí.')
+        ->and($input['from'])->toBe('failed_decision')
         ->and($input['in_reply_to'])->toMatchArray([
             'customer' => '+420 777 123 456',
             'approved_message' => 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.',

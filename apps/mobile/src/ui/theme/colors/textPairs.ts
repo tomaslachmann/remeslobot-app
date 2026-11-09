@@ -16,7 +16,7 @@ type FillName = keyof typeof colors.fill;
  */
 const textBackgrounds = {
   ink: ['paper', 'surface', 'surfaceSoft'],
-  inkSoft: ['paper', 'surface'],
+  inkSoft: ['paper', 'surface', 'surfaceSoft'],
   gray: ['paper', 'surfaceSoft'],
   onInk: ['ink', 'inkPressed'],
   onInkSoft: ['ink'],

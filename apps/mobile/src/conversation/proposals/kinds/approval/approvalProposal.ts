@@ -1,4 +1,6 @@
-import { choicesFrom, type ProposalAnswer, type ProposalModule } from '@/conversation/proposals/proposalModule';
+import { customerMessageContent } from '@/conversation/proposals/customer/message/customerMessageCard';
+import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
+import { choicesFrom, type ProposalAnswer, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const texts = proposalTexts.approval;
@@ -24,12 +26,25 @@ const decisionLabels = new Map<unknown, string>([
 ]);
 
 /**
+ * Slova zákazníka nad návrhem (#801), stejná jako na kartě předání. Oko je od návrhu odliší podkladem
+ * a uvozovkami; uvozovky čtečka nečte, proto hned na začátku řekne, že tohle napsal zákazník.
+ */
+function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<ProposalOf<'approval'>['customer_message']>) {
+  const { header, ...words } = customerMessageContent(message, proposalPerson(proposal));
+
+  return { ...words, header: { ...header, spoken: `${texts.customerWrote}, ${header.spoken}` } };
+}
+
+/**
  * Schválení (7j): věta, karta s tím, co odejde, pod ní jediné schválení a odpověď. Bez věty a bez
  * příkazu, kterému aplikace rozumí, se karta přeskočí: souhlas s něčím, co nejde přečíst, nesmí být
  * na jedno ťuknutí. Podpis zařízení mobil ještě neumí a server by souhlas odmítl
  * (`signature_required`), schválení je proto vypnuté. TODO(#276): podpis a potvrzovací list.
+ * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
+ * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
  */
-export const approvalProposal: ProposalModule<'approval'> = ({ payload: { command, text }, answer_options: options, requires_signature: signed }) => {
+export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
+  const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
   const { sentence: ownSentence, preview } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input) ?? {};
   const sentence = text ?? ownSentence;
   if (sentence === undefined) return null;
@@ -44,7 +59,11 @@ export const approvalProposal: ProposalModule<'approval'> = ({ payload: { comman
     ...(signed ? { note: texts.signatureMissing } : {}),
     widget: {
       kind: 'card',
-      content: { header: { title: texts.title, badge: 'waitingForYou' }, ...(preview === undefined ? {} : { text: { title: texts.forCustomer, body: preview } }) },
+      content: {
+        header: { title: texts.title, badge: 'waitingForYou' },
+        ...(message ? { quote: customerWords(proposal, message) } : {}),
+        ...(preview === undefined ? {} : { text: { title: message ? texts.myReply : texts.forCustomer, body: preview } }),
+      },
     },
     ...(approval ? { approval: { ...approval, disabled: signed } } : {}),
     replies,

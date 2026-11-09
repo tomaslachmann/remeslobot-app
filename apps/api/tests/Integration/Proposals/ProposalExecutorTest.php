@@ -220,7 +220,7 @@ it('odpověď na vstup jiné místnosti nebo na odchozí zprávu návrh odmítne
         ->and(People::count($a, 'proposals'))->toBe(0);
 });
 
-it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skončí failed s kódem a exekutor jede dál pro další firmy (PROBE 12)', function (bool $replyToInput, string $code) {
+it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skončí failed s kódem a exekutor jede dál pro další firmy (PROBE 12)', function (bool $replyToInput, string $code, string $reason) {
     [$a, $b] = Companies::two();
     $gone = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     $approval = Proposals::approval($a, (string) $gone->roomId, ['type' => 'customer_reply', 'input' => [
@@ -242,12 +242,13 @@ it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skonč
         ->and(array_column($steps, 'kind'))->toBe(['proposed', 'discarded'])
         ->and($steps[1]['result']['outcome'])->toBe(Outcome::Rejected->value)
         ->and(json_decode($invocation->result, true)['code'])->toBe($code)
+        ->and($steps[1]['result']['reason'])->toBe($reason)
         ->and(Proposals::load($b, $otherApproval)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::$sent[0]['message'])->roomId->toBe($other->roomId)->channel->toBe('sms');
 })->with([
-    'vstup, na který odpověď odpovídá, zmizel' => [true, 'input_gone'],
-    'místnost bez příchozí zprávy' => [false, 'no_reply_channel'],
+    'vstup, na který odpověď odpovídá, zmizel' => [true, 'input_gone', 'Zpráva od zákazníka, na kterou odpověď navazovala, už tu není.'],
+    'místnost bez příchozí zprávy' => [false, 'no_reply_channel', 'Zákazníkovi není kam napsat, žádná jeho zpráva tu není.'],
 ]);
 
 it('peněžní příkaz běží za řemeslníka a jeho vnitřní akce ověří stejný podpis souhlasu', function () {

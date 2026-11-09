@@ -2,21 +2,22 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
-use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
  * kdy a co. Co záznam obsahuje, říká modul druhu ({@see EntryKinds}); tady se podle druhu nevětví.
+ *
+ * @phpstan-import-type AnswerContext from TurnInput
  */
 final readonly class EntryDigest
 {
@@ -31,16 +32,18 @@ final readonly class EntryDigest
      */
     public function briefs(array $entries, string $timezone): array
     {
-        $questions = $this->questionsAnswered($entries);
+        $answers = $this->answers($entries);
 
-        return array_map(function (ConversationEntry $entry) use ($questions, $timezone): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $timezone): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
-            $question = $questions[$entry->id] ?? null;
+            $answer = $answers[$entry->id] ?? null;
+            $question = $answer['in_reply_to'] ?? null;
 
             return $this->said($entry, $timezone, [
                 'text' => $view->text,
                 'block' => $view->block?->type,
                 'in_reply_to' => $question,
+                'from' => $answer['from'] ?? null,
                 'proposal_id' => $question === null ? $entry->proposal_id : null,
             ]);
         }, $entries);
@@ -70,22 +73,23 @@ final readonly class EntryDigest
     }
 
     /**
-     * Otázky, na které řemeslník záznamy odpovídá, podle ID záznamu: znění a kdy se parťák ptal, v
-     * pásmu firmy. „Středu“ z pondělní otázky si ve čtvrtek nevyloží jako příští. Co je odpověď, říká
-     * autor druhu záznamu a co je znění, modul druhu návrhu; odkaz parťáka na vlastní návrh odpovědí
-     * není. Čte ve firmě z kontextu volajícího.
+     * Odpovědi na návrhy podle ID záznamu: na co se Bára ptala a kdy, případně fakta o neprovedení.
+     * Čas je v pásmu firmy, aby si Bára „středu“ z pondělní otázky ve čtvrtek nevyložila jako příští.
+     * Co je znění a fakta, říká modul návrhu. Čte ve firmě z kontextu volajícího.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return array<string, array{question: string, asked_at: string|null, customer?: string, approved_message?: string}>
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null}>
      */
-    public function questionsAnswered(array $entries): array
+    public function answers(array $entries): array
     {
         $proposals = $this->referenced($entries);
         if ($proposals === []) {
             return [];
         }
         $timezone = Company::current()->timezone->name;
-        $questions = [];
+        $answers = [];
+        $failed = [];
+        $groups = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
             if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
@@ -93,35 +97,32 @@ final readonly class EntryDigest
             }
             $type = $this->types->get($proposal->type);
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
-            if ($question !== null) {
-                $questions[$entry->id] = [
-                    'question' => $question,
-                    'asked_at' => $this->raisedAt($proposal, $timezone),
-                    ...$this->failedReply($proposal),
-                ];
+            $isFailure = $proposal->outcome === SettlementOutcome::Failed;
+            $answers[$entry->id] = [
+                'in_reply_to' => $question === null ? null : ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)],
+                'from' => $isFailure ? TurnInput::FROM_FAILED_DECISION : null,
+            ];
+            if ($isFailure && $type instanceof FailureFactsType) {
+                $failed[$entry->id] = $proposal->id;
+                $groups[$type->name()][$proposal->id] = $proposal;
             }
         }
 
-        return $questions;
-    }
-
-    /** @return array{customer?: string, approved_message?: string} */
-    private function failedReply(Proposal $proposal): array
-    {
-        $command = $proposal->payload['command'] ?? null;
-        if ($proposal->outcome !== SettlementOutcome::Failed || $proposal->subject_type !== RoomSubject::NAME
-            || ($command['type'] ?? null) !== CustomerReplyCommand::NAME) {
-            return [];
+        $facts = [];
+        foreach ($groups as $name => $group) {
+            $type = $this->types->get($name);
+            if ($type instanceof FailureFactsType) {
+                $facts += $type->failureFacts($group);
+            }
+        }
+        foreach ($answers as $entryId => $answer) {
+            $details = $facts[$failed[$entryId] ?? ''] ?? [];
+            if ($details !== []) {
+                $answers[$entryId] = [...$answer, 'in_reply_to' => [...($answer['in_reply_to'] ?? []), ...$details]];
+            }
         }
 
-        $customer = RoomCustomer::ofRooms([$proposal->subject_id])[$proposal->subject_id]['customer'] ?? null;
-        $name = $customer?->display_name ?? $customer?->shownIdentifier();
-        $text = $command['input']['reply']['text'] ?? null;
-
-        return [
-            ...($name === null ? [] : ['customer' => $name]),
-            ...(is_string($text) ? ['approved_message' => $text] : []),
-        ];
+        return $answers;
     }
 
     /**

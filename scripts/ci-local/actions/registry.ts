@@ -4,8 +4,9 @@ import { checkout } from './checkout.ts';
 import { pnpmSetup } from './pnpm-setup.ts';
 import { setupNode } from './setup-node.ts';
 import { setupPhp } from './setup-php.ts';
+import { uploadArtifact } from './upload-artifact.ts';
 
-const actions: Record<string, Action> = Object.fromEntries([checkout, setupNode, pnpmSetup, setupPhp].map((action) => [action.uses, action]));
+const actions: Record<string, Action> = Object.fromEntries([checkout, setupNode, pnpmSetup, setupPhp, uploadArtifact].map((action) => [action.uses, action]));
 
 export function action(uses: string, where = 'ci.yml'): Action {
   const found = actions[uses];

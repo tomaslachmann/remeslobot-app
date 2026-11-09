@@ -19,6 +19,10 @@ const values: Record<string, (context: ExpressionContext) => string> = {
   // Základ jobu legal-texts. `github.sha` platí jen při ručním běhu bez události s base nebo
   // before; lokální běh má základ vždy (PR, nebo commit a jeho rodič).
   'github.event.pull_request.base.sha || github.event.before || github.sha': (context) => context.baseSha,
+  // Výběr testů Integration (#834): bez revizí PR běží celá sada, což je lokálně správně.
+  'github.event.pull_request.base.sha': () => '',
+  'github.event.pull_request.head.sha': () => '',
+  'github.run_attempt': () => '1',
 };
 
 // Stavové funkce z `if:` (https://docs.github.com/actions/learn-github-actions/expressions#status-check-functions).

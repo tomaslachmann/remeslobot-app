@@ -44,10 +44,11 @@ final readonly class TextContent extends QuestionContentModule
     }
 
     /**
-     * Odpověď kód neprovede: v rozhovoru ji parťák dostane jako řemeslníkovu zprávu ({@see self::spokenQuestion()}).
+     * Odpověď kód neprovede: v rozhovoru ji parťák dostane jako řemeslníkovu zprávu ({@see self::spokenQuestion()}),
+     * vybranou možnost na otázku z `ask_tradesman` předá zákazníkovi ({@see self::relaysAnswer()}).
      *
-     * TODO(#216): pokračování tahu po odpovědi v místnosti (`proposal.settled`), i na otázku z
-     * `ask_tradesman`; zákazník slyšel „napíšu mu to“, ale odpověď řemeslníka k němu dnes nedojde.
+     * TODO(#216): pokračování tahu po odpovědi vlastními slovy na otázku z `ask_tradesman`;
+     * zákazník slyšel „napíšu mu to“, ale tahle odpověď k němu dnes nedojde.
      */
     public function command(array $payload, array $answer): null
     {
@@ -67,6 +68,15 @@ final readonly class TextContent extends QuestionContentModule
     public function supersedable(): bool
     {
         return true;
+    }
+
+    /**
+     * Rychlé tlačítko je odpověď, kterou chce zákazník slyšet (zakladatel 9. 11. 2026: „Bára to předá
+     * sama (Recommended)“, #810). Rozhodnutí se týká jen tlačítek; vlastní slova na kartě nepředává.
+     */
+    public function relaysAnswer(array $answer): bool
+    {
+        return is_string($answer['option'] ?? null);
     }
 
     /** Zeptala se ho a čeká: odpověď tlačítkem je totéž co odeslaný text (zakladatel 8. 11. 2026, #703). */

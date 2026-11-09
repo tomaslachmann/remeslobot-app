@@ -8,6 +8,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Roles\PersonRole;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
@@ -382,12 +383,16 @@ it('návštěvy: jen proběhlé domluvené termíny toho, za koho se čte; bez u
     $colleague = Companies::user();
     Companies::addMember($scene->company, $colleague);
     $theirs = (new Appointments($scene->company, $colleague->id, $bedrich->customerId, $bedrich->jobId))->agreed(Appointments::slot('2026-10-09 08:00'));
+    // Domluvený termín, který řemeslník před jeho časem zrušil, návštěva není.
+    $cancelled = $adam->agreed(Appointments::slot('2026-10-20 08:00'));
+    Appointments::ok($adam->cancel($adam->tradesman(), $cancelled));
     test()->travelTo(Appointments::at('2026-11-09 10:00'));
     $asColleague = Actor::tradesman($scene->company->id, $colleague->id);
 
     expect(drawerAddresses(drawerList($scene, 'visits')))->toEqualCanonicalizing(array_map(fn (string $id) => "visits/{$id}", $visits))
         ->and(drawerRead($scene, "visits/{$future}"))->toBeNull()
         ->and(drawerRead($scene, "visits/{$pending}"))->toBeNull()
+        ->and(drawerRead($scene, "visits/{$cancelled}"))->toBeNull()
         ->and(drawerRead($scene, "visits/{$theirs}"))->toBeNull()
         ->and(drawerAddresses(drawerList($scene, 'visits', actor: $asColleague)))->toBe(["visits/{$theirs}"])
         ->and(drawerRead($scene, "visits/{$theirs}", $asColleague)['address'] ?? null)->toBe("visits/{$theirs}");
@@ -421,6 +426,28 @@ it('zakázka čte nejvýš dvacet nejnovějších návštěv a řekne, kolik jic
     expect(count($ids))->toBe(22)
         ->and($read['visits_count'] ?? null)->toBe(22)
         ->and(array_column($read['visits'] ?? [], 'address'))->toBe(array_map(fn (string $id) => "visits/{$id}", array_slice(array_reverse($ids), 0, 20)));
+});
+
+it('člověk čte nejvýš dvacet nejnovějších zakázek; shody stejné síly jdou u lidí podle jména a u zakázek od nejnovější', function () {
+    test()->travelTo(Appointments::at('2026-10-01 10:00'));
+    $scene = Appointments::scene();
+    $zita = People::create($scene->company, 'Zita Malá', '+420777000011');
+    $alena = People::create($scene->company, 'Alena Malá', '+420777000012');
+    $jobs = [];
+    foreach (range(1, 22) as $minute) {
+        test()->travelTo(Appointments::at('2026-10-01 10:00')->addMinutes($minute));
+        $jobs[] = Jobs::create($scene->company, $zita, "Kotel {$minute}");
+    }
+    Jobs::run($scene->company, new AddJobContact($jobs[0], $alena, 'sousedka'));
+    $newest = array_map(fn (string $id) => "jobs/{$id}", array_slice(array_reverse($jobs), 0, 20));
+    $read = drawerRead($scene, "people/{$zita}");
+
+    expect($read['jobs_count'] ?? null)->toBe(22)
+        ->and(array_column($read['jobs'] ?? [], 'address'))->toBe($newest)
+        ->and(drawerAddresses(drawerSearch($scene, 'jobs', 'kotel')))->toBe($newest)
+        ->and(drawerTitles(drawerSearch($scene, 'people', 'malá')))->toBe(['Alena Malá', 'Zita Malá'])
+        // Kontaktní osoba zakázky nese adresu člověka.
+        ->and(drawerRead($scene, "jobs/{$jobs[0]}")['contacts'] ?? null)->toBe([['address' => "people/{$alena}", 'name' => 'Alena Malá', 'note' => 'sousedka']]);
 });
 
 it('období je v pásmu firmy: zakázka i návštěva půl hodiny po místní půlnoci patří do nového dne', function () {

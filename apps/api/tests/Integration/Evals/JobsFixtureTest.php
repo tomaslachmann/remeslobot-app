@@ -33,7 +33,7 @@ function jobsCaseRun(string $jobs, bool $passes): array
     $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  people:\n    - {name: Jana, phone: '+420777123456'}\n  jobs:\n{$jobs}  messages:\n    - {channel: sms, from: '+420777123456', body: 'Co u vás mám?'}\n"
-        ."trajectory:\n  calls: [open_jobs]\noutcome:\n  database:\n    - {table: jobs, where: {title: Oprava kotle, status: enquiry}, count: 1}\n");
+        ."trajectory:\n  calls: [list_open_jobs]\noutcome:\n  database:\n    - {table: jobs, where: {title: Oprava kotle, status: enquiry}, count: 1}\n");
 
     try {
         // Příkaz běží hned (bez přiřazení), dokud složka s případem existuje.

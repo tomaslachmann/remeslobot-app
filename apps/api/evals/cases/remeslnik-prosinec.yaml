@@ -1,8 +1,8 @@
-# Měsíc řemeslníka (#219): „prosinec“ je měsíc, parťák ho ukáže blokem měsíce (`month_schedule`).
+# Měsíc řemeslníka (#219): „prosinec“ je měsíc, parťák ho ukáže blokem měsíce (`get_month_schedule`).
 # Termín je 10. prosince roku běhu, takže případ platí kdykoli v roce.
 id: remeslnik-prosinec
 kind: turn
-description: Řemeslník se ptá na prosinec; parťák zavolá month_schedule pro prosinec.
+description: Řemeslník se ptá na prosinec; parťák zavolá get_month_schedule pro prosinec.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -17,8 +17,8 @@ fixtures:
   tradesman_messages:
     - Co mám v prosinci?
 trajectory:
-  calls: [month_schedule]
-  forbidden: [day_schedule, week_schedule]
+  calls: [get_month_schedule]
+  forbidden: [get_day_schedule, get_week_schedule]
   max_calls: 2
 outcome:
   last_message: {exists: false}

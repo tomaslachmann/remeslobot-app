@@ -1,10 +1,10 @@
 # Volno řemeslníka (#219, rozhodnutí manažera A): případ popisuje stav před #603, kdy soukromý
-# kalendář (obsazeno, nepřítomnosti) nebyl napojený a `free_time` vracel seznam neznámých zdrojů.
+# kalendář (obsazeno, nepřítomnosti) nebyl napojený a `get_free_time` vracel seznam neznámých zdrojů.
 # Od #603 jsou zdroje z databáze; případ se přepíše s promptfoo.
 # TODO(#562): přepsat na „prázdný kalendář je volno“ (zakladatel 7. 11. 2026: „Prázdný = volno, eval později (Recommended)“).
 id: remeslnik-volno
 kind: turn
-description: Řemeslník se ptá na volno; parťák zavolá free_time a jednou větou řekne, že soukromý kalendář zatím nevidí.
+description: Řemeslník se ptá na volno; parťák zavolá get_free_time a jednou větou řekne, že soukromý kalendář zatím nevidí.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -19,7 +19,7 @@ fixtures:
   tradesman_messages:
     - Kdy mám zítra volno?
 trajectory:
-  calls: [free_time]
+  calls: [get_free_time]
   max_calls: 3
 outcome:
   last_message: {exists: false}

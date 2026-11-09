@@ -35,29 +35,29 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
     // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
-    // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
-    // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
-    'day_schedule' => ['date'],
+    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
+    'create_enquiry' => ['title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     'draft_customer_message' => ['name', 'person_id', 'text'],
-    // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
-    'free_slots' => ['from', 'kind', 'to'],
-    'free_time' => ['from', 'to'],
+    // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
+    // jedná; zákazníka (`name`, `person_id`) u `list_visits` určuje řemeslník svou otázkou.
+    'get_day_schedule' => ['date'],
+    'get_free_time' => ['from', 'to'],
+    'get_job_status' => ['job_id'],
+    'get_month_schedule' => ['month'],
+    // Člověka (`name`, `person_id`) určuje řemeslník svou otázkou (#704).
+    'get_person_contact' => ['name', 'person_id'],
+    'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
-    'job_status' => ['job_id'],
-    'month_schedule' => ['month'],
+    // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
+    'list_free_slots' => ['from', 'kind', 'to'],
+    'list_open_jobs' => [],
+    'list_visits' => ['name', 'person_id'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
-    'note_from_customer' => ['text'],
-    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
-    'open_enquiry' => ['title'],
-    'open_jobs' => [],
-    // Člověka (`name`, `person_id`) určuje řemeslník svou otázkou (#704).
-    'person_contact' => ['name', 'person_id'],
+    'relay_customer_note' => ['text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
-    'visits' => ['name', 'person_id'],
-    'week_schedule' => ['date'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

@@ -21,11 +21,11 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Nová poptávka `open_enquiry(title)` v rozhovoru se zákazníkem (#445, zakladatel 4. 11. 2026:
+ * Nová poptávka `create_enquiry(title)` v rozhovoru se zákazníkem (#445, zakladatel 4. 11. 2026:
  * „Ano, z každé nové žádosti“; „Bára založí poptávku, když zákazník chce novou práci a žádná
  * otevřená zakázka k tomu nepatří; řemeslník ji vidí hned“), i bez podržení termínu. Založení jde
  * stejnou volnou akcí {@see OpenEnquiry} jako u podržení, žádná druhá cesta. Zákazník a zdroj jsou
- * z tahu, nikdy argument modelu; ke které zakázce žádost patří, posuzuje model podle `open_jobs`.
+ * z tahu, nikdy argument modelu; ke které zakázce žádost patří, posuzuje model podle `list_open_jobs`.
  *
  * „Vidí hned“ zatím platí jen v datech: tah založí zprávu řemeslníkovi (oznámení, {@see TurnNotice}),
  * stejný druh jako u „proveď a oznam“; nový druh upozornění nevzniká a předání tahu zpráva nenahrazuje.
@@ -38,7 +38,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class OpenEnquiryTool implements TurnTool
 {
-    public const string NAME = 'open_enquiry';
+    public const string NAME = 'create_enquiry';
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745). */
     public const string REACHED = 'enquiry_opened';
@@ -46,7 +46,7 @@ final readonly class OpenEnquiryTool implements TurnTool
     public const string NO_CUSTOMER = 'Zákazník v místnosti není známý, poptávku založit nejde. Nic se nezaložilo; poptávku založí řemeslník.';
 
     private const string DESCRIPTION = 'Založí novou poptávku, když zákazník chce novou práci a žádná jeho otevřená '
-        .'zakázka z open_jobs k ní nepatří, i bez termínu. Řemeslník o ní dostane zprávu. Dotaz k otevřené '
+        .'zakázka z list_open_jobs k ní nepatří, i bez termínu. Řemeslník o ní dostane zprávu. Dotaz k otevřené '
         .'zakázce poptávku nezakládá. Termín k nové práci podržíš s job_id z výsledku.';
 
     /** Zpráva řemeslníkovi podle rodu persony: ženský, mužský tvar. */

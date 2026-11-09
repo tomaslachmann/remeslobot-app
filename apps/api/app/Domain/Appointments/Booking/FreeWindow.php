@@ -8,7 +8,7 @@ use App\Support\Time\TimeRange;
 
 /**
  * Volné okno, jak ho Bára dostala z kalendáře (#711): `id` nese v sobě čas okna, druh termínu a délku času,
- * který se do něj vybírá, a patří jedné firmě a jednomu členovi. Bez výsledku `free_slots` ho nikdo
+ * který se do něj vybírá, a patří jedné firmě a jednomu členovi. Bez výsledku `list_free_slots` ho nikdo
  * nesloží a cizí firmě nesedí. Čas i délku podle něj jde kdykoli znovu ověřit v kalendáři.
  */
 final readonly class FreeWindow

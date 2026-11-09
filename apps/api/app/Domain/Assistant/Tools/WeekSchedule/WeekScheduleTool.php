@@ -17,13 +17,13 @@ use App\Domain\Conversation\Blocks\ScheduleWeek\ScheduleWeekBlock;
 use App\Support\Time\LocalDate;
 
 /**
- * Čtecí nástroj `week_schedule(date)` (#219, „Co mám tenhle týden?“): termíny řemeslníka v týdnu
+ * Čtecí nástroj `get_week_schedule(date)` (#219, „Co mám tenhle týden?“): termíny řemeslníka v týdnu
  * (pondělí až neděle), do kterého den patří, jako blok týdne. Kalendář je vždy uživatele, za kterého parťák jedná. Jen v rozhovoru s
  * řemeslníkem; třída rizika je čtení.
  */
 final readonly class WeekScheduleTool implements Free, TurnTool
 {
-    public const string NAME = 'week_schedule';
+    public const string NAME = 'get_week_schedule';
 
     private const string DESCRIPTION = 'Termíny řemeslníka v celém týdnu od pondělí do neděle, do kterého patří zadaný den (tenhle týden, příští týden…): '
         .'čas, zákazník, zakázka, druh a jestli je domluvený. Řemeslník je uvidí jako blok týdne.';

@@ -102,7 +102,7 @@ final readonly class CompanyScript implements Script
 
     /**
      * Volné časy zaměření a den návratu; nejasný člověk nebo řemeslník žádné nedává. Volná okna
-     * za období, na které se zákazník ptá, i pro práci, čte Bára nástrojem `free_slots` (#435).
+     * za období, na které se zákazník ptá, i pro práci, čte Bára nástrojem `list_free_slots` (#435).
      *
      * TODO(#261): dohody řemeslníka o termínech.
      *

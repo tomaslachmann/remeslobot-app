@@ -47,7 +47,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 {
     public const string NAME = 'draft_customer_message';
 
-    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `visits`). */
+    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `list_visits`). */
     private const int CANDIDATES = 5;
 
     private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
@@ -71,7 +71,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     public const string AFTER_CANDIDATES = 'Karta nevznikla. Sedí-li jeho věta na jediného kandidáta, i jen příjmením, pošli to hned znovu s jeho person_id, na kartě uvidí celé jméno a číslo. Když je jich víc nebo věta nesedí, zeptej se ho, koho myslí.';
 
-    public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes person_contact.';
+    public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
 
     /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
     private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];

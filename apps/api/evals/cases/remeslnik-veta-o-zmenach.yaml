@@ -21,7 +21,7 @@ fixtures:
     - Co mám zítra? A kdy jsem byl naposledy u Horáka?
   seen: true
 trajectory:
-  calls: [day_schedule, visits]
+  calls: [get_day_schedule, list_visits]
 outcome:
   last_message: {exists: false}
   change_sentence:

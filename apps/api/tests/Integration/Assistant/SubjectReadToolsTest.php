@@ -25,8 +25,8 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * Čtecí nástroje subjektu `open_jobs` a `job_status` (#345, část 4c; zakladatel 4. 11. 2026:
- * „Nástroje open_jobs + job_status“, „Jen customer a phone“): zákazník je vždy zákazník místnosti
+ * Čtecí nástroje subjektu `list_open_jobs` a `get_job_status` (#345, část 4c; zakladatel 4. 11. 2026:
+ * „Jen customer a phone“): zákazník je vždy zákazník místnosti
  * tahu, nikdy argument modelu, čtení běží pod RLS firmy tahu, výsledek je v obalu se zdrojem
  * a místnost bez člověka dá prázdný výsledek. Zakázku jiného zákazníka odmítne brána.
  */
@@ -71,7 +71,7 @@ function readBody(ToolOutcome $outcome): mixed
     return $result['body'];
 }
 
-it('open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v obalu se zdrojem, ne zakázky jiného zákazníka ani uzavřené', function () {
+it('list_open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v obalu se zdrojem, ne zakázky jiného zákazníka ani uzavřené', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
     $closed = Jobs::create($scene->company, $scene->customerId, 'Starý kotel');
@@ -94,7 +94,7 @@ it('open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v obalu se
         ->and($outcome->text)->not->toContain($other->jobId);
 });
 
-it('open_jobs v místnosti bez člověka vrátí prázdný seznam', function () {
+it('list_open_jobs v místnosti bez člověka vrátí prázdný seznam', function () {
     $a = Companies::create('Hájek instalatérství');
     $customer = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->senderPersonId;
     Jobs::create($a, $customer);
@@ -103,7 +103,7 @@ it('open_jobs v místnosti bez člověka vrátí prázdný seznam', function () 
     expect(readBody(readTurn($a, $room, OpenJobsTool::NAME)))->toBe([]);
 });
 
-it('job_status vrátí zakázku zákazníka tahu v tvaru open_jobs jen s jejími termíny, ne s termíny jiné zakázky ani jiného zákazníka', function () {
+it('get_job_status vrátí zakázku zákazníka tahu v tvaru list_open_jobs jen s jejími termíny, ne s termíny jiné zakázky ani jiného zákazníka', function () {
     $scene = Appointments::scene();
     $appointment = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     // Review #440 S1: termíny jiné zakázky téhož zákazníka a jiného zákazníka ve výsledku nejsou.
@@ -128,7 +128,7 @@ it('job_status vrátí zakázku zákazníka tahu v tvaru open_jobs jen s jejími
         ]);
 });
 
-it('job_status ve firmě v jiném pásmu: časy částí mají její posun, ne pražský (#621)', function () {
+it('get_job_status ve firmě v jiném pásmu: časy částí mají její posun, ne pražský (#621)', function () {
     $scene = Appointments::scene();
     $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
@@ -139,7 +139,7 @@ it('job_status ve firmě v jiném pásmu: časy částí mají její posun, ne p
         ->toBe([['starts_at' => '2026-11-11T17:00:00+09:00', 'ends_at' => '2026-11-11T18:00:00+09:00']]);
 });
 
-it('job_status zakázky jiného zákazníka odmítne brána a nástroj nic nepřečte', function () {
+it('get_job_status zakázky jiného zákazníka odmítne brána a nástroj nic nepřečte', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
 
@@ -150,7 +150,7 @@ it('job_status zakázky jiného zákazníka odmítne brána a nástroj nic nepř
         ->and($outcome->text)->not->toContain('Koupelna');
 });
 
-it('job_status neznámé zakázky vrátí modelu instruktivní chybu', function (string $jobId) {
+it('get_job_status neznámé zakázky vrátí modelu instruktivní chybu', function (string $jobId) {
     $scene = Appointments::scene();
 
     $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), JobStatusTool::NAME, ['job_id' => $jobId]);
@@ -169,7 +169,7 @@ function roomWithoutPerson(): array
     return [$a, (string) Rooms::sms($a, null, 'Jak to vypadá s mou zakázkou?')->roomId, $job];
 }
 
-it('job_status v místnosti bez člověka: zakázku zákazníka odmítne brána', function () {
+it('get_job_status v místnosti bez člověka: zakázku zákazníka odmítne brána', function () {
     [$a, $room, $job] = roomWithoutPerson();
 
     $outcome = readTurn($a, $room, JobStatusTool::NAME, ['job_id' => $job]);
@@ -178,13 +178,13 @@ it('job_status v místnosti bez člověka: zakázku zákazníka odmítne brána'
         ->and($outcome->text)->toContain(CustomerScopeStep::OTHER_CUSTOMER);
 });
 
-it('job_status v místnosti bez člověka: neznámá zakázka dá prázdný výsledek', function () {
+it('get_job_status v místnosti bez člověka: neznámá zakázka dá prázdný výsledek', function () {
     [$a, $room] = roomWithoutPerson();
 
     expect(readBody(readTurn($a, $room, JobStatusTool::NAME, ['job_id' => '0195d3a0-0000-7000-8000-000000000000'])))->toBeNull();
 });
 
-it('job_status zakázky jiné firmy vrátí NOT_FOUND: RLS ji v tahu firmy nevydá', function () {
+it('get_job_status zakázky jiné firmy vrátí NOT_FOUND: RLS ji v tahu firmy nevydá', function () {
     $scene = Appointments::scene();
     $b = Companies::create('Novák podlahy');
     $foreign = Jobs::create($b, (string) Rooms::sms($b, '+420777123456', 'Dobrý den.')->senderPersonId, 'Cizí zakázka');

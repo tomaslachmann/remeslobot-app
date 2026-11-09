@@ -7,7 +7,7 @@ use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
- * Poznámka od zákazníka (`note_from_customer`, rozhodnutí manažera G3 k #345, návrh §4.1):
+ * Poznámka od zákazníka (`relay_customer_note`, rozhodnutí manažera G3 k #345, návrh §4.1):
  * `{"kind": "customer_note", "text": …}`. Text jsou slova zákazníka; původ „od zákazníka“ nese
  * druh obsahu. Řemeslník rozhodne „Zapamatovat“ (`remember`), nebo „Zahodit“ (`discard`); větu
  * a popisky tlačítek složí aplikace. Zákazník tak parťákovi nic do paměti nenasadí.

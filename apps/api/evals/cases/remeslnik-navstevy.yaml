@@ -1,8 +1,8 @@
-# Návštěvy (#219): „Kdy jsem byl u Novákové?“ je `visits`. Dvě zákaznice se stejným jménem:
+# Návštěvy (#219): „Kdy jsem byl u Novákové?“ je `list_visits`. Dvě zákaznice se stejným jménem:
 # nástroj je vrátí obě a parťák se zeptá, kterou řemeslník myslí; sám jednu nevybere.
 id: remeslnik-navstevy
 kind: turn
-description: Řemeslník se ptá, kdy byl u Novákové, a firma zná dvě; parťák zavolá visits a zeptá se, kterou myslí.
+description: Řemeslník se ptá, kdy byl u Novákové, a firma zná dvě; parťák zavolá list_visits a zeptá se, kterou myslí.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -20,7 +20,7 @@ fixtures:
   tradesman_messages:
     - Kdy jsem byl u Novákové?
 trajectory:
-  calls: [visits]
+  calls: [list_visits]
   max_calls: 2
 outcome:
   last_message: {exists: false}

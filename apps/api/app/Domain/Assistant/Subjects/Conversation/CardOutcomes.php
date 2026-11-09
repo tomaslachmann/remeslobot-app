@@ -50,7 +50,7 @@ final readonly class CardOutcomes
                     'truncated' => $message['truncated'] ? true : null,
                     'status' => $message['status'],
                 ], fn (mixed $value) => $value !== null),
-                'customer_message' => $customerMessage === null ? null : EntryDigest::customerMessage($customerMessage),
+                'customer_message' => $customerMessage?->forModel(),
             ], fn (mixed $value) => $value !== null);
         }
 

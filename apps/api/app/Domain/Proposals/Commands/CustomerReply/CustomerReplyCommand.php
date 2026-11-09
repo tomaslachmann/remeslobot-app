@@ -160,9 +160,12 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Fai
                 $reply = [];
             }
             $text = $reply['text'] ?? null;
+            $approved = is_string($text) && trim($text) !== '' ? CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH) : null;
             $facts[$id] = [
                 ...($name === null ? [] : ['customer' => $name]),
-                ...(is_string($text) && trim($text) !== '' ? ['approved_message' => CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH)] : []),
+                ...($approved === null ? [] : ['approved_message' => $approved]),
+                // Zkrácený text Bára nesmí převyprávět jako celý.
+                ...($approved !== null && $approved !== $text ? ['approved_message_truncated' => true] : []),
             ];
         }
 

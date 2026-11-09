@@ -6,7 +6,9 @@ use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -173,6 +175,23 @@ it('vyřízená karta bez místnosti nese jen výsledek; starou kartu s obsahem,
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['payload' => json_encode(['kind' => 'retired_kind', 'text' => 'Kdy?'], JSON_THROW_ON_ERROR)]);
 
     expect(digestOutcome($this->scene, $card))->toBe(['result' => 'answered']);
+
+    // Zrušený celý druh karty: odpověď řemeslníka na ni ve výtahu zůstane, jen bez znění otázky.
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);
+
+    expect(digestOutcome($this->scene, $card))->toBe(['result' => 'answered'])
+        ->and(collect(digestHistory($this->scene))->firstWhere('text', 'Zítra po obědě.'))->not->toHaveKey('in_reply_to');
+});
+
+it('fakta neprovedené odpovědi: zkrácený schválený text nese, že je zkrácený', function () {
+    $reply = CustomerReplyCards::raised($this->scene->company, DIGEST_ASKED, DIGEST_REPLY);
+    $long = str_repeat('Podlahu položíme ve středu, přijedeme v osm ráno. ', 10);
+    $facts = fn (string $text) => CompanyContext::run($this->scene->company->id, fn () => app(CustomerReplyCommand::class)->failureFacts([
+        $reply['card'] => ['subject' => new SubjectRef('room', $reply['room']), 'input' => ['reply' => ['text' => $text]]],
+    ])[$reply['card']]);
+
+    expect($facts(DIGEST_REPLY))->toBe(['customer' => 'Jan Novák', 'approved_message' => DIGEST_REPLY])
+        ->and($facts($long))->toBe(['customer' => 'Jan Novák', 'approved_message' => grapheme_substr($long, 0, ApprovedMessages::MAX_LENGTH), 'approved_message_truncated' => true]);
 });
 
 it('izolace firem: výtah ani čtení zpráv karet nevidí kartu, místnost ani zákazníka jiné firmy', function () {

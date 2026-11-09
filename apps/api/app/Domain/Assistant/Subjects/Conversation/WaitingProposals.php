@@ -60,7 +60,7 @@ final readonly class WaitingProposals
             ...$this->digest->proposal($open->proposal, $timezone),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
-            ...($message === null ? [] : ['customer_message' => EntryDigest::customerMessage($message)]),
+            ...($message === null ? [] : ['customer_message' => $message->forModel()]),
         ];
     }
 }

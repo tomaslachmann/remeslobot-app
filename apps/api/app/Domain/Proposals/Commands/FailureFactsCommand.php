@@ -12,7 +12,7 @@ interface FailureFactsCommand extends DeferredCommand
      * historie (300 znaků, #805), komu je jméno, jinak identifikátor (`Person::shownName()`).
      *
      * @param  array<string, array{subject: SubjectRef, input: array<string, mixed>}>  $calls  podle ID návrhu
-     * @return array<string, array{customer?: string, approved_message?: string}> podle ID návrhu
+     * @return array<string, array{customer?: string, approved_message?: string, approved_message_truncated?: true}> podle ID návrhu
      */
     public function failureFacts(array $calls): array;
 }

@@ -9,7 +9,7 @@ interface FailureFactsType extends SpokenAnswerType
 {
     /**
      * @param  array<string, Proposal>  $proposals  neprovedené návrhy podle ID
-     * @return array<string, array{customer?: string, approved_message?: string}> podle ID návrhu
+     * @return array<string, array{customer?: string, approved_message?: string, approved_message_truncated?: true}> podle ID návrhu
      */
     public function failureFacts(array $proposals): array;
 }

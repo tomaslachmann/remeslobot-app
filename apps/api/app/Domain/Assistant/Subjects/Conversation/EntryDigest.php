@@ -12,7 +12,6 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
-use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
@@ -34,8 +33,9 @@ final readonly class EntryDigest
      */
     public function briefs(array $entries, string $timezone): array
     {
-        $answers = $this->answers($entries);
-        $outcomes = $this->outcomes->of($this->referenced($entries));
+        $proposals = $this->referenced($entries);
+        $answers = $this->answersOf($entries, $proposals);
+        $outcomes = $this->outcomes->of($proposals);
 
         return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $timezone): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
@@ -87,7 +87,16 @@ final readonly class EntryDigest
      */
     public function answers(array $entries): array
     {
-        $proposals = $this->referenced($entries);
+        return $this->answersOf($entries, $this->referenced($entries));
+    }
+
+    /**
+     * @param  list<ConversationEntry>  $entries
+     * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null}>
+     */
+    private function answersOf(array $entries, array $proposals): array
+    {
         if ($proposals === []) {
             return [];
         }
@@ -97,10 +106,11 @@ final readonly class EntryDigest
         $groups = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
-            if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
+            // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá.
+            $type = $proposal === null ? null : $this->types->find($proposal->type);
+            if ($proposal === null || $type === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
                 continue;
             }
-            $type = $this->types->get($proposal->type);
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
             $isFailure = $proposal->outcome === SettlementOutcome::Failed;
             $answers[$entry->id] = [
@@ -142,22 +152,6 @@ final readonly class EntryDigest
             'status' => $proposal->status->value,
             'at' => $this->raisedAt($proposal, $timezone),
             'payload' => $proposal->payload,
-        ];
-    }
-
-    /**
-     * Kdo a co chtěl jako data se zdrojem (kanál), stejně jako historie místnosti: text zákazníka je
-     * nedůvěryhodný obsah, do modelu jde jen takhle (čekající i vyřízené karty).
-     *
-     * @return array<string, mixed>
-     */
-    public static function customerMessage(CustomerMessage $message): array
-    {
-        return [
-            'source' => $message->channel,
-            ...($message->customer === null ? [] : ['customer' => $message->customer]),
-            'text' => $message->text,
-            ...($message->truncated ? ['truncated' => true] : []),
         ];
     }
 

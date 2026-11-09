@@ -23,7 +23,7 @@ use Throwable;
  * v místnosti běží jiný tah, dokončí ho a pošle se znovu. Tah se nesmí ztratit ani tehdy, když job
  * spadne na cizím tahu: {@see failed()} rozhoduje podle toho, jestli navazující tah vznikl, ne podle
  * výjimky. Po vyčerpání kol job cizí tah dokončí (když selže, ukončí ho zálohou) a řemeslník dostane
- * předání s `customer_notified: false`. Aplikace ten příznak zatím neukazuje (TODO(#171) u věty předání).
+ * předání s `customer_notified: false`; karta předání v aplikaci mu pak řekne, že zákazník odpověď nemá.
  */
 #[MaxExceptions(3)]
 final class RunFollowUpTurn implements ShouldQueue, SubjectTurnJob

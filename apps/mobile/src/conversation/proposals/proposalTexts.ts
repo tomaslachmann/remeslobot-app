@@ -58,7 +58,9 @@ export const proposalTexts = {
   /**
    * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
    * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání
-   * (sleva, stížnost, termín práce) jsou volba agenta k #712.
+   * (sleva, stížnost, termín práce) jsou volba agenta k #712. `customerWithoutReply`: volba agenta
+   * k #171, ke kontrole zakladatelem. Záměrně ne „nic neví“: `customer_notified: false` chodí i k odpovědi,
+   * která zákazníkovi odešla a o předání se zmínila (`ReplyDraft::askAlongside`).
    */
   handoff: {
     sentence: 'Tady si nevím rady a potřebuju tebe.',
@@ -68,6 +70,7 @@ export const proposalTexts = {
     discountOf: (percent: string) => `Zákazník chce slevu ${percent}. Dáš mu ji?`,
     complaint: 'Zákazník si stěžuje. Tady potřebuju tebe.',
     workDate: 'Zákazník řeší termín práce. Tady potřebuju tebe.',
+    customerWithoutReply: 'Zákazník ode mě zatím odpověď nemá.',
   },
   appointmentUnconfirmed: {
     sentence: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',

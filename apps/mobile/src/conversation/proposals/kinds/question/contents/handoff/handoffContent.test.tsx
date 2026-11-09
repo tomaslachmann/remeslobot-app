@@ -34,8 +34,8 @@ const received = { channel: 'sms', received_at: receivedAt() };
 
 const STAMP = 'SMS dnes 11:02';
 
-/** Téma a požadovaná sleva; obě pole server posílá, jen když Bára předala tvrzením (#629). */
-type Topic = Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp'>;
+/** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostal šablonu předání. */
+type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti a tématu, pokud test neřekne jinak. */
 const handoff = (message?: CustomerMessage, room: string | null = null, topic: Topic = {}): OpenProposal => ({
@@ -272,4 +272,76 @@ it('poslední zpráva nic neříká: o slevě mluví věta a pod ní zůstane ka
   const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'díky', truncated: false, ...received }, null, { topic_kind: 'discount', requested_discount_bp: 2000 }));
 
   expect(textsOf(card)).toEqual(['Zákazník chce slevu 20\u00a0%. Dáš mu ji?', `Horáková · ${STAMP}`, '„díky“']);
+});
+
+const WITHOUT_REPLY = 'Zákazník ode mě zatím odpověď nemá.';
+
+const words = { customer: 'Jana Horáková', customer_short: 'Horáková', text: 'díky', truncated: false, ...received };
+
+/** Předání z místnosti, kde zákazník nedostal ani šablonu předání. */
+const withoutReply = (topic: Topic = {}, message?: CustomerMessage) => handoff(message, 'r-1', { customer_notified: false, ...topic });
+
+it.each<[string, Topic, string]>([
+  ['bez tématu', {}, SENTENCE],
+  ['sleva s výší', { topic_kind: 'discount', requested_discount_bp: 2000 }, 'Zákazník chce slevu 20\u00a0%. Dáš mu ji?'],
+  ['sleva bez výše', { topic_kind: 'discount', requested_discount_bp: null }, 'Zákazník chce slevu. Dáš mu ji?'],
+  ['stížnost', { topic_kind: 'complaint' }, 'Zákazník si stěžuje. Tady potřebuju tebe.'],
+  ['termín práce', { topic_kind: 'work_date' }, 'Zákazník řeší termín práce. Tady potřebuju tebe.'],
+  ['jiné téma', { topic_kind: 'other' }, SENTENCE],
+  ['téma, které aplikace nezná', { topic_kind: 'holub' as never }, SENTENCE],
+])('zákazník nedostal šablonu, %s: věta tématu zůstane a pod ní řekne, že zákazník odpověď nemá', async (_case, topic, sentence) => {
+  const card = await showCard(withoutReply(topic));
+
+  expect(textsOf(card)).toEqual([sentence, WITHOUT_REPLY, 'Otevřít místnost']);
+});
+
+it.each<[string, Topic]>([
+  ['bez tématu', {}],
+  ['sleva', { topic_kind: 'discount', requested_discount_bp: 2000 }],
+  ['stížnost', { topic_kind: 'complaint' }],
+])('zákazník dostal šablonu, %s: věta navíc není', async (_case, topic) => {
+  const card = await showCard(handoff(undefined, 'r-1', { customer_notified: true, ...topic }));
+
+  expect(textsOf(card)).not.toContain(WITHOUT_REPLY);
+});
+
+it.each<[string, Topic]>([
+  ['bez tématu', {}],
+  ['sleva', { topic_kind: 'discount', requested_discount_bp: 2000 }],
+])('příznak v návrhu chybí, %s: karta nic netvrdí', async (_case, topic) => {
+  const proposal = handoff(undefined, 'r-1', topic);
+  const { customer_notified: _dropped, ...payload } = proposal.payload as QuestionPayloadOf<'handoff'>;
+  const card = await showCard({ ...proposal, payload } as never);
+
+  expect(textsOf(card)).not.toContain(WITHOUT_REPLY);
+});
+
+it('návrh bez místnosti se žádného zákazníka netýká: věta navíc není ani s příznakem `false`', async () => {
+  const card = await showCard(handoff(undefined, null, { customer_notified: false }));
+
+  expect(textsOf(card)).toEqual([SENTENCE]);
+});
+
+it('se zprávou zákazníka: oko i čtečka jdou stejně, věta, zákazník bez odpovědi, kdo a co chtěl, místnost', async () => {
+  const card = await showCard(withoutReply({ topic_kind: 'discount', requested_discount_bp: 2000 }, words));
+  const seen = ['Zákazník chce slevu 20\u00a0%. Dáš mu ji?', WITHOUT_REPLY, `Horáková · ${STAMP}`, '„díky“', 'Otevřít místnost'];
+
+  expect(textsOf(card)).toEqual(seen);
+  expect(readerTextsOf(card).filter((text) => seen.slice(1, 4).includes(text))).toEqual(seen.slice(1, 4));
+});
+
+it('z karty bez odpovědi se jde do místnosti podle `room_id` a nic se neodpovídá', async () => {
+  const onOpenRoom = vi.fn<(roomId: string) => void>();
+  const card = await showCard(withoutReply(), onOpenRoom);
+
+  expect(visibleToReaderOf(card).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel)).toEqual(['Otevřít místnost']);
+  await tap(buttonNamed(card, 'Otevřít místnost'));
+
+  expect(onOpenRoom).toHaveBeenCalledExactlyOnceWith('r-1');
+});
+
+it('po lhůtě se nabídka zrušení přidá za větu o zákazníkovi, ani jedna se neztratí', async () => {
+  const card = await showCard({ ...withoutReply(), status: 'cancel_offered' });
+
+  expect(textsOf(card)).toContain(`${WITHOUT_REPLY} Čeká to na tebe už přes den. Mám to zrušit?`);
 });

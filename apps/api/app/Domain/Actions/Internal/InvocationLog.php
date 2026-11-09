@@ -24,7 +24,8 @@ use stdClass;
  * znovu bez provedení (po konfliktu pošli příkaz s aktuální verzí a novým klíčem).
  * Odmítnutí pevnou hranicí, chybějícím podpisem nebo akcí (`Rejection`) konečné není: stejný příkaz
  * se stejným klíčem se po nápravě provede jako nový pokus a odmítnutí zůstane
- * v historii. Klíč nejde použít pro jiný příkaz.
+ * v historii. Výjimka je „Píšu sám“ (#771, rozhodnutí zakladatele), které původní odmítnutí
+ * přehraje přes {@see self::rejectedWith()}. Klíč nejde použít pro jiný příkaz.
  */
 final class InvocationLog
 {

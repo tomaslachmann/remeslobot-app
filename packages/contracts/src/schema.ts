@@ -559,8 +559,9 @@ export interface paths {
          *     místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
          *     `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201), i když zákazník mezitím napsal
          *     další zprávu nebo se místnost přesměrovala. Odmítnutý pokus vrátí stejný klíč znovu stejně
-         *     odmítnutý, i když by zpráva teď projít mohla: poslat ji jde až s novým klíčem. Jiný text,
-         *     jiný výslovně vybraný kanál nebo jiný člen firmy se stejným klíčem je `idempotency_key_reused`.
+         *     odmítnutý, i když by zpráva teď projít mohla: poslat ji jde až s novým klíčem. Když už je
+         *     zpráva zařazená, je jiný text, jiný výslovně vybraný kanál nebo jiný člen firmy se stejným
+         *     klíčem `idempotency_key_reused`.
          */
         post: operations["companies.rooms.messages.write"];
         delete?: never;

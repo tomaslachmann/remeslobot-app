@@ -223,9 +223,8 @@ final readonly class CustomerOutbox
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $rooms = CompanyContext::run($companyId, fn () => RoomRedirect::merged($roomId));
-        $channel = $via === null ? null : ($this->channels->find($via)?->replyVia() ?? $via);
 
-        return $this->container->make(OutboundMessages::class)->stored($actor, $rooms, $body, $channel, $idempotencyKey)
+        return $this->container->make(OutboundMessages::class)->stored($actor, $rooms, $body, $via, $idempotencyKey)
             ?? $this->actions->rejectedWith($actor, RefuseOutbound::class, RefuseOutbound::key($idempotencyKey), [], ['roomId' => $rooms]);
     }
 

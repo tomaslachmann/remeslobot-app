@@ -156,6 +156,37 @@ it('6: jiný vybraný kanál pod stejným klíčem je konflikt a nic se nepošle
     replayExpectSent($room['company'], $room['room'], 1);
 });
 
+it('6: první pokus bez volby a opakování s jiným vybraným kanálem je konflikt', function () {
+    $room = replayRoom($this);
+    Outbound::write($room['company'], $room, 'storefront');
+    $key = (string) Str::uuid7();
+
+    expect(replayWrite($this, $room, ['text' => 'Text.'], $key)->assertCreated()->json('channel'))->toBe('storefront')
+        ->and(replayWrite($this, $room, ['text' => 'Text.', 'channel' => 'sms'], $key)->assertUnprocessable()->json('code'))->toBe(REPLAY_REUSED);
+    replayExpectSent($room['company'], $room['room'], 1);
+});
+
+it('6: první pokus s volbou a opakování bez volby vrátí tutéž zprávu', function () {
+    $room = replayRoom($this);
+    Outbound::write($room['company'], $room, 'storefront');
+    $key = (string) Str::uuid7();
+
+    $first = replayWrite($this, $room, ['text' => 'Text.', 'channel' => 'sms'], $key)->assertCreated()->json();
+
+    expect(replayWrite($this, $room, ['text' => 'Text.'], $key)->assertCreated()->json())->toBe($first);
+    replayExpectSent($room['company'], $room['room'], 1);
+});
+
+it('6: kanál hovoru není totéž co SMS, i když se na hovor odpovídá SMS', function () {
+    $room = replayRoom($this);
+    $key = (string) Str::uuid7();
+
+    replayWrite($this, $room, ['text' => 'Text.', 'channel' => 'sms'], $key)->assertCreated();
+
+    expect(replayWrite($this, $room, ['text' => 'Text.', 'channel' => 'phone'], $key)->assertUnprocessable()->json('code'))->toBe(REPLAY_REUSED);
+    replayExpectSent($room['company'], $room['room'], 1);
+});
+
 it('7: vrácená zpráva se znovu nezařadí, opakování ji vrátí ve stavu vrácená', function () {
     $room = replayRoom($this);
     $key = (string) Str::uuid7();
@@ -261,6 +292,18 @@ it('9: nové ťuknutí s novým klíčem po doplnění kontaktu zprávu pošle',
 
     expect(replayWrite($this, $room, ['text' => 'Teď už ano.'], (string) Str::uuid7())->assertCreated()->json('body'))->toBe('Teď už ano.');
     replayExpectSent($company, (string) $own->roomId, 1);
+});
+
+it('9: po odmítnutí vrátí jiný text pod stejným klíčem původní odmítnutí a nic se nepošle', function () {
+    $room = replayRoom($this);
+    $key = (string) Str::uuid7();
+
+    $first = replayWrite($this, $room, ['text' => 'První verze.', 'channel' => 'email'], $key)->assertUnprocessable();
+    $second = replayWrite($this, $room, ['text' => 'Druhá verze.', 'channel' => 'email'], $key)->assertUnprocessable();
+
+    expect($first->json('code'))->toBe('unreachable_channel')
+        ->and($second->json())->toBe($first->json());
+    replayExpectSent($room['company'], $room['room'], 0);
 });
 
 it('10: požadavek jiného člena firmy se stejným klíčem je konflikt a nic se nepošle', function () {

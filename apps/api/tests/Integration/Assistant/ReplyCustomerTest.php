@@ -171,6 +171,18 @@ it('rozporná odpověď kontroly (bez nálezů, ale „nemá oporu“) odpověď
     expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
+it('rozporná odpověď kontroly („má oporu“, ale s nálezem) odpověď nepustí a Bára se dozví, co nesedí', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), Reply::withText('{"unsupported_claims":false,"found":["zítra"]}'), Reply::withText('Konec.')]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain('zítra')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
 it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a kdyby prošla, odpověď stejně nepustí', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
@@ -181,6 +193,16 @@ it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a 
     expect(Turns::outbound($a, $room))->toBe([])
         ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')])))->findings($a->id, 'Přijedeme.', []))->not->toBe([]);
 });
+
+it('odpověď kontroly bez seznamu nálezů nebo úplně prázdná odpověď nepustí', function (string $answer) {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    FakeModel::swap([ReplyTurns::call('Přijedeme.'), Reply::withText($answer)]);
+
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+
+    expect(Turns::outbound($a, $room))->toBe([]);
+})->with(['jen příznak true' => '{"unsupported_claims":true}', 'jen příznak false' => '{"unsupported_claims":false}', 'prázdný objekt' => '{}']);
 
 it('tvrzení s frází: kód doplní jen frázi, kontrola vidí hotový text; bez použití nebo s místem navíc is_error bez kontroly', function () {
     registerPhraseClaim();

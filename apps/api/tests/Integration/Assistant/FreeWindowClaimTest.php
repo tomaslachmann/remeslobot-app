@@ -6,7 +6,6 @@ use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldTexts;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -273,13 +272,34 @@ it('čas, který Bára tomuhle zákazníkovi právě podržela: dostane další 
 
     Turns::run($scene->company, $room);
 
-    expect(ReplyTurns::results($model)[2][0])->toContain(AppointmentClaim::AWAITING_TRADESMAN)
+    expect(ReplyTurns::results($model)[2][0])->toStartWith('Tenhle termín ještě čeká')
         ->and(ReplyTurns::results($model)[2][1])->toBeTrue()
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Termín jsem pro vás podržela a ověřím ho u řemeslníka.']);
 })->with([
     'celé okno' => [null],
     'čas v okně' => [FREE_WINDOW_TIME],
 ]);
+
+it('okno, ze kterého je už domluvený termín tohoto zákazníka: Bára ho řekne jako jeho termín (#812)', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(true);
+    $held = new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00'));
+    $appointment = fn (): string => HoldTurns::appointments($scene)[0]->id;
+    $model = FakeModel::swap([
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'work', 'from' => '2026-11-11', 'to' => '2026-11-12'], id: 'call_slots'),
+        HoldTurns::call(HoldTurns::input($held, $scene->jobId, kind: 'work')),
+        fn () => ReplyTurns::call('Mám volno {claim:1}.', [['kind' => 'free_window', 'window_id' => json_decode(RecordingDecision::output('call_slots')->text, true, flags: JSON_THROW_ON_ERROR)['body']['windows'][0]['id'], 'starts_at' => null]], 'call_first'),
+        fn () => ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment()]], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::results($model)[2][0])->toContain($appointment())
+        ->and(ReplyTurns::results($model)[2][1])->toBeTrue()
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Počítáme s vámi ve středu 11. listopadu v 8:00.']);
+});
 
 it('nesedící čas ani napodruhé neprojde: tah skončí bez karty', function () {
     $scene = Appointments::scene();

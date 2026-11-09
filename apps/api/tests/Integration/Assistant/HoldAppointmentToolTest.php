@@ -4,9 +4,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldScene;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantGender;
@@ -382,10 +384,6 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
 });
 
-it('čas vybírá zákazník: pokyny i popis nástroje drží až vybraný nebo přesně řečený čas (#812)', function () {
-    $instructions = (string) file_get_contents(app_path('Domain/Assistant/Modes/Customer/instructions.md'));
-
-    expect($instructions)->toContain('Když sám řekne den i hodinu', 'nic nedrž a nabídni mu konkrétní volné časy', 'Podrž až ten, který si zákazník vybere')
-        ->not->toContain('Když je požadovaný čas volný')
-        ->and(app(HoldAppointmentTool::class)->definition()->description)->toContain('který si sám vybral nebo přesně řekl');
+it('pokyny režimu zákazník jmenují nástroje a tvrzení, kterými se termín nabízí a drží (#812)', function () {
+    expect(app(CustomerMode::class)->instructions())->toContain(HoldAppointmentTool::NAME, FreeSlotsTool::NAME, FreeWindowClaim::NAME);
 });

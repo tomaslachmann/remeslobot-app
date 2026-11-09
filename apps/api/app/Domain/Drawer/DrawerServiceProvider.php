@@ -2,7 +2,10 @@
 
 namespace App\Domain\Drawer;
 
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Support\Console\MaintenanceCommands;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -17,7 +20,7 @@ final class DrawerServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        // TODO(#862): tagovat druhy `people`, `jobs` a `visits`.
+        $this->app->tag([PeopleRecordKind::class, JobsRecordKind::class, VisitsRecordKind::class], self::RECORD_KINDS);
         // Registr má vlastní konstruktor (kontrola hranice druhů), proto vlastní továrna.
         $this->app->singleton(RecordKinds::class, fn (Application $app) => new RecordKinds($app->tagged(self::RECORD_KINDS)));
     }

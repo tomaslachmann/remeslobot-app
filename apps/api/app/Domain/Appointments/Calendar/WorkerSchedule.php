@@ -2,12 +2,9 @@
 
 namespace App\Domain\Appointments\Calendar;
 
-use App\Domain\Appointments\AppointmentDay;
-use App\Domain\Calendar\AppointmentState;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Kalendář člena, jak ho čte parťák řemeslníkovi (#219): části termínů se zákazníkem a zakázkou,
@@ -19,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class WorkerSchedule
 {
-    public function __construct(private StoredAppointments $appointments, private AppointmentParts $parts) {}
+    public function __construct(private StoredAppointments $appointments, private AppointmentParts $parts, private PastVisits $visits) {}
 
     /**
      * Části termínů člena, které zasahují do `$range` a drží čas (čekající i domluvené), v pořadí
@@ -34,17 +31,15 @@ final readonly class WorkerSchedule
 
     /**
      * Domluvené části termínů člena u zákazníka `$personId`, které skončily před `$before`, od
-     * nejnovější; nejvýš `$limit`.
+     * nejnovější; nejvýš `$limit`. Co je návštěva a čí je, říká {@see PastVisits}.
      *
      * @return list<AppointmentPart>
      */
     public function visits(string $workerUserId, string $personId, CarbonImmutable $before, Timezone $timezone, int $limit): array
     {
-        $days = array_values(AppointmentDay::query()
-            ->where('worker_user_id', $workerUserId)
-            ->where('state', AppointmentState::Agreed->value)
-            ->whereRaw('upper(during) <= ?', [$before])
-            ->whereIn('appointment_id', DB::table('appointments as a')->join('jobs as j', 'j.id', '=', 'a.job_id')->where('j.customer_person_id', $personId)->select('a.id'))
+        $ofCustomer = $this->visits->narrow($this->visits->of($workerUserId, $before), $before, $personId)->select('appointments.id');
+        $days = array_values($this->visits->parts($before)
+            ->whereIn('appointment_id', $ofCustomer)
             ->orderByRaw('lower(during) desc')->limit($limit)->get()->all());
 
         return $this->parts->ofDays($days, $timezone);

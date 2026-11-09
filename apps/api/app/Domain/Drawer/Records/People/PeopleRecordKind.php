@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Domain\Drawer\Records\People;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\NothingToExclude;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordKind;
+use App\Domain\Drawer\Records\RecordPage;
+use App\Domain\Drawer\Records\RecordQuery;
+use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
+use App\Domain\People\PersonSearch;
+use App\Domain\People\Roles\PersonRole;
+use App\Domain\People\Roles\RoleAssignment;
+use App\Support\Time\Timezone;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Druh záznamu `people` (#862): lidé, se kterými řemeslník pracovně jedná. Hledá se podle jména
+ * a krátkého jména, stejně a ve stejném pořadí jako {@see PersonSearch}; filtruje se podle role.
+ *
+ * TODO(#596): člen bez role vlastníka zatím hledá a čte lidi jako vlastník; omezení na lidi
+ * z přiřazených zakázek přijde s rolemi.
+ *
+ * @implements RecordKind<Person>
+ */
+final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
+{
+    public const string NAME = 'people';
+
+    /** Kolik nejnovějších zakázek nese čtení člověka; další jdou vypsat druhem zakázek podle `person_id`. */
+    public const int JOBS = RecordQuery::DEFAULT_LIMIT;
+
+    private const string ROLE = 'role';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function section(): string
+    {
+        return 'people';
+    }
+
+    public function filters(): FilterSchema
+    {
+        return new FilterSchema([
+            self::ROLE => FilterSchema::oneOf(array_column(PersonRole::cases(), 'value'), 'V jakém vztahu člověk k řemeslníkovi je: customer zákazník, shop obchod, colleague kolega, accountant účetní, helper pomocník.'),
+        ]);
+    }
+
+    public function source(Actor $actor): Builder
+    {
+        return Person::query()->with(['identifiers', 'roles']);
+    }
+
+    public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
+    {
+        $timezone = Company::current()->timezone;
+        $found = $this->filtered($text->apply($records, ['display_name', 'short_name']), $query)->orderBy('display_name')->orderBy('id');
+
+        return $query->top($found, fn (Person $person) => $this->row($person, $timezone));
+    }
+
+    public function list(Builder $records, RecordQuery $query): RecordPage
+    {
+        $timezone = Company::current()->timezone;
+
+        return $query->page($this->filtered($records, $query), fn (Person $person) => $this->row($person, $timezone));
+    }
+
+    public function read(Builder $records, RecordAddress $address): ?array
+    {
+        $person = $records->find($address->id);
+
+        if ($person === null) {
+            return null;
+        }
+        $jobs = Job::query()->where('customer_person_id', $person->id);
+
+        return [
+            'address' => $address->toString(),
+            'name' => $person->display_name,
+            'short_name' => $person->short_name,
+            'kind' => $person->kind->value,
+            'roles' => array_values($person->roles->map(fn (RoleAssignment $role) => $role->role->value)->all()),
+            'identifiers' => $person->shownIdentifiers(),
+            'unverified_contacts' => $person->shownUnverifiedContacts(),
+            'jobs_count' => (clone $jobs)->count(),
+            'jobs' => array_values($jobs->orderByDesc('created_at')->orderByDesc('id')->limit(self::JOBS)->get()->map(fn (Job $job) => [
+                'address' => (new RecordAddress(JobsRecordKind::NAME, $job->id))->toString(),
+                'title' => $job->title,
+                'status' => $job->status->value,
+            ])->all()),
+        ];
+    }
+
+    public function measures(): array
+    {
+        return [];
+    }
+
+    public function excluded(Builder $query, Actor $actor): Builder
+    {
+        return $query;
+    }
+
+    public function nothingToExcludeBecause(): string
+    {
+        return 'Omezení zpracování u člověka v datech zatím není (#297) a lidé nenesou finance; do rolí (#596) je člen vidí jako vlastník.';
+    }
+
+    /**
+     * @param  Builder<Person>  $records
+     * @return Builder<Person>
+     */
+    private function filtered(Builder $records, RecordQuery $query): Builder
+    {
+        $role = $query->filter(self::ROLE);
+
+        return $role === null ? $records : $records->whereHas('roles', fn (Builder $roles) => $roles->where('role', $role));
+    }
+
+    /** Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně pojmenované. */
+    private function row(Person $person, Timezone $timezone): RecordRow
+    {
+        return new RecordRow(
+            new RecordAddress(self::NAME, $person->id),
+            $person->shownName() ?? 'Člověk bez jména a kontaktu',
+            $person->display_name === null ? null : $person->shownIdentifier(),
+            $person->created_at?->toImmutable()->setTimezone($timezone->name),
+        );
+    }
+}

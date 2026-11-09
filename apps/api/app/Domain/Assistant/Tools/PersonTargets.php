@@ -10,8 +10,7 @@ use Illuminate\Support\Str;
 
 /**
  * Koho nástroj myslí: `person_id` z předchozího výsledku, jinak lidé podle jména `name` z volání.
- * Sdílí ho nástroje, které model posílá s člověkem podle jména (`visits`, `person_contact`,
- * `name_person`). Volá se v kontextu firmy.
+ * Sdílí ho nástroje, které model posílá s člověkem podle jména. Volá se v kontextu firmy.
  */
 final class PersonTargets
 {
@@ -19,8 +18,11 @@ final class PersonTargets
     public const string INPUT_SCHEMA = '{"type":"object","properties":{"name":{"type":"string","maxLength":120,"description":"Jméno člověka v 1. pádě."},'
         .'"person_id":{"type":"string","description":"ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí."}},"required":["name"]}';
 
+    /** První věta pro model, když jménu nikdo neodpovídá; na co se řemeslníka zeptat, se podle nástroje liší. */
+    private const string NO_MATCH = 'Nikoho takového mezi lidmi firmy nemáš.';
+
     /** Pro model, když jménu v rozhovoru s řemeslníkem nikdo neodpovídá. */
-    public const string NOBODY = 'Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, koho myslí.';
+    public const string NOBODY = self::NO_MATCH.' Zeptej se řemeslníka, koho myslí.';
 
     /**
      * @return list<Person>
@@ -42,8 +44,6 @@ final class PersonTargets
      * Koho volání určuje jistě: `person_id`, telefon nebo e-mail přesnou shodou, nebo celé jméno. Část
      * jména by mohla mířit na někoho jiného („Novák“ najde i Marii Novákovou), proto jedna shoda
      * podle části jména jistotou není. Vrátí `[člověk, []]`, nebo `[null, kandidáti]`.
-     *
-     * TODO(#779): dočasná kopie `NamePersonTool::target`; nástroj přejde sem.
      *
      * @return array{0: ?Person, 1: list<Person>}
      */
@@ -70,6 +70,21 @@ final class PersonTargets
     public static function unresolved(string $tool, array $candidates, string $next): ToolOutcome
     {
         return new ToolOutcome($candidates === [] ? self::NOBODY : self::candidates($tool, $candidates)->text."\n\n".$next);
+    }
+
+    /**
+     * Jediný člověk z `$people`, jinak výsledek pro model: nikdo takový není (`$ask` je věta, na co se
+     * řemeslníka zeptat), nebo kandidáti, ze kterých se doptá.
+     *
+     * @param  list<Person>  $people
+     */
+    public static function single(string $tool, array $people, string $ask): Person|ToolOutcome
+    {
+        return match (count($people)) {
+            0 => new ToolOutcome(self::NO_MATCH.' '.$ask),
+            1 => $people[0],
+            default => self::candidates($tool, $people),
+        };
     }
 
     /**

@@ -16,8 +16,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Names\NameForms;
-use App\Domain\People\Person;
-use App\Domain\People\PersonLookup;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -96,36 +94,13 @@ final readonly class NamePersonTool implements TurnTool
             // a model by dostal lživé „nikoho takového“. Původní výsledek, jako podržení termínu.
             return self::outcome($earlier);
         }
-        [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => self::target($call));
+        [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => PersonTargets::certain($call, self::CANDIDATES));
         if ($person === null) {
-            return $candidates === []
-                ? new ToolOutcome('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, koho myslí.')
-                : new ToolOutcome(PersonTargets::candidates(self::NAME, $candidates)->text."\n\n".self::AFTER_CANDIDATES);
+            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
         }
         $displayName = $call->input['display_name'] ?? null;
 
         return self::outcome($actions->run($run->actor(), new NamePerson($person->id, is_string($displayName) ? $displayName : null, array_intersect_key($call->input, NameForms::schemaProperties())), $run->idempotencyKey));
-    }
-
-    /**
-     * Koho volání určuje jistě, jinak koho by mohlo myslet: `[člověk, []]`, nebo `[null, kandidáti]`.
-     *
-     * @return array{0: ?Person, 1: list<Person>}
-     */
-    private static function target(ToolCall $call): array
-    {
-        $id = $call->input['person_id'] ?? null;
-        $byId = is_string($id) && $id !== '';
-        $name = $call->input['name'] ?? null;
-        $name = is_string($name) ? trim($name) : '';
-        // Přesný identifikátor má přednost: číslo může být i částí jména někoho jiného.
-        $byIdentifier = $byId ? null : app(PersonLookup::class)->byAnyIdentifier($name);
-        if ($byIdentifier !== null) {
-            return [$byIdentifier, []];
-        }
-        $people = PersonTargets::of($call, self::CANDIDATES);
-
-        return count($people) === 1 && ($byId || $people[0]->display_name === $name) ? [$people[0], []] : [null, $people];
     }
 
     /** Text je z dat výsledku akce, takže je po obnově stejný. */

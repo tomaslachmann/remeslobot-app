@@ -35,6 +35,9 @@ final readonly class PersonContactTool implements Free, TurnTool
         .'Řekni mu celé jméno a to, na co se ptal: číslo uvidí jen ve tvé odpovědi. '
         .'Když chce všechny najednou, zeptej se, koho hledá.';
 
+    /** Na co se řemeslníka zeptat, když jménu nikdo neodpovídá. */
+    private const string ASK_NOBODY = 'Zeptej se řemeslníka, jak se jmenuje.';
+
     /** Pro model, když jménu odpovídá víc lidí, než dostal na výběr. */
     private const string MORE_PEOPLE = 'Takových lidí je víc, než je tady. Zeptej se řemeslníka na celé jméno.';
 
@@ -79,17 +82,12 @@ final readonly class PersonContactTool implements Free, TurnTool
             // O jednoho víc, než model dostane: jen tak se pozná, že na výběr nejsou všichni.
             $people = PersonTargets::of($call, self::LIMIT + 1);
 
-            if ($people === []) {
-                return new ToolOutcome('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se jmenuje.');
-            }
             if (count($people) > self::LIMIT) {
-                return new ToolOutcome(PersonTargets::candidates(self::NAME, array_slice($people, 0, self::LIMIT))->text."\n\n".self::MORE_PEOPLE);
+                return PersonTargets::unresolved(self::NAME, array_slice($people, 0, self::LIMIT), self::MORE_PEOPLE);
             }
-            if (count($people) > 1) {
-                return PersonTargets::candidates(self::NAME, $people);
-            }
+            $person = PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
 
-            return SourcedResult::of(self::NAME, ['name' => $people[0]->display_name, 'identifiers' => $people[0]->shownIdentifiers()]);
+            return $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, ['name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()]);
         });
     }
 

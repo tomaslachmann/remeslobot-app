@@ -6,7 +6,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -33,11 +33,11 @@ final readonly class StorefrontReplies
         }
 
         return CompanyContext::run($companyId, function () use ($personId, $after): array {
-            $room = Room::query()->where('person_id', $personId)->whereNull('assigned_room_id')->first();
+            $roomId = RoomCustomer::roomIdOfPerson($personId);
 
             return [
-                'room_id' => $room?->id,
-                'messages' => $room === null ? [] : $this->replies($room->id, $personId, $after),
+                'room_id' => $roomId,
+                'messages' => $roomId === null ? [] : $this->replies($roomId, $personId, $after),
             ];
         });
     }

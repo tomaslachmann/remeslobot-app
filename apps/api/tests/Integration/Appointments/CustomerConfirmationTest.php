@@ -30,6 +30,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -157,7 +158,7 @@ it('s povolenou oblastí je podržení rovnou domluvené a šablona se neposíl�
         ->and(confirmations($scene))->toBe([]);
 });
 
-it('zákazník v režimu „mluvím jen já“ potvrzení nedostane', function () {
+it('zákazník v režimu „mluvím jen já“ potvrzení nedostane a řemeslník se to dozví', function () {
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
     Outbound::silent($scene->company, $scene->customerId);
@@ -165,6 +166,7 @@ it('zákazník v režimu „mluvím jen já“ potvrzení nedostane', function (
     confirmOnCard($scene);
 
     expect(confirmations($scene))->toBe([])
+        ->and(undeliveredNotices($scene))->toHaveCount(1)
         ->and(app(EventConsumers::class)->blocked())->toBe([]);
 });
 
@@ -236,7 +238,7 @@ it('potvrzení, které do začátku termínu odejít nemůže: řemeslník to v�
     [$confirmation] = confirmations($scene);
 
     expect(Outbound::zulu($confirmation->held_until))->toBe('2026-11-12 07:00')
-        ->and(undeliveredNotices($scene))->toBe(['Zákazník ještě neví, že termín ve čtvrtek 12. listopadu v 8:00 platí: potvrzení jsem nestihla poslat včas. Napiš nebo zavolej, ať to ví.']);
+        ->and(undeliveredNotices($scene))->toBe(['Zákazník ještě neví, že termín ve čtvrtek 12. listopadu v 8:00 platí, a ode mě se to do začátku nedozví. Napiš nebo zavolej, ať to ví.']);
 
     Outbound::dispatch('2026-11-12 08:00');
     HoldTurns::consumers();
@@ -246,6 +248,49 @@ it('potvrzení, které do začátku termínu odejít nemůže: řemeslník to v�
         ->status_reason->toBe('past_valid_until')
         ->and(array_filter(Outbound::sms(), fn (array $sms) => str_contains($sms['text'], 'platí to')))->toBe([])
         ->and(undeliveredNotices($scene))->toHaveCount(1);
+});
+
+it('změna jména mezi zařazením a stažením nezasekne konzumenta a zpráva řemeslníkovi je jedna', function () {
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
+    Outbound::window($scene->company, [5 => [['08:00', '18:00']], 6 => [], 7 => []], $scene->tradesman());
+    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+    confirmOnCard($scene);
+    expect(undeliveredNotices($scene))->toHaveCount(1);
+
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $scene->customerId)->update(['display_name' => 'Jan Novák']);
+    Outbound::dispatch('2026-11-12 08:00');
+    HoldTurns::consumers();
+
+    expect(undeliveredNotices($scene))->toHaveCount(1)
+        ->and(app(EventConsumers::class)->blocked())->toBe([]);
+});
+
+it('zakázaný víkend: řemeslník se to dozví hned a Bára mu nic neslíbí napevno', function () {
+    $this->travelTo(Appointments::at('2026-11-12 10:00'));
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-16 08:00'));
+    $hours = [['08:00', '18:00']];
+    Outbound::window($scene->company, [1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours, 6 => [], 7 => []], $scene->tradesman());
+    $this->travelTo(Appointments::at('2026-11-14 10:00'));
+
+    confirmOnCard($scene);
+
+    expect(Outbound::zulu(confirmations($scene)[0]->held_until))->toBe('2026-11-16 07:00')
+        ->and(undeliveredNotices($scene))->toBe(['Zákazník ještě neví, že termín v pondělí 16. listopadu v 8:00 platí. Ode mě se to včas dozví, jen když mi dovolíš psát i o víkendu. Zvlášť se tě na to ptám. Jinak napiš nebo zavolej, ať to ví.'])
+        ->and(HoldTurns::questions($scene))->toContain('weekend_reminders');
+});
+
+it('zákazník bez místnosti: potvrzení není kam poslat a řemeslník se to dozví', function () {
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    DB::connection(Connections::OWNER)->table('jobs')->where('id', $scene->jobId)->update(['customer_person_id' => People::create($scene->company, null, '+420602111333')]);
+
+    confirmOnCard($scene);
+
+    expect(confirmations($scene))->toBe([])
+        ->and(undeliveredNotices($scene))->toHaveCount(1)
+        ->and(app(EventConsumers::class)->blocked())->toBe([]);
 });
 
 it('vypnuté zahajování zpráv: zpráva se nezařadí a řemeslník se to dozví', function () {

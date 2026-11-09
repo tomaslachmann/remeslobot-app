@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Confirmations;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Consumers\ConsumerActions;
 use App\Domain\Appointments\Notices\NoticedAppointments;
@@ -14,38 +15,48 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 /**
  * Bára zákazníkovi potvrzení termínu do jeho začátku nedoručí a řekne to řemeslníkovi (zakladatel
  * 9. 11. 2026: „Jako připomínka (Recommended)“, #673): stejnou zprávou řemeslníkovi (`notice`), jakou
- * mu oznamuje změny termínů. Jedna na termín, ať ji řekne při zdržení, nebo až při stažení.
+ * mu oznamuje změny termínů. Jedna na termín, ať ji řekne při zařazení, nebo až při stažení.
  */
 final readonly class UndeliveredConfirmation
 {
-    /** Řemeslník zahajování zpráv vypnul: kód odmítnutí při zařazení i důvod stažení. */
-    public const string INITIATION_CLOSED = 'initiation_closed';
-
     /** Důvody stažení, kvůli kterým potvrzení do začátku termínu neodejde. */
-    public const array REASONS = [ClaimMessage::PAST_VALID_UNTIL, self::INITIATION_CLOSED];
-
-    private const array SAID = ['potvrzení jsem nestihla poslat včas.', 'potvrzení jsem nestihl poslat včas.'];
+    public const array REASONS = [ClaimMessage::PAST_VALID_UNTIL, ClaimMessage::INITIATION_CLOSED];
 
     private const array ASK = [' Napiš nebo zavolej, ať to ví.', ' Napište nebo zavolejte, ať to ví.'];
 
+    /** Bára čeká na odpověď na otázku o víkendu, takže nic neslibuje napevno. */
+    private const array DEPENDS_ON_WEEKEND = [
+        ' Ode mě se to včas dozví, jen když mi dovolíš psát i o víkendu. Zvlášť se tě na to ptám. Jinak napiš nebo zavolej, ať to ví.',
+        ' Ode mě se to včas dozví, jen když mi dovolíte psát i o víkendu. Zvlášť se vás na to ptám. Jinak napište nebo zavolejte, ať to ví.',
+    ];
+
     public function __construct(
-        private ConsumerActions $actions,
+        private Actions $actions,
+        private ConsumerActions $consumerActions,
         private NoticedAppointments $noticed,
         private AssistantPersonas $personas,
     ) {}
 
-    public function tell(string $companyId, string $appointmentId): void
+    /** @param  bool  $dependsOnWeekend  zpráva může odejít, když řemeslník na otázku o víkendu odpoví „smí“ */
+    public function tell(string $companyId, string $appointmentId, bool $dependsOnWeekend = false): void
     {
+        $actor = Actor::system($companyId);
+        $key = "appointment:{$appointmentId}:confirmation_undelivered";
+
+        // Text je z dnešního jména a persony: stejný klíč s jiným textem by byl konflikt a zasekl konzumenta.
+        if ($this->actions->completed($actor, RaiseProposal::class, $key) !== null) {
+            return;
+        }
         $noticed = $this->noticed->of($appointmentId);
         if ($noticed === null) {
             return;
         }
-        $persona = $this->personas->of($companyId);
+        $address = $this->personas->of($companyId)->tradesmanAddress;
         $who = $noticed->customer ?? 'Zákazník';
-        $text = "{$who} ještě neví, že termín {$noticed->start} platí: ".$persona->gender->pick(...self::SAID).$persona->tradesmanAddress->pick(...self::ASK);
-        $key = "appointment:{$appointmentId}:confirmation_undelivered";
+        $text = "{$who} ještě neví, že termín {$noticed->start} platí"
+            .($dependsOnWeekend ? '.'.$address->pick(...self::DEPENDS_ON_WEEKEND) : ', a ode mě se to do začátku nedozví.'.$address->pick(...self::ASK));
 
         // TODO(#296): jméno v textu návrhu i ve vstupu `RaiseProposal` smaže až redakce při výmazu člověka (ADR 0040).
-        $this->actions->run(Actor::system($companyId), new RaiseProposal(NoticeType::NAME, AppointmentSubject::NAME, $appointmentId, ['text' => $text], $key), $key);
+        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, AppointmentSubject::NAME, $appointmentId, ['text' => $text], $key), $key);
     }
 }

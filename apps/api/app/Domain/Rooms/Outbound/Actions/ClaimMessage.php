@@ -66,6 +66,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
     /** Zpráva je ve frontě moc dlouho (e-mail po 24 h): rozhodne řemeslník („Poslat i tak?“). */
     public const string EXPIRED = 'expired';
 
+    /** Řemeslník parťákovi zahajování zpráv vypnul: kód odmítnutí při zařazení i důvod stažení. */
+    public const string INITIATION_CLOSED = 'initiation_closed';
+
     /** Obsah je po své platnosti (`valid_until`): stáhne se bez otázky „Poslat i tak?“. */
     public const string PAST_VALID_UNTIL = 'past_valid_until';
 
@@ -102,7 +105,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $opensAt = $origin->heldByQuietHours() ? app(QuietHours::class)->opensAt(Company::current(), $now, $window->of(Company::current())) : $now;
 
         if ($opensAt === null) {
-            return $this->withdraw($context, $message, 'initiation_closed', null, $today);
+            return $this->withdraw($context, $message, self::INITIATION_CLOSED, null, $today);
         }
         // Obsah po své platnosti (připomínka po lhůtě) se neodešle; „Poslat i tak?“ k němu není.
         // Na širší okno se Bára zeptala už při zdržení, stažení se znovu neptá (review #186, kolo 6, L-1).

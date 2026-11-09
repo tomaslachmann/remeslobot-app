@@ -237,6 +237,31 @@ it('termín čekající na řemeslníka Bára neřekne: další pokus s radou, b
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Ověřím to a ozvu se vám.']);
 });
 
+it('čas ze scénáře, který už je termínem tohoto zákazníka: další pokus místo šablony (#812)', function (bool $granted, Closure $advice, Closure $reply, string $body) {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    if ($granted) {
+        GrantedAreas::install(true);
+    }
+    $slot = timeClaimSlots($scene)[0];
+    $model = FakeModel::swap([
+        HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-10 12:00'), $scene->jobId)),
+        ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot]]),
+        fn () => $reply(HoldTurns::appointments($scene)[0]->id),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    $result = ReplyTurns::results($model)[1];
+    expect($advice($result[0], HoldTurns::appointments($scene)[0]->id))->toBeTrue()
+        ->and($result[1])->toBeTrue()
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([$body]);
+})->with([
+    'čeká na řemeslníka' => [false, fn (string $text) => str_starts_with($text, 'Tenhle termín ještě čeká'), fn () => ReplyTurns::call('Ověřím to a ozvu se vám.', [], 'call_second'), 'Ověřím to a ozvu se vám.'],
+    'rovnou domluvený' => [true, fn (string $text, string $id) => str_contains($text, $id), fn (string $id) => ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $id]], 'call_second'), 'Počítáme s vámi '.SLOT_FIRST_PHRASE.'.'],
+]);
+
 it('termín podržený v dřívějším tahu: Bára odkáže na čekající otázku, odpoví a druhá otázka nevznikne', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);

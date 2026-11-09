@@ -4,7 +4,7 @@ import { ProposalCard, type ProposalState } from '@/conversation/proposals/conve
 import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import type { CustomerMessage, ProposalOf } from '@/conversation/proposals/proposalModule';
 
-/** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostal šablonu předání. */
+/** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
 type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle. */

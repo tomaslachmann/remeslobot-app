@@ -34,7 +34,7 @@ const received = { channel: 'sms', received_at: receivedAt() };
 
 const STAMP = 'SMS dnes 11:02';
 
-/** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostal šablonu předání. */
+/** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
 type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti a tématu, pokud test neřekne jinak. */
@@ -285,7 +285,6 @@ it.each<[string, Topic, string]>([
   ['bez tématu', {}, SENTENCE],
   ['sleva s výší', { topic_kind: 'discount', requested_discount_bp: 2000 }, 'Zákazník chce slevu 20\u00a0%. Dáš mu ji?'],
   ['sleva bez výše', { topic_kind: 'discount', requested_discount_bp: null }, 'Zákazník chce slevu. Dáš mu ji?'],
-  ['sleva vedle odpovědi, která zákazníkovi odešla (`askAlongside`), věta mluví jen o předané slevě', { topic_kind: 'discount', requested_discount_bp: 2000 }, 'Zákazník chce slevu 20\u00a0%. Dáš mu ji?'],
   ['stížnost', { topic_kind: 'complaint' }, 'Zákazník si stěžuje. Tady potřebuju tebe.'],
   ['termín práce', { topic_kind: 'work_date' }, 'Zákazník řeší termín práce. Tady potřebuju tebe.'],
   ['jiné téma', { topic_kind: 'other' }, SENTENCE],

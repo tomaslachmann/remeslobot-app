@@ -19,6 +19,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use Carbon\CarbonImmutable;
@@ -33,7 +34,8 @@ use Carbon\CarbonImmutable;
  * sám), nebo když už mezitím skončil. Zahajuje ji parťák (`initiated_by = assistant`): zákazník teď
  * nepsal, takže platí tiché hodiny, strop i přeověření před odesláním (termín zrušený dřív, než
  * zpráva odejde, {@see StillAgreedRecheck}). Odmítnutí hranicí (třeba „mluvím jen já“) je výsledek,
- * ne výjimka (ADR 0038). Když je hned jasné, že do začátku termínu neodejde, řekne to Bára řemeslníkovi
+ * ne výjimka (ADR 0038). Když je hned jasné, že do začátku termínu neodejde (i kvůli oknu, které se
+ * zavře během okna na vrácení), řekne to Bára řemeslníkovi
  * rovnou, ne až se zpráva stáhne ({@see UndeliveredConfirmation}): zakladatel 9. 11. 2026, „Jako
  * připomínka (Recommended)“. Závisí-li to na jeho odpovědi o víkendu, napevno nic neslíbí.
  *
@@ -49,6 +51,7 @@ final readonly class CustomerConfirmations implements Consumer
         private UndeliveredConfirmation $undelivered,
         private MessageWindows $windows,
         private WindowQuestion $question,
+        private QuietHours $quietHours,
     ) {}
 
     public function name(): string
@@ -81,24 +84,31 @@ final readonly class CustomerConfirmations implements Consumer
         $template = new AppointmentConfirmedTemplate($start, Company::current()->timezone);
         $sent = $this->outbox->send(Actor::assistant($event->companyId), $roomId, $template, InitiatedBy::Assistant, ConfirmationKey::of($appointment->id));
 
-        if (! $sent->ok()) {
-            $this->undelivered->tell($event->companyId, $appointment->id);
-        } elseif (self::heldToStart($sent, $start)) {
-            $this->undelivered->tell($event->companyId, $appointment->id, $this->dependsOnWeekend($template, $start));
+        if (! $sent->ok() || $this->tooLate($template, $sent, $start)) {
+            $this->undelivered->tell($event->companyId, $appointment->id, $sent->ok() && $this->dependsOnWeekend($template, $sent, $start));
         }
     }
 
-    /** Čeká zpráva až do začátku termínu, takže včas neodejde? */
-    private static function heldToStart(Result $sent, CarbonImmutable $start): bool
+    /** Otevře se okno zpráv až po začátku termínu, když zpráva nejdřív vyjde po okně na vrácení? */
+    private function tooLate(AppointmentConfirmedTemplate $template, Result $sent, CarbonImmutable $start): bool
     {
-        $heldUntil = $sent->data['held_until'] ?? null;
+        $company = Company::current();
+        $opensAt = $this->quietHours->opensAt($company, self::earliest($sent), $this->windows->get($template->sendWindow())->of($company));
 
-        return is_string($heldUntil) && CarbonImmutable::parse($heldUntil) >= $start;
+        return $opensAt === null || $opensAt >= $start;
     }
 
-    /** Zadržela zprávu jen výslovně zakázaný víkend, na který se Bára řemeslníka zeptala? */
-    private function dependsOnWeekend(AppointmentConfirmedTemplate $template, CarbonImmutable $start): bool
+    /** Zadržel zprávu jen výslovně zakázaný víkend, na který se Bára řemeslníka ptá? */
+    private function dependsOnWeekend(AppointmentConfirmedTemplate $template, Result $sent, CarbonImmutable $start): bool
     {
-        return $this->question->asks(Company::current(), $this->windows->get($template->sendWindow()), CarbonImmutable::now(), $start);
+        return $this->question->asks(Company::current(), $this->windows->get($template->sendWindow()), self::earliest($sent), $start);
+    }
+
+    /** Konec okna na vrácení: dřív zpráva nevyjde, ani když je teď okno zpráv otevřené. */
+    private static function earliest(Result $sent): CarbonImmutable
+    {
+        $dispatchAfter = $sent->data['dispatch_after'] ?? null;
+
+        return is_string($dispatchAfter) ? CarbonImmutable::parse($dispatchAfter) : CarbonImmutable::now();
     }
 }

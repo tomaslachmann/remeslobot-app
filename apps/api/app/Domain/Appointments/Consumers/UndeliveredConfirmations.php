@@ -14,8 +14,9 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Potvrzení termínu se ve frontě stáhlo, protože do začátku termínu odejít nemohlo (řemeslník mezitím
- * změnil okno, plánovač doběhl pozdě): řemeslník se to dozví (#673). Co je jasné už při zařazení,
- * řekne dřív {@see CustomerConfirmations}. Termín, který mezitím skončil, se neoznamuje.
+ * změnil okno, plánovač doběhl pozdě), nebo se nedoručilo (zákazník nemá kam psát, poskytovatel ho
+ * odmítl): řemeslník se to dozví (#673). Co je jasné už při zařazení, řekne dřív
+ * {@see CustomerConfirmations}. Termín, který mezitím skončil, se neoznamuje.
  */
 final readonly class UndeliveredConfirmations implements Consumer
 {
@@ -33,9 +34,7 @@ final readonly class UndeliveredConfirmations implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        if (! $event->is(MessageStatusChanged::class)
-            || ($event->payload['status'] ?? null) !== OutboundStatus::Withdrawn->value
-            || ! in_array($event->payload['reason'] ?? null, UndeliveredConfirmation::REASONS, true)) {
+        if (! $event->is(MessageStatusChanged::class) || ! self::undelivered($event->payload)) {
             return;
         }
         $key = RoomMessage::query()->whereKey($event->aggregateId)->value('idempotency_key');
@@ -44,5 +43,18 @@ final readonly class UndeliveredConfirmations implements Consumer
         if ($appointmentId !== null && Appointment::query()->find($appointmentId)?->standsAgreed() === true) {
             $this->undelivered->tell($event->companyId, $appointmentId);
         }
+    }
+
+    /**
+     * Nedoručená zpráva z jakéhokoli důvodu, stažená jen z důvodu, který znamená „do začátku neodejde“.
+     *
+     * @param  array<string, mixed>  $change
+     */
+    private static function undelivered(array $change): bool
+    {
+        $status = $change['status'] ?? null;
+
+        return $status === OutboundStatus::Failed->value
+            || ($status === OutboundStatus::Withdrawn->value && in_array($change['reason'] ?? null, UndeliveredConfirmation::REASONS, true));
     }
 }

@@ -179,7 +179,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         foreach (app(Rechecks::class)->all() as $recheck) {
             if (! $recheck->stillValid($message)) {
                 // Opakované odeslání schválil řemeslník: jen on rozhodne znovu, kód zprávu tiše nezahodí.
-                return [$recheck->name(), $message->attempt > 1 ? ResendQuestion::NAME : null];
+                return [$recheck->name(), $message->attempt > 1 && $recheck->askOnRetry() ? ResendQuestion::NAME : null];
             }
         }
 

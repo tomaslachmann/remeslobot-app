@@ -305,6 +305,64 @@ it('vypnuté zahajování zpráv: zpráva se nezařadí a řemeslník se to dozv
         ->and(app(EventConsumers::class)->blocked())->toBe([]);
 });
 
+it('zákazník nemá kam psát: zpráva se nedoručí a řemeslník se to dozví', function () {
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    confirmOnCard($scene);
+    [$confirmation] = confirmations($scene);
+    DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $scene->customerId)->delete();
+
+    Outbound::dispatch('2026-11-09 10:02');
+    HoldTurns::consumers();
+
+    expect(Rooms::message($scene->company, $confirmation->id)->status)->toBe(OutboundStatus::Failed)
+        ->and(undeliveredNotices($scene))->toHaveCount(1)
+        ->and(app(EventConsumers::class)->blocked())->toBe([]);
+});
+
+it('zahajování vypnuté až ve frontě: zpráva se stáhne a řemeslník se to dozví', function () {
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    confirmOnCard($scene);
+    [$confirmation] = confirmations($scene);
+    expect(undeliveredNotices($scene))->toBe([]);
+
+    Outbound::window($scene->company, [1 => [], 2 => [], 3 => [], 4 => [], 5 => [], 6 => [], 7 => []], $scene->tradesman());
+    Outbound::dispatch('2026-11-09 10:02');
+    HoldTurns::consumers();
+
+    expect(Rooms::message($scene->company, $confirmation->id)->status_reason)->toBe('initiation_closed')
+        ->and(undeliveredNotices($scene))->toHaveCount(1);
+});
+
+it('potvrzení ve 17:59 na zítřek 8:00: okno se zavře během vrácení a řemeslník to ví hned', function () {
+    $scene = Appointments::scene();
+    heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
+    $hours = [['08:00', '18:00']];
+    Outbound::window($scene->company, [1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours, 6 => [], 7 => []], $scene->tradesman());
+    $this->travelTo(Appointments::at('2026-11-11 17:59'));
+
+    confirmOnCard($scene);
+
+    expect(confirmations($scene)[0]->held_until)->toBeNull()
+        ->and(undeliveredNotices($scene))->toBe(['Zákazník ještě neví, že termín ve čtvrtek 12. listopadu v 8:00 platí, a ode mě se to do začátku nedozví. Napiš nebo zavolej, ať to ví.']);
+});
+
+it('opakovaný pokus po zrušení termínu se řemeslníka na „Poslat i tak?“ neptá', function () {
+    $scene = Appointments::scene();
+    $id = heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
+    confirmOnCard($scene);
+    [$confirmation] = confirmations($scene);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $confirmation->id)->update(['attempt' => 2]);
+    expect($scene->cancel($scene->tradesman(), $id)->ok())->toBeTrue();
+
+    Outbound::dispatch('2026-11-09 10:02');
+    HoldTurns::consumers();
+
+    expect(Rooms::message($scene->company, $confirmation->id)->status_reason)->toBe('appointment_not_agreed')
+        ->and(array_column(HoldTurns::otherProposals($scene), 0))->not->toContain('approval');
+});
+
 it('okno se změnilo až ve frontě: řemeslník se to dozví při stažení', function () {
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-12 08:00'));

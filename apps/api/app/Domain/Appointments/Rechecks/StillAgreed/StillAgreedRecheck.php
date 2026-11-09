@@ -19,6 +19,12 @@ final readonly class StillAgreedRecheck implements Recheck
         return 'appointment_not_agreed';
     }
 
+    /** Termín, který neplatí, se nepotvrdí ani se souhlasem řemeslníka. */
+    public function askOnRetry(): bool
+    {
+        return false;
+    }
+
     public function stillValid(RoomMessage $message): bool
     {
         $appointmentId = ConfirmationKey::appointmentId((string) $message->idempotency_key);

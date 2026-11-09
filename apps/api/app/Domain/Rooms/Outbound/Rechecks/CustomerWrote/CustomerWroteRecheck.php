@@ -22,6 +22,11 @@ final readonly class CustomerWroteRecheck implements Recheck
         return 'customer_wrote';
     }
 
+    public function askOnRetry(): bool
+    {
+        return true;
+    }
+
     public function stillValid(RoomMessage $message): bool
     {
         $channels = $this->channels->names();

@@ -268,6 +268,7 @@ it('jeho slova na hranici projdou a uloží se, jak je Bára poslala', function 
     'interpunkce patří k jeho slovům' => ['Ne. Tu slevu nedám.', 'Ne.'],
     'čárka na konci a hned další slovo' => ['Ne,díky', 'Ne,'],
     'tečka na konci a hned další věta' => ['Přijedu v úterý.Zavolám', 'Přijedu v úterý.'],
+    'závorka na začátku hned za slovem' => ['Přijedu(v úterý)', '(v úterý)'],
 ]);
 
 it('dvě písmena jako odpověď stačí', function () {

@@ -232,7 +232,7 @@ final readonly class CloseHandoffTool implements TurnTool
 
     /**
      * Stačí jeden výskyt, který není kouskem jiného slova: dřívější uvnitř slova („nechci, ne“) nevadí.
-     * Okraj se hlídá jen tam, kde jeho slova samy začínají nebo končí písmenem či číslicí: „Ne,“ v „Ne,díky“ kousek jiného slova není.
+     * Okraj se hlídá jen tam, kde jeho slova sama začínají nebo končí písmenem či číslicí: „Ne,“ v „Ne,díky“ kousek jiného slova není.
      * Poloha je v bajtech, UTF-8 se najde jen na začátku znaku.
      */
     private static function containsWholeWords(string $message, string $words): bool

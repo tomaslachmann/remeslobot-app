@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnCursor;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\Room\FollowUp\FollowUpTrigger;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -27,6 +28,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -121,6 +123,17 @@ it('1: starší karta bez rozsahu vstupů v obsahu najde zprávu přes tah, kter
         ->and(FollowUpTurns::turns($this->company)[0]->last_input_id)->toBe(Turns::all($this->company)[0]->last_input_id);
 });
 
+it('1: rozsah vstupů tahu čte jen firma, které tah patří', function () {
+    $room = FollowUpTurns::room($this->company);
+    cardAsked($this->company, $room);
+    $turn = Turns::all($this->company)[0]->id;
+    $other = Companies::create('Cizí firma');
+    $inputsOf = fn (string $companyId) => CompanyContext::run($companyId, fn () => app(TurnFollowUps::class)->inputsOf($turn));
+
+    expect($inputsOf($other->id))->toBeNull()
+        ->and($inputsOf($this->company->id))->not->toBeNull();
+});
+
 it('2: dvojité ťuknutí je jedno rozhodnutí a opakovaná událost nepřidá tah ani zprávu', function () {
     $room = FollowUpTurns::room($this->company);
     $card = cardAsked($this->company, $room);
@@ -198,6 +211,20 @@ it('5: „mluvím jen já“: žádná zpráva, řemeslník se dozví proč, i p
     expect(FollowUpTurns::turns($this->company))->toBe([])
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe($before)
         ->and(cardNotices($this->company))->toBe(['Tvoji odpověď „'.CARD_OPTION.'“ se mi nepodařilo předat. Jana Nováková se to ode mě nedozví: máš nastavené, že tomuhle zákazníkovi píšeš jen ty. Napiš nebo zavolej, ať to ví.']);
+});
+
+it('5: změna jména mezi doručeními události: zpráva řemeslníkovi zůstane jedna a konzument nespadne', function () {
+    $person = People::create($this->company, 'Jana Nováková', '+420602111222');
+    $room = FollowUpTurns::room($this->company);
+    $card = cardAsked($this->company, $room);
+    Outbound::silent($this->company, (string) $person);
+    cardTapped($this, $card);
+    DB::connection('pgsql_owner')->table('persons')->where('id', $person)->update(['display_name' => 'Jana Svobodová']);
+
+    cardRedeliver($this->company->id, $card);
+
+    expect(cardNotices($this->company))->toHaveCount(1)
+        ->and(cardNotices($this->company)[0])->toContain('Jana Nováková');
 });
 
 it('5: místnost bez člověka: žádná zpráva, řemeslník se dozví proč', function () {

@@ -20,7 +20,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * s kanálem, kterým přišla (`channel`, jako u zprávy v historii místnosti), a okamžikem přijetí
  * (`received_at`, #674). Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
  * `turn_id` je tah parťáka, ve kterém návrh vznikl (`null` mimo tah): aplikace podle něj drží kartu
- * u věty toho tahu, i když záznam návrhu v rozhovoru ještě nedorazil (#651).
+ * u věty toho tahu, i když záznam návrhu v rozhovoru ještě nedorazil (#651). `supersedes_id` je
+ * otázka, kterou tenhle návrh nahradil (#693); chybí, když žádnou nenahradil.
  *
  * @property OpenProposal $resource
  */
@@ -28,7 +29,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
         $proposal = $this->resource->proposal;
@@ -54,6 +55,7 @@ final class OpenProposalResource extends JsonResource
             'room_id' => $proposal->subject_type === RoomSubject::NAME ? $proposal->subject_id : null,
             'turn_id' => $proposal->turn_id,
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
+            ...($proposal->supersedes_id === null ? [] : ['supersedes_id' => $proposal->supersedes_id]),
         ];
     }
 }

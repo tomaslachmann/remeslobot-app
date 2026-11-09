@@ -4,8 +4,8 @@ import { ProposalCard, type ProposalState } from '@/conversation/proposals/conve
 import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import type { CustomerMessage, ProposalOf } from '@/conversation/proposals/proposalModule';
 
-/** Téma a požadovaná sleva; obě pole server posílá, jen když Bára předala tvrzením (#629). */
-type Topic = Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp'>;
+/** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
+type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle. */
 const handoff = (id: string, message?: CustomerMessage, topic: Topic = {}): ProposalOf<'question'> => ({
@@ -49,6 +49,13 @@ const complaint = handoff('p-handoff-complaint', thanks, { topic_kind: 'complain
 const workDate = handoff('p-handoff-work-date', thanks, { topic_kind: 'work_date' });
 const otherTopic = handoff('p-handoff-other', thanks, { topic_kind: 'other' });
 const noTopic = handoff('p-handoff-no-topic', thanks);
+
+const withoutReply = { customer_notified: false };
+const withoutReplyPlain = handoff('p-handoff-without-reply', undefined, withoutReply);
+const withoutReplyMessage = handoff('p-handoff-without-reply-message', thanks, withoutReply);
+const withoutReplyDiscount = handoff('p-handoff-without-reply-discount', thanks, { ...withoutReply, topic_kind: 'discount', requested_discount_bp: 2000 });
+const withoutReplyComplaint = handoff('p-handoff-without-reply-complaint', thanks, { ...withoutReply, topic_kind: 'complaint' });
+const withoutReplyWorkDate = handoff('p-handoff-without-reply-work-date', thanks, { ...withoutReply, topic_kind: 'work_date' });
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
@@ -119,6 +126,30 @@ export const Topics: Story = {
       </StorySection>
       <StorySection title="Bez tématu · obecná věta" layout="column">
         <Shown proposal={noTopic} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Zákazník k předané věci nedostane šablonu předání (#171): věta navíc pod větou tématu, u všech témat stejná. */
+export const CustomerWithoutReply: Story = {
+  name: 'Zákazník bez odpovědi',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Obecná věta · bez zprávy" layout="column">
+        <Shown proposal={withoutReplyPlain} />
+      </StorySection>
+      <StorySection title="Obecná věta · se zprávou" layout="column">
+        <Shown proposal={withoutReplyMessage} />
+      </StorySection>
+      <StorySection title="Sleva · 20 %" layout="column">
+        <Shown proposal={withoutReplyDiscount} />
+      </StorySection>
+      <StorySection title="Stížnost" layout="column">
+        <Shown proposal={withoutReplyComplaint} />
+      </StorySection>
+      <StorySection title="Termín práce" layout="column">
+        <Shown proposal={withoutReplyWorkDate} />
       </StorySection>
     </StoryPage>
   ),

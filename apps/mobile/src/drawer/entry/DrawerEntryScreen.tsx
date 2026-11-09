@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 // TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
@@ -33,11 +33,15 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
   const online = useOnline();
   const once = useLeaveOnce();
 
+  // Na iOS je lišta „nejsi online“ pod ztmavením listu a čtečka ji přeskočí, řekne to tedy list.
+  // Na Androidu zůstává lišta nad průhlednou trasou vidět a TalkBack ji přečte, list by větu řekl podruhé.
+  const offline = !online && Platform.OS === 'ios';
+
   // TODO(#290): ťuknutí na den otevře detail dne (`onOpenDay`).
   return (
     <DrawerEntryView
       state={state}
-      offline={!online}
+      offline={offline}
       onClose={once(() => router.back())}
       onOpenWhole={once(() => router.replace({ pathname: '/(app)/companies/[company]/drawer/all', params: { company: companyId } }))}
     />
@@ -46,7 +50,7 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
 
 type ViewProps = {
   state: DrawerState;
-  /** Aplikace není online. List je přes celé okno a lišta „nejsi online“ je pod ztmavením, řekne to tedy list. */
+  /** Aplikace není online a lišta „nejsi online“ je pod ztmavením (iOS), řekne to tedy list. Na Androidu lišta vidět zůstává. */
   offline?: boolean;
   onClose: () => void;
   onOpenWhole: () => void;
@@ -57,8 +61,8 @@ type ViewProps = {
 /**
  * Podoba vstupu nad daty odkudkoli (obrazovka, Storybook): povrch listu, který vyplní místo, které
  * dostane. Řádek dne je nadpis ze serveru („Dnes · 11 věcí“), aplikace ho neskládá; dnešek pozná
- * podle dneška firmy z odpovědi, ne podle hodin telefonu. Bez signálu to list řekne sám, pokud už
- * o neúspěchu nemluví chyba čtení. TODO(#290): věta dne pod nadpisem. Lišta hledání je zatím
+ * podle dneška firmy z odpovědi, ne podle hodin telefonu. Bez signálu to list na iOS řekne sám, pokud
+ * už o neúspěchu nemluví chyba čtení. TODO(#290): věta dne pod nadpisem. Lišta hledání je zatím
  * v klidu a nic nepřijme. TODO(#849): hledání přes Báru.
  */
 export function DrawerEntryView({ state, offline = false, onClose, onOpenWhole, onOpenDay }: ViewProps) {

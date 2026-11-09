@@ -7,7 +7,7 @@ import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, open as openConversation, page, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setPlatform, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { DrawerEntryScreen } from './entry/DrawerEntryScreen';
@@ -201,7 +201,7 @@ it('když první čtení spadne, obrazovka to řekne a „Zkusit znovu“ šupl�
   expect(byLabel(screen, 'pondělí 9. listopadu, Dnes · 11 věcí')).toBeDefined();
 });
 
-it('bez signálu to řekne list sám: lišta je pod ztmavením; po připojení věta zmizí', async () => {
+it('na iOS to bez signálu řekne list sám: lišta je pod ztmavením; po připojení věta zmizí', async () => {
   const { screen } = await entry(serving(drawer));
 
   await setOnline(false);
@@ -209,6 +209,16 @@ it('bez signálu to řekne list sám: lišta je pod ztmavením; po připojení v
 
   await setOnline(true);
   expect(textsOf(screen)).not.toContain(offlineMessage);
+});
+
+it('na Androidu list bez signálu mlčí: lišta nad ním zůstává vidět a řekla by to podruhé', async () => {
+  setPlatform('android');
+  const { screen } = await entry(serving(drawer));
+
+  await setOnline(false);
+
+  expect(textsOf(screen)).not.toContain(offlineMessage);
+  expect(byLabel(screen, 'pondělí 9. listopadu, Dnes · 11 věcí')).toBeDefined();
 });
 
 it('když o neúspěchu mluví chyba čtení, list bez signálu neříká totéž podruhé', async () => {

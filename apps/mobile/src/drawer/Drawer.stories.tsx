@@ -69,7 +69,7 @@ export const VstupNacita: Story = { name: 'Vstup · načítá se', render: () =>
 
 export const VstupBezSignalu: Story = { name: 'Vstup · první čtení spadlo', render: () => <Entry state={failed} /> };
 
-/** Bez signálu nad načtenými dny: lišta aplikace je pod ztmavením, řekne to list. */
+/** Bez signálu nad načtenými dny na iOS: lišta aplikace je pod ztmavením, řekne to list. */
 export const VstupOffline: Story = { name: 'Vstup · nejsi online', render: () => <Entry state={loaded} offline /> };
 
 /** 10b: devět přihrádek v pořadí ze serveru. */

@@ -43,12 +43,14 @@ export const nativeSystem = {
   keyboardDismissals: 0,
   /** O kolik je obrazovka odsunutá od horního okraje okna (`useSafeAreaFrame`). */
   screenTop: 0,
+  /** Na jakém systému aplikace běží (`Platform.OS`). */
+  platform: 'ios' as 'ios' | 'android',
 };
 
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0, platform: 'ios' });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -63,6 +65,11 @@ export function keyboardDidHide() {
 
 function keyboardEvent(name: string) {
   nativeSystem.keyboardListeners.filter(({ event }) => event === name).forEach(({ listener }) => listener());
+}
+
+/** Aplikace běží na jiném systému; platí pro čtení `Platform.OS` až po přepnutí. */
+export function setPlatform(platform: 'ios' | 'android') {
+  nativeSystem.platform = platform;
 }
 
 /** Aplikace přejde do popředí nebo pozadí, jako přepnutí aplikací v telefonu. */
@@ -201,7 +208,11 @@ export const reactNativeMock = {
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
   Linking: { openURL: (_url: string) => Promise.resolve() },
-  Platform: { OS: 'ios' },
+  Platform: {
+    get OS() {
+      return nativeSystem.platform;
+    },
+  },
   ScrollView: 'ScrollView',
   FlatList: flatListMock(nativeSystem),
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },

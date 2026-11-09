@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Confirmations;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -14,7 +15,9 @@ use Carbon\CarbonImmutable;
  * model se ho nedotkne (invariant odchozí zprávy, #216). Zákazník se dozví jen začátek: délku práce
  * často neřekl (`minutes: null`) a konec v podržení je jen odhad, který nikdo nepotvrdil.
  *
- * Platí do začátku termínu: potvrzení, které do té doby neodešlo (tiché hodiny), už nedává smysl.
+ * Smí odejít stejně jako připomínka, v běžných hodinách i o víkendu (zakladatel 9. 11. 2026: „Jako
+ * připomínka (Recommended)“). Platí do začátku termínu: potvrzení, které do té doby neodešlo, už
+ * nedává smysl a řemeslník se to dozví ({@see UndeliveredConfirmation}).
  */
 final readonly class AppointmentConfirmedTemplate extends MessageTemplate
 {
@@ -28,6 +31,11 @@ final readonly class AppointmentConfirmedTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function sendWindow(): string
+    {
+        return WeekendWindow::NAME;
     }
 
     public function validUntil(): CarbonImmutable

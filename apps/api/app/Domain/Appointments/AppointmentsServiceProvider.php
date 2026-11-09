@@ -11,6 +11,7 @@ use App\Domain\Appointments\Consumers\OrphanedReschedules;
 use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
+use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Appointments\Events\AppointmentEnded;
@@ -80,7 +81,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
         ], EventsServiceProvider::TYPES);
         $this->app->tag([
             TradesmanQuestions::class, TradesmanNotices::class, CustomerReminders::class, StaleQuestions::class,
-            OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class,
+            OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
         ], EventsServiceProvider::CONSUMERS);
         $this->app->tag([StillAgreedRecheck::class], RoomsServiceProvider::RECHECKS);
     }

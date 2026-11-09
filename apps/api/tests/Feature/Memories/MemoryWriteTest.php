@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
+use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Company;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\Memory;
@@ -79,11 +80,15 @@ it('paměť o řemeslníkovi patří jemu, ne kolegovi; kdo členem firmy není,
     $franta = Proposals::tradesman($a);
     $colleague = Proposals::tradesman($a);
     $outsider = Proposals::tradesman($b);
+    // Pozvaný, který pozvánku ještě nepřijal: členství ve firmě má, ale Bára si o něm nic nepamatuje.
+    $invited = Companies::user()->id;
+    CompanyActions::run($a, new AddMember($invited, 'member'));
 
     $id = Memories::id(Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', $franta, 'preference'));
 
     expect(Memories::stored($a, $id)['user_id'])->toBe($franta)->not->toBe($colleague)
         ->and(fn () => Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', $outsider))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', $invited))->toThrow(ModelNotFoundException::class)
         ->and(fn () => Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', (string) Str::uuid7()))->toThrow(ModelNotFoundException::class)
         ->and(Memories::count($a))->toBe(1);
 });
@@ -160,6 +165,18 @@ it('vstup paměti ověří subjekt, druh, původ, text, platnost a odkaz na pův
     'odkaz na původ není ID' => [['originRef' => 'zpráva 12'], 'invalid_origin_ref'],
 ]);
 
+it('mez textu je 500 znaků včetně a počítá znaky, ne bajty; platnost končící právě teď neprojde', function () {
+    $a = Companies::create('Hájek podlahy');
+    $this->travelTo('2026-12-01 08:00');
+    $longest = str_repeat('ž', RememberMemory::MAX_TEXT_LENGTH);
+
+    $stored = Memories::remember($a, $longest);
+    $expiring = CompanyActions::run($a, new RememberMemory('none', null, 'fact', 'Do teď je na dovolené.', 'said', validUntil: '2026-12-01T08:00:00+00:00'), actor: Memories::tradesman($a));
+
+    expect(Memories::stored($a, Memories::id($stored))['text'])->toBe($longest)
+        ->and($expiring->data['code'] ?? null)->toBe('invalid_valid_until');
+});
+
 it('paměť s platností a odkazem na původ je uloží', function () {
     $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-12-01 08:00');
@@ -219,13 +236,19 @@ it('zapomenutou paměť hledání nenajde, držená se najde i bez diakritiky a 
 
 it('zapomenutí opravené paměti zapomene i starší znění, která opravila', function () {
     $a = Companies::create('Hájek podlahy');
+    $this->travelTo('2026-12-01 08:00');
     $first = Memories::id(Memories::remember($a, 'Klíče jsou pod rohožkou.'));
+    $this->travelTo('2026-12-02 09:00');
     $second = Memories::id(Memories::remember($a, 'Klíče jsou u sousedky Vlasty.', supersedes: $first));
     $other = Memories::id(Memories::remember($a, 'Zvonit dvakrát.'));
+    $this->travelTo('2026-12-03 10:00');
 
     $result = Memories::forget($a, $second);
 
     expect($result->data['emptied_ids'])->toBe([$second, $first])
+        // Starší znění přestalo platit opravou, ne až zapomenutím.
+        ->and(Memories::stored($a, $first)['forgotten_at'])->toStartWith('2026-12-02 09:00:00')
+        ->and(Memories::stored($a, $second)['forgotten_at'])->toStartWith('2026-12-03 10:00:00')
         ->and(Memories::stored($a, $first)['text'])->toBeNull()
         ->and(Memories::stored($a, $second)['text'])->toBeNull()
         ->and(Memories::writeInput($a, $first))->toBe([])

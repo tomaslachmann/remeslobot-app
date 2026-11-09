@@ -8,6 +8,10 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Memories;
@@ -63,4 +67,34 @@ it('firma B nevyprázdní vstup příkazu firmy A', function () {
     clearInvocationInput($b, (string) $write->invocationId, RememberMemory::class);
 
     expect(Memories::writeInput($a, Memories::id($write)))->toMatchArray(['text' => 'Zvonit dvakrát.']);
+});
+
+it('vyprázdní odmítnuté pokusy všech druhů, provedené a rozpracované nechá a vyprázdněné podruhé nepřepisuje', function () {
+    $a = Companies::create('Hájek podlahy');
+    $write = Memories::remember($a, 'Zvonit dvakrát.');
+    $this->travelTo('2026-12-01 08:00');
+    foreach (['rejected', 'rejected_hard_limit', 'rejected_signature', 'ok', 'conflict', 'pending'] as $outcome) {
+        CompanyActions::run($a, new InsertRow('action_invocations', [
+            'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'actor_kind' => 'system', 'command_type' => RememberMemory::class,
+            'input' => json_encode(['text' => 'Heslo k alarmu.']), 'outcome' => $outcome, 'created_at' => now(), 'updated_at' => now(),
+        ]));
+    }
+    $attempts = fn () => CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', RememberMemory::class)
+        ->where('id', '!=', $write->invocationId)->orderBy('outcome')->get(['outcome', 'input', 'updated_at'])
+        ->map(fn (object $row) => [$row->outcome, json_decode($row->input, true), $row->updated_at])->all());
+
+    $this->travelTo('2026-12-02 09:00');
+    clearInvocationInput($a, (string) $write->invocationId, RememberMemory::class);
+    $first = $attempts();
+    $this->travelTo('2026-12-03 10:00');
+    clearInvocationInput($a, (string) $write->invocationId, RememberMemory::class);
+
+    expect($first)->toBe([
+        ['conflict', ['text' => 'Heslo k alarmu.'], '2026-12-01 08:00:00'],
+        ['ok', ['text' => 'Heslo k alarmu.'], '2026-12-01 08:00:00'],
+        ['pending', ['text' => 'Heslo k alarmu.'], '2026-12-01 08:00:00'],
+        ['rejected', [], '2026-12-02 09:00:00'],
+        ['rejected_hard_limit', [], '2026-12-02 09:00:00'],
+        ['rejected_signature', [], '2026-12-02 09:00:00'],
+    ])->and($attempts())->toBe($first);
 });

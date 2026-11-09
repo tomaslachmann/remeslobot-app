@@ -84,7 +84,8 @@ it('databáze odmítne subjekt, který nesedí k druhu, a drženou paměť bez t
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $franta = Proposals::tradesman($a);
-    $columns = array_map(fn (mixed $value) => is_string($value) ? (['novák' => $novak, 'franta' => $franta][$value] ?? $value) : $value, $columns);
+    $subjects = ['novák' => $novak, 'franta' => $franta, 'koupelna' => Jobs::create($a, $novak)];
+    $columns = array_map(fn (mixed $value) => is_string($value) ? ($subjects[$value] ?? $value) : $value, $columns);
 
     expect(fn () => CompanyActions::run($a, new InsertRow('memories', Memories::row($a, $columns))))->toThrow(QueryException::class, $constraint)
         ->and(Memories::count($a))->toBe(0);
@@ -92,11 +93,22 @@ it('databáze odmítne subjekt, který nesedí k druhu, a drženou paměť bez t
     'člověk u paměti bez vazby' => [['person_id' => 'novák'], 'memories_subject_check'],
     'paměť o člověku bez člověka' => [['subject_type' => 'person'], 'memories_subject_check'],
     'člověk u paměti o zakázce' => [['subject_type' => 'job', 'person_id' => 'novák'], 'memories_subject_check'],
+    'zakázka u paměti bez vazby' => [['job_id' => 'koupelna'], 'memories_subject_check'],
+    'paměť o zakázce bez zakázky' => [['subject_type' => 'job'], 'memories_subject_check'],
     'člen u paměti bez vazby' => [['user_id' => 'franta'], 'memories_subject_check'],
     'paměť o řemeslníkovi bez člena' => [['subject_type' => 'tradesman'], 'memories_subject_check'],
     'držená paměť bez textu' => [['text' => null], 'memories_text_check'],
     'držená paměť s prázdným textem' => [['text' => '  '], 'memories_text_check'],
 ]);
+
+it('paměť opraví nejvýš jedna nová paměť', function () {
+    $a = Companies::create('Hájek podlahy');
+    $old = Memories::id(Memories::remember($a, 'Zvonit dvakrát.'));
+    CompanyActions::run($a, new InsertRow('memories', Memories::row($a, ['supersedes_id' => $old])));
+
+    expect(fn () => CompanyActions::run($a, new InsertRow('memories', Memories::row($a, ['supersedes_id' => $old]))))->toThrow(QueryException::class, 'memories_company_id_supersedes_id_unique')
+        ->and(Memories::count($a))->toBe(2);
+});
 
 it('kostra zapomenuté paměti textu nepotřebuje', function () {
     $a = Companies::create('Hájek podlahy');

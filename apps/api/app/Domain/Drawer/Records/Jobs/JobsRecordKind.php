@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Domain\Drawer\Records\Jobs;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Calendar\PastVisits;
+use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\NothingToExclude;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordKind;
+use App\Domain\Drawer\Records\RecordPage;
+use App\Domain\Drawer\Records\RecordQuery;
+use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobContact;
+use App\Domain\Jobs\JobStatus;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu a v adrese místa; filtruje se podle
+ * zákazníka, stavu a období vzniku.
+ *
+ * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
+ * přiřazené zakázky přijde s rolemi.
+ *
+ * @implements RecordKind<Job>
+ */
+final readonly class JobsRecordKind implements NothingToExclude, RecordKind
+{
+    public const string NAME = 'jobs';
+
+    /** Kolik nejnovějších návštěv nese čtení zakázky; další jdou vypsat druhem návštěv podle `job_id`. */
+    public const int VISITS = RecordQuery::DEFAULT_LIMIT;
+
+    private const string PERSON = 'person_id';
+
+    private const string STATUS = 'status';
+
+    public function __construct(private PastVisits $visits) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function section(): string
+    {
+        return 'jobs';
+    }
+
+    public function filters(): FilterSchema
+    {
+        return new FilterSchema([
+            self::PERSON => FilterSchema::reference('Zákazník zakázky.'),
+            self::STATUS => FilterSchema::oneOf(array_column(JobStatus::cases(), 'value'), 'Kde práce je: enquiry poptávka, quoted nabídnuto, agreed domluveno, in_progress probíhá, completed dokončeno, lost ztraceno, cancelled zrušeno.'),
+            ...FilterSchema::period('Vznik zakázky'),
+        ]);
+    }
+
+    public function source(Actor $actor): Builder
+    {
+        return Job::query()->with('customer.identifiers');
+    }
+
+    public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
+    {
+        $timezone = Company::current()->timezone;
+        $found = $this->filtered($text->apply($records, ['title', 'job_site_address']), $query, $timezone)->orderByDesc('created_at')->orderByDesc('id');
+
+        return $query->top($found, fn (Job $job) => $this->row($job, $timezone));
+    }
+
+    public function list(Builder $records, RecordQuery $query): RecordPage
+    {
+        $timezone = Company::current()->timezone;
+
+        return $query->page($this->filtered($records, $query, $timezone), fn (Job $job) => $this->row($job, $timezone));
+    }
+
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
+    {
+        $job = $records->with('contacts.person.identifiers')->find($address->id);
+
+        if ($job === null) {
+            return null;
+        }
+        $timezone = Company::current()->timezone;
+        $now = CarbonImmutable::now();
+        // Návštěvy jen toho, za koho se čte, stejně jako je čte druh návštěv: kolegovu návštěvu by
+        // jinak Bára řemeslníkovi přisoudila.
+        $visits = $this->visits->narrow($this->visits->for($actor, $now), $now, jobId: $job->id);
+
+        return [
+            'address' => $address->toString(),
+            'title' => $job->title,
+            'status' => $job->status->value,
+            'close_reason' => $job->close_reason?->value,
+            'close_note' => $job->close_note,
+            'job_site_address' => $job->job_site_address,
+            'created_at' => $job->created_at === null ? null : IsoTimeRange::instantIn($job->created_at, $timezone),
+            // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
+            // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
+            // musí to platit i tady.
+            'customer' => [
+                'address' => (new RecordAddress(PeopleRecordKind::NAME, $job->customer_person_id))->toString(),
+                'name' => $job->customer?->shownName(),
+            ],
+            'contacts' => array_values($job->contacts->map(fn (JobContact $contact) => [
+                'address' => (new RecordAddress(PeopleRecordKind::NAME, $contact->person_id))->toString(),
+                'name' => $contact->person?->shownName(),
+                'note' => $contact->note,
+            ])->all()),
+            'visits_count' => (clone $visits)->count(),
+            'visits' => array_values($this->visits->newestFirst($visits)->limit(self::VISITS)->get()->map(fn (Appointment $row) => [
+                'address' => (new RecordAddress(VisitsRecordKind::NAME, $row->id))->toString(),
+                ...IsoTimeRange::toFieldsIn(PastVisits::visit($row)['during'], $timezone),
+            ])->all()),
+        ];
+    }
+
+    public function measures(): array
+    {
+        return [];
+    }
+
+    public function excluded(Builder $query, Actor $actor): Builder
+    {
+        return $query;
+    }
+
+    public function nothingToExcludeBecause(): string
+    {
+        return 'Zakázka nenese finance (ty filtrují druhy dokladů a plateb) ani omezení zpracování; do rolí (#596) ji člen vidí jako vlastník.';
+    }
+
+    /**
+     * @param  Builder<Job>  $records
+     * @return Builder<Job>
+     */
+    private function filtered(Builder $records, RecordQuery $query, Timezone $timezone): Builder
+    {
+        [$from, $until] = $query->period($timezone);
+
+        foreach ([self::PERSON => 'customer_person_id', self::STATUS => 'status'] as $filter => $column) {
+            if ($query->filter($filter) !== null) {
+                $records->where($column, $query->filter($filter));
+            }
+        }
+        if ($from !== null) {
+            $records->where('created_at', '>=', $from);
+        }
+        if ($until !== null) {
+            $records->where('created_at', '<', $until);
+        }
+
+        return $records;
+    }
+
+    private function row(Job $job, Timezone $timezone): RecordRow
+    {
+        return new RecordRow(
+            new RecordAddress(self::NAME, $job->id),
+            $job->title,
+            implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
+            $job->created_at?->toImmutable()->setTimezone($timezone->name),
+        );
+    }
+}

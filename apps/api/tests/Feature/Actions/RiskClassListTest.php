@@ -58,6 +58,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
+        // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
+        'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
@@ -97,6 +99,8 @@ function approvedActionClasses(): array
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.
         'App\Domain\Memories\Actions\ForgetMemory' => ['customer_never', 'free_for_user'],
         'App\Domain\Memories\Actions\RememberMemory' => ['customer_never', 'free_for_user'],
+        // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
+        'App\Domain\Jobs\Actions\SetJobSite' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

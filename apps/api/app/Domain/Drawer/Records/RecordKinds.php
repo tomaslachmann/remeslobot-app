@@ -90,7 +90,7 @@ final class RecordKinds extends NamedRegistry
         $address = RecordAddress::parse($address);
         $kind = $this->known($address->kind);
 
-        return $kind->read($this->records($kind, $actor), $address);
+        return $kind->read($this->records($kind, $actor), $address, $actor);
     }
 
     protected function kind(): string

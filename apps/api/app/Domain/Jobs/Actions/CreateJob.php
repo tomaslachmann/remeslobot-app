@@ -61,7 +61,7 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
             throw new Rejection('initial_status_not_allowed', 'Jiný počáteční stav než poptávku smí jen uživatel firmy.', ['status' => $status->value]);
         }
 
-        $site = $this->jobSite?->validated();
+        $site = $this->jobSite?->forNewJob();
         $customer = AggregateLookup::find(Person::class, $this->customerPersonId);
         $job = JobRecords::create($context, $customer, $title, $site, $this->sourceChannel, $status, $this->closeReason, $this->closeNote);
 

@@ -1,0 +1,12 @@
+{
+  "id": "ChIJ-testovaci-horni-lhota-25",
+  "formattedAddress": "Horní Lhota 25, 763 23 Horní Lhota, Česko",
+  "addressComponents": [
+    { "longText": "25", "shortText": "25", "types": ["premise"], "languageCode": "cs" },
+    { "longText": "Horní Lhota", "shortText": "Horní Lhota", "types": ["sublocality", "sublocality_level_1", "political"], "languageCode": "cs" },
+    { "longText": "Zlínský kraj", "shortText": "Zlínský kraj", "types": ["administrative_area_level_1", "political"], "languageCode": "cs" },
+    { "longText": "Česko", "shortText": "CZ", "types": ["country", "political"], "languageCode": "cs" },
+    { "longText": "763 23", "shortText": "763 23", "types": ["postal_code"], "languageCode": "cs" }
+  ],
+  "location": { "latitude": 49.17, "longitude": 17.77 }
+}

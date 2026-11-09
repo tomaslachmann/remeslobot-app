@@ -31,9 +31,11 @@ export function useThinkingRound(today: readonly ConversationEntry[], settledSeq
   const answerSeq = answer?.seq;
   const answerTurn = answer?.turn_id ?? null;
 
+  // I po konci kola: věta, která přišla, když ještě běželo, na kouli teprve čeká.
+  const takesSentence = state.round === null || state.round.sentenceSeq === 0;
   useEffect(() => {
-    if (awaited !== null) setState((current) => sentenceSeen(current, awaited, Date.now()));
-  }, [awaited]);
+    if (awaited !== null && takesSentence) setState((current) => sentenceSeen(current, awaited, Date.now()));
+  }, [awaited, takesSentence]);
 
   useEffect(() => {
     if (answerSeq !== undefined) setState((current) => answerRecorded(current, answerTurn, answerSeq, Date.now()));

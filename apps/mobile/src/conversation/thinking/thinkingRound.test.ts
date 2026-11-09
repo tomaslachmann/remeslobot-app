@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { motion } from '@/ui/theme';
-import { advanced, answerRecorded, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingState } from './thinkingRound';
+import { advanced, answerRecorded, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingRound, type ThinkingState } from './thinkingRound';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
@@ -24,7 +24,7 @@ it('koule se ukáže až po 0,4 s od věty řemeslníka', () => {
 });
 
 it('odpověď bez přemýšlení kouli rovnou uklidí a nezůstane po ní nic', () => {
-  expect(answerStarted(waiting(), 'turn-1', T0 + 100)).toEqual(noThinking);
+  expect(answerStarted(waiting(), 'turn-1', T0 + 100)).toMatchObject({ round: null, finished: new Map() });
 });
 
 it('koule bez jediného znamení zmizí po tichu', () => {
@@ -61,7 +61,7 @@ it('s odpovědí se sbalí 1,5 s po posledním slově a zůstane čas od věty p
 
   expect(nextChangeAt(tick(state, heard + 100), SILENCE)).toBe(release);
   expect(tick(state, release - 1).round).not.toBeNull();
-  expect(tick(state, release)).toEqual({ round: null, finished: new Map([['turn-1', { text: THOUGHT, durationMs: 2_000 }]]) });
+  expect(tick(state, release)).toMatchObject({ round: null, finished: new Map([['turn-1', { text: THOUGHT, durationMs: 2_000, startedAt: T0 }]]) });
 });
 
 it('když odpověď přijde až po doběhnutí, sbalí se hned', () => {
@@ -92,7 +92,7 @@ it('odpověď jiného tahu běžící kolo neukončí', () => {
 });
 
 it('chyba tahu přemýšlení zahodí, i uprostřed přehrávání', () => {
-  expect(turnFailed(thoughtHeard(waiting(), 'turn-1', THOUGHT, T0 + 500, true), 'turn-1')).toEqual(noThinking);
+  expect(turnFailed(thoughtHeard(waiting(), 'turn-1', THOUGHT, T0 + 500, true), 'turn-1')).toMatchObject({ round: null, finished: new Map() });
 });
 
 it('zmlklý tah s textem se po tichu sbalí, nezůstane navždy', () => {
@@ -112,4 +112,52 @@ it('s „Omezit pohyb“ slova neběží a sbalí se 1,5 s po příchodu', () =>
 
   expect(state.round?.words.map(({ at }) => at)).toEqual([T0, T0, T0]);
   expect(tick(state, T0 + settle).round).toBeNull();
+});
+
+it('věta, pro kterou kolo běželo, po tichu nové kolo nespustí; novější ano', () => {
+  const silent = tick(waiting(), T0 + SILENCE);
+
+  expect(sentenceSeen(silent, 5, T0 + SILENCE).round).toBeNull();
+  expect(sentenceSeen(silent, 6, T0 + SILENCE).round?.sentenceSeq).toBe(6);
+});
+
+it('věta během běžícího kola nic nepřeruší a počká na jeho konec', () => {
+  const playing = thoughtHeard(waiting(), 'turn-1', THOUGHT, T0, true);
+  const during = sentenceSeen(playing, 6, T0 + 100);
+
+  expect(during).toBe(playing);
+  expect(sentenceSeen({ ...during, round: null }, 6, T0 + 200).round?.sentenceSeq).toBe(6);
+});
+
+it('kolo, které začala myšlenka, si větu vezme za svou a po jeho konci se koule nevrátí', () => {
+  const adopted = sentenceSeen(thoughtHeard(noThinking, 'turn-1', THOUGHT, T0, true), 5, T0 + 100);
+
+  expect(adopted.round?.sentenceSeq).toBe(5);
+  expect(sentenceSeen({ ...adopted, round: null }, 5, T0 + 200).round).toBeNull();
+});
+
+it('myšlenka bez jediného slova se ignoruje: koule nevisí a odpověď není schovaná', () => {
+  const empty = thoughtHeard(waiting(), 'turn-1', '**', T0 + 100, true);
+
+  expect(empty.round).toMatchObject({ thoughtAt: null, turnId: null, heardAt: T0 + 100 });
+  expect(answerStarted(empty, 'turn-1', T0 + 200).round).toBeNull();
+});
+
+it('kolo bez slov se s odpovědí sbalí hned a čas další změny je vždy číslo', () => {
+  const round = { ...thoughtHeard(noThinking, 'turn-1', THOUGHT, T0, true).round, words: [], answerAt: T0 + 100 } as ThinkingRound;
+  const state = { ...noThinking, round };
+
+  expect(nextChangeAt(state, SILENCE)).toBe(T0 + 100);
+  expect(tick(state, T0 + 100).round).toBeNull();
+});
+
+it('tah, který po tichu pokračuje, naváže na svůj text a začátek', () => {
+  const first = tick(thoughtHeard(waiting(), 'turn-1', THOUGHT, T0 + 1_000, true), T0 + 1_000 + SILENCE);
+  const later = T0 + 40_000;
+  const resumed = thoughtHeard(first, 'turn-1', 'Máš volno.', later, true);
+
+  expect(resumed.round).toMatchObject({ startedAt: T0, text: `${THOUGHT}\n\nMáš volno.` });
+
+  const done = tick(answerStarted(resumed, 'turn-1', later), later + 60_000);
+  expect(done.finished.get('turn-1')).toMatchObject({ text: `${THOUGHT}\n\nMáš volno.`, durationMs: 40_000 });
 });

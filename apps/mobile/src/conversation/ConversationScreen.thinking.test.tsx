@@ -1,8 +1,9 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ENTRIES_PATH, entry, open, page, said } from '@/testSupport/conversationScreen';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { orbStates } from '@/ui/identity/orb/orbStates';
 import { motion } from '@/ui/theme';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
@@ -228,4 +229,85 @@ it('po návratu do rozhovoru je přemýšlení uložené, sbalené a nic nedých
 
   expect(textsOf(screen)).toContain(texts.took(3_000));
   expect(textsOf(screen)).not.toContain(texts.now);
+});
+
+it('rychlá druhá věta: odpověď na první kouli neschová, ukáže se pro druhou', async () => {
+  const { added, thinkingNow } = await asked();
+  await elapse(appearAfter);
+  expect(thinkingNow()).toBe(true);
+
+  await added(entry(3, 'assistant', 'Hned to bude.', 'turn-0'), entry(4, 'tradesman', 'A co pozítří?'));
+  await elapse(appearAfter + 100);
+
+  expect(thinkingNow()).toBe(true);
+});
+
+it('věta během přehrávání dostane kouli po jeho konci a po tichu se nevrátí', async () => {
+  const { added, event, thought, thinkingNow, trace } = await asked();
+  await elapse(appearAfter);
+  await thought();
+  await event('text_delta', { text: SENTENCE });
+  await added(entry(3, 'tradesman', 'A co pozítří?'));
+
+  await elapse(PLAYED + appearAfter + 100);
+  expect(thinkingNow()).toBe(true);
+  expect(trace()).toHaveLength(1);
+
+  await elapse(DRAFT_SILENCE_MS + 1_000, 40);
+  expect(thinkingNow()).toBe(false);
+
+  await elapse(1_000, 10);
+  expect(thinkingNow()).toBe(false);
+});
+
+it('čtečka uslyší „Bára přemýšlí“ jednou, když kolo začne, i když se řádek překreslí', async () => {
+  const { thought } = await asked();
+  await elapse(appearAfter);
+  await thought();
+  await elapse(1_500);
+
+  expect(nativeSystem.announcements.filter((said) => said === texts.now)).toHaveLength(1);
+});
+
+it('pod místností čtečka o přemýšlení mlčí a po návratu kolo nedohání', async () => {
+  const { thought } = await asked();
+  await act(async () => setScreenFocused(false));
+  await elapse(appearAfter);
+  await thought();
+  await elapse(100);
+
+  await act(async () => setScreenFocused(true));
+  await elapse(100);
+
+  expect(nativeSystem.announcements).not.toContain(texts.now);
+});
+
+it('hlavička během přemýšlení řekne „přemýšlí“ a pak zase „mlčí“', async () => {
+  const { screen, event, thought } = await asked();
+  expect(textsOf(screen)).toContain(orbStates.silent.word);
+  await elapse(appearAfter);
+  await thought();
+
+  expect(textsOf(screen)).toContain(orbStates.thinkingBelow.word);
+  expect(textsOf(screen)).not.toContain(orbStates.silent.word);
+
+  await event('error', { message: 'Spadlo to.', retryable: false });
+  await elapse(50);
+  expect(textsOf(screen)).toContain(orbStates.silent.word);
+});
+
+it('karta počká, i když se přemýšlení přehrává déle než ticho', async () => {
+  const long = Array.from({ length: 200 }, () => 'slovo').join(' ');
+  const { screen, added, event, thought } = await asked();
+  await elapse(appearAfter);
+  await thought(long);
+  await event('text_delta', { text: SENTENCE });
+  await added(card);
+  await event('done', { stop_reason: 'end_turn' });
+
+  await elapse(DRAFT_SILENCE_MS + 1_000, 160);
+  expect(textsOf(screen)).not.toContain(CARD);
+
+  await elapse(25_000, 130);
+  expect(textsOf(screen)).toContain(CARD);
 });

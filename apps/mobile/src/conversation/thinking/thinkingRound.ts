@@ -4,8 +4,11 @@ import { motion } from '@/ui/theme';
 
 const { thinking: pace } = motion;
 
-/** Přemýšlení, které doběhlo živě: sbalený řádek, dokud ho nenahradí uložený záznam. */
-export type FinishedThought = { readonly text: string; readonly durationMs: number };
+/** Co ukazuje sbalený řádek. */
+export type CollapsedThought = { readonly text: string; readonly durationMs: number };
+
+/** Přemýšlení, které doběhlo živě: sbalený řádek, dokud ho nenahradí uložený záznam. Začátek drží pro tah, který po tichu pokračuje. */
+export type FinishedThought = CollapsedThought & { readonly startedAt: number };
 
 /**
  * Jedno kolo „Bára přemýšlí“ od věty řemeslníka po sbalení. `turnId` je `null`, dokud stream
@@ -29,17 +32,22 @@ export type ThinkingRound = {
   readonly words: readonly ThoughtWord[];
 };
 
-export type ThinkingState = { readonly round: ThinkingRound | null; readonly finished: ReadonlyMap<string, FinishedThought> };
+export type ThinkingState = {
+  readonly round: ThinkingRound | null;
+  readonly finished: ReadonlyMap<string, FinishedThought>;
+  /** Poslední věta, pro kterou kolo běželo: ticho po ní nesmí spustit kolo pro tutéž větu znovu. */
+  readonly lastSentenceSeq: number;
+};
 
-export const noThinking: ThinkingState = { round: null, finished: new Map() };
+export const noThinking: ThinkingState = { round: null, finished: new Map(), lastSentenceSeq: 0 };
 
-const roundFrom = (sentenceSeq: number, now: number, appearsAt: number): ThinkingRound => ({
+const roundFrom = (sentenceSeq: number, startedAt: number, appearsAt: number): ThinkingRound => ({
   turnId: null,
   sentenceSeq,
-  startedAt: now,
+  startedAt,
   appearsAt,
   appeared: false,
-  heardAt: now,
+  heardAt: startedAt,
   thoughtAt: null,
   answerAt: null,
   text: '',
@@ -49,23 +57,42 @@ const roundFrom = (sentenceSeq: number, now: number, appearsAt: number): Thinkin
 const concerns = (round: ThinkingRound, turnId: string | null) => round.turnId === null || round.turnId === turnId;
 
 /** Konec kola: co bylo slyšet, zůstane sbalené u tahu. Koule bez textu po sobě nic nenechá. */
-function finish({ round, finished }: ThinkingState): ThinkingState {
-  if (round === null || round.turnId === null || round.thoughtAt === null) return { round: null, finished };
+function finish(state: ThinkingState): ThinkingState {
+  const { round, finished } = state;
+  if (round === null || round.turnId === null || round.thoughtAt === null) return { ...state, round: null };
+  const thought = { text: round.text, startedAt: round.startedAt, durationMs: round.thoughtAt - round.startedAt };
 
-  return { round: null, finished: new Map(finished).set(round.turnId, { text: round.text, durationMs: round.thoughtAt - round.startedAt }) };
+  return { ...state, round: null, finished: new Map(finished).set(round.turnId, thought) };
 }
 
-/** Řemeslník něco řekl: koule se ukáže, jestli do 0,4 s nepřijde odpověď. Běžící kolo nepřeruší. */
-export const sentenceSeen = (state: ThinkingState, seq: number, now: number): ThinkingState =>
-  state.round === null ? { ...state, round: roundFrom(seq, now, now + pace.appearAfter) } : state;
+/**
+ * Řemeslník něco řekl: koule se ukáže, jestli do 0,4 s nepřijde odpověď. Běžící kolo nepřeruší, věta
+ * počká, až skončí. Kolo, které začala až myšlenka, si větu vezme za svou: záznam věty dorazil později.
+ */
+export function sentenceSeen(state: ThinkingState, seq: number, now: number): ThinkingState {
+  const { round } = state;
+  if (seq <= state.lastSentenceSeq) return state;
+  if (round === null) return { ...state, lastSentenceSeq: seq, round: roundFrom(seq, now, now + pace.appearAfter) };
+
+  return round.sentenceSeq === 0 ? { ...state, lastSentenceSeq: seq, round: { ...round, sentenceSeq: seq } } : state;
+}
+
+/** Kolo pro myšlenku, před kterou žádné neběželo. Tah, který po tichu pokračuje, naváže na svůj text a začátek. */
+function roundForThought({ finished }: ThinkingState, turnId: string, now: number): ThinkingRound {
+  const earlier = finished.get(turnId);
+
+  return earlier === undefined ? roundFrom(0, now, now) : { ...roundFrom(0, earlier.startedAt, now), text: earlier.text };
+}
 
 /**
  * Přišla myšlenka: text jednoho volání modelu celý najednou. Další myšlenka téhož tahu se přehraje
  * za předchozí, myšlenka jiného tahu předchozí kolo ukončí. Nová myšlenka znamená, že tah běží dál.
+ * Myšlenka bez jediného slova (`**`) není co přehrát, jen dokládá, že tah běží.
  */
 export function thoughtHeard(state: ThinkingState, turnId: string, text: string, now: number, moving: boolean): ThinkingState {
+  if (thoughtWords(text, now, 0, moving).length === 0) return turnWorking(state, turnId, now);
   const current = state.round !== null && concerns(state.round, turnId) ? state : finish(state);
-  const round = current.round ?? roundFrom(0, now, now);
+  const round = current.round ?? roundForThought(current, turnId, now);
   const last = round.words.at(-1);
   const startsAt = !moving ? now : last ? Math.max(now, last.at + gapAfter(last.word, pace.word)) : Math.max(now, round.appearsAt + pace.firstWordAfter);
   const words = thoughtWords(text, startsAt, last ? last.line + 1 : 0, moving);
@@ -109,13 +136,14 @@ export function answerRecorded(state: ThinkingState, turnId: string | null, seq:
 
 /** Tah spadl: po přemýšlení nezůstane nic, věta nepřijde a sbalený řádek by neměl nad čím stát. */
 export const turnFailed = (state: ThinkingState, turnId: string): ThinkingState =>
-  state.round !== null && concerns(state.round, turnId) ? { round: null, finished: state.finished } : state;
+  state.round !== null && concerns(state.round, turnId) ? { ...state, round: null } : state;
 
 /** Kdy se přemýšlení sbalí: 1,5 s po posledním slově, a dřív než je čím ho nahradit, ne (uživatel nekouká na prázdno). */
 function releaseAt(round: ThinkingRound): number | null {
+  if (round.answerAt === null) return null;
   const last = round.words.at(-1);
 
-  return round.answerAt === null || last === undefined ? null : Math.max(round.answerAt, last.at + pace.settle);
+  return last === undefined ? round.answerAt : Math.max(round.answerAt, last.at + pace.settle);
 }
 
 /** Posune kolo v čase: ukázání, ticho (spadlý worker `done` nepošle), sbalení. */
@@ -133,7 +161,7 @@ export function advanced(state: ThinkingState, now: number, silenceMs: number): 
 /** Kdy se má kolo posunout; `null` = není co čekat. */
 export function nextChangeAt({ round }: ThinkingState, silenceMs: number): number | null {
   if (round === null) return null;
-  const moments = [round.appeared ? null : round.appearsAt, releaseAt(round), round.answerAt === null ? round.heardAt + silenceMs : null];
+  const moments = [round.appeared ? null : round.appearsAt, releaseAt(round), round.answerAt === null ? round.heardAt + silenceMs : null].filter((moment) => moment !== null);
 
-  return Math.min(...moments.filter((moment) => moment !== null));
+  return moments.length === 0 ? null : Math.min(...moments);
 }

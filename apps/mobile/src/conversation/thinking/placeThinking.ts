@@ -2,18 +2,21 @@ import type { ConversationDay } from '@/conversation/conversationSource';
 import type { ConversationRow, RowBase } from '@/conversation/rows/conversationRows';
 import type { ThoughtWord } from '@/ui/conversation/thinking/thoughtWords';
 import { motion } from '@/ui/theme';
-import type { FinishedThought, ThinkingState } from './thinkingRound';
+import type { CollapsedThought, ThinkingState } from './thinkingRound';
 
 /** Koule, popisek a řádek textu, dokud Bára přemýšlí. Jediný: klíč drží kouli v chodu po celé kolo. */
 export type ThinkingStageRow = RowBase & { readonly view: 'thinkingStage'; readonly thought: string; readonly words: readonly ThoughtWord[] };
 
 /** Sbalené „Přemýšlela X s“ nad odpovědí. `fresh`: doběhlo právě teď, řádek se ukáže plynule. */
-export type ThinkingTraceRow = RowBase & { readonly view: 'thinkingTrace'; readonly thought: FinishedThought; readonly fresh: boolean };
+export type ThinkingTraceRow = RowBase & { readonly view: 'thinkingTrace'; readonly thought: CollapsedThought; readonly fresh: boolean };
 
 /** Řádek přemýšlení nemá vlastní záznam ani nic, co by Bára četla nahlas. */
 const silentRow = { author: 'assistant', text: '', arriving: false, complete: true, final: true } as const;
 
 const STAGE_KEY = 'thinking-stage';
+
+/** Bára právě přemýšlí a je to vidět. */
+export const showsThinking = (rows: readonly ConversationRow[]) => rows.some((row) => row.view === 'thinkingStage');
 
 const storedThoughts = (pages: readonly ConversationDay[]) =>
   new Map(
@@ -33,7 +36,7 @@ const storedThoughts = (pages: readonly ConversationDay[]) =>
  * (35d). Co není v řádcích, neřekne ani čtečka a karta tahu počká s ním (`cardReveal`).
  */
 export function placeThinking(rows: readonly ConversationRow[], pages: readonly ConversationDay[], { round, finished }: ThinkingState): readonly ConversationRow[] {
-  const thoughts = new Map([...finished, ...storedThoughts(pages)]);
+  const thoughts = new Map<string, CollapsedThought>([...finished, ...storedThoughts(pages)]);
   const playing = round?.turnId ?? null;
   const placed = new Set<string>();
   const shown = rows

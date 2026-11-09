@@ -21,7 +21,7 @@ import { conversationRows, renderRow, shownProposals, type ConversationRow } fro
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
-import { placeThinking } from './thinking/placeThinking';
+import { placeThinking, showsThinking } from './thinking/placeThinking';
 import { useConversation } from './useConversation';
 
 const noop = () => undefined;
@@ -54,7 +54,7 @@ function Conversation({ userId, companyId }: Props) {
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
   );
-  const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
+  const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns, thinking.round?.turnId ?? null);
   const reportSeen = useReportSeen(seen, rows, seenLimit, focused);
   // Seznam je do dojetí k nejnovějšímu skrytý i čtečce.
   const pinned = usePinnedCard({ rows, stateOf: cards.stateOf, list: startAtNewest.ref, settled: !startAtNewest.accessibilityElementsHidden, focused });
@@ -67,6 +67,7 @@ function Conversation({ userId, companyId }: Props) {
     [notePinned, reportSeen],
   );
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
+  const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
@@ -85,7 +86,7 @@ function Conversation({ userId, companyId }: Props) {
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
         <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           <ConversationHeader
-            baraState={rows.some(speaking) ? 'speaking' : 'silent'}
+            baraState={rows.some(speaking) ? 'speaking' : quietState}
             action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: noop }}
           />
           {pages === null ? (

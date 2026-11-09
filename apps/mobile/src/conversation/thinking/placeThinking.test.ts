@@ -10,7 +10,7 @@ vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock'
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 const TURN = 'turn-1';
-const LIVE = { text: 'Mrknu do kalendáře.', durationMs: 2_000 };
+const LIVE = { text: 'Mrknu do kalendáře.', durationMs: 2_000, startedAt: 0 };
 
 const entry = (seq: number, author: ConversationEntry['author'], text: string | null, turn: string | null = null): ConversationEntry => ({
   id: `entry-${seq}`,
@@ -49,7 +49,7 @@ const round = (overrides: Partial<ThinkingRound> = {}): ThinkingRound => ({
 
 const placed = (pages: ConversationDay[], state: ThinkingState) => placeThinking(conversationRows(pages, null, 2), pages, state);
 const views = (pages: ConversationDay[], state: ThinkingState) => placed(pages, state).map((row) => row.view);
-const finished = (thought = LIVE): ThinkingState => ({ round: null, finished: new Map([[TURN, thought]]) });
+const finished = (thought = LIVE): ThinkingState => ({ ...noThinking, finished: new Map([[TURN, thought]]) });
 
 it('bez přemýšlení řádky zůstanou, jak jsou', () => {
   expect(views([day(question, answer)], noThinking)).toEqual(['tradesman', 'assistant']);
@@ -95,7 +95,7 @@ it('před objevením koule není řádek, po něm je koule na konci rozhovoru', 
 });
 
 it('odpověď přehrávaného tahu počká, koule stojí nad první věcí tahu a sbalený řádek ještě není', () => {
-  const live = { round: round(), finished: new Map([[TURN, LIVE]]) };
+  const live = { ...noThinking, round: round(), finished: new Map([[TURN, LIVE]]) };
 
   expect(views([day(question, answer)], live)).toEqual(['tradesman', 'thinkingStage']);
   expect(views([day(question, card)], live)).toEqual(['tradesman', 'thinkingStage', 'block']);

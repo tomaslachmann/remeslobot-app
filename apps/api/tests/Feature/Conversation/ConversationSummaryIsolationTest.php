@@ -116,3 +116,13 @@ it('zastaralé shrnutí nepřepíše novější: pozdní nebo opakovaný běh se
         ->and($first->data['code'] ?? null)->toBe('summary_moved')
         ->and(ConversationSummaries::kept($company->id, $me)?->text)->toBe('Novější paměť.');
 });
+
+it('když shrnutí mezitím zmizelo (výmaz), starší běh ho znovu nezaloží', function () {
+    [$company] = Companies::two();
+    $me = Proposals::tradesman($company);
+
+    $late = ConversationSummaries::keep($company->id, $me, 1, 30, 'Běh z doby před výmazem.', 20);
+
+    expect($late->data['code'] ?? null)->toBe('summary_moved')
+        ->and(ConversationSummaries::kept($company->id, $me))->toBeNull();
+});

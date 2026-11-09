@@ -73,6 +73,7 @@ it('vypnuté shrnutí se v tahu neobjeví a platí okno', function () {
 
 it('tah nevidí shrnutí kolegy', function () {
     $colleague = Proposals::tradesman($this->scene->company);
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 3);
     Conversations::assistantTexts($this->scene->company, $colleague, 1);
     ConversationSummaries::keep($this->scene->company->id, $colleague, 1, 1, 'Poznámky kolegy.');
 
@@ -100,11 +101,11 @@ it('když shrnutí stojí, má historie po něm strop', function () {
         ->and(summaryHistory($conversation))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(26, 65)));
 });
 
-it('shrnutí, které sahá až za první vstup tahu, se nepoužije a platí okno', function () {
+it('shrnutí, které sahá až k prvnímu vstupu tahu nebo za něj, se nepoužije a platí okno', function (int $toSeq) {
     Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 5);
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Co Novákovi?']);
     Conversations::assistantTexts($this->scene->company, $this->scene->workerId, 20);
-    ConversationSummaries::keep($this->scene->company->id, $this->scene->workerId, 1, 15);
+    ConversationSummaries::keep($this->scene->company->id, $this->scene->workerId, 1, $toSeq);
     $model = FakeModel::swap([Reply::withText('Dlažbu.')]);
 
     TradesmanTurns::run($this->scene);
@@ -112,4 +113,4 @@ it('shrnutí, které sahá až za první vstup tahu, se nepoužije a platí okno
     $conversation = summaryConversation($model);
     expect($conversation)->not->toHaveKey('history_summary')
         ->and(summaryHistory($conversation))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(1, 5)));
-});
+})->with(['přesně první vstup' => 6, 'za prvním vstupem' => 15]);

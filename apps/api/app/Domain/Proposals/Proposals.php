@@ -180,13 +180,19 @@ final readonly class Proposals
      */
     private function customerRoomsOf(array $proposals): array
     {
+        $subjectIds = [];
+        foreach ($proposals as $proposal) {
+            $subjectIds[$proposal->subject_type][$proposal->subject_id] = $proposal->subject_id;
+        }
+        $ofSubjects = [];
+        foreach ($subjectIds as $type => $ids) {
+            $ofSubjects[$type] = $this->subjects->get($type)->roomIds(array_values($ids));
+        }
         $roomIds = [];
-        foreach (collect($proposals)->groupBy('subject_type') as $type => $group) {
-            $ofSubject = $this->subjects->get((string) $type)->roomIds(array_values($group->pluck('subject_id')->unique()->all()));
-            foreach ($group as $proposal) {
-                if (isset($ofSubject[$proposal->subject_id])) {
-                    $roomIds[$proposal->id] = $ofSubject[$proposal->subject_id];
-                }
+        foreach ($proposals as $proposal) {
+            $roomId = $ofSubjects[$proposal->subject_type][$proposal->subject_id] ?? null;
+            if ($roomId !== null) {
+                $roomIds[$proposal->id] = $roomId;
             }
         }
         $rooms = RoomCustomer::ofRooms(array_values(array_unique($roomIds)));

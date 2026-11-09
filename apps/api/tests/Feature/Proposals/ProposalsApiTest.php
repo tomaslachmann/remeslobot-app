@@ -67,17 +67,18 @@ it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a č
 
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals");
     $turn = fn (string $id) => Proposals::load(Companies::find($this->company), $id)->turn_id;
+    $customer = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/rooms/{$this->room}")->assertOk()->json('person');
 
     $list->assertOk()->assertExactJson(['proposals' => [
         [
-            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room, 'turn_id' => $turn($question),
+            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room, 'customer' => $customer, 'turn_id' => $turn($question),
             'payload' => ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']],
             'appointments' => [],
             'answer_options' => [['option' => 'zítra'], ['option' => 'v pátek']], 'free_text_field' => 'text',
             'requires_signature' => false, 'created_at' => '2026-11-09T08:15:00Z',
         ],
         [
-            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room, 'turn_id' => $turn($approval),
+            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room, 'customer' => $customer, 'turn_id' => $turn($approval),
             'payload' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
             'appointments' => [],
             'answer_options' => [['decision' => 'approve'], ['decision' => 'decline']], 'free_text_field' => null,

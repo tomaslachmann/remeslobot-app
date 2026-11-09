@@ -1041,7 +1041,10 @@ export interface components {
             free_text_field: string | null;
             requires_signature: boolean;
             created_at: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Místnost zákazníka, do které od karty vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.
+             */
             room_id: string | null;
             /** Format: uuid */
             turn_id: string | null;
@@ -1053,6 +1056,21 @@ export interface components {
                 channel: string;
                 received_at: string;
                 customer_short?: string;
+            };
+            /** @description Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla. */
+            customer?: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+                short_name: string | null;
+                initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
+                identifier: string | null;
             };
         };
         /** OpenProposalsResource */
@@ -1086,6 +1104,7 @@ export interface components {
                     message_id: string;
                     attempt: number;
                     text?: string;
+                    channel?: string;
                 };
             } | {
                 /** @enum {string} */

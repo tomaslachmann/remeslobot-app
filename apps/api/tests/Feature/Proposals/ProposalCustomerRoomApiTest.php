@@ -3,10 +3,10 @@
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\Rooms\Actions\AssignRoom;
-use App\Support\Database\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -131,19 +131,20 @@ it('návrh z rozhovoru místnost ani zákazníka nemá', function () {
     expect(listedCustomerRooms($this)->json('proposals.0'))->toHaveKey('room_id', null)->not->toHaveKey('customer');
 });
 
-it('firma A u návrhu nevidí místnost ani jméno zákazníka firmy B', function () {
-    $other = Companies::create('Novák instalace');
-    People::create($other, 'Tajný Zákazník', ROOM_CUSTOMER_PHONE);
-    $foreignRoom = Proposals::room($other, ROOM_CUSTOMER_PHONE);
-    raiseCustomerNotice($this, Proposals::room($this->company, '+420731000999'));
-    // Návrh firmy A, který by na cizí místnost mířil, kdyby ji RLS pustilo.
-    DB::connection(Connections::OWNER)->table('proposals')->where('company_id', $this->company->id)->update(['subject_id' => $foreignRoom]);
+it('firma A u návrhu nevidí místnost ani jméno zákazníka firmy B', function (string $subjectType) {
+    $scene = Appointments::scene(Companies::create('Novák instalace'), '602333444');
+    $person = customerWithRoom($scene->company, 'Tajný Zákazník', ROOM_CUSTOMER_PHONE);
+    $foreignRoom = Proposals::room($scene->company, ROOM_CUSTOMER_PHONE);
+    $subject = $subjectType === 'room' ? $foreignRoom : appointmentOf($scene, $person);
+    $notice = raiseCustomerNotice($this, Proposals::room($this->company, '+420731000999'));
+    // Návrh firmy A, který na cizí subjekt míří: uložený odkaz RLS neprojde a ven se nedostane.
+    CompanyActions::run($this->company, new RunStatement('update proposals set subject_type = ?, subject_id = ? where id = ?', [$subjectType, $subject, $notice]));
 
     $list = listedCustomerRooms($this);
 
-    expect($list->json('proposals.0'))->toHaveKey('room_id', null)->not->toHaveKey('customer')
-        ->and($list->getContent())->not->toContain($foreignRoom)->not->toContain('Tajný Zákazník');
-});
+    expect($list->json('proposals.0'))->toHaveKey('id', $notice)->toHaveKey('room_id', null)->not->toHaveKey('customer')
+        ->and($list->getContent())->not->toContain($foreignRoom)->not->toContain('Tajný Zákazník')->not->toContain($person);
+})->with(['místnost' => 'room', 'termín' => 'appointment']);
 
 it('cizí návrh ve výpisu není, ani jeho zákazník', function () {
     $other = Companies::create('Novák instalace');
@@ -183,6 +184,7 @@ it('výpis se počtem dotazů nemění s počtem návrhů a zákazníků', funct
     }
 
     expect(count(listedCustomerRooms($this)->json('proposals')))->toBe(15)
+        ->and($few)->toBeGreaterThan(0)
         ->and($queries())->toBe($few);
 });
 

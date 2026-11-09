@@ -25,7 +25,7 @@ use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
- * Čtecí nástroj `free_time(from, to)` (#219, „Kdy mám volno?“): celá volná okna řemeslníka ve dnech
+ * Čtecí nástroj `get_free_time(from, to)` (#219, „Kdy mám volno?“): celá volná okna řemeslníka ve dnech
  * od–do z kalendáře ({@see Availability}, #26) jako blok volna. Kalendář je vždy uživatele, za
  * kterého parťák jedná. Okno, které už začalo, ukáže od teď; co už proběhlo, ne.
  *
@@ -37,7 +37,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class FreeTimeTool implements Free, TurnTool
 {
-    public const string NAME = 'free_time';
+    public const string NAME = 'get_free_time';
 
     private const string DESCRIPTION = 'Kdy má řemeslník volno: celá volná okna v jeho pracovní době mezi termíny, ve dnech od–do (nejvýš 31 dní). '
         .'Když rozsah neřekne, vezmi dnešek a šest dalších dní. Řemeslník okna uvidí jako blok volna.';

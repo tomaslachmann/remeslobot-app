@@ -21,10 +21,10 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Čtecí nástroj subjektu `job_status(job_id)` (#345, část 4c; zakladatel 4. 11. 2026: „Nástroje
- * open_jobs + job_status“): stav jedné zakázky zákazníka tahu a její termíny. Zakázka má tvar jako
- * v nástroji `open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
- * model zná jen z `open_jobs` (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“).
+ * Čtecí nástroj subjektu `get_job_status(job_id)` (#345, část 4c): stav jedné
+ * zakázky zákazníka tahu a její termíny. Zakázka má tvar jako
+ * v nástroji `list_open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
+ * model zná jen z `list_open_jobs` (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“).
  *
  * Zákazník je zákazník místnosti tahu, nikdy argument modelu. Zakázku jiného zákazníka odmítne
  * brána ({@see JobPerson}: zákazník načtené zakázky ≠ rozsah režimu, `OTHER_CUSTOMER`) a nástroj
@@ -34,15 +34,15 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class JobStatusTool implements Free, TurnTool
 {
-    public const string NAME = 'job_status';
+    public const string NAME = 'get_job_status';
 
-    public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Přečti zakázky nástrojem open_jobs a pošli ID odtud.';
+    public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Přečti zakázky nástrojem list_open_jobs a pošli ID odtud.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti a její termíny (id, state, části s časem). '
-        .'ID zakázky vezmi z nástroje open_jobs. Termíny zakázky open_jobs nevrací; jestli zakázka termín má, zjistíš jen tady.';
+        .'ID zakázky vezmi z nástroje list_open_jobs. Termíny zakázky list_open_jobs nevrací; jestli zakázka termín má, zjistíš jen tady.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z nástroje open_jobs."}'
+        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z nástroje list_open_jobs."}'
         .'},"required":["job_id"]}';
 
     public function name(): string

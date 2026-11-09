@@ -7,7 +7,7 @@ use App\Domain\Jobs\JobLookup;
 
 /**
  * Zakázky zákazníka tahu pro model (#345 G5, část 4c): jediný tvar zakázky (`id`, `title`,
- * `status`) pro čtecí nástroje subjektu `open_jobs` a `job_status`, aby model viděl zakázku
+ * `status`) pro čtecí nástroje subjektu `list_open_jobs` a `get_job_status`, aby model viděl zakázku
  * v obou stejně a `id` mohl poslat dalšímu nástroji. Kontext tahu (vrstva 5) zakázky nenese:
  * model je čte jen nástrojem (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“). Čte ve firmě
  * z `CompanyContext::run()` volajícího (RLS).

@@ -17,13 +17,13 @@ use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
 /**
- * Čtecí nástroj `month_schedule(month)` (#219, „Jak vypadá listopad?“): termíny řemeslníka v celém
+ * Čtecí nástroj `get_month_schedule(month)` (#219, „Jak vypadá listopad?“): termíny řemeslníka v celém
  * kalendářním měsíci jako blok měsíce. Kalendář je vždy uživatele, za kterého parťák jedná. Jen v rozhovoru s
  * řemeslníkem; třída rizika je čtení.
  */
 final readonly class MonthScheduleTool implements Free, TurnTool
 {
-    public const string NAME = 'month_schedule';
+    public const string NAME = 'get_month_schedule';
 
     private const string DESCRIPTION = 'Termíny řemeslníka v celém kalendářním měsíci (listopad, příští měsíc…): '
         .'čas, zákazník, zakázka, druh a jestli je domluvený. Řemeslník je uvidí jako blok měsíce.';

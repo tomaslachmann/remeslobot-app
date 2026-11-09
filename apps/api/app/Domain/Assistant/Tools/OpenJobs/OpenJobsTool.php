@@ -17,10 +17,10 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Čtecí nástroj subjektu `open_jobs()` (#345 G5, část 4c; zakladatel 4. 11. 2026: „Nástroje
- * open_jobs + job_status“): aktuální otevřené zakázky zákazníka tahu ({@see CustomerJobs}). Kontext
+ * Čtecí nástroj subjektu `list_open_jobs()` (#345 G5, část 4c): aktuální otevřené
+ * zakázky zákazníka tahu ({@see CustomerJobs}). Kontext
  * tahu je nenese, model je zná jen odsud (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“). Podle
- * nich posoudí, ke které zakázce žádost patří (G5), a jejich `id` pošle `job_status`
+ * nich posoudí, ke které zakázce žádost patří (G5), a jejich `id` pošle `get_job_status`
  * a `hold_appointment`.
  *
  * Zákazník je vždy zákazník místnosti tahu, nikdy argument modelu; nástroj žádný argument nemá.
@@ -29,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class OpenJobsTool implements Free, TurnTool
 {
-    public const string NAME = 'open_jobs';
+    public const string NAME = 'list_open_jobs';
 
     private const string DESCRIPTION = 'Otevřené zakázky zákazníka z místnosti (id, title, status). Zakázky zákazníka znáš jen odsud: '
         .'přečti je, než posoudíš, ke které zakázce žádost patří, a než pošleš job_id jinému nástroji.';

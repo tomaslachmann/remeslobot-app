@@ -7,6 +7,7 @@ use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
@@ -20,6 +21,7 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnHandoff;
 use App\Support\Tenancy\CompanyContext;
@@ -52,6 +54,7 @@ final readonly class TurnLoop
         private TurnQuestion $questions,
         private TurnSources $sources,
         private TurnStop $stop,
+        private TurnTools $tools,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -78,6 +81,7 @@ final readonly class TurnLoop
         } else {
             try {
                 [$prompt, $reply] = $this->restore($turn, (string) $last->model_call_id);
+                $this->requireCatalogued($prompt);
             } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion $e) {
                 $this->fallBack($turn, $subject, $inputs, FallbackReason::UnrecoverableRecord, 'Rozpracovaný tah nejde obnovit: '.$e->getMessage());
 
@@ -147,6 +151,24 @@ final readonly class TurnLoop
         $call = CompanyContext::run($turn->companyId, fn () => ModelCalls::restore($modelCallId));
 
         return [$call->prompt, $call->reply ?? throw new InvalidArgumentException("Záznam volání {$modelCallId} nemá odpověď.")];
+    }
+
+    /**
+     * Obnovený tah pokračuje s nástroji z uloženého volání modelu. Když katalog některý z nich po
+     * nasazení už nemá (přejmenování #800), Bára by dál volala jména, která neexistují, a uložené
+     * rozhodnutí brány by provedení shodilo. Takový tah nejde věrně dokončit: končí zálohou
+     * jako každý záznam, který nejde obnovit, a nic se neprovede naslepo. Hotové tahy se znovu
+     * neběží, staré jméno v jejich krocích je jen historie.
+     *
+     * @throws InvalidArgumentException když katalog některý nástroj uloženého volání nemá
+     */
+    private function requireCatalogued(Prompt $prompt): void
+    {
+        $gone = array_diff(array_map(fn (Tool $tool) => $tool->name, $prompt->tools), $this->tools->names());
+
+        if ($gone !== []) {
+            throw new InvalidArgumentException('Nástroje uloženého volání už katalog nemá: '.implode(', ', $gone).'.');
+        }
     }
 
     private function inputs(AssistantTurn $turn, TurnSubject $subject): TurnInputs

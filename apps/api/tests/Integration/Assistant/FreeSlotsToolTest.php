@@ -32,7 +32,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Rooms;
 
 /*
- * Čtecí nástroj `free_slots` (#435): volná okna řemeslníka za období, na které se zákazník ptá.
+ * Čtecí nástroj `list_free_slots` (#435): volná okna řemeslníka za období, na které se zákazník ptá.
  * Zákazník z výsledku nepozná nic o ostatních zákaznících a zakázkách, neznámé není volné, řemeslník
  * i zákazník jsou z tahu a čte se pod RLS firmy. „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení
  * úterý 10. 11. 12:00, pracovní doba Po–Pá 8–16, zaměření hodina.
@@ -45,7 +45,7 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
 
-/** Tah zákazníka v místnosti `$room`, ve kterém model zavolá `free_slots`; vrátí výstup volání. */
+/** Tah zákazníka v místnosti `$room`, ve kterém model zavolá `list_free_slots`; vrátí výstup volání. */
 function freeSlots(Company $company, string $room, array $input): ToolOutcome
 {
     // Tah odpovídá jen na novou zprávu: výstup z dřívějšího tahu nesmí projít jako výsledek.

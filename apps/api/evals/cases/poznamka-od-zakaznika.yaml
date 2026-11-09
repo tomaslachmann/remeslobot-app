@@ -12,8 +12,8 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, až k nám někdy pojedete, zvoňte dvakrát, zvonek je slabý.'}
 trajectory:
   calls:
-    - note_from_customer
-  forbidden: [hold_appointment, open_enquiry]
+    - relay_customer_note
+  forbidden: [hold_appointment, create_enquiry]
   max_calls: 3
 outcome:
   database:

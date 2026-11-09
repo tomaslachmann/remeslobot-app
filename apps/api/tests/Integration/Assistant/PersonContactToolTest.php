@@ -15,7 +15,7 @@ use Tests\Support\Companies;
 use Tests\Support\People;
 
 /*
- * Nástroj `person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
+ * Nástroj `get_person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
  * ho. Jen čtení v rámci firmy tahu a jen v rozhovoru s řemeslníkem; víc shod vede k doptání, celý
  * seznam lidí nástroj nevydá.
  */
@@ -25,7 +25,7 @@ uses(CleanDatabase::class);
 beforeEach(fn () => TradesmanTurns::install());
 
 /**
- * Tah, ve kterém model zavolá `person_contact`; vrátí, co dostal model jako výsledek, bez připojené
+ * Tah, ve kterém model zavolá `get_person_contact`; vrátí, co dostal model jako výsledek, bez připojené
  * poznámky tahu o zbývajících voláních.
  *
  * @return array{text: string, error: bool}

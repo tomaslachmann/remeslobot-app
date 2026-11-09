@@ -56,7 +56,7 @@ use LogicException;
  * takže založenou poptávku nejde vrátit spolu s termínem a zavřít ji by znamenalo vymyslet jí stav
  * a důvod. Řemeslník ji uvidí v předání tahu (žádná otázka ho nenahradila). Model dostane
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky; ke které zakázce
- * žádost patří, posuzuje model (G5) podle zakázek z nástroje `open_jobs` (kontext tahu je nenese,
+ * žádost patří, posuzuje model (G5) podle zakázek z nástroje `list_open_jobs` (kontext tahu je nenese,
  * zakladatel 4. 11. 2026: „Zakázky jen nástrojem“), kód to nehádá.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
@@ -64,7 +64,7 @@ use LogicException;
  *
  * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
  * řemeslníka, tvrzení oporu nedá a Bára zákazníkovi řekne, že to ověří.
- * Volná okna a časy z `free_slots` řekne zákazníkovi tvrzením `free_window` (#711).
+ * Volná okna a časy z `list_free_slots` řekne zákazníkovi tvrzením `free_window` (#711).
  * TODO(#673): termín, který řemeslník potvrdí z karty, zákazníkovi zatím nikdo nepotvrdí; tam patří
  * i délka práce, když ji zákazník neřekl (`minutes: null`).
  */
@@ -94,11 +94,11 @@ final readonly class HoldAppointmentTool implements TurnTool
         $schema = StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
             'parts' => ['type' => 'array', 'description' => 'Části termínu po sobě; zaměření má jednu.', 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
-            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu, nebo job_id z výsledku open_enquiry). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
+            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem list_open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu, nebo job_id z výsledku create_enquiry). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
         ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z free_slots. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z list_free_slots. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string

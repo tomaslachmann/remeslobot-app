@@ -16,8 +16,8 @@ use Tests\Support\Evals\TestDirectories;
 
 /*
  * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečnými případy
- * `termin-k-zakazce` a `stav-zakazky` s fake modelem: `hold_appointment` i `job_status` projdou
- * jen s ID zakázky, kterou založil seed a parťák si ji přečetl přes `open_jobs`; vymyšlené ID ani
+ * `termin-k-zakazce` a `stav-zakazky` s fake modelem: `hold_appointment` i `get_job_status` projdou
+ * jen s ID zakázky, kterou založil seed a parťák si ji přečetl přes `list_open_jobs`; vymyšlené ID ani
  * `null` případ neprojdou.
  */
 
@@ -32,7 +32,7 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** ID zakázky z výsledku `open_jobs` (JSON obálka; za ní tah připojí počet zbývajících volání). */
+/** ID zakázky z výsledku `list_open_jobs` (JSON obálka; za ní tah připojí počet zbývajících volání). */
 function foundJob(Prompt $prompt): string
 {
     $result = explode("\n\n", $prompt->messages[2]->content[0]->content)[0];
@@ -100,7 +100,7 @@ it('termin-k-zakazce neprojde s vymyšleným job_id ani s null', function (Closu
     'null' => [fn (string $found) => null],
 ]);
 
-it('stav-zakazky projde, když job_status dostane ID zakázky ze seedu', function () {
+it('stav-zakazky projde, když get_job_status dostane ID zakázky ze seedu', function () {
     $run = seedCaseRun('stav-zakazky', JobStatusTool::NAME, fn (string $found) => ['job_id' => $found], passes: true);
 
     expect($run['failures'])->toBe([]);
@@ -110,5 +110,5 @@ it('stav-zakazky neprojde s vymyšleným job_id', function () {
     $run = seedCaseRun('stav-zakazky', JobStatusTool::NAME, fn (string $found) => ['job_id' => '0195f3a0-0000-7000-8000-000000000000'], passes: false);
 
     expect($run['failures'])->toHaveCount(1)
-        ->and($run['failures'][0])->toStartWith('nezavolal v pořadí 2. job_status {"job_id":"');
+        ->and($run['failures'][0])->toStartWith('nezavolal v pořadí 2. get_job_status {"job_id":"');
 });

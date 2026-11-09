@@ -99,7 +99,7 @@ it('zpráva o novém návrhu nenese nic než druh: slovník jiná pole nepustí 
 
 it('slovník streamu pustí do aplikace z tahu jen přemýšlení, text_delta, done a error', function () {
     $validator = conversationValidator();
-    $toolCall = ['type' => 'turn_event', 'turn_id' => 'tah-1', 'event' => ['type' => 'tool_call_start', 'tool_call_id' => 'call_1', 'index' => 0, 'name' => 'free_time']];
+    $toolCall = ['type' => 'turn_event', 'turn_id' => 'tah-1', 'event' => ['type' => 'tool_call_start', 'tool_call_id' => 'call_1', 'index' => 0, 'name' => 'get_free_time']];
 
     expect($validator->validate(json_decode(json_encode($toolCall, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'))->isValid())->toBeFalse();
 });

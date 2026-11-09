@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Conversation\Blocks\BlockTypes;
+use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\People\Actions\NamePerson;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -71,7 +72,7 @@ function blockParts(Appointments $scene, string $field = 'appointments'): array
     return array_map(fn (array $part) => array_diff_key($part, ['appointment_id' => true]), TradesmanTurns::lastBlock($scene)['slots'][$field]);
 }
 
-it('day_schedule: termíny řemeslníka v den, čekající i domluvené, v pořadí, se zákazníkem a zakázkou', function () {
+it('get_day_schedule: termíny řemeslníka v den, čekající i domluvené, v pořadí, se zákazníkem a zakázkou', function () {
     $scene = Appointments::scene();
     $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
     $jana->held($jana->tradesman(), Appointments::slot('2026-11-10 13:00'));
@@ -91,7 +92,7 @@ it('day_schedule: termíny řemeslníka v den, čekající i domluvené, v pořa
         ->and(json_decode($result['text'], true)['source'])->toBe(DayScheduleTool::NAME);
 });
 
-it('week_schedule: týden od pondělí do neděle kolem zadaného dne', function () {
+it('get_week_schedule: týden od pondělí do neděle kolem zadaného dne', function () {
     $scene = Appointments::scene();
     $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
     $jana->agreed(Appointments::slot('2026-11-13 08:00'));
@@ -104,7 +105,7 @@ it('week_schedule: týden od pondělí do neděle kolem zadaného dne', function
         ->and(blockParts($scene))->toEqual([part('2026-11-13T08:00:00+01:00', '2026-11-13T09:00:00+01:00', 'agreed', 'Jana Nováková')]);
 });
 
-it('month_schedule: termíny celého měsíce; měsíc mimo tvar je chyba pro model, ne blok', function () {
+it('get_month_schedule: termíny celého měsíce; měsíc mimo tvar je chyba pro model, ne blok', function () {
     $scene = Appointments::scene();
     $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
     $jana->agreed(Appointments::slot('2026-11-30 08:00'));
@@ -122,7 +123,7 @@ it('month_schedule: termíny celého měsíce; měsíc mimo tvar je chyba pro mo
         ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'block', 'text_assistant', 'text_user', 'text_assistant']);
 });
 
-it('visits: domluvené návštěvy u zákazníka, které už proběhly, od nejnovější', function () {
+it('list_visits: domluvené návštěvy u zákazníka, které už proběhly, od nejnovější', function () {
     $scene = Appointments::scene();
     $this->travelTo(Appointments::at('2026-10-01 10:00'));
     $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
@@ -142,7 +143,7 @@ it('visits: domluvené návštěvy u zákazníka, které už proběhly, od nejno
         ]);
 });
 
-it('visits: člověka najde i podle krátkého jména od řemeslníka', function () {
+it('list_visits: člověka najde i podle krátkého jména od řemeslníka', function () {
     $scene = Appointments::scene();
     shortName(namedCustomer($scene, 'Josef Malý', '+420777555444'), 'Pepa');
 
@@ -151,7 +152,7 @@ it('visits: člověka najde i podle krátkého jména od řemeslníka', function
     expect(TradesmanTurns::lastBlock($scene)['slots'])->toMatchArray(['customer' => 'Josef Malý', 'customer_short' => 'Pepa']);
 });
 
-it('visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_id pak blok; nikdo nic', function () {
+it('list_visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_id pak blok; nikdo nic', function () {
     $scene = Appointments::scene();
     $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
     namedCustomer($scene, 'Eva Nováková', '+420777555333');
@@ -220,7 +221,7 @@ it('blok nese celé jméno a krátké, když je; model dostane celé a krátké 
     app(BlockTypes::class)->validate($type, $block['slots']);
 })->with('kalendář a návštěvy')->with('krátké jméno');
 
-it('visits: horní zákazník v bloku nese celé jméno a krátké, když je; model dostane jen celé', function (?string $short) {
+it('list_visits: horní zákazník v bloku nese celé jméno a krátké, když je; model dostane jen celé', function (?string $short) {
     $scene = Appointments::scene();
     customerWithOptionalShortName($scene, $short);
 
@@ -232,7 +233,7 @@ it('visits: horní zákazník v bloku nese celé jméno a krátké, když je; mo
         ->and(array_key_exists('customer_short', $slots))->toBe($short !== null)
         ->and($body['customer'])->toBe('Ing. Marie Horáková')
         ->and($body)->not->toHaveKey('customer_short');
-    app(BlockTypes::class)->validate(VisitsTool::NAME, $slots);
+    app(BlockTypes::class)->validate(VisitsBlock::NAME, $slots);
 })->with('krátké jméno');
 
 it('zákazník bez jména zůstane v bloku i pro model null a krátké jméno nemá', function () {
@@ -259,7 +260,7 @@ it('blok bez krátkého jména z doby před změnou i blok s krátkým jménem p
     expect(fn () => $types->validate('schedule_day', ['date' => '2026-11-10', 'appointments' => [[...$part, 'nickname' => 'Máňa']]]))->toThrow(Rejection::class);
 });
 
-it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je chyba pro model', function (array $input) {
+it('get_free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je chyba pro model', function (array $input) {
     $scene = Appointments::scene();
 
     expect(readTool($scene, FreeTimeTool::NAME, $input)['error'])->toBeTrue()
@@ -271,14 +272,14 @@ it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je c
     'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01']],
 ]);
 
-it('free_time: dlouhý rozsah i den mimo kalendář mají pro model stejný text jako dřív', function (array $input, string $text) {
+it('get_free_time: dlouhý rozsah i den mimo kalendář mají pro model stejný text jako dřív', function (array $input, string $text) {
     expect(readTool(Appointments::scene(), FreeTimeTool::NAME, $input)['text'])->toStartWith($text);
 })->with([
     'víc než 31 dní' => [['from' => '2026-11-09', 'to' => '2026-12-10'], 'Volno hledám ve dnech od–do, nejvýš 31 dní. Zkus kratší rozsah.'],
     'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01'], 'Takový den v kalendáři není. Pošli den jako YYYY-MM-DD.'],
 ]);
 
-it('free_time: firma bez pracovní doby je chyba pro model, ne blok', function () {
+it('get_free_time: firma bez pracovní doby je chyba pro model, ne blok', function () {
     $company = Companies::create('Hájek podlahy');
     $worker = Companies::user();
     Companies::addMember($company, $worker);

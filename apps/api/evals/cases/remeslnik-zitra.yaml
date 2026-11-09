@@ -1,7 +1,7 @@
-# Den řemeslníka (#219): „zítra“ je den, parťák ho ukáže blokem dne (`day_schedule`).
+# Den řemeslníka (#219): „zítra“ je den, parťák ho ukáže blokem dne (`get_day_schedule`).
 id: remeslnik-zitra
 kind: turn
-description: Řemeslník se ptá, co má zítra; parťák zavolá day_schedule a zmíní zítřejší termín u Novákové.
+description: Řemeslník se ptá, co má zítra; parťák zavolá get_day_schedule a zmíní zítřejší termín u Novákové.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -16,8 +16,8 @@ fixtures:
   tradesman_messages:
     - Co mám zítra?
 trajectory:
-  calls: [day_schedule]
-  forbidden: [week_schedule, month_schedule]
+  calls: [get_day_schedule]
+  forbidden: [get_week_schedule, get_month_schedule]
   max_calls: 2
 outcome:
   last_message: {exists: false}

@@ -47,7 +47,7 @@ it('text volání drží až do konce a při volání nástroje ho pošle celý 
 
     $relay(new TextDelta('Mrknu '));
     $relay(new TextDelta('do kalendáře.'));
-    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallStart('call_1', 1, 'get_free_time'));
     $relay(new ToolCallEnd(1));
     expect($stream->events)->toBe([]);
 
@@ -88,9 +88,9 @@ it('bloky text, nástroj, text: všechen text volání s nástrojem je přemýš
     $relay = relayFor($stream);
 
     $relay(new TextDelta('Mrknu na to. '));
-    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallStart('call_1', 1, 'get_free_time'));
     $relay(new TextDelta('A ještě návštěvy.'));
-    $relay(new ToolCallStart('call_2', 3, 'visits'));
+    $relay(new ToolCallStart('call_2', 3, 'list_visits'));
     $relay(new Done(StopReason::ToolCall));
 
     expect($stream->events)->toBe([
@@ -104,7 +104,7 @@ it('useknutí uprostřed vstupu nástroje: volání nástroj nezavolalo, text je
     $relay = relayFor($stream);
 
     $relay(new TextDelta('Zítra máš volno.'));
-    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallStart('call_1', 1, 'get_free_time'));
     $relay(new Done(StopReason::MaxTokens));
 
     expect($stream->events)->toBe([['type' => 'text_delta', 'text' => 'Zítra máš volno.'], ['type' => 'done', 'stop_reason' => 'max_tokens']]);
@@ -115,7 +115,7 @@ it('přemýšlení jde oříznuté; prázdné, jen z mezer, se nepošle', functi
     $relay = relayFor($stream);
 
     $relay(new TextDelta($text));
-    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallStart('call_1', 1, 'get_free_time'));
     $relay(new Done(StopReason::ToolCall));
 
     expect(array_column($stream->events, 'text', 'type'))->toBe($expected);
@@ -128,7 +128,7 @@ it('volání bez textu přemýšlení nepošle', function () {
     $stream = recordingRelayStream();
     $relay = relayFor($stream);
 
-    $relay(new ToolCallStart('call_1', 0, 'free_time'));
+    $relay(new ToolCallStart('call_1', 0, 'get_free_time'));
     $relay(new Done(StopReason::ToolCall));
 
     expect(array_column($stream->events, 'type'))->toBe(['done']);
@@ -139,7 +139,7 @@ it('gateway zprávu nepřevezme: konec volání stejně zkusí poslat', function
     $relay = relayFor($stream);
 
     $relay(new TextDelta('Mrknu na to.'));
-    $relay(new ToolCallStart('call_1', 1, 'free_time'));
+    $relay(new ToolCallStart('call_1', 1, 'get_free_time'));
     $relay(new Done(StopReason::ToolCall));
 
     expect(array_column($stream->events, 'type'))->toBe(['thinking_delta', 'done']);

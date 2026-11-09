@@ -19,6 +19,10 @@ use App\Support\Registry\Named;
  * Katalog je singleton sestavený už při startu aplikace a žije celý běh workeru: nástroj v
  * konstruktoru nedostane scoped službu (svátky, kontext logu …), resolvuje ji až v {@see run()}
  * (review #379 S7, hlídá `TurnToolsGraphTest`).
+ *
+ * Jméno nástroje čte Bára a podle něj se rozhoduje, co udělá: sloveso napřed a stejné sloveso vždy
+ * znamená totéž. `get_` a `list_` jen čtou, ostatní slovesa jednají (#800). Podstatné jméno bez
+ * slovesa nebo sloveso, které jednou čte a jindy jedná, Báru plete.
  */
 interface TurnTool extends Named
 {

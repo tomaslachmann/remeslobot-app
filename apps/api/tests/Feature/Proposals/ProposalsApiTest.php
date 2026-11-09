@@ -368,7 +368,7 @@ it('vrací uložený payload ve tvaru pro daný druh a room_id místnosti zákaz
     'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3], 'room'],
     'handoff' => ['question', [
         'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => '00000000-0000-4000-8000-000000000001',
-        'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'day_schedule']], 'customer_notified' => false,
+        'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'get_day_schedule']], 'customer_notified' => false,
     ], 'conversation'],
     'appointment_request' => ['question', [
         'kind' => 'appointment_request', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,

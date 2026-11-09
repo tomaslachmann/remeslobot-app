@@ -36,7 +36,7 @@ function sentenceRunTomorrow(): string
 
 it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, otázka řemeslníka jde zvlášť a soudce dostane větu a data, ze kterých vznikla', function () {
     $model = ScriptedModel::swap([
-        'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
+        'turn' => [Reply::withToolCall('get_day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('list_visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
     ]);
 
@@ -62,7 +62,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, otázka řeme
 it('když věta z tahu nevznikne, běh neprojde a soudce nedostane co posoudit', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00', 'Europe/Prague'));
     ScriptedModel::swap([
-        'turn' => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')],
+        'turn' => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')],
         'sentence' => [ChangeSentences::reply('')],
     ]);
 

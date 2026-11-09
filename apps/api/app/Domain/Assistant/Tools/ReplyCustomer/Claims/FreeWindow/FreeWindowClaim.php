@@ -18,10 +18,10 @@ use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
- * Tvrzení `free_window` (#711): Bára zákazníkovi řekne okno z `free_slots` celé („ve středu
+ * Tvrzení `free_window` (#711): Bára zákazníkovi řekne okno z `list_free_slots` celé („ve středu
  * 18. listopadu od 8:00 do 16:00“), nebo čas v něm. Den a hodinu do věty doplní kód, v pásmu firmy.
  *
- * Oporu dá jen okno z výsledku `free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
+ * Oporu dá jen okno z výsledku `list_free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
  * v kalendáři pořád volné a v budoucnu: stejná otázka jako u času, který Bára už nabídla (zakladatel
  * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
  * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
@@ -38,7 +38,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
 {
     public const string NAME = 'free_window';
 
-    private const string DOES_NOT_FIT = 'Tenhle čas se do okna nevejde, nic neodešlo. Podívej se přes free_slots znovu a řekni čas, který se do okna vejde celý, nebo celé okno.';
+    private const string DOES_NOT_FIT = 'Tenhle čas se do okna nevejde, nic neodešlo. Podívej se přes list_free_slots znovu a řekni čas, který se do okna vejde celý, nebo celé okno.';
 
     private const string UNREADABLE_TIME = 'Čas napiš v ISO 8601 s posunem, třeba 2026-11-18T09:00:00+01:00, jinak ho neumíš ověřit. Nic neodešlo.';
 
@@ -51,8 +51,8 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'window_id' => ['type' => 'string', 'description' => 'id okna z výsledku free_slots (windows), které zákazníkovi říkáš.'],
-            'starts_at' => ['type' => ['string', 'null'], 'description' => 'Začátek času v tomhle okně, když zákazníkovi nabízíš konkrétní čas (ISO 8601 s posunem, např. 2026-11-18T09:00:00+01:00); null, když říkáš celé okno. Do okna se musí vejít celý čas podle minutes z free_slots. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 18. listopadu v 9:00“, u celého okna „ve středu 18. listopadu od 8:00 do 16:00“.'],
+            'window_id' => ['type' => 'string', 'description' => 'id okna z výsledku list_free_slots (windows), které zákazníkovi říkáš.'],
+            'starts_at' => ['type' => ['string', 'null'], 'description' => 'Začátek času v tomhle okně, když zákazníkovi nabízíš konkrétní čas (ISO 8601 s posunem, např. 2026-11-18T09:00:00+01:00); null, když říkáš celé okno. Do okna se musí vejít celý čas podle minutes z list_free_slots. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 18. listopadu v 9:00“, u celého okna „ve středu 18. listopadu od 8:00 do 16:00“.'],
         ]);
     }
 

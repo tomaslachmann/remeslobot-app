@@ -50,11 +50,11 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
         ->and($conversation[0])->toMatchArray(['from' => 'tradesman', 'channel' => 'app'])
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
 })->with([
-    'volno' => ['remeslnik-volno', fn () => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')], 2, ['free_time']],
-    'zítra' => ['remeslnik-zitra', fn () => [Reply::withToolCall('day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['day_schedule']],
-    'týden' => ['remeslnik-tyden', fn () => [Reply::withToolCall('week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['week_schedule']],
-    'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['month_schedule']],
-    'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['visits']],
+    'volno' => ['remeslnik-volno', fn () => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')], 2, ['get_free_time']],
+    'zítra' => ['remeslnik-zitra', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['get_day_schedule']],
+    'týden' => ['remeslnik-tyden', fn () => [Reply::withToolCall('get_week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['get_week_schedule']],
+    'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
+    'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
 ]);
 
 it('odložená věc od zákazníka: seed založí čekající předání a Bára ho nestáhne', function () {
@@ -80,7 +80,7 @@ it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho č
     app()->offsetUnset(BusyTimeSource::class);
     app()->offsetUnset(AbsenceSource::class);
     ScriptedModel::swap([
-        'turn' => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Soukromý kalendář zatím nevidím.')],
+        'turn' => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Soukromý kalendář zatím nevidím.')],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-volno']])->assertExitCode(3);
@@ -95,7 +95,7 @@ it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho č
 
 it('návštěvy: proběhlé termíny domluví seed v minulosti, obě Novákové dostane model na výběr', function () {
     $model = ScriptedModel::swap([
-        'turn' => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš?')],
+        'turn' => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš?')],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertExitCode(3);

@@ -16,7 +16,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * `note_from_customer(text)` (rozhodnutí manažera G3 k #345, návrh §4.1): z volání v tahu
+ * `relay_customer_note(text)` (rozhodnutí manažera G3 k #345, návrh §4.1): z volání v tahu
  * zákazníka vznikne otázka řemeslníkovi se slovy zákazníka a původem „od zákazníka“, Zapamatovat /
  * Zahodit, k subjektu tahu. Do paměti se nic nezapíše bez řemeslníka (TODO(#284)).
  */
@@ -42,7 +42,7 @@ function customerNotes(Company $company): array
         ->all());
 }
 
-/** Tah zákazníka z SMS, ve kterém model zavolá `note_from_customer` se vstupem `$input`. */
+/** Tah zákazníka z SMS, ve kterém model zavolá `relay_customer_note` se vstupem `$input`. */
 function noteTurn(Company $company, array $input): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Až přijedete, zvoňte dvakrát.')->roomId;

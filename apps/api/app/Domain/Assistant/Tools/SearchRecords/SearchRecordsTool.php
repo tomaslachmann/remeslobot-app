@@ -45,8 +45,13 @@ final readonly class SearchRecordsTool implements Free, TurnTool
 
     private const string NO_QUERY = 'Bez slova se hledat nedá. Pošli v query jméno, název nebo kus adresy; výpis podle filtrů dělá list_records.';
 
-    private const string NOTHING = 'Nic takového v šuplíku není. Zkus to slovo jinak (kratší, v 1. pádě, bez háčků a čárek), širší období nebo jiný druh. '
+    // Háčky a čárky hledání nerozlišuje ({@see TextMatch}), proto je nápověda neradí vynechat.
+    private const string NOTHING = 'Nic takového v šuplíku není. Zkus to slovo jinak (kratší, v 1. pádě), širší období nebo jiný druh. '
         .'Když ani pak nic, řekni řemeslníkovi, že v šuplíku nic takového nemáš.';
+
+    /** Když filtr nemá žádný z druhů: nehledalo se, takže to není „v šuplíku nic není“. */
+    private const string NOWHERE = 'Nikde se nehledalo: žádný z těch druhů takový filtr nemá, proč je u každého ve skipped. '
+        .'Zkus to bez toho filtru, nebo v jiném druhu.';
 
     private Tool $definition;
 
@@ -119,7 +124,7 @@ final readonly class SearchRecordsTool implements Free, TurnTool
         $text = new TextQuery(is_string($input['query'] ?? null) ? $input['query'] : '');
 
         if ($text->text === '') {
-            return new ToolOutcome(self::NO_QUERY);
+            return ToolOutcome::error(self::NO_QUERY);
         }
         $limit = is_int($input['limit'] ?? null) ? max(1, min($input['limit'], self::LIMIT)) : self::LIMIT;
         $filters = array_filter(array_intersect_key($input, array_flip(self::FILTERS)), fn (mixed $value) => $value !== null && $value !== '');
@@ -146,7 +151,7 @@ final readonly class SearchRecordsTool implements Free, TurnTool
                 return ToolOutcome::error($rejection->getMessage());
             }
 
-            return SourcedResult::page(self::NAME, self::together($pages, $limit), self::NOTHING, [
+            return SourcedResult::page(self::NAME, self::together($pages, $limit), $pages === [] ? self::NOWHERE : self::NOTHING, [
                 ...(count($pages) > 1 ? ['counts' => array_map(fn (RecordPage $page) => $page->count, $pages)] : []),
                 ...($skipped === [] ? [] : ['skipped' => $skipped]),
             ]);

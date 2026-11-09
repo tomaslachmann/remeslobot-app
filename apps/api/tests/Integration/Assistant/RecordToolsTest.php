@@ -223,6 +223,18 @@ it('nic nenajde: prázdný výsledek s nápovědou, co zkusit, ne chyba', functi
     'výpis' => [ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => ['from' => '2027-01-01']]],
 ]);
 
+it('filtr, který nemá žádný z hledaných druhů: nehledalo se nikde a výsledek to řekne, ne „v šuplíku nic není“', function () {
+    ['scene' => $scene] = recordToolsScene();
+
+    $result = recordToolsAsk($scene, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people'], 'from' => '2026-09-01']);
+    $body = recordToolsBody($result['text']);
+
+    expect($result['error'])->toBeFalse()
+        ->and($body['items'])->toBe([])
+        ->and($body['hint'])->toStartWith('Nikde se nehledalo')
+        ->and(array_keys($body['skipped']))->toBe(['people']);
+});
+
 it('list_records stránkuje kurzorem bez duplicit a mezer', function () {
     ['scene' => $scene] = recordToolsScene();
     $addresses = [];

@@ -175,12 +175,11 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     }
 
     /** Tvary jména jsou data od modelu; bez 4. pádu jméno stojí samo v závorce a nic se neskloňuje. */
-    public function decisionWords(SubjectRef $subject, array $input): DecisionWords
+    public function decisionWords(SubjectRef $subject): DecisionWords
     {
         $customer = RoomCustomer::ofRooms([$subject->id])[$subject->id]['customer'] ?? null;
-        $accusative = $customer?->name_forms['accusative'] ?? null;
-        $name = $accusative === null ? ($this->failureFacts(['card' => ['subject' => $subject, 'input' => $input]])['card']['customer'] ?? null) : null;
-        $whom = $accusative ?? ($name === null ? 'zákazníka' : "zákazníka ({$name})");
+        $name = $customer?->shownName();
+        $whom = $customer?->name_forms['accusative'] ?? ($name === null ? 'zákazníka' : "zákazníka ({$name})");
 
         return new DecisionWords("Odpověď pro {$whom}", 'schválenou', 'zamítnutou', 'zrušenou', 'odeslat se ji nepovedlo');
     }

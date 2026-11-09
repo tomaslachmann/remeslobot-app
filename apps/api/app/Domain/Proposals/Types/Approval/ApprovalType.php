@@ -216,7 +216,7 @@ final readonly class ApprovalType implements FailureFactsType
         $command = $this->commands->find($call->name);
 
         return $command instanceof DescribesDecision
-            ? $command->decisionWords(new SubjectRef($proposal->subject_type, $proposal->subject_id), $call->input)
+            ? $command->decisionWords(new SubjectRef($proposal->subject_type, $proposal->subject_id))
             : DecisionWords::general();
     }
 

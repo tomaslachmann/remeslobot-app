@@ -34,6 +34,12 @@ final class BlockTypes extends NamedRegistry
         }
     }
 
+    /** Blok pro historii tahu (#806). Druh, který registr už nezná (starý blok), nese jen jméno. */
+    public function brief(Block $block): Block
+    {
+        return new Block($block->type, $this->find($block->type)?->brief($block->slots) ?? []);
+    }
+
     protected function kind(): string
     {
         return 'Druh bloku';

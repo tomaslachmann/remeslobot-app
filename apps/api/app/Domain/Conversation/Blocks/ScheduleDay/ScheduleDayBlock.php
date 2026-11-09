@@ -22,4 +22,9 @@ final readonly class ScheduleDayBlock implements BlockType
     {
         return StrictSchema::objectJson(['date' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::appointments()]);
     }
+
+    public function brief(array $slots): array
+    {
+        return ScheduleSlots::brief($slots, ['date'], 'appointments');
+    }
 }

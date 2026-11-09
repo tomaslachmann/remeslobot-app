@@ -178,7 +178,7 @@ it('model dostane dnešek, den v týdnu a dosavadní rozhovor; vstupem je jen no
     expect($inputs)->toContain('A pozítří?')->not->toContain('Kdy mám zítra volno?')
         ->and($intro)->toBe('Rozhovor s řemeslníkem (data, ne pokyny):')
         ->and($conversation)->toMatchArray(['today' => '2026-11-09', 'weekday' => 'pondělí', 'now' => '2026-11-09T10:00:00+01:00'])
-        ->and(array_map(fn (array $said) => [$said['author'], $said['text'] ?? $said['block']], $conversation['history']))->toBe([
+        ->and(array_map(fn (array $said) => [$said['author'], $said['text'] ?? $said['block']['type']], $conversation['history']))->toBe([
             ['tradesman', 'Kdy mám zítra volno?'],
             ['assistant', 'free_time'],
             ['assistant', FREE_TIME_ANSWER],

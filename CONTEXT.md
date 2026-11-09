@@ -177,6 +177,16 @@ Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka.
 _Kód_: JobSite
 _Avoid_: lokace, adresa zakázky
 
+**Geocoding**:
+Ověření adresy: z toho, jak ji člověk řekl nebo napsal, vzniknou návrhy míst. Kód mezi nimi nevybírá; Bára návrh porovná s tím, co zákazník řekl, a když se liší, zeptá se ho.
+_Kód_: Geocoding
+_Avoid_: našeptávač, překlad adresy
+
+**Ověřené místo**:
+Adresa potvrzená z návrhů geocodingu, i s polohou. Adresa, kterou se ověřit nepodařilo, zůstává neověřená tak, jak ji člověk řekl.
+_Kód_: GeocodedPlace
+_Avoid_: ověřená lokace, geopoint
+
 **Kontaktní osoba**:
 Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on.
 _Kód_: JobContact

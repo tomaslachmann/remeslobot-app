@@ -12,6 +12,7 @@ use App\Domain\Crystallization\CrystallizationServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
@@ -32,6 +33,7 @@ return [
     EventsServiceProvider::class,
     FilesServiceProvider::class,
     BusinessRegisterServiceProvider::class,
+    GeocodingServiceProvider::class,
     RoutingServiceProvider::class,
     CompanyServiceProvider::class,
     SubscriptionsServiceProvider::class,

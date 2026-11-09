@@ -40,7 +40,7 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
 
     public const string NOT_HERE = 'Tohle jde jen, když předáváš, co řekl řemeslník. Zákazník čeká na odpověď: odpověz mu, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnSources $sources, private TurnJournal $journal) {}
+    public function __construct(private TurnJournal $journal) {}
 
     public function name(): string
     {
@@ -74,7 +74,8 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        if (! $this->sources->of($run->turn)->followsUp()) {
+        // Zdroje tahu až tady: jejich graf vede zpět ke katalogu nástrojů a v konstruktoru by vznikl cyklus.
+        if (! app(TurnSources::class)->of($run->turn)->followsUp()) {
             return ToolOutcome::error(self::NOT_HERE);
         }
 

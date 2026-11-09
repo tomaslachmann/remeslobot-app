@@ -3,7 +3,7 @@
 namespace App\Domain\Conversation\Blocks;
 
 use App\Domain\Ai\Schemas\StrictSchema;
-use App\Domain\Rooms\CustomerMessages\CustomerMessages;
+use App\Support\Text\Shortened;
 
 /**
  * Společné části schémat bloků s kalendářem (den, týden, měsíc, volno, návštěvy), aby termín
@@ -89,6 +89,8 @@ final class ScheduleSlots
      * Bára věděla, co je „ten třetí termín“. Kolik položek se nevešlo, říká `omitted`. Nic se tu
      * neskládá ani nedopočítává, jsou to jen data bloku.
      *
+     * TODO(#296): `conversation_entries.body.slots.*.customer` drží `display_name`, výtah ho posílá modelu a po #837 i do shrnutí; výmaz člověka ho musí vyprázdnit.
+     *
      * @param  array<string, mixed>  $slots  sloty bloku; starý blok nemusí mít všechny
      * @param  list<string>  $keep  sloty, které výtah přebírá vedle seznamu
      * @return array<string, mixed>
@@ -114,7 +116,7 @@ final class ScheduleSlots
     private static function briefValues(array $values): array
     {
         return array_filter(
-            array_map(fn (mixed $value) => is_string($value) ? CustomerMessages::shortened($value, self::BRIEF_TEXT) : $value, $values),
+            array_map(fn (mixed $value) => is_string($value) ? Shortened::to($value, self::BRIEF_TEXT) : $value, $values),
             fn (mixed $value) => $value !== null,
         );
     }

@@ -13,7 +13,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
-use App\Domain\Rooms\CustomerMessages\CustomerMessages;
+use App\Support\Text\Shortened;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
@@ -50,7 +50,7 @@ final readonly class EntryDigest
             $proposalId = $question === null ? $entry->proposal_id : null;
 
             return $this->said($entry, $timezone, [
-                'thinking' => $view->thinking === null ? null : CustomerMessages::shortened($view->thinking->text, self::THINKING_LENGTH),
+                'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
                 'text' => $view->text,
                 'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),
                 'in_reply_to' => $question,

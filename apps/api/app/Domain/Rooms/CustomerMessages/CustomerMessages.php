@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\CustomerMessages;
 
 use App\Domain\Rooms\MessageDirection;
+use App\Support\Text\Shortened;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -45,15 +46,9 @@ final readonly class CustomerMessages
         return $messages;
     }
 
-    /**
-     * Prvních `$length` znaků (výchozí {@see self::MAX_LENGTH}), jak je vidí člověk: řez nerozdělí
-     * písmeno ani emoji. Tvrdý strop jsou čtyři kódové body na znak: jeden znak má v Unicode
-     * neomezeně kombinujících značek, jen takový se rozdělí.
-     */
+    /** Prvních `$length` znaků zprávy (výchozí {@see self::MAX_LENGTH}), viz {@see Shortened}. */
     public static function shortened(string $body, int $length = self::MAX_LENGTH): string
     {
-        $text = grapheme_substr($body, 0, $length);
-
-        return mb_substr($text === false ? $body : $text, 0, $length * 4);
+        return Shortened::to($body, $length);
     }
 }

@@ -74,17 +74,23 @@ function shownBrief(Appointments $scene, string $kind, array $body): array
     return $history[array_key_last($history)];
 }
 
-dataset('druhy bloků', fn () => [
-    'den' => ['schedule_day', ['date' => '2026-11-10', 'appointments' => shownParts(2)], ['date' => '2026-11-10', 'appointments' => [briefPart(0), briefPart(1)]]],
-    'týden' => ['schedule_week', ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => shownParts(1)], ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => [briefPart(0)]]],
-    'měsíc' => ['schedule_month', ['month' => '2026-11', 'appointments' => shownParts(1)], ['month' => '2026-11', 'appointments' => [briefPart(0)]]],
-    'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [briefPart(0)]]],
-    'volno' => [
-        'free_time',
-        ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']], 'unknown' => ['busy_time']],
-        ['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time'], 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']]],
-    ],
-]);
+/** @return array<string, array{0: string, 1: array<string, mixed>, 2: array<string, mixed>}> druh bloku, jeho sloty a očekávaný výtah */
+function blockBriefCases(): array
+{
+    return [
+        'den' => ['schedule_day', ['date' => '2026-11-10', 'appointments' => shownParts(2)], ['date' => '2026-11-10', 'appointments' => [briefPart(0), briefPart(1)]]],
+        'týden' => ['schedule_week', ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => shownParts(1)], ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => [briefPart(0)]]],
+        'měsíc' => ['schedule_month', ['month' => '2026-11', 'appointments' => shownParts(1)], ['month' => '2026-11', 'appointments' => [briefPart(0)]]],
+        'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [briefPart(0)]]],
+        'volno' => [
+            'free_time',
+            ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']], 'unknown' => ['busy_time']],
+            ['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time'], 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']]],
+        ],
+    ];
+}
+
+dataset('druhy bloků', fn () => blockBriefCases());
 
 it('v dalším tahu Bára ví, co ukázala: ten třetí termín a větu před nástrojem', function () {
     $scene = Appointments::scene();
@@ -96,7 +102,10 @@ it('v dalším tahu Bára ví, co ukázala: ten třetí termín a větu před n�
         Reply::withText('Zítra máš čtyři termíny.'),
     ]);
 
-    $model = TradesmanTurns::ask($scene, 'A ten třetí je kdy?', [Reply::withText('Ve 13 hodin.')]);
+    $model = TradesmanTurns::ask($scene, 'A ten třetí je kdy?', [
+        Reply::withToolCall(DayScheduleTool::NAME, ['date' => '2026-11-10']),
+        Reply::withText('Pořád ve 13 hodin.'),
+    ]);
     [, $block, $answer] = json_decode(explode("\n", $model->prompts()[0]->system, 2)[1], true, flags: JSON_THROW_ON_ERROR)['conversation']['history'];
 
     expect($block['block']['type'])->toBe('schedule_day')
@@ -112,11 +121,13 @@ it('výtah nese jen data bloku, bez ID a krátkého jména', function (string $t
     expect(shownBrief(Appointments::scene(), 'block', ['type' => $type, 'slots' => $slots])['block'])->toEqual(['type' => $type, 'slots' => $brief]);
 })->with('druhy bloků');
 
-it('každý druh bloku z registru má výš případ výtahu', function () {
+it('každý druh bloku z registru má případ výtahu', function () {
     $names = array_map(fn ($module) => $module->name(), app(BlockTypes::class)->all());
+    $cases = array_column(blockBriefCases(), 0);
     sort($names);
+    sort($cases);
 
-    expect($names)->toBe(['free_time', 'schedule_day', 'schedule_month', 'schedule_week', 'visits']);
+    expect($names)->not->toBeEmpty()->and($names)->toBe($cases);
 });
 
 it('strop: nejvýš deset položek v pořadí bloku, kolik se nevešlo a texty do 80 znaků', function () {

@@ -20,9 +20,9 @@ export type DrawerState = {
 /**
  * Vstup do šuplíku firmy `companyId` z API v cache TanStack Query: vstup i celý šuplík čtou tentýž
  * dotaz. Bez signálu se chová jako místnost (ADR 0043): poslední data zůstanou, síťová chyba nad
- * nimi mlčí a řekne ji lišta (na vstupu list sám, lišta je pod ním), po připojení se dotaz načte znovu sám. Bez dat chybu řekne obrazovka
- * a jde to zkusit znovu. Chybu v kódu (ne odmítnutí z API) dotaz vyhodí při renderu, ať ji chytí
- * error boundary.
+ * nimi mlčí a řekne ji lišta (na vstupu list sám, lišta je pod ním), po připojení se dotaz načte
+ * znovu sám. Bez dat chybu řekne obrazovka a jde to zkusit znovu. Chybu v kódu (ne odmítnutí
+ * z API) dotaz vyhodí při renderu, ať ji chytí error boundary.
  */
 export function useDrawer(companyId: string): DrawerState {
   const { api } = useServices();

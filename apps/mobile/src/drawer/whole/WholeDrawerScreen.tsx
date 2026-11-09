@@ -43,7 +43,7 @@ type ViewProps = {
  * v klidu a nic nepřijme. TODO(#849): hledání přes Báru.
  *
  * TODO(#71): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
- * TODO(#82): karta „Účet a předplatné“ pod dlaždicemi (návrh 10b).
+ * TODO(#315): karta „Účet a předplatné“ pod dlaždicemi (návrh 10b); obrazovku účtu dodá #315.
  */
 export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
   const { drawer } = state;

@@ -5,8 +5,10 @@ namespace App\Domain\Appointments\Confirmations;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Consumers\ConsumerActions;
+use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
@@ -51,12 +53,20 @@ final readonly class UndeliveredConfirmation
         if ($noticed === null) {
             return;
         }
-        $address = $this->personas->of($companyId)->tradesmanAddress;
         $who = $noticed->customer ?? 'Zákazník';
-        $text = "{$who} ještě neví, že termín {$noticed->start} platí"
-            .($dependsOnWeekend ? '.'.$address->pick(...self::DEPENDS_ON_WEEKEND) : ', a ode mě se to do začátku nedozví.'.$address->pick(...self::ASK));
+        $text = "{$who} ještě neví, že termín {$noticed->start} platí".$this->ending($noticed, $this->personas->of($companyId)->tradesmanAddress, $dependsOnWeekend);
 
         // TODO(#296): jméno v textu návrhu i ve vstupu `RaiseProposal` smaže až redakce při výmazu člověka (ADR 0040).
         $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, AppointmentSubject::NAME, $appointmentId, ['text' => $text], $key), $key);
+    }
+
+    /** Dokud termín nezačal, Bára mluví o tom, co bude; od začátku o tom, co se nepovedlo. */
+    private function ending(NoticedAppointment $noticed, TradesmanAddress $address, bool $dependsOnWeekend): string
+    {
+        if (now() >= $noticed->startsAt) {
+            return '. Včas se mi to říct nepodařilo.'.$address->pick(...self::ASK);
+        }
+
+        return $dependsOnWeekend ? '.'.$address->pick(...self::DEPENDS_ON_WEEKEND) : ', a ode mě se to do začátku nedozví.'.$address->pick(...self::ASK);
     }
 }

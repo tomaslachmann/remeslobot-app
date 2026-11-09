@@ -24,6 +24,6 @@ final readonly class NoticedAppointments
         $during = new TimeRange(CarbonImmutable::parse($part['start']), CarbonImmutable::parse($part['end']));
         [$firstDay, $lastDay] = $timezone->localDays($during);
 
-        return new NoticedAppointment($part['customer'], SpokenTime::on($during->start, $timezone).($firstDay->compare($lastDay) === 0 ? '' : ' a další dny'));
+        return new NoticedAppointment($part['customer'], SpokenTime::on($during->start, $timezone).($firstDay->compare($lastDay) === 0 ? '' : ' a další dny'), $during->start);
     }
 }

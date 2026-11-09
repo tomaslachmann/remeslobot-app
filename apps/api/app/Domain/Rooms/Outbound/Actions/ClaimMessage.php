@@ -22,6 +22,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
@@ -47,7 +48,8 @@ use LogicException;
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
  * - u zahajované zprávy přeověření ({@see Rechecks}): když už neplatí, neodešle se
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
- *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`);
+ *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
+ *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
  * - strop zahajovaných zpráv ({@see InitiatedLimit}): počítá odeslané a den podle odeslání,
  *   nad stropem se zpráva stáhne a řemeslník dostane otázku;
  * - oznámení AI (ADR 0033): když zákazníkovi v kanálu ještě žádná zpráva parťáka neodešla,
@@ -178,7 +180,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         }
         foreach (app(Rechecks::class)->all() as $recheck) {
             if (! $recheck->stillValid($message)) {
-                // Opakované odeslání schválil řemeslník: jen on rozhodne znovu, kód zprávu tiše nezahodí.
+                // Opakované odeslání schválil řemeslník: jen on rozhodne znovu, kód zprávu tiše nezahodí,
+                // pokud by s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()}).
                 return [$recheck->name(), $message->attempt > 1 && $recheck->askOnRetry() ? ResendQuestion::NAME : null];
             }
         }

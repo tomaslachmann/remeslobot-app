@@ -376,7 +376,7 @@ it('okno se změnilo až ve frontě: řemeslník se to dozví při stažení', f
     HoldTurns::consumers();
 
     expect(Rooms::message($scene->company, $confirmation->id)->status_reason)->toBe('past_valid_until')
-        ->and(undeliveredNotices($scene))->toHaveCount(1);
+        ->and(undeliveredNotices($scene))->toBe(['Zákazník ještě neví, že termín ve čtvrtek 12. listopadu v 8:00 platí. Včas se mi to říct nepodařilo. Napiš nebo zavolej, ať to ví.']);
 });
 
 it('termín zrušený ve frontě řemeslníkovi nedoručitelnost nehlásí', function () {

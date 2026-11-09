@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property MemorySubject $subject_type
  * @property string|null $person_id
  * @property string|null $job_id
+ * @property string|null $user_id
  * @property MemoryKind $kind
  * @property string|null $text
  * @property MemoryOrigin $origin

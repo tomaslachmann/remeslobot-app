@@ -8,6 +8,7 @@ use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\Memory;
 use App\Support\Search\TextMatch;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -55,19 +56,37 @@ it('paměť jde zapsat k člověku, o řemeslníkovi i bez vazby', function (str
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
 
-    $id = Memories::id(Memories::remember($a, 'Kolínko je přechodová lišta.', $subjectType, $subjectType === 'person' ? $novak : null, $kind));
+    $franta = Proposals::tradesman($a);
+    $subjectId = ['person' => $novak, 'tradesman' => $franta, 'none' => null][$subjectType];
+
+    $id = Memories::id(Memories::remember($a, 'Kolínko je přechodová lišta.', $subjectType, $subjectId, $kind));
 
     expect(Memories::stored($a, $id))->toMatchArray([
         'subject_type' => $subjectType,
         'person_id' => $subjectType === 'person' ? $novak : null,
+        'user_id' => $subjectType === 'tradesman' ? $franta : null,
         'job_id' => null,
         'kind' => $kind,
     ]);
 })->with([
     'k člověku' => ['person', 'fact'],
-    'o řemeslníkovi' => ['company_owner', 'vocabulary'],
+    'o řemeslníkovi' => ['tradesman', 'vocabulary'],
     'bez vazby' => ['none', 'preference'],
 ]);
+
+it('paměť o řemeslníkovi patří jemu, ne kolegovi; kdo členem firmy není, o tom se nezapíše', function () {
+    [$a, $b] = Companies::two();
+    $franta = Proposals::tradesman($a);
+    $colleague = Proposals::tradesman($a);
+    $outsider = Proposals::tradesman($b);
+
+    $id = Memories::id(Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', $franta, 'preference'));
+
+    expect(Memories::stored($a, $id)['user_id'])->toBe($franta)->not->toBe($colleague)
+        ->and(fn () => Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', $outsider))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => Memories::remember($a, 'Mezi 12 a 13 má klid.', 'tradesman', (string) Str::uuid7()))->toThrow(ModelNotFoundException::class)
+        ->and(Memories::count($a))->toBe(1);
+});
 
 it('událost o zapamatování nese jen druh, druh subjektu a původ, žádný text ani člověka', function () {
     $a = Companies::create('Hájek podlahy');
@@ -130,7 +149,8 @@ it('vstup paměti ověří subjekt, druh, původ, text, platnost a odkaz na pův
     'neznámý subjekt' => [['subjectType' => 'room'], 'invalid_subject'],
     'člověk bez ID' => [['subjectType' => 'person'], 'invalid_subject'],
     'bez vazby s ID' => [['subjectId' => '0190a0a0-0000-7000-8000-000000000000'], 'invalid_subject'],
-    'o řemeslníkovi s ID' => [['subjectType' => 'company_owner', 'subjectId' => '0190a0a0-0000-7000-8000-000000000000'], 'invalid_subject'],
+    'o řemeslníkovi bez ID' => [['subjectType' => 'tradesman'], 'invalid_subject'],
+    'starý název řemeslníka' => [['subjectType' => 'company_owner'], 'invalid_subject'],
     'neznámý druh' => [['kind' => 'rule'], 'invalid_kind'],
     'neznámý původ' => [['origin' => 'guessed'], 'invalid_origin'],
     'prázdný text' => [['text' => '   '], 'invalid_text'],
@@ -249,4 +269,35 @@ it('opakování zápisu se stejným klíčem zapomenutou paměť nevrátí', fun
     expect(fn () => Memories::remember($a, 'Zvonit dvakrát.', actor: $tradesman, key: 'call-1'))->toThrow(IdempotencyKeyConflict::class)
         ->and(Memories::count($a))->toBe(1)
         ->and(Memories::stored($a, $id)['text'])->toBeNull();
+});
+
+it('zapomenutí vyprázdní i odmítnutý pokus o zápis se stejným klíčem', function () {
+    $a = Companies::create('Hájek podlahy');
+    $user = Companies::user();
+    $assistant = Actor::assistantFor($a->id, $user->id);
+    $refused = Memories::remember($a, 'Klíče jsou pod rohožkou.', actor: $assistant, key: 'call-1');
+    Companies::addMember($a, $user);
+    $id = Memories::id(Memories::remember($a, 'Klíče jsou pod rohožkou.', actor: $assistant, key: 'call-1'));
+    $before = Memories::inputs($a, RememberMemory::class);
+
+    Memories::forget($a, $id);
+
+    expect($refused->data['code'] ?? null)->toBe('not_a_member')
+        ->and(array_column($before, 'text'))->toBe(['Klíče jsou pod rohožkou.', 'Klíče jsou pod rohožkou.'])
+        ->and(Memories::inputs($a, RememberMemory::class))->toBe([[], []])
+        ->and(Memories::traces($a))->not->toContain('rohožkou');
+});
+
+it('zapomenutí vyprázdní i odmítnuté pokusy o zápis paměti s jiným klíčem, provedené zápisy nechá', function () {
+    $a = Companies::create('Hájek podlahy');
+    $refused = Memories::remember($a, 'Heslo k alarmu je 4711.', kind: 'secret', key: 'call-1');
+    $kept = Memories::id(Memories::remember($a, 'Zvonit dvakrát.', key: 'call-2'));
+    $id = Memories::id(Memories::remember($a, 'Klíče jsou pod rohožkou.', key: 'call-3'));
+
+    Memories::forget($a, $id);
+
+    expect($refused->data['code'] ?? null)->toBe('invalid_kind')
+        ->and(Memories::traces($a))->not->toContain('4711')->not->toContain('rohožkou')
+        ->and(Memories::writeInput($a, $kept))->toMatchArray(['text' => 'Zvonit dvakrát.'])
+        ->and(Memories::stored($a, $kept)['text'])->toBe('Zvonit dvakrát.');
 });

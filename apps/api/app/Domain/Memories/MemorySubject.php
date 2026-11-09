@@ -2,36 +2,26 @@
 
 namespace App\Domain\Memories;
 
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * O kom nebo o čem paměť je (CONTEXT: Paměť, datový model §3): o člověku („zvonit dvakrát, mají
  * psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („mezi 12 a 13 má klid“), nebo bez
- * vazby. Člověk a zakázka mají vlastní sloupec se složeným cizím klíčem ve firmě; řemeslník a
- * paměť bez vazby žádné ID nenesou. Stejné hodnoty hlídá CHECK `memories_subject_type_check`.
+ * vazby. Člověk, zakázka i řemeslník mají vlastní sloupec se složeným cizím klíčem ve firmě.
+ * Řemeslník je konkrétní člen firmy: co Bára ví o jednom, nepatří do rozhovoru s druhým. Paměť
+ * bez vazby je společná firmě a žádné ID nenese. Stejné hodnoty hlídá CHECK
+ * `memories_subject_type_check`.
  */
 enum MemorySubject: string
 {
     case Person = 'person';
     case Job = 'job';
-    case CompanyOwner = 'company_owner';
+    case Tradesman = 'tradesman';
     case None = 'none';
-
-    /**
-     * Agregát, ke kterému paměť patří; `null` = subjekt žádné ID nemá.
-     *
-     * @return class-string<Model>|null
-     */
-    public function model(): ?string
-    {
-        return match ($this) {
-            self::Person => Person::class,
-            self::Job => Job::class,
-            self::CompanyOwner, self::None => null,
-        };
-    }
 
     /** Sloupec tabulky `memories` s ID subjektu; `null` = subjekt žádné ID nemá. */
     public function column(): ?string
@@ -39,7 +29,28 @@ enum MemorySubject: string
         return match ($this) {
             self::Person => 'person_id',
             self::Job => 'job_id',
-            self::CompanyOwner, self::None => null,
+            self::Tradesman => 'user_id',
+            self::None => null,
         };
+    }
+
+    /**
+     * Ověří, že subjekt s tímto ID ve firmě z kontextu je: člověk, zakázka, nebo aktivní člen.
+     * Cizí nebo neexistující ID není ničí (404), stejně jako u {@see AggregateLookup}.
+     *
+     * @throws ModelNotFoundException
+     */
+    public function mustExist(string $id): void
+    {
+        $found = match ($this) {
+            self::Person => AggregateLookup::exists(Person::class, $id),
+            self::Job => AggregateLookup::exists(Job::class, $id),
+            self::Tradesman => Membership::activeFor($id) !== null,
+            self::None => false,
+        };
+
+        if (! $found) {
+            throw new ModelNotFoundException("Subjekt paměti ({$this->value}) ve firmě není.");
+        }
     }
 }

@@ -74,6 +74,18 @@ final class Memories
         ];
     }
 
+    /**
+     * Vstupy všech záznamů příkazů daného typu ve firmě, od nejstaršího.
+     *
+     * @param  class-string  $type
+     * @return list<mixed>
+     */
+    public static function inputs(Company $company, string $type): array
+    {
+        return CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', $type)->orderBy('id')->pluck('input')
+            ->map(fn (mixed $input) => json_decode(CompanyActions::string($input, 'Záznam příkazu nemá vstup.'), true))->all());
+    }
+
     /** Vstup záznamu příkazu, který paměť zapsal. */
     public static function writeInput(Company $company, string $memoryId): mixed
     {

@@ -14,6 +14,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 
 /*
  * Izolace firem u paměti (#284, ADR 0038): RLS, složené cizí klíče a akce, které cizí ID nevidí
@@ -49,18 +50,21 @@ it('firma B neopraví ani nezapomene paměť firmy A: 404 a paměť zůstane', f
         ->and(Memories::count($b))->toBe(0);
 });
 
-it('paměť drží člověka, zakázku i opravenou paměť jen téže firmy', function (string $column) {
+it('paměť drží člověka, zakázku, člena, opravenou paměť i záznam příkazu jen téže firmy', function (string $column) {
     [$a, $b] = Companies::two();
     $novak = People::create($a, 'Jan Novák', '777123456');
+    $memory = Memories::id(Memories::remember($a, 'Zvonit dvakrát.'));
     $foreign = [
         'person_id' => ['subject_type' => 'person', 'person_id' => $novak],
         'job_id' => ['subject_type' => 'job', 'job_id' => Jobs::create($a, $novak)],
-        'supersedes_id' => ['supersedes_id' => Memories::id(Memories::remember($a, 'Zvonit dvakrát.'))],
+        'user_id' => ['subject_type' => 'tradesman', 'user_id' => Proposals::tradesman($a)],
+        'supersedes_id' => ['supersedes_id' => $memory],
+        'invocation_id' => ['invocation_id' => Memories::stored($a, $memory)['invocation_id']],
     ];
 
     expect(fn () => CompanyActions::run($b, new InsertRow('memories', Memories::row($b, $foreign[$column]))))->toThrow(QueryException::class, 'foreign key')
         ->and(Memories::count($b))->toBe(0);
-})->with(['person_id', 'job_id', 'supersedes_id']);
+})->with(['person_id', 'job_id', 'user_id', 'supersedes_id', 'invocation_id']);
 
 it('paměť jde zapsat jen v akci firmy, ne přímo ani za jinou firmu', function () {
     [$a, $b] = Companies::two();
@@ -79,7 +83,8 @@ it('výčty paměti v databázi odpovídají kódu', function () {
 it('databáze odmítne subjekt, který nesedí k druhu, a drženou paměť bez textu', function (array $columns, string $constraint) {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
-    $columns = array_map(fn (mixed $value) => $value === 'novák' ? $novak : $value, $columns);
+    $franta = Proposals::tradesman($a);
+    $columns = array_map(fn (mixed $value) => is_string($value) ? (['novák' => $novak, 'franta' => $franta][$value] ?? $value) : $value, $columns);
 
     expect(fn () => CompanyActions::run($a, new InsertRow('memories', Memories::row($a, $columns))))->toThrow(QueryException::class, $constraint)
         ->and(Memories::count($a))->toBe(0);
@@ -87,6 +92,8 @@ it('databáze odmítne subjekt, který nesedí k druhu, a drženou paměť bez t
     'člověk u paměti bez vazby' => [['person_id' => 'novák'], 'memories_subject_check'],
     'paměť o člověku bez člověka' => [['subject_type' => 'person'], 'memories_subject_check'],
     'člověk u paměti o zakázce' => [['subject_type' => 'job', 'person_id' => 'novák'], 'memories_subject_check'],
+    'člen u paměti bez vazby' => [['user_id' => 'franta'], 'memories_subject_check'],
+    'paměť o řemeslníkovi bez člena' => [['subject_type' => 'tradesman'], 'memories_subject_check'],
     'držená paměť bez textu' => [['text' => null], 'memories_text_check'],
     'držená paměť s prázdným textem' => [['text' => '  '], 'memories_text_check'],
 ]);

@@ -4,7 +4,7 @@ namespace App\Domain\Memories\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
 
 /**
  * Bára si něco zapamatuje (CONTEXT: Paměť; návrh §4.1, §4.3, #284): fakt, preferenci nebo slovo
- * řemeslníka, k člověku, k zakázce, k řemeslníkovi, nebo bez vazby, vždy s původem. Se
+ * řemeslníka, k člověku, k zakázce, k řemeslníkovi (konkrétnímu členovi firmy), nebo bez vazby,
+ * vždy s původem. Se
  * `$supersedes` je to oprava („ne, Novák odpovídá hned“): vznikne nová paměť a stará dostane
  * `forgotten_at`; její text zůstane jako historie, dokud ji řemeslník nenechá zapomenout
  * ({@see ForgetMemory}).
@@ -30,19 +31,19 @@ use Illuminate\Support\Str;
  * řemeslníka (`FreeForUser`). Zákazník Báře nic nenasadí, ani odkazem, ani textem zprávy
  * (`CustomerNever`): jeho slova jdou přes otázku řemeslníkovi.
  *
- * Text paměti je ve vstupu příkazu; zapomenutí ho odtud vyprázdní podle `invocation_id`.
- * Výsledek ani událost text nenesou.
+ * Text paměti je ve vstupu příkazu, proto akce nese {@see ForgettableInput}: zapomenutí ho
+ * odtud vyprázdní podle `invocation_id`. Výsledek ani událost text nenesou.
  *
  * TODO(#872): akci volá nástroj `remember` v režimu `tradesman`; do té doby ji nevolá nikdo.
  * TODO(#873): po odpovědi „Zapamatovat“ ji s původem `from_customer` zavolá odložený příkaz.
  */
-final readonly class RememberMemory implements Action, CustomerNever, FreeForUser
+final readonly class RememberMemory implements Action, CustomerNever, ForgettableInput, FreeForUser
 {
     /** Paměť je jedna věc, kterou jde říct jednou větou; stejná mez jako u poznámky od zákazníka. */
     public const int MAX_TEXT_LENGTH = 500;
 
     /**
-     * @param  string|null  $subjectId  ID člověka nebo zakázky; u řemeslníka a paměti bez vazby `null`
+     * @param  string|null  $subjectId  ID člověka, zakázky, nebo uživatele (člena firmy), o kterém paměť je; u paměti bez vazby `null`
      * @param  string|null  $validUntil  okamžik ISO 8601, do kdy paměť platí („do pátku je na dovolené“)
      * @param  string|null  $supersedes  ID paměti, kterou tahle opravuje
      */
@@ -105,8 +106,8 @@ final readonly class RememberMemory implements Action, CustomerNever, FreeForUse
     }
 
     /**
-     * Sloupec subjektu s jeho ID. Člověk i zakázka se hledají ve firmě akce: cizí nebo neexistující
-     * ID je 404, ne paměť bez vazby.
+     * Sloupec subjektu s jeho ID. Člověk, zakázka i člen se hledají ve firmě akce: cizí nebo
+     * neexistující ID je 404, ne paměť bez vazby.
      *
      * @return array<string, string>
      *
@@ -114,16 +115,15 @@ final readonly class RememberMemory implements Action, CustomerNever, FreeForUse
      */
     private function subjectColumns(MemorySubject $subject): array
     {
-        $model = $subject->model();
         $column = $subject->column();
 
-        if ($model === null || $column === null) {
-            return $this->subjectId === null ? [] : throw new Rejection('invalid_subject', 'Paměť o řemeslníkovi ani paměť bez vazby žádné ID nemá.');
+        if ($column === null) {
+            return $this->subjectId === null ? [] : throw new Rejection('invalid_subject', 'Paměť bez vazby žádné ID nemá.');
         }
         if ($this->subjectId === null) {
             throw new Rejection('invalid_subject', 'Chybí, ke komu nebo k čemu paměť patří.');
         }
-        AggregateLookup::find($model, $this->subjectId);
+        $subject->mustExist($this->subjectId);
 
         return [$column => strtolower($this->subjectId)];
     }

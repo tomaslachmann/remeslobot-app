@@ -37,8 +37,6 @@ use App\Domain\Jobs\JobStatusPolicy;
  * zákazník jím nezmění nic cizího. Zakázka jiného zákazníka pod stropem brány neprojde
  * (`ConcernsCustomer`), zakázka jiné firmy je 404.
  * Odmítnutí: `invalid_job_site`, `invalid_offered_places`, `place_not_offered`, `job_closed`.
- *
- * TODO(#866): akci volá nástroj Báry v režimu zákazník; do té doby ji nikdo nevolá.
  */
 final readonly class SetJobSite implements Action, ConcernsCustomer, Free
 {

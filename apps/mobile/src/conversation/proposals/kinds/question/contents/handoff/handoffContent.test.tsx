@@ -274,22 +274,23 @@ it('poslední zpráva nic neříká: o slevě mluví věta a pod ní zůstane ka
   expect(textsOf(card)).toEqual(['Zákazník chce slevu 20\u00a0%. Dáš mu ji?', `Horáková · ${STAMP}`, '„díky“']);
 });
 
-const WITHOUT_REPLY = 'Zákazník ode mě zatím odpověď nemá.';
+const WITHOUT_REPLY = 'Na tohle ode mě zákazník zatím odpověď nemá.';
 
 const words = { customer: 'Jana Horáková', customer_short: 'Horáková', text: 'díky', truncated: false, ...received };
 
-/** Předání z místnosti, kde zákazník nedostal ani šablonu předání. */
+/** Předání z místnosti, kde zákazník k předané věci nedostane šablonu předání. */
 const withoutReply = (topic: Topic = {}, message?: CustomerMessage) => handoff(message, 'r-1', { customer_notified: false, ...topic });
 
 it.each<[string, Topic, string]>([
   ['bez tématu', {}, SENTENCE],
   ['sleva s výší', { topic_kind: 'discount', requested_discount_bp: 2000 }, 'Zákazník chce slevu 20\u00a0%. Dáš mu ji?'],
   ['sleva bez výše', { topic_kind: 'discount', requested_discount_bp: null }, 'Zákazník chce slevu. Dáš mu ji?'],
+  ['sleva vedle odpovědi, která zákazníkovi odešla (`askAlongside`), věta mluví jen o předané slevě', { topic_kind: 'discount', requested_discount_bp: 2000 }, 'Zákazník chce slevu 20\u00a0%. Dáš mu ji?'],
   ['stížnost', { topic_kind: 'complaint' }, 'Zákazník si stěžuje. Tady potřebuju tebe.'],
   ['termín práce', { topic_kind: 'work_date' }, 'Zákazník řeší termín práce. Tady potřebuju tebe.'],
   ['jiné téma', { topic_kind: 'other' }, SENTENCE],
   ['téma, které aplikace nezná', { topic_kind: 'holub' as never }, SENTENCE],
-])('zákazník nedostal šablonu, %s: věta tématu zůstane a pod ní řekne, že zákazník odpověď nemá', async (_case, topic, sentence) => {
+])('šablona předání nepřijde, %s: věta tématu zůstane a pod ní řekne, že na tuhle věc zákazník odpověď nemá', async (_case, topic, sentence) => {
   const card = await showCard(withoutReply(topic));
 
   expect(textsOf(card)).toEqual([sentence, WITHOUT_REPLY, 'Otevřít místnost']);

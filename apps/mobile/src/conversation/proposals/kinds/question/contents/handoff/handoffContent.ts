@@ -33,8 +33,8 @@ const sentenceOf: SentenceOf = (payload) => {
  * odpovídá se vlastními slovy. Pod větou karta, kdo a co chtěl (#645), když
  * ji výpis nese (`customer_message`); bez ní jen věta. Celou zkrácenou zprávu najde v místnosti, kam
  * vede „Otevřít místnost“ pod kartou (`ProposalCard`); `customer_message` chodí jen u návrhu z místnosti.
- * Když zákazník nedostal ani šablonu předání (`customer_notified: false`), řekne to věta navíc pod
- * větou tématu, stejná u všech témat. Návrh bez místnosti se žádného zákazníka netýká (třeba tah
+ * Když zákazník k předané věci nedostane šablonu předání (`customer_notified: false`), věta navíc pod
+ * větou tématu řekne, že na tuhle věc odpověď zatím nemá; je stejná u všech témat. Návrh bez místnosti se žádného zákazníka netýká (třeba tah
  * řemeslníka), chybějící příznak nic netvrdí; v obou případech věta navíc není.
  * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
  * TODO(#731): kartu předání zavře server, pole pro odpověď se nepřidává.

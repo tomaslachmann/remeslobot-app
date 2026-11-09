@@ -131,7 +131,7 @@ export const Topics: Story = {
   ),
 };
 
-/** Zákazník nedostal ani šablonu předání (#171): věta navíc pod větou tématu, u všech témat stejná. */
+/** Zákazník k předané věci nedostane šablonu předání (#171): věta navíc pod větou tématu, u všech témat stejná. */
 export const CustomerWithoutReply: Story = {
   name: 'Zákazník bez odpovědi',
   render: () => (

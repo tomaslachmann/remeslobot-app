@@ -27,7 +27,6 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
-use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -214,11 +213,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         return new Deferral(
             app(TurnSubjects::class)->proposalSubjectOf($turn),
             $this->persona($turn)->gender->pick(...self::CARD),
-            new CommandCall(CustomerReplyCommand::NAME, [
-                'initiated_by' => InitiatedBy::Reply->value,
-                'reply' => $draft,
-                'reply_to_input_id' => $turn->lastInputId,
-            ]),
+            CustomerReplyCommand::call(InitiatedBy::Reply, $draft, $turn->lastInputId),
         );
     }
 

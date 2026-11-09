@@ -6,16 +6,37 @@ import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const card = { id: 'p-limit', type: 'question', status: 'pending', appointments: [] as OpenProposal['appointments'], free_text_field: 'text', requires_signature: false, created_at: '2026-11-07T09:00:00Z', room_id: 'r-1', turn_id: null } as const;
 
-/** Otázka ke stažené zprávě: možnosti posílá server, text zprávy nese až karta založená po #685. */
-const asked = (text?: string): ProposalOf<'question'> => ({
+const horakova: NonNullable<OpenProposal['customer']> = {
+  id: '0192f0c1-7a3e-7000-8000-000000000003',
+  name: 'Jana Horáková',
+  short_name: 'Horáková',
+  initial: 'H',
+  name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' },
+  identifier: '+420603118427',
+};
+
+const MESSAGE = 'Dobrý den, zítra v 8:00 dorazí technik na výměnu baterie.';
+
+type Asked = { readonly text?: string; readonly channel?: string; readonly customer?: OpenProposal['customer']; readonly room?: string | null };
+
+/** Otázka ke stažené zprávě: možnosti posílá server, text zprávy nese až karta založená po #685, kanál po #781. */
+const asked = ({ text, channel, customer, room = 'r-1' }: Asked = {}): ProposalOf<'question'> => ({
   ...card,
-  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === undefined ? {} : { text }) } },
+  room_id: room,
+  ...(customer ? { customer } : {}),
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3, withdrawal: { message_id: 'm-1', attempt: 1, ...(text === undefined ? {} : { text }), ...(channel === undefined ? {} : { channel }) } },
   answer_options: [{ option: 'send_anyway' }, { option: 'do_not_send' }],
 });
 
-const question = asked('Dobrý den, zítra v 8:00 dorazí technik na výměnu baterie.');
-const withoutMessage = asked();
-const longMessage = asked('Dobrý den, posílám souhrn domluvené práce, termín i co je potřeba připravit předem. '.repeat(8));
+const question = asked({ text: MESSAGE, channel: 'sms', customer: horakova });
+const email = asked({ text: MESSAGE, channel: 'email', customer: horakova });
+const noChannel = asked({ text: MESSAGE, customer: horakova });
+const noForms = asked({ text: MESSAGE, channel: 'sms', customer: { ...horakova, short_name: null, name_forms: null } });
+const onlyIdentifier = asked({ text: MESSAGE, channel: 'sms', customer: { ...horakova, name: null, short_name: null, initial: null, name_forms: null } });
+const hiddenNumber = asked({ text: MESSAGE, channel: 'sms' });
+const noRoom = asked({ text: MESSAGE, channel: 'sms', room: null });
+const withoutMessage = asked({ channel: 'sms', customer: horakova });
+const longMessage = asked({ text: 'Dobrý den, posílám souhrn domluvené práce, termín i co je potřeba připravit předem. '.repeat(8), channel: 'sms', customer: horakova });
 
 /** Otázka založená před #682: bez odkazu na zprávu a bez možností. */
 const legacy: ProposalOf<'question'> = { ...card, payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, answer_options: [] };
@@ -39,6 +60,24 @@ export const Cards: Story = {
     <StoryPage>
       <StorySection title="Poslat i tak, nebo neposílat · s textem zprávy" layout="column">
         <Shown />
+      </StorySection>
+      <StorySection title="E-mail · kanál bez ikony" layout="column">
+        <Shown proposal={email} />
+      </StorySection>
+      <StorySection title="Bez kanálu · založená před #781" layout="column">
+        <Shown proposal={noChannel} />
+      </StorySection>
+      <StorySection title="Bez tvarů jména" layout="column">
+        <Shown proposal={noForms} />
+      </StorySection>
+      <StorySection title="Jen identifikátor" layout="column">
+        <Shown proposal={onlyIdentifier} />
+      </StorySection>
+      <StorySection title="Neznámý ze skrytého čísla" layout="column">
+        <Shown proposal={hiddenNumber} />
+      </StorySection>
+      <StorySection title="Bez místnosti" layout="column">
+        <Shown proposal={noRoom} />
       </StorySection>
       <StorySection title="Dlouhý text se zalomí celý" layout="column">
         <Shown proposal={longMessage} />

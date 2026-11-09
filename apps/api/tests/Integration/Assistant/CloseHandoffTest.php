@@ -225,7 +225,51 @@ it('jeden znak z jeho zprávy jako odpověď neprojde, ani vícebajtový', funct
 
     expect($outcome->text)->toBe(CloseHandoffTool::NOT_HIS_WORDS)
         ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
-})->with(['písmeno' => 'S', 'vícebajtový znak' => 'č']);
+})->with(['písmeno' => 'S', 'vícebajtový znak' => 'č', 'písmeno s nezlomitelnou mezerou' => "S\u{00A0}"]);
+
+it('kousek jiného slova nejsou jeho slova, předání dál čeká', function (string $message, string $said) {
+    $handoff = raisedHandoff($this->scene);
+
+    $model = TradesmanTurns::ask($this->scene, $message, [closeHandoffCall($handoff, $said), Reply::withText('Co mu mám říct?')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_HIS_WORDS, true]])
+        ->and(readProposal($this->scene->company, $handoff)->status)->toBe(ProposalStatus::Pending);
+})->with([
+    'začátek slova' => ['nechci to', 'ne'],
+    'konec slova' => ['Tak jo, ale ano', 'no'],
+    'konec před písmenem s diakritikou' => ['žádné slevy', 'žádn'],
+    'začátek za písmenem s diakritikou' => ['žádné slevy', 'dné'],
+    'uprostřed mezi diakritikou' => ['v úterý přijedu', 'ter'],
+    'konec před samostatnou diakritikou' => ["ne\u{030C}co dám", 'ne'],
+    'začátek za samostatnou diakritikou' => ["ne\u{030C}co dám", 'co'],
+    'část čísla' => ['dám 150 Kč', '15'],
+    'žádný výskyt na hranici' => ['nechci, neberu to', 'ne'],
+]);
+
+it('jeho slova na hranici projdou a uloží se, jak je Bára poslala', function (string $message, string $said) {
+    $handoff = raisedHandoff($this->scene);
+
+    $model = TradesmanTurns::ask($this->scene, $message, [closeHandoffCall($handoff, $said), Reply::withText('Dobře.')]);
+
+    expect(closeResults($model))->toBe([[CloseHandoffTool::closedFor(null), false]])
+        ->and(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => $said]);
+})->with([
+    'celé slovo před čárkou' => ['ne, tu slevu ne', 'ne'],
+    'první výskyt uvnitř slova, další na hranici' => ['nechci, ne', 'ne'],
+    'víc výskytů uvnitř slova, poslední na hranici' => ['nene nechci, jo ne', 'ne'],
+    'diakritika na začátku, začátek zprávy' => ['žádné slevy nedám', 'žádné'],
+    'diakritika na konci, konec zprávy' => ['přijedu v úterý', 'úterý'],
+    'diakritika v závorce' => ['přijedu (v úterý)', 'úterý'],
+    'víc mezer ve zprávě' => ['slevu   dám', 'slevu dám'],
+    'víc mezer u Báry' => ['slevu dám', 'slevu   dám'],
+    'zalomení řádku ve zprávě' => ["slevu\ndám", 'slevu dám'],
+    'zalomení řádku u Báry' => ['slevu dám', "slevu\r\ndám"],
+    'nezlomitelná mezera ve zprávě' => ["slevu\u{00A0}dám", 'slevu dám'],
+    'interpunkce patří k jeho slovům' => ['Ne. Tu slevu nedám.', 'Ne.'],
+    'čárka na konci a hned další slovo' => ['Ne,díky', 'Ne,'],
+    'tečka na konci a hned další věta' => ['Přijedu v úterý.Zavolám', 'Přijedu v úterý.'],
+    'závorka na začátku hned za slovem' => ['Přijedu(v úterý)', '(v úterý)'],
+]);
 
 it('dvě písmena jako odpověď stačí', function () {
     $handoff = raisedHandoff($this->scene);

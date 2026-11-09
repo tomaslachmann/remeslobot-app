@@ -9,6 +9,8 @@ import type { ProposalState } from './conversationProposals';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
 import { proposalTexts } from './proposalTexts';
+import { useExplainVanished } from './superseded/useExplainVanished';
+import type { SupersededProposal } from './superseded/useSupersededToday';
 
 /**
  * Jak často se seznam obnoví, když je aplikace vpředu; v pozadí se neobnovuje (`focusManager`). Nový
@@ -34,9 +36,10 @@ export type ProposalCards = {
  * proto načte znovu. `today` je dnešek firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne
  * v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu. Nic se
  * opakuje jen rozběhnuté odeslání přerušené výpadkem (`interruptedWriteRetry`), nic nečeká ve frontě (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka
- * o návrzích mlčí a výsledek i neúspěch řekne po návratu.
+ * o návrzích mlčí a výsledek i neúspěch řekne po návratu. `supersededToday`: nahrazené otázky dneška
+ * ze serveru, odpověď na to, proč zmizel návrh, na který výpis neukazuje.
  */
-export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean) {
+export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean, supersededToday: () => Promise<readonly SupersededProposal[]>) {
   const { api, newUuid } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiProposalSource(api, companyId), [api, companyId]);
@@ -56,6 +59,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     setKept((current) => new Map([...current].filter(([id]) => (states.get(id) ?? IDLE).outcome === null || open.data?.some((proposal) => proposal.id === id))));
   }
   const pending = useRef(new Map<string, PendingChoice>());
+  const verdicts = useRef(new Map<string, string>());
   const shown = useRef(new Set<string>());
   const lastSeq = useRef(newestSeq);
   const lastOpen = useRef<readonly OpenProposal[]>([]);
@@ -85,6 +89,14 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     [keep, update],
   );
 
+  // Co ťuknutí vrátilo, platí a zjištěné to nepřepíše. Během rozběhlé odpovědi zjištěné počká
+  // (`verdicts`): odpověď ho použije, když sama neuspěje, jinak by stažená otázka zůstala živá.
+  const conclude = useCallback((proposal: OpenProposal, outcome: string) => {
+    if (pending.current.get(proposal.id)?.running) verdicts.current.set(proposal.id, outcome);
+    else setStates((current) => ((current.get(proposal.id) ?? IDLE).outcome === null ? new Map(current).set(proposal.id, { ...IDLE, outcome }) : current));
+  }, []);
+  const explainVanished = useExplainVanished(supersededToday, conclude, open.dataUpdatedAt);
+
   // Výsledek ze stavu, ne přímo z `settle`: odpověď může doběhnout, když je rozhovor překrytý místností.
   // Po návratu se řadí za rozběhlou řeč a poslední věta z překrytí za něj (`useSentenceAnnouncement`).
   useEffect(() => {
@@ -99,20 +111,25 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   // Návrh, který ze seznamu zmizel, vyřídil někdo jiný nebo server vyřizuje odpověď odsud. Rozběhlá
   // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
   // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit. Co už výsledek řeklo,
-  // ho neříká znovu: stopa zahozená při změně dne se tu nesmí vrátit jako „Už vyřízeno.“.
-  // TODO(#693): stopu „staženo, nahrazeno novější otázkou“ tu ani po restartu nejde ukázat: výpis
-  // návrhů odkaz na nástupce nenese a krok `discarded` se `successor_id` API do aplikace neposílá.
+  // ho neříká znovu: stopa zahozená při změně dne se tu nesmí vrátit jako „Už vyřízeno.“. Když na
+  // zmizelý návrh ukazuje nástupce, je nahrazený; jinak karta počká na odpověď `explainVanished`.
   useEffect(() => {
     if (open.data === undefined) return;
     const still = new Set(open.data.map(({ id }) => id));
+    const replaced = new Set(open.data.flatMap(({ supersedes_id: supersedesId }) => supersedesId ?? []));
+    const unexplained: OpenProposal[] = [];
     lastOpen.current
       .filter(({ id }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null)
       .forEach((proposal) => {
         if (pending.current.get(proposal.id)?.running) keep(proposal);
-        else if (shown.current.has(proposal.id)) settle(proposal, proposalTexts.alreadyDecided);
+        else if (shown.current.has(proposal.id) && replaced.has(proposal.id)) settle(proposal, proposalTexts.replaced);
+        else if (shown.current.has(proposal.id)) unexplained.push(proposal);
       });
     lastOpen.current = open.data;
-  }, [keep, kept, open.data, settle, states]);
+    if (unexplained.length === 0) return;
+    unexplained.forEach(keep);
+    explainVanished(unexplained);
+  }, [explainVanished, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
     async (proposal: OpenProposal, { label, send }: ProposalChoice) => {
@@ -133,12 +150,21 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
           // rozepsaný v liště je její věc, tady se ho nic nedotkne.
           settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
           void client.invalidateQueries({ queryKey: key });
-        } else update(proposal.id, { ...IDLE, failure: message });
+        } else {
+          const verdict = verdicts.current.get(proposal.id);
+          if (verdict === undefined) {
+            update(proposal.id, { ...IDLE, failure: message });
+            // Návrh zmizel během odpovědi a nikdo se neptal proč: nahrazený by zůstal živý i po dalších obnovách
+            // výpisu. „Už vyřízeno.“ se tu neříká: mohla ho vyřídit tahle odpověď a opakování se stejným klíčem to zjistí.
+            if (!lastOpen.current.some(({ id }) => id === proposal.id)) explainVanished([proposal], null);
+          } else settle(proposal, verdict);
+        }
       } finally {
         choice.running = false;
+        verdicts.current.delete(proposal.id);
       }
     },
-    [client, key, newUuid, settle, source, update],
+    [client, explainVanished, key, newUuid, settle, source, update],
   );
 
   const proposals = useMemo(() => {

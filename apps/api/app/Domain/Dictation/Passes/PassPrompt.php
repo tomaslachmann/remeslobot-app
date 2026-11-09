@@ -7,8 +7,7 @@ use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
-use DateTimeZone;
-use IntlDateFormatter;
+use App\Support\Time\SpokenTime;
 
 /**
  * Proměnná část otázky průchodu diktátu (návrh §3.2): dnešek a čas firmy a blok se stavem slotů
@@ -42,9 +41,8 @@ final readonly class PassPrompt
         $kind = $block->sentenceKind;
         $slots = $kind === null ? [] : $block->slotsOf($this->kinds->get($kind)->slots());
         $zone = $context->timezone->name;
-        $now = IntlDateFormatter::formatObject($context->now->setTimezone(new DateTimeZone($zone)), 'EEEE d. M. yyyy, H:mm', 'cs_CZ');
 
-        return sprintf(self::SYSTEM, $now, $zone, json_encode([
+        return sprintf(self::SYSTEM, SpokenTime::withYear($context->now, $context->timezone), $zone, json_encode([
             'sentence_kind' => $kind,
             'rows' => $block->rows(),
             'slots' => array_map(fn (Slot $slot) => $slot->toArray(), $slots),

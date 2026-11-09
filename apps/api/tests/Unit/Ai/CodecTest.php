@@ -106,6 +106,18 @@ it('obrázek uloží jen jako typ, odkaz a otisk, bez obsahu', function () {
     ]);
 });
 
+it('uložený účel tahu z doby před přejmenováním přečte jako současný, ostatní účely nemění (#758)', function (string $stored, string $purpose) {
+    $request = json_decode(Codec::toCanonical(canonicalPrompt()));
+    $request->purpose = $stored;
+
+    expect(Codec::promptFromCanonical((string) json_encode($request))->purpose)->toBe($purpose);
+})->with([
+    'starý účel tahu' => ['tah', Prompt::PURPOSE_TURN],
+    'současný účel tahu' => [Prompt::PURPOSE_TURN, Prompt::PURPOSE_TURN],
+    'eval' => [Prompt::PURPOSE_EVAL, Prompt::PURPOSE_EVAL],
+    'jiný účel' => ['change_sentence', 'change_sentence'],
+]);
+
 it('záznam jiné verze formátu nepřečte', function (string $json) {
     expect(fn () => Codec::promptFromCanonical($json))->toThrow(UnsupportedFormatVersion::class)
         ->and(fn () => Codec::replyFromCanonical($json))->toThrow(UnsupportedFormatVersion::class);

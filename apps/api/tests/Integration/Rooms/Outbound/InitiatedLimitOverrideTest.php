@@ -242,7 +242,7 @@ it('po odpovědi dostane další stažení téhož dne vlastní kartu, otevřen�
     settleLimitOverride();
     [, $card] = Outbound::proposals($company);
     expect(Outbound::proposals($company))->toHaveCount(2)
-        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $next->id, 'attempt' => 1, 'text' => $next->body]);
+        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $next->id, 'attempt' => 1, 'text' => $next->body, 'channel' => $next->channel]);
 
     Outbound::send($company, $message->room_id, new ReminderTemplate, InitiatedBy::Assistant);
     Outbound::dispatch('2026-11-03 10:20');
@@ -272,7 +272,7 @@ it('strop, přeověření, „Poslat i tak?“ a znovu strop: zpráva dostane no
     settleLimitOverride();
     [, , $card] = Outbound::proposals($company);
     expect(Outbound::message($company, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(3)
-        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $message->id, 'attempt' => 3, 'text' => $message->body]);
+        ->and($card->payload['withdrawal'])->toEqual(['message_id' => $message->id, 'attempt' => 3, 'text' => $message->body, 'channel' => $message->channel]);
 
     expect(Proposals::answer($company, $user, $card->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
     settleLimitOverride();

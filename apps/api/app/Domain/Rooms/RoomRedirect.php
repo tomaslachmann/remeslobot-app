@@ -19,6 +19,62 @@ final class RoomRedirect
         }
     }
 
+    /**
+     * ID místností, které jsou teď jedna: aktuální místnost (první) a všechny, které do ní přes
+     * přesměrování vedou. Po vrácení přiřazení už k nim místnost nepatří. Čte ve firmě z kontextu;
+     * zmizelá místnost je spojená jen sama se sebou.
+     *
+     * @return list<string>
+     */
+    public static function merged(string $id): array
+    {
+        $current = self::find($id);
+        if ($current === null) {
+            return [$id];
+        }
+
+        $merged = $frontier = [$current->id];
+        while ($frontier !== []) {
+            /** @var list<string> $frontier */
+            $frontier = Room::query()->whereIn('assigned_room_id', $frontier)->pluck('id')->all();
+            $merged = [...$merged, ...$frontier];
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Aktuální místnosti k `$ids` pro výpis: jeden dotaz na krok přesměrování, ne na místnost.
+     * Místnost, která ve firmě není, chybí.
+     *
+     * @param  list<string>  $ids  malými písmeny, jak je vrací databáze
+     * @return array<string, Room> aktuální místnost podle ID z `$ids`
+     */
+    public static function resolveMany(array $ids): array
+    {
+        $current = array_combine($ids, $ids);
+        $seen = [];
+        $found = [];
+        while ($current !== []) {
+            $rooms = Room::query()->whereIn('id', array_values(array_unique($current)))->get()->keyBy('id');
+            foreach ($current as $id => $roomId) {
+                $room = $rooms->get($roomId);
+                unset($current[$id]);
+                if (isset($seen[$id][$roomId])) {
+                    throw new LogicException('Cyklus přesměrování místností.');
+                }
+                $seen[$id][$roomId] = true;
+                if ($room?->assigned_room_id !== null) {
+                    $current[$id] = $room->assigned_room_id;
+                } elseif ($room !== null) {
+                    $found[$id] = $room;
+                }
+            }
+        }
+
+        return $found;
+    }
+
     public static function resolve(string $id): Room
     {
         $seen = [];

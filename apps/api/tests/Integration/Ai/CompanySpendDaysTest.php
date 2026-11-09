@@ -14,6 +14,7 @@ use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
+use App\Support\Time\Timezone;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -85,6 +86,35 @@ it('den útraty je den firmy v jejím pásmu, ne v UTC', function () {
         ->and(CompanySpends::of($west)->sole()->local_date)->toBe(companyToday('Pacific/Pago_Pago'))
         ->and(companyToday('Pacific/Kiritimati'))->not->toBe(companyToday('Pacific/Pago_Pago'));
 });
+
+it('den útraty sedí s Timezone::localDate() na přechodu času a u půlnoci firmy (#758)', function (string $timezone, string $instant, string $day) {
+    $company = companyAt('Hájek podlahy', $timezone);
+    $spend = new CallSpend(700, estimated: false, unknownUsage: false, unpricedModel: false);
+
+    CompanyContext::run($company->id, fn () => CompanySpendDay::add($spend, $instant), Connections::LOG);
+
+    expect(CompanySpends::of($company)->sole()->local_date)->toBe($day)
+        ->and((string) Timezone::fromStored($timezone)->localDate(new DateTimeImmutable($instant)))->toBe($day);
+})->with([
+    'Praha, poslední vteřina dne před letním časem' => ['Europe/Prague', '2026-03-28T22:59:59Z', '2026-03-28'],
+    'Praha, půlnoc dne přechodu na letní čas' => ['Europe/Prague', '2026-03-28T23:00:00Z', '2026-03-29'],
+    'Praha, vteřina před skokem na letní čas' => ['Europe/Prague', '2026-03-29T00:59:59Z', '2026-03-29'],
+    'Praha, skok na letní čas' => ['Europe/Prague', '2026-03-29T01:00:00Z', '2026-03-29'],
+    'Praha, poslední vteřina dne v letním čase' => ['Europe/Prague', '2026-03-29T21:59:59Z', '2026-03-29'],
+    'Praha, půlnoc po přechodu na letní čas' => ['Europe/Prague', '2026-03-29T22:00:00Z', '2026-03-30'],
+    'Praha, poslední vteřina dne před zimním časem' => ['Europe/Prague', '2026-10-24T21:59:59Z', '2026-10-24'],
+    'Praha, půlnoc dne přechodu na zimní čas' => ['Europe/Prague', '2026-10-24T22:00:00Z', '2026-10-25'],
+    'Praha, vteřina před návratem na zimní čas' => ['Europe/Prague', '2026-10-25T00:59:59Z', '2026-10-25'],
+    'Praha, návrat na zimní čas' => ['Europe/Prague', '2026-10-25T01:00:00Z', '2026-10-25'],
+    'Praha, poslední vteřina dne v zimním čase' => ['Europe/Prague', '2026-10-25T22:59:59Z', '2026-10-25'],
+    'Praha, půlnoc po přechodu na zimní čas' => ['Europe/Prague', '2026-10-25T23:00:00Z', '2026-10-26'],
+    'Havana, před skokem o půlnoci' => ['America/Havana', '2026-03-08T04:59:59Z', '2026-03-07'],
+    'Havana, půlnoc na letní čas neexistuje' => ['America/Havana', '2026-03-08T05:00:00Z', '2026-03-08'],
+    'Havana, před návratem přes půlnoc' => ['America/Havana', '2026-11-01T04:59:59Z', '2026-11-01'],
+    'Havana, návrat přes půlnoc zůstává týž den' => ['America/Havana', '2026-11-01T05:00:00Z', '2026-11-01'],
+    'pásmo za datovou hranicí' => ['Pacific/Kiritimati', '2026-07-01T09:59:59Z', '2026-07-01'],
+    'pásmo za datovou hranicí o půlnoci' => ['Pacific/Kiritimati', '2026-07-01T10:00:00Z', '2026-07-02'],
+]);
 
 it('režim tahu je část klíče: útrata jiného režimu téhož dne má vlastní řádek (#196)', function () {
     $a = Companies::create('Hájek podlahy');

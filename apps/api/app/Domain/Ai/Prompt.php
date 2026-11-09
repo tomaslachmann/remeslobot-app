@@ -23,7 +23,7 @@ final readonly class Prompt
     public const string PURPOSE_EVAL = 'eval';
 
     /** Účel volání v tahu parťáka. Bez záznamu volání se jeho odpověď nepoužije (obnova tahu, ADR 0041). */
-    public const string PURPOSE_TURN = 'tah';
+    public const string PURPOSE_TURN = 'turn';
 
     /**
      * @param  list<Message>  $messages

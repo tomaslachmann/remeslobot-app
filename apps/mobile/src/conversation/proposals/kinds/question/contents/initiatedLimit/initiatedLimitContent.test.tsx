@@ -157,7 +157,7 @@ it('strop zpráv v místnosti: pod možnostmi je „Otevřít místnost“ a ved
   const onOpenRoom = vi.fn<(roomId: string) => void>();
   const shown = await renderNative(<ProposalCard proposal={{ ...asked(), room_id: 'r-9' }} state={idle} arriving={false} onChoose={() => undefined} onOpenRoom={onOpenRoom} />);
 
-  expect(textsOf(shown)).toEqual([ASKED, 'Poslat i tak', 'Neposílat', 'Otevřít místnost']);
+  expect(textsOf(shown)).toEqual([ASKED, 'Pro zákazníka · Skryté číslo', 'Poslat i tak', 'Neposílat', 'Otevřít místnost']);
   await tap(buttonNamed(shown, 'Otevřít místnost'));
 
   expect(onOpenRoom).toHaveBeenCalledExactlyOnceWith('r-9');

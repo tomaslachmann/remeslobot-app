@@ -3,6 +3,7 @@
 namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use IntlDateFormatter;
 
 /**
@@ -20,9 +21,13 @@ final class SpokenTime
 
     public static function of(CarbonImmutable $at, Timezone $timezone): string
     {
-        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone->name, null, "EEEE d. M. 'v' H:mm");
+        return self::formatted($at->toDateTimeImmutable(), $timezone, "EEEE d. M. 'v' H:mm");
+    }
 
-        return (string) $formatter->format($at->toDateTimeImmutable());
+    /** Okamžik i s rokem, v pásmu firmy („pondělí 9. 11. 2026, 14:05“): diktát, kde na roku záleží. */
+    public static function withYear(DateTimeImmutable $at, Timezone $timezone): string
+    {
+        return self::formatted($at, $timezone, 'EEEE d. M. yyyy, H:mm');
     }
 
     /** Okamžik do věty s předložkou, v pásmu firmy („ve středu 11. listopadu ve 14:00“). */
@@ -54,5 +59,12 @@ final class SpokenTime
         $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'EEEE d. M.');
 
         return (string) $formatter->format($date->utcMidnight());
+    }
+
+    private static function formatted(DateTimeImmutable $at, Timezone $timezone, string $pattern): string
+    {
+        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone->name, null, $pattern);
+
+        return (string) $formatter->format($at);
     }
 }

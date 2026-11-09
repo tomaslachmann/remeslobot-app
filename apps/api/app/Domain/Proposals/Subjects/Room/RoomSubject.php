@@ -32,6 +32,12 @@ final readonly class RoomSubject implements ProposalSubject
         return RoomCustomer::of($id);
     }
 
+    /** Subjekt je sama místnost; kde je teď, když ji mezitím přiřadili, řekne {@see RoomCustomer::ofRooms()}. */
+    public function roomIds(array $ids): array
+    {
+        return array_combine($ids, $ids);
+    }
+
     public function ownedBySubjectUser(): bool
     {
         return false;
@@ -43,5 +49,10 @@ final readonly class RoomSubject implements ProposalSubject
         $room = RoomRedirect::find($id);
 
         return $room === null ? null : CueSubject::room($room->id);
+    }
+
+    public function mergedIds(string $id): array
+    {
+        return RoomRedirect::merged($id);
     }
 }

@@ -6,6 +6,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import type { SocketChannel } from '../connection/channel.ts';
 import { ignoreSocketError, MAX_PAYLOAD_BYTES, refuse } from '../connection/handshake.ts';
+import { log } from '../logging/logger.ts';
 import type { Identify, Identity } from './identify.ts';
 import type { ConversationRelay } from './relay.ts';
 import { Watcher, type WatchOptions } from './watcher.ts';
@@ -21,16 +22,18 @@ export function appSockets(relay: ConversationRelay, identify: Identify, options
     const [companyId, ...rest] = (req.url ?? '').slice(APP_PREFIX.length).split('?')[0]?.split('/') ?? [];
     const authorization = req.headers.authorization;
     if (!companyId || rest.length > 0 || authorization === undefined || !authorization.startsWith('Bearer ')) {
-      return refuse(socket, 401);
+      return refuse(socket, 401, APP_PREFIX);
     }
     const company = decodeURIComponent(companyId);
     let identity: Identity;
     try {
       identity = await identify(authorization, company);
-    } catch {
-      return refuse(socket, 503);
+    } catch (error) {
+      log.error('identify_failed', { prefix: APP_PREFIX, error });
+
+      return refuse(socket, 503, APP_PREFIX);
     }
-    if ('refused' in identity) return refuse(socket, identity.refused);
+    if ('refused' in identity) return refuse(socket, identity.refused, APP_PREFIX);
     const user = identity.user;
 
     sockets.handleUpgrade(req, socket, head, (ws) => {

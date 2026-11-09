@@ -143,7 +143,9 @@ it('po schválení odejde odpověď s cenou, kterou řemeslník na kartě viděl
     replyCardApprove($company, $card);
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.']);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.'])
+        // Původ dává skutečný tah návrhu (režim zákazník dovolí `reply`), ne obsah karty.
+        ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('body', 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')->value('initiated_by')))->toBe('reply');
 });
 
 it('cena se mezi kartou a schválením změnila: odpověď neodejde a řemeslníkovi napíše Bára, jen v jeho firmě', function () {

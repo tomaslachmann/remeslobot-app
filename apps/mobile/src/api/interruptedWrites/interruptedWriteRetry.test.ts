@@ -207,7 +207,7 @@ describe('mez opakování', () => {
     const client = server('network', { status: 200, body: written });
     const { outcome } = await interrupted(client);
 
-    await elapse(RETRY_WINDOW_MS);
+    await elapse(60_000);
 
     expect(await outcome).toEqual(networkFailure);
     await signal(true);
@@ -219,10 +219,26 @@ describe('mez opakování', () => {
     const client = server('network', { status: 200, body: written });
     const { outcome } = await interrupted(client);
 
-    await elapse(RETRY_WINDOW_MS - 1);
+    await elapse(59_999);
     await signal(true);
 
     expect(await outcome).toEqual(written);
+  });
+
+  it('mez běží od prvního odeslání: druhý výpadek ji neprodlouží', async () => {
+    const client = server('network', 'network', { status: 200, body: written });
+    const { outcome } = await interrupted(client);
+
+    await elapse(50_000);
+    await signal(true);
+    while (client.requests.length < 2) await elapse(0);
+    await signal(false);
+    await elapse(15_000);
+    await signal(true);
+    await elapse(SIGNAL_SETTLE_MS);
+
+    expect(await outcome).toEqual(networkFailure);
+    expect(client.requests).toHaveLength(2);
   });
 
   it('aplikace po hodině v pozadí zastaralé schválení nepošle: rozhodují hodiny, ne časovač', async () => {

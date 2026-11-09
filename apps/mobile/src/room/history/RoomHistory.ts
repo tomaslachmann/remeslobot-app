@@ -201,13 +201,13 @@ export class RoomHistory {
     if (messages !== null) this.set({ messages: change(messages) });
   }
 
-  /** Vrátí poslední zobrazený stav i s tím, co se mezitím zapsalo; rozběhlé čtení se zahodí. */
+  /** Vrátí poslední zobrazený stav; zápisy do něj promítá `changeMessages`, rozběhlé čtení se zahodí. */
   private returnToLastShown(): void {
     if (this.lastShown === null) return;
     const { jobId, messages, hasOlder } = this.lastShown;
     this.lastShown = null;
     this.attempt++;
-    this.set({ jobId, messages: this.withChangesDuringRead(messages), hasOlder, loading: false });
+    this.set({ jobId, messages, hasOlder, loading: false });
   }
 
   /**

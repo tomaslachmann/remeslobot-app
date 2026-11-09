@@ -17,9 +17,9 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\CueSubject;
-use App\Domain\Jobs\Job;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -302,7 +302,7 @@ it('list_records: když záznamy mezi stránkami ubudou, prázdné pokračován�
 
     $first = recordToolsBody(recordToolsAsk($scene, ListRecordsTool::NAME, $input)['text']);
     // Než si Bára řekne o další stránku, Adamovy zakázky přejdou na jiného zákazníka.
-    CompanyContext::run($scene->company->id, fn () => Job::query()->where('customer_person_id', $adam->customerId)->update(['customer_person_id' => $bedrich->customerId]));
+    DB::connection(Connections::OWNER)->table('jobs')->where('customer_person_id', $adam->customerId)->update(['customer_person_id' => $bedrich->customerId]);
     $next = recordToolsAsk($scene, ListRecordsTool::NAME, [...$input, 'cursor' => $first['next_cursor']]);
     $body = recordToolsBody($next['text']);
 

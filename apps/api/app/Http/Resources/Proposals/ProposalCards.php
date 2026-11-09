@@ -12,7 +12,8 @@ use App\Domain\Proposals\Proposals;
  * Kam by se jelo, na kartě, kde řemeslník rozhoduje (#867, rozhodnutí zakladatele 9. 11. 2026):
  * návrh s termínem ukáže místo právě té zakázky, ke které termín patří, ať je v jakémkoli stavu;
  * když ta zakázka místo nemá, karta adresu nemá a k poptávkám se nevrací. Návrh bez termínu ukáže
- * poptávky svého zákazníka, které už místo mají, od nejstarší.
+ * poptávky svého zákazníka, které už místo mají, od nejstarší. Návrh, jehož termín ve firmě není
+ * (`appointments` je prázdné), žádný termín neukazuje, a je to tedy návrh bez termínu.
  *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš

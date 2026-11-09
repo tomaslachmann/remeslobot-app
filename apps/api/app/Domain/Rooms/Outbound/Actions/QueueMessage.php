@@ -103,7 +103,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $now = now()->toImmutable();
         $window = app(MessageWindows::class)->get($this->sendWindow);
         $opensAt = app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
-            ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection('initiation_closed', 'Řemeslník parťákovi zahajování zpráv vypnul.')
+            ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.')
             : $now;
 
         $message = RoomMessage::query()->create([

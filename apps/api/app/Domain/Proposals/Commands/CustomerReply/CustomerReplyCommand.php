@@ -10,6 +10,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Proposal;
@@ -55,7 +56,7 @@ use LogicException;
  * řemeslníkovi přijde zpráva, protože karta mu po schválení zmizí. Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
  * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
-final readonly class CustomerReplyCommand implements DeferredCommand
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -105,6 +106,13 @@ final readonly class CustomerReplyCommand implements DeferredCommand
     public function requiresSignature(): bool
     {
         return false;
+    }
+
+    /** Vstup, na který odpověď odpovídá, je v obsahu návrhu od jeho vzniku, takže ho mají i starší návrhy a kryje ho otisk. */
+    public function customerInputId(array $input): ?string
+    {
+        /** @var string|null validate() hlídá UUID */
+        return $input['reply_to_input_id'] ?? null;
     }
 
     public function actor(ApprovedCommand $command): Actor

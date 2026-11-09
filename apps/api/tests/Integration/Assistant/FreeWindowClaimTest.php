@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldTexts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
@@ -335,6 +336,25 @@ it('jeden z víc časů neplatí: neodejde žádný', function (Closure $change,
     'druhý se do okna nevejde' => [fn () => null, [FREE_WINDOW_TIME, '2026-11-11T15:30:00+01:00'], 'nevejde'],
     'druhý napsaný slovy' => [fn () => null, [FREE_WINDOW_TIME, 've středu v deset'], 'ISO 8601'],
     'druhý se mezitím obsadil' => [fn (Appointments $scene) => $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 13:00+01,2026-11-11 14:00+01)']), [FREE_WINDOW_TIME, '2026-11-11T13:00:00+01:00'], null],
+]);
+
+it('karta založená před seznamem časů: null je celé okno a jeden řetězec jeden čas (#812)', function (?string $startsAt, string $from, string $to, string $phrase) {
+    $scene = Appointments::scene();
+    $window = new FreeWindow($scene->company->id, $scene->workerId, AppointmentKind::Survey, new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00')), 60);
+    $claim = ['kind' => 'free_window', 'window_id' => $window->id, 'starts_at' => $startsAt];
+    $script = new ScriptContent([], [], [], [], []);
+    $kind = new FreeWindowClaim;
+
+    [$support, $spoken, $offers] = CompanyContext::run($scene->company->id, fn () => [$kind->support($claim, $script), $kind->phrase($claim, $script), $kind->offeredTimes($claim, $script)]);
+
+    expect($support)->toBe(['id' => $window->id, 'times' => [['starts_at' => $from, 'ends_at' => $to]]])
+        ->and($spoken)->toBe($phrase)
+        ->and($offers)->toHaveCount(1)
+        ->and($offers[0]['during']->start->equalTo(CarbonImmutable::parse($from)))->toBeTrue()
+        ->and($offers[0]['during']->end->equalTo(CarbonImmutable::parse($to)))->toBeTrue();
+})->with([
+    'null' => [null, '2026-11-11T08:00:00+01:00', '2026-11-11T16:00:00+01:00', 've středu 11. listopadu od 8:00 do 16:00'],
+    'jeden řetězec' => [FREE_WINDOW_TIME, FREE_WINDOW_TIME, '2026-11-11T11:00:00+01:00', 've středu 11. listopadu v 10:00'],
 ]);
 
 it('nesedící čas ani napodruhé neprojde: tah skončí bez karty', function () {

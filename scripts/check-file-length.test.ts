@@ -119,7 +119,11 @@ test('výjimky z file-length-exceptions.json a ignorované soubory se nekontrolu
   const { write, run } = fixture(t);
   write('scripts/file-length-exceptions.json', repoExceptions);
   write('.gitignore', 'apps/api/storage/\napps/api/bootstrap/cache/\n**/node_modules/\n');
-  for (const path of ['apps/api/database/migrations/large.php', 'apps/api/config/large.php', 'packages/contracts/src/schema.ts', 'apps/mobile/node_modules/a/large.ts', 'apps/api/storage/framework/views/cache.php', 'apps/api/bootstrap/cache/services.php', 'apps/api/data.json']) {
+  // Dlouhé soubory podle klíčů skutečného seznamu: přesná výjimka nesmí padat jako nepoužitá.
+  for (const key of Object.keys(JSON.parse(repoExceptions) as Record<string, string>)) {
+    write(key.endsWith('/') ? `${key}large.php` : key, 'line\n'.repeat(700));
+  }
+  for (const path of ['apps/mobile/node_modules/a/large.ts', 'apps/api/storage/framework/views/cache.php', 'apps/api/bootstrap/cache/services.php', 'apps/api/data.json']) {
     write(path, 'line\n'.repeat(700));
   }
   assert.equal(run().status, 0);

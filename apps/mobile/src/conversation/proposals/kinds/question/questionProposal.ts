@@ -24,6 +24,8 @@ export type QuestionPayloadOf<Kind extends QuestionKind> = QuestionPayload exten
 /** Jak otázka vypadá: věta, případně karta, možnost, která je schválením, a popisky možností. */
 export type QuestionFace = {
   readonly sentence: string;
+  /** Věta navíc pod větou otázky. */
+  readonly note?: string;
   readonly widget?: ProposalWidget;
   readonly primary?: string;
   /** Popisek možnosti; `undefined` u možnosti, kterou aplikace nezná. */
@@ -81,7 +83,7 @@ export const questionProposal: ProposalModule<'question'> = (proposal): Proposal
   const { payload, answer_options: options, free_text_field: field } = proposal;
   const face = contentFace(payload, proposal);
   if (face === null) return null;
-  const { sentence, widget, primary, labelOf, written = [] } = face;
+  const { sentence, note, widget, primary, labelOf, written = [] } = face;
   const { approval, replies: chosen } = choicesFrom(
     options,
     ({ option }) => (typeof option === 'string' ? labelOf(option) : undefined),
@@ -89,5 +91,7 @@ export const questionProposal: ProposalModule<'question'> = (proposal): Proposal
   );
   const replies = field === null ? chosen : [...chosen, ...written.map((text) => writtenChoice(field, text))];
 
-  return widget ? { sentence, widget, ...(approval ? { approval } : {}), replies } : { sentence, replies: approval ? [approval, ...replies] : replies };
+  const words = { sentence, ...(note === undefined ? {} : { note }) };
+
+  return widget ? { ...words, widget, ...(approval ? { approval } : {}), replies } : { ...words, replies: approval ? [approval, ...replies] : replies };
 };

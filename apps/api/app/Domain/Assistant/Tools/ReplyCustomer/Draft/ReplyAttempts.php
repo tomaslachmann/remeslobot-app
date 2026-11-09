@@ -12,7 +12,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
  * Pokusy tahu na odpověď zákazníkovi (návrh §2.2, #854). Počítají se neúspěšná volání `reply_customer`
  * z kroků tahu, i neúspěšným návrhem karty (ten nástroj taky skládá). Nález kontroly nebo brány pokus
  * spotřebuje: po druhém nálezu tah končí ({@see ReplyCustomerTool::MAX_FINDINGS}). Chyba kontraktu
- * (zástupná místa, tvrzení bez opory s radou, dvě předání) kontrolu nevolá a nic z ní neodejde, proto
+ * (zástupná místa, tvrzení bez opory, které tah nekončí, dvě předání) kontrolu nevolá a nic z ní neodejde, proto
  * poslední pokus nespotřebuje: tah má o jedno volání víc, víc ne ({@see ReplyCustomerTool::MAX_FAILED_CALLS}).
  * Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí tah stejně jako druhý nález.
  */

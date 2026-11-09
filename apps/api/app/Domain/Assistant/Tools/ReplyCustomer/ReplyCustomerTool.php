@@ -59,7 +59,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const int MAX_FINDINGS = 2;
 
     /**
-     * Strop všech neúspěšných volání: chyba kontraktu (zástupná místa, tvrzení bez opory s radou, dvě předání)
+     * Strop všech neúspěšných volání: chyba kontraktu (zástupná místa, tvrzení bez opory, které tah nekončí, dvě předání)
      * kontrolu nevolá a nic z ní neodejde, proto poslední pokus nespotřebuje a tah má o jedno volání víc (#854);
      * víc ne, ať se tah nezacyklí ({@see ReplyAttempts}).
      */

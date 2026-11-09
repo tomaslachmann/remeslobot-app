@@ -12,22 +12,39 @@ type Props = {
   count?: string;
   /** Něco se tu děje (dluh, čeká): tečka v rohu. Slovo nese `count`, tečka ho jen podtrhne. */
   attention?: boolean;
-  onPress: () => void;
+  /** Ťuknutí otevře část. Bez něj dlaždice není tlačítko: jen se čte. */
+  onPress?: () => void;
 };
 
 /**
  * Dlaždice části Šuplíku (návrh „Dlaždice kategorie“): linková ikona 22, název a počet.
  * Ťukne se na celou dlaždici; čtečka ji čte jako tlačítko s názvem a počtem, když ho má.
+ * Dlaždice, která zatím nemá kam vést, je jen čitelný prvek bez role tlačítka.
  */
 export function DrawerTile({ icon, title, count, attention = false, onPress }: Props) {
-  return (
-    <Pressable accessible accessibilityRole="button" accessibilityLabel={count === undefined ? title : `${title}, ${count}`} onPress={onPress} style={styles.tile}>
+  const label = count === undefined ? title : `${title}, ${count}`;
+  const content = (
+    <>
       {attention ? <View testID="attentionMarker" style={styles.marker} /> : null}
       <Icon name={icon} size={drawerSizes.drawerTile.iconSize} tint={colors.text.ink} />
       <View style={styles.texts}>
         <Text style={styles.title}>{title}</Text>
         {count === undefined ? null : <Text style={styles.count}>{count}</Text>}
       </View>
+    </>
+  );
+
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={label} style={styles.tile}>
+        {content}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable accessible accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.tile}>
+      {content}
     </Pressable>
   );
 }

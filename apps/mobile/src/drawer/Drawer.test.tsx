@@ -2,11 +2,12 @@ import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
+import { offlineMessage } from '@/connectivity/offlineTexts';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, open as openConversation, page, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { DrawerEntryScreen } from './entry/DrawerEntryScreen';
@@ -61,17 +62,20 @@ async function show(screen: ReactElement, reply: (request: Recorded) => Reply | 
 const entry = (reply: Parameters<typeof show>[1]) => show(<DrawerEntryScreen companyId={COMPANY} />, reply);
 const whole = (reply: Parameters<typeof show>[1]) => show(<WholeDrawerScreen companyId={COMPANY} />, reply);
 const serving = (body: Drawer) => () => ({ status: 200, body });
-const tiles = (screen: Awaited<ReturnType<typeof show>>['screen']) => readableOf(screen).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel);
+type Shown = Awaited<ReturnType<typeof show>>['screen'];
+const titled = (screen: Shown) => readableOf(screen).filter((node) => titles.includes(node.props.accessibilityLabel));
+const tiles = (screen: Shown) => titled(screen).map((node) => node.props.accessibilityLabel);
 const setOnline = async (online: boolean) => {
   await act(async () => onlineManager.setOnline(online));
   await settle();
 };
 
-it('ťuknutí na pilulku Šuplík v rozhovoru otevře vstup do šuplíku firmy rozhovoru', async () => {
+it('ťuknutí na pilulku Šuplík v rozhovoru zavře klávesnici a otevře vstup do šuplíku firmy rozhovoru', async () => {
   const { screen } = await openConversation(() => ({ status: 200, body: page([]) }));
 
   await tap(buttonNamed(screen, 'Šuplík'));
 
+  expect(nativeSystem.keyboardDismissals).toBe(1);
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer', params: { company: COMPANY } } }]);
 });
 
@@ -90,13 +94,55 @@ it('vstup bez dnů řekne, že tu zatím žádný den není, a do celého šupl�
   expect(buttonNamed(screen, OPEN_WHOLE)).toBeDefined();
 });
 
-it('„Otevřít celý šuplík“ list nahradí celým šuplíkem a zavření vrátí do rozhovoru', async () => {
+const WHOLE = { method: 'replace', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };
+const scrimOf = (screen: Shown) => byType(screen, 'Pressable')[0];
+
+it('vstup je povrch listu v modální trase: vlastní Modal nekreslí a čtečku drží v listu', async () => {
+  const { screen } = await entry(serving(drawer));
+
+  expect(byType(screen, 'Modal')).toEqual([]);
+  expect(byType(screen, 'Animated.View').some((node) => node.props.accessibilityViewIsModal === true)).toBe(true);
+});
+
+it('„Otevřít celý šuplík“ list nahradí celým šuplíkem jen jednou, ani zavření po něm už nic nepošle', async () => {
   const { screen } = await entry(serving(drawer));
 
   await tap(buttonNamed(screen, OPEN_WHOLE));
+  await tap(buttonNamed(screen, OPEN_WHOLE));
   await tap(buttonNamed(screen, 'Zavřít'));
 
-  expect(nativeSystem.navigations).toEqual([{ method: 'replace', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } }, { method: 'back' }]);
+  expect(nativeSystem.navigations).toEqual([WHOLE]);
+});
+
+it('dvojí ťuknutí na „Zavřít“ a ťuknutí do ztmavení hned po něm zavře list jen jednou', async () => {
+  const { screen } = await entry(serving(drawer));
+
+  await tap(buttonNamed(screen, 'Zavřít'));
+  await tap(buttonNamed(screen, 'Zavřít'));
+  await tap(scrimOf(screen));
+  await tap(buttonNamed(screen, OPEN_WHOLE));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
+it('po návratu na obrazovku jde odejít znovu', async () => {
+  const { screen } = await whole(serving(drawer));
+
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+  await act(async () => setScreenFocused(false));
+  await act(async () => setScreenFocused(true));
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }, { method: 'back' }]);
+});
+
+it('řádek dne ani dlaždice zatím nikam nevedou: nejsou tlačítka a řádek nemá šipku', async () => {
+  const [{ screen: sheet }, { screen: page }] = [await entry(serving(drawer)), await whole(serving(drawer))];
+  const day = byLabel(sheet, 'pondělí 9. listopadu, Dnes · 11 věcí');
+
+  expect([day?.type, day?.props.accessibilityRole, day?.props.onPress]).toEqual(['View', undefined, undefined]);
+  expect(byType(sheet, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
+  expect(titled(page).map((node) => [node.type, node.props.accessibilityRole, node.props.onPress])).toEqual(titles.map(() => ['View', undefined, undefined]));
 });
 
 it('lišta hledání na vstupu i v celém šuplíku zatím nic nepřijme', async () => {
@@ -109,12 +155,13 @@ it('lišta hledání na vstupu i v celém šuplíku zatím nic nepřijme', async
   }
 });
 
-it('celý šuplík ukáže dlaždice v pořadí ze serveru, bez údaje, a „Zpět k Báře“ vrátí do rozhovoru', async () => {
+it('celý šuplík ukáže dlaždice v pořadí ze serveru, bez údaje, a „Zpět k Báře“ vrátí do rozhovoru jen jednou', async () => {
   const { screen } = await whole(serving(drawer));
 
   expect(tiles(screen)).toEqual(titles);
   expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(expect.arrayContaining(['usersLine', 'notebookLine']));
 
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
   await tap(buttonNamed(screen, 'Zpět k Báře'));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
@@ -152,6 +199,24 @@ it('když první čtení spadne, obrazovka to řekne a „Zkusit znovu“ šupl�
 
   expect(textsOf(screen)).not.toContain(networkFailure.message);
   expect(byLabel(screen, 'pondělí 9. listopadu, Dnes · 11 věcí')).toBeDefined();
+});
+
+it('bez signálu to řekne list sám: lišta je pod ztmavením; po připojení věta zmizí', async () => {
+  const { screen } = await entry(serving(drawer));
+
+  await setOnline(false);
+  expect(textsOf(screen)).toContain(offlineMessage);
+
+  await setOnline(true);
+  expect(textsOf(screen)).not.toContain(offlineMessage);
+});
+
+it('když o neúspěchu mluví chyba čtení, list bez signálu neříká totéž podruhé', async () => {
+  onlineManager.setOnline(false);
+  const { screen } = await entry(() => 'network');
+
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(textsOf(screen)).not.toContain(offlineMessage);
 });
 
 it('bez signálu zůstanou poslední data a síťová chyba nad nimi mlčí; po připojení se šuplík načte znovu sám', async () => {

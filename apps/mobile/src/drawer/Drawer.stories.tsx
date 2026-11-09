@@ -10,7 +10,8 @@ import { WholeDrawerView } from './whole/WholeDrawerScreen';
 
 /**
  * Vstup do šuplíku (10a) a celý šuplík (10b) nad daty v paměti, bez serveru a navigace. Dlaždice
- * jsou zatím bez údaje a řádek dne bez věty dne (rozhodnutí zakladatele 9. 11. 2026).
+ * jsou zatím bez údaje a řádek dne bez věty dne (rozhodnutí zakladatele 9. 11. 2026). Řádky dnů
+ * a dlaždice zatím nikam nevedou, proto nejsou tlačítka (TODO(#290), TODO(#879)).
  */
 const noop = () => undefined;
 
@@ -29,14 +30,21 @@ const noDays: DrawerState = { ...loaded, drawer: { ...drawer, recent_days: [] } 
 const loading: DrawerState = { drawer: null, loading: true, failure: null, retry: noop };
 const failed: DrawerState = { drawer: null, loading: false, failure: networkFailure.message, retry: noop };
 
-/** List jde zavřít a znovu otevřít, ať ve Storybooku nezůstane viset přes nabídku příběhů. */
-function Entry({ state }: { state: DrawerState }) {
+/**
+ * List jde zavřít a znovu otevřít, ať ve Storybooku nezůstane viset přes nabídku příběhů. V aplikaci
+ * povrch listu drží průhledná trasa, tady vrstva přes celý příběh.
+ */
+function Entry({ state, offline = false }: { state: DrawerState; offline?: boolean }) {
   const [open, setOpen] = useState(true);
 
   return (
     <View style={styles.under}>
       <Button label="Otevřít Šuplík" variant="secondary" onPress={() => setOpen(true)} />
-      {open ? <DrawerEntryView state={state} onClose={() => setOpen(false)} onOpenWhole={() => setOpen(false)} onOpenDay={noop} /> : null}
+      {open ? (
+        <View style={styles.over}>
+          <DrawerEntryView state={state} offline={offline} onClose={() => setOpen(false)} onOpenWhole={() => setOpen(false)} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -45,7 +53,7 @@ const meta = {
   title: 'Obrazovky/Šuplík',
   component: WholeDrawerView,
   parameters: { layout: 'fullscreen' },
-  args: { state: loaded, onBack: noop, onOpenSection: noop },
+  args: { state: loaded, onBack: noop },
 } satisfies Meta<typeof WholeDrawerView>;
 
 export default meta;
@@ -61,8 +69,14 @@ export const VstupNacita: Story = { name: 'Vstup · načítá se', render: () =>
 
 export const VstupBezSignalu: Story = { name: 'Vstup · první čtení spadlo', render: () => <Entry state={failed} /> };
 
+/** Bez signálu nad načtenými dny: lišta aplikace je pod ztmavením, řekne to list. */
+export const VstupOffline: Story = { name: 'Vstup · nejsi online', render: () => <Entry state={loaded} offline /> };
+
 /** 10b: devět přihrádek v pořadí ze serveru. */
 export const Cely: Story = { name: 'Celý šuplík' };
+
+/** Jiný počet než devět: dlaždice drží šířku třetiny řádku. */
+export const CelySedm: Story = { name: 'Celý šuplík · sedm přihrádek', args: { state: { ...loaded, drawer: { ...drawer, sections: drawer.sections.slice(0, 7) } } } };
 
 export const CelyNacita: Story = { name: 'Celý šuplík · načítá se', args: { state: loading } };
 
@@ -70,4 +84,5 @@ export const CelyBezSignalu: Story = { name: 'Celý šuplík · první čtení s
 
 const styles = StyleSheet.create({
   under: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  over: { ...StyleSheet.absoluteFill },
 });

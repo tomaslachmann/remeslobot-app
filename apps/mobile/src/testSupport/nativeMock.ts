@@ -39,6 +39,8 @@ export const nativeSystem = {
   accessibilityEvents: [] as { node: unknown; type: string }[],
   /** Kdo poslouchá klávesnici (`Keyboard.addListener`). */
   keyboardListeners: [] as { event: string; listener: () => void }[],
+  /** Kolikrát obrazovka zavřela klávesnici (`Keyboard.dismiss`). */
+  keyboardDismissals: 0,
   /** O kolik je obrazovka odsunutá od horního okraje okna (`useSafeAreaFrame`). */
   screenTop: 0,
 };
@@ -46,7 +48,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], screenTop: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0 });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -189,6 +191,7 @@ export const reactNativeMock = {
     },
   },
   Keyboard: {
+    dismiss: () => void nativeSystem.keyboardDismissals++,
     addListener: (event: string, listener: () => void) => {
       nativeSystem.keyboardListeners.push({ event, listener });
 

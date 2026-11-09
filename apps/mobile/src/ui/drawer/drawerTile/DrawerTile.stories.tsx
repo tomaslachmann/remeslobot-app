@@ -47,6 +47,9 @@ export const Design: Story = {
 
 export const Playground: Story = { name: 'Jedna dlaždice' };
 
+/** Dlaždice, která zatím nemá kam vést: jen se čte. */
+export const Readable: Story = { name: 'Jen ke čtení', args: { onPress: undefined } };
+
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   cell: { flexBasis: '30%', flexGrow: 1 },

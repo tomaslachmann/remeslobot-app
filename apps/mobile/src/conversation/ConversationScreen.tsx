@@ -1,6 +1,6 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
@@ -71,7 +71,11 @@ function Conversation({ userId, companyId }: Props) {
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
-  const openDrawer = () => router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
+  // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
+  const openDrawer = () => {
+    Keyboard.dismiss();
+    router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
+  };
   useSentenceAnnouncement(rows, announcedCards, focused);
   useEffect(() => {
     if (focused) noteShown(shownProposals(rows));

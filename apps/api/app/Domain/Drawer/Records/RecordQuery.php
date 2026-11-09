@@ -4,6 +4,9 @@ namespace App\Domain\Drawer\Records;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\SchemaValidator;
+use App\Support\Time\LocalDate;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -70,6 +73,25 @@ final readonly class RecordQuery
     public function filter(string $field): mixed
     {
         return $this->filters[$field] ?? null;
+    }
+
+    /**
+     * Období z filtrů {@see FilterSchema::FROM} a {@see FilterSchema::TO} jako okamžiky v pásmu
+     * firmy: od půlnoci prvního dne včetně, do konce posledního dne (vylučující); `null`, když
+     * dotaz tu mez nemá. Jediné místo převodu, ať „do dne včetně“ znamená u každého druhu totéž.
+     *
+     * @return array{CarbonImmutable|null, CarbonImmutable|null}
+     */
+    public function period(Timezone $timezone): array
+    {
+        $day = fn (string $field): ?LocalDate => is_string($value = $this->filter($field)) ? LocalDate::fromString($value) : null;
+        $from = $day(FilterSchema::FROM);
+        $to = $day(FilterSchema::TO);
+
+        return [
+            $from === null ? null : $timezone->days($from, $from)->start,
+            $to === null ? null : $timezone->days($to, $to)->end,
+        ];
     }
 
     /**

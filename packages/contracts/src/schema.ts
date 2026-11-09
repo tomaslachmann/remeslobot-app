@@ -1026,6 +1026,8 @@ export interface components {
             type: "notice";
             payload: {
                 text: string;
+                /** Format: uuid */
+                customer_input_id?: string;
             };
         } & {
             /**

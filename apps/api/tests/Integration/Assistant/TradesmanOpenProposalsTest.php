@@ -6,9 +6,11 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -92,6 +94,21 @@ it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpov
 
     expect(openProposalsAsk($scene)['open_proposals'][0]['customer_message'])
         ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?']);
+});
+
+it('čekající oznámení o návratu zákazníka nese zprávu, kterou se ozval, jiné oznámení ne (#856)', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Horáková', '+420602111222');
+    $input = Rooms::sms($scene->company, '+420602111222', 'Prosím Vás, ozve se mi někdo?');
+    Proposals::id(Proposals::raise($scene->company, NoticeType::NAME, ['text' => TurnQuestion::CUSTOMER_BACK, NoticeType::CUSTOMER_INPUT => $input->messageId], (string) $input->roomId));
+    Proposals::id(Proposals::raise($scene->company, NoticeType::NAME, ['text' => 'Provedeno bez ptaní.'], (string) $input->roomId));
+
+    $open = collect(openProposalsAsk($scene)['open_proposals']);
+
+    expect($open->firstWhere('payload.text', TurnQuestion::CUSTOMER_BACK))->toMatchArray([
+        'type' => 'notice',
+        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?'],
+    ])->and($open->firstWhere('payload.text', 'Provedeno bez ptaní.'))->not->toHaveKey('customer_message');
 });
 
 it('izolace firem: návrh cizí firmy v kontextu není, vlastní ano', function () {

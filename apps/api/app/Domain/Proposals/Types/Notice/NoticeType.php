@@ -17,11 +17,16 @@ use App\Domain\Proposals\Types\Settlement;
 
 /**
  * Oznámení: jen informace pro řemeslníka (`{"text": …}`). Odpovědí je „beru na vědomí“
- * (`{"acknowledged": true}`); bez ní se nic nepřipomíná a nic se neprovede.
+ * (`{"acknowledged": true}`); bez ní se nic nepřipomíná a nic se neprovede. Nepovinné
+ * `customer_input_id` odkazuje na zprávu zákazníka, o které oznámení je (#856); výpis z něj složí
+ * `customer_message` stejně jako u předání. Oznámení bez odkazu zůstává jen větou.
  */
 final readonly class NoticeType implements ProposalType
 {
     public const string NAME = 'notice';
+
+    /** Pole obsahu s odkazem na zprávu zákazníka. */
+    public const string CUSTOMER_INPUT = 'customer_input_id';
 
     public function name(): string
     {
@@ -32,6 +37,9 @@ final readonly class NoticeType implements ProposalType
     {
         PayloadSchema::only($payload, self::shape(), 'invalid_payload');
         PayloadFields::text($payload, 'text', 'invalid_payload');
+        if (array_key_exists(self::CUSTOMER_INPUT, $payload)) {
+            PayloadFields::id($payload, self::CUSTOMER_INPUT, 'invalid_payload');
+        }
     }
 
     public function payloadSchema(string $object): string
@@ -46,7 +54,7 @@ final readonly class NoticeType implements ProposalType
      */
     private static function shape(): array
     {
-        return PayloadSchema::object(['text' => PayloadSchema::TEXT]);
+        return PayloadSchema::object(['text' => PayloadSchema::TEXT], [self::CUSTOMER_INPUT => PayloadSchema::ID]);
     }
 
     public function signable(): bool
@@ -84,9 +92,12 @@ final readonly class NoticeType implements ProposalType
         return $proposal->subject_type === AppointmentSubject::NAME ? [$proposal->subject_id] : [];
     }
 
-    public function customerInputId(Proposal $proposal): null
+    /**
+     * @throws Rejection
+     */
+    public function customerInputId(Proposal $proposal): ?string
     {
-        return null;
+        return PayloadFields::id($proposal->payload, self::CUSTOMER_INPUT, 'invalid_payload', nullable: true);
     }
 
     public function settle(Proposal $proposal): Settlement

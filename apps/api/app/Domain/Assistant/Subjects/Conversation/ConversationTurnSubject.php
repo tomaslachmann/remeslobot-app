@@ -89,8 +89,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
             ...($name === null ? [] : ['tradesman_name' => $name]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
-            // Co si Bára pamatuje (#69). Dokud nic, klíč chybí: prázdná paměť v kontextu vypadá jako místo,
-            // kam si umí zapsat, a pak to řemeslníkovi nabízí (#591).
+            // Co si Bára pamatuje (#69). Dokud nic, klíč chybí, ať prázdná paměť nevypadá jako místo k zápisu (#591).
             ...($memory === [] ? [] : ['memory' => $memory]),
             // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.
             ...$this->waiting->of($turn->subjectId, $timezone),

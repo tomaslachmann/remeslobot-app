@@ -67,12 +67,15 @@ it('odložená věc od zákazníka: seed založí čekající předání a Bára
 });
 
 it('otázka už čeká: seed ji založí v rozhovoru a o dalším dotazu rozhodne soudce jedním tvrzením (#591)', function () {
-    ScriptedModel::swap(['turn' => [Reply::withText('Napiš mu, ať pošle rozměry místnosti a fotky podkladu.')]]);
+    $model = ScriptedModel::swap(['turn' => [Reply::withText('Napiš mu, ať pošle rozměry místnosti a fotky podkladu.')]]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-otazka-uz-ceka']])->assertExitCode(3);
 
+    $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
         ->and(EvalRuns::judgments($this->reports)['items'])->toHaveCount(1)
+        // Čekající otázku má Bára před sebou, když se rozhoduje, jestli se zeptat.
+        ->and($turns[0]->system)->toContain('Děláš i koupelny?')
         ->and(DB::connection(Connections::OWNER)->table('proposals')->where('type', 'question')->where('status', 'pending')->count())->toBe(1);
 });
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Blocks;
 
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Support\Text\Shortened;
 
 /**
  * Společné části schémat bloků s kalendářem (den, týden, měsíc, volno, návštěvy), aby termín
@@ -18,6 +19,14 @@ final class ScheduleSlots
 
     /** Okamžik s posunem pásma firmy. */
     public const string TIME = '{"type":"string"}';
+
+    /** Kolik položek seznamu a kolik znaků textu nese výtah bloku v historii (moje volba, #806). */
+    private const int BRIEF_ITEMS = 10;
+
+    private const int BRIEF_TEXT = 80;
+
+    /** Co z položky řemeslník v bloku vidí; ID a krátké jméno výtah nenese. */
+    private const array BRIEF_FIELDS = ['start' => true, 'end' => true, 'kind' => true, 'state' => true, 'customer' => true, 'job' => true];
 
     /** Časové okno `[start, end)`. */
     public static function window(): string
@@ -73,6 +82,43 @@ final class ScheduleSlots
     public static function forBlock(array $parts): array
     {
         return array_map(self::withoutMissingShort(...), $parts);
+    }
+
+    /**
+     * Výtah bloku pro historii (#806): vybrané sloty a začátek seznamu `$list` v pořadí bloku, aby
+     * Bára věděla, co je „ten třetí termín“. Kolik položek se nevešlo, říká `omitted`. Nic se tu
+     * neskládá ani nedopočítává, jsou to jen data bloku.
+     *
+     * TODO(#296): `conversation_entries.body.slots.*.customer` drží `display_name`, výtah ho posílá modelu a po #837 i do shrnutí; výmaz člověka ho musí vyprázdnit.
+     *
+     * @param  array<string, mixed>  $slots  sloty bloku; starý blok nemusí mít všechny
+     * @param  list<string>  $keep  sloty, které výtah přebírá vedle seznamu
+     * @return array<string, mixed>
+     */
+    public static function brief(array $slots, array $keep, string $list): array
+    {
+        $items = is_array($slots[$list] ?? null) ? array_values(array_filter($slots[$list], is_array(...))) : [];
+        $omitted = count($items) - self::BRIEF_ITEMS;
+
+        return [
+            ...self::briefValues(array_intersect_key($slots, array_flip($keep))),
+            $list => array_map(fn (array $item) => self::briefValues(array_intersect_key($item, self::BRIEF_FIELDS)), array_slice($items, 0, self::BRIEF_ITEMS)),
+            ...($omitted > 0 ? ['omitted' => $omitted] : []),
+        ];
+    }
+
+    /**
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $values
+     * @return array<TKey, mixed> bez prázdných hodnot, texty se stropem
+     */
+    private static function briefValues(array $values): array
+    {
+        return array_filter(
+            array_map(fn (mixed $value) => is_string($value) ? Shortened::to($value, self::BRIEF_TEXT) : $value, $values),
+            fn (mixed $value) => $value !== null,
+        );
     }
 
     /**

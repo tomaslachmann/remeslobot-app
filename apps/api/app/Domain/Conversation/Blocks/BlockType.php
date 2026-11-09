@@ -18,4 +18,14 @@ interface BlockType extends Named
      * sloty navíc nebo jiného tvaru jsou odmítnutí.
      */
     public function schema(): string;
+
+    /**
+     * Krátký výtah bloku pro historii tahu (#806): sloty ve tvaru bloku, jen data, která řemeslník
+     * v bloku viděl, ve stejném pořadí, se stropem. Přesné sloty si Bára dohledá nástrojem. Starý
+     * blok nemusí mít všechny sloty dnešního schématu.
+     *
+     * @param  array<string, mixed>  $slots
+     * @return array<string, mixed>
+     */
+    public function brief(array $slots): array;
 }

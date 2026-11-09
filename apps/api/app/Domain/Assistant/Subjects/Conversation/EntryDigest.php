@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Company\Company;
+use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
@@ -12,6 +13,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Support\Text\Shortened;
 
 /**
  * Záznam rozhovoru a návrh jako data pro model (tah nad rozhovorem, věta o změnách #461): kdo,
@@ -21,12 +23,16 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  */
 final readonly class EntryDigest
 {
-    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes) {}
+    /** Kolik znaků věty před nástrojem nese historie (moje volba, #806). */
+    private const int THINKING_LENGTH = 200;
+
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks) {}
 
     /**
-     * Záznamy historie tahu: text, nebo jen druh bloku; návrh a krok jen odkazem. Řemeslníkova odpověď
-     * na otázku nese její znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu
-     * nese, jak dopadla ({@see CardOutcomes}, #805).
+     * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
+     * Bára napsala před nástrojem; návrh a krok jen odkazem. Řemeslníkova odpověď na otázku nese její
+     * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
+     * ({@see CardOutcomes}, #805).
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
@@ -44,8 +50,9 @@ final readonly class EntryDigest
             $proposalId = $question === null ? $entry->proposal_id : null;
 
             return $this->said($entry, $timezone, [
+                'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
                 'text' => $view->text,
-                'block' => $view->block?->type,
+                'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,
                 'proposal_id' => $proposalId,

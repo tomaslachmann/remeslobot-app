@@ -21,4 +21,9 @@ final readonly class VisitsBlock implements BlockType
     {
         return ScheduleSlots::withCustomerShort(['customer' => '{"type":"string"}', 'visits' => ScheduleSlots::appointments()]);
     }
+
+    public function brief(array $slots): array
+    {
+        return ScheduleSlots::brief($slots, ['customer'], 'visits');
+    }
 }

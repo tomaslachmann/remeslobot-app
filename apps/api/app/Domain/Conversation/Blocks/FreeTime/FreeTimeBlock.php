@@ -27,4 +27,9 @@ final readonly class FreeTimeBlock implements BlockType
         return StrictSchema::objectJson(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'windows' => '{"type":"array","items":'.ScheduleSlots::window().'}',
             'unknown' => '{"type":"array","items":{"type":"string","enum":'.json_encode(array_keys(CompanyCalendar::PRIVATE_SOURCES), JSON_THROW_ON_ERROR).'}}']);
     }
+
+    public function brief(array $slots): array
+    {
+        return ScheduleSlots::brief($slots, ['from', 'to', 'unknown'], 'windows');
+    }
 }

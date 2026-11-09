@@ -1,6 +1,8 @@
 import type { ReactElement, Ref } from 'react';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
+import { ThinkingStage } from '@/ui/conversation/thinking/ThinkingStage';
+import { ThinkingTrace } from '@/ui/conversation/thinking/ThinkingTrace';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
@@ -11,11 +13,12 @@ import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
 import type { Draft } from '@/conversation/stream/streamHandlers';
+import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 
 /** Řádek rozhovoru na obrazovce; `seq` mají jen uložené záznamy. */
-type RowBase = {
+export type RowBase = {
   readonly key: string;
   readonly author: ConversationEntry['author'];
   readonly text: string;
@@ -47,7 +50,7 @@ export type ProposalRow = RowBase & { readonly view: 'proposal'; readonly propos
 /** Karta pod větou svého tahu: nová počká, až Bára větu dořekne (`heldCards`). */
 export type CardRow = BlockRow | ProposalRow;
 
-export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow;
+export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow | ThinkingStageRow | ThinkingTraceRow;
 
 /** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
 const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
@@ -80,6 +83,10 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       text={text}
       spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
     />
+  ),
+  thinkingStage: ({ thought, words }) => <ThinkingStage label={conversationTexts.thinking.now} thought={thought} words={words} />,
+  thinkingTrace: ({ thought, fresh }) => (
+    <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
   block: ({ block, today }) => <BlockView block={block} today={today} />,
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard }) => (

@@ -35,10 +35,6 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
 {
     public const string NAME = 'visits';
 
-    private const string PERSON = 'person_id';
-
-    private const string JOB = 'job_id';
-
     /**
      * K jakému okamžiku vznikl dotaz ze {@see source()}: filtry se počítají ke stejnému „teď“
      * ({@see PastVisits::narrow()}), ne k novému.
@@ -65,8 +61,8 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            self::PERSON => FilterSchema::reference('Zákazník, u kterého řemeslník byl.'),
-            self::JOB => FilterSchema::reference('Zakázka, na které řemeslník byl.'),
+            FilterSchema::PERSON => FilterSchema::reference('Zákazník, u kterého řemeslník byl.'),
+            FilterSchema::JOB => FilterSchema::reference('Zakázka, na které řemeslník byl.'),
             ...FilterSchema::period('Návštěva'),
         ]);
     }
@@ -152,7 +148,7 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
 
         $takenAt = $this->takenAt[$records] ?? throw new LogicException('Návštěvy jdou filtrovat jen nad dotazem ze source().');
 
-        return $this->visits->narrow($records, $takenAt, $reference(self::PERSON), $reference(self::JOB), $from, $until);
+        return $this->visits->narrow($records, $takenAt, $reference(FilterSchema::PERSON), $reference(FilterSchema::JOB), $from, $until);
     }
 
     private function row(Appointment $row, Timezone $timezone): RecordRow

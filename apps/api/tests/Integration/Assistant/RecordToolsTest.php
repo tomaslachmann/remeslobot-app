@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
@@ -12,12 +13,16 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Job;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
@@ -79,17 +84,21 @@ function recordToolsScene(): array
     return ['scene' => $scene, 'customers' => $customers, 'visits' => $visits];
 }
 
-/** Druhá firma se stejným řemeslníkem, svým Novákem, zakázkou na kotel a jeho návštěvou. */
-function recordToolsOtherCompany(Appointments $a): Appointments
+/**
+ * Druhá firma se stejným řemeslníkem, svým Novákem, zakázkou na kotel a jeho návštěvou.
+ *
+ * @return array{Appointments, string} scéna firmy B a ID návštěvy v ní
+ */
+function recordToolsOtherCompany(Appointments $a): array
 {
     test()->travelTo(Appointments::at('2026-09-01 10:00'));
     $scene = Appointments::scene(Companies::create('Novák instalace'), '777999888');
     Companies::addMember($scene->company, (new User)->forceFill(['id' => $a->workerId]));
     $b = recordToolsCustomer(new Appointments($scene->company, $a->workerId, $scene->customerId, $scene->jobId), 'Zdeněk Novák', '+420777000009', 'Kotel Bubeneč');
-    $b->agreed(Appointments::slot('2026-09-10 08:00'));
+    $visit = $b->agreed(Appointments::slot('2026-09-10 08:00'));
     test()->travelTo(Appointments::at('2026-11-09 10:00'));
 
-    return $b;
+    return [$b, $visit];
 }
 
 /**
@@ -121,6 +130,20 @@ function recordToolsAsk(Appointments $scene, string $tool, array $input): array
 function recordToolsBody(string $text): array
 {
     return json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body'];
+}
+
+/** Běh nástroje mimo tah za `$actor` v režimu `$mode`: volání jde rovnou do nástroje. */
+function recordToolsRun(Appointments $scene, AssistantMode $mode, ?Actor $actor = null): ToolRun
+{
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, $mode, CueSubject::COMPANY, $scene->company->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+
+    return new ToolRun($turn, "turn:{$turn->id}:1:0", $actor ?? app(TurnModes::class)->of($mode)->actor($turn));
+}
+
+/** Výsledek nástroje zavolaného rovnou v běhu `$run`, bez tahu a brány. */
+function recordToolsCall(ToolRun $run, string $tool, array $input): ToolOutcome
+{
+    return app(TurnTools::class)->get($tool)->run(new ToolCall('call_direct', $tool, json_encode($input, JSON_THROW_ON_ERROR)), $run);
 }
 
 it('„co jsem dělal v Dejvicích v září“: hledání najde zakázku s adresou a návštěvu, výpis návštěvy zakázky a Bára odpoví textem', function () {
@@ -249,9 +272,33 @@ it('list_records stránkuje kurzorem bez duplicit a mezer', function () {
         expect(array_key_exists('more', $page))->toBe($cursor !== null);
     } while ($cursor !== null && ++$pages < 5);
 
+    // Poslední stránka: počet je za celý výpis (4), na stránce jsou 2, a přesto je to konec.
+    // Bez kurzoru nesmí tvrdit, že něco chybí (review #885 B1).
     expect($pages)->toBe(1)
         ->and($addresses)->toHaveCount(4)
-        ->and(array_unique($addresses))->toHaveCount(4);
+        ->and(array_unique($addresses))->toHaveCount(4)
+        ->and($page['items'])->toHaveCount(2)
+        ->and(array_keys($page))->toBe(['items', 'count']);
+});
+
+it('list_records: když záznamy mezi stránkami ubudou, prázdné pokračování řekne konec výpisu, ne „v šuplíku nic není“', function () {
+    ['scene' => $scene, 'customers' => [$adam, $bedrich]] = recordToolsScene();
+    Jobs::create($scene->company, $adam->customerId, 'Kotel Dejvice, revize');
+    Jobs::create($scene->company, $adam->customerId, 'Kotel Dejvice, komín');
+    $input = ['kind' => 'jobs', 'filters' => ['person_id' => $adam->customerId], 'limit' => 2];
+
+    $first = recordToolsBody(recordToolsAsk($scene, ListRecordsTool::NAME, $input)['text']);
+    // Než si Bára řekne o další stránku, Adamovy zakázky přejdou na jiného zákazníka.
+    CompanyContext::run($scene->company->id, fn () => Job::query()->where('customer_person_id', $adam->customerId)->update(['customer_person_id' => $bedrich->customerId]));
+    $next = recordToolsAsk($scene, ListRecordsTool::NAME, [...$input, 'cursor' => $first['next_cursor']]);
+    $body = recordToolsBody($next['text']);
+
+    expect($first['items'])->toHaveCount(2)
+        ->and($first['count'])->toBe(3)
+        ->and($next['error'])->toBeFalse()
+        ->and($body['items'])->toBe([])
+        ->and($body['hint'])->toStartWith('Dál už nic není')->toContain('z předchozích stránek')
+        ->and($next['text'])->not->toContain('Nic takového v šuplíku není');
 });
 
 it('list_records s filtrem mimo schéma druhu je chyba s povolenými poli a nic nevypíše', function () {
@@ -262,16 +309,40 @@ it('list_records s filtrem mimo schéma druhu je chyba s povolenými poli a nic 
 
     expect($result['error'])->toBeTrue()
         ->and($result['text'])->toContain('Povolená pole: role.')->toContain('nic se nenačetlo')
-        ->and($result['text'])->not->toContain('Novák')
         ->and($cursor['error'])->toBeTrue()
         ->and($cursor['text'])->toContain('Kurzor není z předchozí stránky');
 });
 
-it('get_record s adresou jiné firmy: takový záznam není, nic z firmy B; hledání a výpis ji také nevidí', function () {
-    ['scene' => $a] = recordToolsScene();
-    $b = recordToolsOtherCompany($a);
+it('list_records s filtrem mimo schéma druhu do šuplíku vůbec nesáhne: žádný dotaz do tabulek', function () {
+    ['scene' => $scene, 'customers' => [$adam]] = recordToolsScene();
+    $run = recordToolsRun($scene, AssistantMode::Tradesman, $scene->tradesman());
+    $reads = [];
+    // Kontext firmy si jen nastaví `app.company_id` (select bez tabulky); čtení záznamů má `from`.
+    // Že odmítnutí vzniká dřív než dotaz druhu, hlídá i tests/Integration/Drawer/RecordKindsTest.php.
+    DB::listen(function (QueryExecuted $query) use (&$reads): void {
+        if (str_contains($query->sql, ' from ')) {
+            $reads[] = $query->sql;
+        }
+    });
 
-    foreach (["jobs/{$b->jobId}", "people/{$b->customerId}"] as $address) {
+    $refused = recordToolsCall($run, ListRecordsTool::NAME, ['kind' => 'people', 'filters' => ['job_id' => $adam->jobId]]);
+    $refusedReads = $reads;
+    // Kontrola měření: tentýž výpis bez cizího filtru tabulky čte.
+    $listed = recordToolsCall($run, ListRecordsTool::NAME, ['kind' => 'people']);
+
+    expect($refused->isError)->toBeTrue()
+        ->and($refused->text)->toContain('Povolená pole: role.')
+        ->and($refusedReads)->toBe([])
+        ->and($listed->isError)->toBeFalse()
+        ->and($reads)->not->toBeEmpty();
+});
+
+it('get_record s adresou jiné firmy: takový záznam není, nic z firmy B; hledání a výpis ji také nevidí', function () {
+    ['scene' => $a, 'visits' => $visitsA] = recordToolsScene();
+    [$b, $visitB] = recordToolsOtherCompany($a);
+
+    // Návštěva firmy B patří témuž řemeslníkovi (je členem obou firem): dělí ji jen hranice firmy.
+    foreach (["jobs/{$b->jobId}", "people/{$b->customerId}", "visits/{$visitB}"] as $address) {
         $read = recordToolsAsk($a, GetRecordTool::NAME, ['address' => $address]);
 
         expect($read['error'])->toBeFalse()
@@ -281,10 +352,16 @@ it('get_record s adresou jiné firmy: takový záznam není, nic z firmy B; hled
 
     $search = recordToolsAsk($a, SearchRecordsTool::NAME, ['query' => 'Bubeneč']);
     $list = recordToolsAsk($a, ListRecordsTool::NAME, ['kind' => 'jobs']);
+    $visits = recordToolsAsk($a, ListRecordsTool::NAME, ['kind' => 'visits']);
 
     expect(recordToolsBody($search['text'])['items'])->toBe([])
         ->and(recordToolsBody($list['text'])['count'])->toBe(4)
         ->and($list['text'])->not->toContain('Bubeneč')
+        ->and(array_column(recordToolsBody($visits['text'])['items'], 'address'))->toEqualCanonicalizing(array_map(fn (string $id) => "visits/{$id}", $visitsA))
+        ->and(recordToolsBody($visits['text'])['count'])->toBe(3)
+        ->and($visits['text'])->not->toContain($visitB)->not->toContain('Bubeneč')->not->toContain('Zdeněk')
+        // Návštěva ve firmě B opravdu je: řemeslník ji tam má.
+        ->and($b->load($visitB)->id)->toBe($visitB)
         // Firma B svůj záznam má: od firmy A ho dělí jen hranice firmy.
         ->and(Jobs::load($b->company, $b->jobId)->title)->toBe('Kotel Bubeneč');
 });
@@ -319,12 +396,12 @@ it('tah zákazníka ani hovor nástroje nemá: brána volání odmítne a nic se
 
 it('Hlídač nástroje má: brána je pustí a čtou jen ve vlastní firmě', function () {
     ['scene' => $a, 'customers' => [$adam]] = recordToolsScene();
-    $b = recordToolsOtherCompany($a);
+    [$b] = recordToolsOtherCompany($a);
     // Tah Hlídače zatím nejde spustit (TODO(#224), režim nemá zdroje vstupů): volání jde přes
     // bránu a rovnou do nástroje za aktéra, kterého dává režim.
-    $turn = new AssistantTurn((string) Str::uuid7(), $a->company->id, AssistantMode::Watcher, CueSubject::COMPANY, $a->company->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-    $run = new ToolRun($turn, "turn:{$turn->id}:1:0", app(TurnModes::class)->of(AssistantMode::Watcher)->actor($turn));
-    $call = fn (string $tool, array $input): array => recordToolsBody(app(TurnTools::class)->get($tool)->run(new ToolCall('call_watcher', $tool, json_encode($input, JSON_THROW_ON_ERROR)), $run)->text);
+    $run = recordToolsRun($a, AssistantMode::Watcher);
+    $turn = $run->turn;
+    $call = fn (string $tool, array $input): array => recordToolsBody(recordToolsCall($run, $tool, $input)->text);
 
     foreach (RECORD_TOOL_INPUTS as $tool => $input) {
         $verdict = CompanyContext::run($a->company->id, fn () => app(ToolGate::class)->decide(new ToolCall('call_watcher', $tool, json_encode($input, JSON_THROW_ON_ERROR)), $turn));

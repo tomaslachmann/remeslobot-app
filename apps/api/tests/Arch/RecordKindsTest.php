@@ -176,7 +176,18 @@ function readsRecordKindDirectly(string $code): bool
 }
 
 /**
- * Soubory aplikace, které se šuplíkem pracují (zmiňují `Drawer\Records`), bez registru samotného.
+ * Pracuje kód se šuplíkem? Zmiňuje `Drawer\Records`, nebo si druhy bere z kontejneru tagem
+ * `DrawerServiceProvider::RECORD_KINDS` (konstantou i jeho hodnotou), tedy bez typů šuplíku.
+ */
+function touchesRecordKinds(string $code): bool
+{
+    return str_contains($code, 'Drawer\\Records')
+        || str_contains($code, 'RECORD_KINDS')
+        || str_contains($code, DrawerServiceProvider::RECORD_KINDS);
+}
+
+/**
+ * Soubory aplikace, které se šuplíkem pracují ({@see touchesRecordKinds()}), bez registru samotného.
  *
  * @return array<string, string>
  */
@@ -184,7 +195,7 @@ function recordReaderFiles(): array
 {
     return array_filter(
         PhpFiles::under('app'),
-        fn (string $code, string $path) => str_contains($code, 'Drawer\\Records') && $path !== DRAWER_DIR.'/Records/RecordKinds.php',
+        fn (string $code, string $path) => touchesRecordKinds($code) && $path !== DRAWER_DIR.'/Records/RecordKinds.php',
         ARRAY_FILTER_USE_BOTH,
     );
 }
@@ -260,6 +271,22 @@ test('čtení druhu mimo registr test pozná', function (string $code) {
     'zalomené volání na druhu' => ["\$kind\n    ->read(\$records, \$address, \$actor);"],
 ]);
 
+test('kdo si druhy bere tagem kontejneru, patří mezi hlídané soubory, i když typy šuplíku nezmíní', function (string $code) {
+    expect(touchesRecordKinds($code))->toBeTrue()
+        ->and(readsRecordKindDirectly($code))->toBeTrue();
+})->with([
+    'tag konstantou' => ['<?php use App\Domain\Drawer\DrawerServiceProvider;'."\n".'foreach (app()->tagged(DrawerServiceProvider::RECORD_KINDS) as $kind) { $kind->list($records, $query); }'],
+    'tag hodnotou' => ['<?php foreach (app()->tagged(\''.DrawerServiceProvider::RECORD_KINDS.'\') as $kind) { $kind->source($actor)->get(); }'],
+]);
+
+test('druhy si tagem kontejneru bere jen provider šuplíku, všichni ostatní jdou přes registr', function () {
+    $tag = '~\bRECORD_KINDS\b|'.preg_quote(DrawerServiceProvider::RECORD_KINDS, '~').'~';
+    $tagged = array_filter(PhpFiles::under('app'), fn (string $code) => preg_match($tag, PhpFiles::withoutComments($code)) === 1);
+
+    expect(touchesRecordKinds('<?php $jobs = Job::query()->get();'))->toBeFalse()
+        ->and(array_keys($tagged))->toBe([DRAWER_DIR.'/DrawerServiceProvider.php']);
+});
+
 test('záznamy druhu čte jen registr: source, excluded, search, list a read druhu nikdo jiný nevolá', function () {
     $files = recordReaderFiles();
 
@@ -270,6 +297,8 @@ test('záznamy druhu čte jen registr: source, excluded, search, list a read dru
             'app/Domain/Assistant/Tools/ListRecords/ListRecordsTool.php',
             'app/Domain/Assistant/Tools/GetRecord/GetRecordTool.php',
             DRAWER_DIR.'/Records/Jobs/JobsRecordKind.php',
+            // Provider druhy tagem registruje a registru je předává: hlídaný je i on.
+            DRAWER_DIR.'/DrawerServiceProvider.php',
         )
         ->and(array_keys(array_filter($files, readsRecordKindDirectly(...))))->toBe([]);
 });

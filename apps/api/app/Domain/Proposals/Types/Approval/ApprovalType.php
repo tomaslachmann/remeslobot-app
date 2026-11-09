@@ -6,8 +6,10 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
+use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -187,6 +189,35 @@ final readonly class ApprovalType implements FailureFactsType
             SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
             default => null,
         };
+    }
+
+    /** Čeho se karta týká, říká příkaz; volný text karty ani chyby do věty nepatří. */
+    public function colleagueNotice(Proposal $proposal, string $colleague): ?string
+    {
+        $words = $this->decisionWords($proposal);
+
+        return match ($proposal->outcome) {
+            SettlementOutcome::Approved => "{$words->thing} má {$colleague} {$words->approved}.",
+            SettlementOutcome::Failed => "{$words->thing} má {$colleague} {$words->approved}, ale {$words->failed}.",
+            SettlementOutcome::Declined => "{$words->thing} má {$colleague} {$words->declined}.",
+            SettlementOutcome::Withdrawn => "{$words->thing} má {$colleague} {$words->withdrawn}.",
+            SettlementOutcome::Answered, null => null,
+        };
+    }
+
+    /** Obsah, který dnešní tvar nepřečte, větu o selhání vzít nesmí: řekne se obecně. */
+    private function decisionWords(Proposal $proposal): DecisionWords
+    {
+        try {
+            $call = $this->call($proposal->payload);
+        } catch (Rejection) {
+            return DecisionWords::general();
+        }
+        $command = $this->commands->find($call->name);
+
+        return $command instanceof DescribesDecision
+            ? $command->decisionWords(new SubjectRef($proposal->subject_type, $proposal->subject_id), $call->input)
+            : DecisionWords::general();
     }
 
     /**

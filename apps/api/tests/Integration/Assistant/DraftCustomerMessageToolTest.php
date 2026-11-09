@@ -382,14 +382,15 @@ it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation');
 });
 
-it('#777 Bára řekne výsledek karty vyřízené kolegou jednou a jen vlastníkovi', function (string $decision, bool $removeMessages, SettlementOutcome $outcome, string $text) {
+it('#777 Bára řekne výsledek jménem kolegy a zákazníka, jednou a jen vlastníkovi', function (string $decision, bool $removeMessages, SettlementOutcome $outcome, string $text) {
     $scene = $this->scene;
     $company = $scene->company;
-    $colleague = Proposals::tradesman($company);
+    $colleague = Proposals::namedTradesman($company, 'Petr');
     $other = Companies::create('Jiná firma');
     $stranger = Proposals::tradesman($other);
     $target = novakova($scene);
     draftCall($scene);
+    DB::connection(Connections::OWNER)->table('persons')->where('id', $target['person'])->update(['short_name' => 'Nováková', 'initial' => 'N', 'name_forms' => json_encode(['genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou'])]);
     $card = (string) draftCards($scene)[0]['id'];
     $before = TradesmanTurns::entries($scene);
 
@@ -416,10 +417,23 @@ it('#777 Bára řekne výsledek karty vyřízené kolegou jednou a jen vlastník
     expect(array_map(fn (RoomMessage $message) => $message->body, draftOutbound($scene)))
         ->toBe($outcome === SettlementOutcome::Approved ? [DRAFT_TEXT] : []);
 })->with([
-    'schváleno' => ['approve', false, SettlementOutcome::Approved, 'Kolega kartu vyřídil.'],
-    'odeslání selhalo' => ['approve', true, SettlementOutcome::Failed, 'Kolega kartu schválil, ale nepodařilo se mi to provést.'],
-    'zamítnuto' => ['decline', false, SettlementOutcome::Declined, 'Kolega kartu zamítl.'],
+    'schváleno' => ['approve', false, SettlementOutcome::Approved, 'Odpověď pro Novákovou má Petr schválenou.'],
+    'odeslání selhalo' => ['approve', true, SettlementOutcome::Failed, 'Odpověď pro Novákovou má Petr schválenou, ale odeslat se ji nepovedlo.'],
+    'zamítnuto' => ['decline', false, SettlementOutcome::Declined, 'Odpověď pro Novákovou má Petr zamítnutou.'],
 ]);
+
+it('#777 bez 4. pádu jména a bez jména člena věta nic neskloňuje ani neurčuje rod', function () {
+    $colleague = Proposals::namedTradesman($this->scene->company, null);
+    $target = novakova($this->scene);
+    draftCall($this->scene);
+    $card = (string) draftCards($this->scene)[0]['id'];
+    DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $target['room'])->delete();
+
+    expect(Proposals::answer($this->scene->company, $colleague, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+    draftDrain();
+
+    expect(array_last(TradesmanTurns::entries($this->scene)))->toEqual(['text_assistant', ['text' => 'Odpověď pro zákazníka (Jana Nováková) má někdo z firmy schválenou, ale odeslat se ji nepovedlo.']]);
+});
 
 it('nástroj je jen v režimu řemeslníka, není odchozí a vejde se do rozpočtu schémat', function () {
     $tools = app(TurnTools::class);

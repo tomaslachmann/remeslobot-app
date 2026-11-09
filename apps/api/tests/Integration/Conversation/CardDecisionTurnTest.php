@@ -249,14 +249,28 @@ it('ťuknutí řemeslníka na zrušení je jeho zpráva a Bára pokračuje, př�
     expectConversationTurns(1);
 });
 
-it('o zrušení kolegou řekne vlastníkovi Bára', function () {
+it('o zrušení kolegou řekne vlastníkovi Bára jeho jménem', function () {
     $card = roomCard($this->scene);
 
-    cancelCard($this->scene, $card, Proposals::tradesman($this->scene->company));
+    cancelCard($this->scene, $card, Proposals::namedTradesman($this->scene->company, 'Petr'));
 
-    expect(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_assistant', ['text' => 'Kolega kartu zrušil.']]]);
+    expect(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_assistant', ['text' => 'To má Petr zrušené.']]]);
     expectConversationTurns(0);
 });
+
+it('selhání po schválení kolegou má větu i u příkazu bez vlastních slov a bez jména člena', function (?string $name, string $text) {
+    $card = roomCard($this->scene, ['fail' => true]);
+
+    Proposals::answer($this->scene->company, Proposals::namedTradesman($this->scene->company, $name), $card, ['decision' => 'approve']);
+    cardDrain();
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(TradesmanTurns::entries($this->scene))->toEqual([['proposal_ref', []], ['text_assistant', ['text' => $text]]]);
+    expectConversationTurns(0);
+})->with([
+    'se jménem' => ['Jana', 'To má Jana schválené, ale nepovedlo se to.'],
+    'bez jména' => [null, 'To má někdo z firmy schválené, ale nepovedlo se to.'],
+]);
 
 it('karta s nabídkou zrušení, kterou zavřel návrat přiřazení, tah nespustí', function () {
     $card = roomCard($this->scene);

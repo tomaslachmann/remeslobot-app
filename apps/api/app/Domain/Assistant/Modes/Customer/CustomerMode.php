@@ -19,6 +19,7 @@ use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\Proposals;
@@ -46,7 +47,7 @@ final readonly class CustomerMode implements ScriptedMode
 {
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
-    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
+    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply, private SkipCustomerReplyTool $skip) {}
 
     public function name(): string
     {
@@ -244,10 +245,13 @@ final readonly class CustomerMode implements ScriptedMode
         return ! $inputs->isEmpty() && ! $this->answered($turn);
     }
 
-    /** Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. */
+    /**
+     * Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. Vyřízený je i navazující
+     * tah, ve kterém Bára podle řemeslníka zákazníkovi nic nenapíše ({@see SkipCustomerReplyTool}, #827).
+     */
     public function answered(AssistantTurn $turn): bool
     {
-        return $this->reply->replied($turn);
+        return $this->reply->replied($turn) || $this->skip->skipped($turn);
     }
 
     /**

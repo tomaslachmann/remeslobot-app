@@ -202,12 +202,12 @@ final readonly class Proposals
 
     /**
      * Místnost zákazníka a její člověk u návrhů `$proposals`: kterou místnost má subjekt, říká
-     * jeho modul, jeden dotaz na druh subjektu.
+     * jeho modul, jeden dotaz na druh subjektu. Pro výpis karet a výtah historie rozhovoru (#805).
      *
      * @param  list<Proposal>  $proposals
      * @return array<string, array{room_id: string, customer: Person|null}> podle ID návrhu; návrh bez místnosti chybí
      */
-    private function customerRoomsOf(array $proposals): array
+    public function customerRoomsOf(array $proposals): array
     {
         $subjectIds = [];
         foreach ($proposals as $proposal) {
@@ -241,7 +241,7 @@ final readonly class Proposals
     {
         $inputs = [];
         foreach ($proposals as $proposal) {
-            $input = $this->stored($proposal)['customer_input_id'];
+            $input = $this->customerInputOf($proposal);
             if ($input !== null) {
                 $inputs[$proposal->id] = $input;
             }
@@ -256,6 +256,22 @@ final readonly class Proposals
         }
 
         return $found;
+    }
+
+    /**
+     * Na kterou zprávu zákazníka návrh odkazuje, malými písmeny. Čte i vyřízené karty z historie
+     * rozhovoru (#805): druh nebo obsah, který registr už nezná, zprávu prostě nemá, ať jedna stará
+     * karta neshodí tah. Přísné čtení pro výpis čekajících karet je {@see stored()}.
+     */
+    private function customerInputOf(Proposal $proposal): ?string
+    {
+        try {
+            $input = $this->types->find($proposal->type)?->customerInputId($proposal);
+        } catch (Rejection) {
+            return null;
+        }
+
+        return $input === null ? null : strtolower($input);
     }
 
     /**

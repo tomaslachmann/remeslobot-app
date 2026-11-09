@@ -25,7 +25,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Navazující tah (CONTEXT: Navazující tah; #731, zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“;
- * #810, zakladatel 9. 11. 2026: „Bára to předá sama (Recommended)“ u rychlých tlačítek na kartě):
+ * #810 a #827, zakladatel 9. 11. 2026: „Bára to předá sama (Recommended)“ u odpovědi na kartě, tlačítkem
+ * i vlastními slovy):
  * zákazník dostane jeden nový tah, jehož vstupem je to, co řemeslník řekl. Starý tah se nevrací: vyřízené
  * zprávy jsou jen historie, kurzor vstupů se neposouvá a nové zprávy zákazníka jdou běžnou cestou.
  *

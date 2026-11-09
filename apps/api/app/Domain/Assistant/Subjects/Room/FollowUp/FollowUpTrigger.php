@@ -17,15 +17,15 @@ use App\Domain\Proposals\Proposal;
 
 /**
  * Zákazník dostane navazující tah, když má Bára předat, co řemeslník řekl: buď předání zavřela podle jeho
- * odpovědi v rozhovoru (#731, událost `AnswerRelayRequested` znamená slib), nebo řemeslník ťukl na rychlé
- * tlačítko karty, kterou položila kvůli zákazníkovi (#810, {@see CustomerFollowUp::relaysAnswer()}).
- * Odpověď vlastními slovy na kartě ani zavření s „nic mu nepiš“ žádný tah nespustí (#616, #731;
+ * odpovědi v rozhovoru (#731, událost `AnswerRelayRequested` znamená slib), nebo řemeslník odpověděl na kartu,
+ * kterou položila kvůli zákazníkovi, rychlým tlačítkem (#810) nebo vlastními slovy (#827)
+ * ({@see CustomerFollowUp::relaysAnswer()}). Zavření s „nic mu nepiš“ žádný tah nespustí (#616, #731;
  * zakladatel 8. 11. 2026: „Respektovat (Recommended)“).
  *
  * Job jde do fronty v transakci konzumenta spolu s kurzorem, stejně jako {@see RoomTurnTrigger}:
  * po pádu se nic nezopakuje ani neztratí. Když zákazníkovi psát nešlo už při zavření, událost nevznikla a
- * řemeslníkovi to Bára řekla výsledkem nástroje ({@see CustomerFollowUp::obstacle()}). Ťuknutí žádný tah
- * Báry nemá, takže překážku řemeslníkovi řekne zpráva ({@see UnrelayedAnswer}).
+ * řemeslníkovi to Bára řekla výsledkem nástroje ({@see CustomerFollowUp::obstacle()}). Odpověď na kartě žádný
+ * tah Báry nemá, takže překážku řemeslníkovi řekne zpráva ({@see UnrelayedAnswer}).
  */
 final readonly class FollowUpTrigger implements Consumer
 {
@@ -52,12 +52,12 @@ final readonly class FollowUpTrigger implements Consumer
                 $this->followUp($event, $room, $proposal);
             }
         } elseif ($event->is(ProposalAnswered::class)) {
-            $this->tapped($event);
+            $this->answered($event);
         }
     }
 
-    /** Odpověď na kartě: tah vznikne jen u rychlého tlačítka na otázce kvůli zákazníkovi. */
-    private function tapped(StoredEvent $event): void
+    /** Odpověď na kartě: tah vznikne jen u odpovědi, kterou karta předává, na otázku kvůli zákazníkovi. */
+    private function answered(StoredEvent $event): void
     {
         $proposal = Proposal::query()->find($event->aggregateId);
         $room = $proposal !== null && $this->followUps->relaysAnswer($proposal) ? $this->followUps->room($proposal) : null;

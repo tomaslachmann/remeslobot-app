@@ -18,7 +18,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
@@ -153,16 +155,19 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         $facts = [];
         foreach ($calls as $id => $call) {
             $customer = $rooms[$call['subject']->id]['customer'] ?? null;
-            $name = $customer->display_name ?? $customer?->shownIdentifier();
+            $name = $customer?->shownName();
             try {
                 $reply = PayloadFields::object($call['input'], 'reply', 'invalid_payload');
             } catch (Rejection) {
                 $reply = [];
             }
             $text = $reply['text'] ?? null;
+            $approved = is_string($text) && trim($text) !== '' ? CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH) : null;
             $facts[$id] = [
                 ...($name === null ? [] : ['customer' => $name]),
-                ...(is_string($text) && trim($text) !== '' ? ['approved_message' => $text] : []),
+                ...($approved === null ? [] : ['approved_message' => $approved]),
+                // Zkrácený text Bára nesmí převyprávět jako celý.
+                ...($approved !== null && $approved !== $text ? ['approved_message_truncated' => true] : []),
             ];
         }
 

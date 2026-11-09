@@ -21,30 +21,35 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  */
 final readonly class EntryDigest
 {
-    public function __construct(private EntryKinds $kinds, private ProposalTypes $types) {}
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes) {}
 
     /**
      * Záznamy historie tahu: text, nebo jen druh bloku; návrh a krok jen odkazem. Řemeslníkova odpověď
-     * na otázku nese její znění (#703), ať si parťák pamatuje, na co se ptal.
+     * na otázku nese její znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu
+     * nese, jak dopadla ({@see CardOutcomes}, #805).
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
      */
     public function briefs(array $entries, string $timezone): array
     {
-        $answers = $this->answers($entries);
+        $proposals = $this->referenced($entries);
+        $answers = $this->answersOf($entries, $proposals);
+        $outcomes = $this->outcomes->of($proposals);
 
-        return array_map(function (ConversationEntry $entry) use ($answers, $timezone): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $timezone): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
             $answer = $answers[$entry->id] ?? null;
             $question = $answer['in_reply_to'] ?? null;
+            $proposalId = $question === null ? $entry->proposal_id : null;
 
             return $this->said($entry, $timezone, [
                 'text' => $view->text,
                 'block' => $view->block?->type,
                 'in_reply_to' => $question,
                 'from' => $answer['from'] ?? null,
-                'proposal_id' => $question === null ? $entry->proposal_id : null,
+                'proposal_id' => $proposalId,
+                'outcome' => $outcomes[$proposalId ?? ''] ?? null,
             ]);
         }, $entries);
     }
@@ -82,7 +87,16 @@ final readonly class EntryDigest
      */
     public function answers(array $entries): array
     {
-        $proposals = $this->referenced($entries);
+        return $this->answersOf($entries, $this->referenced($entries));
+    }
+
+    /**
+     * @param  list<ConversationEntry>  $entries
+     * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
+     * @return array<string, array{in_reply_to: AnswerContext|null, from: string|null}>
+     */
+    private function answersOf(array $entries, array $proposals): array
+    {
         if ($proposals === []) {
             return [];
         }
@@ -92,10 +106,11 @@ final readonly class EntryDigest
         $groups = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
-            if ($proposal === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
+            // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá.
+            $type = $proposal === null ? null : $this->types->find($proposal->type);
+            if ($proposal === null || $type === null || $this->kinds->stored($entry->kind)->author() !== EntryAuthor::Tradesman) {
                 continue;
             }
-            $type = $this->types->get($proposal->type);
             $question = $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
             $isFailure = $proposal->outcome === SettlementOutcome::Failed;
             $answers[$entry->id] = [

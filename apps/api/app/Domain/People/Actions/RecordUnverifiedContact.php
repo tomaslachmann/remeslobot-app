@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Domain\People\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\People\Events\PersonNamed;
+use App\Domain\People\Events\PersonUnverifiedContactRecorded;
+use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\Internal\PersonRecords;
+use App\Domain\People\Names\NameForms;
+use App\Domain\People\Person;
+use App\Domain\People\PersonCustomer;
+use App\Domain\People\PersonLookup;
+
+/**
+ * Zákazník o sobě řekl jméno a telefon nebo e-mail (#804, zakladatel: „Kontakt se uloží jako neověřený,
+ * nikam se automaticky neposílá a nepropojí se s existujícím člověkem. Ozvat se může řemeslník sám.“).
+ * Kontakt jde k člověku (`persons.unverified_contacts`, na druh jedna hodnota, nová nahradí starou), ne
+ * mezi identifikátory: nepáruje zprávy a nechodí se na něj. Kontakt, který už firma má u jiného člověka,
+ * se k tomu člověku nepřipojí; výsledek jen jmenuje jeho ID, aby se to řemeslník dozvěděl. Hodnota i
+ * jméno jsou data od zákazníka: jméno doplní jen člověku bez jména, existující nikdy nepřepíše.
+ *
+ * Odmítnutí: `invalid_name`, `missing_contact`, `invalid_identifier` (nic se neuloží ani částečně).
+ * Třída rizika je volná: zápis bez dopadu ven, zákazník ho nemůže obrátit proti nikomu jinému.
+ * Člověka dává tah, nikdy argument modelu; pod stropem brány ho `Actions::run` ověří proti rozsahu.
+ */
+final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer, Free
+{
+    /**
+     * @param  array<string, string>  $contacts  hodnota podle druhu identifikátoru (`phone`, `email`)
+     */
+    public function __construct(
+        public string $personId,
+        public string $name,
+        public array $contacts,
+    ) {}
+
+    public function customerId(): string
+    {
+        return PersonCustomer::of($this->personId);
+    }
+
+    /**
+     * @throws Rejection
+     * @throws InvalidIdentifier
+     */
+    public function handle(ActionContext $context): array
+    {
+        $name = trim($this->name);
+        if (! NameForms::storable($name)) {
+            throw new Rejection('invalid_name', 'Jméno chybí, nebo je moc dlouhé.');
+        }
+        if ($this->contacts === []) {
+            throw new Rejection('missing_contact', 'Chybí telefon nebo e-mail.');
+        }
+        $types = app(IdentifierTypes::class);
+        $identifiers = PersonRecords::lockIdentifiers($context, array_map(
+            fn (string $type) => $types->identify($type, $this->contacts[$type]),
+            array_keys($this->contacts),
+        ));
+        $person = LockedAggregate::find(Person::class, $this->personId);
+        $lookup = app(PersonLookup::class);
+        $stored = $person->unverified_contacts ?? [];
+        $matched = [];
+        $changed = false;
+
+        foreach ($identifiers as $identifier) {
+            $owner = $lookup->find($identifier);
+            if ($owner?->id === $person->id || ($stored[$identifier->type] ?? null) === $identifier->value) {
+                continue;
+            }
+            $stored[$identifier->type] = $identifier->value;
+            $changed = true;
+            $context->record(PersonUnverifiedContactRecorded::class, $person->id, ['type' => $identifier->type]);
+            if ($owner !== null) {
+                $matched[] = $owner->id;
+            }
+        }
+
+        $person->unverified_contacts = $stored === [] ? null : $stored;
+        if ($person->display_name === null) {
+            $person->display_name = $name;
+            $changed = true;
+            $context->record(PersonNamed::class, $person->id);
+        }
+        if ($changed) {
+            $person->save();
+            AggregateVersion::advance($person, $person->version);
+        }
+
+        // TODO(#296): vstup příkazu nese jméno a kontakt zákazníka; výmaz člověka je musí smazat i tady.
+        return ['changed' => $changed, 'matched_person_ids' => array_values(array_unique($matched))];
+    }
+}

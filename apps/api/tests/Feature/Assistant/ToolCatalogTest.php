@@ -27,7 +27,7 @@ use Tests\Support\Risk\RiskTool;
  * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
- * `relay_customer_note` a `create_enquiry` (#445).
+ * `relay_customer_note`, `create_enquiry` (#445) a `save_customer_contact` (#804).
  */
 
 /**
@@ -63,7 +63,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_week_schedule', 'list_visits', 'name_person', 'withdraw_proposal'],
-    'customer' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note', 'reply_customer'],
+    'customer' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note', 'reply_customer', 'save_customer_contact'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],
@@ -112,7 +112,7 @@ it('čtecí nástroje subjektu list_open_jobs, get_job_status a list_free_slots 
 });
 
 it('ask_tradesman i ask_for_decision jsou třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function (string $tool) {
-    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note` a `create_enquiry` (#445).
+    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note`, `create_enquiry` (#445) a `save_customer_contact` (#804).
     expect(ToolClasses::of(app(TurnTools::class)->get($tool)))->toBe('ask');
 })->with([AskTradesmanTool::NAME, AskForDecisionTool::NAME]);
 

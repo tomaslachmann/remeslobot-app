@@ -3709,6 +3709,9 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "unverified_contact": {
+                                "type": "string"
                             }
                         },
                         "required": [
@@ -4577,6 +4580,9 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "unverified_contact": {
+                                "type": "string"
                             }
                         },
                         "required": [

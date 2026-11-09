@@ -3,7 +3,7 @@
 namespace Tests\Support\Ci;
 
 use RuntimeException;
-use Symfony\Component\Process\Process;
+use Tests\Support\BoundedProcess;
 
 /**
  * Pustí testy Integration ve více částech současně, každou proti vlastnímu serveru Postgresu
@@ -33,13 +33,13 @@ final readonly class IntegrationShards
         $processes = [];
         foreach ($this->ports as $index => $port) {
             $shard = $index + 1;
-            $process = new Process(
+            $process = new BoundedProcess(
                 [PHP_BINARY, 'vendor/bin/pest', ...$target, "--shard={$shard}/{$total}", '--compact', "--log-junit={$this->report($shard)}"],
                 null,
                 ['DB_PORT' => (string) $port],
-                null,
-                null,
             );
+            // Část trvá minuty a mez jí dává `timeout-minutes` jobu.
+            $process->setTimeout(null);
             $process->start(function (string $type, string $output) use ($shard) {
                 echo preg_replace('/^(?=.)/m', "[{$shard}] ", $output);
             });
@@ -71,7 +71,7 @@ final readonly class IntegrationShards
      */
     private function listed(array $target): int
     {
-        $process = new Process([PHP_BINARY, 'vendor/bin/pest', ...$target, '--list-tests'], null, null, null, 120);
+        $process = new BoundedProcess([PHP_BINARY, 'vendor/bin/pest', ...$target, '--list-tests']);
         $process->mustRun();
 
         return preg_match_all('/^ - /m', (string) preg_replace('/\e\[[0-9;]*m/', '', $process->getOutput()));

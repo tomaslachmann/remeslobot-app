@@ -6,7 +6,7 @@
  * (porty Postgresů oddělené čárkou), `JUNIT_DIR` (kam zapsat výsledky).
  */
 
-use Symfony\Component\Process\Process;
+use Tests\Support\BoundedProcess;
 use Tests\Support\Ci\AffectedIntegrationTests;
 use Tests\Support\Ci\ImportGraph;
 use Tests\Support\Ci\IntegrationShards;
@@ -22,7 +22,7 @@ $selection = function () use ($root): ?array {
     if ($base === null || $head === null) {
         return null;
     }
-    $diff = new Process(['git', 'diff', '--no-renames', '--name-only', '-z', "{$base}...{$head}", '--'], $root);
+    $diff = new BoundedProcess(['git', 'diff', '--no-renames', '--name-only', '-z', "{$base}...{$head}", '--'], $root);
     if ($diff->run() !== 0) {
         echo "::warning::Změny PR se nepodařilo zjistit, běží celá sada Integration.\n";
 

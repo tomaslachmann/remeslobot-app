@@ -10,6 +10,8 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -42,6 +44,8 @@ afterEach(function () {
 
 beforeEach(function () {
     Proposals::registerTestModules();
+    // Testovací moduly návrhů nahradí odchozí zprávy záznamníkem; výtah čte skutečnou zprávu v místnosti.
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
     TradesmanTurns::install();
     Outbound::registerTestModules();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));

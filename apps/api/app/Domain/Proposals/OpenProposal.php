@@ -23,7 +23,7 @@ final readonly class OpenProposal
         public AnswerOptions $options,
         public array $appointments,
         public ?CustomerMessage $customerMessage,
-        public ?string $roomId = null,
-        public ?Person $customer = null,
+        public ?string $roomId,
+        public ?Person $customer,
     ) {}
 }

@@ -1043,7 +1043,7 @@ export interface components {
             created_at: string;
             /**
              * Format: uuid
-             * @description Místnost zákazníka, do které od karty vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.
+             * @description Aktuální místnost zákazníka, po přiřazení skrytého čísla místnost člověka; od karty do ní vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.
              */
             room_id: string | null;
             /** Format: uuid */

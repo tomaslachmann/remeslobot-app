@@ -32,7 +32,10 @@ final readonly class AppointmentSubject implements ProposalSubject
         return AppointmentCustomer::ofAppointment($id);
     }
 
-    /** Místnost zákazníka zakázky termínu; zákazník, který ještě nepsal, ji nemá (rozhodnutí manažera k #547). */
+    /**
+     * Místnost zákazníka zakázky termínu; zákazník, který ještě nepsal, ji nemá (rozhodnutí manažera k #547).
+     * TODO(#779): pravidlo „místnost zákazníka zakázky“ má i `JobCustomerRoom`; hromadná varianta patří tam.
+     */
     public function roomIds(array $ids): array
     {
         $customers = AppointmentCustomer::ofAppointments($ids);

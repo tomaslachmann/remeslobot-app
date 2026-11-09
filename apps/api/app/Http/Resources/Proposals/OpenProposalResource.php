@@ -21,7 +21,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * (`received_at`, #674). Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
  * `turn_id` je tah parťáka, ve kterém návrh vznikl (`null` mimo tah): aplikace podle něj drží kartu
  * u věty toho tahu, i když záznam návrhu v rozhovoru ještě nedorazil (#651).
- * `room_id` je místnost zákazníka návrhu (#547): u subjektu místnost ona sama, u termínu místnost
+ * `room_id` je aktuální místnost zákazníka návrhu, po přiřazení skrytého čísla místnost člověka
+ * (#547): u subjektu místnost ona sama, u termínu místnost
  * zákazníka jeho zakázky, když ji má. `customer` je člověk té místnosti ve tvaru `person` hlavičky
  * místnosti; chybí u návrhu bez místnosti i u místnosti bez člověka (skryté číslo: `room_id` je,
  * `customer` není a aplikace řekne, že jde o neznámého ze skrytého čísla).

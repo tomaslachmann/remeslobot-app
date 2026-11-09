@@ -56,7 +56,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'free_text_field' => ['type' => ['string', 'null']],
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
-            'room_id' => [...PayloadSchema::NULLABLE_ID, 'description' => 'Místnost zákazníka, do které od karty vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.'],
+            'room_id' => [...PayloadSchema::NULLABLE_ID, 'description' => 'Aktuální místnost zákazníka, po přiřazení skrytého čísla místnost člověka; od karty do ní vede přechod: u návrhu v místnosti ona, u návrhu k termínu místnost zákazníka jeho zakázky. Null = návrh místnost nemá.'],
             'turn_id' => PayloadSchema::NULLABLE_ID,
         ], [
             'customer_message' => [

@@ -3584,7 +3584,7 @@
                             "null"
                         ],
                         "format": "uuid",
-                        "description": "M\u00edstnost z\u00e1kazn\u00edka, do kter\u00e9 od karty vede p\u0159echod: u n\u00e1vrhu v m\u00edstnosti ona, u n\u00e1vrhu k term\u00ednu m\u00edstnost z\u00e1kazn\u00edka jeho zak\u00e1zky. Null = n\u00e1vrh m\u00edstnost nem\u00e1."
+                        "description": "Aktu\u00e1ln\u00ed m\u00edstnost z\u00e1kazn\u00edka, po p\u0159i\u0159azen\u00ed skryt\u00e9ho \u010d\u00edsla m\u00edstnost \u010dlov\u011bka; od karty do n\u00ed vede p\u0159echod: u n\u00e1vrhu v m\u00edstnosti ona, u n\u00e1vrhu k term\u00ednu m\u00edstnost z\u00e1kazn\u00edka jeho zak\u00e1zky. Null = n\u00e1vrh m\u00edstnost nem\u00e1."
                     },
                     "turn_id": {
                         "type": [

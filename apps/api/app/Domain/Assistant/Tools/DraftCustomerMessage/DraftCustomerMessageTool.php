@@ -160,7 +160,11 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         );
     }
 
-    /** Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne. */
+    /**
+     * Věta karty s celým jménem i kontaktem z databáze, ať stejná příjmení rozezná dřív, než ťukne.
+     *
+     * TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
+     */
     private function sentence(ToolRun $run, Person $person, bool $opens): string
     {
         $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;

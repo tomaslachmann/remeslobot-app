@@ -43,6 +43,8 @@ final class PersonTargets
      * jména by mohla mířit na někoho jiného („Novák“ najde i Marii Novákovou), proto jedna shoda
      * podle části jména jistotou není. Vrátí `[člověk, []]`, nebo `[null, kandidáti]`.
      *
+     * TODO(#779): dočasná kopie `NamePersonTool::target`; nástroj přejde sem.
+     *
      * @return array{0: ?Person, 1: list<Person>}
      */
     public static function certain(ToolCall $call, int $limit): array

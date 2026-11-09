@@ -181,7 +181,7 @@ final readonly class ApprovalType implements SpokenAnswerType
      * se tak dal číst. Konflikt verze žádnou větu nemá, jen technickou zprávu s názvem třídy a ID, a
      * ta do rozhovoru nepatří.
      *
-     * TODO(#214): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
+     * TODO(#780): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
      * s nimi do rozhovoru přijde až se zápisovým nástrojem nad termínem.
      */
     private function notDone(Proposal $proposal): string

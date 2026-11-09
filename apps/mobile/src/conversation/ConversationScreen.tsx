@@ -31,7 +31,7 @@ type Props = { userId: string; companyId: string };
 /**
  * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, karty návrhů, průběžně
  * psaná odpověď a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
- * TODO(#282): mikrofon. TODO(#287): ťuknutí na pilulku otevře Šuplík.
+ * Pilulka Šuplík otevře vstup do šuplíku (#878). TODO(#282): mikrofon.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
   // Jiný účet nebo firma je jiný rozhovor: stav prvního (vyřízené návrhy, věty, ohlášení) do něj nepatří.
@@ -71,6 +71,7 @@ function Conversation({ userId, companyId }: Props) {
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
+  const openDrawer = () => router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
   useSentenceAnnouncement(rows, announcedCards, focused);
   useEffect(() => {
     if (focused) noteShown(shownProposals(rows));
@@ -87,7 +88,7 @@ function Conversation({ userId, companyId }: Props) {
         <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           <ConversationHeader
             baraState={rows.some(speaking) ? 'speaking' : quietState}
-            action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: noop }}
+            action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: openDrawer }}
           />
           {pages === null ? (
             <View style={styles.center}>

@@ -8,8 +8,8 @@ type Props = {
   icon: IconName;
   /** Název části („Peníze“). */
   title: string;
-  /** Počet nebo stav slovy („24 lidí“, „dluží 2 375“). */
-  count: string;
+  /** Počet nebo stav slovy („24 lidí“, „dluží 2 375“); dlaždice bez údaje má jen název. */
+  count?: string;
   /** Něco se tu děje (dluh, čeká): tečka v rohu. Slovo nese `count`, tečka ho jen podtrhne. */
   attention?: boolean;
   onPress: () => void;
@@ -17,16 +17,16 @@ type Props = {
 
 /**
  * Dlaždice části Šuplíku (návrh „Dlaždice kategorie“): linková ikona 22, název a počet.
- * Ťukne se na celou dlaždici; čtečka ji čte jako tlačítko s názvem a počtem.
+ * Ťukne se na celou dlaždici; čtečka ji čte jako tlačítko s názvem a počtem, když ho má.
  */
 export function DrawerTile({ icon, title, count, attention = false, onPress }: Props) {
   return (
-    <Pressable accessible accessibilityRole="button" accessibilityLabel={`${title}, ${count}`} onPress={onPress} style={styles.tile}>
+    <Pressable accessible accessibilityRole="button" accessibilityLabel={count === undefined ? title : `${title}, ${count}`} onPress={onPress} style={styles.tile}>
       {attention ? <View testID="attentionMarker" style={styles.marker} /> : null}
       <Icon name={icon} size={drawerSizes.drawerTile.iconSize} tint={colors.text.ink} />
       <View style={styles.texts}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.count}>{count}</Text>
+        {count === undefined ? null : <Text style={styles.count}>{count}</Text>}
       </View>
     </Pressable>
   );

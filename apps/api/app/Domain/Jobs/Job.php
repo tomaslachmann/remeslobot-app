@@ -2,6 +2,7 @@
 
 namespace App\Domain\Jobs;
 
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -20,6 +21,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $customer_person_id
  * @property string $title
  * @property string|null $job_site_address
+ * @property string|null $job_site_place_id
+ * @property list<string>|null $job_site_offered_place_ids
  * @property JobStatus $status
  * @property bool $status_overridden
  * @property CloseReason|null $close_reason
@@ -41,6 +44,7 @@ final class Job extends Model
             'status' => JobStatus::class,
             'status_overridden' => 'boolean',
             'close_reason' => CloseReason::class,
+            'job_site_offered_place_ids' => 'array',
             'version' => 'integer',
         ];
     }
@@ -63,6 +67,19 @@ final class Job extends Model
 
     public function site(): ?JobSite
     {
-        return JobSite::fromText($this->job_site_address);
+        $site = JobSite::fromText($this->job_site_address);
+
+        return $site === null ? null : new JobSite($site->address, $this->job_site_place_id);
+    }
+
+    /**
+     * `place_id`, která geocoding nabídl k neověřené adrese zakázky: jen jedním z nich jde místo
+     * ověřit ({@see SetJobSite}).
+     *
+     * @return list<string>
+     */
+    public function offeredPlaceIds(): array
+    {
+        return array_values($this->job_site_offered_place_ids ?? []);
     }
 }

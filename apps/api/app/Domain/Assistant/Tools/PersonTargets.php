@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\People\Person;
+use App\Domain\People\PersonLookup;
 use App\Domain\People\PersonSearch;
 use Illuminate\Support\Str;
 
@@ -17,6 +18,9 @@ final class PersonTargets
     /** Schéma vstupu nástroje, který čte o člověku podle jména. */
     public const string INPUT_SCHEMA = '{"type":"object","properties":{"name":{"type":"string","maxLength":120,"description":"Jméno člověka v 1. pádě."},'
         .'"person_id":{"type":"string","description":"ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí."}},"required":["name"]}';
+
+    /** Pro model, když jménu v rozhovoru s řemeslníkem nikdo neodpovídá. */
+    public const string NOBODY = 'Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, koho myslí.';
 
     /**
      * @return list<Person>
@@ -32,6 +36,40 @@ final class PersonTargets
         }
 
         return app(PersonSearch::class)->byName(is_string($call->input['name'] ?? null) ? $call->input['name'] : '', $limit);
+    }
+
+    /**
+     * Koho volání určuje jistě: `person_id`, telefon nebo e-mail přesnou shodou, nebo celé jméno. Část
+     * jména by mohla mířit na někoho jiného („Novák“ najde i Marii Novákovou), proto jedna shoda
+     * podle části jména jistotou není. Vrátí `[člověk, []]`, nebo `[null, kandidáti]`.
+     *
+     * TODO(#779): dočasná kopie `NamePersonTool::target`; nástroj přejde sem.
+     *
+     * @return array{0: ?Person, 1: list<Person>}
+     */
+    public static function certain(ToolCall $call, int $limit): array
+    {
+        $id = $call->input['person_id'] ?? null;
+        $byId = is_string($id) && $id !== '';
+        $name = is_string($call->input['name'] ?? null) ? trim($call->input['name']) : '';
+        // Přesný identifikátor má přednost: číslo může být i částí jména někoho jiného.
+        $byIdentifier = $byId ? null : app(PersonLookup::class)->byAnyIdentifier($name);
+        if ($byIdentifier !== null) {
+            return [$byIdentifier, []];
+        }
+        $people = self::of($call, $limit);
+
+        return count($people) === 1 && ($byId || $people[0]->display_name === $name) ? [$people[0], []] : [null, $people];
+    }
+
+    /**
+     * Výsledek pro model, když volání nikoho neurčilo jistě: nikdo takový není, nebo kandidáti a co dál.
+     *
+     * @param  list<Person>  $candidates
+     */
+    public static function unresolved(string $tool, array $candidates, string $next): ToolOutcome
+    {
+        return new ToolOutcome($candidates === [] ? self::NOBODY : self::candidates($tool, $candidates)->text."\n\n".$next);
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
@@ -66,6 +67,16 @@ final readonly class CustomerReplyCommand implements DeferredCommand
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Příkaz pro odpověď na kartě: jediné místo, kde se skládá jeho vstup.
+     *
+     * @param  array<string, mixed>  $reply  odpověď v tvaru `reply_customer`
+     */
+    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId): CommandCall
+    {
+        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $reply, 'reply_to_input_id' => $replyToInputId]);
     }
 
     public function validate(array $input, SubjectRef $subject): void

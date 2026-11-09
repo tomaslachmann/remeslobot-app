@@ -175,7 +175,7 @@ final readonly class Proposals
      * co chtěl (#645), s místností zákazníka a jejím člověkem (#547) a s jeho poptávkami, které mají místo realizace (#867). Termíny, zprávy, místnosti i lidé se
      * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
      *
-     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
+     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer`, `job_sites` a `room_id`; člen vidí jen své zakázky.
      *
      * @return list<OpenProposal>
      */

@@ -38,6 +38,18 @@ export const Cards: Story = {
       <StorySection title="Známý zákazník" layout="column">
         <Shown proposal={{ ...note, customer: horakova }} />
       </StorySection>
+      <StorySection title="S místem realizace poptávek" layout="column">
+        <Shown
+          proposal={{
+            ...note,
+            customer: horakova,
+            job_sites: [
+              { id: 'job-1', title: 'Koupelna', site: { address: 'Dlouhá 12, Kolín', verified: false } },
+              { id: 'job-2', title: 'Kuchyň', site: { address: 'U Hřiště 3, Kutná Hora', verified: true } },
+            ],
+          }}
+        />
+      </StorySection>
       <StorySection title="Jen identifikátor" layout="column">
         <Shown proposal={{ ...note, customer: { ...horakova, name: null, short_name: null, initial: null } }} />
       </StorySection>

@@ -183,6 +183,7 @@ final readonly class TurnLoop
         if ($notify) {
             $mode->fallBack($turn, $inputs);
         }
+        $mode->afterFallback($turn);
         $failed = $fallback->failed();
         $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
     }

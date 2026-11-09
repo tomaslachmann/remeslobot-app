@@ -19,15 +19,18 @@ const breatheOnce = (duration: number) => (value: Animated.Value) =>
 /**
  * Hodnoty animace koule: otáčení přechodu a dýchání tempem stavu a velikost podle stavu. Hraje jen to, co
  * dovolí `orbMotion`; zastavená koule se vrátí do klidu (bez otočení, bez nádechu).
- * Animace běží v nativním vlákně (`useNativeDriver`), jen `transform`. Uzly animace vzniknou
- * jednou, takže překreslení rodiče nativní graf znovu nenapojuje.
+ * Animace běží v nativním vlákně (`useNativeDriver`), jen `transform`. Otočka vzniká jednou a uzel
+ * měřítka se mění jen s rozsahem dýchání, takže překreslení rodiče nativní graf znovu nenapojuje.
  */
 export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo) {
   const [values] = useState(() => ({ spin: new Animated.Value(0), breath: new Animated.Value(0), stateScale: new Animated.Value(scale) }));
   const { spin, breath, stateScale } = values;
 
   useLoop(spin, play.spin, useMemo(() => spinOnce(tempo.spin), [tempo.spin]));
-  useLoop(breath, play.breathe, useMemo(() => breatheOnce(tempo.breathe), [tempo.breathe]));
+  useLoop(breath, play.breathe, useMemo(() => breatheOnce(tempo.breathe), [tempo.breathe]), tempo.startAfter);
+
+  // Koule, která nedýchá, stojí v klidu na své velikosti, i kdyby dýchání začínalo pod ní.
+  const [low, high] = play.breathe ? (tempo.breathScale ?? [1, motion.orbBreathe.scale]) : [1, 1];
 
   useEffect(() => {
     if (!play.animateScale) {
@@ -41,11 +44,11 @@ export function useOrbAnimation(play: OrbMotion, scale: number, tempo: OrbTempo)
     return () => animation.stop();
   }, [play.animateScale, scale, stateScale]);
 
-  return useMemo(
-    () => ({
-      rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-      scale: Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [1, motion.orbBreathe.scale] })),
-    }),
-    [spin, breath, stateScale],
+  const rotate = useMemo(() => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }), [spin]);
+  const breathing = useMemo(
+    () => Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [low, high] })),
+    [breath, high, low, stateScale],
   );
+
+  return { rotate, scale: breathing };
 }

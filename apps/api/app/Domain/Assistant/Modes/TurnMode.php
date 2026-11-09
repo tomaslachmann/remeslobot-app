@@ -139,4 +139,11 @@ interface TurnMode extends Named
      * odchozích zpráv je výsledek (zapíše se do logu), ne výjimka. Idempotentní jako {@see finish()}.
      */
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void;
+
+    /**
+     * Tah skončil zálohou, tedy bez {@see finish()}: co režim doplní k tomu, co už v tahu předal
+     * (řemeslníkovi přemýšlení k poslednímu bloku). Jádro ji volá při každé záloze, i když zákazník
+     * nic nedostane. Idempotentní jako {@see finish()}.
+     */
+    public function afterFallback(AssistantTurn $turn): void;
 }

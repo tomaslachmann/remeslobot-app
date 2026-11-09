@@ -1,5 +1,6 @@
 import type { ConversationStreamMessage, ConversationTurnEvent } from '@remeslobot/contracts';
 import type { ConversationEntry } from '@/conversation/conversationSource';
+import type { ThinkingEvents } from '@/conversation/thinking/useThinkingRound';
 
 /**
  * Rozepsaná odpověď Báry je jen náhled, platí záznam: ten ji nahradí, jakmile přijde novější než
@@ -36,26 +37,35 @@ export type StreamContext = {
   endTurn: (turnId: string) => void;
   /** Vznikl návrh: událost data nenese, přijdou z výpisu návrhů. */
   refreshProposals: () => void;
+  /** Přemýšlení nad odpovědí (#705). */
+  thinking: ThinkingEvents;
 };
 
 const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: string }> = {
-  // TODO(#705): šedý text přemýšlení nad odpovědí; udělá orchestrátor mobilu.
-  thinking_delta: () => {},
-  text_delta: ({ text }, { turnId, today, setDraft }) =>
+  thinking_delta: ({ text }, { turnId, thinking }) => thinking.thought(turnId, text),
+  text_delta: ({ text }, { turnId, today, setDraft, thinking }) => {
+    thinking.answer(turnId);
     setDraft((current) =>
       current && current.turnId === turnId && !current.closed && !answered(current, today())
         ? { ...current, text: current.text + text }
         : { turnId, text, afterSeq: today().at(-1)?.seq ?? 0, closed: false },
-    ),
+    );
+  },
   // Text z volání modelu skončil. Celá odpověď přijde jako záznam, ten ho nahradí. Po volání
   // nástroje tah pokračuje dalším voláním modelu.
-  done: ({ stop_reason: reason }, { turnId, setDraft, turnHeard, endTurn }) => {
+  done: ({ stop_reason: reason }, { turnId, setDraft, turnHeard, endTurn, thinking }) => {
     setDraft((current) => (current?.turnId === turnId ? closeDraft(current) : current));
-    if (reason === 'tool_call') turnHeard(turnId);
-    else endTurn(turnId);
+    if (reason === 'tool_call') {
+      turnHeard(turnId);
+      thinking.working(turnId);
+    } else {
+      endTurn(turnId);
+      thinking.answer(turnId);
+    }
   },
-  error: (_, { turnId, setDraft, turnHeard, endTurn }) => {
+  error: (_, { turnId, setDraft, turnHeard, endTurn, thinking }) => {
     setDraft(() => null);
+    thinking.failed(turnId);
     turnHeard(turnId);
     endTurn(turnId);
   },

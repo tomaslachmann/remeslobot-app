@@ -5,14 +5,29 @@ import { motion } from '@/ui/theme';
 
 const { sentenceWord: pace } = motion;
 
-/** Pauza po slově podle jeho posledního znaku, jako v návrhu. Rytmus řeči, ne porozumění textu. */
-const pauseAfter: Readonly<Record<string, number>> = {
-  ',': pace.afterClause,
-  ';': pace.afterClause,
-  ':': pace.afterClause,
-  '.': pace.afterSentence,
-  '?': pace.afterSentence,
-  '!': pace.afterSentence,
+/** Tempo slov: krok a pauza za čárkou a za koncem věty. */
+export type WordPace = { readonly step: number; readonly afterClause: number; readonly afterSentence: number };
+
+/** Druh pauzy po slově podle jeho posledního znaku, jako v návrhu. Rytmus řeči, ne porozumění textu. */
+const pauseKinds: Readonly<Record<string, 'afterClause' | 'afterSentence'>> = {
+  ',': 'afterClause',
+  ';': 'afterClause',
+  ':': 'afterClause',
+  '.': 'afterSentence',
+  '?': 'afterSentence',
+  '!': 'afterSentence',
+};
+
+const isDigit = (char: string | undefined) => char !== undefined && char >= '0' && char <= '9';
+
+/**
+ * Pauza po slově navíc proti běžnému kroku; 0 = slovo pauzu nedělá. Když `next` začíná číslicí,
+ * číslo pokračuje („29. 10.“) a řeč se před ním nezastaví. Rytmus nad znaky, ne porozumění textu.
+ */
+export const pauseAfter = (word: string, wordPace: WordPace, next?: string) => {
+  const kind = pauseKinds[word.at(-1) ?? ''];
+
+  return kind === undefined || isDigit(next?.[0]) ? 0 : wordPace[kind];
 };
 
 const samePrefix = (a: readonly string[], b: readonly string[]) => {
@@ -21,7 +36,8 @@ const samePrefix = (a: readonly string[], b: readonly string[]) => {
   return different === -1 ? a.length : different;
 };
 
-const gapAfter = (word: string) => pace.step + (pauseAfter[word.at(-1) ?? ''] ?? 0);
+/** Čas od slova po další slovo. */
+export const gapAfter = (word: string, wordPace: WordPace = pace, next?: string) => wordPace.step + pauseAfter(word, wordPace, next);
 
 /** Slovo věty: `plain` řídí tempo, `runs` říká, co je v něm tučné (i jen kus: „11:00“ tučně, „:“ ne). */
 export type SpokenWord = { readonly plain: string; readonly runs: readonly TextRun[] };

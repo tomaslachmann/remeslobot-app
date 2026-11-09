@@ -9,12 +9,14 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
+use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\EntryView;
 
 /**
  * Blok parťáka v rozhovoru (CONTEXT: Blok): `{"type": …, "slots": {…}}` ({@see Block}). Druh
  * bloku (den, volno, návštěvy…) je modul v registru ({@see BlockTypes}) a sloty ověří jeho
- * schéma; tady se podle druhu nevětví.
+ * schéma; tady se podle druhu nevětví. Poslední blok tahu bez závěrečného textu nese i přemýšlení
+ * (`thinking`, #760), doplněné po konci tahu.
  */
 final readonly class BlockKind implements EntryKind
 {
@@ -35,11 +37,15 @@ final readonly class BlockKind implements EntryKind
     public function validate(EntryContent $content): void
     {
         $content->assertRefs([]);
-        PayloadFields::only($content->body, ['type', 'slots'], [], EntryContent::INVALID);
+        PayloadFields::only($content->body, ['type', 'slots'], [EntryThinking::FIELD], EntryContent::INVALID);
         $this->types->validate(
             PayloadFields::text($content->body, 'type', EntryContent::INVALID),
             PayloadFields::object($content->body, 'slots', EntryContent::INVALID),
         );
+
+        if (array_key_exists(EntryThinking::FIELD, $content->body)) {
+            EntryThinking::validate($content->body);
+        }
     }
 
     public function view(ConversationEntry $entry): EntryView
@@ -48,6 +54,6 @@ final readonly class BlockKind implements EntryKind
         /** @var array<string, mixed>|null $slots ověřené při zápisu */
         $slots = $entry->body['slots'] ?? null;
 
-        return is_string($type) ? new EntryView(block: new Block($type, is_array($slots) ? $slots : [])) : new EntryView;
+        return is_string($type) ? new EntryView(block: new Block($type, is_array($slots) ? $slots : []), thinking: EntryThinking::stored($entry->body)) : new EntryView;
     }
 }

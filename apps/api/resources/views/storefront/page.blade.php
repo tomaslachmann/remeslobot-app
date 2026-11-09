@@ -30,7 +30,7 @@
         <form method="post" action="{{ route('storefront.send', ['slug' => $slug]) }}">
             <input type="hidden" name="_token" value="{{ $token }}">
             <label for="text">Zpráva</label>
-            <textarea id="text" name="text" rows="5" maxlength="{{ $maxText }}" required></textarea>
+            <textarea id="text" name="text" rows="5" maxlength="{{ $maxText }}" required>{{ $draft }}</textarea>
             <button type="submit">Odeslat</button>
         </form>
     </main>

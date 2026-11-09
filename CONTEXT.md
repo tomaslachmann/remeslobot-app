@@ -611,6 +611,7 @@ _Avoid_: běh, run, konverzace
 
 **Navazující tah**:
 Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání. Vstupem jsou ta slova, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
+Tah pro řemeslníka po rozhodnutí o kartě navazujícím tahem není: rozhodnutí je jeho zpráva v rozhovoru a Bára na ni reaguje běžným tahem.
 _Kód_: CustomerFollowUp
 _Avoid_: vrácený tah, znovuotevřený tah
 

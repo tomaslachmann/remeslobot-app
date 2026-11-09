@@ -9,13 +9,16 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
@@ -80,14 +83,14 @@ final class Turns
     }
 
     /**
-     * Doběhlý tah v režimu `$mode` nad místností zapsaný rovnou (pod vlastníkem schématu, mimo
-     * transakci testu); vrátí ID tahu. Pro návrhy, které mají skutečný tah, bez běhu modelu.
+     * Doběhlý tah v režimu `$mode` nad subjektem (výchozí je místnost) zapsaný rovnou (pod vlastníkem
+     * schématu, mimo transakci testu); vrátí ID tahu. Pro návrhy, které mají skutečný tah, bez běhu modelu.
      */
-    public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null): string
+    public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null, string $subjectType = RoomTurnSubject::NAME): string
     {
         $id = (string) Str::uuid7();
         DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
-            'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => RoomTurnSubject::NAME, 'subject_id' => $roomId ?? (string) Str::uuid7(),
+            'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => $subjectType, 'subject_id' => $roomId ?? (string) Str::uuid7(),
             'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
         ]);
 
@@ -111,6 +114,22 @@ final class Turns
     public static function all(Company $company): array
     {
         return CompanyContext::run($company->id, fn () => DB::table('assistant_turns')->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /** První tah firmy tak, jak ho vidí režim a deník. */
+    public static function first(Company $company): AssistantTurn
+    {
+        [$row] = self::all($company);
+
+        return CompanyContext::run($company->id, fn () => TurnRecord::query()->whereKey($row->id)->firstOrFail()->turn());
+    }
+
+    /** Doběhne log událostí: konzumenti běží, dokud mají co zpracovat. */
+    public static function drainEvents(): void
+    {
+        do {
+            $processed = app(EventConsumers::class)->run();
+        } while ($processed > 0);
     }
 
     /**

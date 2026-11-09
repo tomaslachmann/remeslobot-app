@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
+import { nativeSystem, reactNativeMock, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
 import { readableOf, renderNative, unmountAll } from '@/testSupport/renderNative';
 import { Orb } from './Orb';
 import { orbStateNames, orbStates, type OrbState } from './orbStates';
@@ -9,7 +9,10 @@ vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).r
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
 
 beforeEach(resetNativeSystem);
-afterEach(unmountAll);
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await unmountAll();
+});
 
 const renderOrb = (state: OrbState) => renderNative(<Orb size="large" state={state} />);
 
@@ -21,7 +24,7 @@ it('s „Omezit pohyb“ se koule, která mluví, nehýbe: neotáčí se, nedýc
   expect(nativeSystem.timings).toBe(0);
 });
 
-it.each<OrbState>(['speaking', 'hearing', 'holding'])('bez „Omezit pohyb“ se koule ve stavu %s otáčí a dýchá', async (state) => {
+it.each<OrbState>(['speaking', 'hearing', 'holding', 'thinking'])('bez „Omezit pohyb“ se koule ve stavu %s otáčí a dýchá', async (state) => {
   await renderOrb(state);
 
   expect(nativeSystem.loops.size).toBe(2);
@@ -31,6 +34,32 @@ it.each<OrbState>(['silent', 'listening', 'awaitingConsent'])('koule ve stavu %s
   await renderOrb(state);
 
   expect(nativeSystem.loops.size).toBe(0);
+});
+
+const breathRanges = (state: OrbState) => {
+  const interpolate = vi.spyOn(reactNativeMock.Animated.Value.prototype, 'interpolate');
+
+  return renderOrb(state).then(() => interpolate.mock.calls.map(([config]) => config.outputRange).filter(([from]) => typeof from === 'number'));
+};
+
+it.each<OrbState>(['speaking', 'hearing', 'holding'])('stav %s dýchá dál z klidu o 7 % a hned', async (state) => {
+  const delay = vi.spyOn(reactNativeMock.Animated, 'delay');
+
+  expect(await breathRanges(state)).toContainEqual([1, 1.07]);
+  expect(delay).not.toHaveBeenCalled();
+});
+
+it('přemýšlející koule dýchá 0,92–1,08 a začne až po půl vteřině', async () => {
+  const delay = vi.spyOn(reactNativeMock.Animated, 'delay');
+
+  expect(await breathRanges('thinking')).toContainEqual([0.92, 1.08]);
+  expect(delay).toHaveBeenCalledWith(500);
+});
+
+it('koule, která nedýchá, stojí na své velikosti i ve stavu, který dýchá pod ní', async () => {
+  nativeSystem.reduceMotion = true;
+
+  expect(await breathRanges('thinking')).toEqual([[1, 1]]);
 });
 
 it('zapnutí „Omezit pohyb“ za běhu kouli zastaví', async () => {

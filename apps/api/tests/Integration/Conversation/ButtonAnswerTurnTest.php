@@ -7,7 +7,6 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
-use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Proposals as DomainProposals;
@@ -49,9 +48,7 @@ const ANSWER_QUESTION = 'Telefonní číslo koho potřebuješ?';
 /** Doběhne log událostí: odpověď, vyřízení, zápis do rozhovoru a job tahu jsou po sobě jdoucí kroky. */
 function answerDrain(): void
 {
-    do {
-        $processed = app(EventConsumers::class)->run();
-    } while ($processed > 0);
+    Turns::drainEvents();
 }
 
 function conversationQuestion(Company $company, string $userId, array $payload = ['kind' => 'text', 'text' => ANSWER_QUESTION, 'options' => ['Jany Novákové', 'Petra Nováka']]): string

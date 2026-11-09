@@ -7,6 +7,13 @@ use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
+use App\Domain\Company\Actions\SetHomeBase;
+use App\Domain\Company\HomeBase\HomeBase;
+use App\Domain\Company\HomeBase\MemberHomeBases;
+use App\Domain\Company\Membership;
+use App\Domain\Demo\DemoAccount;
+use App\Domain\Geocoding\Geocoding;
+use App\Domain\Location\GeoPoint;
 use App\Domain\Users\AccessTokens;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -165,4 +172,36 @@ it('firma, která dnešní termíny už má, dostane ukázkový kalendář dodat
 
     expect(CompanyContext::run($this->company, fn () => [DB::table('busy_times')->count(), DB::table('absences')->count()]))->toBe([1, 1])
         ->and(DemoCompany::records($this->company)['appointments'])->toBe(3);
+});
+
+it('ukázkový řemeslník má výchozí místo s pevnou polohou bez geocodingu a opakování ho nezapíše znovu', function () {
+    $geocoding = $this->mock(Geocoding::class);
+    $geocoding->shouldNotReceive('search');
+    $geocoding->shouldNotReceive('place');
+    $geocoding->shouldNotReceive('location');
+    $member = fn () => CompanyContext::run($this->company, fn () => Membership::activeFor($this->user));
+    $point = new GeoPoint(DemoAccount::HOME_BASE_LATITUDE, DemoAccount::HOME_BASE_LONGITUDE);
+    app()->instance('env', 'local');
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    $homeBase = $member()->homeBase();
+    expect($homeBase)->toEqual(new HomeBase(DemoAccount::HOME_BASE_ADDRESS, point: $point))
+        ->and($member()->version)->toBe(2)
+        ->and(app(MemberHomeBases::class)->location($this->company, $homeBase))->toEqual($point);
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+    expect($member()->version)->toBe(2);
+});
+
+it('výchozí místo, které řemeslník řekl sám, ukázka nepřepíše', function () {
+    $own = new HomeBase('Dílna, Polní 3, Olomouc');
+    expect(app(Actions::class)->run(Actor::tradesman($this->company, $this->user), new SetHomeBase($own, 1))->ok())->toBeTrue();
+    $member = fn () => CompanyContext::run($this->company, fn () => Membership::activeFor($this->user));
+    app()->instance('env', 'local');
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    expect($member()->homeBase())->toEqual($own)
+        ->and($member()->version)->toBe(2);
 });

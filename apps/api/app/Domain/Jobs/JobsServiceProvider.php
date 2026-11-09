@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
 use App\Domain\Jobs\Events\JobCreated;
+use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +22,7 @@ final class JobsServiceProvider extends ServiceProvider
             JobStatusChanged::class,
             JobContactAdded::class,
             JobContactRemoved::class,
+            JobSiteSet::class,
         ], EventsServiceProvider::TYPES);
     }
 }

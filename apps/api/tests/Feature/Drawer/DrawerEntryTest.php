@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Sections\Sections;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
@@ -92,4 +94,14 @@ it('kolega ve stejné firmě moje dny nevidí', function () {
 
     expect($mine->json('recent_days.0.things'))->toBe(3)
         ->and($theirs->json('recent_days'))->toBe([]);
+});
+
+it('každý zaregistrovaný druh záznamu patří do přihrádky, která existuje', function () {
+    $kinds = app(RecordKinds::class)->all();
+    $sections = app(Sections::class)->names();
+
+    expect($kinds)->not->toBe([])->and($sections)->toBe(DRAWER_SECTIONS);
+    foreach ($kinds as $kind) {
+        expect($sections)->toContain($kind->section());
+    }
 });

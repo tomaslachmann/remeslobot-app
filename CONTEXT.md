@@ -30,6 +30,11 @@ Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je 
 _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 
+**Výchozí místo**:
+Bydliště nebo dílna, odkud člen firmy vyjíždí za zákazníky: adresa, jak ji řekl, a poloha pro výpočet dojezdů. Patří členství a zákazník ho nikdy nevidí.
+_Kód_: HomeBase
+_Avoid_: domov, sídlo, základna, adresa řemeslníka
+
 **Zařízení**:
 Telefon, na kterém je uživatel přihlášený do aplikace. Nese platformu a token pro oznámení.
 _Kód_: Device
@@ -177,7 +182,7 @@ _Avoid_: člen, zaměstnanec, brigádník
 _Kód_: BuyerSnapshot
 
 **Místo realizace**:
-Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka.
+Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka. Je to vždy text, jak ho řekl zákazník nebo zapsal řemeslník. Ověřené je místo potvrzené jedním z návrhů geocodingu; jinak je neověřené a řemeslník to vidí.
 _Kód_: JobSite
 _Avoid_: lokace, adresa zakázky
 

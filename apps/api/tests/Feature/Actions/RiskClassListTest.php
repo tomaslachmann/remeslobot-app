@@ -58,6 +58,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
+        // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
+        'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
@@ -94,6 +96,8 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
+        'App\Domain\Jobs\Actions\SetJobSite' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

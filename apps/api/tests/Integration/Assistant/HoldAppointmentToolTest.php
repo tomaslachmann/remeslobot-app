@@ -381,3 +381,11 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
 });
+
+it('čas vybírá zákazník: pokyny i popis nástroje drží až vybraný nebo přesně řečený čas (#812)', function () {
+    $instructions = (string) file_get_contents(app_path('Domain/Assistant/Modes/Customer/instructions.md'));
+
+    expect($instructions)->toContain('Když sám řekne den i hodinu', 'nic nedrž a nabídni mu konkrétní volné časy', 'Podrž až ten, který si zákazník vybere')
+        ->not->toContain('Když je požadovaný čas volný')
+        ->and(app(HoldAppointmentTool::class)->definition()->description)->toContain('který si sám vybral nebo přesně řekl');
+});

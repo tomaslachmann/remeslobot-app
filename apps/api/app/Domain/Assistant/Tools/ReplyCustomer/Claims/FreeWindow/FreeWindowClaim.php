@@ -4,14 +4,18 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\FreeWindow;
+use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\JobLookup;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
@@ -26,7 +30,9 @@ use Carbon\CarbonImmutable;
  * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
  * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
  * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728);
- * neplatné, cizí nebo obsazené okno končí předáním jako u `slot`.
+ * neplatné, cizí nebo obsazené okno končí předáním jako u `slot`. Čas, který obsadilo podržení téhož
+ * zákazníka, není cizí: Bára ho právě podržela a čeká na řemeslníka, takže jako u tvrzení `appointment`
+ * dostane další pokus s radou, ať řekne, že to ověří (#812).
  *
  * Kalendář se bere z kontejneru až při ověření: modul žije v katalogu nástrojů celý běh workeru a svátky
  * jsou scoped služba, která by se mezi joby nesměla podržet.
@@ -89,12 +95,16 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
         $window = $this->window($claim);
-        $startsAt = $claim['starts_at'] ?? null;
-        if ($window === null || self::during($window, $startsAt) !== null) {
+        if ($window === null) {
             return null;
         }
+        $startsAt = $claim['starts_at'] ?? null;
+        $during = self::during($window, $startsAt);
+        if ($during === null) {
+            return IsoTimeRange::instant($startsAt) === null ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
+        }
 
-        return IsoTimeRange::instant($startsAt) === null ? self::UNREADABLE_TIME : self::DOES_NOT_FIT;
+        return $this->heldForCustomer($window, $during, $script) ? AppointmentClaim::AWAITING_TRADESMAN : null;
     }
 
     public function riskType(): string
@@ -118,6 +128,18 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         $worker = TurnWorker::userId();
 
         return is_string($id) && $worker !== null ? FreeWindow::fromId($id, Company::current()->id, $worker) : null;
+    }
+
+    /** Překrývá se čas s termínem tohoto zákazníka, který čeká na řemeslníka? Cizí podržení se nepočítá. */
+    private function heldForCustomer(FreeWindow $window, TimeRange $during, ScriptContent $script): bool
+    {
+        $person = $script->personId;
+        if ($person === null) {
+            return false;
+        }
+        $held = app(StoredAppointments::class)->heldIn($window->workerUserId, [$during], []);
+
+        return array_any(Appointment::query()->whereKey($held)->pluck('job_id')->all(), fn (string $job): bool => app(JobLookup::class)->ofPerson($person, $job) !== null);
     }
 
     /** Celé okno, nebo čas od `$startsAt`, který se do okna vejde; `null` = nevejde. */

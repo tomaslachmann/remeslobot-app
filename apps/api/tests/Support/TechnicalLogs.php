@@ -9,7 +9,7 @@ namespace Tests\Support;
  */
 final class TechnicalLogs
 {
-    public const array TABLES = ['model_calls', 'company_spend_days', 'assistant_turns', 'assistant_turn_steps'];
+    public const array TABLES = ['model_calls', 'company_spend_days', 'assistant_turns', 'assistant_turn_steps', 'geocoded_locations'];
 
     /**
      * Technické logy se stavem, který aplikace v kontextu firmy mění (`CompanyTable::enableUpdatableLogRls`),
@@ -20,5 +20,6 @@ final class TechnicalLogs
     public const array UPDATABLE = [
         'company_spend_days' => ['cost_microusd', 'estimated_calls', 'recovered_call_ids', 'unknown_usage_calls'],
         'assistant_turns' => ['attempts', 'cost_microusd', 'error', 'input_tokens', 'model', 'output_tokens', 'reopened_at', 'state', 'updated_at'],
+        'geocoded_locations' => ['expires_at', 'latitude', 'longitude'],
     ];
 }

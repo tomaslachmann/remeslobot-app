@@ -16,7 +16,7 @@ final readonly class OwnAppointmentAdvice
 {
     public function __construct(private StoredAppointments $appointments, private AppointmentClaim $claim) {}
 
-    /** Co má Bára říct místo času `$during` člena `$workerUserId`; `null` = zákazníkův termín v něm není. */
+    /** Co má Bára říct místo času `$during` člena `$workerUserId`; `null` = v čase není termín tohoto zákazníka, ke kterému je rada. */
     public function of(string $workerUserId, TimeRange $during, ScriptContent $script): ?string
     {
         $ids = array_map(fn (AppointmentDay $day): string => $day->appointment_id, $this->appointments->occupying($workerUserId, $during));

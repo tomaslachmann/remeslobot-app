@@ -3,6 +3,7 @@
 namespace App\Domain\People;
 
 use App\Support\Search\TextMatch;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Hledání lidí podle jména ve firmě z `CompanyContext::run()` pro čtení (parťák v rozhovoru
@@ -28,7 +29,20 @@ final readonly class PersonSearch
             return [];
         }
 
-        return array_values(TextMatch::apply(Person::query()->with('identifiers'), ['display_name', 'short_name'], $name)
-            ->orderBy('display_name')->orderBy('id')->limit($limit)->get()->all());
+        return array_values($this->among(Person::query()->with('identifiers'), $name)->limit($limit)->get()->all());
+    }
+
+    /**
+     * Zúží dotaz na lidi, jejichž jméno nebo krátké jméno vyhovuje `$name`, a seřadí je od
+     * nejlepší shody, při shodě podle jména. Jediné místo se sloupci a řazením hledání lidí:
+     * stojí na něm {@see byName()} i druh záznamu šuplíku `people`, který hledá nad vlastním
+     * dotazem. Prázdné jméno nevyhovuje nikomu.
+     *
+     * @param  Builder<Person>  $people
+     * @return Builder<Person>
+     */
+    public function among(Builder $people, string $name): Builder
+    {
+        return TextMatch::apply($people, ['display_name', 'short_name'], $name)->orderBy('display_name')->orderBy('id');
     }
 }

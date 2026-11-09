@@ -123,7 +123,9 @@ final class TurnJournal
      *
      * Rozsah jde jen dopředu: posune se, jen když teď končí vstupem, který je v pořadí subjektu
      * před novým koncem (konec, se kterým worker vstupy četl, nebo dřívější z přečtených). Pomalejší
-     * worker po převzetí tahu tak rozsah nevrátí za to, co mezitím vzal rychlejší.
+     * worker po převzetí tahu tak rozsah nevrátí za to, co mezitím vzal rychlejší. Pojistka chrání
+     * kurzor, ne obsah odpovědi: krok pomalejšího workeru se zapíše i tak a jeho odpověď novější
+     * vstupy neviděla.
      *
      * @param  list<string>  $arrivedIds  vstupy z běhu tahu, které volání neslo, v pořadí subjektu
      */

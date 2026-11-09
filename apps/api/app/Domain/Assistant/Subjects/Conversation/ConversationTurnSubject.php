@@ -63,13 +63,13 @@ final readonly class ConversationTurnSubject implements TurnSubject
             return new TurnInputs([], null);
         }
 
-        return UserContext::run($subjectId, function () use ($afterId, $untilId): TurnInputs {
+        return UserContext::run($subjectId, function () use ($afterId, $untilId, $resume): TurnInputs {
             $query = ConversationEntry::query()->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orderBy('seq');
             $this->bound($query, '>', $afterId);
             $this->bound($query, '<=', $untilId);
 
-            // Rozsah založeného tahu se čte celý: za běhu mohl dávku přerůst (#844) a oříznutí by ubralo nejnovější vstup.
-            if ($untilId === null) {
+            // Rozsah založeného tahu (`$resume`) se čte celý: za běhu mohl dávku přerůst (#844) a oříznutí by ubralo nejnovější vstup.
+            if (! $resume) {
                 $query->limit(self::INPUT_LIMIT);
             }
 

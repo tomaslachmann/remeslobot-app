@@ -34,6 +34,10 @@ final readonly class RoomTurnSubject implements TurnSubject
 {
     public const string NAME = 'room';
 
+    /**
+     * Platí i pro čtení rozsahu založeného tahu: rozsah dávku nepřeroste, dokud režimy nad místností
+     * vstupy za běhu neberou (`TurnMode::takesInputsMidTurn()` je `false`, #844).
+     */
     private const int INPUT_LIMIT = 20;
 
     private const int HISTORY_LIMIT = 20;

@@ -42,7 +42,7 @@ final readonly class AnsweredMessages
             ->orderBy('created_at')->orderBy('id')->get();
         $inputs = [];
         foreach ($turns as $turn) {
-            foreach ($this->subject->inputs($userId, [], $turn->after_input_id, $turn->last_input_id)->items as $input) {
+            foreach ($this->subject->inputs($userId, [], $turn->after_input_id, $turn->last_input_id, resume: true)->items as $input) {
                 $inputs[$input->id] = $input;
             }
         }

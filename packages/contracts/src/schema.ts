@@ -1094,6 +1094,16 @@ export interface components {
                     value: string;
                 }[];
             };
+            /** @description Poptávky člověka `customer`, které už mají místo realizace, od nejstarší. `site` je ve stejném tvaru jako u zakázky v místnosti: `address` je text, jak ho řekl zákazník nebo zapsal řemeslník, `verified` říká, jestli ho potvrdil návrh geocodingu. Chybí, když žádná taková poptávka není. */
+            job_sites?: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                site: {
+                    address: string;
+                    verified: boolean;
+                };
+            }[];
             /**
              * Format: uuid
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
@@ -1287,6 +1297,10 @@ export interface components {
         RoomJobResource: {
             id: string;
             title: string;
+            site?: {
+                address: string;
+                verified: boolean;
+            };
         };
         /** RoomMessageResource */
         RoomMessageResource: {

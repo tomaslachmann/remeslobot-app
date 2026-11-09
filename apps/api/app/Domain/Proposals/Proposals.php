@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
@@ -34,7 +35,7 @@ use LogicException;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private JobLookup $jobs) {}
 
     /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
@@ -171,7 +172,7 @@ final readonly class Proposals
     /**
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
      * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
-     * co chtěl (#645), s místností zákazníka a jejím člověkem (#547). Termíny, zprávy, místnosti i lidé se
+     * co chtěl (#645), s místností zákazníka a jejím člověkem (#547) a s jeho poptávkami, které mají místo realizace (#867). Termíny, zprávy, místnosti i lidé se
      * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
@@ -187,6 +188,7 @@ final readonly class Proposals
         $appointments = $this->appointments->read(array_column($stored, 'appointment_ids'));
         $messages = $this->customerMessagesOf($proposals);
         $rooms = $this->customerRoomsOf($proposals);
+        $enquiries = $this->jobs->enquiriesWithSite(array_filter(array_map(fn (array $room) => $room['customer']?->id, $rooms)));
 
         return array_map(fn (Proposal $proposal, array $read, array $listed) => new OpenProposal(
             $proposal,
@@ -195,6 +197,7 @@ final readonly class Proposals
             $messages[$proposal->id] ?? null,
             $rooms[$proposal->id]['room_id'] ?? null,
             $rooms[$proposal->id]['customer'] ?? null,
+            $enquiries[$rooms[$proposal->id]['customer']->id ?? ''] ?? [],
         ), $proposals, $stored, $appointments);
     }
 

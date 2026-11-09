@@ -13,6 +13,8 @@ export const roomTexts = {
   narrowed: (job: string) => `Místnost · zúženo na ${job}`,
   /** Kontakt, který zákazník uvedl sám a nikdo ho neověřil (#804); hodnota je ze serveru. */
   unverifiedContact: (value: string) => `${value} (neověřené)`,
+  /** Místo realizace (#867): text adresy je od zákazníka nebo řemeslníka ze serveru; neověřenou řemeslník pozná. */
+  site: ({ address, verified }: { readonly address: string; readonly verified: boolean }) => (verified ? address : `${address} (neověřená adresa)`),
   all: 'Všechno',
   filter: 'Zúžit historii na zakázku',
   retry: 'Zkusit znovu',

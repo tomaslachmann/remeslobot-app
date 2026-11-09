@@ -3746,6 +3746,44 @@
                         "additionalProperties": false,
                         "description": "\u010clov\u011bk m\u00edstnosti `room_id`, ve stejn\u00e9m tvaru jako `person` u m\u00edstnosti. Chyb\u00ed u n\u00e1vrhu bez m\u00edstnosti a u m\u00edstnosti bez \u010dlov\u011bka: kdy\u017e `room_id` je a `customer` chyb\u00ed, jde o nezn\u00e1m\u00e9ho ze skryt\u00e9ho \u010d\u00edsla."
                     },
+                    "job_sites": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "site": {
+                                    "type": "object",
+                                    "properties": {
+                                        "address": {
+                                            "type": "string"
+                                        },
+                                        "verified": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "address",
+                                        "verified"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "title",
+                                "site"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "description": "Popt\u00e1vky \u010dlov\u011bka `customer`, kter\u00e9 u\u017e maj\u00ed m\u00edsto realizace, od nejstar\u0161\u00ed. `site` je ve stejn\u00e9m tvaru jako u zak\u00e1zky v m\u00edstnosti: `address` je text, jak ho \u0159ekl z\u00e1kazn\u00edk nebo zapsal \u0159emesln\u00edk, `verified` \u0159\u00edk\u00e1, jestli ho potvrdil n\u00e1vrh geocodingu. Chyb\u00ed, kdy\u017e \u017e\u00e1dn\u00e1 takov\u00e1 popt\u00e1vka nen\u00ed."
+                    },
                     "supersedes_id": {
                         "type": "string",
                         "format": "uuid",
@@ -4407,6 +4445,21 @@
                     },
                     "title": {
                         "type": "string"
+                    },
+                    "site": {
+                        "type": "object",
+                        "properties": {
+                            "address": {
+                                "type": "string"
+                            },
+                            "verified": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "address",
+                            "verified"
+                        ]
                     }
                 },
                 "required": [

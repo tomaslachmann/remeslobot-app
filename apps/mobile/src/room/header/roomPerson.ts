@@ -14,6 +14,7 @@ export function roomPerson(room: Room): { personId: string; name: string; initia
  * Řádka pod jménem (17a): celá místnost říká krátkým jménem, kdo zprávy vidí, zúžená zakázku.
  * Bez kanálu (`channels` prázdné) zprávy nikdo nevidí, ať je člověk jakýkoli (rozhodnutí manažera k #458). Jméno zakázky přichází z API (`jobs[].title`).
  * Kontakt, který zákazník uvedl sám (#804), jde za to s označením, že je neověřený: řemeslník se mu může ozvat.
+ * Zúžená zakázka říká i místo realizace (#867), neověřené s označením.
  */
 export function roomContext(room: Room, jobId: string | null): string {
   const job = room.jobs.find((each) => each.id === jobId);
@@ -22,5 +23,7 @@ export function roomContext(room: Room, jobId: string | null): string {
     ? roomTexts.narrowed(job.title)
     : room.channels.length === 0 ? roomTexts.nobody(shortName(room.person)) : roomTexts.everyone(shortName(room.person));
 
-  return [line, ...contacts].join(' · ');
+  const site = job?.site === undefined ? [] : [roomTexts.site(job.site)];
+
+  return [line, ...site, ...contacts].join(' · ');
 }

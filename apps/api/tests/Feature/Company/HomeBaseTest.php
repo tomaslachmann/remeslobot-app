@@ -96,6 +96,8 @@ it('místo bez adresy, s příliš dlouhou adresou nebo s neplatnou polohou odm�
     'příliš dlouhá adresa' => [new HomeBase(str_repeat('ž', HomeBase::MAX_ADDRESS_LENGTH + 1))],
     'odkaz na místo i vlastní souřadnice' => [new HomeBase(HOME_ADDRESS, 'place-1', new GeoPoint(49.5938, 17.2509))],
     'prázdný odkaz na místo' => [new HomeBase(HOME_ADDRESS, '')],
+    'odkaz na místo jen z mezer' => [new HomeBase(HOME_ADDRESS, " \n ")],
+    'příliš dlouhý odkaz na místo' => [new HomeBase(HOME_ADDRESS, str_repeat('a', HomeBase::MAX_PLACE_ID_LENGTH + 1))],
     'šířka mimo rozsah' => [new HomeBase(HOME_ADDRESS, point: new GeoPoint(90.5, 17.2509))],
     'délka mimo rozsah' => [new HomeBase(HOME_ADDRESS, point: new GeoPoint(49.5938, -180.5))],
 ]);
@@ -144,35 +146,49 @@ it('potvrzený návrh geocodingu uloží jako odkaz na místo bez souřadnic a p
     $result = $homeBases->confirm($member, HOME_ADDRESS, 'place-1', 1, 'home-base-1');
 
     [$stored] = homeStored($member);
-    expect($result->data)->toEqual(['version' => 2, 'located' => true])
+    expect($result->data)->toEqual(['version' => 2, 'located' => true, 'unlocated_reason' => null])
         ->and($stored)->toEqual(new HomeBase(HOME_ADDRESS, 'place-1'))
         ->and($homeBases->location($company->id, $stored))->toEqual(new GeoPoint(49.5938, 17.2509));
 
-    // Opakování téhož požadavku se geocodingu neptá a nic nezapíše.
+    // Opakování téhož požadavku se geocodingu neptá a nic nezapíše; vrátí jen uložený výsledek akce.
     app(FakeGeocoding::class)->unavailable();
     expect($homeBases->confirm($member, HOME_ADDRESS, 'place-1', 1, 'home-base-1')->data)->toEqual(['version' => 2, 'located' => true])
         ->and(homeStored($member))->toEqual([new HomeBase(HOME_ADDRESS, 'place-1'), 2])
         ->and($homeBases->location($company->id, $stored))->toBeNull();
 });
 
-it('když geocoding neodpoví nebo místo nezná, zůstane adresa bez polohy', function (bool $down) {
+it('když geocoding neodpoví nebo místo nezná, zůstane adresa bez polohy a výsledek říká proč', function (bool $down, string $reason) {
     [$company] = Companies::two();
     $member = homeMember($company);
     app(FakeGeocoding::class)->unavailable($down);
 
     $result = app(MemberHomeBases::class)->confirm($member, HOME_ADDRESS, 'neznamy-navrh', 1);
 
-    expect($result->data)->toEqual(['version' => 2, 'located' => false])
+    expect($result->data)->toEqual(['version' => 2, 'located' => false, 'unlocated_reason' => $reason])
         ->and(homeStored($member))->toEqual([new HomeBase(HOME_ADDRESS), 2])
         ->and(app(MemberHomeBases::class)->location($company->id, new HomeBase(HOME_ADDRESS)))->toBeNull();
-})->with(['výpadek' => [true], 'neznámé místo' => [false]]);
+})->with(['výpadek' => [true, 'unavailable'], 'neznámé místo' => [false, 'not_found']]);
 
-it('ověření adresy v otevřené transakci odmítne, geocoding volá síť', function () {
+it('adresa bez návrhu geocodingu se uloží bez polohy a bez důvodu, odkaz na místo se uloží očištěný', function () {
     [$company] = Companies::two();
     $member = homeMember($company);
+    app(FakeGeocoding::class)->add(new GeocodedPlace('place-1', 'Zahradní 77, 783 01 Horní Lhota, Česko', 'Zahradní 77', 'Horní Lhota', '783 01', 'Olomoucký kraj', 'CZ', 49.5938, 17.2509));
+    $homeBases = app(MemberHomeBases::class);
 
-    expect(fn () => DB::transaction(fn () => app(MemberHomeBases::class)->confirm($member, HOME_ADDRESS, 'place-1', 1)))
-        ->toThrow(LogicException::class, 'nesmí běžet uvnitř jiné')
+    expect($homeBases->confirm($member, HOME_ADDRESS, null, 1)->data)->toEqual(['version' => 2, 'located' => false, 'unlocated_reason' => null])
+        ->and($homeBases->confirm($member, HOME_ADDRESS, " place-1\n", 2)->data)->toEqual(['version' => 3, 'located' => true, 'unlocated_reason' => null])
+        ->and(homeStored($member))->toEqual([new HomeBase(HOME_ADDRESS, 'place-1'), 3]);
+});
+
+it('ověření adresy ani čtení polohy v otevřené transakci neproběhne, geocoding volá síť', function () {
+    [$company] = Companies::two();
+    $member = homeMember($company);
+    $homeBases = app(MemberHomeBases::class);
+
+    expect(fn () => DB::transaction(fn () => $homeBases->confirm($member, HOME_ADDRESS, 'place-1', 1)))
+        ->toThrow(LogicException::class, 'MemberHomeBases::confirm volá síť (geocoding), nesmí běžet v otevřené transakci.')
+        ->and(fn () => DB::transaction(fn () => $homeBases->location($company->id, new HomeBase(HOME_ADDRESS, 'place-1'))))
+        ->toThrow(LogicException::class, 'MemberHomeBases::location volá síť (geocoding), nesmí běžet v otevřené transakci.')
         ->and(homeStored($member))->toBe([null, 1]);
 });
 

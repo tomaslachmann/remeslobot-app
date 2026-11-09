@@ -31,7 +31,7 @@ _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 
 **Výchozí místo**:
-Bydliště nebo dílna, odkud člen firmy vyjíždí za zákazníky: adresa, jak ji řekl, a poloha pro výpočet dojezdů. Patří členství, člen ho nastavuje jen sám sobě a zákazník ho nikdy nevidí.
+Bydliště nebo dílna, odkud člen firmy vyjíždí za zákazníky: adresa, jak ji řekl, a poloha pro výpočet dojezdů. Patří členství a zákazník ho nikdy nevidí.
 _Kód_: HomeBase
 _Avoid_: domov, sídlo, základna, adresa řemeslníka
 

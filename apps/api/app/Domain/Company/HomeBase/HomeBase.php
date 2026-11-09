@@ -24,6 +24,9 @@ final readonly class HomeBase
     /** Délku hlídá i CHECK `memberships_home_base_check`. */
     public const int MAX_ADDRESS_LENGTH = 500;
 
+    /** Google nejvyšší délku `place_id` neuvádí; strop jen brání ukládat libovolně dlouhý text. Hlídá ho i CHECK. */
+    public const int MAX_PLACE_ID_LENGTH = 512;
+
     public function __construct(
         public string $address,
         public ?string $placeId = null,
@@ -31,7 +34,7 @@ final readonly class HomeBase
     ) {}
 
     /**
-     * Adresa na jeden řádek a ověřený tvar polohy.
+     * Adresa i odkaz na místo na jeden řádek bez neviditelných znaků a ověřený tvar polohy.
      *
      * @throws Rejection `invalid_home_base`
      */
@@ -41,15 +44,16 @@ final readonly class HomeBase
         if ($address === null || mb_strlen($address) > self::MAX_ADDRESS_LENGTH) {
             throw new Rejection('invalid_home_base', 'Výchozí místo musí mít adresu nejvýš '.self::MAX_ADDRESS_LENGTH.' znaků dlouhou.');
         }
-        if ($this->placeId === '' || ($this->placeId !== null && $this->point !== null)) {
-            throw new Rejection('invalid_home_base', 'Výchozí místo má buď odkaz na ověřené místo, nebo vlastní souřadnice.');
+        $placeId = TradesmanProfile::clean($this->placeId);
+        if ($this->placeId !== null && ($placeId === null || mb_strlen($placeId) > self::MAX_PLACE_ID_LENGTH || $this->point !== null)) {
+            throw new Rejection('invalid_home_base', 'Výchozí místo má buď odkaz na ověřené místo nejvýš '.self::MAX_PLACE_ID_LENGTH.' znaků dlouhý, nebo vlastní souřadnice.');
         }
-        // Podmínka je kladná, aby neplatná čísla (NAN, INF) neprošla.
-        if ($this->point !== null && ! (abs($this->point->latitude) <= 90.0 && abs($this->point->longitude) <= 180.0)) {
+        // NAN a INF sem nedojdou: `Jsonb::encode` na nich spadne už při zápisu vstupu příkazu. Hlídá se jen rozsah.
+        if ($this->point !== null && (abs($this->point->latitude) > 90.0 || abs($this->point->longitude) > 180.0)) {
             throw new Rejection('invalid_home_base', 'Souřadnice výchozího místa nejsou platná poloha.');
         }
 
-        return new self($address, $this->placeId, $this->point);
+        return new self($address, $placeId, $this->point);
     }
 
     public function equals(self $other): bool

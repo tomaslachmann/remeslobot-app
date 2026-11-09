@@ -7,6 +7,7 @@ use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
+use App\Domain\Company\Actions\SetHomeBase;
 use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\HomeBase\MemberHomeBases;
 use App\Domain\Company\Membership;
@@ -191,4 +192,16 @@ it('ukázkový řemeslník má výchozí místo s pevnou polohou bez geocodingu 
 
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
     expect($member()->version)->toBe(2);
+});
+
+it('výchozí místo, které řemeslník řekl sám, ukázka nepřepíše', function () {
+    $own = new HomeBase('Dílna, Polní 3, Olomouc');
+    expect(app(Actions::class)->run(Actor::tradesman($this->company, $this->user), new SetHomeBase($own, 1))->ok())->toBeTrue();
+    $member = fn () => CompanyContext::run($this->company, fn () => Membership::activeFor($this->user));
+    app()->instance('env', 'local');
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    expect($member()->homeBase())->toEqual($own)
+        ->and($member()->version)->toBe(2);
 });

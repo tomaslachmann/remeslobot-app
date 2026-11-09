@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
- * Členství uživatele ve firmě s rolí vlastník nebo člen (CONTEXT: Členství).
+ * Členství uživatele ve firmě s rolí vlastník nebo člen (CONTEXT: Členství). Verzi (`version`)
+ * posouvá jen `SetHomeBase`; přijetí pozvání ji nemění.
  *
  * @property string $id
  * @property string $company_id

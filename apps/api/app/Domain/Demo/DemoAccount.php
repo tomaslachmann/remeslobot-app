@@ -45,7 +45,7 @@ final readonly class DemoAccount
         private DemoData $data,
     ) {}
 
-    /** Vrací, jestli přibyly termíny ({@see DemoData::seed()}). Stejné jméno, název, obor ani výchozí místo se nezapisují znovu. */
+    /** Vrací, jestli přibyly termíny ({@see DemoData::seed()}). Stejné jméno, název ani obor se nezapisují znovu; výchozí místo jen tomu, kdo žádné nemá. */
     public function prepare(string $companyId, string $userId): bool
     {
         return Transaction::run(function () use ($companyId, $userId): bool {
@@ -66,7 +66,8 @@ final readonly class DemoAccount
             $homeBase = new HomeBase(self::HOME_BASE_ADDRESS, point: new GeoPoint(self::HOME_BASE_LATITUDE, self::HOME_BASE_LONGITUDE));
             $member = CompanyContext::run($companyId, fn () => Membership::activeFor($userId))
                 ?? throw new RuntimeException('Ukázkový řemeslník není aktivní člen firmy.');
-            if ($member->homeBase()?->equals($homeBase) !== true) {
+            // Jen když žádné nemá: denní `demo:seed` nesmí přepsat adresu, kterou řemeslník řekl sám.
+            if ($member->homeBase() === null) {
                 self::ok($this->actions->run(Actor::tradesman($companyId, $userId), new SetHomeBase($homeBase, $member->version)));
             }
 

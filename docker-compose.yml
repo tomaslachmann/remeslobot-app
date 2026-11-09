@@ -222,10 +222,41 @@ services:
       timeout: 10s
       retries: 3
 
+  # Trasy (#817): vlastní OSRM s mapou ČR, profil auto, MLD. Běží jen v profilu `routing`, aby
+  # `docker compose up`, `setup`, testy ani CI nestahovaly mapová data: `docker compose
+  # --profile routing up -d osrm` napoprvé pustí `osrm-graph` (stažení a stavění, minuty) a pak
+  # server. Port je jen uvnitř sítě compose. Paměť a disk jsou v #119, obnova mapy v README.
+  osrm-graph:
+    build: ./docker/osrm
+    image: remeslobot-osrm:v26.11.0-debian
+    profiles: [routing]
+    command: ["build-graph.sh"]
+    volumes:
+      - osrm-data:/data
+
+  osrm:
+    build: ./docker/osrm
+    image: remeslobot-osrm:v26.11.0-debian
+    profiles: [routing]
+    command: ["osrm-routed", "--algorithm", "mld", "/data/czech-republic-latest.osrm"]
+    volumes:
+      - osrm-data:/data
+    depends_on:
+      osrm-graph:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:5000/nearest/v1/driving/14.42,50.08"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   postgres-data:
   file-objects:
   clamav-db:
+  osrm-data:
   # Cache Composeru sdílená všemi checkouty a worktree (#188): nový worktree nestahuje vendor/
   # znovu. Externí (implementační rozhodnutí), aby ji `docker compose down -v` nesmazal; jednou
   # na počítači ji založí `docker volume create remeslobot-composer-cache` (dělají to i

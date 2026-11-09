@@ -64,6 +64,24 @@ Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 - Po změně kódu se workery restartují samy jen po hodině; hned: `docker compose restart worker-assistant worker-watcher worker-default scheduler events`.
 - V produkci (#119) běží tytéž příkazy pod supervisorem.
 
+### Trasy a dojezdy (OSRM, #817)
+
+Doby jízdy počítá vlastní OSRM s mapou ČR (`ghcr.io/project-osrm/osrm-backend`, profil auto, MLD) za portem `App\Domain\Routing`. Služby `osrm` a `osrm-graph` jsou v profilu `routing`, takže běžný start, `setup`, testy ani CI nic nestahují a nestaví:
+
+```bash
+docker compose --profile routing up -d osrm   # napoprvé stáhne extrakt z Geofabriku a postaví graf (minuty), pak server
+```
+
+Port 5000 je jen v síti compose, API jde na `OSRM_BASE_URL` (výchozí `http://osrm:5000`). Když OSRM neběží nebo neodpovídá, výsledek je `unavailable` a aplikace běží dál. Bod mimo ČR, nebo dál než `OSRM_SNAP_RADIUS_METERS` od silnice v mapě, je `outside_coverage`. Paměť a disk pro graf ČR jsou v #119.
+
+**Obnova mapy** je zatím ruční, automatiku řeší provoz (#329). Silniční síť se mění pomalu, stačí jednou za pár měsíců. Starý svazek se smaže a graf se postaví znovu z aktuálního extraktu. Po dobu stavění je výsledek `unavailable`:
+
+```bash
+docker compose --profile routing rm -sf osrm osrm-graph
+docker volume rm <projekt>_osrm-data
+docker compose --profile routing up -d osrm
+```
+
 ## Testy
 
 ```bash

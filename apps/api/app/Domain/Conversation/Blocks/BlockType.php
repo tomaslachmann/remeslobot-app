@@ -21,8 +21,9 @@ interface BlockType extends Named
 
     /**
      * Krátký výtah bloku pro historii tahu (#806): sloty ve tvaru bloku, jen data, která řemeslník
-     * v bloku viděl, ve stejném pořadí, se stropem. Přesné sloty si Bára dohledá nástrojem. Starý
-     * blok nemusí mít všechny sloty dnešního schématu.
+     * v bloku viděl, ve stejném pořadí, se stropem; seznam ukázaný v pořadí navíc s pořadím položky
+     * a dnem v týdnu ({@see ScheduleSlots::orderedBrief()}). Přesné sloty si Bára dohledá nástrojem.
+     * Starý blok nemusí mít všechny sloty dnešního schématu.
      *
      * @param  array<string, mixed>  $slots
      * @return array<string, mixed>

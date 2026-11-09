@@ -30,6 +30,6 @@ final readonly class FreeTimeBlock implements BlockType
 
     public function brief(array $slots): array
     {
-        return ScheduleSlots::brief($slots, ['from', 'to', 'unknown'], 'windows');
+        return ScheduleSlots::orderedBrief($slots, ['from', 'to', 'unknown'], 'windows');
     }
 }

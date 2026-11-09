@@ -24,6 +24,14 @@ final class SpokenTime
         return self::formatted($at->toDateTimeImmutable(), $timezone, "EEEE d. M. 'v' H:mm");
     }
 
+    /** Den v týdnu česky („čtvrtek“) v pásmu, které okamžik nese. */
+    public static function weekday(CarbonImmutable $at): string
+    {
+        $czech = $at->locale('cs');
+
+        return $czech instanceof CarbonImmutable ? $czech->dayName : '';
+    }
+
     /** Okamžik i s rokem, v pásmu firmy („pondělí 9. 11. 2026, 14:05“): diktát, kde na roku záleží. */
     public static function withYear(DateTimeImmutable $at, Timezone $timezone): string
     {

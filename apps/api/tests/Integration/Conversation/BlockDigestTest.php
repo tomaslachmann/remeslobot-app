@@ -51,6 +51,12 @@ function briefPart(int $index): array
     return array_diff_key(shownPart($index), ['appointment_id' => true, 'customer_short' => true]);
 }
 
+/** @return array<string, mixed> část termínu ve výtahu seznamu ukázaného v pořadí; všechny části jsou 10. 11., v úterý */
+function orderedBriefPart(int $index): array
+{
+    return ['n' => $index + 1, 'day' => 'úterý', ...briefPart($index)];
+}
+
 /** @return list<array<string, mixed>> */
 function shownParts(int $count): array
 {
@@ -78,14 +84,15 @@ function shownBrief(Appointments $scene, string $kind, array $body): array
 function blockBriefCases(): array
 {
     return [
-        'den' => ['schedule_day', ['date' => '2026-11-10', 'appointments' => shownParts(2)], ['date' => '2026-11-10', 'appointments' => [briefPart(0), briefPart(1)]]],
-        'týden' => ['schedule_week', ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => shownParts(1)], ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => [briefPart(0)]]],
+        'den' => ['schedule_day', ['date' => '2026-11-10', 'appointments' => shownParts(2)], ['date' => '2026-11-10', 'appointments' => [orderedBriefPart(0), orderedBriefPart(1)]]],
+        'týden' => ['schedule_week', ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => shownParts(1)], ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => [orderedBriefPart(0)]]],
+        // Měsíc je mřížka dnů, položky v pořadí řemeslník nevidí: ani pořadí, ani den.
         'měsíc' => ['schedule_month', ['month' => '2026-11', 'appointments' => shownParts(1)], ['month' => '2026-11', 'appointments' => [briefPart(0)]]],
-        'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [briefPart(0)]]],
+        'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [orderedBriefPart(0)]]],
         'volno' => [
             'free_time',
             ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']], 'unknown' => ['busy_time']],
-            ['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time'], 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']]],
+            ['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time'], 'windows' => [['n' => 1, 'day' => 'úterý', 'start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']]],
         ],
     ];
 }
@@ -114,6 +121,7 @@ it('v dalším tahu Bára ví, co ukázala: ten třetí termín a větu před n�
             '2026-11-10T08:00:00+01:00', '2026-11-10T10:00:00+01:00', '2026-11-10T13:00:00+01:00', '2026-11-10T15:00:00+01:00',
         ])
         ->and($block['block']['slots']['appointments'][2])->not->toHaveKey('appointment_id')
+        ->and($block['block']['slots']['appointments'][2])->toMatchArray(['n' => 3, 'day' => 'úterý'])
         ->and($answer)->toMatchArray(['thinking' => 'Kouknu ti do kalendáře.', 'text' => 'Zítra máš čtyři termíny.']);
 });
 
@@ -149,6 +157,66 @@ it('seznam, který se vejde, nepřidá údaj o zbytku', function () {
 
     expect($brief['appointments'])->toHaveCount(10)
         ->and($brief)->not->toHaveKey('omitted');
+});
+
+it('ten třetí: položka seznamu nese pořadí od 1 a den v týdnu, v pořadí bloku', function () {
+    $days = ['2026-11-09', '2026-11-10', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15'];
+    $windows = array_map(fn (string $day) => ['start' => "{$day}T08:00:00+01:00", 'end' => "{$day}T12:00:00+01:00"], $days);
+
+    $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'free_time', 'slots' => ['from' => '2026-11-09', 'to' => '2026-11-15', 'windows' => $windows, 'unknown' => []]])['block']['slots'];
+
+    expect(array_column($brief['windows'], 'n'))->toBe([1, 2, 3, 4, 5, 6])
+        ->and(array_column($brief['windows'], 'day'))->toBe(['pondělí', 'úterý', 'čtvrtek', 'pátek', 'sobota', 'neděle'])
+        ->and(array_keys($brief['windows'][2]))->toBe(['n', 'day', 'start', 'end'])
+        ->and($brief['windows'][2])->toBe(['n' => 3, 'day' => 'čtvrtek', ...$windows[2]]);
+});
+
+it('den v týdnu je den, který řemeslník v bloku vidí, ne den podle UTC', function (string $start, string $day) {
+    $brief = app(BlockTypes::class)->brief(new Block('free_time', ['windows' => [['start' => $start, 'end' => $start]]]))->body();
+
+    expect($brief['slots']['windows'][0]['day'])->toBe($day);
+})->with([
+    'po půlnoci, v UTC ještě čtvrtek' => ['2026-11-13T00:30:00+01:00', 'pátek'],
+    'před půlnocí, v UTC stejný den' => ['2026-11-12T23:30:00+01:00', 'čtvrtek'],
+    'letní čas: 22:30 UTC je už další den' => ['2026-07-01T00:30:00+02:00', 'středa'],
+]);
+
+it('strop platí i se seznamem v pořadí: čísla jen u vešlých položek, texty do 80 znaků', function () {
+    $long = str_repeat('Š', 300);
+    $parts = array_map(fn (int $index) => shownPart($index, $long, $long), range(0, 29));
+
+    $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'schedule_week', 'slots' => ['from' => '2026-11-09', 'to' => '2026-11-15', 'appointments' => $parts]])['block']['slots'];
+
+    expect(array_column($brief['appointments'], 'n'))->toBe(range(1, 10))
+        ->and($brief['omitted'])->toBe(20)
+        ->and(mb_strlen($brief['appointments'][0]['job']))->toBe(80)
+        ->and(strlen(json_encode($brief, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)))->toBeLessThan(5000);
+});
+
+it('starý blok: položka bez platného času má pořadí, den ne; co není položka, se nepočítá', function () {
+    $brief = app(BlockTypes::class)->brief(new Block('schedule_day', ['appointments' => [
+        ['job' => 'Bez času'],
+        'není položka',
+        ['start' => 've čtvrtek ráno', 'job' => 'Čas slovy'],
+    ]]))->body();
+
+    expect($brief['slots']['appointments'])->toBe([
+        ['n' => 1, 'job' => 'Bez času'],
+        ['n' => 2, 'start' => 've čtvrtek ráno', 'job' => 'Čas slovy'],
+    ]);
+});
+
+it('uložený blok zůstává beze změny: plné záznamy nesou jeho sloty bez pořadí a dne', function () {
+    $scene = Appointments::scene();
+    $slots = ['date' => '2026-11-10', 'appointments' => shownParts(2)];
+    shownBrief($scene, 'block', ['type' => 'schedule_day', 'slots' => $slots]);
+
+    $full = UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => app(EntryDigest::class)->fulls(
+        array_values(ConversationEntry::query()->orderBy('seq')->get()->all()),
+        'Europe/Prague',
+    )));
+
+    expect($full[array_key_last($full)]['block'])->toEqual(['type' => 'schedule_day', 'slots' => $slots]);
 });
 
 it('věta před nástrojem je u bloku i u odpovědi, se stropem 200 znaků', function () {

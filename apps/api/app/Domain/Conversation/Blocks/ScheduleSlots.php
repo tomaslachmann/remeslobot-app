@@ -4,6 +4,9 @@ namespace App\Domain\Conversation\Blocks;
 
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Support\Text\Shortened;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\SpokenTime;
+use Closure;
 
 /**
  * Společné části schémat bloků s kalendářem (den, týden, měsíc, volno, návštěvy), aby termín
@@ -97,14 +100,64 @@ final class ScheduleSlots
      */
     public static function brief(array $slots, array $keep, string $list): array
     {
+        return self::briefWith($slots, $keep, $list, fn (array $item): array => $item);
+    }
+
+    /**
+     * Výtah seznamu, který Bára řemeslníkovi ukázala v pořadí: {@see self::brief()} a u každé položky
+     * pořadí `n` od 1 a `day`, český den v týdnu, aby věděla, co bylo „to třetí“. Oboje plyne z bloku.
+     * Den je ze zápisu začátku s posunem, se kterým ho řemeslník v bloku vidí (pásmo firmy, ne UTC);
+     * zápis bez platného času den nemá. Měsíc to nepoužívá: ukazuje mřížku dnů, položky v pořadí nevidí.
+     *
+     * @param  array<string, mixed>  $slots  sloty bloku; starý blok nemusí mít všechny
+     * @param  list<string>  $keep  sloty, které výtah přebírá vedle seznamu
+     * @return array<string, mixed>
+     */
+    public static function orderedBrief(array $slots, array $keep, string $list): array
+    {
+        return self::briefWith($slots, $keep, $list, fn (array $item, int $index): array => ['n' => $index + 1, ...self::weekdayOf($item), ...$item]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $slots
+     * @param  list<string>  $keep
+     * @param  Closure(array<array-key, mixed>, int): array<array-key, mixed>  $shown  položka výtahu a její index
+     * @return array<string, mixed>
+     */
+    private static function briefWith(array $slots, array $keep, string $list, Closure $shown): array
+    {
         $items = is_array($slots[$list] ?? null) ? array_values(array_filter($slots[$list], is_array(...))) : [];
         $omitted = count($items) - self::BRIEF_ITEMS;
+        $briefs = array_map(self::briefItem(...), array_slice($items, 0, self::BRIEF_ITEMS));
 
         return [
             ...self::briefValues(array_intersect_key($slots, array_flip($keep))),
-            $list => array_map(fn (array $item) => self::briefValues(array_intersect_key($item, self::BRIEF_FIELDS)), array_slice($items, 0, self::BRIEF_ITEMS)),
+            $list => array_map($shown, $briefs, array_keys($briefs)),
             ...($omitted > 0 ? ['omitted' => $omitted] : []),
         ];
+    }
+
+    /**
+     * Co z položky řemeslník vidí, v pořadí {@see self::BRIEF_FIELDS}: `jsonb` klíče přeřadí a začátek
+     * má být před koncem, jak se čas čte.
+     *
+     * @param  array<array-key, mixed>  $item
+     * @return array<array-key, mixed>
+     */
+    private static function briefItem(array $item): array
+    {
+        return self::briefValues(array_intersect_key(array_replace(self::BRIEF_FIELDS, $item), self::BRIEF_FIELDS, $item));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $item
+     * @return array{day?: string}
+     */
+    private static function weekdayOf(array $item): array
+    {
+        $start = IsoTimeRange::instant($item['start'] ?? null);
+
+        return $start === null ? [] : ['day' => SpokenTime::weekday($start)];
     }
 
     /**

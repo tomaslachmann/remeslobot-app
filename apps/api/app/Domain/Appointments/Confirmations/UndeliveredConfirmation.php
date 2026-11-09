@@ -4,7 +4,7 @@ namespace App\Domain\Appointments\Confirmations;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Appointments\Consumers\ConsumerActions;
+use App\Domain\Actions\ConsumerActions;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Company\Persona\AssistantPersonas;

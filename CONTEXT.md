@@ -257,6 +257,16 @@ Celý souvislý úsek pracovní doby konkrétního člena, ve kterém nemá obsa
 _Kód_: Availability, TimeRange
 _Avoid_: volný čas (může znamenat odpočinek)
 
+**Poloha**:
+Bod na mapě daný zeměpisnou šířkou a délkou. Adresa je text, poloha říká, kde to místo opravdu leží.
+_Kód_: GeoPoint
+_Avoid_: souřadnice, GPS, pozice
+
+**Dojezd**:
+Jak dlouho se jede autem a kolik je to kilometrů z jedné polohy na druhou. Když ho nejde zjistit, protože místo leží mimo Česko, nevede k němu silnice nebo výpočet neodpovídá, dojezd neznáme a Bára se zeptá. Neodhaduje ho.
+_Kód_: DrivingRoute
+_Avoid_: dojíždění, cesta, ETA
+
 **Výměra**:
 Výsledek zaměření: plochy, metry lišt a prořez, ze kterých vzniká nabídka a nákup materiálu.
 _Kód_: Measurement
@@ -610,7 +620,7 @@ _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
 **Navazující tah**:
-Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání. Vstupem jsou ta slova, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
+Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo rychlé tlačítko, na které ťukl na kartě s otázkou položenou kvůli zákazníkovi. Vstupem jsou ta slova, u tlačítka s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
 Tah pro řemeslníka po rozhodnutí o kartě navazujícím tahem není: rozhodnutí je jeho zpráva v rozhovoru a Bára na ni reaguje běžným tahem.
 _Kód_: CustomerFollowUp
 _Avoid_: vrácený tah, znovuotevřený tah

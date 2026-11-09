@@ -7,6 +7,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Proposal;
@@ -51,7 +52,7 @@ use LogicException;
  * schvalujícímu se Bára ozve v jeho rozhovoru (#823). Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
  * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
-final readonly class CustomerReplyCommand implements FailureFactsCommand
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, FailureFactsCommand
 {
     public const string NAME = 'customer_reply';
 
@@ -101,6 +102,13 @@ final readonly class CustomerReplyCommand implements FailureFactsCommand
     public function requiresSignature(): bool
     {
         return false;
+    }
+
+    /** Vstup, na který odpověď odpovídá, je v obsahu návrhu od jeho vzniku, takže ho mají i starší návrhy a kryje ho otisk. */
+    public function customerInputId(array $input): ?string
+    {
+        /** @var string|null validate() hlídá UUID */
+        return $input['reply_to_input_id'] ?? null;
     }
 
     public function actor(ApprovedCommand $command): Actor

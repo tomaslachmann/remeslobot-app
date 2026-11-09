@@ -2,6 +2,8 @@
 
 namespace App\Domain\Company;
 
+use App\Domain\Company\HomeBase\HomeBase;
+use App\Domain\Location\GeoPoint;
 use App\Models\User;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -17,12 +19,25 @@ use Illuminate\Support\Str;
  * @property string $user_id
  * @property MembershipRole $role
  * @property MembershipState $state
+ * @property int $version
+ * @property string|null $home_base_address
+ * @property string|null $home_base_place_id
+ * @property float|null $home_base_latitude
+ * @property float|null $home_base_longitude
  */
 final class Membership extends Model
 {
     use BelongsToCompany, HasUuids;
 
     protected $guarded = [];
+
+    /**
+     * Výchozí místo je jen pro firmu člena a zákazník ho nikdy nevidí (#819): z převodu členství
+     * na pole nebo JSON vypadne, čte se jen přes {@see homeBase()}.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['home_base_address', 'home_base_place_id', 'home_base_latitude', 'home_base_longitude'];
 
     /** Aktivní členství daného uživatele ve firmě z kontextu. */
     public static function activeFor(string $userId): ?self
@@ -47,9 +62,28 @@ final class Membership extends Model
         return $userIds;
     }
 
+    /** Výchozí místo člena, nebo `null`, když ho ještě neřekl. */
+    public function homeBase(): ?HomeBase
+    {
+        if ($this->home_base_address === null) {
+            return null;
+        }
+        $point = $this->home_base_latitude !== null && $this->home_base_longitude !== null
+            ? new GeoPoint($this->home_base_latitude, $this->home_base_longitude)
+            : null;
+
+        return new HomeBase($this->home_base_address, $this->home_base_place_id, $point);
+    }
+
     protected function casts(): array
     {
-        return ['role' => MembershipRole::class, 'state' => MembershipState::class];
+        return [
+            'role' => MembershipRole::class,
+            'state' => MembershipState::class,
+            'version' => 'integer',
+            'home_base_latitude' => 'float',
+            'home_base_longitude' => 'float',
+        ];
     }
 
     /**

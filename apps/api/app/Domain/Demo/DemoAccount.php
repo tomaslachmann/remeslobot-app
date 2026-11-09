@@ -6,8 +6,12 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Actions\RenameCompany;
+use App\Domain\Company\Actions\SetHomeBase;
 use App\Domain\Company\Actions\SetTradeAndRegion;
 use App\Domain\Company\Company;
+use App\Domain\Company\HomeBase\HomeBase;
+use App\Domain\Company\Membership;
+use App\Domain\Location\GeoPoint;
 use App\Domain\Users\Actions\RenameUser;
 use App\Models\User;
 use App\Support\Database\Transaction;
@@ -16,8 +20,10 @@ use App\Support\Tenancy\UserContext;
 use RuntimeException;
 
 /**
- * Účet místní ukázky (#570): jméno, název a obor firmy a ukázková data. Volá ho registrace i `demo:seed`.
- * Region ukázka nemá: zakladatel ho neurčil, takže v kontextu modelu chybí (#571).
+ * Účet místní ukázky (#570): jméno, název a obor firmy, výchozí místo řemeslníka a ukázková data.
+ * Volá ho registrace i `demo:seed`. Region ukázka nemá: zakladatel ho neurčil, takže v kontextu
+ * modelu chybí (#571). Výchozí místo (#819) je pevná veřejná adresa s ručně zapsanou přibližnou
+ * polohou, geocodingu se ukázka neptá.
  * Vše je v jedné transakci a každé selhání je výjimka: účet nezůstane napůl ani tiše bez dat.
  */
 final readonly class DemoAccount
@@ -28,12 +34,18 @@ final readonly class DemoAccount
 
     public const string TRADE = 'podlahy';
 
+    public const string HOME_BASE_ADDRESS = 'Václavské náměstí 1, 110 00 Praha 1';
+
+    public const float HOME_BASE_LATITUDE = 50.0843;
+
+    public const float HOME_BASE_LONGITUDE = 14.4240;
+
     public function __construct(
         private Actions $actions,
         private DemoData $data,
     ) {}
 
-    /** Vrací, jestli přibyly termíny ({@see DemoData::seed()}). Stejné jméno, název ani obor se nezapisují znovu. */
+    /** Vrací, jestli přibyly termíny ({@see DemoData::seed()}). Stejné jméno, název, obor ani výchozí místo se nezapisují znovu. */
     public function prepare(string $companyId, string $userId): bool
     {
         return Transaction::run(function () use ($companyId, $userId): bool {
@@ -49,6 +61,13 @@ final readonly class DemoAccount
             }
             if ($company->trade !== self::TRADE) {
                 self::ok($this->actions->run(Actor::tradesman($companyId, $userId), new SetTradeAndRegion(self::TRADE, $company->region, $company->version)));
+            }
+
+            $homeBase = new HomeBase(self::HOME_BASE_ADDRESS, point: new GeoPoint(self::HOME_BASE_LATITUDE, self::HOME_BASE_LONGITUDE));
+            $member = CompanyContext::run($companyId, fn () => Membership::activeFor($userId))
+                ?? throw new RuntimeException('Ukázkový řemeslník není aktivní člen firmy.');
+            if ($member->homeBase()?->equals($homeBase) !== true) {
+                self::ok($this->actions->run(Actor::tradesman($companyId, $userId), new SetHomeBase($homeBase, $member->version)));
             }
 
             return $this->data->seed($companyId, $userId);

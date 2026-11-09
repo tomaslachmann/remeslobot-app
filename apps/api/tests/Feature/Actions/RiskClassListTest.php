@@ -94,6 +94,8 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        // Místo realizace od zákazníka: zápis bez dopadu ven (#865).
+        'App\Domain\Jobs\Actions\SetJobSite' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

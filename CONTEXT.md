@@ -177,7 +177,7 @@ _Avoid_: člen, zaměstnanec, brigádník
 _Kód_: BuyerSnapshot
 
 **Místo realizace**:
-Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka.
+Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka. Je to vždy text, jak ho řekl zákazník nebo zapsal řemeslník. Ověřené je místo potvrzené jedním z návrhů geocodingu; jinak je neověřené a řemeslník to vidí.
 _Kód_: JobSite
 _Avoid_: lokace, adresa zakázky
 

@@ -135,6 +135,16 @@ final readonly class TurnSteps
     }
 
     /**
+     * Co se v tahu doopravdy stalo u řemeslníka ({@see ToolOutcome::$reachedTradesman}), každé jednou.
+     *
+     * @return list<string>
+     */
+    public function reachedTradesman(): array
+    {
+        return array_values(array_unique(array_filter(array_map(fn (TurnStepRecord $step) => $step->reached_tradesman, $this->of(TurnStepKind::ToolResult)))));
+    }
+
+    /**
      * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou. Volání, ke kterému se nástroj
      * nedostal (brána ho odmítla), pokus nespotřebuje, to hlídá strop ({@see toolCalls()}).
      */

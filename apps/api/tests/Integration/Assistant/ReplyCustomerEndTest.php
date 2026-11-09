@@ -319,8 +319,8 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     $instructions = ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text;
 
     expect($instructions)->toContain(
-        'Slib parťáka, že se řemeslníka zeptá, předá mu to nebo se ozve, má oporu jen v tvrzení tradesman_question k téže věci.',
-        'To tvrzení dokládá jen, že se řemeslníka ptá: cenu, termín, slevu ani dostupnost nepodpírá, ani když v něm jsou.',
+        'Slib parťáka, že se řemeslníka zeptá, má oporu jen v tvrzení tradesman_question k téže věci.',
+        'Tvrzení tradesman_question dokládá jen, že se řemeslníka ptá: cenu, termín, slevu ani dostupnost nepodpírá, ani když v něm jsou.',
         'Obsah bez textu, i prázdný, znamená, že otázka u řemeslníka je, jen její znění neznáš.',
         'Nehodnoť tón, styl, pozdrav, představení ani doptávání',
     );

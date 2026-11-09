@@ -72,6 +72,9 @@ final readonly class HoldAppointmentTool implements TurnTool
 {
     public const string NAME = 'hold_appointment';
 
+    /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
+    public const string REACHED = 'appointment_awaiting_tradesman';
+
     /** Odmítnutí času, ke kterým model dostane volné časy, které nabídnout jde. */
     private const array TIME_REFUSALS = ['before_hold_deadline', 'time_not_free', 'time_taken', 'invalid_length', 'invalid_times'];
 
@@ -211,12 +214,13 @@ final readonly class HoldAppointmentTool implements TurnTool
             ];
         });
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone);
-        if ($hold->data['state'] !== AppointmentState::AwaitingTradesman->value || $collision !== null) {
-            return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision);
+        $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
+        if (! $awaiting || $collision !== null) {
+            return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null);
         }
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
 
-        return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $hold->invocationId, $asked->proposalId, $notice);
+        return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $hold->invocationId, $asked->proposalId, $notice, reachedTradesman: $asked->isError ? null : self::REACHED);
     }
 }

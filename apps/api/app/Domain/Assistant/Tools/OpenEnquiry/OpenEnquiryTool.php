@@ -40,6 +40,9 @@ final readonly class OpenEnquiryTool implements TurnTool
 {
     public const string NAME = 'open_enquiry';
 
+    /** Událost u řemeslníka pro kontrolu odpovědi (#745). */
+    public const string REACHED = 'enquiry_opened';
+
     public const string NO_CUSTOMER = 'Zákazník v místnosti není známý, poptávku založit nejde. Nic se nezaložilo; poptávku založí řemeslník.';
 
     private const string DESCRIPTION = 'Založí novou poptávku, když zákazník chce novou práci a žádná jeho otevřená '
@@ -105,7 +108,7 @@ final readonly class OpenEnquiryTool implements TurnTool
         $text = sprintf($persona->gender->pick(...self::NOTICE), $title);
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o nové poptávce');
 
-        return new ToolOutcome(self::created($jobId), false, $enquiry->invocationId, $proposalId);
+        return (new ToolOutcome(self::created($jobId), false, $enquiry->invocationId, $proposalId))->reached(self::REACHED);
     }
 
     /** Instruktivní výsledek pro model (návrh §1.3). */

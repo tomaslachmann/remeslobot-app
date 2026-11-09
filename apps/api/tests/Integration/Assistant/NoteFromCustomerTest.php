@@ -58,8 +58,10 @@ it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k su
 
     [$room, $model] = noteTurn($a, ['text' => 'Zvonit dvakrát.', 'room_id' => $other, 'subject_id' => $other]);
     [$note] = customerNotes($a);
+    $step = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_call_id', 'call_note')->sole());
 
     expect(customerNotes($a))->toHaveCount(1)
+        ->and($step->proposal_id)->not->toBeNull()
         ->and($note['payload'])->toBe(['kind' => 'customer_note', 'text' => 'Zvonit dvakrát.'])
         ->and($note['subject'])->toBe(RoomSubject::NAME.":{$room}")
         ->and($note['turn_id'])->toBe(Turns::all($a)[0]->id)

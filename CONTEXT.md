@@ -630,7 +630,7 @@ _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
 **Navazující tah**:
-Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo rychlé tlačítko, na které ťukl na kartě s otázkou položenou kvůli zákazníkovi. Vstupem jsou ta slova, u tlačítka s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
+Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo jeho odpověď na kartě s otázkou položenou kvůli zákazníkovi, rychlým tlačítkem i vlastními slovy. Vstupem jsou ta slova, u odpovědi na kartu s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá.
 Tah pro řemeslníka po rozhodnutí o kartě navazujícím tahem není: rozhodnutí je jeho zpráva v rozhovoru a Bára na ni reaguje běžným tahem.
 _Kód_: CustomerFollowUp
 _Avoid_: vrácený tah, znovuotevřený tah

@@ -154,6 +154,12 @@ final readonly class TurnSteps
             && $decisions->get((string) $this->call(TurnStepKind::GateDecision, (int) $step->reply_seq, (int) $step->tool_index)?->gate_decision)->runsTool()));
     }
 
+    /** Skončilo v tahu aspoň jedno volání nástroje `$toolName` bez chyby? */
+    public function succeeded(string $toolName): bool
+    {
+        return array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && ! $step->is_error) !== [];
+    }
+
     /**
      * Klíče idempotence volání nástroje `$toolName` v tahu. Podle rozhodnutí brány, které je
      * uložené před provedením, takže je tu i volání, po kterém tah spadl před zápisem výsledku.

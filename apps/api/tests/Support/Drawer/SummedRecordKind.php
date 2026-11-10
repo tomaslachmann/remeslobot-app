@@ -7,7 +7,6 @@ use App\Domain\Company\Company;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Measure;
-use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
@@ -180,6 +179,6 @@ final class SummedRecordKind implements RecordKind
 
     private function row(Person $person): RecordRow
     {
-        return new RecordRow(new RecordAddress(self::NAME, $person->id), (string) $person->display_name, new Mention((string) $person->display_name), date: $person->created_at?->toImmutable());
+        return new RecordRow(new RecordAddress(self::NAME, $person->id), (string) $person->display_name, date: $person->created_at?->toImmutable());
     }
 }

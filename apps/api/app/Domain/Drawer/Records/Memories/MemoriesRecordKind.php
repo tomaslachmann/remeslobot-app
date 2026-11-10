@@ -6,7 +6,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -204,15 +203,12 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
     /**
      * Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li
      * platnost; původ (odkud to Bára ví) dostane aplikace ke slovu pod pamětí v detailu člověka.
-     * Do věty Báry se nedosazuje ({@see Mention::none()}): je to celá věta, Bára ji řekne svými
-     * slovy a paměť je pod ní.
      */
     private function row(Memory $memory, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
-            Mention::none(),
             implode(', ', array_filter([$this->subjects->nameOf($memory), $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at->setTimezone($timezone->name),
             origin: $memory->origin->value,

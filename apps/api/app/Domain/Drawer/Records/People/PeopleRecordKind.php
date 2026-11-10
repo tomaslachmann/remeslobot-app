@@ -7,7 +7,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
@@ -17,7 +16,6 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatusPolicy;
-use App\Domain\People\Names\NameCase;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Domain\People\Roles\PersonRole;
@@ -201,10 +199,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
 
     /**
      * Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně
-     * pojmenované. Do věty jde krátké jméno v pádě, který Bára uvede; člověk bez tvarů od modelu
-     * (#458) dosadí v každém pádě to, čím se ukazuje, a člověk bez jména i kontaktu
-     * {@see self::unnamed()}, ne popisek řádku. Kde by krátké jméno dva lidi nerozlišilo, dosadí
-     * se to, čím se člověk ukazuje ({@see Mention::full()}).
+     * pojmenované.
      */
     private function row(Person $person, Timezone $timezone): RecordRow
     {
@@ -213,21 +208,9 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return new RecordRow(
             new RecordAddress(self::NAME, $person->id),
             $shown ?? 'Člověk bez jména a kontaktu',
-            $shown === null ? self::unnamed() : new Mention($person->short_name ?? $shown, $person->name_forms ?? [], $shown),
             $person->display_name === null ? null : $person->shownIdentifier(),
             $person->created_at?->toImmutable()->setTimezone($timezone->name),
             initial: $person->initial,
         );
-    }
-
-    /** Jak Bára ve větě řekne člověka, o kterém neví jméno ani kontakt. */
-    private static function unnamed(): Mention
-    {
-        return new Mention('člověk bez jména', [
-            NameCase::Genitive->value => 'člověka bez jména',
-            NameCase::Dative->value => 'člověku bez jména',
-            NameCase::Accusative->value => 'člověka bez jména',
-            NameCase::Instrumental->value => 'člověkem bez jména',
-        ]);
     }
 }

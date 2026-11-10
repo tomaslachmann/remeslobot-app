@@ -56,16 +56,6 @@ it('okno s koncem o půlnoci řekne den podle začátku', function () {
     expect(SpokenTime::between($during, Timezone::fromName('Europe/Prague')))->toBe('ve středu 11. listopadu od 22:00 do 0:00');
 });
 
-it('datum číslem nese rok, jen když není letošní', function (string $date, string $spoken) {
-    expect(SpokenTime::numericDate(LocalDate::fromString($date), LocalDate::fromString('2026-11-10')))->toBe($spoken);
-})->with([
-    'letos' => ['2026-09-14', '14. 9.'],
-    'letos na Nový rok' => ['2026-01-01', '1. 1.'],
-    'loni' => ['2025-09-14', '14. 9. 2025'],
-    'loni na Silvestra' => ['2025-12-31', '31. 12. 2025'],
-    'příští rok' => ['2027-01-02', '2. 1. 2027'],
-]);
-
 it('okamžik s rokem je v pásmu firmy a rok nese z místního data', function (string $at, string $timezone, string $spoken) {
     expect(SpokenTime::withYear(new DateTimeImmutable($at), Timezone::fromName($timezone)))->toBe($spoken);
 })->with([

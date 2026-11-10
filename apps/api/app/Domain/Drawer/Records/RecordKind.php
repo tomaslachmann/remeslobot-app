@@ -73,9 +73,8 @@ interface RecordKind extends Named
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array;
 
     /**
-     * Řádek načteného záznamu, stejný, jaký dává hledání a výpis, a s ním, co záznam dosazuje do
-     * věty Báry ({@see RecordRow::$mention}). Záznam podle adresy najde registr mezi záznamy
-     * s pevnou hranicí ({@see RecordKinds::row()}); druh ho jen popíše.
+     * Řádek načteného záznamu, stejný, jaký dává hledání a výpis. Záznam podle adresy najde
+     * registr mezi záznamy s pevnou hranicí ({@see RecordKinds::row()}); druh ho jen popíše.
      *
      * @param  TModel  $record
      */

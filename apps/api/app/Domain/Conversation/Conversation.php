@@ -147,6 +147,23 @@ final readonly class Conversation
             ->whereNotNull('step_id')->get(['step_id'])->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
     }
 
+    /**
+     * Z návrhů `$proposalIds` ty, na které ukazuje nějaký záznam rozhovoru uživatele z kontextu (odkaz
+     * na návrh nebo výsledek karty), z kteréhokoli dne: návrhy, které jsou v jeho rozhovoru.
+     *
+     * @param  list<string>  $proposalIds
+     * @return list<string>
+     */
+    public function proposalsAmong(array $proposalIds): array
+    {
+        if ($proposalIds === []) {
+            return [];
+        }
+
+        return array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('proposal_id', $proposalIds)
+            ->get(['proposal_id'])->map(fn (ConversationEntry $entry) => (string) $entry->proposal_id)->all()));
+    }
+
     /** Den `$date` složený do jednoho řádku; den bez věcí má `things` nula. */
     public function folded(LocalDate $date): FoldedDay
     {

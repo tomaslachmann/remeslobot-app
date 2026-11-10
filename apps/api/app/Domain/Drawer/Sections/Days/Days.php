@@ -11,6 +11,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
+use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\Steps;
 use App\Support\Time\LocalDate;
 use LogicException;
@@ -18,7 +19,7 @@ use LogicException;
 /**
  * Čtení dnů pro přihrádku Dny (#290, vize 5.5): výpis dnů s věcmi a detail jednoho dne. Den je den
  * rozhovoru uživatele z kontextu ({@see Conversation}), zastávky jsou návštěvy z registru druhů
- * záznamů ({@see RecordKinds}, takže platí jejich zdroj i pevná hranice) a kroky parťáka čte {@see Steps}, ale jen ty, které mají místo v rozhovoru toho dne.
+ * záznamů ({@see RecordKinds}, takže platí jejich zdroj i pevná hranice) a kroky parťáka čte {@see Steps}, ale jen ty, které patří do rozhovoru toho, kdo čte ({@see ownSteps()}).
  */
 final readonly class Days
 {
@@ -52,7 +53,25 @@ final readonly class Days
      */
     public function detail(LocalDate $date, Actor $actor): DayDetail
     {
-        return new DayDetail($this->conversation->folded($date)->namedWhenToday($this->conversation->today()), $this->stops($date, $actor), $this->steps->among($this->conversation->stepIdsOn($date)));
+        return new DayDetail($this->conversation->folded($date)->namedWhenToday($this->conversation->today()), $this->stops($date, $actor), $this->ownSteps($date));
+    }
+
+    /**
+     * Kroky dne, které patří do rozhovoru čtenáře: kroky návrhů, na které rozhovor ukazuje (kdykoli,
+     * ne jen ten den), a kroky, na které ukazuje záznam rozhovoru ze dne `$date`. Kroky ostatních
+     * členů firmy ani kroky bez místa v rozhovoru se nevrací.
+     *
+     * Odchozí zprávy bez návrhu (`MessageSteps`) odkaz do rozhovoru nemají, v detailu dne tedy zatím nejsou (otázka pro zakladatele v PR #966).
+     *
+     * @return list<AssistantStep>
+     */
+    private function ownSteps(LocalDate $date): array
+    {
+        $day = $this->steps->on($date);
+        $proposals = $this->conversation->proposalsAmong(array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->proposal_id, $day)))));
+        $placed = $this->conversation->stepIdsOn($date);
+
+        return array_values(array_filter($day, fn (AssistantStep $step) => in_array($step->id, $placed, true) || in_array($step->proposal_id, $proposals, true)));
     }
 
     /**

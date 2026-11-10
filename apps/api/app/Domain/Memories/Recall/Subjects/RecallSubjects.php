@@ -3,6 +3,7 @@
 namespace App\Domain\Memories\Recall\Subjects;
 
 use App\Domain\Memories\MemoriesServiceProvider;
+use App\Domain\Memories\Memory;
 use App\Support\Registry\NamedRegistry;
 
 /**
@@ -20,5 +21,11 @@ final class RecallSubjects extends NamedRegistry
     protected function type(): string
     {
         return RecallSubject::class;
+    }
+
+    /** O kom nebo o čem paměť je: říká to modul jejího subjektu ({@see RecallSubject::named()}). */
+    public function nameOf(Memory $memory): ?string
+    {
+        return $this->find($memory->subject_type->value)?->named($memory);
     }
 }

@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Domain\Memories\Recall;
+
+use Carbon\CarbonImmutable;
+
+/**
+ * Jedna věc, kterou si Bára vybavila (návrh vybavování v #285): co ví, odkud a odkdy.
+ */
+final readonly class Recalled
+{
+    public function __construct(
+        /** ID paměti; adresu záznamu z něj skládá ten, kdo zná Šuplík. */
+        public string $id,
+        public string $text,
+        /** Odkud to Bára ví, lidsky: „víš to od: Pavel Novák“, „všimla sis sama, neověřeno“. */
+        public string $from,
+        /** Odkdy to ví. */
+        public CarbonImmutable $since,
+        /** Dokdy to platí; `null` = bez omezení. */
+        public ?CarbonImmutable $until,
+    ) {}
+}

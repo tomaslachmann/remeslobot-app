@@ -121,7 +121,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             'subject' => $this->subject($memory),
             // Původ: odkud to Bára ví a odkdy.
             'origin' => $memory->origin->value,
-            'remembered_at' => $memory->created_at === null ? null : IsoTimeRange::instantIn($memory->created_at, $timezone),
+            'remembered_at' => IsoTimeRange::instantIn($memory->created_at, $timezone),
             'valid_until' => $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone),
         ];
     }
@@ -209,7 +209,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             (string) $memory->text,
             Mention::none(),
             implode(', ', array_filter([$memory->person?->shownName() ?? $memory->job?->title, $this->validity($memory, $timezone)], is_string(...))) ?: null,
-            $memory->created_at?->toImmutable()->setTimezone($timezone->name),
+            $memory->created_at->setTimezone($timezone->name),
         );
     }
 

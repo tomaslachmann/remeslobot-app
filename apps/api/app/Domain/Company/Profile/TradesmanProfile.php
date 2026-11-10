@@ -35,10 +35,28 @@ final readonly class TradesmanProfile
      */
     public static function accountName(string $userId): ?string
     {
-        // Stačí jméno.
-        $name = User::query()->whereKey($userId)->value('name');
+        return array_values(self::accountNames([$userId]))[0] ?? null;
+    }
 
-        return self::clean(is_string($name) ? $name : null);
+    /**
+     * Jména účtů naráz: ID uživatele => jméno. Kdo jméno nemá nebo ho politika nepustí (viz
+     * {@see self::accountName()}), v seznamu chybí.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string>
+     */
+    public static function accountNames(array $userIds): array
+    {
+        $names = [];
+        // Stačí jméno.
+        foreach (User::query()->whereKey($userIds)->pluck('name', 'id') as $userId => $name) {
+            $clean = self::clean(is_string($name) ? $name : null);
+            if ($clean !== null) {
+                $names[(string) $userId] = $clean;
+            }
+        }
+
+        return $names;
     }
 
     /**

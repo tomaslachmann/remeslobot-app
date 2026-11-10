@@ -1,3 +1,4 @@
+import type { components } from '@remeslobot/contracts';
 import type { ComponentType } from 'react';
 import type { SegmentOption } from '@/ui/controls/segment/Segment';
 import type { IconName } from '@/ui/icon/icons';
@@ -16,16 +17,21 @@ export type DrawerSectionContentProps = {
   readonly view: string | null;
 };
 
+/** Stálé jméno přihrádky, jak ho zná kontrakt (výčet u hledání, `StartDrawerSearchRequest.section`). */
+export type DrawerSectionName = NonNullable<components['schemas']['StartDrawerSearchRequest']['section']>;
+
 /**
  * Jedna přihrádka šuplíku (CONTEXT: Přihrádka). Všech devět je za tímhle rozhraním a jádro se
  * podle jména nevětví: nová přihrádka je nový modul ve vlastní podsložce a zápis v registru.
  */
 export type DrawerSectionModule = {
   /** Stálé jméno z kontraktu (`DrawerSectionResource.name`). */
-  readonly name: string;
+  readonly name: DrawerSectionName;
   /** Název pro řemeslníka na dlaždici i v hlavičce přihrádky. */
   readonly title: string;
   readonly icon: IconName;
+  /** Co lišta říká, když Bára hledá v téhle přihrádce („Hledám v Dokladech…“); celá věta, název se neskloňuje kódem. */
+  readonly searching: string;
   /** Co přihrádka řekne, dokud v ní nic není (`EmptyState`). */
   readonly empty: { readonly title: string; readonly message: string };
   /** Nejvýš jeden; přihrádka bez něj ukáže jen seznam. */

@@ -36,14 +36,25 @@ export function useFailureMessage(query: Parameters<typeof useReadFailure>[0]): 
   return isRejection(failure) ? failure.message : null;
 }
 
+/** Volby jednoho čtení. */
+export type DrawerReadOptions<T> = {
+  /** Za kolik ms číst znovu podle toho, co už přišlo; `false`, když se znovu číst nemá (průběh hledání, #849). */
+  readonly readAgainIn?: (data: T | undefined) => number | false;
+};
+
 /**
  * Jedno čtení ze šuplíku firmy `companyId` v cache TanStack Query pod klíčem šuplíku a `tail`.
  * Bez signálu se chová jako místnost (ADR 0043): poslední data zůstanou, síťová chyba nad nimi
  * mlčí a řekne ji lišta, po připojení se dotaz načte znovu sám. Bez dat chybu řekne obrazovka
- * a jde to zkusit znovu.
+ * a jde to zkusit znovu. S `readAgainIn` se čte opakovaně, dokud volající chce.
  */
-export function useDrawerRead<T>(companyId: string, tail: QueryKey, read: () => Promise<T>): DrawerRead<T> {
-  const query = useQuery({ queryKey: useDrawerKey(companyId, tail), queryFn: read, throwOnError: throwUnlessRejection });
+export function useDrawerRead<T>(companyId: string, tail: QueryKey, read: () => Promise<T>, { readAgainIn }: DrawerReadOptions<T> = {}): DrawerRead<T> {
+  const query = useQuery({
+    queryKey: useDrawerKey(companyId, tail),
+    queryFn: read,
+    throwOnError: throwUnlessRejection,
+    ...(readAgainIn === undefined ? {} : { refetchInterval: ({ state }: { state: { data: T | undefined } }) => readAgainIn(state.data) }),
+  });
   const failure = useFailureMessage(query);
   const { refetch } = query;
 

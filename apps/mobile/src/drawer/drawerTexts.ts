@@ -1,4 +1,5 @@
 import type { components } from '@remeslobot/contracts';
+import { roomTexts } from '@/room/roomTexts';
 
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
@@ -16,13 +17,18 @@ import type { components } from '@remeslobot/contracts';
  * rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené další stránce v návrhu
  * nejsou, jsou to volby agenta k #913.
  *
+ * Hledání (`search`, `sections.*.searching`, #849): „Hledám v Dokladech…“ je z návrhu (12a). Věty
+ * ostatních přihrádek, „Hledám v šuplíku…“ pro otázku mimo přihrádku, kterou aplikace zná, a popisek
+ * načítání jsou volby agenta k #849. Větu skládá aplikace celou, název přihrádky se neskloňuje
+ * kódem. Že nic nenašla („V šuplíku nic takového není.“, 12b), říká Bára sama, v aplikaci ta věta není.
+ *
  * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
  * o starších návštěvách návrh nekreslí, jsou to volby agenta k #914.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
- * výchozímu jménu.
+ * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
 
@@ -36,6 +42,11 @@ export const drawerTexts = {
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',
   noDays,
+  search: {
+    assistantName: roomTexts.assistantName,
+    searching: 'Hledám v šuplíku…',
+    loading: 'Načítám hledání',
+  },
   jobs: {
     toggle: 'Které zakázky chceš vidět',
     open: 'Rozdělané',
@@ -69,35 +80,43 @@ export const drawerTexts = {
   sections: {
     people: {
       title: 'Lidé',
+      searching: 'Hledám v Lidech…',
       empty: { title: 'Zatím tu nikdo není', message: 'Řekni mi, pro koho děláš, nebo počkej, až se někdo ozve. Každého si sem zapíšu.' },
     },
     jobs: {
       title: 'Zakázky',
+      searching: 'Hledám v Zakázkách…',
       empty: { title: 'Zatím tu žádná zakázka není', message: 'Řekni mi, na čem děláš nebo co tě čeká, a založím ji.' },
     },
     documents: {
       title: 'Doklady',
+      searching: 'Hledám v Dokladech…',
       empty: { title: 'Zatím tu žádný doklad není', message: 'Řekni mi, komu a za co chceš nabídku nebo fakturu, a připravím ti ji ke schválení.' },
     },
     money: {
       title: 'Peníze',
+      searching: 'Hledám v Penězích…',
       empty: { title: 'Zatím tu není co počítat', message: 'Až pošleme první fakturu, uvidíš tu, kdo zaplatil a kdo ti ještě dluží.' },
     },
-    days: { title: 'Dny', empty: noDays },
+    days: { title: 'Dny', searching: 'Hledám ve Dnech…', empty: noDays },
     notebook: {
       title: 'Zápisník',
+      searching: 'Hledám v Zápisníku…',
       empty: { title: 'Zápisník je zatím prázdný', message: 'Řekni mi, co máš koupit, co udělat nebo co ti mám připomenout, a zapíšu to sem.' },
     },
     priceList: {
       title: 'Ceník',
+      searching: 'Hledám v Ceníku…',
       empty: { title: 'Ceník je zatím prázdný', message: 'Řekni mi cenu, až ji budeš potřebovat, nebo mi vyfoť starou fakturu.' },
     },
     agreements: {
       title: 'Dohody',
+      searching: 'Hledám v Dohodách…',
       empty: { title: 'Zatím jsme se na ničem nedohodli', message: 'Řekni mi, jak to chceš dělat, třeba komu nemám psát. Zopakuju ti to, a až kývneš, budu se toho držet.' },
     },
     stepLog: {
       title: 'Co udělala Bára',
+      searching: 'Hledám v tom, co jsem udělala…',
       empty: { title: 'Zatím tu ode mě nic není', message: 'Každý můj krok se zapíše sem, i s tím, z čeho vzešel a jestli jde ještě vrátit.' },
     },
   },

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { colors, spacing } from '@/ui/theme';
 
 type Props = {
@@ -10,15 +11,20 @@ type Props = {
   bar?: ReactNode;
 };
 
-/** Rám stránky šuplíku (celý šuplík, přihrádka, detail): papír, bezpečné okraje, posuvný obsah a pruh dole. */
+/**
+ * Rám stránky šuplíku (celý šuplík, přihrádka, detail, výsledek hledání): papír, bezpečné okraje,
+ * posuvný obsah a pruh dole. Do lišty hledání v pruhu se píše, proto rám uhýbá klávesnici (#849).
+ */
 export function DrawerPage({ children, bar }: Props) {
   return (
     <View style={styles.screen}>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
-          {children}
-        </ScrollView>
-        {bar === undefined ? null : <View style={styles.bar}>{bar}</View>}
+        <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+          <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+          {bar === undefined ? null : <View style={styles.bar}>{bar}</View>}
+        </ScreenKeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

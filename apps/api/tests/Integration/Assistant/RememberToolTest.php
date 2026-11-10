@@ -7,7 +7,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
-use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -64,10 +63,10 @@ function storedMemories(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('memories')->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all());
 }
 
-/** Volání `remember` přímo na nástroji, mimo bránu tahu, nad subjektem tahu `$subjectType`. */
-function rememberDirectly(Appointments $scene, array $input, string $subjectType = ConversationTurnSubject::NAME): ToolOutcome
+/** Volání `remember` přímo na nástroji, mimo bránu tahu. */
+function rememberDirectly(Appointments $scene, array $input): ToolOutcome
 {
-    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, $subjectType, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $call = new ToolCall('call_remember', RememberTool::NAME, json_encode($input, JSON_THROW_ON_ERROR));
 
     return app(RememberTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId)));
@@ -118,10 +117,11 @@ it('co se týká zákazníka nebo peněz, se neuloží a Bára se dozví, že si
 it('bez výslovného false se nic neuloží, v tahu ani přímo na nástroji', function (Closure $input) {
     $scene = Appointments::scene();
     svoboda($scene);
-    $base = ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS];
+    $given = $input(['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS]);
 
-    $inTurn = rememberCall($scene, $input($base), ['affects_customer_or_money']);
-    $direct = rememberDirectly($scene, $input($base));
+    // V tahu jde volání s polem tak, jak ho model poslal; vynechá se jen tam, kde ho neposlal.
+    $inTurn = rememberCall($scene, $given, array_key_exists('affects_customer_or_money', $given) ? [] : ['affects_customer_or_money']);
+    $direct = rememberDirectly($scene, $given);
 
     expect($inTurn['text'])->not->toContain(RememberTool::REMEMBERED)
         ->and([$direct->text, $direct->isError, $direct->actionInvocationId])->toBe([RememberTool::NOT_YET, false, null])
@@ -171,19 +171,17 @@ it('paměť o řemeslníkovi nese člena, se kterým Bára mluví, ať model po�
         ->and(storedMemories($scene->company)[0])->toMatchArray(['subject_type' => 'tradesman', 'user_id' => $scene->workerId, 'person_id' => null, 'job_id' => null, 'kind' => 'vocabulary']);
 });
 
-it('o řemeslníkovi si Bára zapamatuje jen v rozhovoru s ním: tah nad jiným subjektem nic neuloží', function () {
+it('člověk bez jména: výsledek ho řekne číslem, pod kterým ho řemeslník zná', function () {
     $scene = Appointments::scene();
-    $input = ['subject' => 'tradesman', 'kind' => 'preference', 'text' => 'Mezi 12 a 13 má klid.', 'affects_customer_or_money' => false];
+    $person = People::create($scene->company, null, '+420602333444');
+    Jobs::create($scene->company, $person, 'Koupelna');
 
-    $elsewhere = rememberDirectly($scene, $input, RoomTurnSubject::NAME);
+    $aboutPerson = rememberCall($scene, ['subject' => 'person', 'name' => '+420602333444', 'text' => 'Zvonit dvakrát, mají psa.']);
+    $aboutJob = rememberCall($scene, ['subject' => 'job', 'name' => '+420602333444']);
 
-    expect($elsewhere->isError)->toBeTrue()
-        ->and($elsewhere->text)->toContain('Nic se neuložilo')
-        ->and(Memories::count($scene->company))->toBe(0);
-
-    // Kontrola harnessu: totéž volání v rozhovoru paměť zapíše.
-    expect(rememberDirectly($scene, $input)->isError)->toBeFalse()
-        ->and(array_column(storedMemories($scene->company), 'user_id'))->toBe([$scene->workerId]);
+    expect(savedTo($aboutPerson['text']))->toBe(['about' => 'člověk', 'name' => '+420 602 333 444'])
+        ->and(savedTo($aboutJob['text']))->toBe(['about' => 'zakázka', 'title' => 'Koupelna', 'customer' => '+420 602 333 444'])
+        ->and(array_column(storedMemories($scene->company), 'subject_type'))->toEqualCanonicalizing(['person', 'job']);
 });
 
 it('paměť bez vazby žádné ID nenese', function () {

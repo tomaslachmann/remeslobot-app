@@ -57,8 +57,8 @@ final readonly class JobSubject implements RememberSubject
 
     public function savedTo(Memory $memory): array
     {
-        $job = Job::query()->with('customer')->find($memory->job_id);
+        $job = Job::query()->with('customer.identifiers')->find($memory->job_id);
 
-        return ['about' => 'zakázka', 'title' => $job?->title, 'customer' => $job?->customer?->display_name];
+        return ['about' => 'zakázka', 'title' => $job?->title, 'customer' => $job?->customer?->shownName()];
     }
 }

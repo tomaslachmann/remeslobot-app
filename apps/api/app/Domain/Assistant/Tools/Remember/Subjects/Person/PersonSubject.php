@@ -50,7 +50,7 @@ final readonly class PersonSubject implements RememberSubject
 
     public function savedTo(Memory $memory): array
     {
-        return ['about' => 'člověk', 'name' => Person::query()->find($memory->person_id)?->display_name];
+        return ['about' => 'člověk', 'name' => Person::query()->with('identifiers')->find($memory->person_id)?->shownName()];
     }
 
     private static function blank(mixed $value): bool

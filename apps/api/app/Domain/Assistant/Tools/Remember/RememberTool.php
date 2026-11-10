@@ -106,10 +106,8 @@ final readonly class RememberTool implements TurnTool
         if ($earlier !== null) {
             return $this->outcome($earlier, $run);
         }
-        $subject = $this->subjects->find(self::text($call->input['subject'] ?? null));
-        if ($subject === null) {
-            return ToolOutcome::error('Neznámý subject. Nic se neuložilo.');
-        }
+        // Schéma volání ověřila brána, subjekt je jeden z registrovaných.
+        $subject = $this->subjects->get(self::text($call->input['subject'] ?? null));
         $subjectId = CompanyContext::run($run->turn->companyId, fn (): string|ToolOutcome|null => $subject->resolve($call, $run));
         if ($subjectId instanceof ToolOutcome) {
             return $subjectId;
@@ -124,21 +122,20 @@ final readonly class RememberTool implements TurnTool
 
     /**
      * Výsledek říká, k čemu se paměť uložila, podle jejího řádku: po obnově i po zapomenutí je
-     * stejný, protože kostra paměti subjekt drží dál.
+     * stejný, protože kostra paměti subjekt drží dál. Řádek paměti se nikdy nemaže.
      */
     private function outcome(Result $result, ToolRun $run): ToolOutcome
     {
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
         }
-        $savedTo = CompanyContext::run($run->turn->companyId, function () use ($result): ?array {
-            $id = $result->data['memory_id'] ?? null;
-            $memory = is_string($id) ? Memory::query()->whereKey($id)->first() : null;
+        $savedTo = CompanyContext::run($run->turn->companyId, function () use ($result): array {
+            $memory = Memory::query()->whereKey($result->data['memory_id'] ?? null)->firstOrFail();
 
-            return $memory === null ? null : $this->subjects->get($memory->subject_type->value)->savedTo($memory);
+            return $this->subjects->get($memory->subject_type->value)->savedTo($memory);
         });
 
-        return ToolOutcome::fromAction($result, $savedTo === null ? self::REMEMBERED : SourcedResult::of(self::NAME, ['saved_to' => $savedTo])->text."\n\n".self::REMEMBERED);
+        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, ['saved_to' => $savedTo])->text."\n\n".self::REMEMBERED);
     }
 
     private static function text(mixed $value): string

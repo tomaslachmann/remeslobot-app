@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Rooms\Outbound\CheckedReply;
 
@@ -54,6 +55,13 @@ final readonly class ToolOutcome
          * zákazníka, ta nesmí být oporou. Krok s výsledkem ji nese a dostane ji kontrola odpovědi.
          */
         public ?string $reachedTradesman = null,
+        /**
+         * Záznamy šuplíku, kterých se výsledek týká ({@see touching()}). Nástroj jen řekne, čeho se
+         * dotkl; co se k tomu Báře vybaví z paměti, přiloží k výsledku jádro tahu (#902).
+         *
+         * @var list<RecordAddress>
+         */
+        public array $touched = [],
     ) {}
 
     public static function error(string $text): self
@@ -70,7 +78,13 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event);
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched);
+    }
+
+    /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
+    public function touching(RecordAddress ...$addresses): self
+    {
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses));
     }
 
     /**

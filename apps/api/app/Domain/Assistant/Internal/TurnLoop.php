@@ -2,13 +2,10 @@
 
 namespace App\Domain\Assistant\Internal;
 
-use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\Tool;
-use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
@@ -22,7 +19,6 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnQuestion;
-use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnHandoff;
 use App\Support\Tenancy\CompanyContext;
@@ -35,7 +31,10 @@ use InvalidArgumentException;
  * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu.
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
- * volání modelu (kodekem portu), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
+ * volání modelu (kodekem portu, {@see TurnRestore}), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
+ *
+ * Konec tahu předá režim ({@see TurnMode::finish()}). Když odpověď vrátí s výtkou (#923), dostane ji
+ * Bára jako další zprávu tahu a smyčka běží dál, i s nástroji, dokud režim konec nepřijme.
  *
  * Co řemeslník dopíše, než tah znovu zavolá model ({@see TurnMode::takesInputsMidTurn()}), přijde
  * jako další zpráva uživatele v obalu vrstvy 6 a řemeslník dostane jednu odpověď (#844). Rozsah
@@ -60,7 +59,7 @@ final readonly class TurnLoop
         private TurnQuestion $questions,
         private TurnSources $sources,
         private TurnStop $stop,
-        private TurnTools $tools,
+        private TurnRestore $restore,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -86,8 +85,7 @@ final readonly class TurnLoop
             [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         } else {
             try {
-                [$prompt, $reply] = $this->restore($turn, (string) $last->model_call_id);
-                $this->requireCatalogued($prompt);
+                [$prompt, $reply] = $this->restore->resumed($turn, (string) $last->model_call_id);
             } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion $e) {
                 $this->fallBack($turn, $subject, $inputs, FallbackReason::UnrecoverableRecord, 'Rozpracovaný tah nejde obnovit: '.$e->getMessage());
 
@@ -96,52 +94,72 @@ final readonly class TurnLoop
             $replySeq = $last->seq;
         }
 
-        while ($reply->toolCalls() !== []) {
-            if ($this->stopped($turn)) {
-                return;
-            }
-            [$results, $endsTurn] = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
+        do {
+            while ($reply->toolCalls() !== []) {
+                if ($this->stopped($turn)) {
+                    return;
+                }
+                [$results, $endsTurn] = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
 
-            if ($endsTurn) {
-                break;
-            }
-            $steps = $this->journal->steps($turn);
-            $calls = $this->calls->counted($mode, $steps);
-            $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
+                if ($endsTurn) {
+                    break;
+                }
+                $steps = $this->journal->steps($turn);
+                $calls = $this->calls->counted($mode, $steps);
+                $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
 
-            if ($this->outOfCalls($mode, $calls)) {
-                $this->fallBack($turn, $subject, $inputs, FallbackReason::ToolLimit);
+                if ($this->outOfCalls($mode, $calls)) {
+                    $this->fallBack($turn, $subject, $inputs, FallbackReason::ToolLimit);
 
-                return;
-            }
-            $arrived = $this->arrived($turn, $subject, $mode);
-            $shifts = ! $arrived->isEmpty();
+                    return;
+                }
+                $arrived = $this->arrived($turn, $subject, $mode);
+                $shifts = ! $arrived->isEmpty();
 
-            if ($shifts) {
-                $prompt = $prompt->followedBy($this->context->inputs($arrived));
+                if ($shifts) {
+                    $prompt = $prompt->followedBy($this->context->inputs($arrived));
+                }
+                if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+                    return;
+                }
+                [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
+
+                if ($shifts) {
+                    $turn = $this->journal->current($turn);
+                    $inputs = $this->inputs($turn, $subject);
+                }
             }
+
             if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
                 return;
             }
-            [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
+            $finish = $mode->finish(new TurnEnd($turn, $inputs, $reply, $this->journal->steps($turn)->returnedAnswers($replySeq)));
 
-            if ($shifts) {
-                $turn = $this->journal->current($turn);
-                $inputs = $this->inputs($turn, $subject);
+            if ($finish->retry !== null) {
+                [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
             }
-        }
+        } while ($finish->retry !== null);
 
-        if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
-            return;
-        }
-        $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
-
-        if ($reason !== null) {
-            $this->fallBack($turn, $subject, $inputs, $reason);
+        if ($finish->fallback !== null) {
+            $this->fallBack($turn, $subject, $inputs, $finish->fallback);
 
             return;
         }
         $this->journal->finish($turn, TurnState::Done);
+    }
+
+    /**
+     * Režim vrátil odpověď s výtkou ({@see TurnMode::finish()}): Bára ji dostane jako další zprávu tahu
+     * a odpoví znovu. Vrátit jde jen odpověď bez volání nástrojů: k volání by chyběly výsledky a tvar
+     * rozhovoru to nepustí ({@see Prompt::followedBy()}).
+     *
+     * @return array{Prompt, Reply, int}
+     */
+    private function retry(AssistantTurn $turn, Prompt $prompt, Reply $reply, string $rebuke): array
+    {
+        $prompt = $prompt->followedBy(Message::assistant($reply), Message::user($rebuke));
+
+        return [$prompt, ...$this->ask->ask($turn, $prompt)];
     }
 
     /**
@@ -160,38 +178,6 @@ final readonly class TurnLoop
     public function abandon(AssistantTurn $turn, TurnSubject $subject, FallbackReason $reason): void
     {
         $this->fallBack($turn, $subject, $this->inputs($turn, $subject), $reason);
-    }
-
-    /**
-     * Rozhovor a odpověď posledního uloženého kroku ze záznamu volání modelu.
-     *
-     * @return array{Prompt, Reply}
-     *
-     * @throws InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion když záznam chybí nebo ho kodek nepřečte
-     */
-    private function restore(AssistantTurn $turn, string $modelCallId): array
-    {
-        $call = CompanyContext::run($turn->companyId, fn () => ModelCalls::restore($modelCallId));
-
-        return [$call->prompt, $call->reply ?? throw new InvalidArgumentException("Záznam volání {$modelCallId} nemá odpověď.")];
-    }
-
-    /**
-     * Obnovený tah pokračuje s nástroji z uloženého volání modelu. Když katalog některý z nich po
-     * nasazení už nemá (přejmenování #800), Bára by dál volala jména, která neexistují, a uložené
-     * rozhodnutí brány by provedení shodilo. Takový tah nejde věrně dokončit: končí zálohou
-     * jako každý záznam, který nejde obnovit, a nic se neprovede naslepo. Hotové tahy se znovu
-     * neběží, staré jméno v jejich krocích je jen historie.
-     *
-     * @throws InvalidArgumentException když katalog některý nástroj uloženého volání nemá
-     */
-    private function requireCatalogued(Prompt $prompt): void
-    {
-        $gone = array_diff(array_map(fn (Tool $tool) => $tool->name, $prompt->tools), $this->tools->names());
-
-        if ($gone !== []) {
-            throw new InvalidArgumentException('Nástroje uloženého volání už katalog nemá: '.implode(', ', $gone).'.');
-        }
     }
 
     private function inputs(AssistantTurn $turn, TurnSubject $subject): TurnInputs
@@ -230,7 +216,7 @@ final readonly class TurnLoop
         $mode = $this->modes->of($turn->mode);
         $notify = $fallback->tellsCustomer() && $this->sources->of($turn)->templateOnFallback() && $mode->notifiesCustomer($turn, $inputs);
         if (! $mode->answered($turn) && (! $fallback->questionSuffices() || ! $this->questions->askedIn($turn))) {
-            $this->handoff->ask($turn, $reason, $notify, $this->pendingTools($turn));
+            $this->handoff->ask($turn, $reason, $notify, $this->restore->pendingTools($turn));
         }
 
         if ($notify) {
@@ -266,29 +252,5 @@ final readonly class TurnLoop
         $this->journal->finish($turn, $state);
 
         return true;
-    }
-
-    /**
-     * Co se mělo stát: volání nástrojů poslední odpovědi modelu bez výsledku, i ta, o kterých
-     * brána ještě nerozhodla. Když odpověď nejde obnovit, aspoň volání s rozhodnutím brány.
-     *
-     * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
-     */
-    private function pendingTools(AssistantTurn $turn): array
-    {
-        $steps = $this->journal->steps($turn);
-        $last = $steps->lastReply();
-
-        if ($last === null) {
-            return [];
-        }
-
-        try {
-            [, $reply] = $this->restore($turn, (string) $last->model_call_id);
-        } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {
-            return $steps->pendingTools();
-        }
-
-        return $steps->unfinished((int) $last->seq, array_map(fn (ToolCall $call) => $call->name, $reply->toolCalls()));
     }
 }

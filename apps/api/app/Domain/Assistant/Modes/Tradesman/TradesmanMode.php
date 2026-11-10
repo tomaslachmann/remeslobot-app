@@ -7,7 +7,6 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -15,6 +14,7 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
@@ -154,19 +154,19 @@ final readonly class TradesmanMode implements TurnMode
     }
 
     /** Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku. */
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
         $text = trim($end->reply->text());
 
         if ($text === '') {
             $this->keepThinkingOnLastBlock($end->turn);
 
-            return null;
+            return TurnFinish::done();
         }
         $thinking = $this->thinking->of($end->turn)?->body();
         $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking]);
 
-        return null;
+        return TurnFinish::done();
     }
 
     /** Tah, který skončil zálohou (třeba strop nástrojů), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */

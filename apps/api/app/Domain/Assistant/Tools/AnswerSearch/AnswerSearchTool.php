@@ -46,7 +46,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
 {
     public const string NAME = 'answer_search';
 
-    /** Druh, pod kterým výsledek nese větu se záznamy. TODO(#848): tvar pro aplikaci u čtení hledání. */
+    /** Druh, pod kterým výsledek nese větu se záznamy; tvar pro aplikaci má čtení hledání (`DrawerSearchResource`, #848). */
     public const string ANSWER = 'search_answer';
 
     /** Kolik neúspěšných podání tah unese; třetí tah končí a řemeslník dostane větu, ať to zkusí jinak. */

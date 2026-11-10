@@ -141,7 +141,8 @@ final readonly class DrawerSearchMode implements TurnMode
 
     /**
      * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji. Odpověď se
-     * nestreamuje, přijde celá. Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství
+     * nestreamuje, přijde celá. Větu se zástupným místem jako stav nezapíše, zůstane ten předchozí.
+     * Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství
      * mezitím skončilo, za toho se Bára ani neptá modelu.
      */
     public function stream(AssistantTurn $turn): Closure
@@ -159,6 +160,10 @@ final readonly class DrawerSearchMode implements TurnMode
 
             if ($event instanceof ToolCallStart && $status !== '') {
                 $written = '';
+
+                if (self::unreadable($status)) {
+                    return;
+                }
 
                 try {
                     $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInputId, $turn->id, $status));
@@ -197,8 +202,7 @@ final readonly class DrawerSearchMode implements TurnMode
     {
         $turn = $end->turn;
         $sentence = $end->reply->toolCalls() === [] ? trim($end->reply->text()) : '';
-        // Stejný kontrakt míst jako v nástroji, jen bez záznamů: každé místo je porušení.
-        $this->advance($turn, (new ClaimText($sentence, [], AnswerSearchTool::KEY))->violation() !== null ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
+        $this->advance($turn, self::unreadable($sentence) ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
 
         return null;
     }
@@ -231,6 +235,16 @@ final readonly class DrawerSearchMode implements TurnMode
         if ($exists) {
             $this->advance($turn, AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id));
         }
+    }
+
+    /**
+     * Nejde text řemeslníkovi ukázat tak, jak je? Prázdný, nebo se zástupným místem: stejný kontrakt
+     * míst jako v nástroji, jen bez záznamů, takže každé místo je porušení. Bez `answer_search` ho
+     * nemá kdo doplnit a řemeslník by četl `{ref:1}`.
+     */
+    private static function unreadable(string $text): bool
+    {
+        return (new ClaimText($text, [], AnswerSearchTool::KEY))->violation() !== null;
     }
 
     /**

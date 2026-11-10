@@ -23,7 +23,7 @@ final class DrawerRecordPageResource extends JsonResource
         $page = $this->resource;
 
         return [
-            'items' => DrawerRecordRowResource::collection($page->items),
+            'items' => DrawerRecordRowResource::collection($page->toArray()['items']),
             'count' => $page->count,
             'next_cursor' => $page->nextCursor,
         ];

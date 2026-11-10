@@ -45,7 +45,7 @@ use Tests\Support\Proposals;
  * a Bára mu odpoví tam, větou u hledání; do rozhovoru nejde nic a předání nevznikne nikdy, ani
  * když tah skončí zálohou. Hledání vidí jen ten, kdo se ptal. Tabulka testů schválená zakladatelem
  * 9. 11. 2026 (#845): konec textem uloží větu bez záznamů, strop volání větu zálohy bez předání
- * do rozhovoru. Hledání si testy zakládají samy, `StartDrawerSearch` přijde s API (#848).
+ * do rozhovoru. Hledání si testy zakládají samy; přes API ho zakládá `StartDrawerSearch` (#848).
  */
 
 uses(CleanDatabase::class);
@@ -220,7 +220,7 @@ it('zrušené hledání Bára nezačne a zrušené za běhu nedokončí: nic se 
     ], 'done', 0],
 ]);
 
-it('stav hledání je to, co Bára napsala před posledním nástrojem: bez okrajů, a když nenapsala nic, zůstane ten předchozí', function () {
+it('stav hledání je to, co Bára napsala před posledním nástrojem: bez okrajů; když nenapsala nic nebo ve větě nechala zástupné místo, zůstane ten předchozí', function () {
     ['scene' => $scene] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::DrawerSearch, DrawerSearchTurnSubject::NAME, $scene->workerId, null, $id, 'test-1', CarbonImmutable::now());
@@ -235,7 +235,10 @@ it('stav hledání je to, co Bára napsala před posledním nástrojem: bez okra
     expect($status())->toBeNull()
         ->and($status("  Kouknu se\n", " do lidí.\n\n"))->toBe("Kouknu se\n do lidí.")
         ->and($status())->toBe("Kouknu se\n do lidí.")
-        ->and($status('Ještě zakázky.'))->toBe('Ještě zakázky.');
+        ->and($status('Ještě zakázky.'))->toBe('Ještě zakázky.')
+        // Místo bez `answer_search` nemá kdo doplnit: řemeslník by četl `{ref:1}`.
+        ->and($status('Kouknu na {ref:1}.'))->toBe('Ještě zakázky.')
+        ->and($status('A teď návštěvy.'))->toBe('A teď návštěvy.');
 });
 
 it('Bára smí v jedné odpovědi sáhnout po víc nástrojích naráz', function () {

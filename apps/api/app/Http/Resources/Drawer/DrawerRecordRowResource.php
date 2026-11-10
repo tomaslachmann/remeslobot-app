@@ -7,11 +7,15 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Řádek záznamu šuplíku, stejný pro každý druh: adresa, podle které jde záznam přečíst celý
- * (`druh/id`), to, podle čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má
- * (stav zakázky); slovo ke stavu má aplikace.
+ * Řádek záznamu šuplíku, stejný pro každý druh i místo, kde ho aplikace dostane (výpis přihrádky,
+ * záznamy pod větou hledání): adresa, podle které jde záznam přečíst celý (`druh/id`), to, podle
+ * čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má (stav zakázky); slovo ke
+ * stavu má aplikace.
  *
- * @property RecordRow $resource
+ * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
+ * Stav tam nese jen řádek druhu, který ho má; aplikace dostane vždy celý tvar.
+ *
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
@@ -23,12 +27,14 @@ final class DrawerRecordRowResource extends JsonResource
         $row = $this->resource;
 
         return [
-            'address' => $row->address->toString(),
-            'kind' => $row->kind,
-            'title' => $row->title,
-            'subtitle' => $row->subtitle,
-            'date' => $row->date?->toIso8601String(),
-            'status' => $row->status,
+            'address' => $row['address'],
+            'kind' => $row['kind'],
+            'title' => $row['title'],
+            /** @var string|null */
+            'subtitle' => $row['subtitle'],
+            /** @var string|null */
+            'date' => $row['date'],
+            'status' => $row['status'] ?? null,
         ];
     }
 }

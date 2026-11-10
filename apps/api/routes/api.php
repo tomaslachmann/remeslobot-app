@@ -13,6 +13,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Drawer\DrawerController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
+use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
@@ -66,6 +67,11 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/drawer/records', [DrawerRecordsController::class, 'index'])->whereUuid('company')->name('companies.drawer.records.index');
         Route::get('/companies/{company}/drawer/records/jobs/{job}', [DrawerRecordsController::class, 'job'])->whereUuid(['company', 'job'])
             ->name('companies.drawer.records.jobs.show');
+        // Hledání ze Šuplíku (#848): řemeslník se zeptá Báry z lišty a čte, kde hledá a co odpověděla.
+        Route::post('/companies/{company}/drawer/searches', [DrawerSearchController::class, 'start'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.drawer.searches.start');
+        Route::get('/companies/{company}/drawer/searches/{search}', [DrawerSearchController::class, 'show'])->whereUuid(['company', 'search'])
+            ->name('companies.drawer.searches.show');
         // Místnost se zákazníkem v aplikaci (#183): hlavička a historie s autorem a kanálem.
         Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
         Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])

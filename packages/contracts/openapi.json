@@ -1139,6 +1139,127 @@
                 }
             }
         },
+        "/companies/{company}/drawer/searches": {
+            "post": {
+                "operationId": "companies.drawer.searches.start",
+                "description": "Pt\u00e1t se mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`question` je ot\u00e1zka, jak ji napsal nebo nadiktoval, `section` p\u0159ihr\u00e1dka, ve kter\u00e9 u toho\nje; bez n\u00ed se pt\u00e1 z cel\u00e9ho \u0161upl\u00edku. Odpov\u011b\u010f je zalo\u017een\u00e9 hled\u00e1n\u00ed ve stavu `searching`;\nB\u00e1ra odpov\u00edd\u00e1 na pozad\u00ed a aplikace se na stav pt\u00e1 p\u0159es `GET \u2026/drawer/searches/{search}`.\nOpakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem druh\u00e9 hled\u00e1n\u00ed nezalo\u017e\u00ed a vr\u00e1t\u00ed to prvn\u00ed tak, jak je\nna tom te\u010f: kdy\u017e B\u00e1ra mezit\u00edm odpov\u011bd\u011bla, u\u017e ve stavu `done` s jej\u00ed v\u011btou.",
+                "summary": "\u0158emesln\u00edk se zept\u00e1 B\u00e1ry z li\u0161ty v \u0160upl\u00edku",
+                "tags": [
+                    "DrawerSearch"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StartDrawerSearchRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`DrawerSearchResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerSearchResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/searches/{search}": {
+            "get": {
+                "operationId": "companies.drawer.searches.show",
+                "description": "\u010c\u00edst ho m\u016f\u017ee jen ten, kdo se ptal; hled\u00e1n\u00ed kolegy i jin\u00e9 firmy je 404.\n\n`state` je `searching`, dokud B\u00e1ra hled\u00e1, `done` po odpov\u011bdi, `failed`, kdy\u017e to nedohledala,\na `cancelled` po zru\u0161en\u00ed. `status_text` je v\u011bta, kterou B\u00e1ra naposledy \u0159ekla o tom, kde\nzrovna hled\u00e1; `null`, dokud nic ne\u0159ekla (\u00favodn\u00ed \u201eHled\u00e1m v \u2026\u201c skl\u00e1d\u00e1 aplikace z n\u00e1zvu\np\u0159ihr\u00e1dky). `answer` je `null`, dokud B\u00e1ra neodpov\u011bd\u011bla: `sentence` je jej\u00ed v\u011bta a `records`\nz\u00e1znamy, ze kter\u00fdch ji m\u00e1, ve tvaru \u0159\u00e1dku v\u00fdpisu z\u00e1znam\u016f. I u `failed` nese `answer` v\u011btu,\na\u0165 to \u0159emesln\u00edk zkus\u00ed \u0159\u00edct jinak.",
+                "summary": "Jak je hled\u00e1n\u00ed na tom a co B\u00e1ra odpov\u011bd\u011bla",
+                "tags": [
+                    "DrawerSearch"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerSearchResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerSearchResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",
@@ -3665,6 +3786,73 @@
                 ],
                 "title": "DrawerResource"
             },
+            "DrawerSearchResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "section": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "$ref": "#/components/schemas/DrawerSearchState"
+                    },
+                    "status_text": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "answer": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "sentence": {
+                                "type": "string"
+                            },
+                            "records": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/DrawerRecordRowResource"
+                                }
+                            }
+                        },
+                        "required": [
+                            "sentence",
+                            "records"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "question",
+                    "section",
+                    "state",
+                    "status_text",
+                    "answer"
+                ],
+                "title": "DrawerSearchResource"
+            },
+            "DrawerSearchState": {
+                "type": "string",
+                "description": "Jak je na tom hled\u00e1n\u00ed v \u0161upl\u00edku ({@see DrawerSearch}). Hodnotu hl\u00edd\u00e1 CHECK tabulky.\n| |\n|---|\n| `searching` <br/> B\u00e1ra hled\u00e1. |\n| `done` <br/> B\u00e1ra odpov\u011bd\u011bla. |\n| `failed` <br/> B\u00e1ra to nedohledala: u hled\u00e1n\u00ed je v\u011bta, a\u0165 to \u0159emesln\u00edk zkus\u00ed \u0159\u00edct jinak. |\n| `cancelled` <br/> \u0158emesln\u00edk hled\u00e1n\u00ed zru\u0161il. |",
+                "enum": [
+                    "searching",
+                    "done",
+                    "failed",
+                    "cancelled"
+                ],
+                "title": "DrawerSearchState"
+            },
             "DrawerSectionResource": {
                 "type": "object",
                 "properties": {
@@ -5645,6 +5833,38 @@
                     "device"
                 ],
                 "title": "SignInRequest"
+            },
+            "StartDrawerSearchRequest": {
+                "type": "object",
+                "description": "Ot\u00e1zka \u0159emesln\u00edka z li\u0161ty v \u0160upl\u00edku (#848): text, jak ho napsal nebo nadiktoval, a p\u0159ihr\u00e1dka,\nve kter\u00e9 u toho je. P\u0159ihr\u00e1dku zn\u00e1 jen registr p\u0159ihr\u00e1dek; bez n\u00ed se pt\u00e1 z cel\u00e9ho \u0161upl\u00edku.",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "section": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "people",
+                            "jobs",
+                            "documents",
+                            "money",
+                            "days",
+                            "notebook",
+                            "price_list",
+                            "agreements",
+                            "step_log",
+                            null
+                        ]
+                    }
+                },
+                "required": [
+                    "question"
+                ],
+                "title": "StartDrawerSearchRequest"
             },
             "Unit": {
                 "type": "string",

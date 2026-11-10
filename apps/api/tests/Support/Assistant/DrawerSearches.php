@@ -21,7 +21,8 @@ use Tests\Support\CompanyActions;
 
 /**
  * Hledání ze Šuplíku v testech tahu (#896): otázka řemeslníka scény, běh tahu nad ní a pohled na
- * hledání. Hledání si testy zakládají samy, `StartDrawerSearch` přijde s API (#848).
+ * hledání. Hledání si testy tahu zakládají samy: `StartDrawerSearch` (#848) by s ním poslal i job
+ * tahu a fronta v testech běží hned.
  */
 final class DrawerSearches
 {
@@ -70,7 +71,7 @@ final class DrawerSearches
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => DrawerSearch::query()->findOrFail($searchId)->caughtUp()));
     }
 
-    /** Řemeslník hledání zrušil (zápis mimo akci, zrušení samo přijde s #848). */
+    /** Řemeslník hledání zrušil (zápis mimo akci, zrušení samo přijde s #924). */
     public static function cancel(string $searchId): void
     {
         DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $searchId)->update(['cancelled_at' => now()]);

@@ -8,6 +8,7 @@ use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -17,6 +18,7 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -122,6 +124,13 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
+    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    {
+        $row = $records->find($address->id);
+
+        return $row === null ? null : $this->row($row, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -151,6 +160,7 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         return $this->visits->narrow($records, $takenAt, $reference(FilterSchema::PERSON), $reference(FilterSchema::JOB), $from, $until);
     }
 
+    /** Do věty jde den návštěvy v pásmu firmy; rok jen když není letošní. */
     private function row(Appointment $row, Timezone $timezone): RecordRow
     {
         $visit = PastVisits::visit($row);
@@ -158,6 +168,7 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         return new RecordRow(
             new RecordAddress(self::NAME, $visit['id']),
             $visit['job'],
+            new Mention(SpokenTime::date($timezone->localDate($visit['during']->start), $timezone->localDate(CarbonImmutable::now()))),
             implode(', ', array_filter([$visit['customer'], $visit['job_site_address']], is_string(...))) ?: null,
             $visit['during']->start->setTimezone($timezone->name),
         );

@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
@@ -124,6 +125,13 @@ final readonly class MemoriesRecordKind implements RecordKind
         ];
     }
 
+    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    {
+        $memory = $records->find($address->id);
+
+        return $memory === null ? null : $this->row($memory, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -186,12 +194,16 @@ final readonly class MemoriesRecordKind implements RecordKind
         return $subject;
     }
 
-    /** Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li platnost. */
+    /**
+     * Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li
+     * platnost. Do věty jde text paměti.
+     */
     private function row(Memory $memory, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
+            new Mention((string) $memory->text),
             implode(', ', array_filter([$memory->person?->shownName() ?? $memory->job?->title, $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at?->toImmutable()->setTimezone($timezone->name),
         );

@@ -15,7 +15,7 @@ use Throwable;
 
 /**
  * Registr druhů záznamů šuplíku (pod {@see DrawerServiceProvider::RECORD_KINDS}) a jediná cesta,
- * kudy se záznamy čtou: {@see search()}, {@see list()} a {@see read()} najdou druh podle jména,
+ * kudy se záznamy čtou: {@see search()}, {@see list()}, {@see read()} a {@see row()} najdou druh podle jména,
  * jeho zdrojový dotaz zúží o pevnou hranici {@see RecordKind::excluded()} a teprve pak ho druhu
  * podají. Obecné čtení (#843) se podle druhu nevětví: schéma výpisu skládá z {@see names()}
  * a {@see RecordKind::filters()}, takže nový druh stačí zaregistrovat.
@@ -91,6 +91,21 @@ final class RecordKinds extends NamedRegistry
         $kind = $this->known($address->kind);
 
         return $kind->read($this->records($kind, $actor), $address, $actor);
+    }
+
+    /**
+     * Řádek záznamu podle adresy, jak ji poslal model, i s tím, co záznam dosazuje do věty Báry
+     * (#845); `null`, když záznam není. Platí pro něj totéž co pro {@see read()}: firma aktéra,
+     * zdroj druhu (návštěvy jen toho, za koho se čte) i pevná hranice.
+     *
+     * @throws Rejection adresa nemá tvar `druh/uuid` nebo druh registr nezná (text říká povolené druhy); nic se nenačte
+     */
+    public function row(string $address, Actor $actor): ?RecordRow
+    {
+        $address = RecordAddress::parse($address);
+        $kind = $this->known($address->kind);
+
+        return $kind->rowAt($this->records($kind, $actor), $address);
     }
 
     protected function kind(): string

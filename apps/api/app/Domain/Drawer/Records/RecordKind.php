@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * doklady a platby. Každý druh je modul ve vlastní podsložce a sám říká, jak se v něm hledá, podle
  * čeho se filtruje, jak vypadá řádek výsledku, jak se čte celý záznam a co se z něj vyřazuje.
  *
- * Záznamy se čtou jen přes {@see RecordKinds} (`search`, `list`, `read`): registr vezme
+ * Záznamy se čtou jen přes {@see RecordKinds} (`search`, `list`, `read`, `row`): registr vezme
  * {@see source()}, zúží ho o pevnou hranici {@see excluded()} a teprve takový dotaz druhu podá.
  * Druh tak na hranici zapomenout nemůže a obecné čtení (#843) o konkrétním druhu nic neví: nový
  * druh je nový modul a registrace.
@@ -73,6 +73,15 @@ interface RecordKind extends Named
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array;
 
     /**
+     * Řádek jednoho záznamu podle adresy, stejný, jaký dává hledání a výpis, a s ním, co záznam
+     * dosazuje do věty Báry ({@see RecordRow::$mention}); `null`, když mezi `$records` není (jiná
+     * firma, neexistuje, je vyřazený).
+     *
+     * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
+     */
+    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow;
+
+    /**
      * Co smí druh sčítat (`get_total`, #846); druh bez součtů vrací prázdný seznam.
      *
      * @return list<Measure>
@@ -81,7 +90,7 @@ interface RecordKind extends Named
 
     /**
      * Pevná hranice druhu: zúží dotaz o záznamy, které aktér vidět nesmí (omezení zpracování,
-     * role). Volá ji registr před každým hledáním, výpisem i čtením. Druh, který zatím nic
+     * role). Volá ji registr před každým hledáním, výpisem i čtením, celého záznamu i řádku. Druh, který zatím nic
      * nevyřazuje, to říká výslovně značkou {@see NothingToExclude} a dotaz vrací beze změny;
      * jinak registr nevznikne a aplikace nenastartuje ({@see RecordKinds}).
      *

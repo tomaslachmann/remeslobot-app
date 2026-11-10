@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -124,6 +125,13 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
+    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    {
+        $job = $records->find($address->id);
+
+        return $job === null ? null : $this->row($job, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -162,11 +170,13 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
+    /** Do věty jde název zakázky. */
     private function row(Job $job, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $job->id),
             $job->title,
+            new Mention($job->title),
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
         );

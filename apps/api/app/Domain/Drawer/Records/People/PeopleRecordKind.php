@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
@@ -106,6 +107,13 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
+    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    {
+        $person = $records->find($address->id);
+
+        return $person === null ? null : $this->row($person, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -132,12 +140,19 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return $role === null ? $records : $records->whereHas('roles', fn (Builder $roles) => $roles->where('role', $role));
     }
 
-    /** Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně pojmenované. */
+    /**
+     * Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně
+     * pojmenované. Do věty jde krátké jméno v pádě, který Bára uvede; člověk bez tvarů od modelu
+     * (#458) dosadí v každém pádě to, čím se ukazuje.
+     */
     private function row(Person $person, Timezone $timezone): RecordRow
     {
+        $title = $person->shownName() ?? 'Člověk bez jména a kontaktu';
+
         return new RecordRow(
             new RecordAddress(self::NAME, $person->id),
-            $person->shownName() ?? 'Člověk bez jména a kontaktu',
+            $title,
+            new Mention($person->short_name ?? $title, $person->name_forms ?? []),
             $person->display_name === null ? null : $person->shownIdentifier(),
             $person->created_at?->toImmutable()->setTimezone($timezone->name),
         );

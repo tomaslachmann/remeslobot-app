@@ -19,7 +19,7 @@ final readonly class SeededPeople
      * ID člověka firmy běhu podle telefonu; `null`, když ho `fixtures.people` nezaložily.
      *
      * @param  string  $owner  čí telefon to je, do chyby („zakázky z `fixtures.jobs`“)
-         */
+     */
     public function idByPhone(TurnWorld $world, string $phone, string $owner): ?string
     {
         try {

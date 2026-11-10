@@ -3385,6 +3385,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/VisitsBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/LearnedWeekBlock"
                     }
                 ],
                 "discriminator": {
@@ -3394,7 +3397,8 @@
                         "schedule_week": "#/components/schemas/ScheduleWeekBlock",
                         "schedule_month": "#/components/schemas/ScheduleMonthBlock",
                         "free_time": "#/components/schemas/FreeTimeBlock",
-                        "visits": "#/components/schemas/VisitsBlock"
+                        "visits": "#/components/schemas/VisitsBlock",
+                        "learned_week": "#/components/schemas/LearnedWeekBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -4942,6 +4946,72 @@
                     }
                 ],
                 "title": "JsonValue"
+            },
+            "LearnedWeekBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "learned_week"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "memories": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "address": {
+                                            "type": "string"
+                                        },
+                                        "text": {
+                                            "type": "string"
+                                        },
+                                        "about": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "origin": {
+                                            "type": "string",
+                                            "enum": [
+                                                "said",
+                                                "observed",
+                                                "onboarding",
+                                                "from_customer"
+                                            ]
+                                        },
+                                        "remembered_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "address",
+                                        "text",
+                                        "about",
+                                        "origin",
+                                        "remembered_at"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "memories"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "LearnedWeekBlock"
             },
             "LookupResource": {
                 "type": "object",

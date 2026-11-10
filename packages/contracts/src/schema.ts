@@ -1111,7 +1111,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -1476,6 +1476,24 @@ export interface components {
          * @description Hodnota JSON v objektu.
          */
         JsonValue: string | number | boolean | null | components["schemas"]["JsonObject"] | (string | number | boolean | null | components["schemas"]["JsonObject"])[];
+        /** LearnedWeekBlock */
+        LearnedWeekBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "learned_week";
+            slots: {
+                memories: {
+                    address: string;
+                    text: string;
+                    about: string | null;
+                    /** @enum {string} */
+                    origin: "said" | "observed" | "onboarding" | "from_customer";
+                    remembered_at: string;
+                }[];
+            };
+        };
         /** LookupResource */
         LookupResource: {
             /** @enum {string} */

@@ -1,0 +1,28 @@
+import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import type { BlockModule, BlockSlots } from '@/conversation/blocks/blockModule';
+import { blockTexts } from '@/conversation/blocks/blockTexts';
+import { calendarDay, dateOf, shortDate } from '@/conversation/blocks/calendar/calendarDates';
+import { drawerTexts } from '@/drawer/drawerTexts';
+
+type LearnedMemory = BlockSlots<'learned_week'>['memories'][number];
+
+/** Odkud to Bára ví, stejným slovem jako pod pamětí v šuplíku; původ, který aplikace nezná, slovo nemá. */
+const originWords: Readonly<Record<string, string>> = drawerTexts.people.detail.memories.origin;
+
+/**
+ * Pod větou: o kom nebo o čem paměť je, odkud to Bára ví a kdy si to zapamatovala („Jana Horáková ·
+ * od zákazníka · 9. 11.“). Jméno stojí samo, nic se neskloňuje.
+ */
+function detailOf({ about, origin, remembered_at }: LearnedMemory): string {
+  return [about, originWords[origin], shortDate(calendarDay(dateOf(remembered_at)))].filter((part) => part != null).join(' · ');
+}
+
+/**
+ * Co se Bára tento týden naučila (#286): nadpis ze šablony a pod ním paměti od nejstarší, každá
+ * svou větou beze změny. Shrnutí přijde jen, když něco přibylo; co Bára mezitím zapomněla, server
+ * neposílá.
+ */
+export const learnedWeekBlock: BlockModule<'learned_week'> = ({ memories }) => ({
+  header: { icon: 'handshakeLine', title: blockTexts.learnedWeek },
+  rows: memories.map((memory) => <ListRow key={memory.address} title={memory.text} subtitle={detailOf(memory)} />),
+});

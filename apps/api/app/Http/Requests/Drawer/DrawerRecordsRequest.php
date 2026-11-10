@@ -7,10 +7,13 @@ use App\Domain\Drawer\Records\RecordKinds;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Výpis záznamů šuplíku (#912): druh, jeho filtry a kurzor další stránky. Pole filtrů bere
- * z registru druhů (sjednocení polí všech druhů), takže nový druh nebo filtr se do kontraktu
- * dostane registrací. Jestli druh existuje, jestli pole patří právě jemu a jakou smí mít hodnotu,
- * ví jen registr a odmítne to sám, dřív než cokoli načte.
+ * Výpis záznamů šuplíku (#912): druh, jeho filtry a kurzor další stránky. Filtry tu nic neověřuje:
+ * jestli druh existuje, jestli k němu pole patří a jakou smí mít hodnotu, ví jen registr druhů
+ * a odmítne to sám jedním tvarem (`invalid_record_filter`), dřív než cokoli načte.
+ *
+ * Pravidla `filters.{pole}` jsou jen pro kontrakt (generátor z nich skládá parametry dotazu):
+ * pole bere z registru (sjednocení polí všech druhů), takže se nový druh nebo filtr do kontraktu
+ * dostane registrací, a žádné z nich nic neodmítá.
  */
 final class DrawerRecordsRequest extends FormRequest
 {
@@ -21,8 +24,8 @@ final class DrawerRecordsRequest extends FormRequest
 
         return [
             'kind' => ['required', 'string', 'max:64'],
-            'filters' => ['sometimes', 'array:'.implode(',', $fields)],
-            ...array_fill_keys(array_map(fn (string $field) => "filters.{$field}", $fields), ['sometimes', 'string', 'max:64']),
+            'filters' => ['sometimes', 'array'],
+            ...array_fill_keys(array_map(fn (string $field) => "filters.{$field}", $fields), ['sometimes']),
             'cursor' => ['sometimes', 'string', 'max:512'],
         ];
     }
@@ -32,14 +35,16 @@ final class DrawerRecordsRequest extends FormRequest
         return $this->string('kind')->value();
     }
 
-    /** @return array<string, string> */
+    /**
+     * Filtry tak, jak přišly; ověří je registr.
+     *
+     * @return array<string, mixed>
+     */
     public function filters(): array
     {
         $filters = [];
         foreach ($this->array('filters') as $field => $value) {
-            if (is_string($value)) {
-                $filters[(string) $field] = $value;
-            }
+            $filters[(string) $field] = $value;
         }
 
         return $filters;

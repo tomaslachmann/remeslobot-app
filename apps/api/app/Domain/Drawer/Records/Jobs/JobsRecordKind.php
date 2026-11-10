@@ -19,7 +19,6 @@ use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
-use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\PersonSearch;
@@ -127,8 +126,6 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'close_note' => $job->close_note,
             'job_site_address' => $job->job_site_address,
             'created_at' => $job->created_at === null ? null : IsoTimeRange::instantIn($job->created_at, $timezone),
-            // Místnost zákazníka, kam vede „Do místnosti“ z detailu zakázky (#183); `null`, dokud nepsal.
-            'room_id' => JobCustomerRoom::ofCustomers([$job->customer_person_id])[0] ?? null,
             // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
             // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
             // musí to platit i tady.

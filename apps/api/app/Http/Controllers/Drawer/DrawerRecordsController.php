@@ -7,11 +7,13 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Jobs\JobCustomerRoom;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerJobResource;
 use App\Http\Resources\Drawer\DrawerRecordPageResource;
 use App\Support\Tenancy\UserContext;
+use LogicException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -29,7 +31,7 @@ final class DrawerRecordsController extends Controller
      *
      * Číst ho mohou všichni aktivní členové firmy.
      *
-     * `kind` je druh záznamu (`people`, `jobs`, `visits`, `memories`) a `filters` jeho filtry, třeba
+     * `kind` je druh záznamu z registru šuplíku a `filters` jeho filtry, třeba
      * `filters[state]=open` u zakázek: `open` jsou rozdělané, `closed` hotové včetně ztracených
      * a zrušených. Řadí se vždy podle času záznamu, nikdy podle důležitosti. `count` je počet všech
      * záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
@@ -56,14 +58,29 @@ final class DrawerRecordsController extends Controller
      * `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet nejnovějších
      * návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
      * kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
-     *
-     * @throws Rejection
      */
     public function job(string $company, string $job): DrawerJobResource
     {
-        $record = $this->kinds->read((new RecordAddress(JobsRecordKind::NAME, $job))->toString(), $this->reader($company));
+        $record = $this->jobRecord($job, $this->reader($company)) ?? throw new NotFoundHttpException;
 
-        return new DrawerJobResource($record ?? throw new NotFoundHttpException);
+        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
+        return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job))]);
+    }
+
+    /**
+     * Zakázka podle ID z cesty přes registr druhů; `null`, když ji čtenář nemá. Adresu skládá kód
+     * z druhu a UUID, takže odmítnutí registru tu je chyba, ne odpověď řemeslníkovi (kontrakt u
+     * detailu 422 nemá).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function jobRecord(string $job, Actor $reader): ?array
+    {
+        try {
+            return $this->kinds->read((new RecordAddress(JobsRecordKind::NAME, $job))->toString(), $reader);
+        } catch (Rejection $rejection) {
+            throw new LogicException('Zakázku ze šuplíku nešlo přečíst: '.$rejection->getMessage(), previous: $rejection);
+        }
     }
 
     /** Řemeslník z požadavku: čte sám za sebe ve své firmě. */

@@ -961,7 +961,7 @@
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu (`people`, `jobs`, `visits`, `memories`) a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch. \u0158ad\u00ed se v\u017edy podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti. `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), jinak `null`. Nezn\u00e1m\u00fd\ndruh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`), a ciz\u00ed nebo\npo\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch. \u0158ad\u00ed se v\u017edy podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti. `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), jinak `null`. Nezn\u00e1m\u00fd\ndruh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`), a ciz\u00ed nebo\npo\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
                 "summary": "V\u00fdpis z\u00e1znam\u016f jednoho druhu: str\u00e1nka \u0159\u00e1dk\u016f od nejnov\u011bj\u0161\u00edho",
                 "tags": [
                     "DrawerRecords"
@@ -988,72 +988,63 @@
                         "name": "filters[role]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[person_id]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[status]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[state]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[from]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[to]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[job_id]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[subject]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
                         "name": "filters[kind]",
                         "in": "query",
                         "schema": {
-                            "type": "string",
-                            "maxLength": 64
+                            "type": "string"
                         }
                     },
                     {
@@ -1144,16 +1135,6 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
-                    },
-                    "422": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -3471,7 +3452,7 @@
                         "type": "string"
                     },
                     "status": {
-                        "type": "string"
+                        "$ref": "#/components/schemas/JobStatus"
                     },
                     "close_reason": {
                         "type": [
@@ -3492,12 +3473,6 @@
                         ]
                     },
                     "created_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "room_id": {
                         "type": [
                             "string",
                             "null"
@@ -3573,6 +3548,12 @@
                                 "ends_at"
                             ]
                         }
+                    },
+                    "room_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -3583,11 +3564,11 @@
                     "close_note",
                     "job_site_address",
                     "created_at",
-                    "room_id",
                     "customer",
                     "contacts",
                     "visits_count",
-                    "visits"
+                    "visits",
+                    "room_id"
                 ],
                 "title": "DrawerJobResource"
             },
@@ -3805,6 +3786,20 @@
                     }
                 },
                 "title": "IdentityRequest"
+            },
+            "JobStatus": {
+                "type": "string",
+                "description": "Stav zak\u00e1zky (CONTEXT: Stav zak\u00e1zky): kde je pr\u00e1ce. Pen\u00edze do n\u011bj nepat\u0159\u00ed, ty nese stav \u00fahrady. P\u0159echody mezi stavy dr\u017e\u00ed {@see JobStatusPolicy}.\n",
+                "enum": [
+                    "enquiry",
+                    "quoted",
+                    "agreed",
+                    "in_progress",
+                    "completed",
+                    "lost",
+                    "cancelled"
+                ],
+                "title": "JobStatus"
             },
             "JsonObject": {
                 "type": "object",

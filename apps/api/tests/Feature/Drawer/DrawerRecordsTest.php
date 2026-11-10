@@ -1,13 +1,17 @@
 <?php
 
+use App\Domain\Calendar\Actions\SetCalendarSettings;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
@@ -23,7 +27,7 @@ const DRAWER_RECORDS_PHONE = '+420777000111';
 
 beforeEach(function () {
     $this->travelTo('2026-11-02 09:00:00');
-    ['token' => $this->token, 'company' => $this->company] = CompanyDetailsApi::owner($this);
+    ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->firm = Companies::find($this->company);
     $this->customer = People::create($this->firm, 'Jana Horáková', DRAWER_RECORDS_PHONE);
 });
@@ -128,6 +132,9 @@ it('odmítne druh, který šuplík nemá, filtr, který druh nemá, i kurzor z j
 })->with([
     'neznámý druh' => [['kind' => 'invoices'], 'unknown_record_kind'],
     'filtr jiného druhu' => [['kind' => 'jobs', 'filters' => ['role' => 'customer']], 'invalid_record_filter'],
+    'filtr, který nemá žádný druh' => [['kind' => 'jobs', 'filters' => ['colour' => 'red']], 'invalid_record_filter'],
+    'hodnota, která není text' => [['kind' => 'jobs', 'filters' => ['state' => ['open']]], 'invalid_record_filter'],
+    'filtry bez jmen polí' => [['kind' => 'jobs', 'filters' => ['open']], 'invalid_record_filter'],
     'hodnota mimo výčet' => [['kind' => 'jobs', 'filters' => ['state' => 'done']], 'invalid_record_filter'],
     'cizí kurzor' => [['kind' => 'jobs', 'cursor' => 'abc.def'], 'invalid_record_cursor'],
 ]);
@@ -139,9 +146,15 @@ it('druh bez stavu má v řádku stav prázdný', function () {
     ApiContract::matches($people, 'GET', '/companies/{company}/drawer/records');
 });
 
-it('celá zakázka nese stav, zákazníka a místnost zákazníka, jakmile napsal', function () {
+it('celá zakázka nese stav, zákazníka, kontakty, návštěvy toho, kdo čte, a místnost zákazníka, jakmile napsal', function () {
     $job = drawerRecordsJob($this, 'Podlaha 2026');
     $path = "/api/companies/{$this->company}/drawer/records/jobs/{$job}";
+    $husband = People::create($this->firm, 'Karel Horák', '+420777000444');
+    expect(Jobs::run($this->firm, new AddJobContact($job, $husband, 'Manžel, je doma dopoledne.'))->ok())->toBeTrue();
+    $hours = [['08:00', '16:00']];
+    CompanyActions::run($this->firm, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
+    $visit = (new Appointments($this->firm, $this->user->id, $this->customer, $job))->agreed(Appointments::slot('2026-11-04 08:00'));
+    $this->travelTo(Appointments::at('2026-11-05 10:00'));
 
     $silent = $this->withToken($this->token)->getJson($path)->assertOk();
     $room = Rooms::sms($this->firm, DRAWER_RECORDS_PHONE)->roomId;
@@ -151,16 +164,16 @@ it('celá zakázka nese stav, zákazníka a místnost zákazníka, jakmile napsa
         ->and($read->json())->toBe([
             'address' => "jobs/{$job}",
             'title' => 'Podlaha 2026',
-            'status' => 'enquiry',
+            'status' => Jobs::load($this->firm, $job)->status->value,
             'close_reason' => null,
             'close_note' => null,
             'job_site_address' => 'Na Ořechovce 14, Praha',
             'created_at' => '2026-11-03T10:00:00+01:00',
-            'room_id' => $room,
             'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková'],
-            'contacts' => [],
-            'visits_count' => 0,
-            'visits' => [],
+            'contacts' => [['address' => "people/{$husband}", 'name' => 'Karel Horák', 'note' => 'Manžel, je doma dopoledne.']],
+            'visits_count' => 1,
+            'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-11-04T08:00:00+01:00', 'ends_at' => '2026-11-04T09:00:00+01:00']],
+            'room_id' => $room,
         ]);
     ApiContract::matches($silent, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');

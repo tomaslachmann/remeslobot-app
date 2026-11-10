@@ -343,7 +343,7 @@ export interface paths {
          * Výpis záznamů jednoho druhu: stránka řádků od nejnovějšího
          * @description Číst ho mohou všichni aktivní členové firmy.
          *
-         *     `kind` je druh záznamu (`people`, `jobs`, `visits`, `memories`) a `filters` jeho filtry, třeba
+         *     `kind` je druh záznamu z registru šuplíku a `filters` jeho filtry, třeba
          *     `filters[state]=open` u zakázek: `open` jsou rozdělané, `closed` hotové včetně ztracených
          *     a zrušených. Řadí se vždy podle času záznamu, nikdy podle důležitosti. `count` je počet všech
          *     záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
@@ -1036,12 +1036,11 @@ export interface components {
         DrawerJobResource: {
             address: string;
             title: string;
-            status: string;
+            status: components["schemas"]["JobStatus"];
             close_reason: string | null;
             close_note: string | null;
             job_site_address: string | null;
             created_at: string | null;
-            room_id: string | null;
             customer: {
                 address: string;
                 name: string | null;
@@ -1057,6 +1056,7 @@ export interface components {
                 starts_at: string;
                 ends_at: string;
             }[];
+            room_id: string | null;
         };
         /** DrawerRecordPageResource */
         DrawerRecordPageResource: {
@@ -1113,6 +1113,12 @@ export interface components {
             id_token?: string;
             nonce?: string;
         };
+        /**
+         * JobStatus
+         * @description Stav zakázky (CONTEXT: Stav zakázky): kde je práce. Peníze do něj nepatří, ty nese stav úhrady. Přechody mezi stavy drží {@see JobStatusPolicy}.
+         * @enum {string}
+         */
+        JobStatus: "enquiry" | "quoted" | "agreed" | "in_progress" | "completed" | "lost" | "cancelled";
         /**
          * JsonObject
          * @description Objekt JSON, jehož tvar určuje modul (druh návrhu, obsah otázky).
@@ -2334,15 +2340,6 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
-            /** @description Odmítnutí s kódem (`code`). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Rejection"];
-                };
-            };
         };
     };
     health: {

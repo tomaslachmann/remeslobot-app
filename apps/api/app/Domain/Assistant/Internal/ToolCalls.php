@@ -9,6 +9,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\TurnKey;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Event;
  * Co volání podává (blok, odpověď po kontrole), předá režim ({@see TurnMode::handOver()}) se stejným
  * klíčem. Do kroku `tool_result` a modelu jde výsledek, který režim vrátí: když předání odmítli, chyba.
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
+ * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}).
  *
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
@@ -48,6 +50,7 @@ final readonly class ToolCalls
         private GateDecisions $decisions,
         private TurnJournal $journal,
         private TouchedMemories $memories,
+        private RejectedCallSteps $rejected,
     ) {}
 
     /**
@@ -109,12 +112,15 @@ final readonly class ToolCalls
     {
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
-        $outcome = $this->decisions->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $mode->actor($turn)->under($verdict->ceiling)), $verdict);
+        $actor = $mode->actor($turn)->under($verdict->ceiling);
+        $outcome = $this->decisions->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $actor), $verdict);
         $outcome = $mode->handOver($turn, $key, $outcome);
 
         if ($steps->hasResult($replySeq, $index)) {
             return [$outcome, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];
         }
+        // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ doplní (klíč z volání).
+        $this->rejected->record($turn, $actor, $key, $call, $outcome);
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
         $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new);
 

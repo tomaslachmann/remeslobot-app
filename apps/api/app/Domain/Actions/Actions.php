@@ -86,6 +86,15 @@ final class Actions
     }
 
     /**
+     * Jak dopadl příkaz `$invocationId` firmy aktéra (i odmítnutý), ze záznamu příkazu; `null`, když takový
+     * není nebo se ještě provádí. Nic neprovede ani nezapíše.
+     */
+    public function outcomeOf(Actor $actor, string $invocationId): ?Result
+    {
+        return $this->asOwner($actor, fn () => InvocationLog::find($actor, $invocationId));
+    }
+
+    /**
      * Konečný výsledek příkazu typu `$type` (úspěch nebo konflikt verze), který aktér pod
      * `$idempotencyKey` provedl a jehož vstup obsahuje `$input`, nebo `null`, když není hotový
      * ani neexistuje. Nic neprovede ani nezapíše a zámek klíče nebere. Na rozdíl od {@see self::completed()} vstup

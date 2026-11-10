@@ -11,8 +11,8 @@ import type { RecordRow } from '../recordSource';
 export type RecordKindModule = {
   /** Stálé jméno druhu z kontraktu (`jobs`). */
   readonly kind: string;
-  /** Adresa detailu záznamu v aplikaci. Bez ní řádek není tlačítko, jen se čte. */
-  readonly detailHref?: (companyId: string, row: RecordRow) => Href;
+  /** Adresa detailu záznamu v aplikaci; `undefined`, když ji záznam nemá z čeho složit. Bez funkce řádek není tlačítko, jen se čte. */
+  readonly detailHref?: (companyId: string, row: RecordRow) => Href | undefined;
   /** Co řádek nese vlevo (avatar člověka); bez něj text začíná u okraje. */
   readonly leading?: (row: RecordRow) => ReactNode;
   /** Co řádek nese vpravo (slovo stavu); `undefined`, když u tohohle záznamu nic. */

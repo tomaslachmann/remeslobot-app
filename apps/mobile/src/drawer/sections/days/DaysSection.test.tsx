@@ -5,7 +5,7 @@ import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { DrawerDay } from '../../source/drawerSource';
@@ -57,10 +57,13 @@ it('čte dny bez filtru a každý řekne datum slovy a řádek ze serveru; bez p
   expect(textsOf(screen)).toEqual(['Šuplík', 'Dny', 'PO', '9', 'Dnes · 11 věcí', 'ČT', '5', 'čtvrtek · 5 věcí', 'ÚT', '3', 'úterý · 1 věc']);
 });
 
-it('dny se zatím nikam neotevírají: řádek není tlačítko', async () => {
-  const { screen } = await openDays(serving(page([today])));
+it('ťuknutí na den otevře jeho detail; druhé ťuknutí druhý detail neotevře', async () => {
+  const { screen } = await openDays(serving(page([today, thursday])));
 
-  expect(buttonNamed(screen, 'pondělí 9. listopadu, Dnes · 11 věcí')).toBeUndefined();
+  await tap(buttonNamed(screen, 'čtvrtek 5. listopadu, čtvrtek · 5 věcí'));
+  await tap(buttonNamed(screen, 'čtvrtek 5. listopadu, čtvrtek · 5 věcí'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/days/[date]', params: { company: COMPANY, date: '2026-11-05' } } }]);
 });
 
 it('bez dnů Bára řekne, jak se naplní', async () => {

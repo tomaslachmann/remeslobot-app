@@ -42,18 +42,21 @@ final readonly class RecordQuery
         public bool $newestFirst,
         public int $limit,
         public ?string $cursor,
+        /** Směr si dotaz řekl sám (`sort` v `list_records`), ne že platí výchozí od nejnovějšího. */
+        public bool $directionChosen,
     ) {}
 
     /**
      * Dotaz ověřený proti filtrům druhu stejným validátorem jako vstup nástrojů
-     * ({@see SchemaValidator}). Limit se drží v mezích 1 až {@see MAX_LIMIT}.
+     * ({@see SchemaValidator}). Limit se drží v mezích 1 až {@see MAX_LIMIT}. Bez směru
+     * (`$newestFirst = null`) jde výpis od nejnovějšího a druh může nabídnout vlastní pořadí.
      *
      * @param  string  $kind  jméno druhu, kterému patří `$schema`
      * @param  array<string, mixed>  $filters
      *
      * @throws Rejection filtr mimo schéma druhu; text říká povolená pole
      */
-    public static function of(string $kind, FilterSchema $schema, array $filters = [], bool $newestFirst = true, int $limit = self::DEFAULT_LIMIT, ?string $cursor = null): self
+    public static function of(string $kind, FilterSchema $schema, array $filters = [], ?bool $newestFirst = null, int $limit = self::DEFAULT_LIMIT, ?string $cursor = null): self
     {
         // TODO(#920): neplatné UTF-8 ve vstupu API končí tady pádem, odmítnout se má na hranici.
         $violations = SchemaValidator::violations($schema->toJson(), json_encode((object) $filters, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -68,13 +71,13 @@ final readonly class RecordQuery
             );
         }
 
-        return new self($kind, $filters, $newestFirst, max(1, min($limit, self::MAX_LIMIT)), $cursor);
+        return new self($kind, $filters, $newestFirst ?? true, max(1, min($limit, self::MAX_LIMIT)), $cursor, $newestFirst !== null);
     }
 
     /** Tentýž dotaz vzestupně, pro výpis, který nejde od nejnovějšího (abecední výpis lidí). */
     public function ascending(): self
     {
-        return new self($this->kind, $this->filters, false, $this->limit, $this->cursor);
+        return new self($this->kind, $this->filters, false, $this->limit, $this->cursor, $this->directionChosen);
     }
 
     /** Hodnota filtru, `null` když ho dotaz nemá. */

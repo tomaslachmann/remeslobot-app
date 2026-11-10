@@ -10,8 +10,12 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
@@ -19,10 +23,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
@@ -163,9 +169,11 @@ it('paměť o člověku patří k člověku, ne k jeho zakázce', function () {
 
 it('paměť o řemeslníkovi nese člena, se kterým Bára mluví, ať model pošle cokoli', function () {
     $scene = Appointments::scene();
-    [$person] = svoboda($scene);
+    // Kolega z téže firmy: jeho ID by jako subjekt prošlo, kdyby ho kód vzal z volání.
+    $colleague = Companies::user();
+    Companies::addMember($scene->company, $colleague);
 
-    $result = rememberCall($scene, ['subject' => 'tradesman', 'person_id' => $person, 'kind' => 'vocabulary', 'text' => 'Kolínko je přechodová lišta.']);
+    $result = rememberCall($scene, ['subject' => 'tradesman', 'name' => $colleague->id, 'person_id' => $colleague->id, 'job_id' => $colleague->id, 'kind' => 'vocabulary', 'text' => 'Kolínko je přechodová lišta.']);
 
     expect(savedTo($result['text']))->toBe(['about' => 'řemeslník, se kterým mluvíš'])
         ->and(storedMemories($scene->company)[0])->toMatchArray(['subject_type' => 'tradesman', 'user_id' => $scene->workerId, 'person_id' => null, 'job_id' => null, 'kind' => 'vocabulary']);
@@ -203,9 +211,25 @@ it('část jména nic neuloží a vrátí kandidáta; s person_id paměť patř�
         ->and($result['text'])->toContain('Nic se neuložilo')
         ->and(Memories::count($scene->company))->toBe(0);
 
-    rememberCall($scene, ['subject' => 'job', 'name' => 'Svoboda', 'person_id' => $person]);
+    // Prázdné `job_id` je jako žádné: člověk má jednu otevřenou zakázku, je to ona.
+    rememberCall($scene, ['subject' => 'job', 'name' => 'Svoboda', 'person_id' => $person, 'job_id' => '']);
 
     expect(array_column(storedMemories($scene->company), 'job_id'))->toBe([$job]);
+});
+
+it('dva lidé stejného příjmení: Bára dostane oba a person_id pak stačí i bez jména', function () {
+    $scene = Appointments::scene();
+    [$petr] = svoboda($scene);
+    $jan = People::create($scene->company, 'Jan Svoboda', '+420602555666');
+
+    $result = rememberCall($scene, ['subject' => 'person', 'name' => 'Svoboda', 'text' => 'Zvonit dvakrát, mají psa.']);
+
+    expect(array_column(json_decode(explode("\n\n", $result['text'])[0], true)['body']['candidates'], 'person_id'))->toBe([$jan, $petr])
+        ->and(Memories::count($scene->company))->toBe(0);
+
+    rememberCall($scene, ['subject' => 'person', 'person_id' => $jan, 'text' => 'Zvonit dvakrát, mají psa.']);
+
+    expect(array_column(storedMemories($scene->company), 'person_id'))->toBe([$jan]);
 });
 
 it('zákazník s víc otevřenými zakázkami: Bára je dostane na výběr a uloží až s job_id', function () {
@@ -242,6 +266,25 @@ it('zakázka, která mezi otevřenými zakázkami člověka není, nic neuloží
     }],
     'není to ID' => [fn () => 'koupelna'],
 ]);
+
+it('uzavřená zakázka se nepočítá: bez job_id ani s ním k ní paměť nevznikne, vedle otevřené na výběr není', function () {
+    $scene = Appointments::scene();
+    [$person, $closed] = svoboda($scene);
+    Appointments::ok(CompanyActions::run($scene->company, new OverrideJobStatus($closed, JobStatus::Lost, 1, CloseReason::CustomerRejected)));
+
+    $withoutId = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda']);
+    $withId = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda', 'job_id' => $closed]);
+
+    expect($withoutId['text'])->toContain('nemá otevřenou zakázku')
+        ->and($withId['error'])->toBeTrue()
+        ->and($withId['text'])->toContain('Nic se neuložilo')
+        ->and(Memories::count($scene->company))->toBe(0);
+
+    $kitchen = Jobs::create($scene->company, $person, 'Kuchyň Svoboda');
+    rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda']);
+
+    expect(array_column(storedMemories($scene->company), 'job_id'))->toBe([$kitchen]);
+});
 
 it('člověk bez otevřené zakázky: paměť k zakázce nevznikne', function () {
     $scene = Appointments::scene();
@@ -281,6 +324,25 @@ it('bez jména člověka se Bára dozví, že chybí name, a nic se neuloží', 
     'name chybí' => [[]],
     'name jsou jen mezery' => [['name' => '  ']],
 ]);
+
+it('zápis, který akce odmítne, Báře řekne, že se nic neuložilo, a proč', function () {
+    $scene = Appointments::scene();
+
+    // Schéma prázdný text pustí, odmítne ho až zápis paměti.
+    $result = rememberCall($scene, ['subject' => 'none', 'text' => '   ']);
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toStartWith('Nic se neuložilo: Paměť je neprázdný text')
+        ->and(Memories::count($scene->company))->toBe(0);
+});
+
+it('riziko nese zápis paměti: za řemeslníka bez potvrzení, zákazník nikdy', function () {
+    $tool = app(TurnTools::class)->get(RememberTool::NAME);
+
+    expect($tool->riskType())->toBe(RememberMemory::class)
+        ->and(ToolClasses::of($tool))->toBe('forbidden_for_customer')
+        ->and($tool->modes())->toBe([AssistantMode::Tradesman]);
+});
 
 it('obnovený tah po zapomenutí vrátí původní výsledek a nic nezapíše znovu', function () {
     $scene = Appointments::scene();

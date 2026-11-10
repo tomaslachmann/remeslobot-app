@@ -154,15 +154,16 @@ it('hledání a výpis jen řeknou, čeho se dotkly; paměť sám nástroj nečt
         ->and($listed->text)->not->toContain('zvonit');
 });
 
-it('search_records: paměť, která je sama řádkem výsledku, se u člověka nevybaví podruhé; jiná ano', function () {
+it('search_records: vlastní postřeh, který je i řádkem výsledku, má v bloku svůj původ, aby ho Bára neřekla jako fakt', function () {
     $dvorak = RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
-    Memories::remember($this->scene->company, 'U Dvořáků zvonit dvakrát.', 'person', $dvorak->customerId);
-    Memories::remember($this->scene->company, 'Klíče jsou pod rohožkou.', 'person', $dvorak->customerId);
+    $noticed = Memories::id(Memories::remember($this->scene->company, 'Dvořákovi asi kape baterie.', 'person', $dvorak->customerId, origin: 'observed'));
 
     $found = RecordTools::ask($this->scene, SearchRecordsTool::NAME, ['query' => 'Dvořák']);
+    $lines = memoryOnTouchLines($found['text']);
 
-    expect(substr_count($found['text'], 'zvonit dvakrát'))->toBe(1)
-        ->and(array_column(memoryOnTouchLines($found['text']), 'text'))->toBe(['Klíče jsou pod rohožkou.']);
+    expect(array_column(RecordTools::body(explode("\n\n", $found['text'])[0])['items'], 'address'))->toContain("memories/{$noticed}")
+        ->and(array_column($lines, 'address'))->toBe(["memories/{$noticed}"])
+        ->and($lines[0]['from'] ?? null)->toBe('tvůj vlastní postřeh, nikdo ti to neřekl, neověřeno, řekni to jako domněnku, 10. 11. 2026');
 });
 
 it('search_records s limitem: do tří se počítají řádky výsledku, ne všechny shody', function () {

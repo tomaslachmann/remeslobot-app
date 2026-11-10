@@ -29,14 +29,6 @@ interface MemoryRecall
     public function subjects(RecordAddress ...$touched): array;
 
     /**
-     * Z dotčených záznamů ID pamětí, které výsledek nese sám: Bára je má před sebou, k lidem
-     * a zakázkám z téhož výsledku se jí znovu nevybaví.
-     *
-     * @return list<string>
-     */
-    public function alreadyRead(RecordAddress ...$touched): array;
-
-    /**
      * Co se Báře vybaví, když tah přijde na `$subjects`: od nejnovějšího a kolik dalších se
      * nevešlo. Co si v tahu už vybavila (`$except`, ID pamětí), se jí nevybaví podruhé.
      * Čte ve firmě z `CompanyContext::run()` volajícího.

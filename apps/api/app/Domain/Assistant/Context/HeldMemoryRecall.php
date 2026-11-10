@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Context;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\MemoryAudience;
@@ -56,14 +55,6 @@ final readonly class HeldMemoryRecall implements MemoryRecall
         }
 
         return array_values($subjects);
-    }
-
-    public function alreadyRead(RecordAddress ...$touched): array
-    {
-        return array_values(array_map(
-            fn (RecordAddress $address): string => $address->id,
-            array_filter($touched, fn (RecordAddress $address): bool => $address->kind === MemoriesRecordKind::NAME),
-        ));
     }
 
     public function about(AssistantTurn $turn, array $subjects, array $except): Recollection

@@ -60,10 +60,8 @@ final readonly class TouchedMemories
             return null;
         }
 
-        $except = array_merge($this->memory->alreadyRead(...$outcome->touched), ...array_column($earlier, 'memories'));
-
-        return CompanyContext::run($turn->companyId, function () use ($turn, $new, $except): array {
-            $recollection = $this->memory->about($turn, $new, $except);
+        return CompanyContext::run($turn->companyId, function () use ($turn, $new, $earlier): array {
+            $recollection = $this->memory->about($turn, $new, array_merge([], ...array_column($earlier, 'memories')));
 
             return [[
                 'about' => array_map(fn (RecordAddress $subject): string => $subject->toString(), $new),

@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection } from '@/api/rejection';
@@ -44,13 +43,5 @@ export function useCancelDrawerSearch(companyId: string, searchId: string): Draw
     if (search.state === 'cancelled') announce(drawerTexts.search.cancelled);
   };
 
-  // Druhé ťuknutí dřív, než se překreslí zakázaný křížek, nic neodešle (stav by přišel pozdě).
-  const running = useRef(false);
-  const run = () => {
-    if (running.current) return;
-    running.current = true;
-    mutate(undefined, { onSuccess: done, onSettled: () => (running.current = false) });
-  };
-
-  return { run, disabled: isPending || !online, failure: isRejection(error) ? error.message : null };
+  return { run: () => mutate(undefined, { onSuccess: done }), disabled: isPending || !online, failure: isRejection(error) ? error.message : null };
 }

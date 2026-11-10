@@ -1697,7 +1697,7 @@
         "/companies/{company}/memories/{memory}/forget": {
             "post": {
                 "operationId": "companies.memories.forget",
-                "description": "Je to tot\u00e9\u017e zapomenut\u00ed jako \u201etohle zapome\u0148\u201c v rozhovoru (n\u00e1stroj `forget_memory`): text pam\u011bti\ni jej\u00edch star\u0161\u00edch zn\u011bn\u00ed zmiz\u00ed a B\u00e1ra ji p\u0159\u00ed\u0161t\u011b nev\u00ed. Zapomenout jde jen to, co p\u0159ihl\u00e1\u0161en\u00fd\n\u0159emesln\u00edk ve v\u00fdpisu pam\u011bti vid\u00ed; zapomenut\u00e1 pam\u011b\u0165, pam\u011b\u0165 o kolegovi ani pam\u011b\u0165 jin\u00e9 firmy\nneexistuje (404). Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem nic znovu neprovede.",
+                "description": "Je to tot\u00e9\u017e zapomenut\u00ed jako \u201etohle zapome\u0148\u201c v rozhovoru (n\u00e1stroj `forget_memory`): text pam\u011bti\ni jej\u00edch star\u0161\u00edch zn\u011bn\u00ed zmiz\u00ed a B\u00e1ra ji p\u0159\u00ed\u0161t\u011b nev\u00ed. Zapomenout jde jen to, co p\u0159ihl\u00e1\u0161en\u00fd\n\u0159emesln\u00edk ve v\u00fdpisu pam\u011bti vid\u00ed; zapomenut\u00e1 pam\u011b\u0165, pam\u011b\u0165 o kolegovi ani pam\u011b\u0165 jin\u00e9 firmy\nneexistuje (404). Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem nic znovu neprovede; t\u00fd\u017e kl\u00ed\u010d u jin\u00e9 pam\u011bti\nje odm\u00edtnut\u00ed `idempotency_key_reused`.",
                 "summary": "Vr\u00e1t\u00ed, co se B\u00e1ra nau\u010dila: pam\u011b\u0165 zapomene (#286)",
                 "tags": [
                     "Memory"

@@ -42,7 +42,7 @@ interface RecallSubject extends Named
     public function named(Memory $memory): ?string;
 
     /**
-     * Vazby paměti, ze kterých {@see named()} jméno skládá: kdo jmenuje víc pamětí naráz, načte
+     * Vazby paměti, ze kterých {@see self::named()} jméno skládá: kdo jmenuje víc pamětí naráz, načte
      * je předem jedním dotazem.
      *
      * @return list<string>

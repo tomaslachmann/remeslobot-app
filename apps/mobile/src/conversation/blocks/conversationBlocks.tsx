@@ -2,6 +2,7 @@ import { Widget } from '@/ui/conversation/widget/Widget';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import type { BlockContext, BlockModule, BlockSlots, BlockType, ConversationBlock } from './blockModule';
 import { freeTimeBlock } from './kinds/freeTime/freeTimeBlock';
+import { learnedWeekBlock } from './kinds/learnedWeek/learnedWeekBlock';
 import { scheduleDayBlock } from './kinds/scheduleDay/scheduleDayBlock';
 import { scheduleMonthBlock } from './kinds/scheduleMonth/scheduleMonthBlock';
 import { scheduleWeekBlock } from './kinds/scheduleWeek/scheduleWeekBlock';
@@ -18,6 +19,7 @@ export const conversationBlocks: { readonly [Type in BlockType]: BlockModule<Typ
   schedule_month: scheduleMonthBlock,
   free_time: freeTimeBlock,
   visits: visitsBlock,
+  learned_week: learnedWeekBlock,
 };
 
 /** Druh, který tahle verze aplikace zná; novější server může poslat i jiný, ten se přeskočí. */

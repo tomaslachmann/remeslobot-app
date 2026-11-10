@@ -20,6 +20,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
+use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
@@ -84,6 +85,9 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.searches.show');
         Route::post('/companies/{company}/drawer/searches/{search}/cancel', [DrawerSearchController::class, 'cancel'])->whereUuid(['company', 'search'])
             ->middleware('idempotent')->name('companies.drawer.searches.cancel');
+        // Vrácení toho, co se Bára naučila (#286): zapomene paměť, kterou řemeslník vidí.
+        Route::post('/companies/{company}/memories/{memory}/forget', [MemoryController::class, 'forget'])->whereUuid(['company', 'memory'])
+            ->middleware('idempotent')->name('companies.memories.forget');
         // Místnost se zákazníkem v aplikaci (#183): hlavička a historie s autorem a kanálem.
         Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
         Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])

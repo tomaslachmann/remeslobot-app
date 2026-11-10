@@ -24,6 +24,8 @@ export const blockTexts = {
   visits: (count: number) => countForm(count, { zero: '0 návštěv', one: 'návštěva', few: 'návštěvy', many: 'návštěv' }),
   latestVisits: 'poslední návštěvy',
   noVisits: 'Zatím žádná návštěva',
+  /** Nadpis týdenního shrnutí (#286); věty pamětí jsou pod ním beze změny. */
+  learnedWeek: 'Tento týden jsem se naučila',
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
   /** Co řekne čtečka, když Bára pošle kartu bez věty. */
@@ -33,5 +35,6 @@ export const blockTexts = {
     schedule_month: 'Tady máš ten měsíc v kalendáři.',
     free_time: 'Tady máš volná okna v kalendáři.',
     visits: 'Tady máš návštěvy u zákazníka.',
+    learned_week: 'Tady máš, co jsem se tento týden naučila.',
   } satisfies { readonly [Type in BlockType]: string },
 };

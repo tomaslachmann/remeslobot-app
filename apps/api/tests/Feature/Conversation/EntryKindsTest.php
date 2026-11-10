@@ -21,8 +21,8 @@ beforeEach(function () {
     $this->assistant = Actor::assistantFor($this->company->id, $this->userId);
 });
 
-it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty a odkaz na krok', function () {
-    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref']);
+it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty, odkaz na krok a týdenní shrnutí', function () {
+    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week']);
 });
 
 it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (string $kind, array $body, bool $proposal, bool $step) {
@@ -52,6 +52,9 @@ it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (strin
     'výsledek karty s obsahem' => ['proposal_outcome', ['text' => 'x'], true, false],
     'krok bez odkazu' => ['step_ref', [], false, false],
     'krok s odkazem na návrh' => ['step_ref', [], true, false],
+    'shrnutí bez pamětí' => ['learned_week', ['memory_ids' => []], false, false],
+    'shrnutí s ID mimo tvar' => ['learned_week', ['memory_ids' => ['pes']], false, false],
+    'shrnutí s textem paměti' => ['learned_week', ['memory_ids' => [(string) Str::uuid7()], 'text' => 'Zvonit dvakrát.'], false, false],
 ]);
 
 it('neznámý druh, neexistující krok a ID mimo tvar jsou odmítnutí, ne chyba', function () {

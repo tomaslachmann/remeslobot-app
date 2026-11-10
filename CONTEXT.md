@@ -872,7 +872,7 @@ _Kód_: RecordTotal
 _Avoid_: suma, agregát, statistika
 
 **Hledání v šuplíku**:
-Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Jména a data do věty dosazuje kód z uvedených záznamů. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
+Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Větu píše parťák celou sám; kód jen hlídá, že záznamy pod ní existují. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
 _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 

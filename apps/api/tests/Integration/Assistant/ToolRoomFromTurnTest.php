@@ -30,9 +30,9 @@ uses(CleanDatabase::class);
  * jejíhož zákazníka brána porovná se zákazníkem místnosti tahu (`TurnTool::person()`).
  */
 const TOOL_ARGUMENTS = [
-    // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá;
-    // `case` je jen pád jména ve větě. Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
-    'answer_search' => ['refs', 'refs.address', 'refs.case', 'text'],
+    // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
+    // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
+    'answer_search' => ['refs', 'text'],
     'ask_for_decision' => ['options', 'question'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'waiting_for'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj

@@ -24,7 +24,8 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * Druh paměti je vždy fakt: poznámka druh nenese a kód slova zákazníka nečte (manažer
  * 10. 11. 2026). Otázka bez člověka (skryté číslo) paměť nezapíše, akce ji odmítne
  * (`invalid_subject`) a otázka skončí „neprovedeno“: slova zákazníka nepatří do paměti společné
- * celé firmě (manažer 10. 11. 2026).
+ * celé firmě (manažer 10. 11. 2026). O kom paměť je, se čte až ve chvíli odpovědi: když
+ * řemeslník místnost mezitím přiřadil člověku, Bára si poznámku zapamatuje o něm.
  */
 final readonly class RememberCustomerNoteCommand implements DeferredCommand
 {

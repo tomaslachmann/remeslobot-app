@@ -3,12 +3,14 @@
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\Actions\AssignRoom;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Memories;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -106,4 +108,18 @@ it('poznámka z místnosti bez člověka se nezapamatuje a otázka skončí nepr
         ->and($rejected->outcome)->toBe('rejected')
         ->and(json_decode($rejected->result, true)['code'] ?? null)->toBe('invalid_subject')
         ->and(Proposals::load($a, $question)->outcome)->toBe(SettlementOutcome::Failed);
+});
+
+it('poznámku z místnosti skrytého čísla, kterou řemeslník mezitím přiřadil člověku, si Bára zapamatuje o něm', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
+    $question = customerNoteQuestion($a, $room);
+    $jana = People::create($a, 'Jana', '+420731000111');
+    CompanyActions::run($a, new AssignRoom($room, $jana));
+
+    answerCustomerNote($a, $question, ['option' => 'remember']);
+
+    expect(customerNoteMemories($a))->toHaveCount(1)
+        ->and(customerNoteMemories($a)[0])->toMatchArray(['subject_type' => 'person', 'person_id' => $jana, 'origin' => 'from_customer', 'origin_ref' => $question])
+        ->and(Proposals::load($a, $question)->outcome)->toBe(SettlementOutcome::Answered);
 });

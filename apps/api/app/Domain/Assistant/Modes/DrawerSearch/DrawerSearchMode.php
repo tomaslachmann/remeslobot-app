@@ -19,7 +19,6 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
-use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
@@ -143,9 +142,9 @@ final readonly class DrawerSearchMode implements TurnMode
      * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji na hledání.
      * Co napíše před odpovědí ({@see answerTool()}), stav není: nehledá už, skládá větu, a co si
      * k tomu poznamená, je její pracovní poznámka, ne zpráva pro řemeslníka (#937). Odpověď se
-     * nestreamuje, přijde celá. Prázdný text a větu se zástupným místem jako stav nezapíše. Ve
-     * všech těch případech zůstane stav předchozí. Zápis stavu nesmí tah shodit, je to jen průběh.
-     * Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
+     * nestreamuje, přijde celá. Prázdný text jako stav nezapíše. V obou případech zůstane stav
+     * předchozí. Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství mezitím skončilo,
+     * za toho se Bára ani neptá modelu.
      */
     public function stream(AssistantTurn $turn): Closure
     {
@@ -164,7 +163,7 @@ final readonly class DrawerSearchMode implements TurnMode
             $status = trim($written);
             $written = '';
 
-            if ($event->name === $this->answerTool() || self::unreadable($status)) {
+            if ($event->name === $this->answerTool() || $status === '') {
                 return;
             }
 
@@ -194,9 +193,8 @@ final readonly class DrawerSearchMode implements TurnMode
     }
 
     /**
-     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, nebo ve větě nechala
-     * zástupné místo (bez `answer_search` ho nemá kdo doplnit a řemeslník by četl `{ref:1}`),
-     * dostane řemeslník větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá:
+     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, dostane řemeslník
+     * větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá:
      * co Bára napsala před voláním, je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění;
      * když jí pokusy na odpověď došly, dostane řemeslník větu, ať to zkusí jinak.
      */
@@ -204,7 +202,7 @@ final readonly class DrawerSearchMode implements TurnMode
     {
         $turn = $end->turn;
         $sentence = $end->reply->toolCalls() === [] ? trim($end->reply->text()) : '';
-        $this->advance($turn, self::unreadable($sentence) ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
+        $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
 
         return null;
     }
@@ -237,16 +235,6 @@ final readonly class DrawerSearchMode implements TurnMode
         if ($exists) {
             $this->advance($turn, AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id));
         }
-    }
-
-    /**
-     * Nejde text řemeslníkovi ukázat tak, jak je? Prázdný, nebo se zástupným místem: stejný kontrakt
-     * míst jako v nástroji, jen bez záznamů, takže každé místo je porušení. Bez `answer_search` ho
-     * nemá kdo doplnit a řemeslník by četl `{ref:1}`.
-     */
-    private static function unreadable(string $text): bool
-    {
-        return (new ClaimText($text, [], AnswerSearchTool::KEY))->violation() !== null;
     }
 
     /**

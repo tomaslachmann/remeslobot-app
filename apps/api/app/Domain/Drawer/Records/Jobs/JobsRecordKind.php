@@ -74,10 +74,14 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     public function filters(): FilterSchema
     {
+        // Výčet stavů v popisu filtru je z téže politiky jako filtr sám, ať se popis pro Báru nerozejde s chováním.
+        $open = $this->openStatuses();
+        $closed = array_values(array_diff(array_column(JobStatus::cases(), 'value'), $open));
+
         return new FilterSchema([
             FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky.'),
             self::STATUS => FilterSchema::oneOf(array_column(JobStatus::cases(), 'value'), 'Kde práce je: enquiry poptávka, quoted nabídnuto, agreed domluveno, in_progress probíhá, completed dokončeno, lost ztraceno, cancelled zrušeno.'),
-            self::STATE => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'Rozdělané, nebo hotové: open ještě běží (enquiry, quoted, agreed, in_progress), closed je uzavřená (completed, lost, cancelled).'),
+            self::STATE => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'Rozdělané, nebo hotové: open ještě běží ('.implode(', ', $open).'), closed je uzavřená ('.implode(', ', $closed).').'),
             ...FilterSchema::period('Vznik zakázky'),
         ]);
     }
@@ -124,7 +128,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'job_site_address' => $job->job_site_address,
             'created_at' => $job->created_at === null ? null : IsoTimeRange::instantIn($job->created_at, $timezone),
             // Místnost zákazníka, kam vede „Do místnosti“ z detailu zakázky (#183); `null`, dokud nepsal.
-            'room_id' => JobCustomerRoom::of($job->id),
+            'room_id' => JobCustomerRoom::ofCustomers([$job->customer_person_id])[0] ?? null,
             // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
             // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
             // musí to platit i tady.
@@ -179,7 +183,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             }
         }
         if ($query->filter(self::STATE) !== null) {
-            $open = array_column($this->policy->openStatuses(), 'value');
+            $open = $this->openStatuses();
             $query->filter(self::STATE) === self::OPEN ? $records->whereIn('status', $open) : $records->whereNotIn('status', $open);
         }
         if ($from !== null) {
@@ -190,6 +194,16 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         }
 
         return $records;
+    }
+
+    /**
+     * Hodnoty stavů rozdělané zakázky; jediné místo, odkud je bere filtr i jeho popis.
+     *
+     * @return list<string>
+     */
+    private function openStatuses(): array
+    {
+        return array_column($this->policy->openStatuses(), 'value');
     }
 
     /** Do věty jde název zakázky; stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). */

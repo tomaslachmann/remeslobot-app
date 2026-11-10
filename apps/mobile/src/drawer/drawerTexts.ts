@@ -35,6 +35,10 @@ import { countForm } from '@/text/countForm';
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
  * o starších návštěvách návrh nekreslí, jsou to volby agenta k #914.
  *
+ * Dny (`days`, #290, návrh 10b, 11e): „Dny“ a prázdný stav jsou z návrhu a ze vstupu do šuplíku. Dlaždice
+ * „12 dnů“ (návrh říká „od března“, ale server posílá počet), popisek načítání a věta o nenačtené další
+ * stránce jsou volby agenta k #290.
+ *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
  * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky.
@@ -100,6 +104,11 @@ export const drawerTexts = {
       // TODO(#939): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
       openRoom: 'Do místnosti',
     },
+  },
+  days: {
+    moreFailed: 'Další dny se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+    loading: 'Načítám dny',
+    tile: (count: number) => countForm(count, { zero: 'zatím žádný', one: 'den', few: 'dny', many: 'dnů' }),
   },
   priceList: {
     moreFailed: 'Další položky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',

@@ -61,17 +61,15 @@ final readonly class Days
      * a kroky návrhů, na které rozhovor ukazuje (odkaz na návrh nebo výsledek karty); obojí z kteréhokoli
      * dne, ne jen z toho. Kroky ostatních členů firmy ani kroky bez místa v rozhovoru se nevrací.
      *
-     * Odchozí zprávy bez návrhu (`MessageSteps`) odkaz do rozhovoru nemají, v detailu dne tedy zatím nejsou (otázka pro zakladatele v PR #966).
+     * Pravidlo je jedno pro Dny i deník ({@see Conversation::ownSteps()}). Odchozí zprávy bez návrhu
+     * (`MessageSteps`) odkaz do rozhovoru nemají, v detailu dne ani v deníku tedy zatím nejsou (otázka
+     * pro zakladatele v PR #966 a #971).
      *
      * @return list<AssistantStep>
      */
     private function ownSteps(LocalDate $date): array
     {
-        $day = $this->steps->on($date);
-        $steps = $this->conversation->stepsAmong(array_map(fn (AssistantStep $step) => $step->id, $day));
-        $proposals = $this->conversation->proposalsAmong(array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->proposal_id, $day)))));
-
-        return array_values(array_filter($day, fn (AssistantStep $step) => in_array($step->id, $steps, true) || in_array($step->proposal_id, $proposals, true)));
+        return array_values($this->conversation->ownSteps($this->steps->on($date))->get()->all());
     }
 
     /**

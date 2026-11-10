@@ -541,6 +541,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kroky parťáka po stránkách, od nejnovějšího
+         * @description Číst je mohou všichni aktivní členové firmy.
+         *
+         *     Deník ukazuje, co parťák udělal, navrhl a zahodil, a stejně jako přihrádka Dny jen kroky z rozhovoru
+         *     řemeslníka: kroky a kroky návrhů, na které jeho rozhovor ukazuje. Kroky z rozhovoru kolegy tu nejsou,
+         *     stejně jako odchozí zprávy bez návrhu. `step_kind`
+         *     vybere jen jeden druh kroků. `count` je počet všech kroků výběru, ne jen na stránce. Další
+         *     stránku načte `cursor` z `next_cursor` (krok, před kterým se pokračuje); `null` znamená poslední
+         *     stránku. Vrátit jde jen zprávu, která ještě neodešla: má `message.undo_until` a vrací se
+         *     stejně jako v místnosti.
+         */
+        get: operations["companies.drawer.steps.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1206,6 +1234,14 @@ export interface components {
             customer: {
                 address: string;
                 name: string | null;
+                short_name: string | null;
+                initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
             };
             contacts: {
                 address: string;
@@ -1306,6 +1342,63 @@ export interface components {
         DrawerSectionResource: {
             name: string;
             count?: number;
+        };
+        /** DrawerStepPageResource */
+        DrawerStepPageResource: {
+            items: components["schemas"]["DrawerStepResource"][];
+            count: number;
+            next_cursor: string | null;
+        };
+        /** DrawerStepResource */
+        DrawerStepResource: {
+            id: string;
+            /** @description `did` (udělal), `proposed` (navrhl) nebo `discarded` (zahodil). */
+            kind: components["schemas"]["StepKind"];
+            /** @description Čas zápisu kroku v pásmu firmy (ISO 8601). */
+            at: string;
+            /** @description Odložený příkaz návrhu, který krok provedl nebo neprovedl (`customer_reply`…); `null` u kroku bez příkazu. */
+            command: string | null;
+            command_outcome: components["schemas"]["Outcome"] | null;
+            /** @description Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
+            proposal: {
+                id: string;
+                type: string;
+                outcome: components["schemas"]["SettlementOutcome"] | null;
+            } | null;
+            /** @description Aktuální místnost zákazníka, kterého se krok týká; `null`, když krok zákazníka nemá. */
+            room_id: string | null;
+            customer?: {
+                id: string;
+                name: string | null;
+                short_name: string | null;
+                initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
+                identifier: string | null;
+                unverified_contacts?: {
+                    type: string;
+                    value: string;
+                }[];
+            };
+            /**
+             * @description Zpráva zákazníkovi, kterou krok nese, s aktuálním stavem. `undo_until` je okamžik, do
+             *     kdy ji jde vrátit (`POST …/rooms/{room}/messages/{message}/undo`, jako v místnosti);
+             *     `null`, když už odešla, odejít nemůže, nebo jde kanálem bez okna na vrácení. `null`
+             *     u kroku bez zprávy.
+             */
+            message: {
+                id: string;
+                room_id: string;
+                channel: string;
+                template: string | null;
+                status: components["schemas"]["OutboundStatus"] | null;
+                status_reason: string | null;
+                undo_until: string | null;
+            } | null;
         };
         /** EconomicActivityResource */
         EconomicActivityResource: {
@@ -1569,6 +1662,36 @@ export interface components {
              */
             type: "question";
         };
+        /**
+         * OutboundStatus
+         * @description Stav odchozí zprávy (datový model §9.4). Stejné hodnoty hlídá CHECK `room_messages_status_check`; přechody jsou jen tady ({@see self::canMoveTo()}). Stav „nevysloveno“ pro telefon doplní #45.
+         *     | |
+         *     |---|
+         *     | `queued` <br/> Čeká na konec okna na vrácení, případně tichých hodin. |
+         *     | `undone` <br/> Řemeslník ji vrátil dřív, než odešla. |
+         *     | `dispatching` <br/> Předává se poskytovateli. |
+         *     | `sent` <br/>  |
+         *     | `unknown` <br/> Poskytovatel neodpověděl; nikdy se neposílá znovu naslepo, jen po dohledání nebo souhlasu řemeslníka. |
+         *     | `delivered` <br/>  |
+         *     | `read` <br/>  |
+         *     | `failed` <br/> Neodešla (poskytovatel ji odmítl, nemá kam odejít); kód důvodu od transportu je ve `status_reason`. |
+         *     | `withdrawn` <br/> Dispečer ji před odesláním stáhl (přeověření, strop, stáří), neodešla; důvod je ve `status_reason`. |
+         * @enum {string}
+         */
+        OutboundStatus: "queued" | "undone" | "dispatching" | "sent" | "unknown" | "delivered" | "read" | "failed" | "withdrawn";
+        /**
+         * Outcome
+         * @description | |
+         *     |---|
+         *     | `pending` <br/>  |
+         *     | `ok` <br/>  |
+         *     | `rejected_hard_limit` <br/>  |
+         *     | `rejected_signature` <br/>  |
+         *     | `conflict` <br/>  |
+         *     | `rejected` <br/> Akce příkaz odmítla podle stavu nebo vstupu ({@see Rejection}); kód důvodu je v datech. |
+         * @enum {string}
+         */
+        Outcome: "pending" | "ok" | "rejected_hard_limit" | "rejected_signature" | "conflict" | "rejected";
         /** PhoneRequest */
         PhoneRequest: {
             phone: string;
@@ -1809,6 +1932,12 @@ export interface components {
         SeenRequest: {
             seq: number;
         };
+        /**
+         * SettlementOutcome
+         * @description Jak návrh dopadl, když ho exekutor po rozhodnutí vyřídil. Společný slovník všech druhů návrhů: místnost i rozhovor ukážou „schváleno“, „zamítnuto“, „odpovězeno“, „staženo“, nebo „neprovedeno“, když schválený odložený příkaz odmítla akce (hranice, stav).
+         * @enum {string}
+         */
+        SettlementOutcome: "approved" | "declined" | "answered" | "withdrawn" | "failed";
         /**
          * SignInRequest
          * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
@@ -2773,6 +2902,35 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
+        };
+    };
+    "companies.drawer.steps.index": {
+        parameters: {
+            query?: {
+                step_kind?: components["schemas"]["StepKind"];
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerStepPageResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerStepPageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            422: components["responses"]["ValidationException"];
         };
     };
     health: {

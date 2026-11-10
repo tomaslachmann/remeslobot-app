@@ -59,9 +59,7 @@ final class RoomResource extends JsonResource
         return [
             'id' => $person->id,
             'name' => $person->display_name,
-            'short_name' => $person->short_name,
-            'initial' => $person->initial,
-            'name_forms' => $person->name_forms,
+            ...$person->nameShapes(),
             'identifier' => $person->shownIdentifier(),
             /**
              * @var list<array{type: string, value: string}>

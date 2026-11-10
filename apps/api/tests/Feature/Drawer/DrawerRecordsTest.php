@@ -173,13 +173,31 @@ it('celá zakázka nese stav, zákazníka, kontakty, návštěvy toho, kdo čte,
             'close_note' => null,
             'job_site_address' => 'Na Ořechovce 14, Praha',
             'created_at' => '2026-11-03T10:00:00+01:00',
-            'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková'],
+            'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null],
             'contacts' => [['address' => "people/{$husband}", 'name' => 'Karel Horák', 'note' => 'Manžel, je doma dopoledne.']],
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-11-04T08:00:00+01:00', 'ends_at' => '2026-11-04T09:00:00+01:00']],
             'room_id' => $room,
         ]);
     ApiContract::matches($silent, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+});
+
+it('zákazník v detailu zakázky nese tvary jména od modelu stejně jako místnost; bez nich jsou prázdné a nic se neodvozuje', function () {
+    $named = People::create($this->firm, 'Jana Horáková', '+420777000601');
+    People::run($this->firm, new NamePerson($named, null, ['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou']));
+    $job = Jobs::create($this->firm, $named, 'Podlaha 2026');
+    $unnamed = drawerRecordsJob($this, 'Koupelna 2026');
+
+    $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$job}")->assertOk();
+    $without = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$unnamed}")->assertOk();
+    $room = $this->withToken($this->token)->getJson('/api/companies/'.$this->company.'/rooms/'.Rooms::sms($this->firm, '+420777000601')->roomId)->assertOk();
+
+    expect($read->json('customer.short_name'))->toBe('Horáková')
+        ->and($read->json('customer.name_forms.instrumental'))->toBe('Horákovou')
+        ->and($read->json('customer.short_name'))->toBe($room->json('person.short_name'))
+        ->and($read->json('customer.name_forms'))->toEqual($room->json('person.name_forms'))
+        ->and($without->json('customer'))->toMatchArray(['short_name' => null, 'initial' => null, 'name_forms' => null]);
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
 });
 
@@ -207,7 +225,7 @@ it('výpis čte totéž co Bára: co druh záznamu nedrží, aplikace nedostane'
         ->and($memories->json('items.*.address'))->not->toContain("memories/{$forgotten}");
 });
 
-it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny počet dnů s věcmi, Ceník počet položek, ostatní přihrádky údaj nemají', function () {
+it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny počet dnů s věcmi, Ceník počet položek, Co udělala Bára počet kroků, ostatní přihrádky údaj nemají', function () {
     $entry = fn (): TestResponse => $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
     $counts = fn (TestResponse $response): array => array_column(array_filter($response->json('sections'), fn (array $section) => array_key_exists('count', $section)), 'count', 'name');
 
@@ -215,8 +233,8 @@ it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny
     drawerRecordsJobs($this);
     $busy = $entry();
 
-    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'days' => 0, 'price_list' => 0])
-        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'days' => 0, 'price_list' => 0]);
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'days' => 0, 'price_list' => 0, 'step_log' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'days' => 0, 'price_list' => 0, 'step_log' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });
 

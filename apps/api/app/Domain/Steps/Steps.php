@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
 use App\Support\Time\LocalDate;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Deník parťáka (CONTEXT: Deník): jediný vstup pro zápis kroku. Do deníku jdou jen zápisy
@@ -47,13 +48,24 @@ final readonly class Steps
     /**
      * Všechny kroky firmy z kontextu, které parťák zapsal v den `$date`, od nejstaršího. Jsou celé
      * firmy: komu který patří, říká rozhovor, takže čtenář je smí dostat jen přefiltrované
-     * (přihrádka Dny čte jen kroky z rozhovoru čtenáře). Deník nezávisí na tom, kdo ho čte.
+     * (`Conversation::ownSteps()`). Deník nezávisí na tom, kdo ho čte.
      *
-     * @return list<AssistantStep>
+     * @return Builder<AssistantStep>
      */
-    public function on(LocalDate $date): array
+    public function on(LocalDate $date): Builder
     {
-        return array_values(AssistantStep::query()->where('local_date', (string) $date)->orderBy('created_at')->orderBy('id')->get()->all());
+        return AssistantStep::query()->where('local_date', (string) $date)->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
+     * Kroky firmy z kontextu, volitelně jen druhu `$kind`, bez řazení: základ deníku. Stejně jako
+     * {@see on()} jsou celé firmy a co z nich smí čtenář vidět, zúží rozhovor (`Conversation::ownSteps()`).
+     *
+     * @return Builder<AssistantStep>
+     */
+    public function log(?StepKind $kind = null): Builder
+    {
+        return AssistantStep::query()->when($kind !== null, fn (Builder $steps) => $steps->where('kind', $kind));
     }
 
     /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */

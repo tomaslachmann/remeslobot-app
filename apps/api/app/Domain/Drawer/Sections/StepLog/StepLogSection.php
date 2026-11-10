@@ -5,17 +5,21 @@ namespace App\Domain\Drawer\Sections\StepLog;
 use App\Domain\Actions\Actor;
 use App\Domain\Drawer\Sections\Section;
 
-/** Přihrádka Co udělala Bára (vize 5.7): deník kroků parťáka. Obsah čte #291. */
-final class StepLogSection implements Section
+/**
+ * Přihrádka Co udělala Bára (vize 5.7): deník kroků parťáka. Obsah čte aplikace z výpisu deníku
+ * ({@see StepLog}, #291); na dlaždici je počet kroků, které čtenář v deníku vidí.
+ */
+final readonly class StepLogSection implements Section
 {
+    public function __construct(private StepLog $log) {}
+
     public function name(): string
     {
         return 'step_log';
     }
 
-    /** TODO(#291): údaj na dlaždici přijde s obsahem přihrádky. */
-    public function count(Actor $actor): ?int
+    public function count(Actor $actor): int
     {
-        return null;
+        return $this->log->count();
     }
 }

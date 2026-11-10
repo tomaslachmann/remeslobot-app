@@ -242,6 +242,7 @@ return [
         'Idempotency-Key' => 'klíč požadavku',
         'kind' => 'druh záznamu',
         'cursor' => 'kurzor další stránky',
+        'step_kind' => 'druh kroku',
         'question' => 'otázka',
         'section' => 'přihrádka',
         // Filtry výpisu záznamů šuplíku (#912): parametry dotazu se v kontraktu jmenují `filters[pole]`.

@@ -137,9 +137,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return [
             'address' => $address->toString(),
             'name' => $person->display_name,
-            'short_name' => $person->short_name,
-            'initial' => $person->initial,
-            'name_forms' => $person->name_forms,
+            ...$person->nameShapes(),
             'identifier' => $person->shownIdentifier(),
             'kind' => $person->kind->value,
             'roles' => array_values($person->roles->map(fn (RoleAssignment $role) => $role->role->value)->all()),

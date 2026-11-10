@@ -46,7 +46,7 @@ const floor: Job = {
   close_note: null,
   job_site_address: 'Na Ořechovce 14',
   created_at: '2026-10-29T15:05:00+01:00',
-  customer: { address: 'people/p-1', name: 'Jana Horáková' },
+  customer: { address: 'people/p-1', name: 'Jana Horáková', short_name: null, initial: null, name_forms: null },
   contacts: [],
   visits_count: 2,
   // Server posílá návštěvy od nejnovější.
@@ -85,6 +85,18 @@ it('čte zakázku ze serveru a ukáže název, zákazníka s místem, stav s dat
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
   expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Jana Horáková · Na Ořechovce 14', 'Probíhá', 'od 29. 10.', 'Kroky', 'Návštěva', '29. 10.', 'Návštěva', '8. 11. – 9. 11.', ROOM]);
   expect(spoken(shown)).toEqual(['Probíhá, od 29. 10.', 'Návštěva, hotovo 29. 10.', 'Návštěva, hotovo 8. 11. – 9. 11.']);
+});
+
+it('zákazník s tvarem jména od modelu má dole „Do místnosti s Horákovou“, který otevře tutéž místnost; bez tvaru zůstane „Do místnosti“', async () => {
+  const forms = { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' };
+  const named = await showing({ ...floor, customer: { ...floor.customer, short_name: 'Horáková', initial: 'H', name_forms: forms } });
+  const bare = await showing(floor);
+
+  await tap(buttonNamed(named.screen, 'Do místnosti s Horákovou'));
+
+  expect(buttonNamed(named.screen, ROOM)).toBeUndefined();
+  expect(buttonNamed(bare.screen, ROOM)).toBeDefined();
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', job: JOB } } }]);
 });
 
 it('„Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázku; jen jednou', async () => {
@@ -150,7 +162,7 @@ it('detail otevřený z výsledku hledání nese pilulku „Hledání“, čteč
 });
 
 it('zakázka bez zákazníkova jména, místa, data a návštěv ukáže jen název a stav', async () => {
-  const shown = await showing({ ...floor, status: 'lost', job_site_address: null, created_at: null, customer: { address: 'people/p-1', name: null }, visits_count: 0, visits: [] });
+  const shown = await showing({ ...floor, status: 'lost', job_site_address: null, created_at: null, customer: { address: 'people/p-1', name: null, short_name: null, initial: null, name_forms: null }, visits_count: 0, visits: [] });
 
   expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Ztraceno', ROOM]);
   expect(spoken(shown)).toEqual(['Ztraceno']);

@@ -11,6 +11,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -214,6 +215,8 @@ it('výpis s filtrem mimo schéma druhu je odmítnutí, které říká povolená
 ]);
 
 it('výpis filtruje podle schématu a limit drží v mezích', function () {
+    // Lidé vznikají „dnes“; den ve filtru musí být ten, kdy vznikli, ne pevný den z minulosti (poledne UTC je v pásmu firmy stejný den).
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 12:00', 'UTC'));
     $company = companyWithPeople(['Jan Dvořák', 'Petr Novák']);
     $kinds = recordKindsWithProbe();
     $list = fn (array $filters) => CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed', $filters), Actor::system($company->id)));

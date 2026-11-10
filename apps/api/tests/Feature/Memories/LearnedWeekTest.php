@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Actions\AddMember;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
@@ -130,6 +133,33 @@ it('shrnutí přijde jen po konci týdne a dožene se jen pár hodin', function 
     learnedWeekRun($this, '2026-11-14 00:00:01');
 
     expect(learnedWeekTexts($this))->toBe([]);
+});
+
+it('týden přes změnu času končí v pátek v 18:00 místního času, ne o hodinu vedle', function () {
+    // Týden 23. 10. 18:00 SELČ (16:00 UTC) – 30. 10. 18:00 SEČ (17:00 UTC); v neděli 25. 10. se mění čas.
+    $this->travelTo('2026-10-23 15:59:00');
+    Memories::remember($this->firm, 'Před začátkem týdne.');
+    $this->travelTo('2026-10-23 16:00:00');
+    Memories::remember($this->firm, 'Na začátku týdne.');
+    $this->travelTo('2026-10-30 16:59:00');
+    Memories::remember($this->firm, 'Na konci týdne.');
+
+    learnedWeekRun($this, '2026-10-30 16:30:00');
+    expect(learnedWeekTexts($this))->toBe([]);
+
+    learnedWeekRun($this, '2026-10-30 17:00:00');
+    expect(learnedWeekTexts($this))->toBe([['Na začátku týdne.', 'Na konci týdne.']]);
+});
+
+it('člen, který členství ještě nepřijal, shrnutí nedostane', function () {
+    $pending = Companies::user();
+    app(Actions::class)->run(Actor::system($this->company), new AddMember($pending->id, 'member'));
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekTexts($this))->toBe([['Lepidlo bereme u Nováka.']])
+        ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toBe([$this->user->id]);
 });
 
 it('člen dostane paměť firmy a svoje zvyky, zvyky kolegy ne; jiná firma nic', function () {

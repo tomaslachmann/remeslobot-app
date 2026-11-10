@@ -8,8 +8,8 @@
  * zakladatele ve Storybooku před sloučením #879. Dny říkají totéž co vstup bez dnů.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
- * Se jménem jde i rod: „udělala“ v názvu přihrádky a „neudělala“, „udělala“ v prázdném stavu
- * `stepLog` jsou v ženském rodě jen kvůli výchozímu jménu.
+ * Se jménem jde i rod: „udělala“ v názvu přihrádky a „neudělala“ v prázdném stavu `stepLog`
+ * jsou v ženském rodě jen kvůli výchozímu jménu.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
 
@@ -37,12 +37,12 @@ export const drawerTexts = {
     },
     money: {
       title: 'Peníze',
-      empty: { title: 'Zatím tu žádné peníze nejsou', message: 'Až pošleme první fakturu, uvidíš tu, kdo zaplatil a kdo ti ještě dluží.' },
+      empty: { title: 'Zatím tu není co počítat', message: 'Až pošleme první fakturu, uvidíš tu, kdo zaplatil a kdo ti ještě dluží.' },
     },
     days: { title: 'Dny', empty: noDays },
     notebook: {
       title: 'Zápisník',
-      empty: { title: 'Zápisník je zatím prázdný', message: 'Řekni mi, co si mám zapamatovat nebo co ti mám připomenout, a zapíšu to sem.' },
+      empty: { title: 'Zápisník je zatím prázdný', message: 'Řekni mi, co máš koupit, co udělat nebo co ti mám připomenout, a zapíšu to sem.' },
     },
     priceList: {
       title: 'Ceník',
@@ -54,7 +54,7 @@ export const drawerTexts = {
     },
     stepLog: {
       title: 'Co udělala Bára',
-      empty: { title: 'Zatím jsem nic neudělala', message: 'Každý můj krok se zapíše sem, i s tím, proč jsem ho udělala a jestli jde vrátit.' },
+      empty: { title: 'Zatím jsem za tebe nic neudělala', message: 'Každý můj krok se zapíše sem, i s tím, z čeho vzešel a jestli jde ještě vrátit.' },
     },
   },
 } as const;

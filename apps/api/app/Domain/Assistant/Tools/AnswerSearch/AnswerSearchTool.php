@@ -124,6 +124,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         $cases = [];
 
         // Délku věty, počet záznamů i pád mimo nabídku odmítne už brána podle schématu (`ToolInputStep`).
+        // Takové volání se k nástroji nedostane: nepočítá se do jeho pokusů, ale do stropu volání režimu.
         foreach ($refs as $ref) {
             $address = is_string($ref['address'] ?? null) ? $ref['address'] : '';
 
@@ -181,7 +182,8 @@ final readonly class AnswerSearchTool implements Free, TurnTool
 
     /**
      * Podání neprošlo: Bára dostane návod a další pokus, dokud nějaký má; pak tah končí. Obnovený
-     * tah, který přehrává podání s už zapsaným neúspěchem, za něj druhý pokus neplatí.
+     * tah, který přehrává podání s už zapsaným neúspěchem, za něj druhý pokus neplatí. Registr
+     * rozhodnutí brány se bere z kontejneru až tady: závisí na nástrojích, konstruktorem přijít nemůže.
      */
     private function failed(ToolRun $run, string $guide): ToolOutcome
     {

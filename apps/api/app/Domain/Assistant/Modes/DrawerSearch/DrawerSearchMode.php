@@ -182,9 +182,9 @@ final readonly class DrawerSearchMode implements TurnMode
     /**
      * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, nebo ve větě nechala
      * zástupné místo (bez `answer_search` ho nemá kdo doplnit a řemeslník by četl `{ref:1}`),
-     * dostane řemeslník větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před
-     * voláním, je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění; když jí pokusy na
-     * odpověď došly, dostane řemeslník větu, ať to zkusí jinak.
+     * dostane řemeslník větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá:
+     * co Bára napsala před voláním, je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění;
+     * když jí pokusy na odpověď došly, dostane řemeslník větu, ať to zkusí jinak.
      */
     public function finish(TurnEnd $end): ?FallbackReason
     {

@@ -16,6 +16,7 @@ use App\Domain\Memories\Recall\Touched;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -127,6 +128,35 @@ it('vybaví se nejvýš deset nejnovějších věcí a Bára ví, kolik dalšíc
         ->and(touchedMemories($a, MemoryAudience::firm(), [touchedPerson($svoboda)], $ids))->toEqual(new Recollection([], 0));
 });
 
+it('o kom nebo o čem paměti jsou, zjistí Bára naráz: víc pamětí o témž člověku a zakázce nestojí víc dotazů', function () {
+    $a = Companies::create('Hájek podlahy');
+    $svoboda = People::create($a, 'Petr Svoboda', '777123456');
+    $bathroom = Jobs::create($a, $svoboda, 'Koupelna Svoboda');
+    $remember = function (int $n) use ($a, $svoboda, $bathroom): void {
+        Memories::remember($a, "Svoboda {$n}.", 'person', $svoboda);
+        Memories::remember($a, "Koupelna {$n}.", 'job', $bathroom);
+    };
+    $queries = function () use ($a, $svoboda): array {
+        $count = 0;
+        $counting = true;
+        DB::listen(function () use (&$count, &$counting): void {
+            $count += $counting ? 1 : 0;
+        });
+        $about = touchedMemories($a, MemoryAudience::firm(), [touchedPerson($svoboda)]);
+        $counting = false;
+
+        return [$count, count($about->items)];
+    };
+
+    $remember(1);
+    [$few, $two] = $queries();
+    array_map($remember, range(2, 5));
+    [$many, $ten] = $queries();
+
+    expect([$two, $ten])->toBe([2, 10])
+        ->and($many)->toBe($few);
+});
+
 it('zapomenuté, nahrazené opravou ani prošlé se nevybaví', function () {
     $a = Companies::create('Hájek podlahy');
     $svoboda = People::create($a, 'Petr Svoboda', '777123456');
@@ -189,7 +219,7 @@ it('hranice posluchače platí i při dotyku: zákazník slyší jen potvrzená 
             ->about(MemoryAudience::firm(), CarbonImmutable::now(), [touchedPerson($svoboda)]))), 1))->toBe(['podle modulu', 'podle modulu']);
 });
 
-it('řeč na řemeslníka, na nic nebo na někoho, kdo ve firmě není, nevybaví nic', function () {
+it('řeč na řemeslníka, na nic, na někoho, kdo ve firmě není, nebo na subjekt bez modulu nevybaví nic', function () {
     [$a, $b] = Companies::two();
     $franta = Proposals::tradesman($a);
     $foreign = People::create($b, 'Petr Svoboda', '777123456');
@@ -201,6 +231,7 @@ it('řeč na řemeslníka, na nic nebo na někoho, kdo ve firmě není, nevybav�
     expect(touchedMemories($a, MemoryAudience::member($franta), [new Touched(MemorySubject::Tradesman, $franta)]))->toEqual($nothing)
         ->and(touchedMemories($a, MemoryAudience::member($franta), []))->toEqual($nothing)
         ->and(touchedMemories($a, MemoryAudience::member($franta), [touchedPerson($foreign), touchedJob((string) Str::uuid7())]))->toEqual($nothing)
+        ->and(CompanyContext::run($a->id, fn () => (new Recollections(new RecallSubjects([])))->about(MemoryAudience::member($franta), CarbonImmutable::now(), [touchedPerson($foreign)])))->toEqual($nothing)
         ->and(fn () => new Touched(MemorySubject::Person, 'svoboda'))->toThrow(InvalidArgumentException::class);
 });
 

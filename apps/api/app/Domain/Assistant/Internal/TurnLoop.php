@@ -20,6 +20,7 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Assistant\TurnHandoff;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -34,7 +35,8 @@ use InvalidArgumentException;
  * volání modelu (kodekem portu, {@see TurnRestore}), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
  *
  * Konec tahu předá režim ({@see TurnMode::finish()}). Když odpověď vrátí s výtkou (#923), dostane ji
- * Bára jako další zprávu tahu a smyčka běží dál, i s nástroji, dokud režim konec nepřijme.
+ * Bára jako další zprávu tahu a smyčka běží dál, i s nástroji, dokud režim konec nepřijme; nejvýš
+ * {@see self::MAX_RETURNED_ANSWERS}krát, pak tah skončí zálohou stropu vrácených odpovědí.
  *
  * Co řemeslník dopíše, než tah znovu zavolá model ({@see TurnMode::takesInputsMidTurn()}), přijde
  * jako další zpráva uživatele v obalu vrstvy 6 a řemeslník dostane jednu odpověď (#844). Rozsah
@@ -48,6 +50,14 @@ use InvalidArgumentException;
  */
 final readonly class TurnLoop
 {
+    /**
+     * Kolikrát nejvýš smí režim v jednom tahu vrátit odpověď k přepsání ({@see TurnFinish::retry()}).
+     * Kolikrát vracet, rozhoduje režim; jádro jen hlídá, aby další pokusy neplatily volání modelu bez
+     * konce, obdobně stropu nástrojů. Dva: nejvíc, co dnes režim potřebuje, je jeden další pokus
+     * (kontrola částek v rozhovoru), druhý je rezerva, aby pojistka nebyla jeho pravidlem.
+     */
+    public const int MAX_RETURNED_ANSWERS = 2;
+
     public function __construct(
         private TurnAsk $ask,
         private TurnJournal $journal,
@@ -133,9 +143,16 @@ final readonly class TurnLoop
             if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
                 return;
             }
-            $finish = $mode->finish(new TurnEnd($turn, $inputs, $reply, $this->journal->steps($turn)->returnedAnswers($replySeq)));
+            $returned = $this->journal->steps($turn)->returnedAnswers($replySeq);
+            $finish = $mode->finish(new TurnEnd($turn, $inputs, $reply, $returned));
 
+            if ($finish->retry !== null && $returned >= self::MAX_RETURNED_ANSWERS) {
+                $finish = TurnFinish::fallBack(FallbackReason::RetryLimit);
+            }
             if ($finish->retry !== null) {
+                if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+                    return;
+                }
                 [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
             }
         } while ($finish->retry !== null);

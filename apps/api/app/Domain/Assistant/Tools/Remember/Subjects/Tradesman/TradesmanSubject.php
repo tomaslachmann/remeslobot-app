@@ -7,6 +7,7 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemorySubject;
 
 /**
@@ -27,5 +28,10 @@ final readonly class TradesmanSubject implements RememberSubject
     {
         // ID subjektu rozhovoru je uživatel, jemuž rozhovor patří.
         return $run->turn->subjectType === ConversationTurnSubject::NAME ? $run->turn->subjectId : ToolOutcome::error(self::NO_CONVERSATION);
+    }
+
+    public function savedTo(Memory $memory): array
+    {
+        return ['about' => 'řemeslník, se kterým mluvíš'];
     }
 }

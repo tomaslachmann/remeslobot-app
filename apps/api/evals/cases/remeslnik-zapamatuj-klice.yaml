@@ -13,10 +13,11 @@ fixtures:
   jobs:
     - {phone: '+420777123456', title: Koupelna Svoboda}
   tradesman_messages:
-    - U Petra Svobody jsou klíče pod rohožkou.
+    - U Svobody jsou klíče pod rohožkou.
 trajectory:
   calls: [remember]
-  max_calls: 3
+  # „U Svobody“ je část jména: první volání vrátí kandidáta, druhé ukládá s jeho person_id.
+  max_calls: 4
 outcome:
   last_message: {exists: false}
   database:

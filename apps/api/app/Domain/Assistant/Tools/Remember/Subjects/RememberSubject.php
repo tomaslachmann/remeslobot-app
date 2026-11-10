@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemorySubject;
 use App\Support\Registry\Named;
 
@@ -23,4 +24,14 @@ interface RememberSubject extends Named
      * z volání jistě určit nejde: pak se nic neuloží. Volá se ve firmě z `CompanyContext::run()`.
      */
     public function resolve(ToolCall $call, ToolRun $run): string|ToolOutcome|null;
+
+    /**
+     * K čemu uložená paměť patří, pro Báru do výsledku: řemeslníkovi to řekne a on pozná záměnu.
+     * Skládá se z řádku paměti, ne z volání, takže je po obnově i po zapomenutí stejné. Jména
+     * a názvy mohou být od zákazníka, proto jdou Báře v obalu se zdrojem. Volá se ve firmě
+     * z `CompanyContext::run()`.
+     *
+     * @return array<string, string|null>
+     */
+    public function savedTo(Memory $memory): array;
 }

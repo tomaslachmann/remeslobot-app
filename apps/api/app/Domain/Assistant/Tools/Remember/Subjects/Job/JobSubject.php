@@ -10,6 +10,8 @@ use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Jobs\Job;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemorySubject;
 
 /**
@@ -23,7 +25,7 @@ final readonly class JobSubject implements RememberSubject
 
     private const string MANY_JOBS = 'Nic se neuložilo. Člověk má víc otevřených zakázek: když je z řemeslníkovy věty jasné, které se to týká, pošli remember znovu s jejím job_id, jinak se ho zeptej.';
 
-    private const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Nic se neuložilo; pošli remember znovu bez job_id.';
+    private const string NOT_OPEN_JOB = 'Tahle zakázka není mezi otevřenými zakázkami toho člověka. Nic se neuložilo; pošli remember znovu bez job_id.';
 
     public function __construct(private PersonSubject $person) {}
 
@@ -51,5 +53,12 @@ final readonly class JobSubject implements RememberSubject
             // Název zakázky může být od zákazníka, proto jde Báře v obalu se zdrojem.
             default => new ToolOutcome(SourcedResult::of(RememberTool::NAME, ['jobs' => $open])->text."\n\n".self::MANY_JOBS),
         };
+    }
+
+    public function savedTo(Memory $memory): array
+    {
+        $job = Job::query()->with('customer')->find($memory->job_id);
+
+        return ['about' => 'zakázka', 'title' => $job?->title, 'customer' => $job?->customer?->display_name];
     }
 }

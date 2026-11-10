@@ -11,11 +11,13 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
+use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Support\Tenancy\CompanyContext;
@@ -43,7 +45,7 @@ final readonly class RememberTool implements TurnTool
     /** TODO(#261): co se týká zákazníka nebo peněz, půjde jako návrh dohody (`propose_rule`). */
     public const string NOT_YET = 'Nic se neuložilo. Tohle se týká zákazníka nebo peněz a to si zatím zapsat neumíš. Řekni to řemeslníkovi po pravdě a neslibuj, že se tím budeš řídit.';
 
-    public const string REMEMBERED = 'Zapamatováno.';
+    public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
 
     private const string DESCRIPTION = 'Zapamatuješ si drobnost, kterou ti řemeslník řekl: fakt, jeho zvyk, nebo jeho slovo. '
         .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, nebo jde o peníze, drobnost není: '
@@ -61,7 +63,7 @@ final readonly class RememberTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'subject' => ['type' => 'string', 'enum' => $this->subjects->names(), 'description' => 'O kom nebo o čem to je: person o člověku (zvonit dvakrát, mají psa), job o zakázce (klíče jsou pod rohožkou), tradesman o řemeslníkovi, se kterým mluvíš (mezi 12 a 13 má klid), none když k ničemu z toho nepatří.'],
+                'subject' => ['type' => 'string', 'enum' => $this->subjects->names(), 'description' => 'O kom nebo o čem to je: person o člověku (zvonit dvakrát, mají psa), job o zakázce (klíče jsou pod rohožkou), tradesman o řemeslníkovi, se kterým mluvíš, i jeho slovník (mezi 12 a 13 má klid, kolínko = přechodová lišta), none když k ničemu z toho nepatří.'],
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'U person a job: celé jméno člověka nebo zákazníka zakázky v 1. pádě, nebo tolik z něj, kolik řemeslník řekl.'],
                 'person_id' => ['type' => 'string', 'description' => 'ID člověka z předchozího výsledku s kandidáty.'],
                 'job_id' => ['type' => 'string', 'description' => 'ID zakázky z předchozího výsledku, když jich má zákazník víc.'],
@@ -102,7 +104,7 @@ final readonly class RememberTool implements TurnTool
         $actions = app(Actions::class);
         $earlier = $actions->completed($run->actor(), RememberMemory::class, $run->idempotencyKey);
         if ($earlier !== null) {
-            return self::outcome($earlier);
+            return $this->outcome($earlier, $run);
         }
         $subject = $this->subjects->find(self::text($call->input['subject'] ?? null));
         if ($subject === null) {
@@ -113,17 +115,30 @@ final readonly class RememberTool implements TurnTool
             return $subjectId;
         }
 
-        return self::outcome($actions->run(
+        return $this->outcome($actions->run(
             $run->actor(),
             new RememberMemory($subject->name(), $subjectId, self::text($call->input['kind'] ?? null), self::text($call->input['text'] ?? null), MemoryOrigin::Said->value),
             $run->idempotencyKey,
-        ));
+        ), $run);
     }
 
-    /** Text je z výsledku akce, takže je po obnově stejný. */
-    private static function outcome(Result $result): ToolOutcome
+    /**
+     * Výsledek říká, k čemu se paměť uložila, podle jejího řádku: po obnově i po zapomenutí je
+     * stejný, protože kostra paměti subjekt drží dál.
+     */
+    private function outcome(Result $result, ToolRun $run): ToolOutcome
     {
-        return ToolOutcome::fromAction($result, $result->ok() ? self::REMEMBERED : "Nic se neuložilo: {$result->reason}");
+        if (! $result->ok()) {
+            return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
+        }
+        $savedTo = CompanyContext::run($run->turn->companyId, function () use ($result): ?array {
+            $id = $result->data['memory_id'] ?? null;
+            $memory = is_string($id) ? Memory::query()->whereKey($id)->first() : null;
+
+            return $memory === null ? null : $this->subjects->get($memory->subject_type->value)->savedTo($memory);
+        });
+
+        return ToolOutcome::fromAction($result, $savedTo === null ? self::REMEMBERED : SourcedResult::of(self::NAME, ['saved_to' => $savedTo])->text."\n\n".self::REMEMBERED);
     }
 
     private static function text(mixed $value): string

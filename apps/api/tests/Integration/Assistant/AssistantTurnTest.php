@@ -299,7 +299,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
     $prompt = $model->prompts()[0];
 
     expect($prompt->stablePrefix[1]->text)->toStartWith("Testovací režim řemeslníka.\n")
-        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_week_schedule', 'list_visits', 'lookup', 'name_person', 'withdraw_proposal', 'write_note'])
+        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_week_schedule', 'list_visits', 'lookup', 'name_person', 'remember', 'withdraw_proposal', 'write_note'])
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
         ->and(TradesmanTestMode::$ended)->toHaveCount(1)

@@ -17,6 +17,11 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Memories\MemoryAudience;
+use App\Domain\Memories\MemorySubject;
+use App\Domain\Memories\Recall\Recalled;
+use App\Domain\Memories\Recall\Recollections;
+use App\Domain\Memories\Recall\Touched;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -334,6 +339,54 @@ it('zápis, který akce odmítne, Báře řekne, že se nic neuložilo, a proč'
     expect($result['error'])->toBeTrue()
         ->and($result['text'])->toStartWith('Nic se neuložilo: Paměť je neprázdný text')
         ->and(Memories::count($scene->company))->toBe(0);
+});
+
+it('oprava přes replaces nahradí starou paměť: Bára drží a příště ví jen novou', function () {
+    $scene = Appointments::scene();
+    [, $job] = svoboda($scene);
+    $old = Memories::id(Memories::remember($scene->company, KEYS, 'job', $job, actor: $scene->tradesman()));
+
+    $result = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda', 'text' => 'Klíče jsou u sousedky.', 'replaces' => "memories/{$old}"]);
+    $next = TradesmanTurns::ask($scene, 'Co mám zítra?', [Reply::withText('Zítra nic.')])->prompts()[0];
+    $held = app(Recollections::class);
+    $recalled = CompanyContext::run($scene->company->id, fn () => $held->about(MemoryAudience::member($scene->workerId), CarbonImmutable::now(), [new Touched(MemorySubject::Job, $job)]));
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toContain(RememberTool::REMEMBERED)
+        ->and(array_column(storedMemories($scene->company), 'supersedes_id', 'text'))->toBe([KEYS => null, 'Klíče jsou u sousedky.' => $old])
+        ->and(Memories::stored($scene->company, $old)['forgotten_at'])->not->toBeNull()
+        ->and(array_map(fn (Recalled $one) => $one->text, $recalled->items))->toBe(['Klíče jsou u sousedky.'])
+        ->and(json_encode($next->stablePrefix, JSON_UNESCAPED_UNICODE))->not->toContain(KEYS);
+});
+
+it('opravit jde jen paměť, kterou Bára před řemeslníkem drží; jinak se nic neuloží', function (Closure $replaces) {
+    $scene = Appointments::scene();
+
+    $result = rememberCall($scene, ['subject' => 'none', 'text' => 'Kolínko je rohová lišta.', 'replaces' => $replaces($scene)]);
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toStartWith(RememberTool::NOTHING_REPLACED)
+        ->and(array_column(storedMemories($scene->company), 'text'))->not->toContain('Kolínko je rohová lišta.')
+        ->and(array_column(storedMemories($scene->company), 'forgotten_at'))->each->toBeNull();
+})->with([
+    'zvyk kolegy z téže firmy' => [function (Appointments $scene) {
+        $colleague = Companies::user();
+        Companies::addMember($scene->company, $colleague);
+
+        return 'memories/'.Memories::id(Memories::remember($scene->company, 'Kolínko je přechodová lišta.', 'tradesman', $colleague->id, 'vocabulary', actor: $scene->tradesman()));
+    }],
+    'paměť jiné firmy' => [fn () => 'memories/'.Memories::id(Memories::remember(Companies::create('Cizí firma'), 'Kolínko je přechodová lišta.'))],
+    'adresa jiného druhu záznamu' => [fn (Appointments $scene) => 'jobs/'.$scene->jobId],
+    'není to adresa' => [fn () => 'to o kolínku'],
+]);
+
+it('prázdné replaces nic neopravuje: paměť se uloží jako nová', function () {
+    $scene = Appointments::scene();
+
+    $result = rememberCall($scene, ['subject' => 'none', 'text' => 'Sběrný dvůr má v pátek otevřeno do dvanácti.', 'replaces' => ' ']);
+
+    expect($result['text'])->toContain(RememberTool::REMEMBERED)
+        ->and(array_column(storedMemories($scene->company), 'supersedes_id'))->toBe([null]);
 });
 
 it('riziko nese zápis paměti: za řemeslníka bez potvrzení, zákazník nikdy', function () {

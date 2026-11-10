@@ -82,6 +82,8 @@ function approvedActionClasses(): array
         'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
+        // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.
+        'App\Domain\Drawer\Searches\Actions\CancelDrawerSearch' => ['customer_never', 'free'],
         // Otázka z lišty v Šuplíku (#848): založí hledání a tah, ven nejde nic; strana zákazníka se do šuplíku neptá.
         'App\Domain\Drawer\Searches\Actions\StartDrawerSearch' => ['customer_never', 'free'],
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,

@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $attempts
  * @property string|null $error
  * @property CarbonImmutable|null $reopened_at odpověď tahu se zastavila, jeho vstupy zase čekají na odpověď
+ * @property CarbonImmutable|null $cancelled_at řemeslník vstup tahu zrušil: model se už nevolá, odpověď se neuloží
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  */
@@ -75,6 +76,7 @@ final class TurnRecord extends Model
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
             'reopened_at' => 'immutable_datetime',
+            'cancelled_at' => 'immutable_datetime',
         ];
     }
 }

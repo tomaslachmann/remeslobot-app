@@ -44,6 +44,11 @@ final readonly class PersonRecall implements RecallSubject
         return $memory->person?->shownName();
     }
 
+    public function subjectId(Memory $memory): ?string
+    {
+        return $memory->person_id;
+    }
+
     public function namedFrom(): array
     {
         return ['person.identifiers'];

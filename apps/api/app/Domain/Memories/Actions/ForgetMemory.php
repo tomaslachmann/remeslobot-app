@@ -30,7 +30,7 @@ use Carbon\CarbonImmutable;
  * Opakované zapomenutí nic nezmění a nezapíše událost. Zapomíná, kdo jedná za řemeslníka;
  * zákazník paměť nezmění (`CustomerNever`).
  *
- * TODO(#285): akci volá nástroj `forget_memory`, až Bára paměti uvidí; do té doby ji nevolá nikdo.
+ * Volá ji nástroj `forget_memory` v režimu `tradesman` (#905).
  */
 final readonly class ForgetMemory implements Action, CustomerNever, FreeForUser
 {

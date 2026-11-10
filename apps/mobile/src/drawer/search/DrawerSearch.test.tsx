@@ -9,7 +9,7 @@ import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordRow } from '../records/recordSource';
 import { DrawerSectionScreen } from '../section/DrawerSectionScreen';
@@ -44,9 +44,12 @@ const NOT_FOUND = 'V šuplíku nic takového není.';
 const FALLBACK = 'Teď jsem to nedohledala, zkus to říct jinak.';
 const RESULT = (id: string) => ({ pathname: '/(app)/companies/[company]/drawer/searches/[search]', params: { company: COMPANY, search: id } });
 
-const record = (address: string, title: string, subtitle: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status: null });
+const record = (address: string, title: string, subtitle: string | null = null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status });
 const novak = record('people/7', 'Pavel Novák', 'Petřiny');
 const invoice = record('documents/41', '2026-041', '8. 10. 2026');
+const terrace = record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress');
+/** Detail zakázky z výsledku hledání nese, odkud přišel, ať ho „Hledání“ vrátí na odpověď. */
+const JOB = { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '3', from: 'search' } };
 
 const searching = (overrides: Partial<DrawerSearch> = {}): DrawerSearch => ({ id: 'search-1', question: QUESTION, section: 'documents', state: 'searching', status_text: null, answer: null, ...overrides });
 const done = (records: RecordRow[], sentence = SENTENCE) => searching({ state: 'done', answer: { sentence, records } });
@@ -219,6 +222,38 @@ it('zrušené hledání nemá odpověď: zůstane otázka, jde se zeptat znovu a
   expect(nativeSystem.announcements).toEqual([]);
   expect(field(shown)?.props.editable).toBe(true);
   expect(reads(shown)).toHaveLength(1);
+});
+
+it('nalezená zakázka nese slovo stavu a ťuknutí otevře její detail, jen jednou; ani „Šuplík“ hned po něm už nic nepošle', async () => {
+  const shown = await result(done([terrace, novak]));
+
+  expect(heard(shown)).toContain('Terasa, Novák, Řevnice, Probíhá');
+
+  await tap(buttonNamed(shown.screen, 'Terasa, Novák, Řevnice, Probíhá'));
+  await tap(buttonNamed(shown.screen, 'Terasa, Novák, Řevnice, Probíhá'));
+  await tap(buttonNamed(shown.screen, 'Zpět do šuplíku'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: JOB }]);
+});
+
+it('zakázka se stavem, který aplikace nezná, slovo nemá a detail otevře', async () => {
+  const shown = await result(done([record('jobs/3', 'Terasa', null, 'paused')]));
+
+  await tap(buttonNamed(shown.screen, 'Terasa'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: JOB }]);
+});
+
+it.each([
+  ['druhu, který detail ještě nemá', novak, 'Pavel Novák, Petřiny'],
+  ['druhu, který aplikace nezná', record('warehouse/2', 'Prkna modřín', '14 m²', 'in_stock'), 'Prkna modřín, 14 m²'],
+])('záznam %s nic neshodí: ukáže se a přečte, ale není tlačítko a nikam nevede', async (_what, row, label) => {
+  const shown = await result(done([row]));
+  const line = byLabel(shown.screen, label);
+
+  expect(line).toBeDefined();
+  expect([line?.props.accessibilityRole, line?.props.onPress]).toEqual([undefined, undefined]);
+  expect(byType(shown.screen, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
 });
 
 it.each([null, 'warehouse'])('u otázky mimo přihrádku, kterou aplikace zná (%s), lišta říká „Hledám v šuplíku…“', async (name) => {

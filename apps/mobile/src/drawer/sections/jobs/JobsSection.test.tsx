@@ -66,6 +66,11 @@ const open = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen co
 
 type Shown = Awaited<ReturnType<typeof open>>;
 const asked = ({ server }: Shown) => server.requests.map(({ method, path, query }) => ({ method, path, query }));
+/** Kurzory čtení rozdělaných v pořadí, jak odešla; první stránka kurzor nemá. */
+const openCursors = (shown: Shown) =>
+  asked(shown)
+    .filter(({ query }) => query['filters[state]'] === 'open')
+    .map(({ query }) => query.cursor);
 const read = (query: Record<string, string>) => ({ method: 'GET', path: RECORDS_PATH, query: { kind: 'jobs', ...query } });
 const rows = ({ screen }: Shown) => readableOf(screen).map((node) => node.props.accessibilityLabel);
 const chosen = ({ screen }: Shown) =>
@@ -76,16 +81,16 @@ const switchTo = async (shown: Shown, label: string) => {
   await tap(byLabel(shown.screen, label));
   await settle();
 };
-/** Odpovídá podle filtru `state`, ať test nezávisí na pořadí požadavků. */
-const serving = (byState: Record<string, RecordPage>) => (request: Recorded) => ({ status: 200, body: byState[request.query['filters[state]'] ?? ''] });
+/** Odpovídá podle filtru `state`, ať test nezávisí na pořadí požadavků; pohled, který test neuvádí, je prázdný. */
+const serving = (byState: Record<string, RecordPage>) => (request: Recorded) => ({ status: 200, body: byState[request.query['filters[state]'] ?? ''] ?? page([]) });
+const BOTH_VIEWS = [read({ 'filters[state]': 'open' }), read({ 'filters[state]': 'closed' })];
 
-it('otevře se na rozdělaných: čte je ze serveru a řádek řekne název, zákazníka s místem a slovo stavu', async () => {
+it('otevře se na rozdělaných a řádek řekne název, zákazníka s místem a slovo stavu', async () => {
   const shown = await open(serving({ open: page([vinyl, floor, kitchen]) }));
 
-  expect(asked(shown)).toEqual([read({ 'filters[state]': 'open' })]);
-  expect(chosen(shown)).toEqual([['Rozdělané', true], ['Hotové', false]]);
+  expect(chosen(shown)).toEqual([['Rozdělané · 3', true], ['Hotové · 0', false]]);
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
-  expect(textsOf(shown.screen)).toEqual(['Šuplík', 'Zakázky', 'Rozdělané', 'Hotové', 'Pokládka vinylu', 'Svoboda, Bubeneč', 'Probíhá', 'Podlaha 2026', 'Horáková', 'Nabídnuto', 'Obhlídka kuchyně', 'Poptávka']);
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', 'Zakázky', 'Rozdělané · 3', 'Hotové · 0', 'Pokládka vinylu', 'Svoboda, Bubeneč', 'Probíhá', 'Podlaha 2026', 'Horáková', 'Nabídnuto', 'Obhlídka kuchyně', 'Poptávka']);
 });
 
 it('přepínač pro čtečku řekne, co se přepíná', async () => {
@@ -94,21 +99,42 @@ it('přepínač pro čtečku řekne, co se přepíná', async () => {
   expect(byLabel(screen, 'Které zakázky chceš vidět')?.props.accessibilityRole).toBe('radiogroup');
 });
 
-it('„Hotové“ čte uzavřené zakázky; ztracená a zrušená jsou mezi nimi se svým slovem', async () => {
-  const shown = await open(serving({ open: page([vinyl]), closed: page([job(9, 'Koupelna', 'completed'), job(8, 'Terasa', 'lost'), job(7, 'Plot', 'cancelled')]) }));
+it('přepínač u každého pohledu řekne počet zakázek ze serveru, i těch na dalších stránkách; oba pohledy čte hned při otevření', async () => {
+  const shown = await open(serving({ open: page([vinyl], 'cursor-2', 3), closed: page([job(9, 'Koupelna', 'completed')], 'cursor-9', 41) }));
+
+  expect(asked(shown)).toEqual(BOTH_VIEWS);
+  expect(chosen(shown)).toEqual([['Rozdělané · 3', true], ['Hotové · 41', false]]);
+
+  await switchTo(shown, 'Hotové · 41');
+
+  expect(chosen(shown)).toEqual([['Rozdělané · 3', false], ['Hotové · 41', true]]);
+});
+
+it('pohled, který se nenačetl, je v přepínači bez počtu a po přepnutí to přihrádka řekne', async () => {
+  const shown = await open((request) => (request.query['filters[state]'] === 'open' ? { status: 200, body: page([vinyl]) } : 'network'));
+
+  expect(chosen(shown)).toEqual([['Rozdělané · 1', true], ['Hotové', false]]);
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
 
   await switchTo(shown, 'Hotové');
 
-  expect(asked(shown)).toEqual([read({ 'filters[state]': 'open' }), read({ 'filters[state]': 'closed' })]);
-  expect(chosen(shown)).toEqual([['Rozdělané', false], ['Hotové', true]]);
+  expect(textsOf(shown.screen)).toContain(networkFailure.message);
+  expect(buttonNamed(shown.screen, RETRY)).toBeDefined();
+});
+
+it('„Hotové“ čte uzavřené zakázky; ztracená a zrušená jsou mezi nimi se svým slovem', async () => {
+  const shown = await open(serving({ open: page([vinyl]), closed: page([job(9, 'Koupelna', 'completed'), job(8, 'Terasa', 'lost'), job(7, 'Plot', 'cancelled')]) }));
+
+  await switchTo(shown, 'Hotové · 3');
+
   expect(rows(shown)).toEqual(['Koupelna, Dokončeno', 'Terasa, Ztraceno', 'Plot, Zrušeno']);
 });
 
 it('návrat na „Rozdělané“ ukáže rozdělané znovu', async () => {
   const shown = await open(serving({ open: page([vinyl]), closed: page([job(9, 'Koupelna', 'completed')]) }));
 
-  await switchTo(shown, 'Hotové');
-  await switchTo(shown, 'Rozdělané');
+  await switchTo(shown, 'Hotové · 1');
+  await switchTo(shown, 'Rozdělané · 1');
 
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá']);
 });
@@ -141,7 +167,7 @@ it('bez rozdělaných Bára řekne, jak zakázka vznikne; bez hotových, že se 
 
   expect(rows(shown)).toEqual([EMPTY_OPEN]);
 
-  await switchTo(shown, 'Hotové');
+  await switchTo(shown, 'Hotové · 0');
 
   expect(rows(shown)).toEqual([EMPTY_CLOSED]);
   expect(buttonNamed(shown.screen, MORE)).toBeUndefined();
@@ -156,7 +182,7 @@ it('„Ukázat další“ je jen s další stránkou: načte ji kurzorem se stej
   await tap(buttonNamed(shown.screen, MORE));
   await settle();
 
-  expect(asked(shown)).toEqual([read({ 'filters[state]': 'open' }), read({ 'filters[state]': 'open', cursor: 'cursor-2' })]);
+  expect(asked(shown)).toEqual([...BOTH_VIEWS, read({ 'filters[state]': 'open', cursor: 'cursor-2' })]);
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
   expect(buttonNamed(shown.screen, MORE)).toBeUndefined();
 });
@@ -195,7 +221,7 @@ it('když další stránka spadne, Bára to řekne u tlačítka i čtečce, řá
   await tap(buttonNamed(shown.screen, RETRY));
   await settle();
 
-  expect(asked(shown).map(({ query }) => query.cursor)).toEqual([undefined, 'cursor-2', 'cursor-2']);
+  expect(openCursors(shown)).toEqual([undefined, 'cursor-2', 'cursor-2']);
   expect(textsOf(shown.screen)).not.toContain(MORE_FAILED);
   expect(buttonNamed(shown.screen, RETRY)).toBeUndefined();
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
@@ -219,7 +245,7 @@ async function afterFailedMore(later: (request: Recorded) => Reply | Promise<Rep
 
 it('obnovení výpisu po spadlé další stránce neukáže starou chybu nahoře jako novou; po obnovení věta zmizí', async () => {
   let release: (reply: Reply) => void = () => undefined;
-  const shown = await afterFailedMore(() => new Promise<Reply>((resolve) => (release = resolve)));
+  const shown = await afterFailedMore((request) => (request.query['filters[state]'] === 'open' ? new Promise<Reply>((resolve) => (release = resolve)) : { status: 200, body: page([]) }));
 
   await act(async () => void shown.client.invalidateQueries());
   await settle();
@@ -239,8 +265,8 @@ it('obnovení výpisu po spadlé další stránce neukáže starou chybu nahoře
 it('přepnutí na „Hotové“ a zpět po spadlé další stránce nahoře žádnou chybu neukáže', async () => {
   const shown = await afterFailedMore((request) => (request.query['filters[state]'] === 'open' ? new Promise<Reply>(() => undefined) : { status: 200, body: page([]) }));
 
-  await switchTo(shown, 'Hotové');
-  await switchTo(shown, 'Rozdělané');
+  await switchTo(shown, 'Hotové · 0');
+  await switchTo(shown, 'Rozdělané · 3');
 
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
   expect(textsOf(shown.screen).filter((text) => text === RETRY)).toHaveLength(1);
@@ -266,7 +292,7 @@ it('bez signálu o spadlé další stránce mlčí, řekne to lišta: věta nen�
   await tap(buttonNamed(shown.screen, MORE));
   await settle();
 
-  expect(asked(shown).map(({ query }) => query.cursor)).toEqual([undefined, 'cursor-2']);
+  expect(openCursors(shown)).toEqual([undefined, 'cursor-2']);
   expect(textsOf(shown.screen)).not.toContain(MORE_FAILED);
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
   expect(textsOf(shown.screen)).not.toContain(RETRY);
@@ -278,7 +304,7 @@ it('bez signálu o spadlé další stránce mlčí, řekne to lišta: věta nen�
 it('každý pohled stránkuje zvlášť: další stránka hotových nese filtr hotových', async () => {
   const shown = await open((request) => ({ status: 200, body: request.query.cursor ? page([job(8, 'Terasa', 'lost')]) : page([job(9, 'Koupelna', 'completed')], 'cursor-closed', 2) }));
 
-  await switchTo(shown, 'Hotové');
+  await switchTo(shown, 'Hotové · 2');
   await tap(buttonNamed(shown.screen, MORE));
   await settle();
 

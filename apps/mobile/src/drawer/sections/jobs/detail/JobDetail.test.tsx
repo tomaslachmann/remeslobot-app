@@ -1,12 +1,13 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
+import { minimumTouchTarget } from '@/ui/theme';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { JobDetailScreen } from './JobDetailScreen';
 import type { Job } from './useJob';
@@ -56,12 +57,12 @@ const floor: Job = {
 type Reply = { status: number; body?: unknown } | 'network';
 
 /** Otevře detail zakázky nad falešným serverem, který odpovídá podle `reply`. */
-async function open(reply: (request: Recorded) => Reply | Promise<Reply>) {
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search') {
   const { server, services } = fakeServices(reply);
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
-      <JobDetailScreen companyId={COMPANY} jobId={JOB} />
+      <JobDetailScreen companyId={COMPANY} jobId={JOB} origin={origin} />
     </QueryClientProvider>,
   );
   await settle();
@@ -95,6 +96,32 @@ it('„Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázk
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', job: JOB } } }]);
 });
 
+const stepButtons = ({ screen }: Shown) => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith('Návštěva'));
+
+it('ťuknutí na krok otevře rozhovor u té věci stejnou cestou jako „Do místnosti“; druhé ťuknutí druhý neotevře', async () => {
+  const shown = await showing(floor);
+
+  await tap(stepButtons(shown)[0]);
+  await tap(stepButtons(shown)[1]);
+  await tap(buttonNamed(shown.screen, ROOM));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', job: JOB } } }]);
+});
+
+it('čtečka ohlásí každý krok jako tlačítko a jeho cíl sedí na palec', async () => {
+  const shown = await showing(floor);
+
+  expect(stepButtons(shown).map((node) => node.props.accessibilityLabel)).toEqual(['Návštěva, hotovo 29. 10.', 'Návštěva, hotovo 8. 11. – 9. 11.']);
+  expect(stepButtons(shown).every((node) => (node.props.style as { minHeight?: number }[]).some(({ minHeight = 0 }) => minHeight >= minimumTouchTarget))).toBe(true);
+});
+
+it('zakázka bez místnosti má kroky jen čtené, ne tlačítka', async () => {
+  const shown = await showing({ ...floor, room_id: null });
+
+  expect(stepButtons(shown)).toEqual([]);
+  expect(spoken(shown)).toContain('Návštěva, hotovo 29. 10.');
+});
+
 it('zakázka, jejíž zákazník místnost nemá, „Do místnosti“ nenabízí', async () => {
   const { screen } = await showing({ ...floor, room_id: null });
 
@@ -108,6 +135,18 @@ it('pilulka zpět řekne čtečce, kam vede, a vede do přihrádky Zakázky té�
   await tap(buttonNamed(screen, BACK));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: COMPANY, section: 'jobs' } } }]);
+});
+
+it('detail otevřený z výsledku hledání nese pilulku „Hledání“, čtečce řekne, že vede zpět na hledání, a vrátí se o krok zpět; jen jednou', async () => {
+  const { screen } = await open(() => ({ status: 200, body: floor }), 'search');
+
+  expect(textsOf(screen)).toContain('Hledání');
+  expect(buttonNamed(screen, BACK)).toBeUndefined();
+
+  await tap(buttonNamed(screen, 'Zpět na hledání'));
+  await tap(buttonNamed(screen, 'Zpět na hledání'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
 it('zakázka bez zákazníkova jména, místa, data a návštěv ukáže jen název a stav', async () => {

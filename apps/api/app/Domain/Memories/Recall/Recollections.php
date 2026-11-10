@@ -135,6 +135,7 @@ final readonly class Recollections
                 $memory->valid_until,
                 // O zákazníkovi samém Bára před ním nepíše, o kom to je: jméno ví a číslo (člověk bez jména) v jeho kontextu nemá být.
                 $audience->isAboutListener($memory->person_id) ? null : $this->subjects->nameOf($memory),
+                $this->subjects->subjectOf($memory),
             );
         })->all());
     }

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
+import { idleQuestion } from '../search/ask/idleQuestion';
 import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionView } from './DrawerSectionScreen';
 
@@ -14,7 +15,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · přihrádka',
   component: DrawerSectionView,
   parameters: { layout: 'fullscreen' },
-  args: { companyId: 'storybook', onBack: noop },
+  args: { companyId: 'storybook', question: idleQuestion, onBack: noop },
 } satisfies Meta<typeof DrawerSectionView>;
 
 export default meta;

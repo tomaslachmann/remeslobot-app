@@ -9,6 +9,8 @@ import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
+import type { RecordOrigin } from '../../../records/row/recordOrigin';
+import { useRecordBack, type RecordBack } from '../../../records/row/useRecordBack';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
@@ -21,20 +23,26 @@ const texts = drawerTexts.jobs.detail;
 /**
  * Detail zakázky `jobId` firmy `companyId` (#914, návrh 25b). „Zakázky“ vede do přihrádky Zakázky
  * vždycky: je-li pod detailem, zásobník se k ní vrátí, jinak (detail otevřený odkazem zvenku) ji
- * detail nahradí. „Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázku; z místnosti
+ * detail nahradí. Otevřel-li detail výsledek hledání (`origin`), vede pilulka „Hledání“ zpátky na
+ * výsledek s odpovědí Báry. „Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázku; z místnosti
  * se jde zpět sem. Odejít jde jen jednou, druhé ťuknutí už nic nepošle.
  */
-export function JobDetailScreen({ companyId, jobId }: { companyId: string; jobId: string }) {
+export function JobDetailScreen({ companyId, jobId, origin }: { companyId: string; jobId: string; origin?: RecordOrigin | undefined }) {
   const router = useRouter();
   const once = useLeaveOnce();
   const state = useJob(companyId, jobId);
   const [now] = useState(() => new Date());
+  const back = useRecordBack(origin, once, {
+    label: texts.back,
+    title: jobsSection.title,
+    leave: () => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: jobsSection.name } }),
+  });
 
   return (
     <JobDetailView
       state={state}
       now={now}
-      onBack={once(() => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: jobsSection.name } }))}
+      back={back}
       onOpenRoom={(room) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, job: jobId } }))()}
     />
   );
@@ -44,7 +52,8 @@ type ViewProps = {
   state: JobState;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
   now: Date;
-  onBack: () => void;
+  /** Pilulka zpět; kam vede, určuje obrazovka. */
+  back: RecordBack;
   /** Otevře místnost zákazníka `roomId` zúženou na tuhle zakázku. */
   onOpenRoom: (roomId: string) => void;
 };
@@ -52,19 +61,18 @@ type ViewProps = {
 /**
  * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět do Zakázek, název,
  * zákazník s místem, stav slovem s datem založení, kroky (starší návštěvy, které server neposlal,
- * řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte.
+ * řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte, krok je tlačítko do rozhovoru.
  * Dokud zakázka nepřišla, je vidět jen pilulka zpět a stav čtení. „Do místnosti“ je dole na palec
  * a jen u zakázky, jejíž zákazník místnost má (`room_id`); dokud zákazník nenapsal, není kam jít.
  *
  * Stav je slovo jako v řádku přihrádky (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“).
- * TODO(#929): odznak a věta stavu z návrhu místo slova.
+ * TODO(#950): odznak a věta stavu nad názvem (návrh 25b) místo slova; čeká na data z #949.
  * TODO(#293): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
  * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
  * TODO(#285): co si Bára k zakázce pamatuje.
  */
-export function JobDetailView({ state, now, onBack, onOpenRoom }: ViewProps) {
+export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
   const { job, loading, failure, retry } = state;
-  const back = { label: texts.back, title: jobsSection.title, onPress: onBack };
   const roomId = job?.room_id ?? null;
 
   return (
@@ -77,7 +85,7 @@ export function JobDetailView({ state, now, onBack, onOpenRoom }: ViewProps) {
         <PageHeader title={job.title} {...leadOf(job)} back={back} />
       )}
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
-      {job === null ? null : <JobBody job={job} year={now.getFullYear()} />}
+      {job === null ? null : <JobBody job={job} year={now.getFullYear()} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />}
     </DrawerPage>
   );
 }
@@ -90,9 +98,9 @@ function leadOf({ customer, job_site_address }: Job): { lead?: string } {
 }
 
 /** Stav zakázky a její kroky. Stav, který aplikace nezná (novější server), slovo nemá. */
-function JobBody({ job, year }: { job: Job; year: number }) {
+function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom: (() => void) | undefined }) {
   const status = [jobStatusWord(job.status), job.created_at === null ? undefined : texts.since(dayOf(job.created_at, year))].filter((part) => part !== undefined);
-  const steps = stepsOf(job, year);
+  const steps = stepsOf(job, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (
@@ -125,14 +133,16 @@ function JobBody({ job, year }: { job: Job; year: number }) {
  * s rozsahem dnů v čase firmy; rok jen u dne z jiného roku než `year`.
  *
  * TODO(#292): kroky z dokladů (nabídka odeslána, faktura) a čekající kroky z návrhu 25b.
- * TODO(#941): ťuknutí na krok otevře rozhovor u té věci (návrh 25); do té doby krok není tlačítko.
+ * Ťuknutí na krok (návrh 25) otevře rozhovor u té věci: dnes u návštěvy místnost zákazníka zúženou na zakázku,
+ * tutéž cestu jako „Do místnosti“. Zakázka bez místnosti má kroky jen čtené, ne tlačítka.
  * TODO(#596): čí návštěvy smí kdo vidět, rozhodnou role; TODO(#297): omezení zpracování.
  */
-function stepsOf({ visits }: Job, year: number): readonly ChapterStep[] {
+function stepsOf({ visits }: Job, year: number, onOpenRoom: (() => void) | undefined): readonly ChapterStep[] {
   return [...visits].reverse().map(({ starts_at, ends_at }) => ({
     state: 'done',
     label: texts.visit,
     note: daysOf(starts_at, ends_at, year),
+    ...(onOpenRoom === undefined ? {} : { onPress: onOpenRoom }),
   }));
 }
 

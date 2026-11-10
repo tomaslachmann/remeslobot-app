@@ -39,6 +39,11 @@ final readonly class JobRecall implements RecallSubject
         return $memory->job?->title;
     }
 
+    public function subjectId(Memory $memory): ?string
+    {
+        return $memory->job_id;
+    }
+
     public function namedFrom(): array
     {
         return ['job'];

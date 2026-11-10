@@ -67,6 +67,9 @@ final class MemoryBrief
             // Adresu skládá strana tahu: zná Šuplík, paměť ne (#901).
             'address' => (new RecordAddress(MemoriesRecordKind::NAME, $recalled->id))->toString(),
             ...self::about($recalled),
+            // Dva stejně pojmenovaní lidé: adresa říká, ke kterému z nich to patří (#933). Jen
+            // řemeslníkovi: je v ní interní ID, do popisu místnosti zákazníka nepatří (#903).
+            ...($recalled->subject === null ? [] : ['about_address' => HeldMemoryRecall::addressOf($recalled->subject)->toString()]),
             ...self::fact($recalled, $timezone),
         ];
     }

@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Person;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\PersonSearch;
@@ -60,6 +62,17 @@ final class PersonTargets
         $people = self::of($call, $limit);
 
         return count($people) === 1 && ($byId || $people[0]->display_name === $name) ? [$people[0], []] : [null, $people];
+    }
+
+    /**
+     * Adresy lidí, kterých se výsledek nástroje týká ({@see ToolOutcome::touching()}).
+     *
+     * @param  list<Person>  $people
+     * @return list<RecordAddress>
+     */
+    public static function addresses(array $people): array
+    {
+        return array_map(fn (Person $person): RecordAddress => new RecordAddress(PeopleRecordKind::NAME, $person->id), $people);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Drawer;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Drawer\Searches\Actions\CancelDrawerSearch;
 use App\Domain\Drawer\Searches\Actions\StartDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Http\Controllers\Controller;
@@ -13,6 +14,7 @@ use App\Http\Requests\Drawer\StartDrawerSearchRequest;
 use App\Http\Resources\Drawer\DrawerSearchResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Http\Request;
 use LogicException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -51,6 +53,27 @@ final class DrawerSearchController extends Controller
 
         // Akce hledání právě založila (nebo ho vrátil klíč z telefonu); čte se jménem toho, kdo se ptal.
         return new DrawerSearchResource(DrawerSearch::query()->find($result->data['search_id']) ?? throw new LogicException('Výsledek StartDrawerSearch nese search_id hledání.'));
+    }
+
+    /**
+     * Řemeslník hledání zruší křížkem v liště.
+     *
+     * Zrušit ho může jen ten, kdo se ptal; hledání kolegy i jiné firmy je 404. Odpověď je hledání
+     * po zrušení ve stavu `cancelled`, bez odpovědi Báry. Hledání, které mezitím skončilo, se
+     * nezmění a vrátí se, jak je. Opakovaný požadavek se stejným klíčem nic znovu neprovede.
+     *
+     * @throws Rejection
+     */
+    public function cancel(Request $request, Actions $actions, string $company, string $search): DrawerSearchResource
+    {
+        $id = strtolower($search);
+        $result = $actions->run(Actor::tradesman(strtolower($company), UserContext::active()), new CancelDrawerSearch($id), RequireIdempotencyKey::key($request));
+
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        return new DrawerSearchResource(DrawerSearch::query()->find($id) ?? throw new NotFoundHttpException);
     }
 
     /**

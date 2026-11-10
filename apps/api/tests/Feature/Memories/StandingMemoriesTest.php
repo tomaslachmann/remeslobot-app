@@ -269,6 +269,11 @@ it('modul, který u subjektu v hlavě nic nedrží, ostatním nepřekáží; kdy
             return null;
         }
 
+        public function subjectId(Memory $memory): ?string
+        {
+            return null;
+        }
+
         public function namedFrom(): array
         {
             return [];
@@ -302,6 +307,11 @@ it('nový subjekt je jen modul: zaregistrovaný modul člověka se členovi vyba
         }
 
         public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function subjectId(Memory $memory): ?string
         {
             return null;
         }
@@ -349,6 +359,11 @@ it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu 
         }
 
         public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function subjectId(Memory $memory): ?string
         {
             return null;
         }

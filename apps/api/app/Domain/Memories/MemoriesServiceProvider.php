@@ -22,7 +22,8 @@ use Illuminate\Support\ServiceProvider;
  * si zapamatuje, až když řemeslník u poznámky zvolí „Zapamatovat“ (#873).
  * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901) a tah to nese v prefixu (#915);
  * co se jí vybaví, až přijde řeč na člověka nebo zakázku, skládá tamtéž (#932).
- * TODO(#905): zapomenutí větou v rozhovoru.
+ * Co Bára ví o zákazníkovi, se kterým mluví, nese popis jeho místnosti (#903).
+ * Zapomíná nástrojem `forget_memory` (#905).
  */
 final class MemoriesServiceProvider extends ServiceProvider
 {

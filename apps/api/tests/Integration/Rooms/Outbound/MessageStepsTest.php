@@ -44,16 +44,6 @@ function recordMessageSteps(): void
 }
 
 /**
- * Kroky „zahodil“ firmy od nejstaršího.
- *
- * @return list<AssistantStep>
- */
-function discardedMessageSteps(Company $company): array
-{
-    return array_values(array_filter(Outbound::steps($company), fn (AssistantStep $step) => $step->kind === StepKind::Discarded));
-}
-
-/**
  * Záznamy rozhovoru uživatele `$userId` ve firmě `$company` (druh a krok).
  *
  * @return list<array{kind: string, step_id: string|null}>
@@ -64,7 +54,7 @@ function messageStepEntries(Company $company, string $userId): array
         ->where('user_id', $userId)->orderBy('seq')->get()->map(fn (ConversationEntry $entry) => ['kind' => $entry->kind, 'step_id' => $entry->step_id])->all())));
 }
 
-it('zpráva držená tichými hodinami, zákazník mezitím napsal: v deníku zůstane „zahodil“ s důvodem, i když dispečer po stažení spadl', function () {
+it('zpráva držená tichými hodinami, zákazník mezitím napsal: krok zprávy dostane stav stažení s důvodem, i když dispečer po stažení spadl; druhý krok „zahodil“ nevznikne', function () {
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $customer = Outbound::customer($a, 'sms');
@@ -82,15 +72,14 @@ it('zpráva držená tichými hodinami, zákazník mezitím napsal: v deníku z�
 
     expect($before)->toBe([])
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Withdrawn)
-        ->and(array_map(fn (AssistantStep $step) => $step->kind, $steps))->toBe([StepKind::Did, StepKind::Discarded])
-        ->and($steps[0]->result)->toMatchArray(['message_id' => $message->id, 'status' => 'withdrawn', 'status_reason' => 'customer_wrote'])
-        ->and($steps[1]->result)->toEqual([
+        ->and(array_map(fn (AssistantStep $step) => $step->kind, $steps))->toBe([StepKind::Did])
+        ->and($steps[0]->result)->toEqual([
             'message_id' => $message->id, 'room_id' => $customer['room'], 'initiated_by' => 'assistant',
-            'status' => 'withdrawn', 'reason' => 'customer_wrote',
+            'status' => 'withdrawn', 'status_reason' => 'customer_wrote',
         ]);
 });
 
-it('přeověření z jiného modulu zprávu zastaví: v deníku je jeho důvod', function () {
+it('přeověření z jiného modulu zprávu zastaví: krok zprávy nese jeho důvod', function () {
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $message = Outbound::initiated($a);
@@ -99,7 +88,8 @@ it('přeověření z jiného modulu zprávu zastaví: v deníku je jeho důvod',
     Outbound::dispatch('2026-11-04 08:00');
     recordMessageSteps();
 
-    expect(discardedMessageSteps($a)[0]->result['reason'] ?? null)->toBe('test_paid');
+    expect(array_map(fn (AssistantStep $step) => [$step->kind, $step->result['status'] ?? null, $step->result['status_reason'] ?? null], Outbound::steps($a)))
+        ->toBe([[StepKind::Did, 'withdrawn', 'test_paid']]);
 });
 
 it('dohledání ukáže, že zpráva odešla: v deníku je „udělal“ jednou', function () {
@@ -158,7 +148,7 @@ it('zprávu, kterou řemeslník napsal sám (#180), deník parťákovi nepřipí
         ->and(array_map(fn ($step) => $step->result['message_id'] ?? null, Outbound::steps($a)))->toBe([$reply->id]);
 });
 
-it('zprávu bez návrhu Bára posílá za vlastníka firmy: krok zařazení i stažení má místo jen v jeho rozhovoru, ne u člena', function () {
+it('zprávu bez návrhu Bára posílá za vlastníka firmy: krok má jedno místo jen v jeho rozhovoru, ne u člena, i po stažení', function () {
     $a = Companies::create('Hájek podlahy');
     $owner = Proposals::tradesman($a);
     $member = Companies::user();
@@ -174,7 +164,7 @@ it('zprávu bez návrhu Bára posílá za vlastníka firmy: krok zařazení i st
 
     expect(array_map(fn (AssistantStep $step) => $step->kind, $queued))->toBe([StepKind::Did])
         ->and($queued[0]->result)->toEqual(['message_id' => $message->id, 'room_id' => $message->room_id, 'initiated_by' => 'assistant', 'status' => 'queued'])
-        ->and(messageStepEntries($a, $owner))->toBe(array_map(fn (AssistantStep $step) => ['kind' => 'step_ref', 'step_id' => $step->id], $steps))
-        ->and($steps)->toHaveCount(2)
+        ->and(array_map(fn (AssistantStep $step) => [$step->id, $step->result['status']], $steps))->toBe([[$queued[0]->id, 'withdrawn']])
+        ->and(messageStepEntries($a, $owner))->toBe([['kind' => 'step_ref', 'step_id' => $queued[0]->id]])
         ->and(messageStepEntries($a, $member->id))->toBe([]);
 });

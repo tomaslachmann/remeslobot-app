@@ -17,6 +17,8 @@ use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\Aside;
+use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -29,7 +31,8 @@ use Illuminate\Support\Facades\RateLimiter;
  * vidí tah ({@see EntryDigest}), nástroje nemá, takže nic neprovede ani nikomu nic nepošle. Nové
  * shrnutí vznikne jen nad prahem {@see self::THRESHOLD} a nejnovější záznamy nechává doslova, aby
  * Bára neztratila nit v tom, co se právě řeší. Selhání nic nerozbije: platí starší shrnutí a záznamy.
- * Model sdílí s větou o změnách (krátký text na pozadí); vlastní nastavení až podle měření.
+ * Práh počítá jen řeč ({@see self::due()}). Model sdílí s větou o změnách (krátký text na pozadí);
+ * vlastní nastavení až podle měření.
  *
  * Že shrnutí neopisuje čísla, ceny, časy ani sliby, říká `summary.md` a kód to nekontroluje (ADR 0041).
  *
@@ -66,12 +69,18 @@ final readonly class ConversationSummaryComposer
         private ChangeSentenceModel $model,
         private EntryDigest $digest,
         private Actions $actions,
+        private EntryKinds $kinds,
     ) {}
 
-    /** Je za posledním shrnutím dost záznamů na nové? `$lastSeq` je pořadí nejnovějšího záznamu. */
-    public static function due(int $lastSeq, ?int $coveredThrough): bool
+    /**
+     * Je za posledním shrnutím dost řeči na nové? Kroky stranou ({@see Aside}, #291) se nepočítají, takže
+     * dávka připomínek shrnutí nespustí. Čte v rozhovoru uživatele z kontextu volajícího.
+     */
+    public function due(?int $coveredThrough): bool
     {
-        return $lastSeq - ($coveredThrough ?? 0) >= self::THRESHOLD;
+        return ConversationEntry::query()->where('user_id', UserContext::active())->where('seq', '>', $coveredThrough ?? 0)
+            ->whereNotIn('kind', $this->kinds->asides())
+            ->orderBy('seq')->offset(self::THRESHOLD - 1)->exists();
     }
 
     /** Stav se čte až tady, takže opakovaný job bez nových záznamů model nevolá. */
@@ -116,7 +125,7 @@ final readonly class ConversationSummaryComposer
         $current = ConversationSummary::current();
         $entries = ConversationEntry::query()->where('user_id', UserContext::active());
         $last = $entries->clone()->max('seq');
-        if (! is_numeric($last) || ! self::due((int) $last, $current?->to_seq)) {
+        if (! is_numeric($last) || ! $this->due($current?->to_seq)) {
             return null;
         }
         $picked = array_values($entries->where('seq', '>', $current->to_seq ?? 0)->where('seq', '<=', (int) $last - self::KEPT_VERBATIM)

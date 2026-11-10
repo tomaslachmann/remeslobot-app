@@ -18,22 +18,37 @@ use App\Domain\Steps\Steps;
  * parťák ji neudělal.
  *
  * Každá zpráva parťáka má jeden krok „udělal“, kterému se mění jen stav: zařazeno, odesláno, vráceno,
- * neodešlo (rozhodnutí zakladatele 3. 11. 2026: „Jeden krok se stavem“). Schválená odpověď (zpráva
- * s návrhem) ho má od exekutora návrhu („odpověděl zákazníkovi“). Zpráva, kterou Bára pošle sama bez
- * návrhu, ho dostane hned při zařazení a s ním záznam v rozhovoru řemeslníka, za kterého Bára jedná:
- * uvidí ji v Dnech i v deníku a může ji vrátit, dokud neodešla (zakladatel 10. 11. 2026 v #291: „Zapsat
- * do rozhovoru“). Když ji dispečer před odesláním stáhne (strop, přeověření, stáří), je to navíc krok
- * „zahodil“ s důvodem, u každého pokusu zvlášť.
+ * neodešlo, staženo (rozhodnutí zakladatele 3. 11. 2026: „Jeden krok se stavem“). Schválená odpověď
+ * (zpráva s návrhem) ho má od exekutora návrhu („odpověděl zákazníkovi“). Zpráva, kterou Bára pošle
+ * sama bez návrhu, ho dostane hned při zařazení a s ním záznam v rozhovoru řemeslníka, za kterého Bára
+ * jedná: uvidí ji v Dnech i v deníku a může ji vrátit, dokud neodešla (zakladatel 10. 11. 2026 v #291:
+ * „Zapsat do rozhovoru“). Když ji dispečer před odesláním stáhne (strop, přeověření, stáří), změní se
+ * jen stav kroku a důvod je u něj, druhý krok „zahodil“ nevzniká (manažer v #291, 1. kolo recenze #982).
  */
 final readonly class MessageSteps
 {
     public function __construct(private Steps $steps, private StepEntries $entries) {}
 
-    /** Bára zařadila zprávu bez návrhu: krok „udělal“ se stavem `queued`. */
+    /**
+     * Bára zařadila zprávu bez návrhu: krok „udělal“ se stavem `queued` a jeho místo v rozhovoru. Zprávu
+     * bez návrhu nezakládá tah žádného člena (odpověď v rozhovoru se zákazníkem, připomínka a potvrzení
+     * termínu), proto jedná za vlastníka firmy ({@see StepEntries::place()}).
+     */
     public function queued(RoomMessage $message, string $invocationId): void
     {
-        if ($message->author_kind === AuthorKind::Assistant && $message->proposal_id === null) {
-            $this->record($message, StepKind::Did, ['status' => OutboundStatus::Queued->value], $invocationId, "outbound:{$message->id}:queued:step");
+        if ($message->author_kind !== AuthorKind::Assistant || $message->proposal_id !== null) {
+            return;
+        }
+        $step = $this->steps->record(Actor::system($message->company_id), new RecordStep(StepKind::Did, result: [
+            'message_id' => $message->id,
+            'room_id' => $message->room_id,
+            'initiated_by' => $message->initiated_by?->value,
+            'status' => OutboundStatus::Queued->value,
+        ], actionInvocationId: $invocationId), self::queuedKey($message));
+        $stepId = $step->data['step_id'] ?? null;
+
+        if (is_string($stepId)) {
+            $this->entries->place($message->company_id, null, $stepId);
         }
     }
 
@@ -48,41 +63,22 @@ final readonly class MessageSteps
         if ($message->author_kind !== AuthorKind::Assistant || $status === OutboundStatus::Dispatching) {
             return;
         }
-        $key = "outbound:{$message->id}:{$attempt}:{$status->value}";
-        if ($status === OutboundStatus::Withdrawn && $message->proposal_id === null) {
-            $this->record($message, StepKind::Discarded, ['status' => $status->value, 'reason' => $reason ?? 'unknown'], $invocationId, "{$key}:step");
-        }
         // Krok chybí (zpráva zařazená dřív, než ho zařazení zapisovalo; návrh bez kroku exekutora): nic.
-        $stepId = $message->proposal_id === null ? $this->steps->ofMessage($message->id) : $this->steps->ofProposal($message->proposal_id);
+        $stepId = $message->proposal_id === null
+            ? $this->steps->recordedUnder(Actor::system($message->company_id), self::queuedKey($message))
+            : $this->steps->ofProposal($message->proposal_id);
 
         if ($stepId !== null) {
             $this->steps->update(
                 Actor::system($message->company_id),
                 new UpdateStepResult($stepId, ['message_id' => $message->id, 'status' => $status->value, 'status_reason' => $reason]),
-                "{$key}:step_status",
+                "outbound:{$message->id}:{$attempt}:{$status->value}:step_status",
             );
         }
     }
 
-    /**
-     * Krok zprávy bez návrhu a jeho místo v rozhovoru řemeslníka, za kterého Bára jedná. Zprávu bez
-     * návrhu nezakládá tah žádného člena (odpověď v rozhovoru se zákazníkem, připomínka a potvrzení
-     * termínu), proto jedná za vlastníka firmy ({@see StepEntries::place()}).
-     *
-     * @param  array<string, mixed>  $state
-     */
-    private function record(RoomMessage $message, StepKind $kind, array $state, string $invocationId, string $key): void
+    private static function queuedKey(RoomMessage $message): string
     {
-        $step = $this->steps->record(Actor::system($message->company_id), new RecordStep($kind, result: [
-            'message_id' => $message->id,
-            'room_id' => $message->room_id,
-            'initiated_by' => $message->initiated_by?->value,
-            ...$state,
-        ], actionInvocationId: $invocationId), $key);
-        $stepId = $step->data['step_id'] ?? null;
-
-        if (is_string($stepId)) {
-            $this->entries->place($message->company_id, null, $stepId);
-        }
+        return "outbound:{$message->id}:queued:step";
     }
 }

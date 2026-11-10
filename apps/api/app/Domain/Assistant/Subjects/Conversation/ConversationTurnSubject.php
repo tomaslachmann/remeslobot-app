@@ -11,6 +11,7 @@ use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Summaries\ConversationSummary;
@@ -109,6 +110,9 @@ final readonly class ConversationTurnSubject implements TurnSubject
      * Shrnutí, které sahá za první vstup tahu (tah se obnovil pozdě), se nepoužije: mluvilo by
      * o tom, co bylo až po vstupu. Vypnuté shrnutí se nepoužije vůbec.
      *
+     * Okno i strop se počítají jen z řeči; kroky stranou ({@see Aside}, #291) do nich nepatří a model je
+     * vidí mezi ní, nejvýš stejně mnoho, takže dávka připomínek řeč řemeslníka nevytlačí.
+     *
      * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>}
      */
     private function history(TurnInputs $inputs, string $timezone): array
@@ -117,11 +121,18 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $summary = config()->boolean('ai.conversation_summary.enabled')
             ? ConversationSummary::query()->where('user_id', UserContext::active())->where('to_seq', '<', $firstSeq)->first()
             : null;
-        $after = $summary === null ? null : min($summary->to_seq, $firstSeq - 1 - self::HISTORY_LIMIT);
-        $entries = ConversationEntry::query()->where('seq', '<', $firstSeq)
-            ->when($after !== null, fn (Builder $query) => $query->where('seq', '>', $after))
-            ->orderByDesc('seq')->limit($summary === null ? self::HISTORY_LIMIT : self::HISTORY_AFTER_SUMMARY_LIMIT)
-            ->get()->reverse()->values()->all();
+        $asides = $this->kinds->asides();
+        $before = ConversationEntry::query()->where('seq', '<', $firstSeq);
+        $spoken = (clone $before)->whereNotIn('kind', $asides)->orderByDesc('seq');
+        $window = (clone $spoken)->offset(self::HISTORY_LIMIT - 1)->value('seq');
+        $after = $summary === null || ! is_int($window) ? null : min($summary->to_seq, $window - 1);
+        $limit = $summary === null ? self::HISTORY_LIMIT : self::HISTORY_AFTER_SUMMARY_LIMIT;
+
+        $said = $spoken->when($after !== null, fn (Builder $query) => $query->where('seq', '>', $after))->limit($limit)->get();
+        $from = $said->count() === $limit ? $said->last()?->seq : $after;
+        $aside = $before->whereIn('kind', $asides)->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from))
+            ->orderByDesc('seq')->limit($limit)->get();
+        $entries = $said->concat($aside)->sortBy('seq')->values()->all();
 
         return [$summary, $this->digest->briefs(array_values($entries), $timezone)];
     }

@@ -32,10 +32,13 @@ final readonly class Steps
         return is_string($id) ? $id : null;
     }
 
-    /** Krok „udělal“ zprávy, kterou parťák zařadil sám bez návrhu (`result.message_id`), nebo `null`. */
-    public function ofMessage(string $messageId): ?string
+    /**
+     * Krok, který aktér zapsal pod klíčem `$idempotencyKey`, nebo `null`. Volá ho jen ten, komu klíč
+     * patří ({@see Actions::completed()}), třeba deník zpráv u kroku zprávy bez návrhu.
+     */
+    public function recordedUnder(Actor $actor, string $idempotencyKey): ?string
     {
-        $id = AssistantStep::query()->whereNull('proposal_id')->where('kind', StepKind::Did)->where('result->message_id', $messageId)->value('id');
+        $id = $this->actions->completed($actor, RecordStep::class, $idempotencyKey)?->data['step_id'] ?? null;
 
         return is_string($id) ? $id : null;
     }

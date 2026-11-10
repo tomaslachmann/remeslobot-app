@@ -33,6 +33,9 @@ final class TradesmanTestMode implements TurnMode
     /** @var list<string> výtky, se kterými režim vrátí další konce tahu ({@see TurnFinish::retry()}), v pořadí */
     public static array $rebukes = [];
 
+    /** @var (Closure(TurnEnd): void)|null co se stane uvnitř konce tahu, než ho režim vrátí nebo přijme */
+    public static ?Closure $finishing = null;
+
     public static int $limit = 8;
 
     public static bool $parallel = true;
@@ -46,6 +49,7 @@ final class TradesmanTestMode implements TurnMode
         self::$ended = [];
         self::$fellBack = [];
         self::$rebukes = [];
+        self::$finishing = null;
         self::$limit = 8;
         self::$parallel = true;
     }
@@ -145,6 +149,9 @@ final class TradesmanTestMode implements TurnMode
     public function finish(TurnEnd $end): TurnFinish
     {
         self::$ended[] = $end;
+        if (self::$finishing !== null) {
+            (self::$finishing)($end);
+        }
         $rebuke = array_shift(self::$rebukes);
 
         return $rebuke === null ? TurnFinish::done() : TurnFinish::retry($rebuke);

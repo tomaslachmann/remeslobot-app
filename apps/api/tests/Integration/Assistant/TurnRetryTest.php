@@ -6,6 +6,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFailed;
 use Tests\Support\Assistant\LookupTool;
@@ -85,4 +87,36 @@ it('obnovený tah počítá vrácené odpovědi z kroků, ne od nuly, a model zn
         ->and($model->prompts())->toBe([])
         ->and(Turns::steps($a))->toBe(['model_reply', 'model_reply'])
         ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('režim, který vrací odpověď pořád, zastaví strop jádra: další pokusy jen do stropu, pak záloha a model už se nevolá', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    TradesmanTestMode::$rebukes = array_fill(0, TurnLoop::MAX_RETURNED_ANSWERS + 3, 'Pořád ne.');
+    $model = FakeModel::swap(array_map(fn (int $i) => Reply::withText("Pokus {$i}."), range(1, TurnLoop::MAX_RETURNED_ANSWERS + 3)));
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toHaveCount(TurnLoop::MAX_RETURNED_ANSWERS + 1)
+        ->and(returnedAtEnds())->toBe(range(0, TurnLoop::MAX_RETURNED_ANSWERS))
+        ->and($turn->state)->toBe('done')
+        ->and(TradesmanTestMode::$fellBack)->toBe([$turn->id])
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'retry_limit', customerNotified: false)]);
+});
+
+it('zrušený tah po vrácené odpovědi model znovu nevolá', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    TradesmanTestMode::$rebukes = ['Tohle neprošlo, napiš to znovu.'];
+    // Řemeslník tah zruší, zatímco režim odpověď posuzuje.
+    TradesmanTestMode::$finishing = fn (TurnEnd $end) => app(TurnJournal::class)->cancelRunning($end->turn->companyId, $end->turn->subjectType, $end->turn->subjectId, $end->turn->lastInputId);
+    $model = FakeModel::swap([Reply::withText('Máš tam 9 000 Kč.'), Reply::withText('Tohle se nezavolá.')]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+
+    expect($model->remaining())->toBe(1)
+        ->and(TradesmanTestMode::$ended)->toHaveCount(1)
+        ->and(Turns::all($a)[0]->state)->toBe('cancelled')
+        ->and(Turns::handoffs($a))->toBe([]);
 });

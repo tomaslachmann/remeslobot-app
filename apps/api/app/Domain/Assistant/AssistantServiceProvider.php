@@ -20,6 +20,7 @@ use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
 use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
 use App\Domain\Assistant\Fallbacks\ResumeLimit\ResumeLimitFallback;
 use App\Domain\Assistant\Fallbacks\RetriesExhausted\RetriesExhaustedFallback;
+use App\Domain\Assistant\Fallbacks\RetryLimit\RetryLimitFallback;
 use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
@@ -196,7 +197,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
-            RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class,
+            RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
         ], self::FALLBACKS);
 
         $this->app->bind(SpendingCap::class, NoSpendingCap::class);

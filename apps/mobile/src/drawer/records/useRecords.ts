@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { isRejection } from '@/api/rejection';
 import { useReadFailure } from '@/connectivity/useReadFailure';
 import { useServices } from '@/services/ServicesContext';
@@ -47,7 +47,13 @@ export function useRecords(companyId: string, kind: string, filters: RecordFilte
   const shown = useReadFailure(query);
   const failure = isRejection(shown) ? shown.message : null;
   // Neúspěch další stránky se říká u konce seznamu, ne nad ním; bez signálu ho stejně jako jiné čtení řekne lišta.
-  const moreFailed = failure !== null && query.isFetchNextPageError;
+  // Odkud chyba je, si hook pamatuje podle jejího času: běžné obnovení (návrat z pozadí, návrat do
+  // pohledu) směr čtení v dotazu smaže, ale chybu nad daty nechá, dokud ji nenahradí nový výsledek,
+  // a stará chyba další stránky by se během něj ukázala nahoře jako nová. Po návratu do pohledu ji
+  // hook pozná v prvním renderu, kdy dotaz směr ještě nese.
+  const [moreFailedAt, setMoreFailedAt] = useState(0);
+  if (query.isFetchNextPageError && query.errorUpdatedAt !== moreFailedAt) setMoreFailedAt(query.errorUpdatedAt);
+  const moreFailed = failure !== null && (query.isFetchNextPageError || query.errorUpdatedAt === moreFailedAt);
   const { refetch, fetchNextPage } = query;
   const rows = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? null, [query.data]);
 

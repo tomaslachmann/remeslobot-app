@@ -1,4 +1,5 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
@@ -21,11 +22,15 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(() => resetNativeSystem());
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  onlineManager.setOnline(true);
+});
 
 const RECORDS_PATH = `/companies/${COMPANY}/drawer/records`;
 const MORE = 'Ukázat další';
 const RETRY = 'Zkusit znovu';
+const MORE_FAILED = 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.';
 const EMPTY_OPEN = 'Zatím tu žádná zakázka není. Řekni mi, na čem děláš nebo co tě čeká, a založím ji.';
 const EMPTY_CLOSED = 'Zatím tu žádná hotová zakázka není. Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.';
 
@@ -49,10 +54,11 @@ type Reply = { status: number; body?: unknown } | 'network';
 async function show(element: ReactElement, reply: (request: Recorded) => Reply | Promise<Reply>) {
   const { server, services } = fakeServices(reply);
   provideServices(services);
-  const screen = await renderNative(<QueryClientProvider client={createQueryClient()}>{element}</QueryClientProvider>);
+  const client = createQueryClient();
+  const screen = await renderNative(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
   await settle();
 
-  return { screen, server };
+  return { screen, server, client };
 }
 
 /** Přihrádka Zakázky; `reply` odpovídá na výpis zakázek. */
@@ -170,16 +176,15 @@ it('dvojí ťuknutí na „Ukázat další“ pošle další stránku jen jednou
 });
 
 it('když další stránka spadne, Bára to řekne u tlačítka i čtečce, řádky zůstanou a „Zkusit znovu“ načte jen tu další stránku', async () => {
-  const FAILED = 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.';
   let next: Reply = 'network';
   const shown = await open((request) => (request.query.cursor ? next : { status: 200, body: page([vinyl, floor], 'cursor-2', 3) }));
 
   await tap(buttonNamed(shown.screen, MORE));
   await settle();
 
-  expect(textsOf(shown.screen).slice(-2)).toEqual([FAILED, RETRY]);
+  expect(textsOf(shown.screen).slice(-2)).toEqual([MORE_FAILED, RETRY]);
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
-  expect(nativeSystem.announcements).toEqual([FAILED]);
+  expect(nativeSystem.announcements).toEqual([MORE_FAILED]);
   expect(buttonNamed(shown.screen, MORE)).toBeUndefined();
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
 
@@ -188,9 +193,83 @@ it('když další stránka spadne, Bára to řekne u tlačítka i čtečce, řá
   await settle();
 
   expect(asked(shown).map(({ query }) => query.cursor)).toEqual([undefined, 'cursor-2', 'cursor-2']);
-  expect(textsOf(shown.screen)).not.toContain(FAILED);
+  expect(textsOf(shown.screen)).not.toContain(MORE_FAILED);
   expect(buttonNamed(shown.screen, RETRY)).toBeUndefined();
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
+});
+
+/** Přihrádka, kde první stránka došla a další spadla; `later` odpovídá na všechno po tom. */
+async function afterFailedMore(later: (request: Recorded) => Reply | Promise<Reply>) {
+  let failed = false;
+  const shown = await open((request) => {
+    if (failed) return later(request);
+    if (!request.query.cursor) return { status: 200, body: request.query['filters[state]'] === 'open' ? page([vinyl, floor], 'cursor-2', 3) : page([]) };
+    failed = true;
+
+    return 'network';
+  });
+  await tap(buttonNamed(shown.screen, MORE));
+  await settle();
+
+  return shown;
+}
+
+it('obnovení výpisu po spadlé další stránce neukáže starou chybu nahoře jako novou; po obnovení věta zmizí', async () => {
+  let release: (reply: Reply) => void = () => undefined;
+  const shown = await afterFailedMore(() => new Promise<Reply>((resolve) => (release = resolve)));
+
+  await act(async () => void shown.client.invalidateQueries());
+  await settle();
+
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(textsOf(shown.screen).filter((text) => text === RETRY)).toHaveLength(1);
+  expect(nativeSystem.announcements).toEqual([MORE_FAILED]);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+
+  release({ status: 200, body: page([vinyl, floor], 'cursor-2', 3) });
+  await settle();
+
+  expect(textsOf(shown.screen)).not.toContain(MORE_FAILED);
+  expect(buttonNamed(shown.screen, MORE)).toBeDefined();
+});
+
+it('přepnutí na „Hotové“ a zpět po spadlé další stránce nahoře žádnou chybu neukáže', async () => {
+  const shown = await afterFailedMore((request) => (request.query['filters[state]'] === 'open' ? new Promise<Reply>(() => undefined) : { status: 200, body: page([]) }));
+
+  await switchTo(shown, 'Hotové');
+  await switchTo(shown, 'Rozdělané');
+
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(textsOf(shown.screen).filter((text) => text === RETRY)).toHaveLength(1);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+});
+
+it('když po spadlé další stránce spadne i obnovení na chybě serveru, přihrádka to nahoře řekne', async () => {
+  const shown = await afterFailedMore(() => ({ status: 500, body: { message: 'Server Error' } }));
+
+  await act(async () => void shown.client.invalidateQueries());
+  await settle();
+
+  expect(textsOf(shown.screen)).not.toContain(MORE_FAILED);
+  expect(textsOf(shown.screen).filter((text) => text === RETRY)).toHaveLength(1);
+  expect(buttonNamed(shown.screen, MORE)).toBeDefined();
+  expect(nativeSystem.announcements).toHaveLength(2);
+});
+
+it('bez signálu o spadlé další stránce mlčí, řekne to lišta: věta není a tlačítko je dál „Ukázat další“', async () => {
+  const shown = await open((request) => (request.query.cursor ? 'network' : { status: 200, body: page([vinyl, floor], 'cursor-2', 3) }));
+
+  await act(async () => onlineManager.setOnline(false));
+  await tap(buttonNamed(shown.screen, MORE));
+  await settle();
+
+  expect(asked(shown).map(({ query }) => query.cursor)).toEqual([undefined, 'cursor-2']);
+  expect(textsOf(shown.screen)).not.toContain(MORE_FAILED);
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(textsOf(shown.screen)).not.toContain(RETRY);
+  expect(buttonNamed(shown.screen, MORE)?.props.accessibilityState).toEqual({ disabled: false, busy: false });
+  expect(nativeSystem.announcements).toEqual([]);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
 });
 
 it('každý pohled stránkuje zvlášť: další stránka hotových nese filtr hotových', async () => {

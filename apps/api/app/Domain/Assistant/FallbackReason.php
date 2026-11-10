@@ -14,6 +14,8 @@ enum FallbackReason: string
 {
     /** Tah došel na strop volání nástrojů režimu. */
     case ToolLimit = 'tool_limit';
+    /** Režim vrátil k přepsání víc odpovědí, než jádro pustí (`TurnFinish::retry()`, #923). */
+    case RetryLimit = 'retry_limit';
     /** Režim odpověď modelu zákazníkovi předat nemůže (bez `reply_customer`, #104). */
     case NoCustomerReply = 'no_customer_reply';
     /** Rozpracovaný tah nejde obnovit: záznam volání modelu chybí nebo ho kodek nepřečte. */

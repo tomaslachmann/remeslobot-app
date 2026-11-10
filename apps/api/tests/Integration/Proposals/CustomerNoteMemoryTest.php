@@ -4,6 +4,8 @@ use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Support\Tenancy\CompanyContext;
@@ -172,6 +174,22 @@ it('po zapomenutí paměti z poznámky nejsou slova zákazníka v otázce, ve vs
         ->and(customerNoteRaiseInputs($a))->toBe([['key' => $key, 'outcome' => 'ok', 'input' => []]])
         ->and(Memories::inputs($a, RememberMemory::class))->toBe([[]])
         ->and(customerNoteTraces($a))->not->toContain('rohožkou')->not->toContain($before->payload_hash);
+});
+
+it('poznámku se slovy zákazníka aplikace dostane, jen dokud čeká na odpověď; po „Zapamatovat“ ani po zapomenutí ji výpis návrhů nevrací, takže prázdný citát nemá odkud přijít', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $question = customerNoteQuestion($a, Proposals::room($a), 'Klíče jsou pod rohožkou.');
+    $listed = fn () => CompanyContext::run($a->id, fn () => array_map(fn (OpenProposal $open) => $open->proposal->payload, app(DomainProposals::class)->waiting()));
+    $waiting = $listed();
+
+    answerCustomerNote($a, $question, ['option' => 'remember']);
+    $answered = $listed();
+    Memories::forget($a, customerNoteMemories($a)[0]['id']);
+
+    expect($waiting)->toBe([['kind' => 'customer_note', 'text' => 'Klíče jsou pod rohožkou.']])
+        ->and($answered)->toBe([])
+        ->and($listed())->toBe([])
+        ->and(Proposals::load($a, $question)->payload)->toBe(['kind' => 'customer_note', 'text' => '']);
 });
 
 it('zapomenutí jedné poznámky nechá jiné otázky firmy, jejich vstupy i odmítnuté pokusy být', function () {

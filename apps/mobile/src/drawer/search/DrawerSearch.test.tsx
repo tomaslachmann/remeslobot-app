@@ -44,7 +44,7 @@ const NOT_FOUND = 'V šuplíku nic takového není.';
 const FALLBACK = 'Teď jsem to nedohledala, zkus to říct jinak.';
 const RESULT = (id: string) => ({ pathname: '/(app)/companies/[company]/drawer/searches/[search]', params: { company: COMPANY, search: id } });
 
-const record = (address: string, title: string, subtitle: string | null = null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status, initial: null, origin: null });
+const record = (address: string, title: string, subtitle: string | null = null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status, initial: null, origin: null, job: null });
 const novak = record('people/7', 'Pavel Novák', 'Petřiny');
 const invoice = record('documents/41', '2026-041', '8. 10. 2026');
 const terrace = record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress');

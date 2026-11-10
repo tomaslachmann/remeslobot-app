@@ -19,7 +19,7 @@ import { JOBS_CLOSED, JOBS_OPEN, jobViews } from './views/jobViews';
  */
 const noop = () => undefined;
 
-const job = (id: number, title: string, status: string, subtitle: string | null = null): RecordRow => ({ address: `jobs/${id}`, kind: 'jobs', title, subtitle, date: null, status, initial: null, origin: null });
+const job = (id: number, title: string, status: string, subtitle: string | null = null): RecordRow => ({ address: `jobs/${id}`, kind: 'jobs', title, subtitle, date: null, status, initial: null, origin: null, job: null });
 
 const open = [
   job(1, 'Pokládka vinylu', 'in_progress', 'Svoboda, Bubeneč'),

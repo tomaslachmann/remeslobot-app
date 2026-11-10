@@ -9,7 +9,7 @@ import type { Day, DayState } from './useDay';
 const noop = () => undefined;
 const back = { label: 'Zpět na dny', title: 'Dny', onPress: noop };
 
-const stop = (id: number, title: string, subtitle: string, date: string): Day['stops'][number] => ({ address: `visits/${id}`, kind: 'visits', title, subtitle, date, status: null, initial: null, origin: null });
+const stop = (id: number, title: string, subtitle: string, date: string): Day['stops'][number] => ({ address: `visits/${id}`, kind: 'visits', title, subtitle, date, status: null, initial: null, origin: null, job: null });
 
 const day: Day = {
   day: { date: '2026-10-29', things: 11, line: 'čtvrtek · 11 věcí' },

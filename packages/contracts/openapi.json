@@ -985,6 +985,14 @@
                         }
                     },
                     {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    },
+                    {
                         "name": "filters[role]",
                         "in": "query",
                         "schema": {
@@ -1045,14 +1053,6 @@
                         "in": "query",
                         "schema": {
                             "type": "string"
-                        }
-                    },
-                    {
-                        "name": "cursor",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 512
                         }
                     }
                 ],

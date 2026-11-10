@@ -2,8 +2,7 @@
 
 namespace App\Http\Requests\Drawer;
 
-use App\Domain\Drawer\Records\RecordKind;
-use App\Domain\Drawer\Records\RecordKinds;
+use App\Http\OpenApi\Drawer\RecordFilterParameters;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -11,21 +10,18 @@ use Illuminate\Foundation\Http\FormRequest;
  * jestli druh existuje, jestli k němu pole patří a jakou smí mít hodnotu, ví jen registr druhů
  * a odmítne to sám jedním tvarem (`invalid_record_filter`), dřív než cokoli načte.
  *
- * Pravidla `filters.{pole}` jsou jen pro kontrakt (generátor z nich skládá parametry dotazu):
- * pole bere z registru (sjednocení polí všech druhů), takže se nový druh nebo filtr do kontraktu
- * dostane registrací, a žádné z nich nic neodmítá.
+ * Parametry `filters[pole]` proto do kontraktu nedávají pravidla tady (pravidlo s typem by filtr
+ * odmítlo dřív než registr), ale {@see RecordFilterParameters} z registru druhů.
  */
 final class DrawerRecordsRequest extends FormRequest
 {
     /** @return array<string, mixed> */
-    public function rules(RecordKinds $kinds): array
+    public function rules(): array
     {
-        $fields = array_values(array_unique(array_merge(...array_map(fn (RecordKind $kind) => $kind->filters()->fields(), $kinds->all()))));
-
         return [
             'kind' => ['required', 'string', 'max:64'],
+            /** @ignoreParam */
             'filters' => ['sometimes', 'array'],
-            ...array_fill_keys(array_map(fn (string $field) => "filters.{$field}", $fields), ['sometimes']),
             'cursor' => ['sometimes', 'string', 'max:512'],
         ];
     }

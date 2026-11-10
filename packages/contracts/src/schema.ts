@@ -2276,6 +2276,7 @@ export interface operations {
         parameters: {
             query: {
                 kind: string;
+                cursor?: string;
                 "filters[role]"?: string;
                 "filters[person_id]"?: string;
                 "filters[status]"?: string;
@@ -2285,7 +2286,6 @@ export interface operations {
                 "filters[job_id]"?: string;
                 "filters[subject]"?: string;
                 "filters[kind]"?: string;
-                cursor?: string;
             };
             header?: never;
             path: {

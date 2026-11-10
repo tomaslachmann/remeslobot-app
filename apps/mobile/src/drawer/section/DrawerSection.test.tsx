@@ -7,6 +7,7 @@ import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
+import { idleQuestion } from '../search/ask/idleQuestion';
 import type { DrawerSectionContentProps } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionScreen, DrawerSectionView } from './DrawerSectionScreen';
@@ -87,7 +88,7 @@ it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: za�
   const section = drawerSection('people');
   if (section === null) throw new Error('Přihrádka people není v registru.');
   const toggle = { label: 'Řazení', options: [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
-  const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle }} onBack={() => undefined} />);
+  const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle }} question={idleQuestion} onBack={() => undefined} />);
   const chosen = () => byType(screen, 'Pressable').filter((node) => node.props.accessibilityRole === 'radio').map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked]);
 
   expect(visibleToReaderOf(screen).filter((node) => node.props.accessibilityRole === 'radiogroup').map((node) => node.props.accessibilityLabel)).toEqual(['Řazení']);
@@ -104,7 +105,7 @@ it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený poh
   if (section === null) throw new Error('Přihrádka people není v registru.');
   const toggle = { label: 'Řazení', options: [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
-  const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle, Content }} onBack={() => undefined} />);
+  const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle, Content }} question={idleQuestion} onBack={() => undefined} />);
 
   await tap(byLabel(screen, 'Naposledy'));
 

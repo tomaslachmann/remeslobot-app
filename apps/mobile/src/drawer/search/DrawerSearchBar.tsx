@@ -7,12 +7,9 @@ import type { DrawerQuestion } from './ask/useDrawerQuestion';
 
 const noop = () => undefined;
 
-/** Lišta, která nic nepřijme: pohled bez otázky. */
-const resting: DrawerQuestion = { text: '', changeText: noop, send: noop, searching: null, failure: null, disabled: true };
-
 type Props = {
-  /** Otázka z `useDrawerQuestion`. Bez ní lišta nic nepřijme. */
-  question?: DrawerQuestion | undefined;
+  /** Otázka z `useDrawerQuestion`. */
+  question: DrawerQuestion;
 };
 
 /**
@@ -24,7 +21,7 @@ type Props = {
  * TODO(#282): mikrofon začne nahrávat, zatím nedělá nic (stejně jako v rozhovoru).
  * TODO(#68): křížek v poli, kterým se otázka smaže (návrh 11i); čeká na rozhodnutí zakladatele (otázky z #934).
  */
-export function DrawerSearchBar({ question = resting }: Props) {
+export function DrawerSearchBar({ question }: Props) {
   const { text, changeText, send, searching, failure, disabled } = question;
 
   if (searching !== null) return <SearchingBar status={searching} />;

@@ -40,15 +40,15 @@ export function DrawerSearchScreen({ companyId, searchId }: { companyId: string;
   const state = useDrawerSearch(companyId, searchId);
   const question = useDrawerQuestion(companyId, sectionOf(state.search), (next) => router.replace(drawerSearchHref(companyId, next.id)));
 
-  const openRecord = useOpenRecord(companyId, once);
+  const openRecord = useOpenRecord(companyId, once, 'search');
 
   return <DrawerSearchView state={state} question={question} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} onOpenRecord={openRecord} />;
 }
 
 type ViewProps = {
   state: DrawerSearchState;
-  /** Další otázka z lišty; bez ní lišta nic nepřijme. */
-  question?: DrawerQuestion;
+  /** Otázka Báře z lišty dole (`useDrawerQuestion`). */
+  question: DrawerQuestion;
   onBack: () => void;
   /** Ťuknutí na záznam, který má detail; bez něj se řádky jen čtou. */
   onOpenRecord?: (row: RecordRow) => void;

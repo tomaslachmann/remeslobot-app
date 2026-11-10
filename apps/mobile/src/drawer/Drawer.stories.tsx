@@ -5,6 +5,7 @@ import { networkFailure } from '@/api/rejection';
 import { Button } from '@/ui/controls/button/Button';
 import { drawerTexts } from './drawerTexts';
 import { DrawerEntryView } from './entry/DrawerEntryScreen';
+import { idleQuestion } from './search/ask/idleQuestion';
 import type { DrawerQuestion } from './search/ask/useDrawerQuestion';
 import type { Drawer } from './source/drawerSource';
 import type { DrawerState } from './source/useDrawer';
@@ -66,14 +67,14 @@ function Entry({ state, offline = false, question }: { state: DrawerState; offli
 }
 
 function Whole({ question, ...props }: ComponentProps<typeof WholeDrawerView>) {
-  return <WholeDrawerView {...props} question={useStoryQuestion(question)} />;
+  return <WholeDrawerView {...props} question={useStoryQuestion(question === idleQuestion ? undefined : question)} />;
 }
 
 const meta = {
   title: 'Obrazovky/Šuplík',
   component: WholeDrawerView,
   parameters: { layout: 'fullscreen' },
-  args: { state: loaded, onBack: noop, onOpenSection: noop },
+  args: { state: loaded, question: idleQuestion, onBack: noop, onOpenSection: noop },
   render: (args) => <Whole {...args} />,
 } satisfies Meta<typeof WholeDrawerView>;
 

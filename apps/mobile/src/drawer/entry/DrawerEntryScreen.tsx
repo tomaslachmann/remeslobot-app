@@ -56,8 +56,8 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
 
 type ViewProps = {
   state: DrawerState;
-  /** Otázka Báře z lišty dole; bez ní lišta nic nepřijme. */
-  question?: DrawerQuestion;
+  /** Otázka Báře z lišty dole (`useDrawerQuestion`). */
+  question: DrawerQuestion;
   /** Aplikace není online a lišta „nejsi online“ je pod ztmavením (iOS), řekne to tedy list. Na Androidu lišta vidět zůstává. */
   offline?: boolean;
   onClose: () => void;

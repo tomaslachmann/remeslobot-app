@@ -48,7 +48,8 @@ const record = (address: string, title: string, subtitle: string | null = null, 
 const novak = record('people/7', 'Pavel Novák', 'Petřiny');
 const invoice = record('documents/41', '2026-041', '8. 10. 2026');
 const terrace = record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress');
-const JOB = { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '3' } };
+/** Detail zakázky z výsledku hledání nese, odkud přišel, ať ho „Hledání“ vrátí na odpověď. */
+const JOB = { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '3', from: 'search' } };
 
 const searching = (overrides: Partial<DrawerSearch> = {}): DrawerSearch => ({ id: 'search-1', question: QUESTION, section: 'documents', state: 'searching', status_text: null, answer: null, ...overrides });
 const done = (records: RecordRow[], sentence = SENTENCE) => searching({ state: 'done', answer: { sentence, records } });

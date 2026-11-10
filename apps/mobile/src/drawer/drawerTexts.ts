@@ -42,6 +42,12 @@ export const drawerTexts = {
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',
   noDays,
+  records: {
+    // Pilulka zpět z detailu záznamu otevřeného z výsledku hledání (#934): vrací na odpověď Báry.
+    backFrom: {
+      search: { label: 'Zpět na hledání', title: 'Hledání' },
+    },
+  },
   search: {
     assistantName: roomTexts.assistantName,
     searching: 'Hledám v šuplíku…',

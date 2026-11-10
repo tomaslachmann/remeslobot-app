@@ -37,8 +37,8 @@ export function WholeDrawerScreen({ companyId }: { companyId: string }) {
 
 type ViewProps = {
   state: DrawerState;
-  /** Otázka Báře z lišty dole; bez ní lišta nic nepřijme. */
-  question?: DrawerQuestion;
+  /** Otázka Báře z lišty dole (`useDrawerQuestion`). */
+  question: DrawerQuestion;
   onBack: () => void;
   /** Bez něj dlaždice není tlačítko, jen se čte. */
   onOpenSection?: (name: string) => void;

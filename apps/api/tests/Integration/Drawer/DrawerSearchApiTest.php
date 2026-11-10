@@ -8,6 +8,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,10 @@ it('otázka z přihrádky Lidé: hledání vznikne, Bára hledá a po tahu má �
     $id = $started->json('id');
     $waiting = drawerSearchRead($this, $id)->assertOk();
 
-    FakeModel::swap([Reply::withToolCall(AnswerSearchTool::NAME, ['text' => 'Máš, je to {ref:1}.', 'refs' => [['address' => "people/{$person}"]]], text: 'Kouknu se do lidí.', id: 'call_answer')]);
+    FakeModel::swap([
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Horáková', 'kinds' => ['people']], text: 'Kouknu se do lidí.', id: 'call_search'),
+        Reply::withToolCall(AnswerSearchTool::NAME, ['text' => 'Máš, je to {ref:1}.', 'refs' => [['address' => "people/{$person}"]]], id: 'call_answer'),
+    ]);
     $pending = drawerSearchTurn($this);
     $answered = drawerSearchRead($this, $id)->assertOk();
     $listed = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records?kind=people")->assertOk();

@@ -14,6 +14,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
+use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -31,7 +32,8 @@ use App\Support\Tenancy\CompanyContext;
  * záznamu ({@see Mention}): člověka v pádě, který Bára u adresy uvede (zakladatel 10. 11. 2026:
  * „Model řekne pád“), datum návštěvy. Kontrakt míst je stejný jako u odpovědi zákazníkovi
  * ({@see ClaimText}): každé místo má záznam a každý záznam, který do věty něco dosazuje, v ní místo
- * má. Záznam, který nedosazuje nic (paměť), jde jen pod větu.
+ * má. Záznam, který nedosazuje nic (paměť), jde jen pod větu. Co který záznam dosadí, vidí Bára
+ * u jeho řádku z hledání a výpisu ({@see SourcedResult::MENTION}, #937).
  *
  * Záznamy se při podání čtou znovu přes registr ({@see RecordKinds::row()}), za toho, kdo se ptá:
  * adresu, kterou registr nepřečte (cizí firma, cizí návštěva, neznámý druh), odpověď nést nesmí
@@ -70,10 +72,13 @@ final readonly class AnswerSearchTool implements Free, TurnTool
 
     private const string MISSING = 'Záznam %s v šuplíku není, nic se neuložilo. Adresu ber z řádku hledání nebo výpisu tak, jak přišla, nebo ji z refs odeber.';
 
-    private const string DESCRIPTION = 'Odpoví řemeslníkovi na jeho hledání: jedna věta a pod ní záznamy, ze kterých ji máš. '
-        .'Do refs dej adresy těch záznamů. Jméno člověka, datum návštěvy ani název zakázky do věty nepiš: napiš na jejich místo {ref:n}, kde n je pořadí adresy v refs od jedné, a doplní se samo, třeba „Naposledy jsi byl u {ref:1} {ref:2}.“ '
-        .'U člověka uveď v case pád, ve kterém má ve větě stát; jiný pád než nabízené neumíme, tak větu postav na ně nebo na první pád. '
-        .'Paměť ve větě místo nemá: řekni ji vlastními slovy a její adresu dej jen do refs. '
+    private const string DESCRIPTION = 'Odpoví řemeslníkovi na jeho hledání: jedna věta a pod ní záznamy, ze kterých ji máš; jejich adresy dej do refs. '
+        .'Za {ref:n}, kde n je pořadí adresy v refs od jedné, se do věty dosadí jen to, co má řádek toho záznamu v '.SourcedResult::MENTION.'; sama to do věty nepiš. '
+        .'Třeba „Naposledy jsi byl u {ref:1} {ref:2}.“ s člověkem v genitive a jeho návštěvou dá „Naposledy jsi byl u Nováka 14. 9.“ '
+        .'Jiný pád jména než nabízené v case neumíme, tak větu postav na ně nebo na první pád. '
+        .'Dva lidé, kteří by ve větě dali totéž, se dosadí celým jménem z title v 1. pádě. '
+        .'Paměť '.SourcedResult::MENTION.' nemá a ve větě místo taky ne: řekni ji vlastními slovy a adresu dej jen do refs. '
+        .'Záznam, který znáš jen z get_record, má '.SourcedResult::MENTION.' v řádku hledání nebo výpisu. '
         .'Když nic nemáš, pošli větu s prázdným refs. Odpovědí hledání končí.';
 
     public function __construct(private RecordKinds $kinds, private TurnJournal $journal) {}

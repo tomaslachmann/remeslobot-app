@@ -22,6 +22,10 @@ import { roomTexts } from '@/room/roomTexts';
  * načítání jsou volby agenta k #849. Větu skládá aplikace celou, název přihrádky se neskloňuje
  * kódem. Že nic nenašla („V šuplíku nic takového není.“, 12b), říká Bára sama, v aplikaci ta věta není.
  *
+ * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
+ * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
+ * o starších návštěvách návrh nekreslí, jsou to volby agenta k #914.
+ *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
  * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky.
@@ -62,6 +66,16 @@ export const drawerTexts = {
       lost: 'Ztraceno',
       cancelled: 'Zrušeno',
     } satisfies Record<components['schemas']['JobStatus'], string>,
+    detail: {
+      back: 'Zpět na zakázky',
+      loading: 'Načítám zakázku',
+      since: (date: string) => `od ${date}`,
+      steps: 'Kroky',
+      visit: 'Návštěva',
+      olderVisits: (count: number) => `+ ${count} ${count >= 5 ? 'starších' : 'starší'}`,
+      // TODO(#939): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
+      openRoom: 'Do místnosti',
+    },
   },
   sections: {
     people: {

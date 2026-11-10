@@ -119,12 +119,15 @@ it('řádky jsou v pořadí ze serveru, aplikace je neřadí', async () => {
   expect(rows(shown)).toEqual(['Obhlídka kuchyně, Poptávka', 'Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
 });
 
-it('řádek zatím nikam nevede: není tlačítko a nemá šipku', async () => {
-  const { screen } = await open(serving({ open: page([vinyl]) }));
-  const row = byLabel(screen, 'Pokládka vinylu, Svoboda, Bubeneč, Probíhá');
+it('ťuknutí na řádek otevře detail té zakázky; jen jednou', async () => {
+  const { screen } = await open(serving({ open: page([vinyl, floor]) }));
+  const row = byLabel(screen, 'Podlaha 2026, Horáková, Nabídnuto');
 
-  expect([row?.props.accessibilityRole, row?.props.onPress]).toEqual([undefined, undefined]);
-  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
+  expect(row?.props.accessibilityRole).toBe('button');
+  await tap(row);
+  await tap(row);
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '2' } } }]);
 });
 
 it('stav, který aplikace nezná, a řádek bez stavu zůstanou bez slova', async () => {

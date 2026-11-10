@@ -1,14 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
-import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
-import { colors, spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { DrawerPage } from '../page/DrawerPage';
 import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { drawerSearchHref } from '../search/result/drawerSearchHref';
@@ -60,26 +57,10 @@ export function DrawerSectionView({ companyId, section, question, onBack }: View
   const [view, setView] = useState(toggle?.options[0]?.value ?? null);
 
   return (
-    <View style={styles.screen}>
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
-          <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-            {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
-            {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
-          </ScrollView>
-          <View style={styles.bar}>
-            <DrawerSearchBar question={question} />
-          </View>
-        </ScreenKeyboardAvoidingView>
-      </SafeAreaView>
-    </View>
+    <DrawerPage bar={<DrawerSearchBar question={question} />}>
+      <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
+      {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
+      {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
+    </DrawerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.fill.paper },
-  fill: { flex: 1 },
-  content: { paddingTop: spacing.xxs, paddingHorizontal: spacing.l, paddingBottom: spacing.l, gap: spacing.m },
-  bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
-});

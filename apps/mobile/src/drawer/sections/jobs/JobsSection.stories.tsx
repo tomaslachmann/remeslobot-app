@@ -12,7 +12,8 @@ import { jobsSection } from './jobsSection';
 /**
  * Přihrádka Zakázky (#913, návrh 11c) v kostře přihrádky nad daty v paměti, bez serveru a navigace:
  * přepínač Rozdělané / Hotové, řádky se slovem stavu, „Ukázat další“, prázdné stavy, načítání
- * a chyba. Řádky zatím nikam nevedou (TODO(#914)).
+ * a chyba. Řádky jsou tlačítka, detail zakázky ale otevírá až navigace; ukazuje ho
+ * `detail/JobDetail.stories.tsx`.
  */
 const noop = () => undefined;
 
@@ -34,7 +35,7 @@ const contentOf = (states: { open: RecordsState; closed: RecordsState }) =>
   function StoryContent({ view }: DrawerSectionContentProps) {
     const isClosed = view === JOBS_CLOSED;
 
-    return <JobsList records={isClosed ? states.closed : states.open} empty={isClosed ? drawerTexts.jobs.emptyClosed : drawerTexts.sections.jobs.empty} />;
+    return <JobsList records={isClosed ? states.closed : states.open} empty={isClosed ? drawerTexts.jobs.emptyClosed : drawerTexts.sections.jobs.empty} onOpen={noop} />;
   };
 
 /** Hotové mají druhou stránku, kterou „Ukázat další“ přidá. */
@@ -43,7 +44,7 @@ function PagedContent({ view }: DrawerSectionContentProps) {
   const isClosed = view === JOBS_CLOSED;
   const records: RecordsState = isClosed ? { ...settled, rows: all ? [...closed, ...older] : closed, hasMore: !all, loadMore: () => setAll(true) } : { ...settled, rows: open };
 
-  return <JobsList records={records} empty={drawerTexts.sections.jobs.empty} />;
+  return <JobsList records={records} empty={drawerTexts.sections.jobs.empty} onOpen={noop} />;
 }
 
 const sameInBoth = (records: RecordsState) => contentOf({ open: records, closed: records });

@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { SearchingBar } from '@/ui/bar/searching/SearchingBar';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
@@ -9,10 +8,10 @@ import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { Orb } from '@/ui/identity/orb/Orb';
-import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
-import { colors, spacing } from '@/ui/theme';
+import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../../drawerTexts';
+import { DrawerPage } from '../../page/DrawerPage';
 import { drawerSection } from '../../sections/drawerSections';
 import { ReadStatus } from '../../status/DrawerStatus';
 import { wholeDrawerHref } from '../../whole/wholeDrawerHref';
@@ -63,25 +62,14 @@ export function DrawerSearchView({ state, question, onBack }: ViewProps) {
   useAnnouncement(answer?.sentence);
 
   return (
-    <View style={styles.screen}>
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
-          <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <View style={styles.back}>
-              <HeaderPill kind="back" label={drawerTexts.backToDrawer} title={drawerTexts.title} onPress={onBack} />
-            </View>
-            <ReadStatus loaded={search !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
-            {search ? <Bubble kind="toAssistant" text={search.question} /> : null}
-            {answer === null ? null : <SearchAnswer answer={answer} />}
-          </ScrollView>
-          {search ? (
-            <View style={styles.bar}>
-              {search.state === 'searching' ? <SearchingBar status={search.status_text ?? sectionOf(search)?.searching ?? texts.searching} /> : <DrawerSearchBar question={question} />}
-            </View>
-          ) : null}
-        </ScreenKeyboardAvoidingView>
-      </SafeAreaView>
-    </View>
+    <DrawerPage {...(search ? { bar: search.state === 'searching' ? <SearchingBar status={search.status_text ?? sectionOf(search)?.searching ?? texts.searching} /> : <DrawerSearchBar question={question} /> } : {})}>
+      <View style={styles.back}>
+        <HeaderPill kind="back" label={drawerTexts.backToDrawer} title={drawerTexts.title} onPress={onBack} />
+      </View>
+      <ReadStatus loaded={search !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
+      {search ? <Bubble kind="toAssistant" text={search.question} /> : null}
+      {answer === null ? null : <SearchAnswer answer={answer} />}
+    </DrawerPage>
   );
 }
 
@@ -115,11 +103,7 @@ function SearchAnswer({ answer: { sentence, records } }: { answer: NonNullable<D
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.fill.paper },
-  fill: { flex: 1 },
-  content: { paddingTop: spacing.xxs, paddingHorizontal: spacing.l, paddingBottom: spacing.l, gap: spacing.m },
   back: { alignItems: 'flex-start' },
   sentence: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.m },
   words: { flex: 1, minWidth: 0 },
-  bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
 });

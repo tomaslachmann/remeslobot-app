@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
@@ -14,12 +15,14 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
+use App\Domain\People\Names\NameCase;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `people` (#862): lidé, se kterými řemeslník pracovně jedná. Hledá se podle jména
@@ -106,6 +109,11 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
+    public function rowOf(Model $record): RecordRow
+    {
+        return $this->row($record, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -132,14 +140,33 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return $role === null ? $records : $records->whereHas('roles', fn (Builder $roles) => $roles->where('role', $role));
     }
 
-    /** Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně pojmenované. */
+    /**
+     * Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně
+     * pojmenované. Do věty jde krátké jméno v pádě, který Bára uvede; člověk bez tvarů od modelu
+     * (#458) dosadí v každém pádě to, čím se ukazuje, a člověk bez jména i kontaktu
+     * {@see self::unnamed()}, ne popisek řádku.
+     */
     private function row(Person $person, Timezone $timezone): RecordRow
     {
+        $shown = $person->shownName();
+
         return new RecordRow(
             new RecordAddress(self::NAME, $person->id),
-            $person->shownName() ?? 'Člověk bez jména a kontaktu',
+            $shown ?? 'Člověk bez jména a kontaktu',
+            $shown === null ? self::unnamed() : new Mention($person->short_name ?? $shown, $person->name_forms ?? []),
             $person->display_name === null ? null : $person->shownIdentifier(),
             $person->created_at?->toImmutable()->setTimezone($timezone->name),
         );
+    }
+
+    /** Jak Bára ve větě řekne člověka, o kterém neví jméno ani kontakt. */
+    private static function unnamed(): Mention
+    {
+        return new Mention('člověk bez jména', [
+            NameCase::Genitive->value => 'člověka bez jména',
+            NameCase::Dative->value => 'člověku bez jména',
+            NameCase::Accusative->value => 'člověka bez jména',
+            NameCase::Instrumental->value => 'člověkem bez jména',
+        ]);
     }
 }

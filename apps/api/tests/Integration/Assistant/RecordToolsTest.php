@@ -58,7 +58,7 @@ it('„co jsem dělal v Dejvicích v září“: hledání najde zakázku s adre
         ->and(json_decode($search['text'], true)['source'])->toBe(SearchRecordsTool::NAME)
         ->and($found['items'][0])->toMatchArray(['address' => "jobs/{$adam->jobId}", 'kind' => 'jobs', 'title' => 'Kotel Dejvice', 'subtitle' => 'Adam Novák, Dejvická 5, Praha'])
         ->and(array_column($found['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
-        ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1])
+        ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1, 'memories' => 0])
         // Lidé období nemají: druh se přeskočí a výsledek to řekne, bez filtru by vrátil všechny Nováky.
         ->and(array_keys($found['skipped']))->toBe(['people'])
         ->and($found['skipped']['people'])->toContain('from, to')
@@ -192,7 +192,7 @@ it('hledání v druhu, který šuplík nemá, je chyba s povolenými druhy, i kd
     $result = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people', 'invoices'], 'from' => '2026-09-01']);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toContain('Druh záznamu invoices neexistuje')->toContain('Povolené druhy: people, jobs, visits.');
+        ->and($result->text)->toContain('Druh záznamu invoices neexistuje')->toContain('Povolené druhy: people, jobs, visits, memories.');
 });
 
 it('nic nenajde: prázdný výsledek s nápovědou, co zkusit, ne chyba', function (string $tool, array $input) {

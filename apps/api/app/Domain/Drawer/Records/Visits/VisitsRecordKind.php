@@ -8,6 +8,7 @@ use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -17,10 +18,13 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\LocalDate;
+use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use LogicException;
 use WeakMap;
 
@@ -80,16 +84,18 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
+        $today = self::today($timezone);
         $found = $this->visits->newestFirst($this->filtered($text->apply($records, PastVisits::textColumns()), $query, $timezone));
 
-        return $query->top($found, fn (Appointment $row) => $this->row($row, $timezone));
+        return $query->top($found, fn (Appointment $row) => $this->row($row, $timezone, $today));
     }
 
     public function list(Builder $records, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
+        $today = self::today($timezone);
 
-        return $query->page($this->filtered($records, $query, $timezone), fn (Appointment $row) => $this->row($row, $timezone), 'starts_at', PastVisits::STARTS_AT);
+        return $query->page($this->filtered($records, $query, $timezone), fn (Appointment $row) => $this->row($row, $timezone, $today), 'starts_at', PastVisits::STARTS_AT);
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
@@ -122,6 +128,13 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
+    public function rowOf(Model $record): RecordRow
+    {
+        $timezone = Company::current()->timezone;
+
+        return $this->row($record, $timezone, self::today($timezone));
+    }
+
     public function measures(): array
     {
         return [];
@@ -151,13 +164,21 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
         return $this->visits->narrow($records, $takenAt, $reference(FilterSchema::PERSON), $reference(FilterSchema::JOB), $from, $until);
     }
 
-    private function row(Appointment $row, Timezone $timezone): RecordRow
+    /** Dnešek v pásmu firmy, jednou za dotaz: všechny jeho řádky se o roce rozhodnou stejně. */
+    private static function today(Timezone $timezone): LocalDate
+    {
+        return $timezone->localDate(CarbonImmutable::now());
+    }
+
+    /** Do věty jde den návštěvy v pásmu firmy; rok jen když není letošní. */
+    private function row(Appointment $row, Timezone $timezone, LocalDate $today): RecordRow
     {
         $visit = PastVisits::visit($row);
 
         return new RecordRow(
             new RecordAddress(self::NAME, $visit['id']),
             $visit['job'],
+            new Mention(SpokenTime::numericDate($timezone->localDate($visit['during']->start), $today)),
             implode(', ', array_filter([$visit['customer'], $visit['job_site_address']], is_string(...))) ?: null,
             $visit['during']->start->setTimezone($timezone->name),
         );

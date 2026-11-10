@@ -160,16 +160,16 @@ function recordKindModuleFiles(): array
 }
 
 /**
- * Čte kód záznamy druhu mimo registr? `source()` a `excluded()` druhu volá jen `RecordKinds`
- * a `search()`, `list()` a `read()` se volají jen na registru: kdo by je zavolal na druhu, obešel by
- * pevnou hranici `excluded()` (recenze #864). Registr se v kódu jmenuje `kinds`; typ regex nepozná,
- * proto je to pojistka proti opomenutí, ne důkaz.
+ * Čte kód záznamy druhu mimo registr? `source()` a `excluded()` druhu i `amounts()` jeho míry
+ * (#922) volá jen `RecordKinds` a `search()`, `list()` a `read()` se volají jen na registru: kdo by
+ * je zavolal na druhu, obešel by pevnou hranici `excluded()` (recenze #864). Registr se v kódu
+ * jmenuje `kinds`; typ regex nepozná, proto je to pojistka proti opomenutí, ne důkaz.
  */
 function readsRecordKindDirectly(string $code): bool
 {
     $code = PhpFiles::withoutComments($code);
 
-    if (preg_match('~->\s*(?:source|excluded)\s*\(~', $code) === 1) {
+    if (preg_match('~->\s*(?:source|excluded|amounts)\s*\(~', $code) === 1) {
         return true;
     }
     preg_match_all('~\??->\s*(?:search|list|read)\s*\(~', $code, $calls, PREG_OFFSET_CAPTURE);
@@ -273,6 +273,7 @@ test('čtení druhu mimo registr test pozná', function (string $code) {
 })->with([
     'zdroj druhu' => ['$kind->source($actor)->get();'],
     'hranice druhu' => ['$kind->excluded($query, $actor);'],
+    'částky míry' => ['$kind->measures()[0]->amounts($records, $query);'],
     'hledání na druhu' => ['$this->kinds->get($name)->search($records, $text, $query);'],
     'výpis na druhu' => ['$kind->list($records, $query);'],
     'čtení na druhu z registru' => ['$this->kinds->find($address->kind)?->read($records, $address, $actor);'],

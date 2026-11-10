@@ -4,6 +4,8 @@ namespace App\Domain\Drawer\Records;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\CompanyRoles;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Support\Registry\NamedRegistry;
 use App\Support\Tenancy\CompanyContext;
@@ -15,10 +17,11 @@ use Throwable;
 
 /**
  * Registr druhů záznamů šuplíku (pod {@see DrawerServiceProvider::RECORD_KINDS}) a jediná cesta,
- * kudy se záznamy čtou: {@see search()}, {@see list()}, {@see read()} a {@see row()} najdou druh
- * podle jména, jeho zdrojový dotaz zúží o pevnou hranici {@see RecordKind::excluded()} a teprve
- * pak ho druhu podají. Obecné čtení (#843) se podle druhu nevětví: schéma výpisu skládá
- * z {@see names()} a {@see RecordKind::filters()}, takže nový druh stačí zaregistrovat.
+ * kudy se záznamy čtou a sčítají: {@see search()}, {@see list()}, {@see read()}, {@see row()}
+ * a {@see total()} najdou druh podle jména, jeho zdrojový dotaz zúží o pevnou hranici
+ * {@see RecordKind::excluded()} a teprve pak ho druhu podají. Obecné čtení (#843) se podle druhu
+ * nevětví: schéma výpisu skládá z {@see names()} a {@see RecordKind::filters()}, takže nový druh
+ * stačí zaregistrovat.
  *
  * Registr nevznikne, a aplikace tak nenastartuje, když některý druh nechává hranici mlčky
  * prázdnou: buď dotaz zužuje, nebo nese značku {@see NothingToExclude} s důvodem.
@@ -110,6 +113,47 @@ final class RecordKinds extends NamedRegistry
         return $record === null ? null : $kind->rowOf($record);
     }
 
+    /**
+     * Součet míry druhu nad záznamy, které odpovídají filtrům (#922): sčítá kód, ne model. Částky
+     * dává míra ({@see Measure}) ze záznamů za pevnou hranicí a sečtou se stejnou celočíselnou
+     * aritmetikou jako doklady ({@see ExactAmount}).
+     *
+     * Součty jsou finance a ty vidí jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“).
+     * Hlídá to registr, ne volající: kdo součet počítá jakoukoli cestou, hranici minout nemůže,
+     * stejně jako `excluded()` při čtení. Odmítnutí přijde dřív, než se cokoli načte.
+     *
+     * @param  array<string, mixed>  $filters
+     *
+     * @throws Rejection neptá se vlastník; druh registr nezná; druh se nesčítá nebo tuhle míru nemá (text říká, které má); filtr mimo schéma druhu
+     */
+    public function total(string $kind, string $measure, array $filters, Actor $actor): RecordTotal
+    {
+        self::requireCompanyOf($actor, $kind);
+
+        if (! CompanyRoles::ownerActs($actor)) {
+            throw new Rejection('totals_owner_only', 'Finance vidí jen vlastník firmy, nic se nespočítalo.');
+        }
+        $module = $this->known($kind);
+        $summed = self::measure($module, $measure);
+        $query = $this->query($kind, $filters);
+        $amounts = $summed->amounts($this->records($module, $actor), $query);
+
+        return new RecordTotal($kind, $measure, $query->filters, ExactAmount::sum($amounts), $summed->currency, count($amounts));
+    }
+
+    /**
+     * Součet podle `total_id` ({@see RecordTotal::id()}), spočítaný znovu týmž dotazem: hodnota je
+     * vždy z dnešních záznamů, ne z toho, co kdo o součtu dřív řekl.
+     *
+     * @throws Rejection ID není ze součtu; jinak totéž co {@see total()}
+     */
+    public function totalById(string $totalId, Actor $actor): RecordTotal
+    {
+        ['kind' => $kind, 'measure' => $measure, 'filters' => $filters] = RecordTotal::parse($totalId);
+
+        return $this->total($kind, $measure, $filters, $actor);
+    }
+
     protected function kind(): string
     {
         return 'Druh záznamu';
@@ -146,19 +190,51 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Záznamy druhu pro aktéra, už s pevnou hranicí. Čte se jen ve firmě aktéra: jiný kontext
-     * (nebo žádný) je chyba volajícího, ne prázdný výsledek.
+     * Míra druhu podle jména ze vstupu.
+     *
+     * @param  RecordKind<Model>  $kind
+     *
+     * @throws Rejection druh se nesčítá, nebo tuhle míru nemá; text říká, které má
+     */
+    private static function measure(RecordKind $kind, string $name): Measure
+    {
+        $names = [];
+
+        foreach ($kind->measures() as $measure) {
+            if ($measure->name === $name) {
+                return $measure;
+            }
+            $names[] = $measure->name;
+        }
+
+        throw new Rejection(
+            'unknown_measure',
+            $names === []
+                ? "Druh záznamu {$kind->name()} se nesčítá, nic se nespočítalo."
+                : "Druh záznamu {$kind->name()} součet {$name} nemá, nic se nespočítalo. Sčítat jde: ".implode(', ', $names).'.',
+            ['kind' => $kind->name(), 'measures' => $names],
+        );
+    }
+
+    /**
+     * Záznamy druhu pro aktéra, už s pevnou hranicí.
      *
      * @param  RecordKind<Model>  $kind
      * @return Builder<Model>
      */
     private function records(RecordKind $kind, Actor $actor): Builder
     {
-        if (CompanyContext::active() !== $actor->companyId) {
-            throw new LogicException("Záznamy druhu {$kind->name()} jdou číst jen v CompanyContext::run() firmy aktéra.");
-        }
+        self::requireCompanyOf($actor, $kind->name());
 
         return $kind->excluded($kind->source($actor), $actor);
+    }
+
+    /** Čte se jen ve firmě aktéra: jiný kontext (nebo žádný) je chyba volajícího, ne prázdný výsledek. */
+    private static function requireCompanyOf(Actor $actor, string $kind): void
+    {
+        if (CompanyContext::active() !== $actor->companyId) {
+            throw new LogicException("Záznamy druhu {$kind} jdou číst jen v CompanyContext::run() firmy aktéra.");
+        }
     }
 
     /**

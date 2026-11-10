@@ -861,6 +861,16 @@ Trvalá adresa záznamu v šuplíku (vize 3.4): jméno druhu a ID záznamu, `{dr
 _Kód_: RecordAddress
 _Avoid_: odkaz, link, ID záznamu (samotné ID druh neříká)
 
+**Míra**:
+Co smí druh záznamu sčítat: třeba kolik je vyfakturováno nebo kolik kdo dluží. Částku záznamu bere ze součtů dokladu nebo ze stavu jeho úhrady, druh ji sám nepočítá.
+_Kód_: Measure
+_Avoid_: metrika, agregace, sloupec
+
+**Součet záznamů**:
+Kolik dává míra nad záznamy jednoho druhu, které odpovídají filtrům, a kolik těch záznamů je. Počítá ho vždy kód, parťák nikdy; finance vidí jen vlastník. Nese `total_id`: dotaz, ze kterého vznikl, ne hodnotu. Kdo součet cituje, pošle jen `total_id` a součet se spočítá znovu.
+_Kód_: RecordTotal
+_Avoid_: suma, agregát, statistika
+
 **Hledání v šuplíku**:
 Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Jména a data do věty dosazuje kód z uvedených záznamů. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
 _Kód_: DrawerSearch

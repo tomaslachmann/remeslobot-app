@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Drawer;
 
 use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Memories\MemoryOrigin;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -37,6 +38,7 @@ final class DrawerRecordRowResource extends JsonResource
             'date' => $row['date'],
             'status' => $row['status'] ?? null,
             'initial' => $row['initial'] ?? null,
+            /** @var MemoryOrigin|null */
             'origin' => $row['origin'] ?? null,
         ];
     }

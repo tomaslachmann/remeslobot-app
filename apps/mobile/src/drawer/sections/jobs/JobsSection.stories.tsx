@@ -9,7 +9,7 @@ import { DrawerSectionView } from '../../section/DrawerSectionScreen';
 import type { DrawerSectionContentProps, DrawerSectionModule } from '../drawerSection';
 import { JobsList } from './JobsContent';
 import { jobsSection } from './jobsSection';
-import { JOBS_CLOSED, jobViewOptions } from './views/jobViews';
+import { JOBS_CLOSED, JOBS_OPEN, jobViews } from './views/jobViews';
 
 /**
  * Přihrádka Zakázky (#913, návrh 11c) v kostře přihrádky nad daty v paměti, bez serveru a navigace:
@@ -54,7 +54,7 @@ const sameInBoth = (records: RecordsState) => contentOf({ open: records, closed:
 /** Přihrádka Zakázky nad obsahem `Content`; přepínač říká počty `openCount` a `closedCount` místo čtení ze serveru. */
 const sectionOf = (Content: typeof PagedContent, openCount: number | null, closedCount: number | null): DrawerSectionModule => ({
   ...jobsSection,
-  toggle: { label: drawerTexts.jobs.toggle, useOptions: () => jobViewOptions(openCount, closedCount) },
+  toggle: { label: drawerTexts.jobs.toggle, useOptions: () => jobViews.options({ [JOBS_OPEN]: openCount, [JOBS_CLOSED]: closedCount }) },
   Content,
 });
 

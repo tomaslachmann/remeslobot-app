@@ -340,7 +340,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Výpis záznamů jednoho druhu: stránka řádků od nejnovějšího
+         * Výpis záznamů jednoho druhu po stránkách: od nejnovějšího, lidé i abecedně
          * @description Číst ho mohou všichni aktivní členové firmy.
          *
          *     `kind` je druh záznamu z registru šuplíku a `filters` jeho filtry, třeba
@@ -350,7 +350,9 @@ export interface paths {
          *     příjmení (`filters[order]=alphabetical`). `count` je počet všech
          *     záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
          *     z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
-         *     záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), jinak `null`. Neznámý
+         *     záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), `initial` u člověka
+         *     (iniciála od modelu pro avatar, bez ní `null`) a `origin` u paměti (odkud to Bára ví);
+         *     u ostatních druhů jsou `null`. Neznámý
          *     druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`), a cizí nebo
          *     poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
          */
@@ -1189,7 +1191,7 @@ export interface components {
             date: string | null;
             status: string | null;
             initial: string | null;
-            origin: string | null;
+            origin: components["schemas"]["MemoryOrigin"] | null;
         };
         /** DrawerResource */
         DrawerResource: {
@@ -1280,6 +1282,12 @@ export interface components {
             total: number | null;
             matches: components["schemas"]["RegisteredBusinessResource"][];
         };
+        /**
+         * MemoryOrigin
+         * @description Odkud Bára paměť má (CONTEXT: Paměť, návrh §4.1): řemeslník jí to řekl, všimla si toho sama, dozvěděla se to při seznámení, nebo to řekl zákazník a řemeslník zvolil „Zapamatovat“ (poznámka od zákazníka). Stejné hodnoty hlídá CHECK `memories_origin_check`.
+         * @enum {string}
+         */
+        MemoryOrigin: "said" | "observed" | "onboarding" | "from_customer";
         /**
          * MessageRequest
          * @description Zpráva řemeslníka parťákovi: text, jak ho napsal nebo nadiktoval.

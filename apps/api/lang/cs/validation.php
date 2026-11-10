@@ -247,6 +247,8 @@ return [
         // Filtry výpisu záznamů šuplíku (#912): parametry dotazu se v kontraktu jmenují `filters[pole]`.
         'filters' => 'filtry',
         'filters[role]' => 'filtr role',
+        'filters[group]' => 'filtr zákazníků a ostatních',
+        'filters[order]' => 'filtr řazení',
         'filters[person_id]' => 'filtr člověka',
         'filters[job_id]' => 'filtr zakázky',
         'filters[status]' => 'filtr stavu',

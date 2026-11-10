@@ -16,7 +16,6 @@ const origins: ReadonlyMap<string, string> = new Map(Object.entries(texts.origin
  * (`records` z `usePersonMemories`). Pod každou větou je odkud to Bára ví a kdy si to zapamatovala.
  */
 export function PersonMemories({ records, year }: { records: RecordsState; year: number }) {
-
   return (
     <>
       <Text accessibilityRole="header" style={styles.heading}>

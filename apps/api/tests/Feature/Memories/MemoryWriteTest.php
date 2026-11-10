@@ -222,6 +222,18 @@ it('„tohle zapomeň“: text i text_tsv jsou prázdné, zůstane kostra a text
         ->and(CompanyActions::events($a, 'memory.forgotten'))->toEqual([['type' => 'memory.forgotten', 'aggregate_id' => $id, 'payload' => []]]);
 });
 
+it('paměť s odkazem na původ, který žádné další místo se slovy nemá, Bára zapomene stejně, i když dostane ID velkými písmeny', function () {
+    $a = Companies::create('Hájek podlahy');
+    $id = Memories::id(CompanyActions::run($a, new RememberMemory('none', null, 'fact', 'Klíče jsou pod rohožkou.', 'said', (string) Str::uuid7()), actor: Memories::tradesman($a)));
+
+    $result = Memories::forget($a, strtoupper($id));
+
+    expect($result->data)->toEqual(['memory_id' => $id, 'emptied_ids' => [$id]])
+        ->and(Memories::stored($a, $id)['text'])->toBeNull()
+        ->and(Memories::writeInput($a, $id))->toBe([])
+        ->and(Memories::traces($a))->not->toContain('rohožkou');
+});
+
 it('zapomenutou paměť hledání nenajde, držená se najde i bez diakritiky a v jiném pořadí slov', function () {
     $a = Companies::create('Hájek podlahy');
     $id = Memories::id(Memories::remember($a, 'U Svobodů tekl kotel.'));

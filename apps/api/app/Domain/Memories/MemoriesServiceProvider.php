@@ -9,6 +9,8 @@ use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
 use App\Domain\Memories\Recall\Subjects\RecallSubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubjects;
 use App\Domain\Memories\Recall\Subjects\Tradesman\TradesmanRecall;
+use App\Domain\Memories\Traces\MemoryTrace;
+use App\Domain\Memories\Traces\MemoryTraces;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -25,8 +27,12 @@ final class MemoriesServiceProvider extends ServiceProvider
     /** Subjekty vybavování paměti ({@see RecallSubject}). */
     public const string RECALL_SUBJECTS = 'memories.recall_subjects';
 
+    /** Stopy paměti podle původu ({@see MemoryTrace}). */
+    public const string TRACES = 'memories.traces';
+
     public function register(): void
     {
+        MemoryTraces::bind($this->app, self::TRACES);
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
         $this->app->tag([TradesmanRecall::class, UnboundRecall::class], self::RECALL_SUBJECTS);
         RecallSubjects::bind($this->app, self::RECALL_SUBJECTS);

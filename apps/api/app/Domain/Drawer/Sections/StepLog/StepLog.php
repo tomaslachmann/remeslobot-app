@@ -3,6 +3,8 @@
 namespace App\Domain\Drawer\Sections\StepLog;
 
 use App\Domain\Company\Company;
+use App\Domain\Conversation\Conversation;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\UndoDeadline;
@@ -15,9 +17,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Čtení deníku pro přihrádku Co udělala Bára (#291, CONTEXT: Deník): kroky parťáka od nejnovějšího.
- * Krok návrhu je vidět, když čtenář vidí jeho návrh (stejný výběr jako výpis návrhů,
- * {@see Proposals::visible()}); krok zprávy zákazníkovi bez návrhu vidí každý člen firmy, stejně
- * jako místnost, kam zpráva šla.
+ * Čtenář vidí jen kroky ze svého rozhovoru, stejně jako v přihrádce Dny ({@see Conversation::ownSteps()};
+ * rozhodnutí manažera k PR #971); kolega ani majitel kroky z cizího rozhovoru nevidí.
  *
  * Vrátit jde jen zprávu, která k zákazníkovi ještě neodešla: řádek nese konec okna na vrácení
  * z {@see UndoDeadline} a vrací se tímtéž příkazem jako v místnosti ({@see UndoMessage}, #464),
@@ -27,6 +28,7 @@ final readonly class StepLog
 {
     public function __construct(
         private Steps $steps,
+        private Conversation $conversation,
         private Proposals $proposals,
         private UndoDeadline $undo,
     ) {}
@@ -58,8 +60,7 @@ final readonly class StepLog
     /** @return Builder<AssistantStep> */
     private function visible(?StepKind $kind): Builder
     {
-        return $this->steps->log($kind)->where(fn (Builder $steps) => $steps->whereNull('proposal_id')
-            ->orWhereIn('proposal_id', $this->proposals->visible()->select('id')));
+        return $this->conversation->ownSteps($this->steps->log($kind));
     }
 
     /**
@@ -71,7 +72,7 @@ final readonly class StepLog
     private function entries(array $steps): array
     {
         $proposalIds = array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->proposal_id, $steps))));
-        $proposals = $proposalIds === [] ? [] : $this->proposals->visible()->whereIn('id', $proposalIds)->get()->keyBy('id')->all();
+        $proposals = $proposalIds === [] ? [] : Proposal::query()->whereIn('id', $proposalIds)->get()->keyBy('id')->all();
         $proposalRooms = $this->proposals->customerRoomsOf(array_values($proposals));
 
         $messages = $this->messages($steps);

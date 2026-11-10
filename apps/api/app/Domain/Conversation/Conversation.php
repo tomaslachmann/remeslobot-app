@@ -16,6 +16,7 @@ use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Days\FoldedDay;
 use App\Domain\Conversation\Things\Things;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
@@ -136,33 +137,22 @@ final readonly class Conversation
     }
 
     /**
-     * Z kroků `$stepIds` ty, na které ukazuje nějaký záznam rozhovoru uživatele z kontextu (druh
-     * `step_ref`), z kteréhokoli dne: kroky, které jsou v jeho rozhovoru.
+     * Zúží kroky deníku `$steps` na ty z rozhovoru uživatele z kontextu: kroky, na které ukazuje nějaký
+     * jeho záznam (druh `step_ref`), a kroky návrhů, na které ukazuje (odkaz na návrh nebo výsledek
+     * karty), obojí z kteréhokoli dne. Jediné pravidlo, kdo jaký krok vidí (přihrádky Dny i Co udělala
+     * Bára); kroky ostatních členů firmy ani kroky bez místa v rozhovoru (zprávy bez návrhu) neprojdou.
      *
-     * @param  list<string>  $stepIds
-     * @return list<string>
-     */
-    public function stepsAmong(array $stepIds): array
-    {
-        return $stepIds === [] ? [] : array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('step_id', $stepIds)
-            ->get(['step_id'])->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
-    }
-
-    /**
-     * Z návrhů `$proposalIds` ty, na které ukazuje nějaký záznam rozhovoru uživatele z kontextu (odkaz
-     * na návrh nebo výsledek karty), z kteréhokoli dne: návrhy, které jsou v jeho rozhovoru.
+     * TODO(#596): firemní pohled po zavedení rolí (majitel vidí víc, člen jen své zakázky).
      *
-     * @param  list<string>  $proposalIds
-     * @return list<string>
+     * @param  Builder<AssistantStep>  $steps
+     * @return Builder<AssistantStep>
      */
-    public function proposalsAmong(array $proposalIds): array
+    public function ownSteps(Builder $steps): Builder
     {
-        if ($proposalIds === []) {
-            return [];
-        }
+        $entries = fn (string $column) => ConversationEntry::query()->where('user_id', UserContext::active())->whereNotNull($column)->select($column);
 
-        return array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('proposal_id', $proposalIds)
-            ->get(['proposal_id'])->map(fn (ConversationEntry $entry) => (string) $entry->proposal_id)->all()));
+        return $steps->where(fn (Builder $own) => $own->whereIn($own->qualifyColumn('id'), $entries('step_id'))
+            ->orWhereIn($own->qualifyColumn('proposal_id'), $entries('proposal_id')));
     }
 
     /** Den `$date` složený do jednoho řádku; den bez věcí má `things` nula. */

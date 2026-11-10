@@ -552,8 +552,9 @@ export interface paths {
          * Kroky parťáka po stránkách, od nejnovějšího
          * @description Číst je mohou všichni aktivní členové firmy.
          *
-         *     Deník ukazuje, co parťák udělal, navrhl a zahodil: kroky návrhů, které člen vidí ve výpisu
-         *     návrhů (ne kroky ze soukromého rozhovoru kolegy), a zprávy zákazníkům bez návrhu. `step_kind`
+         *     Deník ukazuje, co parťák udělal, navrhl a zahodil, a stejně jako přihrádka Dny jen kroky z rozhovoru
+         *     řemeslníka: kroky a kroky návrhů, na které jeho rozhovor ukazuje. Kroky z rozhovoru kolegy tu nejsou,
+         *     stejně jako odchozí zprávy bez návrhu. `step_kind`
          *     vybere jen jeden druh kroků. `count` je počet všech kroků výběru, ne jen na stránce. Další
          *     stránku načte `cursor` z `next_cursor` (krok, před kterým se pokračuje); `null` znamená poslední
          *     stránku. Vrátit jde jen zprávu, která ještě neodešla: má `message.undo_until` a vrací se

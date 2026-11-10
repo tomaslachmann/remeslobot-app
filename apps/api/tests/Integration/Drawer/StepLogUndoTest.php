@@ -1,11 +1,13 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -29,6 +31,9 @@ beforeEach(function () {
     $approval = Proposals::approval($this->firm, $this->customer['room'], ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se zítra.'], 'reply_to_input_id' => $this->customer['input'],
     ]]);
+    // Návrh v testu nemá skutečný tah, záznam karty v rozhovoru řemeslníka proto zapíše test (deník
+    // ukazuje jen kroky z rozhovoru čtenáře).
+    Conversations::append(Actor::system($this->firm->id), $user->id, 'proposal_ref', [], proposalId: $approval);
     Proposals::answer($this->firm, $user->id, $approval, ['decision' => 'approve']);
     stepLogSettle();
 });

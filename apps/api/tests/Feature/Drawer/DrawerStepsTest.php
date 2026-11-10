@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -13,6 +14,7 @@ use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -43,19 +45,27 @@ function drawerSteps(mixed $test, array $query = [], ?string $token = null, ?str
 }
 
 /**
- * Krok v deníku; vrátí jeho ID.
+ * Krok v deníku bez místa v čím rozhovoru; vrátí jeho ID.
  *
  * @param  array<string, mixed>|null  $result
  */
-function drawerStep(Company $company, StepKind $kind, ?string $proposalId = null, ?string $command = null, ?array $result = null): string
+function drawerOrphanStep(Company $company, StepKind $kind, ?string $proposalId = null, ?string $command = null, ?array $result = null): string
 {
     return (string) CompanyActions::run($company, new RecordStep($kind, $proposalId, $command, $result))->data['step_id'];
 }
 
-/** Otázka v soukromém rozhovoru uživatele `$userId`; vrátí ID návrhu. */
-function drawerConversationQuestion(Company $company, string $userId): string
+/**
+ * Krok v deníku a jeho místo v rozhovoru uživatele `$userId` (bez něj přihlášeného řemeslníka; záznam
+ * `step_ref`); vrátí ID kroku.
+ *
+ * @param  array<string, mixed>|null  $result
+ */
+function drawerStep(mixed $test, StepKind $kind, ?string $proposalId = null, ?string $command = null, ?array $result = null, ?string $userId = null): string
 {
-    return Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Kdy?', 'options' => ['zítra']], $userId, subjectType: 'conversation'));
+    $step = drawerOrphanStep($test->firm, $kind, $proposalId, $command, $result);
+    Conversations::append(Actor::system($test->firm->id), $userId ?? $test->user->id, 'step_ref', [], stepId: $step);
+
+    return $step;
 }
 
 /**
@@ -69,7 +79,7 @@ function drawerQueuedReply(mixed $test, array $customer): string
     ]]);
     $reply = new ApprovedReply($proposal, ['text' => 'Ozvu se zítra.'], $test->user->id);
     $message = Outbound::queued($test->firm, Outbound::send($test->firm, $customer['room'], $reply, InitiatedBy::Reply, $customer['input']))->id;
-    drawerStep($test->firm, StepKind::Did, $proposal, 'customer_reply', ['outcome' => 'ok', 'reason' => null]);
+    drawerStep($test, StepKind::Did, $proposal, 'customer_reply', ['outcome' => 'ok', 'reason' => null]);
 
     return $message;
 }
@@ -84,12 +94,12 @@ function drawerStepUndo(mixed $test, array $row): TestResponse
 it('vypíše kroky od nejnovějšího se stálými hodnotami, návrhem, zákazníkem a zprávou', function () {
     $customer = Outbound::customer($this->firm, 'sms');
     $approval = Proposals::approval($this->firm, $customer['room']);
-    $proposed = drawerStep($this->firm, StepKind::Proposed, $approval);
+    $proposed = drawerStep($this, StepKind::Proposed, $approval);
     Outbound::at('2026-11-03 10:05');
-    $did = drawerStep($this->firm, StepKind::Did, $approval, 'test_command', ['outcome' => 'ok', 'reason' => null]);
+    $did = drawerStep($this, StepKind::Did, $approval, 'test_command', ['outcome' => 'ok', 'reason' => null]);
     $reminder = Outbound::queued($this->firm, Outbound::send($this->firm, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant))->id;
     Outbound::dispatch('2026-11-03 10:10');
-    $sent = drawerStep($this->firm, StepKind::Did, result: ['message_id' => $reminder, 'room_id' => $customer['room'], 'initiated_by' => 'assistant', 'status' => 'sent']);
+    $sent = drawerStep($this, StepKind::Did, result: ['message_id' => $reminder, 'room_id' => $customer['room'], 'initiated_by' => 'assistant', 'status' => 'sent']);
 
     $log = drawerSteps($this)->assertOk();
 
@@ -109,17 +119,17 @@ it('vypíše kroky od nejnovějšího se stálými hodnotami, návrhem, zákazn�
 
 it('příkaz, který brána nebo akce odmítla, je „zahodil“ s výsledkem příkazu', function (string $outcome) {
     $customer = Outbound::customer($this->firm, 'sms');
-    drawerStep($this->firm, StepKind::Discarded, Proposals::approval($this->firm, $customer['room']), 'test_command', ['outcome' => $outcome, 'reason' => 'Zeď 22–06.']);
+    drawerStep($this, StepKind::Discarded, Proposals::approval($this->firm, $customer['room']), 'test_command', ['outcome' => $outcome, 'reason' => 'Zeď 22–06.']);
 
     expect(drawerSteps($this)->json('items.0'))->toMatchArray(['kind' => 'discarded', 'command' => 'test_command', 'command_outcome' => $outcome]);
 })->with(['rejected', 'rejected_hard_limit']);
 
 it('step_kind vybere jen jeden druh kroků a count je počet výběru', function () {
-    $did = drawerStep($this->firm, StepKind::Did);
+    $did = drawerStep($this, StepKind::Did);
     Outbound::at('2026-11-03 10:01');
-    drawerStep($this->firm, StepKind::Proposed);
+    drawerStep($this, StepKind::Proposed);
     Outbound::at('2026-11-03 10:02');
-    $discarded = drawerStep($this->firm, StepKind::Discarded);
+    $discarded = drawerStep($this, StepKind::Discarded);
 
     $only = drawerSteps($this, ['step_kind' => 'discarded'])->assertOk();
 
@@ -131,7 +141,7 @@ it('deník stránkuje kurzorem, stránky na sebe navazují a cizí kurzor dá pr
     $ids = [];
     foreach (range(1, 5) as $minute) {
         Outbound::at(sprintf('2026-11-03 10:%02d', $minute));
-        $ids[] = drawerStep($this->firm, StepKind::Did);
+        $ids[] = drawerStep($this, StepKind::Did);
     }
 
     $first = drawerSteps($this, ['limit' => 2])->assertOk();
@@ -149,7 +159,7 @@ it('deník stránkuje kurzorem, stránky na sebe navazují a cizí kurzor dá pr
 });
 
 it('kroky se stejným časem stránky nezdvojí ani nevynechají', function () {
-    $ids = [drawerStep($this->firm, StepKind::Did), drawerStep($this->firm, StepKind::Proposed), drawerStep($this->firm, StepKind::Discarded)];
+    $ids = [drawerStep($this, StepKind::Did), drawerStep($this, StepKind::Proposed), drawerStep($this, StepKind::Discarded)];
     rsort($ids);
 
     $first = drawerSteps($this, ['limit' => 2])->assertOk();
@@ -195,36 +205,42 @@ it('zprávu, která už odešla, ani zprávu kanálem bez okna na vrácení z de
         ->and($storefront['message'])->toMatchArray(['channel' => 'storefront', 'undo_until' => null]);
 });
 
-it('kroky návrhů ze soukromého rozhovoru kolegy nevidím; kroky u zákazníka a bez návrhu vidí každý člen', function () {
+it('deník i dlaždice mají jen kroky z mého rozhovoru: kolega ani majitel kroky z cizího rozhovoru nevidí', function () {
     ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
     Companies::addMember($this->firm, $colleague, 'member');
     $customer = Outbound::customer($this->firm, 'sms');
-    $shared = drawerStep($this->firm, StepKind::Proposed, Proposals::approval($this->firm, $customer['room']));
+    $mine = drawerStep($this, StepKind::Did);
     Outbound::at('2026-11-03 10:01');
-    $mine = drawerStep($this->firm, StepKind::Proposed, drawerConversationQuestion($this->firm, $this->user->id));
+    $theirs = drawerStep($this, StepKind::Discarded, userId: $colleague->id);
     Outbound::at('2026-11-03 10:02');
-    $theirs = drawerStep($this->firm, StepKind::Proposed, drawerConversationQuestion($this->firm, $colleague->id));
+    // Karta u zákazníka, kterou má v rozhovoru jen kolega: její kroky jsou jen jeho, i když návrh vidí každý člen.
+    $card = Proposals::approval($this->firm, $customer['room']);
+    Conversations::append(Actor::system($this->firm->id), $colleague->id, 'proposal_ref', [], proposalId: $card);
+    $cardStep = drawerOrphanStep($this->firm, StepKind::Proposed, $card);
     Outbound::at('2026-11-03 10:03');
-    $withoutProposal = drawerStep($this->firm, StepKind::Discarded);
+    // Zpráva bez návrhu nemá místo v ničím rozhovoru (otázka pro zakladatele, platí pro Dny i deník).
+    drawerOrphanStep($this->firm, StepKind::Did, result: ['message_id' => (string) Str::uuid7(), 'status' => 'sent']);
+    $tile = fn (string $token): ?int => collect($this->withToken($token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'step_log')['count'];
 
-    expect(drawerSteps($this)->json('items.*.id'))->toBe([$withoutProposal, $mine, $shared])
-        ->and(drawerSteps($this, token: $colleagueToken)->json('items.*.id'))->toBe([$withoutProposal, $theirs, $shared]);
+    expect(drawerSteps($this)->json('items.*.id'))->toBe([$mine])
+        ->and(drawerSteps($this)->json('count'))->toBe(1)
+        ->and($tile($this->token))->toBe(1)
+        ->and(drawerSteps($this, token: $colleagueToken)->json('items.*.id'))->toBe([$cardStep, $theirs])
+        ->and($tile($colleagueToken))->toBe(2);
 });
 
-it('dlaždice Co udělala Bára nese počet kroků, které čtenář v deníku vidí', function () {
+it('dlaždice Co udělala Bára nese počet kroků z mého rozhovoru', function () {
     $tile = fn (): ?int => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'step_log')['count'];
-    $colleague = Companies::user();
-    Companies::addMember($this->firm, $colleague);
 
     $empty = $tile();
-    drawerStep($this->firm, StepKind::Did);
-    drawerStep($this->firm, StepKind::Proposed, drawerConversationQuestion($this->firm, $colleague->id));
+    drawerStep($this, StepKind::Did);
+    drawerOrphanStep($this->firm, StepKind::Proposed);
 
     expect($empty)->toBe(0)->and($tile())->toBe(1);
 });
 
 it('firma A nedostane nic z firmy B ani přes ID firmy B', function () {
-    drawerStep($this->firm, StepKind::Did);
+    drawerStep($this, StepKind::Did);
     ['token' => $foreignToken, 'company' => $foreign] = CompanyDetailsApi::owner($this);
 
     expect(drawerSteps($this, token: $foreignToken, company: $foreign)->assertOk()->json('items'))->toBe([])

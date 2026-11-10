@@ -3,6 +3,9 @@
 namespace App\Domain\Assistant;
 
 use App\Domain\Ai\Model;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
+use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
@@ -100,9 +103,6 @@ use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
 use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;

@@ -5,13 +5,14 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\CheckFacts;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -270,7 +271,7 @@ final readonly class ReplyDraft
      */
     private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
     {
-        $findings = $this->check->findings($turn->companyId, ReplyCustomerTool::CHECK, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts]);
+        $findings = $this->check->findings($turn->companyId, CustomerReplyCheck::NAME, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts]);
 
         if ($findings === []) {
             return $reply;

@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds;
+namespace App\Domain\Assistant\ClaimChecks\Kinds;
 
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Support\Registry\Named;
 
 /**

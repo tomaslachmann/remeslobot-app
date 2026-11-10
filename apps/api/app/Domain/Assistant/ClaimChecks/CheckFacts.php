@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ReplyCustomer\Check;
+namespace App\Domain\Assistant\ClaimChecks;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;

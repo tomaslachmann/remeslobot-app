@@ -18,6 +18,7 @@ use App\Domain\Conversation\Things\Things;
 use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
+use Illuminate\Database\Eloquent\Builder;
 use UnexpectedValueException;
 
 /**
@@ -103,25 +104,19 @@ final readonly class Conversation
      */
     public function foldedBefore(LocalDate $date): ?FoldedDay
     {
-        $things = $this->things->only(ConversationEntry::query()->where('user_id', UserContext::active()));
-        $last = (clone $things)->where('local_date', '<', (string) $date)->max('local_date');
-        if (! is_string($last)) {
-            return null;
-        }
-
-        return new FoldedDay(LocalDate::fromString($last), $things->where('local_date', $last)->count());
+        return $this->recentFolded(1, $date)[0] ?? null;
     }
 
     /**
      * Nejvýš `$limit` dnů s věcmi ({@see Things}) před `$before` (bez něj od nejnovějšího), každý
      * složený do jednoho řádku, od nejnovějšího: jeden dotaz nad celým rozhovorem uživatele z kontextu.
-     * Dny bez věci se přeskočí stejně jako u {@see foldedBefore()}.
+     * Dny bez věci se přeskočí.
      *
      * @return list<FoldedDay>
      */
     public function recentFolded(int $limit, ?LocalDate $before = null): array
     {
-        $days = $this->things->only(ConversationEntry::query()->where('user_id', UserContext::active()));
+        $days = $this->ownThings();
         if ($before !== null) {
             $days->where('local_date', '<', (string) $before);
         }
@@ -137,13 +132,13 @@ final readonly class Conversation
     /** Kolik dnů má v rozhovoru uživatele z kontextu aspoň jednu věc. */
     public function foldedCount(): int
     {
-        return $this->things->only(ConversationEntry::query()->where('user_id', UserContext::active()))->distinct()->count('local_date');
+        return $this->ownThings()->distinct()->count('local_date');
     }
 
     /** Den `$date` složený do jednoho řádku; den bez věcí má `things` nula. */
     public function folded(LocalDate $date): FoldedDay
     {
-        return new FoldedDay($date, $this->things->count(ConversationEntry::query()->where('user_id', UserContext::active())->where('local_date', (string) $date)));
+        return new FoldedDay($date, $this->ownThings()->where('local_date', (string) $date)->count());
     }
 
     /** Poslední záznam druhu `$kind` z tahu `$turnId` v rozhovoru uživatele z kontextu; `null`, když takový není. */
@@ -167,5 +162,15 @@ final readonly class Conversation
     {
         return new EntriesAfter(array_values(ConversationEntry::query()->where('user_id', UserContext::active())
             ->where('seq', '>', $afterSeq)->orderBy('seq')->limit($limit)->get()->all()));
+    }
+
+    /**
+     * Věci ({@see Things}) v rozhovoru uživatele z kontextu: základ složených dnů.
+     *
+     * @return Builder<ConversationEntry>
+     */
+    private function ownThings(): Builder
+    {
+        return $this->things->only(ConversationEntry::query()->where('user_id', UserContext::active()));
     }
 }

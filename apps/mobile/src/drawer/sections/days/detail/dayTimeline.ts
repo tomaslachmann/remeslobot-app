@@ -1,11 +1,12 @@
 import { clockOf } from '@/conversation/blocks/calendar/calendarDates';
+import type { TimelineTone } from '@/ui/drawer/timeline/TimelineRow';
 import { drawerTexts } from '../../../drawerTexts';
 import type { Day } from './useDay';
 
 /** Jedna položka osy dne: zastávka řemeslníka, nebo krok Báry (`tone`). */
 export type TimelineItem = {
   readonly key: string;
-  readonly tone: 'stop' | 'step';
+  readonly tone: TimelineTone;
   /** Čas v pásmu firmy („8:00“); zastávka bez data ho nemá. */
   readonly time: string | null;
   readonly title: string;

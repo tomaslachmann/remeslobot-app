@@ -3949,11 +3949,52 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "short_name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name_forms": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental"
+                                ]
                             }
                         },
                         "required": [
                             "address",
-                            "name"
+                            "name",
+                            "short_name",
+                            "initial",
+                            "name_forms"
                         ]
                     },
                     "contacts": {

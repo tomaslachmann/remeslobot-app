@@ -17,13 +17,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Co si Bára k zakázce pamatuje, detail nenese: aplikace to čte výpisem druhu `memories`
  * s `filters[job_id]`, stejnou cestou a se stejnou hranicí paměti jako Šuplík i Bára.
  *
- * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null}, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} $resource
+ * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} $resource
  */
 final class DrawerJobResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null}, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} */
+    /** @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} */
     public function toArray(Request $request): array
     {
         $job = $this->resource;
@@ -44,7 +44,7 @@ final class DrawerJobResource extends JsonResource
             'job_site_address' => $job['job_site_address'],
             /** @var string|null */
             'created_at' => $job['created_at'],
-            /** @var array{address: string, name: string|null} */
+            /** @var array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null} */
             'customer' => $job['customer'],
             /** @var list<array{address: string, name: string|null, note: string|null}> */
             'contacts' => $job['contacts'],

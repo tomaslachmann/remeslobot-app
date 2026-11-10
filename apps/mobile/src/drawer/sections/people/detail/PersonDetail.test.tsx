@@ -67,7 +67,7 @@ const floor: Job = {
   close_note: null,
   job_site_address: 'Na Ořechovce 14',
   created_at: '2026-10-29T15:05:00+01:00',
-  customer: { address: `people/${PERSON}`, name: 'Jana Horáková' },
+  customer: { address: `people/${PERSON}`, name: 'Jana Horáková', short_name: null, initial: null, name_forms: null },
   contacts: [],
   visits_count: 1,
   visits: [{ address: 'visits/1', starts_at: '2026-10-29T14:00:00+01:00', ends_at: '2026-10-29T15:00:00+01:00' }],

@@ -83,7 +83,7 @@ it('„ten kotel, co tekl“: hledání dá adresy a get_record celý záznam s 
         ->and(RecordTools::body($read['text'])['record'])->toMatchArray([
             'address' => "jobs/{$adam->jobId}",
             'title' => 'Kotel Dejvice',
-            'customer' => ['address' => "people/{$adam->customerId}", 'name' => 'Adam Novák'],
+            'customer' => ['address' => "people/{$adam->customerId}", 'name' => 'Adam Novák', 'short_name' => null, 'initial' => null, 'name_forms' => null],
             'visits_count' => 1,
         ])
         ->and(RecordTools::body($read['text'])['record']['visits'][0]['address'])->toBe("visits/{$visit}");

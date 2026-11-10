@@ -7,7 +7,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
-use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -132,6 +131,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'customer' => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $job->customer_person_id))->toString(),
                 'name' => $job->customer?->shownName(),
+                ...($job->customer?->nameShapes() ?? ['short_name' => null, 'initial' => null, 'name_forms' => null]),
             ],
             'contacts' => array_values($job->contacts->map(fn (JobContact $contact) => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $contact->person_id))->toString(),
@@ -203,13 +203,12 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return array_column($this->policy->openStatuses(), 'value');
     }
 
-    /** Do věty jde název zakázky; stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). */
+    /** Stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). */
     private function row(Job $job, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $job->id),
             $job->title,
-            new Mention($job->title),
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
             $job->status->value,

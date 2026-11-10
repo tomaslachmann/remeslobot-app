@@ -9,8 +9,6 @@ use Carbon\CarbonImmutable;
  * které jde záznam přečíst celý, a to, podle čeho ho člověk pozná. Druh, jehož záznam má stav
  * (zakázka), ho řádku dá stálou hodnotou; slovo pro řemeslníka k ní má aplikace. Člověk nese
  * iniciálu od modelu (#458) pro avatar v řádku, paměť svůj původ.
- *
- * TODO(#948): `$mention` od #946 nikdo nečte (větu hledání píše Bára celou sama); smazat.
  */
 final readonly class RecordRow
 {
@@ -20,7 +18,6 @@ final readonly class RecordRow
     public function __construct(
         public RecordAddress $address,
         public string $title,
-        public Mention $mention,
         public ?string $subtitle = null,
         public ?CarbonImmutable $date = null,
         public ?string $status = null,

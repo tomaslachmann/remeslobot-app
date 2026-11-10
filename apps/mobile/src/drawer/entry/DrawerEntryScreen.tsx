@@ -15,6 +15,7 @@ import { SheetSurface } from '@/ui/sheet/SheetSurface';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { dayHref } from '../sections/days/dayHref';
 import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { drawerSearchHref } from '../search/result/drawerSearchHref';
@@ -28,7 +29,7 @@ import { wholeDrawerHref } from '../whole/wholeDrawerHref';
  * povrch listu, ne další `Modal`; systémové Zpět na Androidu řeší zásobník. Celý šuplík list
  * nahradí (`replace`), „Zpět k Báře“ z něj tak vede rovnou do rozhovoru a list nezůstane viset
  * nad ním. Otázka z lišty jde Báře bez přihrádky, hledá tedy v celém šuplíku, a její výsledek list
- * nahradí stejně jako celý šuplík (#934). Odejít jde jen jednou: druhé ťuknutí už druhé `back` ani
+ * nahradí stejně jako celý šuplík (#934); den z listu otevře jeho detail a list nahradí také. Odejít jde jen jednou: druhé ťuknutí už druhé `back` ani
  * `replace` nepošle, a výsledek hledání nenahradí rozhovor tomu, kdo list mezitím zavřel.
  */
 export function DrawerEntryScreen({ companyId }: { companyId: string }) {
@@ -42,7 +43,6 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
   // Na Androidu zůstává lišta nad průhlednou trasou vidět a TalkBack ji přečte, list by větu řekl podruhé.
   const offline = !online && Platform.OS === 'ios';
 
-  // TODO(#290): ťuknutí na den otevře detail dne (`onOpenDay`).
   return (
     <DrawerEntryView
       state={state}
@@ -50,6 +50,7 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
       offline={offline}
       onClose={once(() => router.back())}
       onOpenWhole={once(() => router.replace(wholeDrawerHref(companyId)))}
+      onOpenDay={(date) => once(() => router.replace(dayHref(companyId, date)))()}
     />
   );
 }

@@ -12,10 +12,8 @@ import type { DrawerState } from './source/useDrawer';
 import { WholeDrawerView } from './whole/WholeDrawerScreen';
 
 /**
- * Vstup do šuplíku (10a) a celý šuplík (10b) nad daty v paměti, bez serveru a navigace. Údaj na
- * dlaždici mají zatím jen Zakázky (#913), ostatní dlaždice jsou bez něj a řádek dne bez věty dne
- * (rozhodnutí zakladatele 9. 11. 2026). Řádky dnů zatím nikam nevedou, proto nejsou tlačítka
- * (TODO(#290)). Dlaždice tlačítka jsou, přihrádku ale otevírá až navigace; kostru přihrádek
+ * Vstup do šuplíku (10a) a celý šuplík (10b) nad daty v paměti, bez serveru a navigace. Řádek dne
+ * je bez věty dne (rozhodnutí zakladatele 9. 11. 2026) a bez navigace nikam nevede. Dlaždice tlačítka jsou, přihrádku ale otevírá až navigace; kostru přihrádek
  * ukazuje `section/DrawerSection.stories.tsx`. Do lišty dole jde psát, odeslání tu nic nespustí;
  * výsledek hledání ukazuje `search/DrawerSearch.stories.tsx`.
  */

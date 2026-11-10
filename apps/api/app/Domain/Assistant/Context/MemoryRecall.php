@@ -15,10 +15,19 @@ use App\Domain\Memories\Recall\Recollection;
 interface MemoryRecall
 {
     /**
-     * Co má Bára v hlavě pořád, od začátku tahu: od nejnovějšího a kolik dalších se nevešlo.
+     * Co má Bára v hlavě pořád a patří do stabilního prefixu tahu: od nejnovějšího a kolik dalších
+     * se nevešlo. Před zákazníkem nic, to nese {@see standingOfCustomer()}.
      * Čte ve firmě z `CompanyContext::run()` volajícího.
      */
     public function standing(AssistantTurn $turn): Recollection;
+
+    /**
+     * Co má Bára v hlavě pořád o zákazníkovi, se kterým v tahu mluví, a jeho zakázkách. Je to jiné
+     * v každém rozhovoru, proto to patří k subjektu tahu (vrstva 5), ne do prefixu (návrh
+     * vybavování v #285). Když posluchač zákazníkem není, nic. Čte ve firmě z
+     * `CompanyContext::run()` volajícího.
+     */
+    public function standingOfCustomer(AssistantTurn $turn): Recollection;
 
     /**
      * Z dotčených záznamů ty, o kterých Bára něco vědět může (člověk, zakázka), každý jednou;

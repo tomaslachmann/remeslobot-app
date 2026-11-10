@@ -41,6 +41,8 @@ const job = (id: number, title: string, status: string | null, subtitle: string 
   subtitle,
   date: '2026-11-09T08:00:00+01:00',
   status,
+  initial: null,
+  origin: null,
 });
 const page = (items: RecordRow[], next_cursor: string | null = null, count = items.length): RecordPage => ({ items, count, next_cursor });
 

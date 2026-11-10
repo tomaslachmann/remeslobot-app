@@ -67,6 +67,8 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/drawer/records', [DrawerRecordsController::class, 'index'])->whereUuid('company')->name('companies.drawer.records.index');
         Route::get('/companies/{company}/drawer/records/jobs/{job}', [DrawerRecordsController::class, 'job'])->whereUuid(['company', 'job'])
             ->name('companies.drawer.records.jobs.show');
+        Route::get('/companies/{company}/drawer/records/people/{person}', [DrawerRecordsController::class, 'person'])->whereUuid(['company', 'person'])
+            ->name('companies.drawer.records.people.show');
         // Hledání ze Šuplíku (#848): řemeslník se zeptá Báry z lišty a čte, kde hledá a co odpověděla.
         Route::post('/companies/{company}/drawer/searches', [DrawerSearchController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.drawer.searches.start');

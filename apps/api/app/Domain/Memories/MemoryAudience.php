@@ -25,6 +25,8 @@ final readonly class MemoryAudience
         private Closure $boundary,
         /** Člen firmy, před kterým Bára mluví; `null`, když posluchač členem firmy není. */
         public ?string $memberId = null,
+        /** Zákazník, před kterým Bára mluví; `null`, když posluchač známým zákazníkem není. */
+        private ?string $customerId = null,
     ) {}
 
     /** Člen firmy `$userId`: paměť firmy a z pamětí o řemeslníkovi jen ta o něm. */
@@ -58,7 +60,28 @@ final readonly class MemoryAudience
             ->whereIn('origin', self::BEFORE_CUSTOMER)
             ->where(static fn (Builder $about) => $about
                 ->where('person_id', $personId)
-                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId))));
+                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId))), customerId: $personId);
+    }
+
+    /**
+     * Patří to, co má Bára před posluchačem v hlavě pořád, k tomuto rozhovoru? U zákazníka ano: je
+     * to jiné v každém rozhovoru a nese to subjekt tahu. Ostatním to stojí ve stabilním prefixu.
+     */
+    public function heldInConversation(): bool
+    {
+        return $this->customerId !== null;
+    }
+
+    /** Smí Bára před posluchačem jmenovat, kdo z firmy jí to řekl? Před zákazníkem ne. */
+    public function namesAuthors(): bool
+    {
+        return $this->customerId === null;
+    }
+
+    /** Je člověk `$personId` ten zákazník, před kterým Bára mluví? */
+    public function isAboutListener(?string $personId): bool
+    {
+        return $this->customerId !== null && $personId === $this->customerId;
     }
 
     /** Nikdo: žádná paměť. */

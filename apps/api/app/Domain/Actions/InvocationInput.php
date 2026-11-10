@@ -64,21 +64,17 @@ final class InvocationInput
         if (! is_a($type, ForgettableRecordInput::class, true)) {
             throw new LogicException("Vstup záznamu příkazu {$type} vyprázdnit nejde: akce nenese ForgettableRecordInput.");
         }
-        $table = Owner::of($context->actor)->invocationTable;
+        $owner = Owner::of($context->actor);
 
         self::emptied($context, $type, fn (Builder $attempt) => $attempt->where('id', $invocationId)->orWhere(
             fn (Builder $earlier) => $earlier->whereIn('outcome', self::rejected())
-                ->where('idempotency_key', fn (Builder $key) => $key->from($table, 'record')->where('record.id', $invocationId)->select('record.idempotency_key')),
+                ->where('idempotency_key', fn (Builder $key) => $key->from($owner->invocationTable, 'record')->where('record.id', $invocationId)->select('record.idempotency_key')),
         ));
 
         if ($result !== []) {
-            $owner = Owner::of($context->actor);
-            $patch = json_encode($result, JSON_THROW_ON_ERROR);
-
-            // Už přepsaný výsledek nechá být, stejně jako vyprázdněný vstup.
             DB::update(
-                "update {$owner->invocationTable} set result = result || ?::jsonb, updated_at = ? where id = ? and {$owner->column} = ? and command_type = ? and not result @> ?::jsonb",
-                [$patch, now(), $invocationId, $owner->id, $type, $patch],
+                "update {$owner->invocationTable} set result = result || ?::jsonb, updated_at = ? where id = ? and {$owner->column} = ? and command_type = ?",
+                [json_encode($result, JSON_THROW_ON_ERROR), now(), $invocationId, $owner->id, $type],
             );
         }
     }

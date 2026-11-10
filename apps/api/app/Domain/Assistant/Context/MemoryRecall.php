@@ -3,18 +3,20 @@
 namespace App\Domain\Assistant\Context;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Memories\Recall\Recollection;
 
 /**
- * Paměť k subjektu tahu podle režimu (CONTEXT: Paměť; návrh §4.2), do vrstvy 5 kontextu.
- * V režimech zákazníka jen fakta o tomto člověku a jeho zakázkách, nic o řemeslníkovi ani
- * pravidla. Skutečné vybavování přinese paměť (#69); do té doby je vázaná {@see NoMemories}.
+ * Co si Bára v tahu vybaví ze své paměti (CONTEXT: Paměť; návrh vybavování v #285). Před kým
+ * mluví, a tedy co si smí vybavit, říká režim tahu; odkud paměť je, ví implementace. Další zdroj
+ * (dokumenty, katalog) je druhá implementace za tímto rozhraním.
+ *
+ * TODO(#902): co se vybaví, když se tah dotkne člověka nebo zakázky (`about`).
  */
 interface MemoryRecall
 {
     /**
-     * Fakta jako věty, od nejnovějšího. Čte ve firmě z `CompanyContext::run()` volajícího.
-     *
-     * @return list<string>
+     * Co má Bára v hlavě pořád, od začátku tahu: od nejnovějšího a kolik dalších se nevešlo.
+     * Čte ve firmě z `CompanyContext::run()` volajícího.
      */
-    public function for(AssistantTurn $turn): array;
+    public function standing(AssistantTurn $turn): Recollection;
 }

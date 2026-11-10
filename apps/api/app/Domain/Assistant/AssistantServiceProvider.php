@@ -3,8 +3,8 @@
 namespace App\Domain\Assistant;
 
 use App\Domain\Ai\Model;
+use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Context\MemoryRecall;
-use App\Domain\Assistant\Context\NoMemories;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
 use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Decisions\GateDecision;
@@ -206,7 +206,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         $this->app->bind(ToolGate::class, GateTable::class);
         $this->app->bind(Script::class, CompanyScript::class);
-        $this->app->bind(MemoryRecall::class, NoMemories::class);
+        $this->app->bind(MemoryRecall::class, HeldMemoryRecall::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);

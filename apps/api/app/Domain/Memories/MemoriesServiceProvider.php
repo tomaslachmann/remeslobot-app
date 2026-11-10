@@ -18,8 +18,8 @@ use Illuminate\Support\ServiceProvider;
  *
  * Řemeslník ji Báře říká v rozhovoru nástrojem `remember` (#872); co řekl zákazník,
  * si zapamatuje, až když řemeslník u poznámky zvolí „Zapamatovat“ (#873).
- * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901).
- * TODO(#915): vybavení v tahu. TODO(#902): při dotyku člověka nebo zakázky. TODO(#903): před zákazníkem.
+ * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901) a tah to nese v prefixu (#915).
+ * TODO(#902): při dotyku člověka nebo zakázky. TODO(#903): před zákazníkem.
  * TODO(#905): zapomenutí větou v rozhovoru.
  */
 final class MemoriesServiceProvider extends ServiceProvider

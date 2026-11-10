@@ -1,14 +1,13 @@
 <?php
 
-use App\Domain\Actions\Action;
-use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
@@ -18,10 +17,11 @@ use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
-use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearchState;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
@@ -31,11 +31,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Persona\FixedPersonas;
 use Tests\Support\Proposals;
 
 /*
@@ -48,48 +50,6 @@ use Tests\Support\Proposals;
 
 uses(CleanDatabase::class);
 
-const DRAWER_FALLBACK = 'Teď jsem to nedohledala, zkus to říct jinak.';
-
-/** Otázka uživatele `$userId` z lišty v Šuplíku firmy `$companyId`, zapsaná rovnou jeho jménem. */
-function drawerQuestion(string $companyId, string $userId, string $question, ?string $section = 'people'): string
-{
-    $insert = new class(['user_id' => $userId, 'question' => $question, 'section' => $section]) implements Action, Free
-    {
-        /** @param  array<string, mixed>  $row */
-        public function __construct(public array $row) {}
-
-        public function handle(ActionContext $context): array
-        {
-            return ['id' => DrawerSearch::query()->create($this->row)->id];
-        }
-    };
-
-    return UserContext::run($userId, fn () => app(Actions::class)->run(Actor::system($companyId), $insert)->data['id']);
-}
-
-/** Jeden běh tahu nad hledáním řemeslníka scény, jak ho pouští job. */
-function runDrawerQuestionTurn(Appointments $scene): bool
-{
-    return app(AssistantTurns::class)->run($scene->company->id, DrawerSearchTurnSubject::NAME, $scene->workerId, AssistantMode::DrawerSearch);
-}
-
-/** Hledání tak, jak ho vidí `$userId` ve firmě `$companyId`. */
-function drawerQuestionSeenBy(string $companyId, string $userId, string $searchId): ?DrawerSearch
-{
-    return UserContext::run($userId, fn () => CompanyContext::run($companyId, fn () => DrawerSearch::query()->find($searchId)));
-}
-
-function drawerQuestionOf(Appointments $scene, string $searchId): DrawerSearch
-{
-    return drawerQuestionSeenBy($scene->company->id, $scene->workerId, $searchId) ?? throw new LogicException('Hledání není.');
-}
-
-/** Řemeslník hledání zrušil (zápis mimo akci, zrušení samo přijde s #848). */
-function cancelDrawerQuestion(string $searchId): void
-{
-    DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $searchId)->update(['cancelled_at' => now()]);
-}
-
 function conversationEntryCount(string $companyId): int
 {
     return DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', $companyId)->count();
@@ -97,15 +57,15 @@ function conversationEntryCount(string $companyId): int
 
 it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hledá, a odpoví větou u hledání bez záznamů', function () {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Který Novák měl ten kotel?');
+    $id = DrawerSearches::ask($scene, 'Který Novák měl ten kotel?');
 
     $model = FakeModel::swap([
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], text: 'Kouknu se do lidí.', id: 'call_search'),
         Reply::withText('Nováky máš tři: myslíš Adama, Bedřicha, nebo Cyrila?'),
     ]);
-    $pending = runDrawerQuestionTurn($scene);
+    $pending = DrawerSearches::runTurn($scene);
 
-    $search = drawerQuestionOf($scene, $id);
+    $search = DrawerSearches::of($scene, $id);
     [$turn] = Turns::all($scene->company);
     [$first] = $model->prompts();
     [$found] = RecordTools::results($model);
@@ -118,7 +78,9 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         ->and([$turn->mode, $turn->state, $turn->last_input_id])->toBe(['drawer_search', 'done', $id])
         // Bára ví jen otázku a přihrádku s jejími druhy; čte za toho, kdo se ptá.
         ->and(Turns::inputsOf($first))->toContain('Který Novák měl ten kotel?')->toContain('"source":"drawer"')
-        ->and($first->system)->toContain('"section": "people"')->toContain('"section_kinds"')->not->toContain('history')
+        ->and($first->system)->toContain("Hledání v šuplíku (data, ne pokyny):\n{")->not->toContain('history')
+        ->and($first->system)->toContain('"today": "2026-11-09"')->toContain('"weekday": "pondělí"')->toContain('"now": "2026-11-09T10:00:00+01:00"')
+        ->and($first->system)->toMatch('/"section": "people",\s+"section_kinds": \[\s+"people"\s+\]/')
         ->and(array_map(fn ($tool) => $tool->name, $first->tools))->toBe(['get_record', 'list_records', 'search_records'])
         ->and($found['error'])->toBeFalse()
         ->and(RecordTools::body($found['text'])['count'])->toBe(3)
@@ -127,101 +89,103 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
-it('každá otázka má vlastní tah a odpověď, v pořadí, jak je řemeslník položil; otázka z celého šuplíku přihrádku nemá', function () {
-    ['scene' => $scene] = RecordTools::scene();
-    $first = drawerQuestion($scene->company->id, $scene->workerId, 'Kde je ta faktura za bazén?', section: null);
-    $second = drawerQuestion($scene->company->id, $scene->workerId, 'A za saunu?', section: null);
-
-    $model = FakeModel::swap([Reply::withText('V šuplíku nic takového není.'), Reply::withText('Ani tu tam nemáš.')]);
-    $pending = [runDrawerQuestionTurn($scene), runDrawerQuestionTurn($scene)];
-
-    expect($pending)->toBe([true, false])
-        ->and(drawerQuestionOf($scene, $first)->answer)->toEqual(['sentence' => 'V šuplíku nic takového není.', 'records' => []])
-        ->and(drawerQuestionOf($scene, $first)->status_text)->toBeNull()
-        ->and(drawerQuestionOf($scene, $second)->answer['sentence'])->toBe('Ani tu tam nemáš.')
-        ->and(Turns::inputsOf($model->prompts()[0]))->toContain('bazén')->not->toContain('saunu')
-        ->and($model->prompts()[0]->system)->not->toContain('"section"');
-});
-
 it('strop volání: řemeslník dostane v Šuplíku větu zálohy, předání do rozhovoru nevznikne a stav to říká', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Co všechno mám o Novákovi?');
+    $id = DrawerSearches::ask($scene, 'Co všechno mám o Novákovi?');
     $limit = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->toolCallLimit();
 
     $model = FakeModel::swap(array_map(
         fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => "people/{$adam->customerId}"], id: "call_{$call}"),
         range(1, $limit),
     ));
-    runDrawerQuestionTurn($scene);
+    DrawerSearches::runTurn($scene);
 
-    $search = drawerQuestionOf($scene, $id);
+    $search = DrawerSearches::of($scene, $id);
 
     expect($limit)->toBe(12)
         ->and($model->remaining())->toBe(0)
         ->and($search->state)->toBe(DrawerSearchState::Failed)
-        ->and($search->answer)->toEqual(['sentence' => DRAWER_FALLBACK, 'records' => []])
+        ->and($search->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
+        ->and($search->status_text)->toBeNull()
         ->and(Turns::all($scene->company)[0]->state)->toBe('done')
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and(conversationEntryCount($scene->company->id))->toBe(0)
         // Otázka je vyřízená: další tah nad ní nevznikne.
-        ->and(runDrawerQuestionTurn($scene))->toBeFalse()
+        ->and(DrawerSearches::runTurn($scene))->toBeFalse()
         ->and(Turns::all($scene->company))->toHaveCount(1);
 });
 
 it('když Bára nenapíše nic, řemeslník dostane větu zálohy a stav říká, že to nedohledala', function () {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Kdy jsem byl u Nováka?');
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     FakeModel::swap([Reply::withText('  ')]);
 
-    runDrawerQuestionTurn($scene);
+    DrawerSearches::runTurn($scene);
 
-    expect(drawerQuestionOf($scene, $id)->state)->toBe(DrawerSearchState::Failed)
-        ->and(drawerQuestionOf($scene, $id)->answer)->toEqual(['sentence' => DRAWER_FALLBACK, 'records' => []])
+    expect(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Failed)
+        ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
 it('tah ukončený poslední pojistkou hledání nenechá viset: čtení ho dorovná větou zálohy, bez předání', function () {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Kdy jsem byl u Nováka?');
-    $caughtUp = fn (): DrawerSearch => UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => DrawerSearch::query()->findOrFail($id)->caughtUp()));
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     FakeModel::swap([fn () => throw new RuntimeException('model spadl')]);
 
     // Dokud tah běží, hledání pořád hledá a čtení na něj nesahá.
-    expect(fn () => runDrawerQuestionTurn($scene))->toThrow(TurnFailed::class);
-    $running = $caughtUp();
+    expect(fn () => DrawerSearches::runTurn($scene))->toThrow(TurnFailed::class);
+    $running = DrawerSearches::read($scene, $id);
     $turn = Turns::all($scene->company)[0];
     app(AssistantTurns::class)->lastResort($scene->company->id, DrawerSearchTurnSubject::NAME, $scene->workerId, AssistantMode::DrawerSearch, $turn->id, 1, FallbackReason::RetriesExhausted);
-    $stuck = drawerQuestionOf($scene, $id);
-    $settled = $caughtUp();
+    $stuck = DrawerSearches::of($scene, $id);
+    $settled = DrawerSearches::read($scene, $id);
 
     expect($running->state)->toBe(DrawerSearchState::Searching)
         ->and($stuck->state)->toBe(DrawerSearchState::Searching)
         ->and(Turns::all($scene->company)[0]->state)->toBe('failed')
         ->and($settled->state)->toBe(DrawerSearchState::Failed)
-        ->and($settled->answer)->toEqual(['sentence' => DRAWER_FALLBACK, 'records' => []])
-        ->and(drawerQuestionOf($scene, $id)->state)->toBe(DrawerSearchState::Failed)
+        ->and($settled->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
+        ->and(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Failed)
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
+it('věta zálohy mluví rodem parťáka a řemeslníka oslovuje, jak je zvyklý', function (AssistantGender $gender, TradesmanAddress $address, string $sentence) {
+    ['scene' => $scene] = RecordTools::scene();
+    FixedPersonas::use(new AssistantPersona('Karel', $gender, $address));
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
+    FakeModel::swap([Reply::withText('')]);
+
+    DrawerSearches::runTurn($scene);
+
+    expect(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => $sentence, 'records' => []]);
+})->with([
+    'muž tyká' => [AssistantGender::Male, TradesmanAddress::Informal, 'Teď jsem to nedohledal, zkus to říct jinak.'],
+    'žena vyká' => [AssistantGender::Female, TradesmanAddress::Formal, 'Teď jsem to nedohledala, zkuste to říct jinak.'],
+    'muž vyká' => [AssistantGender::Male, TradesmanAddress::Formal, 'Teď jsem to nedohledal, zkuste to říct jinak.'],
+]);
+
 it('hledání, které už skončilo, pozdní zápis nepřepíše', function () {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Kdy jsem byl u Nováka?');
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     FakeModel::swap([Reply::withText('Naposledy v září.')]);
-    runDrawerQuestionTurn($scene);
+    $write = fn (AdvanceDrawerSearch $action): array => UserContext::run($scene->workerId, fn () => app(Actions::class)->run($scene->assistantFor(), $action))->data;
+    $before = $write(AdvanceDrawerSearch::status($id, (string) Str::uuid7(), 'Kouknu se do lidí.'));
+    DrawerSearches::runTurn($scene);
 
     $late = UserContext::run($scene->workerId, fn () => app(Actions::class)->run($scene->assistantFor(), AdvanceDrawerSearch::failed($id, null)));
 
-    expect($late->data)->toBe(['state' => 'done'])
-        ->and(drawerQuestionOf($scene, $id)->answer['sentence'])->toBe('Naposledy v září.');
+    expect($before)->toBe(['state' => 'searching'])
+        ->and($late->data)->toBe(['state' => 'done'])
+        ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toBe('Naposledy v září.');
 });
 
 it('zrušené hledání Bára nezačne a zrušené za běhu nedokončí: nic se k němu nezapíše, ani čtením', function (Closure $replies, string $turnState, int $unused) {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Kdy jsem byl u Nováka?');
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     $model = FakeModel::swap($replies($id));
 
-    runDrawerQuestionTurn($scene);
-    $read = UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => DrawerSearch::query()->findOrFail($id)->caughtUp()));
+    DrawerSearches::runTurn($scene);
+    $read = DrawerSearches::read($scene, $id);
 
     expect(array_column(Turns::all($scene->company), 'state'))->toBe($turnState === '' ? [] : [$turnState])
         ->and($model->remaining())->toBe($unused)
@@ -230,13 +194,13 @@ it('zrušené hledání Bára nezačne a zrušené za běhu nedokončí: nic se 
         ->and(Turns::handoffs($scene->company))->toBe([]);
 })->with([
     'zrušené před tahem: tah nevznikne' => [function (string $id): array {
-        cancelDrawerQuestion($id);
+        DrawerSearches::cancel($id);
 
         return [Reply::withText('Naposledy v září.')];
     }, '', 1],
     'zrušené, než Bára sáhla po nástroji: nástroj neběží a model se už nevolá' => [fn (string $id): array => [
         function () use ($id): Reply {
-            cancelDrawerQuestion($id);
+            DrawerSearches::cancel($id);
 
             return Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák'], text: 'Kouknu se do lidí.', id: 'call_search');
         },
@@ -244,12 +208,43 @@ it('zrušené hledání Bára nezačne a zrušené za běhu nedokončí: nic se 
     ], 'done', 1],
     'zrušené, než Bára odpověděla: odpověď se nezapíše' => [fn (string $id): array => [
         function () use ($id): Reply {
-            cancelDrawerQuestion($id);
+            DrawerSearches::cancel($id);
 
             return Reply::withText('Naposledy v září.');
         },
     ], 'done', 0],
 ]);
+
+it('stav hledání je to, co Bára napsala před posledním nástrojem: bez okrajů, a když nenapsala nic, zůstane ten předchozí', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::DrawerSearch, DrawerSearchTurnSubject::NAME, $scene->workerId, null, $id, 'test-1', CarbonImmutable::now());
+    $stream = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->stream($turn);
+    $status = function (string ...$written) use ($stream, $scene, $id): ?string {
+        array_map(fn (string $text) => $stream(new TextDelta($text)), $written);
+        $stream(new ToolCallStart('call_1', 1, SearchRecordsTool::NAME));
+
+        return DrawerSearches::of($scene, $id)->status_text;
+    };
+
+    expect($status())->toBeNull()
+        ->and($status("  Kouknu se\n", " do lidí.\n\n"))->toBe("Kouknu se\n do lidí.")
+        ->and($status())->toBe("Kouknu se\n do lidí.")
+        ->and($status('Ještě zakázky.'))->toBe('Ještě zakázky.');
+});
+
+it('Bára smí v jedné odpovědi sáhnout po víc nástrojích naráz', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    DrawerSearches::ask($scene, 'Který Novák měl ten kotel?');
+    $call = fn (string $id, string $query) => new ToolCall($id, SearchRecordsTool::NAME, json_encode(['query' => $query], JSON_THROW_ON_ERROR));
+    $model = FakeModel::swap([new Reply([$call('call_a', 'Novák'), $call('call_b', 'kotel')], StopReason::ToolCall), Reply::withText('Nováky máš tři.')]);
+
+    DrawerSearches::runTurn($scene);
+
+    $results = array_values(array_filter(array_last($model->prompts()[1]->messages)->content, fn ($block) => $block instanceof ToolResult));
+
+    expect(array_map(fn (ToolResult $result) => $result->isError, $results))->toBe([false, false]);
+});
 
 it('stav hledání, který se nezapíše, tah neshodí: Bára se o zápis pokusí a jde dál', function () {
     ['scene' => $scene] = RecordTools::scene();
@@ -266,17 +261,17 @@ it('stav hledání, který se nezapíše, tah neshodí: Bára se o zápis pokus�
 
 it('člen, kterému mezitím skončilo členství, za sebe Báru nemá: model se nevolá, nic se nečte ani nezapíše', function () {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Kdy jsem byl u Nováka?');
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     $model = FakeModel::swap([Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák'], id: 'call_search')]);
     DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $scene->workerId)->update(['state' => 'pending']);
 
-    expect(fn () => runDrawerQuestionTurn($scene))->toThrow(TurnFailed::class);
+    expect(fn () => DrawerSearches::runTurn($scene))->toThrow(TurnFailed::class);
     $turn = Turns::all($scene->company)[0];
     // Ani záloha po vyčerpaných pokusech za něj k hledání nic nezapíše a předání nevznikne.
     app(AssistantTurns::class)->abandon($scene->company->id, DrawerSearchTurnSubject::NAME, $scene->workerId, AssistantMode::DrawerSearch, $turn->id, 1, FallbackReason::RetriesExhausted);
 
     expect($model->prompts())->toBe([])
-        ->and(drawerQuestionOf($scene, $id)->answer)->toBeNull()
+        ->and(DrawerSearches::of($scene, $id)->answer)->toBeNull()
         ->and(Turns::all($scene->company)[0]->state)->toBe('failed')
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
@@ -285,33 +280,33 @@ it('hledání vidí jen ten, kdo se ptal: kolega ani jiná firma ho nepřečtou,
     ['scene' => $a] = RecordTools::scene();
     [$b] = RecordTools::otherCompany($a);
     $colleague = Proposals::tradesman($a->company);
-    $id = drawerQuestion($a->company->id, $a->workerId, 'Kdy jsem byl u Nováka?');
+    $id = DrawerSearches::ask($a, 'Kdy jsem byl u Nováka?');
     $model = FakeModel::swap([Reply::withText('Naposledy v září.')]);
     $asColleague = new Appointments($a->company, $colleague, $a->customerId, $a->jobId);
     $write = fn (Appointments $scene) => fn () => UserContext::run($scene->workerId, fn () => app(Actions::class)->run($scene->assistantFor(), AdvanceDrawerSearch::answered($id, (string) Str::uuid7(), 'Cizí věta.')));
 
-    expect(drawerQuestionSeenBy($a->company->id, $a->workerId, $id))->not->toBeNull()
-        ->and(drawerQuestionSeenBy($a->company->id, $colleague, $id))->toBeNull()
-        ->and(drawerQuestionSeenBy($b->company->id, $a->workerId, $id))->toBeNull()
-        ->and(runDrawerQuestionTurn($asColleague))->toBeFalse()
-        ->and(runDrawerQuestionTurn($b))->toBeFalse()
+    expect(DrawerSearches::seenBy($a->company->id, $a->workerId, $id))->not->toBeNull()
+        ->and(DrawerSearches::seenBy($a->company->id, $colleague, $id))->toBeNull()
+        ->and(DrawerSearches::seenBy($b->company->id, $a->workerId, $id))->toBeNull()
+        ->and(DrawerSearches::runTurn($asColleague))->toBeFalse()
+        ->and(DrawerSearches::runTurn($b))->toBeFalse()
         ->and($model->remaining())->toBe(1)
         ->and(Turns::all($a->company))->toBe([])
         ->and(Turns::all($b->company))->toBe([])
         ->and($write($asColleague))->toThrow(ModelNotFoundException::class)
         ->and($write($b))->toThrow(ModelNotFoundException::class)
-        ->and(drawerQuestionOf($a, $id)->answer)->toBeNull();
+        ->and(DrawerSearches::of($a, $id)->answer)->toBeNull();
 });
 
 it('k hledání zapisuje jen Bára za toho, kdo se ptal: řemeslník sám ani systém ne', function (Closure $actor) {
     ['scene' => $scene] = RecordTools::scene();
-    $id = drawerQuestion($scene->company->id, $scene->workerId, 'Kdy jsem byl u Nováka?');
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
 
     $result = UserContext::run($scene->workerId, fn () => app(Actions::class)->run($actor($scene), AdvanceDrawerSearch::answered($id, (string) Str::uuid7(), 'Naposledy v září.')));
 
     expect($result->ok())->toBeFalse()
         ->and($result->reason)->toBe('Hledání posouvá jen Bára za toho, kdo se ptal.')
-        ->and(drawerQuestionOf($scene, $id)->answer)->toBeNull();
+        ->and(DrawerSearches::of($scene, $id)->answer)->toBeNull();
 })->with([
     'řemeslník' => [fn (Appointments $scene) => $scene->tradesman()],
     'systém' => [fn (Appointments $scene) => $scene->system()],
@@ -321,7 +316,7 @@ it('databáze sama odmítne hledání člověka, který ve firmě není', functi
     ['scene' => $a] = RecordTools::scene();
     $stranger = Proposals::tradesman(Companies::create('Cizí firma'));
 
-    expect(fn () => drawerQuestion($a->company->id, $stranger, 'Kdy jsem byl u Nováka?'))->toThrow(QueryException::class);
+    expect(fn () => DrawerSearches::ask(new Appointments($a->company, $stranger, $a->customerId, $a->jobId), 'Kdy jsem byl u Nováka?'))->toThrow(QueryException::class);
 });
 
 it('stavy hledání a režimy tahu v databázi odpovídají kódu', function () {

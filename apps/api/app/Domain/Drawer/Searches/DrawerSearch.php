@@ -12,8 +12,10 @@ use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\BelongsToUser;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Hledání v šuplíku (#896): otázka řemeslníka z lišty v Šuplíku a odpověď Báry, která zůstává
@@ -66,13 +68,28 @@ final class DrawerSearch extends Model
         return $this->refresh();
     }
 
-    /** Vzal už tuhle otázku tah, který skončil? Kurzor tahů řemeslníka je na ní, nebo za ní. */
+    /**
+     * Otázky, které tah ještě nevzal, když kurzor tahů řemeslníka stojí na hledání `$cursorId`: ty
+     * položené po něm, v pořadí čas a ID. Když kurzor není (žádný tah ještě neskončil) nebo hledání
+     * pod ním už není (smazaný řádek), není pořadí s čím porovnat a čekají ty, které pořád hledají:
+     * hotových se Bára neptá znovu a nové nezůstanou viset. Zrušené si vyřadí volající. Volá se
+     * v kontextu firmy a vlastníka hledání.
+     *
+     * @return Builder<self>
+     */
+    public static function waitingAfter(?string $cursorId): Builder
+    {
+        return Str::isUuid($cursorId) && self::query()->whereKey($cursorId)->exists()
+            ? self::query()->whereRaw('(created_at, id) > (select created_at, id from drawer_searches where id = ?)', [$cursorId])
+            : self::query()->where('state', DrawerSearchState::Searching);
+    }
+
+    /** Vzal už tuhle otázku tah, který skončil? Mezi těmi, které na tah teprve čekají, už není. */
     private function turnEnded(): bool
     {
         $cursor = app(AssistantTurns::class)->unansweredRange($this->company_id, DrawerSearchTurnSubject::NAME, $this->user_id, AssistantMode::DrawerSearch)['after_input_id'];
-        $taken = $cursor === null ? null : self::query()->find($cursor);
 
-        return $taken !== null && ($taken->created_at->gt($this->created_at) || ($taken->created_at->eq($this->created_at) && $taken->id >= $this->id));
+        return ! self::waitingAfter($cursor)->whereKey($this->id)->exists();
     }
 
     protected function casts(): array

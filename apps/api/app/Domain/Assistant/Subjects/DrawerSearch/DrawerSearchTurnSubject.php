@@ -20,6 +20,7 @@ use LogicException;
  * ptá: jeho hledání vidí jen on (RLS `company_user_owner`), takže se čtou v jeho `UserContext`.
  * Vstupy jsou jeho otázky z lišty v Šuplíku (napsané, nebo přepis hlasu) v pořadí, jak je položil;
  * tah vezme vždy jednu, protože každá otázka má vlastní odpověď. Zrušenou otázku tah nevezme.
+ * Které otázky na tah čekají, říká {@see DrawerSearch::waitingAfter()}.
  * Historie rozhovoru se nenačítá, hledání je samostatné (rozhodnutí manažera k #845): Bára ví
  * jen, na co se ptá a ve které přihrádce u toho je.
  *
@@ -46,10 +47,10 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
             return new TurnInputs([], null);
         }
 
-        return UserContext::run($subjectId, function () use ($subjectId, $afterId, $untilId): TurnInputs {
-            $query = DrawerSearch::query()->where('user_id', $subjectId)->whereNull('cancelled_at')->orderBy('created_at')->orderBy('id')->limit(1);
-            self::bound($query, '>', $afterId);
-            self::bound($query, '<=', $untilId);
+        return UserContext::run($subjectId, function () use ($subjectId, $afterId, $untilId, $resume): TurnInputs {
+            // Založený tah (`$resume`) má jedinou otázku a čte přímo ji: rozsah by mu mohl podat jinou, než ke které zapisuje.
+            $query = $resume ? DrawerSearch::query()->whereKey(self::uuid($untilId)) : self::next($afterId, $untilId);
+            $query->where('user_id', $subjectId)->whereNull('cancelled_at');
 
             return new TurnInputs(array_values($query->get()->map(fn (DrawerSearch $search) => new TurnInput($search->id, self::SOURCE, $search->question, $search->created_at))->all()), null);
         });
@@ -92,15 +93,26 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
     }
 
     /**
-     * Zúží na otázky položené před hledáním `$searchId`, nebo po něm (pořadí čas a ID).
+     * První otázka, kterou tah ještě nevzal ({@see DrawerSearch::waitingAfter()}), nejdál po hledání
+     * `$untilId` (včetně). Hledání `$untilId`, které už není, nedá nic: tah nad smazanou otázkou
+     * nemá co vzít.
      *
-     * @param  Builder<DrawerSearch>  $query
-     * @param  '>'|'<='  $operator
+     * @return Builder<DrawerSearch>
      */
-    private static function bound(Builder $query, string $operator, ?string $searchId): void
+    private static function next(?string $afterId, ?string $untilId): Builder
     {
-        if ($searchId !== null) {
-            $query->whereRaw("(created_at, id) {$operator} (select created_at, id from drawer_searches where id = ?)", [Str::isUuid($searchId) ? $searchId : null]);
+        $query = DrawerSearch::waitingAfter($afterId)->orderBy('created_at')->orderBy('id')->limit(1);
+
+        if ($untilId !== null) {
+            $query->whereRaw('(created_at, id) <= (select created_at, id from drawer_searches where id = ?)', [self::uuid($untilId)]);
         }
+
+        return $query;
+    }
+
+    /** ID hledání pro dotaz; co není UUID, nenajde nic (Postgres by na něm spadl). */
+    private static function uuid(?string $id): ?string
+    {
+        return Str::isUuid($id) ? $id : null;
     }
 }

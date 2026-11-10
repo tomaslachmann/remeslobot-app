@@ -36,6 +36,11 @@ final readonly class TradesmanRecall implements RecallSubject
         return null;
     }
 
+    public function subjectId(Memory $memory): null
+    {
+        return null;
+    }
+
     public function namedFrom(): array
     {
         return [];

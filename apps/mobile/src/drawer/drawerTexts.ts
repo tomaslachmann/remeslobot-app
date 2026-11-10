@@ -61,6 +61,7 @@ export const drawerTexts = {
     assistantName: roomTexts.assistantName,
     searching: 'Hledám v šuplíku…',
     loading: 'Načítám hledání',
+    cancelled: 'Hledání zrušeno.',
   },
   jobs: {
     toggle: 'Které zakázky chceš vidět',

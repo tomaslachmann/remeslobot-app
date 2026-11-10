@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Paměť o člověku („zvonit dvakrát, mají psa“): vybaví se, až na něj přijde řeč (zakladatel
  * 10. 11. 2026: „Podle situace“), a s ním i to, co Bára ví o jeho otevřených zakázkách. Co ví
- * o zakázkách dávno hotových, se s člověkem nevybaví; to najde hledáním.
+ * o zakázkách dávno hotových, se s člověkem nevybaví; to najde hledáním. Před zákazníkem je to
+ * jinak: co o něm řemeslník řekl nebo potvrdil, má v hlavě pořád, protože v paměti tam hledat nemůže.
  */
 final readonly class PersonRecall implements RecallSubject
 {
@@ -24,10 +25,10 @@ final readonly class PersonRecall implements RecallSubject
         return MemorySubject::Person->value;
     }
 
-    /** TODO(#903): fakta o zákazníkovi, se kterým Bára mluví, má před ním v hlavě pořád. */
-    public function standing(Builder $held, MemoryAudience $audience): null
+    /** Fakta o zákazníkovi, se kterým Bára mluví; o koho jde a která fakta, hlídá hranice posluchače. */
+    public function standing(Builder $held, MemoryAudience $audience): ?Builder
     {
-        return null;
+        return $audience->heldInConversation() ? $held->where('subject_type', MemorySubject::Person->value) : null;
     }
 
     public function touchedBy(Builder $held, string $id): Builder
@@ -41,6 +42,11 @@ final readonly class PersonRecall implements RecallSubject
     public function named(Memory $memory): ?string
     {
         return $memory->person?->shownName();
+    }
+
+    public function subjectId(Memory $memory): ?string
+    {
+        return $memory->person_id;
     }
 
     public function namedFrom(): array

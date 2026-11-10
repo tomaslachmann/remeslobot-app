@@ -67,6 +67,23 @@ final class TurnJournal
     }
 
     /**
+     * Řemeslník zrušil vstup `$inputId` (hledání v šuplíku, #924): běžící tah, který na něj
+     * odpovídá, se tím zastaví. Tah, který mezitím skončil, nebo běží nad jiným vstupem, nezmění.
+     */
+    public function cancelRunning(string $companyId, string $subjectType, string $subjectId, string $inputId): void
+    {
+        $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
+            ->where(['subject_type' => $subjectType, 'subject_id' => $subjectId, 'last_input_id' => $inputId, 'state' => TurnState::Running])
+            ->update(['cancelled_at' => now()]));
+    }
+
+    /** Zrušil běžící tah řemeslník? */
+    public function cancelled(AssistantTurn $turn): bool
+    {
+        return CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->whereNotNull('cancelled_at')->exists());
+    }
+
+    /**
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
      * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.
      */

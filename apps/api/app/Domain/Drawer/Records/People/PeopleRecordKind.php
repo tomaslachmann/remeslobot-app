@@ -82,7 +82,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return new FilterSchema([
             self::ROLE => FilterSchema::oneOf(array_column(PersonRole::cases(), 'value'), 'V jakém vztahu člověk k řemeslníkovi je: customer zákazník, shop obchod, colleague kolega, accountant účetní, helper pomocník.'),
             self::GROUP => FilterSchema::oneOf([self::CUSTOMERS, self::OTHERS], 'Zákazníci, nebo ostatní: customers má roli zákazníka, others ji nemá.'),
-            self::ORDER => FilterSchema::oneOf([self::ALPHABETICAL], 'alphabetical řadí výpis abecedně podle příjmení místo podle data.'),
+            self::ORDER => FilterSchema::oneOf([self::ALPHABETICAL], 'alphabetical řadí výpis abecedně podle příjmení místo podle data; sort se k němu neposílá.'),
         ]);
     }
 

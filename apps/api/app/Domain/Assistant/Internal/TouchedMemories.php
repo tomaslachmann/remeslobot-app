@@ -3,11 +3,9 @@
 namespace App\Domain\Assistant\Internal;
 
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\MemoryBrief;
+use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Company\Company;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\Recall\Recalled;
 use App\Domain\Memories\Recall\Recollection;
@@ -40,7 +38,7 @@ final readonly class TouchedMemories
 
     public function __construct(
         private MemoryRecall $memory,
-        private AssistantPersonas $personas,
+        private MemoryBriefs $briefs,
     ) {}
 
     /**
@@ -88,6 +86,6 @@ final readonly class TouchedMemories
 
     private function brief(AssistantTurn $turn, Recollection $recollection): ?string
     {
-        return MemoryBrief::of($recollection, $this->personas->of($turn->companyId), Company::current()->timezone);
+        return $this->briefs->of($turn->companyId, $recollection);
     }
 }

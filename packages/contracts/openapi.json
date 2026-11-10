@@ -1320,6 +1320,79 @@
                 }
             }
         },
+        "/companies/{company}/drawer/searches/{search}/cancel": {
+            "post": {
+                "operationId": "companies.drawer.searches.cancel",
+                "description": "Zru\u0161it ho m\u016f\u017ee jen ten, kdo se ptal; hled\u00e1n\u00ed kolegy i jin\u00e9 firmy je 404. Odpov\u011b\u010f je hled\u00e1n\u00ed\npo zru\u0161en\u00ed ve stavu `cancelled`, bez odpov\u011bdi B\u00e1ry. Hled\u00e1n\u00ed, kter\u00e9 mezit\u00edm skon\u010dilo, se\nnezm\u011bn\u00ed a vr\u00e1t\u00ed se, jak je. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem nic znovu neprovede.",
+                "summary": "\u0158emesln\u00edk hled\u00e1n\u00ed zru\u0161\u00ed k\u0159\u00ed\u017ekem v li\u0161t\u011b",
+                "tags": [
+                    "DrawerSearch"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerSearchResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerSearchResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",

@@ -34,9 +34,24 @@ final readonly class HeldMemoryRecall implements MemoryRecall
         private Recollections $recollections,
     ) {}
 
+    /** Adresa záznamu šuplíku, o kterém paměť je: {@see SUBJECTS} opačným směrem. */
+    public static function addressOf(Touched $subject): RecordAddress
+    {
+        return new RecordAddress((string) array_search($subject->subject, self::SUBJECTS, true), $subject->id);
+    }
+
     public function standing(AssistantTurn $turn): Recollection
     {
-        return $this->recollections->standing($this->audience($turn), $turn->startedAt);
+        $audience = $this->audience($turn);
+
+        return $audience->heldInConversation() ? new Recollection([], 0) : $this->recollections->standing($audience, $turn->startedAt);
+    }
+
+    public function standingOfCustomer(AssistantTurn $turn): Recollection
+    {
+        $audience = $this->audience($turn);
+
+        return $audience->heldInConversation() ? $this->recollections->standing($audience, $turn->startedAt) : new Recollection([], 0);
     }
 
     public function subjects(RecordAddress ...$touched): array

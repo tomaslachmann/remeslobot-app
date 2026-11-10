@@ -40,7 +40,8 @@ use Closure;
  * po jeho schválení.
  *
  * TODO(#181): tvrzení `tradesman_said` a kontrola zprávy proti diktátu.
- * TODO(#69): nástroje paměti (`remember`, `propose_rule`, `search_memory`) a vybavování paměti.
+ * TODO(#261): nástroj `propose_rule` (návrh dohody); paměť má režim celou (`remember`,
+ * `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
  * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).
  */
 final readonly class TradesmanMode implements TurnMode

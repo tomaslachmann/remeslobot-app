@@ -7,14 +7,14 @@ import { ReadStatus } from '../../status/DrawerStatus';
 import type { RecordRow } from '../recordSource';
 import type { RecordsState } from '../useRecords';
 
-type Props = {
-  records: RecordsState;
+type Props<Row> = {
+  records: RecordsState<Row>;
   /** Co Bára řekne, když v seznamu nic není. */
   empty: { readonly title: string; readonly message: string };
   /** Popisek načítání a věta o nenačtené další stránce. */
   texts: { readonly loading: string; readonly moreFailed: string };
   /** Řádky všech načtených stránek v pořadí ze serveru; volá se jen s neprázdným seznamem. */
-  children: (rows: readonly RecordRow[]) => ReactNode;
+  children: (rows: readonly Row[]) => ReactNode;
 };
 
 /**
@@ -24,7 +24,7 @@ type Props = {
  * Když další stránka spadne, Bára to řekne přímo u tlačítka (čtečce se věta ohlásí) a tlačítko
  * „Zkusit znovu“ načte tutéž stránku; co už je vidět, zůstává.
  */
-export function RecordList({ records, empty, texts, children }: Props) {
+export function RecordList<Row = RecordRow>({ records, empty, texts, children }: Props<Row>) {
   const { rows, loading, failure, retry, hasMore, moreFailed, loadMore } = records;
 
   return (

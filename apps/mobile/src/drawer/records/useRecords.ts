@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useServices } from '@/services/ServicesContext';
 import { throwUnlessRejection, useDrawerKey, useFailureMessage } from '../source/useDrawerRead';
@@ -9,9 +9,9 @@ import { apiRecordSource, recordsKeyTail, type RecordFilters, type RecordRow } f
  * neúspěchu zůstává, co už přišlo. `failure` je věta, kterou má obrazovka říct, nebo `null`;
  * neúspěch další stránky do ní nepatří, ten se říká u konce seznamu (`moreFailed`).
  */
-export type RecordsState = {
+export type RecordsState<Row = RecordRow> = {
   /** Řádky všech načtených stránek v pořadí ze serveru (od nejnovějšího); aplikace je neřadí. */
-  readonly rows: readonly RecordRow[] | null;
+  readonly rows: readonly Row[] | null;
   /** Kolik záznamů dotazu odpovídá celkem, i těch na nenačtených stránkách; `null`, dokud nepřišla první odpověď. */
   readonly count: number | null;
   /** Běží jakékoli čtení: první, obnovení i další stránka. */
@@ -27,18 +27,27 @@ export type RecordsState = {
   readonly loadMore: () => void;
 };
 
+/** Výpis záznamů druhu `kind` firmy `companyId` po stránkách; `filters` jsou součást klíče a porovnávají se obsahem. */
+export function useRecords(companyId: string, kind: string, filters: RecordFilters): RecordsState {
+  const { api } = useServices();
+
+  return usePagedRows(companyId, recordsKeyTail(kind, filters), (cursor) => apiRecordSource(api, companyId, kind, filters).page(cursor));
+}
+
+/** Stránka řádků, jak ji vrací výpis ze šuplíku: řádky, počet všech a kurzor další stránky (`null` = poslední). */
+export type Page<Row> = { readonly items: readonly Row[]; readonly count: number; readonly next_cursor: string | null };
+
 /**
- * Výpis záznamů druhu `kind` firmy `companyId` po stránkách v cache TanStack Query; `filters` jsou
- * součást klíče a porovnávají se obsahem. Bez signálu se chová jako šuplík
+ * Výpis řádků firmy `companyId` po stránkách v cache TanStack Query pod klíčem `tail` (záznamy druhu,
+ * dny); `page` načte stránku podle kurzoru, `null` je první. Bez signálu se chová jako šuplík
  * (`useDrawer`, ADR 0043): poslední data zůstanou a síťovou chybu nad nimi řekne lišta. Chybu
  * v kódu (ne odmítnutí z API) dotaz vyhodí při renderu, ať ji chytí error boundary.
  */
-export function useRecords(companyId: string, kind: string, filters: RecordFilters): RecordsState {
-  const { api } = useServices();
+export function usePagedRows<Row>(companyId: string, tail: QueryKey, page: (cursor: string | null) => Promise<Page<Row>>): RecordsState<Row> {
   const query = useInfiniteQuery({
-    queryKey: useDrawerKey(companyId, recordsKeyTail(kind, filters)),
+    queryKey: useDrawerKey(companyId, tail),
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => apiRecordSource(api, companyId, kind, filters).page(pageParam),
+    queryFn: ({ pageParam }) => page(pageParam),
     getNextPageParam: (page) => page.next_cursor,
     throwOnError: throwUnlessRejection,
   });
@@ -52,7 +61,7 @@ export function useRecords(companyId: string, kind: string, filters: RecordFilte
   if (query.isFetchNextPageError && query.errorUpdatedAt !== moreFailedAt) setMoreFailedAt(query.errorUpdatedAt);
   const moreFailed = failure !== null && (query.isFetchNextPageError || query.errorUpdatedAt === moreFailedAt);
   const { refetch, fetchNextPage } = query;
-  const rows = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? null, [query.data]);
+  const rows = useMemo(() => query.data?.pages.flatMap(({ items }) => items) ?? null, [query.data]);
 
   const count = query.data?.pages[0]?.count ?? null;
 

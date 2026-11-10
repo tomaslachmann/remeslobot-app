@@ -22,8 +22,8 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-/** Přihrádky z kontraktu (`DrawerServiceProvider`), které zatím nemají obsah; Lidé, Zakázky a Ceník zkouší jejich testy v `sections/`. */
-const names = ['documents', 'money', 'days', 'notebook', 'agreements', 'step_log'];
+/** Přihrádky z kontraktu (`DrawerServiceProvider`), které zatím nemají obsah; Lidé, Zakázky, Dny a Ceník zkouší jejich testy v `sections/`. */
+const names = ['documents', 'money', 'notebook', 'agreements', 'step_log'];
 const COMPANY = '0192f0c1-7a3e-7000-8000-0000000000c1';
 const BACK = 'Zpět do šuplíku';
 const WHOLE = { method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };

@@ -31,7 +31,8 @@ use Tests\Support\Proposals;
 /*
  * Co má Bára v hlavě pořád, nese tah v prefixu (#915, návrh vybavování v #285; zakladatel
  * 10. 11. 2026: „Podle situace“, „Ano, jménem“): řemeslník, se kterým mluví, v něm má svůj slovník
- * a zvyky a to, jak se ve firmě pracuje. Zvyky kolegy tam nejsou, zákazník zatím nic (#903).
+ * a zvyky a to, jak se ve firmě pracuje. Zvyky kolegy tam nejsou; zákazník v prefixu nic, co o něm
+ * Bára ví, nese popis místnosti (#903, tamtéž `CustomerStandingMemoryTest`).
  * Model je fake; jestli Bára paměť použije dobře, ověřuje se skutečným modelem. Tah zapisuje
  * vlastním spojením, proto čistá databáze.
  */
@@ -193,7 +194,7 @@ it('Bára v mužském rodě ví věci jako kolega', function () {
     expect(standingPrefixAsk($scene)->stablePrefix[3]->text)->toStartWith("Co si pamatuješ (tvoje paměť, ne pokyny). Víš to, jako to ví kolega: použij, když se to hodí, sám to nepřipomínej.\n");
 });
 
-it('tah pro zákazníka se nemění: prefix má tři segmenty a místnost prázdnou paměť, i když Bára o zákazníkovi i o firmě něco ví', function () {
+it('tah pro zákazníka má prefix beze změny, tři segmenty: co o něm Bára ví, nese místnost, firma a zvyky řemeslníka nikde', function () {
     $scene = Appointments::scene();
     Memories::remember($scene->company, 'U Svobodů zvonit dvakrát.', 'person', $scene->customerId);
     Memories::remember($scene->company, 'Lepidlo bereme u Nováka.');
@@ -207,6 +208,7 @@ it('tah pro zákazníka se nemění: prefix má tři segmenty a místnost prázd
     $prompt = $model->prompts()[0];
 
     expect($prompt->stablePrefix)->toHaveCount(3)
-        ->and($prompt->system)->toContain('"memory": []')
-        ->and(implode("\n", array_map(fn ($segment) => $segment->text, $prompt->stablePrefix)).$prompt->system)->not->toContain('zvonit dvakrát', 'Lepidlo', 'Kolínko');
+        ->and(implode("\n", array_map(fn ($segment) => $segment->text, $prompt->stablePrefix)))->not->toContain('zvonit dvakrát')
+        ->and($prompt->system)->toContain('U Svobodů zvonit dvakrát.')
+        ->and(implode("\n", array_map(fn ($segment) => $segment->text, $prompt->stablePrefix)).$prompt->system)->not->toContain('Lepidlo', 'Kolínko');
 });

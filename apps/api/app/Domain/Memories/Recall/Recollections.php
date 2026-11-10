@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Collection;
  * aby kolegovi mohla říct „to mi řekl Pavel“; když se to neví, nehádá, kdo z firmy to byl.
  * Paměť o řemeslníkovi slyší jen on sám a ví ji přímo od něj. Stejně tak to, co jí pro celou
  * firmu řekl ten, s kým právě mluví: o člověku naproti si kolegyně nepíše poznámku ve třetí osobě.
+ * Před zákazníkem se nikdo z firmy nejmenuje a o něm samém není potřeba říkat, o kom to je.
  */
 final readonly class Recollections
 {
@@ -116,7 +117,8 @@ final readonly class Recollections
     {
         // O kom nebo o čem paměť je, říká modul jejího subjektu; jádro člověka ani zakázku nezná.
         $memories->loadMissing(array_merge(...array_map(fn (RecallSubject $subject): array => $subject->namedFrom(), $this->subjects->all())));
-        $authors = $this->authors($memories);
+        // Jméno zaměstnance do rozhovoru se zákazníkem nepatří; že to ví od firmy, věta o původu řekne.
+        $authors = $audience->namesAuthors() ? $this->authors($memories) : [];
         // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
         $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
 
@@ -131,7 +133,8 @@ final readonly class Recollections
                 $memory->origin->heardAs($memory->user_id === null && ! $fromListener, $names[$author ?? ''] ?? null),
                 $memory->created_at,
                 $memory->valid_until,
-                $this->subjects->nameOf($memory),
+                // O zákazníkovi samém Bára před ním nepíše, o kom to je: jméno ví a číslo (člověk bez jména) v jeho kontextu nemá být.
+                $audience->isAboutListener($memory->person_id) ? null : $this->subjects->nameOf($memory),
                 $this->subjects->subjectOf($memory),
             );
         })->all());
@@ -140,8 +143,6 @@ final readonly class Recollections
     /**
      * Kdo Báře řekl paměti společné firmě: ID paměti => ID uživatele, který ji zapsal sám nebo ji
      * Báře řekl. Paměť, o které se to neví, v seznamu chybí.
-     *
-     * TODO(#903): jméno autora dnes dostane každý posluchač; před zákazníkem se autor jmenovat nesmí.
      *
      * @param  Collection<int, Memory>  $memories
      * @return array<string, string>

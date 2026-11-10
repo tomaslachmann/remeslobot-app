@@ -100,6 +100,9 @@ use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
 use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -158,6 +161,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Druhy tvrzení v `reply_customer` ({@see ClaimKind}). */
     public const string CLAIM_KINDS = 'assistant.claim_kinds';
 
+    /** Druhy kontroly pro kontrolní volání ({@see CheckKind}). */
+    public const string CHECK_KINDS = 'assistant.check_kinds';
+
     /** Rozhodnutí brány ({@see GateDecision}). */
     public const string DECISIONS = 'assistant.decisions';
 
@@ -182,6 +188,7 @@ final class AssistantServiceProvider extends ServiceProvider
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class], self::CLAIM_KINDS);
+        $this->app->tag([CustomerReplyCheck::class], self::CHECK_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
@@ -197,6 +204,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
         RememberSubjects::bind($this->app, self::REMEMBER_SUBJECTS);
         ClaimKinds::bind($this->app, self::CLAIM_KINDS);
+        CheckKinds::bind($this->app, self::CHECK_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         TurnSources::bind($this->app, self::SOURCES);
         GateDecisions::bind($this->app, self::DECISIONS);

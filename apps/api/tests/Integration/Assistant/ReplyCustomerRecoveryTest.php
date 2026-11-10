@@ -11,7 +11,9 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Proposals\TurnKey;
@@ -257,3 +259,29 @@ it('obnova po vyčerpaných pokusech: pokusy došly, kontrola se neopakuje, mode
         ->and(Turns::handoffs($a))->toHaveCount(1)
         ->and(Turns::all($a)[0]->state)->toBe('done');
 });
+
+/*
+ * Na `exhausted()` přesně na stropu běžný tah nedojde: třetí neúspěch tah končí, v režimu zákazníka
+ * brána pustí jedno volání na odpověď (dvě odpovědi v jedné odmítne obě, `ReplyCustomerEndTest`)
+ * a obnovený tah, který třetí volání přehrává, dostane stejný výsledek i z `replayed()`. Pojistku
+ * proto drží přímé volání `ReplyDraft::compose()` nad doběhlým tahem.
+ */
+it('strop pokusů drží přesně: po dvou neúspěšných voláních jde další ke kontrole, po třech už ne', function (int $failed, bool $checked) {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    // Místo bez tvrzení je chyba kontraktu: pokus spotřebuje, kontrolu nevolá.
+    $broken = fn (int $n) => ReplyTurns::call('Bude to {claim:1}.', [], "call_broken_{$n}");
+    $model = FakeModel::swap([...array_map($broken, range(1, $failed)), ...($failed < ReplyCustomerTool::MAX_FAILED_CALLS ? [ReplyTurns::call('Kde to je?', [], 'call_sent'), ReplyTurns::checkPasses()] : [])]);
+    Turns::run($a, $room);
+    $before = count(ReplyTurns::checkCalls($model));
+    $model->push(ReplyTurns::checkPasses());
+
+    $turn = Turns::first($a);
+    $call = ReplyTurns::call('A kdy se vám to hodí?', [], 'call_next')->toolCalls()[0];
+    $draft = app(ReplyDraft::class)->compose($call, new ToolRun($turn, TurnKey::call($turn->id, 99, 0), Actor::assistant($a->id)), true);
+
+    expect(count(ReplyTurns::checkCalls($model)) - $before)->toBe($checked ? 1 : 0);
+    $checked
+        ? expect($draft)->toBeArray()
+        : expect($draft)->toBeInstanceOf(ToolOutcome::class)->and($draft->text)->toBe(ReplyCustomerTool::NO_ATTEMPTS)->and($draft->endsTurn)->toBeTrue();
+})->with(['pod stropem' => [ReplyCustomerTool::MAX_FAILED_CALLS - 1, true], 'na stropu' => [ReplyCustomerTool::MAX_FAILED_CALLS, false]]);

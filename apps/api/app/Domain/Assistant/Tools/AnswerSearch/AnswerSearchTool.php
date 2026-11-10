@@ -40,7 +40,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Je to nástroj na odpověď režimu ({@see TurnMode::answerTool()}), do stropu volání se nepočítá,
  * proto si neúspěšné pokusy hlídá sám ({@see MAX_FAILED_CALLS}, {@see AnswerAttempts}).
- * TODO(#846): součty `{total:n}` a kontrola čísel a dat, která Bára napíše mimo místa.
+ * TODO(#922): součty `{total:n}` a kontrola čísel a dat, která Bára napíše mimo místa.
  */
 final readonly class AnswerSearchTool implements Free, TurnTool
 {

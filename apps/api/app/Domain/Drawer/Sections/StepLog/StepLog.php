@@ -2,6 +2,7 @@
 
 namespace App\Domain\Drawer\Sections\StepLog;
 
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\UndoDeadline;
@@ -75,13 +76,14 @@ final readonly class StepLog
 
         $messages = $this->messages($steps);
         $messageRooms = RoomCustomer::ofRooms(array_values(array_unique(array_map(fn (RoomMessage $message) => $message->room_id, $messages))));
+        $timezone = Company::current()->timezone->name;
 
-        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $messageRooms): StepLogEntry {
+        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $messageRooms, $timezone): StepLogEntry {
             $proposal = $proposals[$step->proposal_id ?? ''] ?? null;
             $message = $messages[$step->id] ?? null;
             $room = ($message === null ? null : $messageRooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? null;
 
-            return new StepLogEntry($step, $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message));
+            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message));
         }, $steps);
     }
 
@@ -109,7 +111,9 @@ final readonly class StepLog
         if ($byId === [] && $byProposal === []) {
             return [];
         }
-        $found = RoomMessage::query()->whereIn('id', array_values($byId))->orWhereIn('proposal_id', array_values($byProposal))->get();
+        // Od nejstarší, ať u návrhu s víc zprávami vyhraje nejnovější (stejně jako `ApprovedMessages`), ne náhodná.
+        $found = RoomMessage::query()->where(fn (Builder $messages) => $messages->whereIn('id', array_values($byId))->orWhereIn('proposal_id', array_values($byProposal)))
+            ->orderBy('created_at')->orderBy('id')->get();
         $ofId = $found->keyBy('id')->all();
         $ofProposal = $found->whereNotNull('proposal_id')->keyBy('proposal_id')->all();
 

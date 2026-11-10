@@ -148,6 +148,18 @@ it('deník stránkuje kurzorem, stránky na sebe navazují a cizí kurzor dá pr
         ->and($unknown->json('items'))->toBe([]);
 });
 
+it('kroky se stejným časem stránky nezdvojí ani nevynechají', function () {
+    $ids = [drawerStep($this->firm, StepKind::Did), drawerStep($this->firm, StepKind::Proposed), drawerStep($this->firm, StepKind::Discarded)];
+    rsort($ids);
+
+    $first = drawerSteps($this, ['limit' => 2])->assertOk();
+    $second = drawerSteps($this, ['limit' => 2, 'cursor' => $first->json('next_cursor')])->assertOk();
+
+    expect([...$first->json('items.*.at'), ...$second->json('items.*.at')])->each->toBe('2026-11-03T10:00:00+01:00')
+        ->and([...$first->json('items.*.id'), ...$second->json('items.*.id')])->toBe($ids)
+        ->and($second->json('next_cursor'))->toBeNull();
+});
+
 it('špatný druh, kurzor a počet mimo meze jsou chyba požadavku', function (array $query) {
     drawerSteps($this, $query)->assertUnprocessable();
 })->with([

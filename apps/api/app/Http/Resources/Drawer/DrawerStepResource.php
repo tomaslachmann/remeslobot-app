@@ -3,7 +3,6 @@
 namespace App\Http\Resources\Drawer;
 
 use App\Domain\Actions\Outcome;
-use App\Domain\Company\Company;
 use App\Domain\Drawer\Sections\StepLog\StepLogEntry;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -40,7 +39,7 @@ final class DrawerStepResource extends JsonResource
             /** `did` (udělal), `proposed` (navrhl) nebo `discarded` (zahodil). */
             'kind' => $step->kind,
             /** Čas zápisu kroku v pásmu firmy (ISO 8601). */
-            'at' => $step->created_at->setTimezone(Company::current()->timezone->name)->toIso8601String(),
+            'at' => $entry->at->toIso8601String(),
             /** Odložený příkaz návrhu, který krok provedl nebo neprovedl (`customer_reply`…); `null` u kroku bez příkazu. */
             'command' => $step->deferred_command,
             /**

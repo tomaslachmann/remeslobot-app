@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Jobs\Sentences\JobSentences;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -25,12 +26,15 @@ use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use WeakMap;
 
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu, v adrese místa a ve jménu zákazníka
  * (#906); filtruje se podle zákazníka, stavu, toho, jestli je zakázka rozdělaná nebo hotová (#912),
- * a období vzniku.
+ * a období vzniku. Řádek i čtení nesou zákazníka pro avatar a větu stavu (#949) z téhož kódu,
+ * aby řádek výpisu a hlavička detailu ukázaly totéž.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
@@ -58,7 +62,17 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     private const string STATUS = 'status';
 
-    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy) {}
+    /**
+     * Fakta zakázek, které vrátil dotaz ze {@see source()}, načtená naráz pro celou stránku.
+     *
+     * @var WeakMap<Job, JobFacts>
+     */
+    private WeakMap $facts;
+
+    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences)
+    {
+        $this->facts = new WeakMap;
+    }
 
     public function name(): string
     {
@@ -86,7 +100,15 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     public function source(Actor $actor): Builder
     {
-        return Job::query()->with('customer.identifiers');
+        // Fakta pro větu stavu dostanou naráz všechny zakázky, které dotaz vrátí, ne každý řádek zvlášť.
+        return Job::query()->with('customer.identifiers')->afterQuery(function (Collection $result): void {
+            /** @var list<Job> $jobs */
+            $jobs = array_values($result->all());
+            $facts = JobFacts::load($jobs);
+            foreach ($jobs as $job) {
+                $this->facts[$job] = $facts[$job->id];
+            }
+        });
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -128,11 +150,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
             // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
             // musí to platit i tady.
-            'customer' => [
-                'address' => (new RecordAddress(PeopleRecordKind::NAME, $job->customer_person_id))->toString(),
-                'name' => $job->customer?->shownName(),
-                ...($job->customer?->nameShapes() ?? ['short_name' => null, 'initial' => null, 'name_forms' => null]),
-            ],
+            'customer' => $this->customer($job),
+            ...$this->glance($job),
             'contacts' => array_values($job->contacts->map(fn (JobContact $contact) => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $contact->person_id))->toString(),
                 'name' => $contact->person?->shownName(),
@@ -212,6 +231,36 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
             $job->status->value,
+            job: ['customer' => $this->customer($job), ...$this->glance($job)],
         );
+    }
+
+    /**
+     * Zákazník zakázky: adresa člověka pro stálou barvu avataru, jméno a tvary jména od modelu
+     * (#458) stejně jako u člověka, bez nich `null` (nic se neodvozuje).
+     *
+     * @return array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}
+     */
+    private function customer(Job $job): array
+    {
+        return [
+            'address' => (new RecordAddress(PeopleRecordKind::NAME, $job->customer_person_id))->toString(),
+            'name' => $job->customer?->shownName(),
+            ...($job->customer?->nameShapes() ?? ['short_name' => null, 'initial' => null, 'name_forms' => null]),
+        ];
+    }
+
+    /**
+     * Co o zakázce ukáže řádek výpisu i hlavička detailu: větu stavu z registru vět. Uzavřená
+     * zakázka větu nemá; odznak hotové, ztracené a zrušené zakázky je otevřená otázka zakladatele
+     * a aplikace u ní ukáže slovo stavu.
+     *
+     * @return array{sentence: string|null}
+     */
+    private function glance(Job $job): array
+    {
+        $facts = $this->facts[$job] ?? JobFacts::load([$job])[$job->id];
+
+        return ['sentence' => $this->policy->isTerminal($job->status) ? null : $this->sentences->of($facts)];
     }
 }

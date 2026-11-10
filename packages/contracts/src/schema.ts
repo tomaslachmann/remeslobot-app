@@ -1243,6 +1243,12 @@ export interface components {
                     instrumental: string;
                 } | null;
             };
+            /**
+             * @description Věta stavu do hlavičky, stejná jako v řádku výpisu; `null` u uzavřené zakázky a tam,
+             *     kde žádná věta neplatí.
+             * @enum {string|null}
+             */
+            sentence: "waiting_on_you" | "proposed" | "waiting_on_customer" | null;
             contacts: {
                 address: string;
                 name: string | null;
@@ -1307,6 +1313,30 @@ export interface components {
             status: string | null;
             initial: string | null;
             origin: components["schemas"]["MemoryOrigin"] | null;
+            /**
+             * @description Jen u zakázky, u ostatních druhů `null`. `customer` je zákazník: `address` je adresa
+             *     člověka (stálá barva avataru), `short_name`, `initial` a `name_forms` (pády krátkého
+             *     jména, „Čeká na Novákovou“ je `accusative`) jsou data od modelu, bez nich `null`.
+             *     `sentence` je věta stavu: na kom nebo na čem rozdělaná zakázka stojí, slova k ní má
+             *     aplikace; `null` u uzavřené zakázky a tam, kde žádná věta neplatí (aplikace ukáže
+             *     slovo stavu).
+             */
+            job: {
+                customer: {
+                    address: string;
+                    name: string | null;
+                    short_name: string | null;
+                    initial: string | null;
+                    name_forms: {
+                        genitive: string;
+                        dative: string;
+                        accusative: string;
+                        instrumental: string;
+                    } | null;
+                };
+                /** @enum {string|null} */
+                sentence: "waiting_on_you" | "proposed" | "waiting_on_customer" | null;
+            } | null;
         };
         /** DrawerResource */
         DrawerResource: {

@@ -25,7 +25,10 @@ final readonly class Mention
         private array $forms = [],
     ) {}
 
-    /** Jediná cesta k tomu, co se dosadí. Tvar do věty: zvolený pád, a když chybí nebo ho Bára neuvedla, základní tvar. */
+    /**
+     * Jediná cesta k tomu, co se dosadí. Tvar do věty: zvolený pád, a když chybí nebo ho Bára
+     * neuvedla, základní tvar.
+     */
     public function in(?NameCase $case = null): string
     {
         return $case === null ? $this->text : ($this->forms[$case->value] ?? $this->text);

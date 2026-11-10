@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Badge } from '@/ui/status/badge/Badge';
 import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
-import { colors, radii, shadows, spacing, typography } from '@/ui/theme';
-import { ChapterStepRow } from './ChapterStepRow';
+import { colors, spacing, typography } from '@/ui/theme';
+import { ChapterSteps } from './ChapterSteps';
 import type { ChapterStep } from './stepStates';
 
 export type OpenChapterProps = {
@@ -20,30 +20,18 @@ export type OpenChapterProps = {
  */
 export function OpenChapter({ title, badge, steps }: OpenChapterProps) {
   return (
-    <View style={styles.card}>
+    <ChapterSteps steps={steps}>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
         <Badge kind={badge} />
       </View>
-      {steps.map((step, index) => (
-        <ChapterStepRow key={index} {...step} />
-      ))}
-    </View>
+    </ChapterSteps>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: spacing.l,
-    gap: spacing.m,
-    borderWidth: 1,
-    borderColor: colors.line.divider,
-    borderRadius: radii.card,
-    backgroundColor: colors.fill.paper,
-    boxShadow: [shadows.card],
-  },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s },
   title: { ...typography.cardTitle, flexShrink: 1, color: colors.text.ink },
 });

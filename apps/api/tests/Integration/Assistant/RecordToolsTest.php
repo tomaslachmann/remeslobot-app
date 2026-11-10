@@ -389,7 +389,7 @@ it('všechny tři jsou čtení, pro řemeslníka a Hlídače, a o zákazníkovi 
     $turn = new AssistantTurn((string) Str::uuid7(), (string) Str::uuid7(), AssistantMode::Tradesman, CueSubject::COMPANY, (string) Str::uuid7(), null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
 
     expect(ToolClasses::of($module))->toBe('read')
-        ->and(array_map(fn (AssistantMode $mode) => $mode->value, $module->modes()))->toBe(['tradesman', 'watcher'])
+        ->and(array_map(fn (AssistantMode $mode) => $mode->value, $module->modes()))->toBe(['tradesman', 'watcher', 'drawer_search'])
         ->and($module->definition()->strict)->toBeFalse()
         ->and($module->person(new ToolCall('call_scope', $tool, json_encode(['person_id' => (string) Str::uuid7()], JSON_THROW_ON_ERROR)), $turn))->toBeNull();
 })->with(array_keys(RecordTools::INPUTS));

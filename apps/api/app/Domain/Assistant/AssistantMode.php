@@ -26,4 +26,7 @@ enum AssistantMode: string
 
     /** Živá krystalizace diktátu. */
     case Dictation = 'dictation';
+
+    /** Hledání z lišty v Šuplíku: Bára odpoví tam, ne v rozhovoru (#896). */
+    case DrawerSearch = 'drawer_search';
 }

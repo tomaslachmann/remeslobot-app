@@ -37,7 +37,7 @@ use Tests\Support\Risk\RiskTool;
  * dnes registrovaný `customer`, `tradesman`, `dictation` (bez nástrojů, #268) a `watcher` (kostra,
  * #222): `phone` test ověří, až se jeho režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 5, 'phone' => 5, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 4];
+const MODE_CALL_LIMITS = ['customer' => 5, 'phone' => 5, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 4, 'drawer_search' => 12];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
@@ -63,7 +63,8 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
  * řemeslník má vlastní `draft_customer_message` (#631). `skip_customer_reply` (#827) projde jen v navazujícím tahu.
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
- * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy.
+ * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
+ * má jen tahle tři čtení; nástroj na odpověď `answer_search` přidá #845.
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'search_records', 'withdraw_proposal'],
@@ -71,6 +72,7 @@ const MODE_TOOLS = [
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note'],
     'watcher' => ['ask_tradesman', 'get_record', 'list_records', 'search_records'],
     'dictation' => [],
+    'drawer_search' => ['get_record', 'list_records', 'search_records'],
 ];
 
 it('každý režim má připnutý seznam nástrojů', function () {

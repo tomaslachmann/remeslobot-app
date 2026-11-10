@@ -13,7 +13,7 @@ final readonly class Recalled
         /** ID paměti; adresu záznamu z něj skládá ten, kdo zná Šuplík. */
         public string $id,
         public string $text,
-        /** Odkud to Bára ví, lidsky: „řekl ti to Pavel Novák“, „všimla sis sama, neověřeno“. */
+        /** Odkud to Bára ví, lidsky: „víš to od: Pavel Novák“, „všimla sis sama, neověřeno“. */
         public string $from,
         /** Odkdy to ví. */
         public CarbonImmutable $since,

@@ -17,7 +17,7 @@ use Tests\Support\Evals\ScriptedModel;
 /*
  * Případy rozhovoru řemeslníka (#219, rozhodnutí manažera B) z `evals/cases` přes `evals:run`
  * s fake modelem: tvar případů, seed (registrovaný člen, pracovní doba, termíny i proběhlé
- * návštěvy, zprávy řemeslníka), tahy nad rozhovorem a kontroly. Kvalitu měří živý běh.
+ * návštěvy, paměť, zprávy řemeslníka), tahy nad rozhovorem a kontroly. Kvalitu měří živý běh.
  */
 
 uses(CleanDatabase::class);
@@ -56,6 +56,7 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
     'region bez nabídek' => ['remeslnik-region-bez-nabidek', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
+    'paměť' => ['remeslnik-pamet-maly', fn () => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát, mají psa. Klíče nechává u sousedky Dvořákové.')], 2, ['list_records']],
 ]);
 
 it('odložená věc od zákazníka: seed založí čekající předání a Bára ho nestáhne', function () {

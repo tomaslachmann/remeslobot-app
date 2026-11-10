@@ -157,13 +157,15 @@ function drawerWalk(Appointments $scene, string $kind, bool $newestFirst, int $t
     return $addresses;
 }
 
-it('registr má lidi, zakázky a návštěvy a kontrakt běží nad každým druhem', function () {
+it('registr má lidi, zakázky, návštěvy a paměť a kontrakt běží nad každým druhem', function () {
     $kinds = app(RecordKinds::class);
 
-    expect($kinds->names())->toBe(array_keys(DRAWER_KIND_CASES))
+    // Paměť (#851) má vlastní test (`MemoriesRecordKindTest`): její scéna jsou věty, ne Novákovi s kotlem.
+    expect($kinds->names())->toBe([...array_keys(DRAWER_KIND_CASES), 'memories'])
         ->and($kinds->get('people')->filters()->fields())->toBe(['role'])
         ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'from', 'to'])
-        ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to']);
+        ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to'])
+        ->and($kinds->get('memories')->filters()->fields())->toBe(['person_id', 'job_id', 'subject', 'kind', 'from', 'to']);
 
     foreach ($kinds->all() as $kind) {
         expect($kind->measures())->toBe([])->and($kind->section())->not->toBe('');

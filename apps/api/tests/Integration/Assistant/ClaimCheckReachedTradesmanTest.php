@@ -2,10 +2,10 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;

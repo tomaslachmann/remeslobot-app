@@ -27,12 +27,6 @@ final readonly class ReplyAttempts
         $this->attempts = new AnswerAttempts($journal, $decisions, ReplyCustomerTool::NAME, ReplyCustomerTool::MAX_FAILED_CALLS, ReplyCustomerTool::NO_ATTEMPTS);
     }
 
-    /** Došly pokusy? Pak volání nesmí ani ke kontrole (bez placeného volání modelu). */
-    public function exhausted(AssistantTurn $turn): bool
-    {
-        return $this->attempts->exhausted($turn);
-    }
-
     /**
      * Nález: s dalším pokusem dostane model `$retry`. Bez něj tah končí a výsledek nese jen `$reason`,
      * bez výzvy, kterou by už nikdo neplnil.

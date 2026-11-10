@@ -99,6 +99,14 @@ export const drawerTexts = {
       openRoom: 'Do místnosti',
     },
   },
+  priceList: {
+    more: 'Ukázat další',
+    moreFailed: 'Další položky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+    loading: 'Načítám ceník',
+    tile: (count: number) => (count === 0 ? 'zatím prázdný' : `${count} ${count === 1 ? 'položka' : count >= 2 && count <= 4 ? 'položky' : 'položek'}`),
+    /** Slovo vpravo u položky, kterou řemeslník ještě nepotvrdil. */
+    unconfirmed: 'Nepotvrzeno',
+  },
   people: {
     toggle: 'Koho chceš vidět',
     customers: 'Zákazníci',

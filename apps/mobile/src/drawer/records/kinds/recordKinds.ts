@@ -1,5 +1,6 @@
 import { jobRecordKind } from '../../sections/jobs/record/jobRecordKind';
 import { personRecordKind } from '../../sections/people/record/personRecordKind';
+import { priceListRecordKind } from '../../sections/priceList/record/priceListRecordKind';
 import type { RecordKindModule } from './recordKind';
 
 /**
@@ -9,7 +10,7 @@ import type { RecordKindModule } from './recordKind';
  * TODO(#290): `appointment` vede na den.
  * TODO(#292): `documents` nese vpravo částku se stavem (návrh 11i) a vede na doklad.
  */
-const modules: readonly RecordKindModule[] = [jobRecordKind, personRecordKind];
+const modules: readonly RecordKindModule[] = [jobRecordKind, personRecordKind, priceListRecordKind];
 
 const byKind: ReadonlyMap<string, RecordKindModule> = new Map(modules.map((module) => [module.kind, module]));
 

@@ -10,6 +10,7 @@ import { recordId, type RecordRow } from '../../records/recordSource';
 import { useRecords, type RecordsState } from '../../records/useRecords';
 import { ReadStatus } from '../../status/DrawerStatus';
 import type { DrawerSectionContentProps } from '../drawerSection';
+import { jobStatusWord } from './status/jobStatusWord';
 
 /** Druh záznamu zakázek a hodnoty jeho filtru `state` z kontraktu (#912); jsou to i volby přepínače. */
 const KIND = 'jobs';
@@ -17,10 +18,6 @@ export const JOBS_OPEN = 'open';
 export const JOBS_CLOSED = 'closed';
 
 const texts = drawerTexts.jobs;
-
-/** Slovo ke stavu; stav, který aplikace nezná (novější server), slovo nemá a řádek i detail zůstanou bez něj. */
-const statusWords: ReadonlyMap<string, string> = new Map(Object.entries(texts.status));
-export const jobStatusWord = (status: string) => statusWords.get(status);
 
 /**
  * Obsah přihrádky Zakázky (#913): rozdělané, nebo hotové zakázky podle přepínače. Hotové jsou

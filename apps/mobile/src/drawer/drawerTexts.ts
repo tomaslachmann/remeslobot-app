@@ -61,8 +61,8 @@ export const drawerTexts = {
       since: (date: string) => `od ${date}`,
       steps: 'Kroky',
       visit: 'Návštěva',
-      moreVisits: (count: number) => `+ ${count} ${count >= 5 ? 'dalších' : 'další'}`,
-      // TODO(#458): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
+      olderVisits: (count: number) => `+ ${count} ${count >= 5 ? 'starších' : 'starší'}`,
+      // TODO(#939): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
       openRoom: 'Do místnosti',
     },
   },

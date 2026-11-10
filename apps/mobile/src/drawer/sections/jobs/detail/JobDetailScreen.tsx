@@ -4,16 +4,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 // TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
 import { calendarDay, dateOf, rangeTitle, shortDate } from '@/conversation/blocks/calendar/calendarDates';
 import { Button } from '@/ui/controls/button/Button';
-import { ChapterStepRow } from '@/ui/drawer/chapter/open/ChapterStepRow';
+import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import type { ChapterStep } from '@/ui/drawer/chapter/open/stepStates';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
-import { colors, radii, shadows, spacing, typography } from '@/ui/theme';
+import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import { ReadStatus } from '../../../status/DrawerStatus';
-import { jobStatusWord } from '../JobsContent';
 import { jobsSection } from '../jobsSection';
+import { jobStatusWord } from '../status/jobStatusWord';
 import { useJob, type Job, type JobState } from './useJob';
 
 const texts = drawerTexts.jobs.detail;
@@ -47,14 +47,14 @@ type ViewProps = {
 
 /**
  * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět do Zakázek, název,
- * zákazník s místem, stav slovem s datem založení, kroky a dole „Do místnosti“. Detail se jen čte.
+ * zákazník s místem, stav slovem s datem založení, kroky (starší návštěvy, které server neposlal, řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte.
  * Dokud zakázka nepřišla, je vidět jen pilulka zpět a stav čtení. „Do místnosti“ je dole na palec
  * a jen u zakázky, jejíž zákazník místnost má (`room_id`); dokud zákazník nenapsal, není kam jít.
  *
  * Stav je slovo jako v řádku přihrádky (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“).
  * TODO(#929): odznak a věta stavu z návrhu místo slova.
  * TODO(#293): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
- * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky.
+ * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
  * TODO(#285): co si Bára k zakázce pamatuje.
  */
 export function JobDetailView({ state, onBack, onOpenRoom }: ViewProps) {
@@ -78,7 +78,7 @@ export function JobDetailView({ state, onBack, onOpenRoom }: ViewProps) {
         </ScrollView>
         {roomId === null ? null : (
           <View style={styles.bar}>
-            <Button label={texts.openRoom} icon="usersThree" onPress={() => onOpenRoom(roomId)} />
+            <Button label={texts.openRoom} icon="usersThree" variant="secondary" onPress={() => onOpenRoom(roomId)} />
           </View>
         )}
       </SafeAreaView>
@@ -115,12 +115,8 @@ function JobBody({ job }: { job: Job }) {
           <Text accessibilityRole="header" style={styles.heading}>
             {texts.steps}
           </Text>
-          <View style={styles.card}>
-            {steps.map(({ key, ...step }) => (
-              <ChapterStepRow key={key} {...step} />
-            ))}
-          </View>
-          {older > 0 ? <Text style={styles.note}>{texts.moreVisits(older)}</Text> : null}
+          {older > 0 ? <Text style={styles.note}>{texts.olderVisits(older)}</Text> : null}
+          <ChapterSteps steps={steps} />
         </>
       )}
     </>
@@ -133,11 +129,11 @@ function JobBody({ job }: { job: Job }) {
  * s rozsahem dnů v čase firmy.
  *
  * TODO(#292): kroky z dokladů (nabídka odeslána, faktura) a čekající kroky z návrhu 25b.
+ * TODO(#941): ťuknutí na krok otevře rozhovor u té věci (návrh 25); do té doby krok není tlačítko.
  * TODO(#596): čí návštěvy smí kdo vidět, rozhodnou role; TODO(#297): omezení zpracování.
  */
-function stepsOf({ visits }: Job): readonly (ChapterStep & { key: string })[] {
-  return [...visits].reverse().map(({ address, starts_at, ends_at }) => ({
-    key: address,
+function stepsOf({ visits }: Job): readonly ChapterStep[] {
+  return [...visits].reverse().map(({ starts_at, ends_at }) => ({
     state: 'done',
     label: texts.visit,
     note: dateOf(starts_at) === dateOf(ends_at) ? dayOf(starts_at) : rangeTitle(dateOf(starts_at), dateOf(ends_at)),
@@ -156,14 +152,5 @@ const styles = StyleSheet.create({
   statusWord: { ...typography.calloutStrong, color: colors.text.ink },
   note: { ...typography.footnote, color: colors.text.gray },
   heading: { ...typography.sectionTitle, color: colors.text.ink },
-  card: {
-    padding: spacing.l,
-    gap: spacing.m,
-    borderWidth: 1,
-    borderColor: colors.line.divider,
-    borderRadius: radii.card,
-    backgroundColor: colors.fill.paper,
-    boxShadow: [shadows.card],
-  },
   bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
 });

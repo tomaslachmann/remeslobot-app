@@ -121,7 +121,8 @@ it('stav, který aplikace nezná, zůstane bez slova', async () => {
 it('když server poslal jen část návštěv, řekne, kolik starších zbývá', async () => {
   const { screen } = await showing({ ...floor, visits_count: 7 });
 
-  expect(textsOf(screen)).toContain('+ 5 dalších');
+  // Chybějí ty nejstarší, proto je řádek před prvním krokem, ne za posledním.
+  expect(textsOf(screen).slice(5, 8)).toEqual(['Kroky', '+ 5 starších', 'Návštěva']);
 });
 
 it('dokud zakázka nepřišla, ohlásí načítání a zpět jde hned', async () => {

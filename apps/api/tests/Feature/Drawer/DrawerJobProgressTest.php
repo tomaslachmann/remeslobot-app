@@ -4,7 +4,10 @@ use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Rooms\ReceivedMessage;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
@@ -37,6 +40,15 @@ function drawerProgressAgreed(mixed $test, string $job, string $worker, array $p
 {
     $calendar = new Appointments($test->firm, $worker, $test->customer, $job);
     Appointments::ok($calendar->confirm($calendar->customer(), Appointments::id($calendar->hold($calendar->tradesman(), $parts, $kind))));
+}
+
+/**
+ * Zpráva zákazníka `$message` dostane čas `$at` místo času zápisu. Hodiny databáze hlídají jen
+ * zápis nové zprávy; test běží v transakci, proto v akci téže firmy, ne pod vlastníkem.
+ */
+function drawerProgressWrittenAt(mixed $test, ReceivedMessage $message, string $at): void
+{
+    CompanyActions::run($test->firm, new RunStatement('update room_messages set created_at = ? where id = ?', [$at, $message->messageId]));
 }
 
 /** Řádek zakázky z výpisu a její detail. */
@@ -101,14 +113,18 @@ it('dny průběhu jsou dny firmy v jejím pásmu: dvě návštěvy téhož dne v
         ->and($auckland['progress'])->toBe(['day' => 0, 'days' => 2, 'next_at' => '2026-11-11T20:00:00+13:00']);
 });
 
-it('nabídka bez odpovědi je ztlumená až po 14 dnech; jakákoli zpráva zákazníka po nabídce ztlumení ruší', function () {
+it('nabídka bez odpovědi je ztlumená až po 14 dnech; zpráva zákazníka po nabídce ztlumení ruší, zpráva před nabídkou ne', function () {
     $silent = Jobs::create($this->firm, $this->customer, 'Podlaha 2026');
-    $answering = People::create($this->firm, 'Petr Svoboda', '+420777000122');
-    $answered = Jobs::create($this->firm, $answering, 'Terasa');
-    foreach ([$silent, $answered] as $job) {
+    $answered = Jobs::create($this->firm, People::create($this->firm, 'Petr Svoboda', '+420777000122'), 'Terasa');
+    $early = Jobs::create($this->firm, People::create($this->firm, 'Eva Malá', '+420777000123'), 'Plot');
+    foreach ([$silent, $answered, $early] as $job) {
         expect(Jobs::run($this->firm, new AdvanceJobStatus($job, JobStatus::Quoted))->ok())->toBeTrue();
     }
-    Rooms::sms($this->firm, '+420777000122', 'Ještě si to rozmyslím.');
+    // Čas nabídky má v logu přesnost na sekundu a databáze ho zaokrouhlí i nahoru, proto zprávy
+    // dostanou výslovný čas minutu po nabídce, nebo před ní, ne čas zápisu.
+    $minute = fn (string $job, int $minutes): string => CarbonImmutable::parse(drawerProgressJob($this, $job)[0]['quoted_at'])->addMinutes($minutes)->toIso8601String();
+    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000122', 'Ještě si to rozmyslím.'), $minute($answered, 1));
+    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $minute($early, -1));
 
     // Čas nabídky i zprávy dávají hodiny databáze, proto se dny počítají od vráceného času nabídky.
     // Dny jsou kalendářní dny firmy: přes změnu času má den 23 nebo 25 hodin.
@@ -118,13 +134,36 @@ it('nabídka bez odpovědi je ztlumená až po 14 dnech; jakákoli zpráva záka
     [$thirteen] = drawerProgressJob($this, $silent);
     $this->travelTo($quotedAt->addDays(14)->addSecond());
     [$fourteen, $read] = drawerProgressJob($this, $silent);
-    [$replied] = drawerProgressJob($this, $answered);
+    // Všechny tři nabídky jsou teď starší než 14 dní, i když je databáze zapsala o sekundu později.
+    $this->travelTo($quotedAt->addDays(15));
 
     expect($fresh)->toMatchArray(['muted' => false, 'sentence' => 'waiting_on_customer'])
         ->and($thirteen)->toMatchArray(['quoted_at' => $fresh['quoted_at'], 'muted' => false])
         ->and($fourteen)->toMatchArray(['quoted_at' => $fresh['quoted_at'], 'muted' => true, 'sentence' => 'waiting_on_customer'])
         ->and($read->json('muted'))->toBeTrue()
-        ->and($replied)->toMatchArray(['muted' => false]);
+        ->and(drawerProgressJob($this, $answered)[0])->toMatchArray(['muted' => false])
+        ->and(drawerProgressJob($this, $early)[0])->toMatchArray(['muted' => true]);
+});
+
+it('počet dotazů výpisu nezávisí na tom, kolik nabídnutých zakázek na stránce je a kolik zákazníků odpovědělo', function () {
+    $queries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records?kind=jobs")->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $quoted = function (string $name, string $phone, string $title): void {
+        expect(Jobs::run($this->firm, new AdvanceJobStatus(Jobs::create($this->firm, People::create($this->firm, $name, $phone), $title), JobStatus::Quoted))->ok())->toBeTrue();
+        Rooms::sms($this->firm, $phone, 'Děkuji, ozvu se.');
+    };
+    $quoted('Petr Svoboda', '+420777000122', 'Terasa');
+    $one = $queries();
+    $quoted('Eva Malá', '+420777000123', 'Plot');
+    $quoted('Jan Dvořák', '+420777000124', 'Koupelna');
+
+    expect($queries())->toBe($one);
 });
 
 it('zakázka, která nabídnutá není, čas nabídky ani ztlumení nemá', function () {

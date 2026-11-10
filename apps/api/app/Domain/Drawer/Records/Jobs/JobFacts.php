@@ -11,9 +11,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rooms\RoomMessage;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -21,8 +19,8 @@ use LogicException;
 /**
  * Fakta o zakázce, ze kterých kód určí větu stavu ({@see JobSentence}), průběh
  * ({@see JobProgress}) a nabídku bez odpovědi ({@see UnansweredQuote}): jen data, nic z textu
- * (ADR 0041). Termíny se načtou naráz pro všechny zakázky stránky, ne dotazem na každý řádek;
- * jen nabídnutá zakázka přidá dva dotazy (kdy ji nabídli a jestli zákazník od té doby napsal).
+ * (ADR 0041). Všechno se načte naráz pro celou stránku, ne dotazem na každý řádek: počet dotazů
+ * nezávisí na tom, kolik zakázek, termínů a nabídek na stránce je.
  */
 final readonly class JobFacts
 {
@@ -89,7 +87,13 @@ final readonly class JobFacts
      * Kdy nabídnuté zakázky přešly do stavu nabídnuto (poslední změna stavu, u zakázky založené
      * rovnou jako nabídnutá její vznik) a jestli od té doby do místnosti zákazníka přišla zpráva.
      * Odpověď je jakákoli příchozí zpráva, i od kontaktní osoby; obsah se nečte (zakladatel
-     * 10. 11. 2026: „Jakákoli zpráva v místnosti“).
+     * 10. 11. 2026: „Jakákoli zpráva v místnosti“). Pro celou stránku naráz dvěma dotazy: poslední
+     * změny stavu a poslední příchozí zprávy v místnostech zákazníků.
+     *
+     * Čas změny stavu má v logu přesnost na sekundu (databáze ho zaokrouhlí, i nahoru), zpráva
+     * na mikrosekundy. Zpráva do půl sekundy kolem nabídky tak může vyjít na špatnou stranu. Na
+     * nabídku ale nikdo neodpoví do půl sekundy a ztlumení se rozhoduje po 14 dnech, proto se
+     * přesnost nevyrovnává (rozhodnutí v 1. kole recenze); testy dávají zprávám výslovný čas.
      *
      * TODO(#273): až bude agregát nabídky, čas je odeslání nabídky, ne změna stavu.
      *
@@ -99,22 +103,17 @@ final readonly class JobFacts
     private static function quoted(array $jobs): array
     {
         $quoted = array_values(array_filter($jobs, fn (Job $job) => $job->status === JobStatus::Quoted));
-        $rooms = RoomCustomer::roomIdsOfPeople(array_values(array_unique(array_map(fn (Job $job) => $job->customer_person_id, $quoted))));
-        $events = app(EventLog::class);
+        if ($quoted === []) {
+            return [];
+        }
+        $changes = app(EventLog::class)->latestOf(JobStatusChanged::class, array_map(fn (Job $job) => $job->id, $quoted));
+        $written = RoomCustomer::lastInboundOfPeople(array_values(array_unique(array_map(fn (Job $job) => $job->customer_person_id, $quoted))));
         $facts = [];
 
         foreach ($quoted as $job) {
-            $at = $events->latest(JobStatusChanged::class, $job->id)->occurredAt ?? CarbonImmutable::instance($job->created_at ?? throw new LogicException("Zakázka {$job->id} nemá čas vzniku."));
-            $room = $rooms[$job->customer_person_id] ?? null;
-            $facts[$job->id] = [
-                'quotedAt' => $at,
-                'answeredAfterQuote' => $room !== null && RoomMessage::query()
-                    ->where('room_id', $room)
-                    ->where('direction', MessageDirection::Inbound->value)
-                    // S posunem pásma a mikrosekundami: zpráva hned po nabídce je po ní.
-                    ->where('created_at', '>', $at->format('Y-m-d H:i:s.uP'))
-                    ->exists(),
-            ];
+            $at = $changes[$job->id]->occurredAt ?? CarbonImmutable::instance($job->created_at ?? throw new LogicException("Zakázka {$job->id} nemá čas vzniku."));
+            $last = $written[$job->customer_person_id] ?? null;
+            $facts[$job->id] = ['quotedAt' => $at, 'answeredAfterQuote' => $last !== null && $last > $at];
         }
 
         return $facts;

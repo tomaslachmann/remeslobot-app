@@ -223,6 +223,8 @@ final readonly class AnswerSearchTool implements Free, TurnTool
 
     /**
      * Celé záznamy pod větou: řádek nemusí nést všechno, co Bára v záznamu četla a smí říct.
+     * Kontrola dostane záznam tak, jak ho četla Bára ({@see RecordKinds::readForModel()}), ne
+     * s tím, co je jen pro aplikaci.
      *
      * @param  array<string, array<string, mixed>>  $records
      * @return list<array<string, mixed>>
@@ -232,7 +234,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
     private function cited(ToolRun $run, array $records): array
     {
         return CompanyContext::run($run->turn->companyId, fn (): array => array_values(array_filter(array_map(
-            fn (string $address): ?array => $this->kinds->read($address, $run->actor()),
+            fn (string $address): ?array => $this->kinds->readForModel($address, $run->actor()),
             array_keys($records),
         ))));
     }

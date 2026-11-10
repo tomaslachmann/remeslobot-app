@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Drawer\Records\RecordKinds;
@@ -13,9 +14,10 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\People;
 
 /*
- * Řádek zakázky pro Báru a pro aplikaci (#949, manažer v 1. kole recenze): aplikace dostane celý
- * tvar ke kreslení, Bára jen to, co o zakázce smí říct. Jméno zákazníka je v podtitulu a česká
- * jména Bára skloňuje sama, takže krátké jméno, iniciálu a pády nedostane.
+ * Řádek a záznam zakázky pro Báru a pro aplikaci (#949, manažer v 1. kole recenze): aplikace
+ * dostane celý tvar ke kreslení, Bára jen to, co o zakázce smí říct. Jméno zákazníka je v podtitulu
+ * a česká jména Bára skloňuje sama, takže v řádku krátké jméno, iniciálu a pády nedostane. Průběh
+ * nedostane nikde: počítá i návštěvy kolegů a Bára by je přisoudila řemeslníkovi.
  */
 
 uses(CleanDatabase::class);
@@ -41,7 +43,7 @@ function recordToolsAppRow(Appointments $scene, string $job): array
     return collect($rows)->firstWhere('address', "jobs/{$job}");
 }
 
-it('výpis i hledání dají Báře u zakázky jen adresu zákazníka a větu; jméno a jeho tvary má jen aplikace', function () {
+it('výpis i hledání dají Báře u zakázky adresu zákazníka, větu a nabídku; jméno, jeho tvary a průběh má jen aplikace', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     recordToolsNamedAdam($scene, $adam);
     $run = RecordTools::run($scene, AssistantMode::Tradesman, $scene->tradesman());
@@ -50,7 +52,7 @@ it('výpis i hledání dají Báře u zakázky jen adresu zákazníka a větu; j
     $found = RecordTools::body(RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Dejvice', 'kinds' => ['jobs']])->text)['items'][0];
     $app = recordToolsAppRow($scene, $adam->jobId);
 
-    expect($listed['job'])->toBe(['customer' => ['address' => "people/{$adam->customerId}"], 'sentence' => null])
+    expect($listed['job'])->toBe(['customer' => ['address' => "people/{$adam->customerId}"], 'sentence' => null, 'quoted_at' => null, 'muted' => false])
         ->and($listed['subtitle'])->toBe('Adam Novák, Dejvická 5, Praha')
         ->and($found)->toBe($listed)
         // Tvary jména jsou v databázi jako JSON bez pořadí klíčů, proto `toEqual`.
@@ -61,5 +63,18 @@ it('výpis i hledání dají Báře u zakázky jen adresu zákazníka a větu; j
             'initial' => 'A',
             'name_forms' => ['genitive' => 'Nováka', 'dative' => 'Novákovi', 'accusative' => 'Nováka', 'instrumental' => 'Novákem'],
         ])
-        ->and($app['job']['sentence'])->toBeNull();
+        ->and($app['job'])->toMatchArray(['sentence' => null, 'progress' => ['day' => 1, 'days' => 1, 'next_at' => null], 'quoted_at' => null, 'muted' => false]);
+});
+
+it('get_record dá Báře zakázku bez průběhu; aplikace ho ve čtení má', function () {
+    ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
+    $address = "jobs/{$adam->jobId}";
+
+    $model = RecordTools::body(RecordTools::call(RecordTools::run($scene, AssistantMode::Tradesman, $scene->tradesman()), GetRecordTool::NAME, ['address' => $address])->text)['record'];
+    $app = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->read($address, $scene->tradesman()));
+
+    expect($model)->not->toHaveKey('progress')
+        ->and($model)->toMatchArray(['sentence' => null, 'quoted_at' => null, 'muted' => false, 'visits_count' => 1])
+        ->and($model['customer'])->toBe(['address' => "people/{$adam->customerId}", 'name' => 'Adam Novák', 'short_name' => null, 'initial' => null, 'name_forms' => null])
+        ->and($app)->toMatchArray(['progress' => ['day' => 1, 'days' => 1, 'next_at' => null], 'sentence' => null, 'quoted_at' => null, 'muted' => false]);
 });

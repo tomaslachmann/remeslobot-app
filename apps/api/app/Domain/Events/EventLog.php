@@ -124,9 +124,33 @@ final class EventLog
      */
     public function latest(string $type, string $aggregateId): ?StoredEvent
     {
-        CompanyContext::active();
-        $row = DB::table(self::TABLE)->where('type', $this->types->get($type)->name())->where('aggregate_id', $aggregateId)->orderByDesc('seq')->first();
+        return $this->latestOf($type, [$aggregateId])[$aggregateId] ?? null;
+    }
 
-        return $row instanceof stdClass ? StoredEvent::fromRow($row, $this->types) : null;
+    /**
+     * Poslední událost typu `$type` nad každým z agregátů `$aggregateIds` jedním dotazem, ve firmě
+     * z `CompanyContext::run()`. Agregát bez takové události ve výsledku není.
+     *
+     * @param  class-string<EventType>  $type
+     * @param  list<string>  $aggregateIds
+     * @return array<string, StoredEvent> podle ID agregátu
+     */
+    public function latestOf(string $type, array $aggregateIds): array
+    {
+        CompanyContext::active();
+        if ($aggregateIds === []) {
+            return [];
+        }
+        $rows = DB::table(self::TABLE)->selectRaw('distinct on (aggregate_id) *')
+            ->where('type', $this->types->get($type)->name())->whereIn('aggregate_id', $aggregateIds)
+            ->orderBy('aggregate_id')->orderByDesc('seq')->get();
+        $events = [];
+
+        foreach ($rows as $row) {
+            $event = StoredEvent::fromRow($row, $this->types);
+            $events[$event->aggregateId] = $event;
+        }
+
+        return $events;
     }
 }

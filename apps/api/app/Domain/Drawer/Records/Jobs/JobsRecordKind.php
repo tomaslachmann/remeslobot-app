@@ -266,9 +266,10 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
      * z domluvených termínů a nabídku bez odpovědi. Uzavřená zakázka větu ani průběh nemá; odznak
      * hotové, ztracené a zrušené zakázky je otevřená otázka zakladatele a aplikace u ní ukáže
      * slovo stavu. Průběh má každá otevřená zakázka s domluveným termínem, i nabídnutá se
-     * zaměřením (zakladatel 10. 11. 2026: „I domluvená a nabídnutá“).
+     * zaměřením (zakladatel 10. 11. 2026: „I domluvená a nabídnutá“). Průběh je jen pro aplikaci:
+     * počítá i návštěvy kolegů a Bára by je přisoudila řemeslníkovi (manažer, 1. kolo recenze).
      *
-     * @return array{sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool}
+     * @return array{sentence: string|null, progress: AppOnly, quoted_at: string|null, muted: bool}
      */
     private function glance(Job $job, Timezone $timezone): array
     {
@@ -279,7 +280,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
         return [
             'sentence' => $closed ? null : $this->sentences->of($facts),
-            'progress' => $closed ? null : JobProgress::of($facts->plannedParts, $now, $timezone),
+            'progress' => new AppOnly($closed ? null : JobProgress::of($facts->plannedParts, $now, $timezone)),
             'quoted_at' => $facts->quotedAt === null ? null : IsoTimeRange::instantIn($facts->quotedAt, $timezone),
             'muted' => UnansweredQuote::muted($facts, $now, $timezone),
         ];

@@ -84,7 +84,8 @@ final readonly class GetRecordTool implements Free, TurnTool
 
         return CompanyContext::run($run->turn->companyId, function () use ($address, $run): ToolOutcome {
             try {
-                $record = $this->kinds->read($address, $run->actor());
+                // Bára dostane záznam bez toho, co druh dal jen aplikaci ke kreslení (průběh zakázky).
+                $record = $this->kinds->readForModel($address, $run->actor());
                 // Čeho se čtení týká; co o tom Bára ví, přiloží jádro tahu, nástroj paměť nečte (#902).
                 $touched = $record === null ? [] : [RecordAddress::parse($address)];
             } catch (Rejection $rejection) {

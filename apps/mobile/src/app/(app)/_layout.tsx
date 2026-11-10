@@ -23,6 +23,7 @@ export default function AppLayout() {
       <Stack.Screen name="companies/[company]/rooms/[room]" />
       <Stack.Screen name="companies/[company]/drawer/index" options={drawerEntrySheet} />
       <Stack.Screen name="companies/[company]/drawer/all" />
+      <Stack.Screen name="companies/[company]/drawer/sections/[section]" />
     </Stack>
   );
 }

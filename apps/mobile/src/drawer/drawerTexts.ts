@@ -1,7 +1,8 @@
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
  * a názvy přihrádek jsou z návrhu (10a, 10b). Prázdný stav bez dnů, „Zkusit znovu“ a popisek
- * načítání návrh nekreslí, jsou to volby agenta k #878.
+ * načítání návrh nekreslí, jsou to volby agenta k #878. Pilulka zpět v přihrádce nese podle návrhu 11
+ * jen „Šuplík“ (`title`); čtečce řekne `backToDrawer`, kam vede (volba agenta k #879).
  *
  * Prázdné stavy přihrádek (`sections.*.empty`) říká Bára: co tu zatím není a jak se to naplní.
  * Z návrhu je jen Ceník („Prázdný stav“), ostatní jsou návrh agenta k #890 a čekají na schválení
@@ -18,6 +19,7 @@ export const drawerTexts = {
   recentDays: 'Poslední dny',
   openWhole: 'Otevřít celý šuplík',
   back: 'Zpět k Báře',
+  backToDrawer: 'Zpět do Šuplíku',
   lead: 'Všechno, co se stalo. Mění se jen tím, co uděláš ty.',
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',

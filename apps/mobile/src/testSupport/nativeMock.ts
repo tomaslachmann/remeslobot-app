@@ -20,7 +20,7 @@ export const nativeSystem = {
   /** Kolikrát aplikace schovala splash screen (`routerMock`). */
   splashHides: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
-  navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'back'; href?: unknown }[],
+  navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'dismissTo' | 'back'; href?: unknown }[],
   /** Obrazovka je nahoře zásobníku (`useIsFocused`). */
   screenFocused: true,
   /** Kdo poslouchá změnu fokusu obrazovky (`useIsFocused`). */
@@ -249,6 +249,7 @@ const router = {
   push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
   navigate: (href: unknown) => nativeSystem.navigations.push({ method: 'navigate', href }),
   replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
+  dismissTo: (href: unknown) => nativeSystem.navigations.push({ method: 'dismissTo', href }),
   back: () => nativeSystem.navigations.push({ method: 'back' }),
 };
 

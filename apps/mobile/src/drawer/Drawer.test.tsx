@@ -136,13 +136,46 @@ it('po návratu na obrazovku jde odejít znovu', async () => {
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }, { method: 'back' }]);
 });
 
-it('řádek dne ani dlaždice zatím nikam nevedou: nejsou tlačítka a řádek nemá šipku', async () => {
-  const [{ screen: sheet }, { screen: page }] = [await entry(serving(drawer)), await whole(serving(drawer))];
+it('řádek dne zatím nikam nevede: není tlačítko a nemá šipku', async () => {
+  const { screen: sheet } = await entry(serving(drawer));
   const day = byLabel(sheet, 'pondělí 9. listopadu, Dnes · 11 věcí');
 
   expect([day?.type, day?.props.accessibilityRole, day?.props.onPress]).toEqual(['View', undefined, undefined]);
   expect(byType(sheet, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
-  expect(titled(page).map((node) => [node.type, node.props.accessibilityRole, node.props.onPress])).toEqual(titles.map(() => ['View', undefined, undefined]));
+});
+
+const SECTION = (name: string) => ({ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: COMPANY, section: name } } });
+
+it.each(sections.map(({ name }, index) => [titles[index], name]))('dlaždice %s je tlačítko a otevře přihrádku %s', async (title, name) => {
+  const { screen } = await whole(serving(drawer));
+
+  expect(titled(screen).map((node) => node.props.accessibilityRole)).toEqual(titles.map(() => 'button'));
+
+  await tap(buttonNamed(screen, title));
+
+  expect(nativeSystem.navigations).toEqual([SECTION(name)]);
+});
+
+it('dvojí ťuknutí na dlaždici, jiná dlaždice ani „Zpět k Báře“ hned po něm už nic dalšího nepošlou', async () => {
+  const { screen } = await whole(serving(drawer));
+
+  await tap(buttonNamed(screen, 'Peníze'));
+  await tap(buttonNamed(screen, 'Peníze'));
+  await tap(buttonNamed(screen, 'Lidé'));
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+
+  expect(nativeSystem.navigations).toEqual([SECTION('money')]);
+});
+
+it('po návratu z přihrádky jde otevřít další', async () => {
+  const { screen } = await whole(serving(drawer));
+
+  await tap(buttonNamed(screen, 'Peníze'));
+  await act(async () => setScreenFocused(false));
+  await act(async () => setScreenFocused(true));
+  await tap(buttonNamed(screen, 'Lidé'));
+
+  expect(nativeSystem.navigations).toEqual([SECTION('money'), SECTION('people')]);
 });
 
 it('lišta hledání na vstupu i v celém šuplíku zatím nic nepřijme', async () => {

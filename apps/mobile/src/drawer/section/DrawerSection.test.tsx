@@ -22,8 +22,8 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-/** Přihrádky z kontraktu (`DrawerServiceProvider`), které zatím nemají obsah; Zakázky zkouší `sections/jobs/JobsSection.test.tsx`. */
-const names = ['people', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'];
+/** Přihrádky z kontraktu (`DrawerServiceProvider`), které zatím nemají obsah; Lidé a Zakázky zkouší jejich testy v `sections/`. */
+const names = ['documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'];
 const COMPANY = '0192f0c1-7a3e-7000-8000-0000000000c1';
 const BACK = 'Zpět do šuplíku';
 const WHOLE = { method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };
@@ -56,7 +56,7 @@ it.each(names)('přihrádka %s ukáže svůj název jako nadpis, bez věty pod n
 });
 
 it('pilulka zpět řekne čtečce, kam vede, a vede do celého šuplíku téže firmy, i když pod přihrádkou není; jen jednou', async () => {
-  const screen = await open('people');
+  const screen = await open('documents');
 
   await tap(buttonNamed(screen, BACK));
   await tap(buttonNamed(screen, BACK));
@@ -85,8 +85,8 @@ it('přihrádka, kterou aplikace nezná, se neukáže a vrátí do celého šupl
 });
 
 it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: začíná na první volbě a ťuknutí přepne', async () => {
-  const section = drawerSection('people');
-  if (section === null) throw new Error('Přihrádka people není v registru.');
+  const section = drawerSection('documents');
+  if (section === null) throw new Error('Přihrádka documents není v registru.');
   const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle }} question={idleQuestion} onBack={() => undefined} />);
   const chosen = () => byType(screen, 'Pressable').filter((node) => node.props.accessibilityRole === 'radio').map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked]);
@@ -97,12 +97,12 @@ it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: za�
   await tap(byLabel(screen, 'Naposledy'));
 
   expect(chosen()).toEqual([['A–Z', false], ['Naposledy', true]]);
-  expect(byType(await open('people'), 'Pressable').filter((node) => node.props.accessibilityRole === 'radio')).toEqual([]);
+  expect(byType(await open('documents'), 'Pressable').filter((node) => node.props.accessibilityRole === 'radio')).toEqual([]);
 });
 
 it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený pohled', async () => {
-  const section = drawerSection('people');
-  if (section === null) throw new Error('Přihrádka people není v registru.');
+  const section = drawerSection('documents');
+  if (section === null) throw new Error('Přihrádka documents není v registru.');
   const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
   const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle, Content }} question={idleQuestion} onBack={() => undefined} />);
@@ -113,8 +113,8 @@ it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený poh
 });
 
 it('po změně firmy začne přepínač znovu na první volbě a obsah dostane novou firmu', async () => {
-  const section = drawerSection('people');
-  if (section === null) throw new Error('Přihrádka people není v registru.');
+  const section = drawerSection('documents');
+  if (section === null) throw new Error('Přihrádka documents není v registru.');
   const OTHER = '0192f0c1-7a3e-7000-8000-0000000000c2';
   const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;

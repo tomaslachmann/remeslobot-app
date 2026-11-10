@@ -336,11 +336,11 @@ it('když první čtení spadne, přihrádka to řekne bez prázdného stavu a �
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá']);
 });
 
-/** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Lidem počet, který dlaždice Lidé zatím neumí říct. */
+/** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Dokladům počet, který dlaždice Doklady zatím neumí říct. */
 const whole = (count?: number) =>
   show(<WholeDrawerScreen companyId={COMPANY} />, () => ({
     status: 200,
-    body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'people', count: 24 }, count === undefined ? { name: 'jobs' } : { name: 'jobs', count }] },
+    body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'documents', count: 62 }, count === undefined ? { name: 'jobs' } : { name: 'jobs', count }] },
   }));
 
 it.each([
@@ -359,5 +359,5 @@ it('bez počtu ze serveru má dlaždice Zakázky jen název; počet u přihrádk
   const { screen } = await whole();
 
   expect(buttonNamed(screen, 'Zakázky')).toBeDefined();
-  expect(buttonNamed(screen, 'Lidé')).toBeDefined();
+  expect(buttonNamed(screen, 'Doklady')).toBeDefined();
 });

@@ -22,6 +22,11 @@ import { roomTexts } from '@/room/roomTexts';
  * načítání jsou volby agenta k #849. Větu skládá aplikace celou, název přihrádky se neskloňuje
  * kódem. Že nic nenašla („V šuplíku nic takového není.“, 12b), říká Bára sama, v aplikaci ta věta není.
  *
+ * Lidé (`people`, #288): „Lidé“ a „24 lidí“ na dlaždici jsou z návrhu (10b), přepínač Zákazníci /
+ * Ostatní z vize (5.7) a `docs/vize/ui-chybi.md` (A7), příklad „Liška je kolega, truhlář“ z návrhu 29f.
+ * Popisek přepínače pro čtečku, počet v přepínači („Zákazníci · 24“ jako u zakázek), prázdný stav
+ * ostatních, „Ukázat další“, věta o nenačtené další stránce a popisek načítání jsou volby agenta k #288.
+ *
  * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
  * o starších návštěvách návrh nekreslí, jsou to volby agenta k #914.
@@ -31,6 +36,9 @@ import { roomTexts } from '@/room/roomTexts';
  * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
+
+/** Volba přepínače s počtem záznamů v pohledu („Rozdělané · 3“, „Zákazníci · 24“); bez počtu jen název. */
+const counted = (label: string, count: number | null) => (count === null ? label : `${label} · ${count}`);
 
 export const drawerTexts = {
   title: 'Šuplík',
@@ -42,6 +50,7 @@ export const drawerTexts = {
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',
   noDays,
+  counted,
   records: {
     // Pilulka zpět z detailu záznamu otevřeného z výsledku hledání (#934): vrací na odpověď Báry.
     backFrom: {
@@ -58,8 +67,6 @@ export const drawerTexts = {
     toggle: 'Které zakázky chceš vidět',
     open: 'Rozdělané',
     closed: 'Hotové',
-    /** Volba přepínače s počtem zakázek v pohledu („Rozdělané · 3“); bez počtu jen název. */
-    counted: (label: string, count: number | null) => (count === null ? label : `${label} · ${count}`),
     emptyClosed: { title: 'Zatím tu žádná hotová zakázka není', message: 'Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.' },
     more: 'Ukázat další',
     moreFailed: 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
@@ -85,6 +92,16 @@ export const drawerTexts = {
       // TODO(#939): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
       openRoom: 'Do místnosti',
     },
+  },
+  people: {
+    toggle: 'Koho chceš vidět',
+    customers: 'Zákazníci',
+    others: 'Ostatní',
+    emptyOthers: { title: 'Zatím tu nikdo další není', message: 'Řekni mi o prodejně, kolegovi nebo účetní, třeba „Liška je kolega, truhlář“, a zapíšu si je sem.' },
+    more: 'Ukázat další',
+    moreFailed: 'Další lidi se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+    loading: 'Načítám lidi',
+    tile: (count: number) => (count === 0 ? 'zatím nikdo' : `${count} ${count === 1 ? 'člověk' : count >= 2 && count <= 4 ? 'lidé' : 'lidí'}`),
   },
   sections: {
     people: {

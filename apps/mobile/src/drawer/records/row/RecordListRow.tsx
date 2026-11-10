@@ -9,17 +9,19 @@ type Props = {
 };
 
 /**
- * Řádek záznamu ze šuplíku (přihrádka, výsledek hledání): název a podtitul ze serveru a vpravo to,
- * co k němu dává jeho druh z registru. Tlačítko je jen řádek druhu, který má detail; záznam druhu,
+ * Řádek záznamu ze šuplíku (přihrádka, výsledek hledání): název a podtitul ze serveru a vlevo
+ * a vpravo to, co k němu dává jeho druh z registru. Tlačítko je jen řádek druhu, který má detail; záznam druhu,
  * který aplikace nezná, se ukáže a přečte, ale nikam nevede.
  */
 export function RecordListRow({ row, onOpen }: Props) {
   const kind = recordKind(row.kind);
+  const leading = kind?.leading?.(row);
   const trailing = kind?.trailing?.(row);
   const opens = onOpen !== undefined && kind?.detailHref !== undefined;
 
   return (
     <ListRow
+      leading={leading}
       title={row.title}
       {...(row.subtitle === null ? {} : { subtitle: row.subtitle })}
       {...(trailing === undefined ? {} : { trailing })}

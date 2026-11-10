@@ -43,6 +43,7 @@ const job = (id: number, title: string, status: string | null, subtitle: string 
   status,
   initial: null,
   origin: null,
+  job: null,
 });
 const page = (items: RecordRow[], next_cursor: string | null = null, count = items.length): RecordPage => ({ items, count, next_cursor });
 

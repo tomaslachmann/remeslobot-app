@@ -23,6 +23,7 @@ const item = (id: string, title: string, subtitle: string, status: 'confirmed' |
   status,
   initial: null,
   origin: null,
+  job: null,
 });
 
 const items = [

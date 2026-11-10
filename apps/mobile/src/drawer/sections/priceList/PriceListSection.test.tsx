@@ -33,6 +33,7 @@ const item = (id: number, title: string, subtitle: string, status: 'confirmed' |
   status,
   initial: null,
   origin: null,
+  job: null,
 });
 const page = (items: RecordRow[], next_cursor: string | null = null, count = items.length): RecordPage => ({ items, count, next_cursor });
 

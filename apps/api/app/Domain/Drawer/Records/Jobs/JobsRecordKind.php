@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\Sentences\JobSentences;
 use App\Domain\Drawer\Records\NothingToExclude;
@@ -223,16 +224,25 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return array_column($this->policy->openStatuses(), 'value');
     }
 
-    /** Stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). */
+    /**
+     * Stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). Jméno zákazníka
+     * a jeho tvary jsou v řádku jen ke kreslení avataru a věty: jméno je v podtitulu a česká jména
+     * Bára skloňuje sama, model dostane jen adresu zákazníka (manažer, 1. kolo recenze #949).
+     */
     private function row(Job $job, Timezone $timezone): RecordRow
     {
+        $customer = $this->customer($job);
+
         return new RecordRow(
             new RecordAddress(self::NAME, $job->id),
             $job->title,
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
             $job->status->value,
-            job: ['customer' => $this->customer($job), ...$this->glance($job, $timezone)],
+            job: [
+                'customer' => ['address' => $customer['address'], ...AppOnly::each(array_diff_key($customer, ['address' => true]))],
+                ...$this->glance($job, $timezone),
+            ],
         );
     }
 

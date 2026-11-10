@@ -321,9 +321,10 @@ test('jádro šuplíku nezná jména druhů a nevětví se podle druhu', functio
             continue;
         }
         $code = PhpFiles::withoutComments($code);
+        // `instanceof self` je třída, která pozná vlastní hodnotu (AppOnly), ne větvení podle druhu.
         if (preg_match('~(match|switch)\s*\(\s*\$[a-zA-Z>-]+->(kind|name\(\))~', $code) === 1
             || preg_match('~->(kind|name\(\))\s*[!=]==?\s*[\'"]~', $code) === 1
-            || preg_match('~instanceof\s+(?!NothingToExclude\b)~', $code) === 1) {
+            || preg_match('~instanceof\s+(?!(NothingToExclude|self)\b)~', $code) === 1) {
             $branching[] = $path;
         }
     }

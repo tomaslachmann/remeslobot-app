@@ -86,3 +86,16 @@ it('paměť o kolegovi ani paměť jiné firmy vrátit nejde (404) a zůstane', 
     // Kolega svoji paměť vrátit může.
     forgetMemoryApi($this, $habit, token: $colleagueToken)->assertNoContent();
 });
+
+it('týž klíč u jiné paměti je jiný požadavek: odmítnutí a druhá paměť zůstane', function () {
+    $first = Memories::id(Memories::remember($this->firm, 'Lepidlo bereme u Nováka.'));
+    $second = Memories::id(Memories::remember($this->firm, 'Zvonit dvakrát.'));
+    $key = (string) Str::uuid7();
+
+    forgetMemoryApi($this, $first, $key)->assertNoContent();
+    $reused = forgetMemoryApi($this, $second, $key)->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+    ApiContract::matches($reused, 'POST', '/companies/{company}/memories/{memory}/forget');
+
+    expect(Memories::stored($this->firm, $second)['text'])->toBe('Zvonit dvakrát.')
+        ->and(array_column(CompanyActions::events($this->firm, 'memory.forgotten'), 'aggregate_id'))->toBe([$first]);
+});

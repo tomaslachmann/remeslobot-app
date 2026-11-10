@@ -7,11 +7,11 @@ import type { DrawerQuestion } from './ask/useDrawerQuestion';
 
 const noop = () => undefined;
 
-/** Lišta, která nic nepřijme. TODO(#934): hledání ze vstupu do šuplíku a z celého šuplíku. */
+/** Lišta, která nic nepřijme: pohled bez otázky. */
 const resting: DrawerQuestion = { text: '', changeText: noop, send: noop, searching: null, failure: null, disabled: true };
 
 type Props = {
-  /** Otázka z `useDrawerQuestion`. Bez ní lišta nic nepřijme (vstup do šuplíku a celý šuplík, #934). */
+  /** Otázka z `useDrawerQuestion`. Bez ní lišta nic nepřijme. */
   question?: DrawerQuestion | undefined;
 };
 
@@ -22,6 +22,7 @@ type Props = {
  * v poli. Bez signálu nic nepřijme; že aplikace není online, říká lišta nad obrazovkami (ADR 0043).
  *
  * TODO(#282): mikrofon začne nahrávat, zatím nedělá nic (stejně jako v rozhovoru).
+ * TODO(#68): křížek v poli, kterým se otázka smaže (návrh 11i); čeká na rozhodnutí zakladatele (otázky z #934).
  */
 export function DrawerSearchBar({ question = resting }: Props) {
   const { text, changeText, send, searching, failure, disabled } = question;

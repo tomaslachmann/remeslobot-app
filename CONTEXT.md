@@ -867,7 +867,7 @@ _Kód_: Measure
 _Avoid_: metrika, agregace, sloupec
 
 **Součet záznamů**:
-Kolik dává míra nad záznamy jednoho druhu, které odpovídají filtrům, a kolik těch záznamů je. Počítá ho vždy kód, parťák nikdy; finance vidí jen vlastník. Nese `total_id`: dotaz, ze kterého vznikl, ne hodnotu. Kdo součet cituje, pošle jen `total_id` a součet se spočítá znovu. V rozhovoru řekne parťák částku sám, tak jak ji napsal kód, a odpověď dostane řemeslník až po kontrole: částka, kterou kód v tahu nespočítal, neprojde.
+Kolik dává míra nad záznamy jednoho druhu, které odpovídají filtrům, a kolik těch záznamů je. Počítá ho vždy kód, parťák nikdy; finance vidí jen vlastník. Nese `total_id`: dotaz, ze kterého vznikl, ne hodnotu. Kdo součet cituje, pošle jen `total_id` a součet se spočítá znovu. V rozhovoru řekne parťák částku sám, tak jak ji napsal kód; v tahu, který peníze sečetl, dostane řemeslník odpověď až po kontrole a částka, kterou kód v tahu nespočítal, neprojde.
 _Kód_: RecordTotal
 _Avoid_: suma, agregát, statistika
 

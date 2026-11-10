@@ -7,6 +7,7 @@ use App\Domain\Drawer\Records\Measure;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordTotal;
 use App\Models\User;
+use App\Support\Registry\Named;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -163,6 +164,11 @@ it('druh bez míry se nesčítá, neznámá míra říká, co sčítat jde, a ni
         ->and(SummedRecordKind::$sourced)->toBe(0);
 });
 
+it('míra se jménem mimo tvar jmen registru nevznikne', function () {
+    expect(fn () => new Measure('Dluží celkem', 'Kolik lidé dluží.', fn () => []))
+        ->toThrow(InvalidArgumentException::class, 'Součet má jméno „Dluží celkem“ mimo tvar '.Named::PATTERN.'.');
+});
+
 it('total_id je dotaz, ne hodnota: součet se podle něj spočítá znovu z dnešních záznamů', function () {
     [$company, $owner, $kinds] = companyWithDebtors(['Jan Novák' => 'payer-net']);
     $actor = Actor::assistantFor($company->id, $owner->id);
@@ -195,6 +201,8 @@ it('součet podle total_id platí stejné hranice jako součet sám', function (
     expect($byId($id, $member)?->reasonCode)->toBe('totals_owner_only')
         ->and($byId($forged(['people', SummedRecordKind::OWED, []]), $owner)?->reasonCode)->toBe('unknown_measure')
         ->and($byId($forged([SummedRecordKind::NAME, SummedRecordKind::OWED, ['status' => 'open']]), $owner)?->reasonCode)->toBe('invalid_record_filter')
+        // Hodnotu filtru neposuzuje `total_id`, ale schéma druhu: seznam místo dne odmítne registr.
+        ->and($byId($forged([SummedRecordKind::NAME, SummedRecordKind::OWED, ['from' => ['2020-01-01']]]), $owner)?->reasonCode)->toBe('invalid_record_filter')
         ->and(SummedRecordKind::$sourced)->toBe(0);
 });
 
@@ -213,5 +221,6 @@ it('total_id, které není ze součtu, je odmítnutí', function (string $totalI
     'míra není text' => [base64_encode('["summed",null,{}]')],
     'filtry nejsou objekt' => [base64_encode('["summed","owed","from"]')],
     'filtry jsou seznam' => [base64_encode('["summed","owed",["from"]]')],
-    'moc hluboké' => [base64_encode('["summed","owed",{"from":{"a":{"b":{"c":1}}}}]')],
+    'moc hluboké' => [base64_encode('["summed","owed",{"from":{"a":{"b":1}}}]')],
+    'platné ID s cizím znakem' => [rtrim(base64_encode('["summed","owed",{}]'), '=').'!'],
 ]);

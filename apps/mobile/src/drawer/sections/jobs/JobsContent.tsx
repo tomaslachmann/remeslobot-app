@@ -7,7 +7,7 @@ import { RecordListRow } from '../../records/row/RecordListRow';
 import { useOpenRecord } from '../../records/row/useOpenRecord';
 import type { RecordsState } from '../../records/useRecords';
 import type { DrawerSectionContentProps } from '../drawerSection';
-import { JOBS_CLOSED, JOBS_OPEN, useJobRecords } from './views/jobViews';
+import { JOBS_CLOSED, JOBS_OPEN, jobViews } from './views/jobViews';
 
 const texts = drawerTexts.jobs;
 
@@ -19,7 +19,7 @@ const texts = drawerTexts.jobs;
 export function JobsContent({ companyId, view }: DrawerSectionContentProps) {
   const openJob = useOpenRecord(companyId, useLeaveOnce());
   const closed = view === JOBS_CLOSED;
-  const records = useJobRecords(companyId, closed ? JOBS_CLOSED : JOBS_OPEN);
+  const records = jobViews.useRecords(companyId, closed ? JOBS_CLOSED : JOBS_OPEN);
 
   return <JobsList records={records} empty={closed ? texts.emptyClosed : drawerTexts.sections.jobs.empty} onOpen={openJob} />;
 }

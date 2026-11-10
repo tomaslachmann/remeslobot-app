@@ -1,7 +1,7 @@
 import { drawerTexts } from '../../drawerTexts';
 import type { DrawerSectionModule } from '../drawerSection';
 import { JobsContent } from './JobsContent';
-import { useJobViewOptions } from './views/jobViews';
+import { jobViews } from './views/jobViews';
 
 /**
  * Přihrádka Zakázky (#913, návrh 11c): rozdělané a hotové zakázky s počtem v přepínači (#929) a na
@@ -12,7 +12,7 @@ export const jobsSection: DrawerSectionModule = {
   name: 'jobs',
   icon: 'hammerLine',
   ...drawerTexts.sections.jobs,
-  toggle: { label: drawerTexts.jobs.toggle, useOptions: useJobViewOptions },
+  toggle: { label: drawerTexts.jobs.toggle, useOptions: jobViews.useOptions },
   Content: JobsContent,
   tileCount: drawerTexts.jobs.tile,
 };

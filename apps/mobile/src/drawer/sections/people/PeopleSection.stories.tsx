@@ -8,7 +8,7 @@ import { DrawerSectionView } from '../../section/DrawerSectionScreen';
 import type { DrawerSectionContentProps, DrawerSectionModule } from '../drawerSection';
 import { PeopleList } from './PeopleContent';
 import { peopleSection } from './peopleSection';
-import { PEOPLE_OTHERS, peopleViewOptions } from './views/peopleViews';
+import { PEOPLE_CUSTOMERS, PEOPLE_OTHERS, peopleViews } from './views/peopleViews';
 
 /**
  * Přihrádka Lidé (#288, návrh 11a) v kostře přihrádky nad daty v paměti, bez serveru a navigace:
@@ -44,7 +44,7 @@ const settled = { count: null, loading: false, failure: null, retry: noop, hasMo
 /** Přihrádka Lidé, kde pohled Zákazníci ukazuje `shown` a Ostatní `rest`; přepínač říká počty z nich. */
 const sectionOf = (shown: RecordsState, rest: RecordsState): DrawerSectionModule => ({
   ...peopleSection,
-  toggle: { label: drawerTexts.people.toggle, useOptions: () => peopleViewOptions(shown.rows?.length ?? null, rest.rows?.length ?? null) },
+  toggle: { label: drawerTexts.people.toggle, useOptions: () => peopleViews.options({ [PEOPLE_CUSTOMERS]: shown.rows?.length ?? null, [PEOPLE_OTHERS]: rest.rows?.length ?? null }) },
   Content: function StoryContent({ view }: DrawerSectionContentProps) {
     const isOthers = view === PEOPLE_OTHERS;
 

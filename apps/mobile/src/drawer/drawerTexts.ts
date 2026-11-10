@@ -50,6 +50,7 @@ export const drawerTexts = {
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',
   noDays,
+  counted,
   records: {
     // Pilulka zpět z detailu záznamu otevřeného z výsledku hledání (#934): vrací na odpověď Báry.
     backFrom: {
@@ -65,7 +66,6 @@ export const drawerTexts = {
     toggle: 'Které zakázky chceš vidět',
     open: 'Rozdělané',
     closed: 'Hotové',
-    counted,
     emptyClosed: { title: 'Zatím tu žádná hotová zakázka není', message: 'Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.' },
     more: 'Ukázat další',
     moreFailed: 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
@@ -96,7 +96,6 @@ export const drawerTexts = {
     toggle: 'Koho chceš vidět',
     customers: 'Zákazníci',
     others: 'Ostatní',
-    counted,
     emptyOthers: { title: 'Zatím tu nikdo další není', message: 'Řekni mi o prodejně, kolegovi nebo účetní, třeba „Liška je kolega, truhlář“, a zapíšu si je sem.' },
     more: 'Ukázat další',
     moreFailed: 'Další lidi se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',

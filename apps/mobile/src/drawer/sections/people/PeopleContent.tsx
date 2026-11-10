@@ -10,7 +10,7 @@ import { RecordListRow } from '../../records/row/RecordListRow';
 import { useOpenRecord } from '../../records/row/useOpenRecord';
 import type { RecordsState } from '../../records/useRecords';
 import type { DrawerSectionContentProps } from '../drawerSection';
-import { PEOPLE_CUSTOMERS, PEOPLE_OTHERS, usePeopleRecords } from './views/peopleViews';
+import { PEOPLE_CUSTOMERS, PEOPLE_OTHERS, peopleViews } from './views/peopleViews';
 
 const texts = drawerTexts.people;
 
@@ -18,7 +18,7 @@ const texts = drawerTexts.people;
 export function PeopleContent({ companyId, view }: DrawerSectionContentProps) {
   const openPerson = useOpenRecord(companyId, useLeaveOnce());
   const others = view === PEOPLE_OTHERS;
-  const records = usePeopleRecords(companyId, others ? PEOPLE_OTHERS : PEOPLE_CUSTOMERS);
+  const records = peopleViews.useRecords(companyId, others ? PEOPLE_OTHERS : PEOPLE_CUSTOMERS);
 
   return <PeopleList records={records} empty={others ? texts.emptyOthers : drawerTexts.sections.people.empty} onOpen={openPerson} />;
 }

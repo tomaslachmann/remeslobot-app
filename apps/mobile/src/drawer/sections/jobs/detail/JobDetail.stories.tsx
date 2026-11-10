@@ -33,7 +33,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, job: floor } },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor } },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -43,10 +43,10 @@ type Story = StoryObj<typeof meta>;
 const storyOf = (name: string, state: JobState): Story => ({ name, args: { state } });
 
 export const Open: Story = { name: 'Rozdělaná s návštěvami' };
-export const ManyVisits = storyOf('Víc návštěv, než server poslal', { ...settled, job: { ...floor, visits_count: 27 } });
-export const NoVisits = storyOf('Bez návštěv', { ...settled, job: { ...floor, status: 'quoted', visits_count: 0, visits: [] } });
-export const NoRoom = storyOf('Zákazník ještě nenapsal', { ...settled, job: { ...floor, status: 'enquiry', visits_count: 0, visits: [], room_id: null } });
-export const Lost = storyOf('Ztracená', { ...settled, job: { ...floor, status: 'lost', visits_count: 0, visits: [] } });
-export const LastYear = storyOf('Loňská', { ...settled, job: { ...floor, status: 'completed', created_at: '2025-10-29T15:05:00+01:00', visits_count: 1, visits: [visit(1, '2025-12-30T08:00:00+01:00', '2026-01-02T15:00:00+01:00')] } });
-export const Loading = storyOf('Načítá', { ...settled, job: null, loading: true });
-export const Failed = storyOf('Chyba čtení', { ...settled, job: null, failure: networkFailure.message });
+export const ManyVisits = storyOf('Víc návštěv, než server poslal', { ...settled, data: { ...floor, visits_count: 27 } });
+export const NoVisits = storyOf('Bez návštěv', { ...settled, data: { ...floor, status: 'quoted', visits_count: 0, visits: [] } });
+export const NoRoom = storyOf('Zákazník ještě nenapsal', { ...settled, data: { ...floor, status: 'enquiry', visits_count: 0, visits: [], room_id: null } });
+export const Lost = storyOf('Ztracená', { ...settled, data: { ...floor, status: 'lost', visits_count: 0, visits: [] } });
+export const LastYear = storyOf('Loňská', { ...settled, data: { ...floor, status: 'completed', created_at: '2025-10-29T15:05:00+01:00', visits_count: 1, visits: [visit(1, '2025-12-30T08:00:00+01:00', '2026-01-02T15:00:00+01:00')] } });
+export const Loading = storyOf('Načítá', { ...settled, data: null, loading: true });
+export const Failed = storyOf('Chyba čtení', { ...settled, data: null, failure: networkFailure.message });

@@ -1,22 +1,20 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
-import type { ChapterStep } from '@/ui/drawer/chapter/open/stepStates';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
-import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
-import { useRecordBack, type RecordBack } from '../../../records/row/useRecordBack';
+import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
 import { jobStatusWord } from '../status/jobStatusWord';
-import { dayOf, daysOf } from './jobDates';
+import { dayOf } from './jobDates';
 import { useJob, type Job, type JobState } from './useJob';
+import { visitSteps } from './visitSteps';
 
 const texts = drawerTexts.jobs.detail;
 
@@ -28,24 +26,11 @@ const texts = drawerTexts.jobs.detail;
  * se jde zpět sem. Odejít jde jen jednou, druhé ťuknutí už nic nepošle.
  */
 export function JobDetailScreen({ companyId, jobId, origin }: { companyId: string; jobId: string; origin?: RecordOrigin | undefined }) {
-  const router = useRouter();
-  const once = useLeaveOnce();
   const state = useJob(companyId, jobId);
   const [now] = useState(() => new Date());
-  const back = useRecordBack(origin, once, {
-    label: texts.back,
-    title: jobsSection.title,
-    leave: () => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: jobsSection.name } }),
-  });
+  const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return (
-    <JobDetailView
-      state={state}
-      now={now}
-      back={back}
-      onOpenRoom={(room) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, job: jobId } }))()}
-    />
-  );
+  return <JobDetailView state={state} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
@@ -72,7 +57,7 @@ type ViewProps = {
  * TODO(#285): co si Bára k zakázce pamatuje.
  */
 export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
-  const { job, loading, failure, retry } = state;
+  const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
 
   return (
@@ -100,7 +85,7 @@ function leadOf({ customer, job_site_address }: Job): { lead?: string } {
 /** Stav zakázky a její kroky. Stav, který aplikace nezná (novější server), slovo nemá. */
 function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom: (() => void) | undefined }) {
   const status = [jobStatusWord(job.status), job.created_at === null ? undefined : texts.since(dayOf(job.created_at, year))].filter((part) => part !== undefined);
-  const steps = stepsOf(job, year, onOpenRoom);
+  const steps = visitSteps(job, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (
@@ -125,25 +110,6 @@ function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom
       )}
     </>
   );
-}
-
-/**
- * Kroky zakázky od nejstaršího, jak je čte kapitola. Z dat dnes jdou jen proběhlé návštěvy toho,
- * kdo čte (server je posílá od nejnovější, nejvýš dvacet): každá je hotový krok se dnem, vícedenní
- * s rozsahem dnů v čase firmy; rok jen u dne z jiného roku než `year`.
- *
- * TODO(#292): kroky z dokladů (nabídka odeslána, faktura) a čekající kroky z návrhu 25b.
- * Ťuknutí na krok (návrh 25) otevře rozhovor u té věci: dnes u návštěvy místnost zákazníka zúženou na zakázku,
- * tutéž cestu jako „Do místnosti“. Zakázka bez místnosti má kroky jen čtené, ne tlačítka.
- * TODO(#596): čí návštěvy smí kdo vidět, rozhodnou role; TODO(#297): omezení zpracování.
- */
-function stepsOf({ visits }: Job, year: number, onOpenRoom: (() => void) | undefined): readonly ChapterStep[] {
-  return [...visits].reverse().map(({ starts_at, ends_at }) => ({
-    state: 'done',
-    label: texts.visit,
-    note: daysOf(starts_at, ends_at, year),
-    ...(onOpenRoom === undefined ? {} : { onPress: onOpenRoom }),
-  }));
 }
 
 const styles = StyleSheet.create({

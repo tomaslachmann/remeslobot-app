@@ -10,15 +10,15 @@ export type DetailAction = { label: string; icon: IconName; onPress: () => void 
 type Props = {
   /** Člověk s ID z API (barva avataru), celým jménem a iniciálami. */
   person: { personId: string; name: string; initials: string };
-  /** Jedna řádka kontextu („Na Ořechovce 14 · od 2024“). */
-  context: string;
-  /** Dvě secondary akce vedle sebe. */
-  actions: readonly [DetailAction, DetailAction];
+  /** Jedna řádka kontextu („Na Ořechovce 14 · od 2024“); bez ní hlavička řádku nemá. */
+  context?: string | undefined;
+  /** Nejvýš dvě secondary akce vedle sebe; akce, kterou člověk zrovna nemá (místnost, dokud nenapsal), chybí. */
+  actions: readonly DetailAction[];
 };
 
 /**
  * Hlavička detailu (návrh „Hlavička detailu“): velký avatar, jméno, jedna řádka kontextu
- * a dvě secondary akce v poměru šířek 1 : 1.4 jako v návrhu. Avatar je z #424 (velký 96, rozhodnutí zakladatele k #424), tlačítka
+ * a nejvýš dvě secondary akce v poměru šířek 1 : 1.4 jako v návrhu. Avatar je z #424 (velký 96, rozhodnutí zakladatele k #424), tlačítka
  * z #423. Jméno čtečka ohlásí jako nadpis.
  */
 export function DetailHeader({ person, context, actions }: Props) {
@@ -30,16 +30,18 @@ export function DetailHeader({ person, context, actions }: Props) {
           <Text accessibilityRole="header" style={styles.name}>
             {person.name}
           </Text>
-          <Text style={styles.context}>{context}</Text>
+          {context === undefined ? null : <Text style={styles.context}>{context}</Text>}
         </View>
       </View>
-      <View style={styles.actions}>
-        {actions.map((action, index) => (
-          <View key={action.label} style={[styles.action, { flexGrow: detailHeaderSizes.actionShares[index] }]}>
-            <Button variant="secondary" label={action.label} icon={action.icon} onPress={action.onPress} />
-          </View>
-        ))}
-      </View>
+      {actions.length === 0 ? null : (
+        <View style={styles.actions}>
+          {actions.map((action, index) => (
+            <View key={action.label} style={[styles.action, { flexGrow: detailHeaderSizes.actionShares[index] ?? 1 }]}>
+              <Button variant="secondary" label={action.label} icon={action.icon} onPress={action.onPress} />
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }

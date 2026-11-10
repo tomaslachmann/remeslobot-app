@@ -6,7 +6,6 @@ import type { RecordKindModule } from './recordKind';
  * Registr druhů záznamů podle stálého jména z kontraktu. Druh, který tu není (detail ještě nemá,
  * nebo ho poslal novější server), má řádek jen s názvem a podtitulem a není tlačítko.
  *
- * TODO(#288): `people` vede na detail člověka.
  * TODO(#290): `appointment` vede na den.
  * TODO(#292): `documents` nese vpravo částku se stavem (návrh 11i) a vede na doklad.
  */

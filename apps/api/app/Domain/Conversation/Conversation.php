@@ -144,7 +144,7 @@ final readonly class Conversation
     public function stepIdsOn(LocalDate $date): array
     {
         return array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->where('local_date', (string) $date)
-            ->whereNotNull('step_id')->get()->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
+            ->whereNotNull('step_id')->get(['step_id'])->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
     }
 
     /** Den `$date` složený do jednoho řádku; den bez věcí má `things` nula. */

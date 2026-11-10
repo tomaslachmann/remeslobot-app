@@ -21,8 +21,10 @@ use App\Support\Registry\Named;
  * (review #379 S7, hlídá `TurnToolsGraphTest`).
  *
  * Jméno nástroje čte Bára a podle něj se rozhoduje, co udělá: sloveso napřed a stejné sloveso vždy
- * znamená totéž. `get_` a `list_` jen čtou, ostatní slovesa jednají (#800). Podstatné jméno bez
- * slovesa nebo sloveso, které jednou čte a jindy jedná, Báru plete.
+ * znamená totéž. `get_`, `list_` a `search_` jen čtou, ostatní slovesa jednají (#800; `search_`
+ * je třetí čtecí sloveso, #843): `get_` přečte jednu věc, `list_` vypíše podle filtrů, `search_`
+ * hledá podle slova. Podstatné jméno bez slovesa nebo sloveso, které jednou čte a jindy jedná,
+ * Báru plete.
  */
 interface TurnTool extends Named
 {

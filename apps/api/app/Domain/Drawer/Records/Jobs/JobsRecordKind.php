@@ -40,8 +40,6 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     /** Kolik nejnovějších návštěv nese čtení zakázky; další jdou vypsat druhem návštěv podle `job_id`. */
     public const int VISITS = RecordQuery::DEFAULT_LIMIT;
 
-    private const string PERSON = 'person_id';
-
     private const string STATUS = 'status';
 
     public function __construct(private PastVisits $visits) {}
@@ -59,7 +57,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            self::PERSON => FilterSchema::reference('Zákazník zakázky.'),
+            FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky.'),
             self::STATUS => FilterSchema::oneOf(array_column(JobStatus::cases(), 'value'), 'Kde práce je: enquiry poptávka, quoted nabídnuto, agreed domluveno, in_progress probíhá, completed dokončeno, lost ztraceno, cancelled zrušeno.'),
             ...FilterSchema::period('Vznik zakázky'),
         ]);
@@ -149,7 +147,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     {
         [$from, $until] = $query->period($timezone);
 
-        foreach ([self::PERSON => 'customer_person_id', self::STATUS => 'status'] as $filter => $column) {
+        foreach ([FilterSchema::PERSON => 'customer_person_id', self::STATUS => 'status'] as $filter => $column) {
             if ($query->filter($filter) !== null) {
                 $records->where($column, $query->filter($filter));
             }

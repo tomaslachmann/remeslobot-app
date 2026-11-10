@@ -11,6 +11,12 @@ use InvalidArgumentException;
  */
 final readonly class FilterSchema
 {
+    /** Odkaz na člověka: stejně pojmenovaný u každého druhu, aby šlo hledat napříč druhy u jednoho člověka. */
+    public const string PERSON = 'person_id';
+
+    /** Odkaz na zakázku, stejně pojmenovaný u každého druhu. */
+    public const string JOB = 'job_id';
+
     public const string FROM = 'from';
 
     public const string TO = 'to';

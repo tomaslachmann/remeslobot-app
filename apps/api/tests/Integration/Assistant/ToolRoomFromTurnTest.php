@@ -47,11 +47,15 @@ const TOOL_ARGUMENTS = [
     'get_month_schedule' => ['month'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou otázkou (#704).
     'get_person_contact' => ['name', 'person_id'],
+    // Čtení šuplíku (#843): adresa, druh a filtry říkají, co číst ve firmě tahu; `person_id` a `job_id`
+    // jsou jen filtry, zákazníka tahu neurčují (`TurnTool::person()` vrací `null`).
+    'get_record' => ['address'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'kind', 'to'],
     'list_open_jobs' => [],
+    'list_records' => ['cursor', 'filters', 'filters.from', 'filters.job_id', 'filters.person_id', 'filters.role', 'filters.status', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
@@ -63,6 +67,7 @@ const TOOL_ARGUMENTS = [
     'save_customer_contact' => ['email', 'name', 'phone'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],
+    'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
@@ -53,30 +53,33 @@ type ViewProps = {
  * každé přihrádky (TODO v jejím modulu, #288 až #295).
  */
 export function DrawerSectionView({ companyId, section, question, onBack }: ViewProps) {
-  const { toggle, Content } = section;
-  const body = (view: string | null) => (Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />);
+  const { toggle } = section;
 
   return (
     <DrawerPage bar={<DrawerSearchBar question={question} />}>
       <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-      {toggle ? <ToggledBody key={section.name} companyId={companyId} toggle={toggle} body={body} /> : body(null)}
+      {toggle ? <ToggledBody key={`${section.name}:${companyId}`} companyId={companyId} section={section} toggle={toggle} /> : <SectionBody companyId={companyId} section={section} view={null} />}
     </DrawerPage>
   );
 }
 
-type ToggledProps = {
+type BodyProps = {
   companyId: string;
-  toggle: DrawerSectionToggle;
-  /** Co je pod přepínačem při zvoleném pohledu. */
-  body: (view: string | null) => ReactNode;
+  section: DrawerSectionModule;
+  view: string | null;
 };
+
+/** Obsah přihrádky ze zvoleného pohledu; přihrádka bez obsahu ukáže svůj prázdný stav. */
+function SectionBody({ companyId, section: { Content, empty }, view }: BodyProps) {
+  return Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...empty} />;
+}
 
 /**
  * Přepínač pohledu a pod ním tělo přihrádky se zvoleným pohledem. Volby dává modul hookem, proto
- * má přepínač vlastní komponentu s klíčem přihrádky: jiná přihrádka jsou jiné hooky. Dokud
- * řemeslník nezvolil, platí první volba.
+ * má přepínač vlastní komponentu s klíčem přihrádky a firmy: jiná přihrádka jsou jiné hooky a jiná
+ * firma začíná znovu na první volbě. Dokud řemeslník nezvolil, platí první volba.
  */
-function ToggledBody({ companyId, toggle, body }: ToggledProps) {
+function ToggledBody({ companyId, section, toggle }: Omit<BodyProps, 'view'> & { toggle: DrawerSectionToggle }) {
   const options = toggle.useOptions(companyId);
   const [chosen, setChosen] = useState<string | null>(null);
   const view = chosen ?? options[0]?.value ?? null;
@@ -84,7 +87,7 @@ function ToggledBody({ companyId, toggle, body }: ToggledProps) {
   return (
     <>
       {view === null ? null : <Segment label={toggle.label} options={options} value={view} onChange={setChosen} />}
-      {body(view)}
+      <SectionBody companyId={companyId} section={section} view={view} />
     </>
   );
 }

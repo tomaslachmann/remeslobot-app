@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/query/createQueryClient';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
-import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, byType, readableOf, renderNative, rerenderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { DrawerSectionContentProps } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
@@ -109,6 +109,21 @@ it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený poh
   await tap(byLabel(screen, 'Naposledy'));
 
   expect(textsOf(screen)).toEqual(['Šuplík', section.title, 'A–Z', 'Naposledy', `${COMPANY} recent`]);
+});
+
+it('po změně firmy začne přepínač znovu na první volbě a obsah dostane novou firmu', async () => {
+  const section = drawerSection('people');
+  if (section === null) throw new Error('Přihrádka people není v registru.');
+  const OTHER = '0192f0c1-7a3e-7000-8000-0000000000c2';
+  const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
+  const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
+  const view = (companyId: string) => <DrawerSectionView companyId={companyId} section={{ ...section, toggle, Content }} onBack={() => undefined} />;
+  const screen = await renderNative(view(COMPANY));
+
+  await tap(byLabel(screen, 'Naposledy'));
+  await rerenderNative(view(OTHER));
+
+  expect(textsOf(screen)).toEqual(['Šuplík', section.title, 'A–Z', 'Naposledy', `${OTHER} name`]);
 });
 
 it('lišta hledání v přihrádce přijme otázku; co se s ní stane, zkouší `search/DrawerSearch.test.tsx`', async () => {

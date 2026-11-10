@@ -72,13 +72,19 @@ it('den bez zastávek a kroků řekne větou, že tu nic není, a řádek počt�
   const { screen } = await openDay({ day: { date: '2026-10-29', things: 0, line: 'čtvrtek · 0 věcí' }, stops: [], steps: [] });
 
   expect(textsOf(screen)).toContain('žádná věc · žádná zastávka');
-  expect(textsOf(screen)).toContain('V tenhle den tu nic není');
+  expect(textsOf(screen)).toContain('Na ose dne zatím nic není');
 });
 
 it('zastávka bez data je na začátku osy a nemá čas', async () => {
   const { screen } = await openDay(day([horakova, stop(3, 'Plot', 'Řepy', null)], []));
 
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual(['Plot, Řepy', '14:00, Horáková · zaměření, Dejvice']);
+});
+
+it('vícedenní návštěva, která začala dřív, je na začátku osy bez času, ať se čas jiného dne nevydává za čas tohoto', async () => {
+  const { screen } = await openDay(day([horakova, stop(4, 'Podlaha', 'Bubeneč', '2026-10-28T16:00:00+01:00')], []));
+
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual(['Podlaha, Bubeneč', '14:00, Horáková · zaměření, Dejvice']);
 });
 
 it('pilulka zpět vede do přihrádky Dny, jen jednou', async () => {
@@ -94,5 +100,5 @@ it('když čtení spadne, detail to řekne a nic neukáže', async () => {
   const { screen } = await openDay('network');
 
   expect(textsOf(screen)).toContain(networkFailure.message);
-  expect(textsOf(screen)).not.toContain('V tenhle den tu nic není');
+  expect(textsOf(screen)).not.toContain('Na ose dne zatím nic není');
 });

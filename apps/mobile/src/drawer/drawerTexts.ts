@@ -116,7 +116,7 @@ export const drawerTexts = {
       loading: 'Načítám den',
       things: (count: number) => countForm(count, { zero: 'žádná věc', one: 'věc', few: 'věci', many: 'věcí' }),
       stops: (count: number) => countForm(count, { zero: 'žádná zastávka', one: 'zastávka', few: 'zastávky', many: 'zastávek' }),
-      empty: { title: 'V tenhle den tu nic není', message: 'Žádná zastávka ani krok.' },
+      empty: { title: 'Na ose dne zatím nic není', message: 'Zastávka ani krok Báry z tohohle dne tu zatím nejsou.' },
       /** Co udělala Bára (`kind` kroku z deníku); co přesně krok byl, řekne až přihrádka Co udělala Bára (#291). */
       step: { did: 'Bára udělala', proposed: 'Bára navrhla', discarded: 'Bára zahodila' } satisfies Record<components['schemas']['StepKind'], string>,
     },

@@ -10,7 +10,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * Řádek záznamu šuplíku, stejný pro každý druh i místo, kde ho aplikace dostane (výpis přihrádky,
  * záznamy pod větou hledání): adresa, podle které jde záznam přečíst celý (`druh/id`), to, podle
- * čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má (stav zakázky); slovo ke
+ * čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má (stav zakázky, potvrzení položky ceníku); slovo ke
  * stavu má aplikace. U člověka je `initial`, iniciála od modelu pro avatar (#458), u paměti `origin`,
  * odkud to Bára ví; slovo k němu má aplikace.
  *

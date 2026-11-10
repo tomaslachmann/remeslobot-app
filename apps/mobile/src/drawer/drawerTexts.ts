@@ -26,6 +26,9 @@ import { roomTexts } from '@/room/roomTexts';
  * Ostatní z vize (5.7) a `docs/vize/ui-chybi.md` (A7), příklad „Liška je kolega, truhlář“ z návrhu 29f.
  * Popisek přepínače pro čtečku, počet v přepínači („Zákazníci · 24“ jako u zakázek), prázdný stav
  * ostatních, „Ukázat další“, věta o nenačtené další stránce a popisek načítání jsou volby agenta k #288.
+ * V detailu člověka (`people.detail`) jsou „Kapitoly“, „Co si pamatuju“, „Do místnosti“, „od 2024“
+ * a „z hovoru“ z návrhu (11b, rozhodnutí zakladatele 4. 11. 2026 k nadpisu); ostatní slova původu
+ * paměti, prázdný stav paměti, popisky načítání a pilulky pro čtečku jsou volby agenta k #288.
  *
  * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
@@ -36,6 +39,9 @@ import { roomTexts } from '@/room/roomTexts';
  * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
+
+/** Řádek o starších záznamech, které server neposlal („+ 3 starší“). */
+const older = (count: number) => `+ ${count} ${count >= 5 ? 'starších' : 'starší'}`;
 
 /** Volba přepínače s počtem záznamů v pohledu („Rozdělané · 3“, „Zákazníci · 24“); bez počtu jen název. */
 const counted = (label: string, count: number | null) => (count === null ? label : `${label} · ${count}`);
@@ -87,7 +93,7 @@ export const drawerTexts = {
       since: (date: string) => `od ${date}`,
       steps: 'Kroky',
       visit: 'Návštěva',
-      olderVisits: (count: number) => `+ ${count} ${count >= 5 ? 'starších' : 'starší'}`,
+      olderVisits: older,
       // TODO(#939): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
       openRoom: 'Do místnosti',
     },
@@ -102,6 +108,23 @@ export const drawerTexts = {
     moreFailed: 'Další lidi se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám lidi',
     tile: (count: number) => (count === 0 ? 'zatím nikdo' : `${count} ${count === 1 ? 'člověk' : count >= 2 && count <= 4 ? 'lidé' : 'lidí'}`),
+    detail: {
+      back: 'Zpět na lidi',
+      loading: 'Načítám člověka',
+      openRoom: 'Do místnosti',
+      since: (year: number) => `od ${year}`,
+      chapters: 'Kapitoly',
+      olderJobs: older,
+      memories: {
+        title: 'Co si pamatuju',
+        loading: 'Načítám, co si pamatuju',
+        more: 'Ukázat další',
+        moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+        empty: { title: 'Zatím si nic nepamatuju', message: 'Řekni mi, co mám o tomhle člověku vědět, třeba že mají psa, a zapamatuju si to.' },
+        /** Odkud to Bára ví (`origin` řádku paměti); původ, který aplikace nezná, slovo nemá. */
+        origin: { said: 'z hovoru', observed: 'můj postřeh', onboarding: 'ze seznámení', from_customer: 'od zákazníka' },
+      },
+    },
   },
   sections: {
     people: {

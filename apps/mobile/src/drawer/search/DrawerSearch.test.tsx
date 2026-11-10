@@ -244,8 +244,16 @@ it('zakázka se stavem, který aplikace nezná, slovo nemá a detail otevře', a
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: JOB }]);
 });
 
+it('ťuknutí na nalezeného člověka otevře jeho detail s cestou zpátky na hledání', async () => {
+  const shown = await result(done([novak]));
+
+  await tap(buttonNamed(shown.screen, 'Pavel Novák, Petřiny'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/people/[person]', params: { company: COMPANY, person: '7', from: 'search' } } }]);
+});
+
 it.each([
-  ['druhu, který detail ještě nemá', novak, 'Pavel Novák, Petřiny'],
+  ['druhu, který detail ještě nemá', invoice, '2026-041, 8. 10. 2026'],
   ['druhu, který aplikace nezná', record('warehouse/2', 'Prkna modřín', '14 m²', 'in_stock'), 'Prkna modřín, 14 m²'],
 ])('záznam %s nic neshodí: ukáže se a přečte, ale není tlačítko a nikam nevede', async (_what, row, label) => {
   const shown = await result(done([row]));

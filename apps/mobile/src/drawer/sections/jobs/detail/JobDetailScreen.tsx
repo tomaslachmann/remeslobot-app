@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
-import type { ChapterStep } from '@/ui/drawer/chapter/open/stepStates';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
@@ -15,8 +14,9 @@ import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
 import { jobStatusWord } from '../status/jobStatusWord';
-import { dayOf, daysOf } from './jobDates';
+import { dayOf } from './jobDates';
 import { useJob, type Job, type JobState } from './useJob';
+import { visitSteps } from './visitSteps';
 
 const texts = drawerTexts.jobs.detail;
 
@@ -100,7 +100,7 @@ function leadOf({ customer, job_site_address }: Job): { lead?: string } {
 /** Stav zakázky a její kroky. Stav, který aplikace nezná (novější server), slovo nemá. */
 function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom: (() => void) | undefined }) {
   const status = [jobStatusWord(job.status), job.created_at === null ? undefined : texts.since(dayOf(job.created_at, year))].filter((part) => part !== undefined);
-  const steps = stepsOf(job, year, onOpenRoom);
+  const steps = visitSteps(job, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (
@@ -125,25 +125,6 @@ function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom
       )}
     </>
   );
-}
-
-/**
- * Kroky zakázky od nejstaršího, jak je čte kapitola. Z dat dnes jdou jen proběhlé návštěvy toho,
- * kdo čte (server je posílá od nejnovější, nejvýš dvacet): každá je hotový krok se dnem, vícedenní
- * s rozsahem dnů v čase firmy; rok jen u dne z jiného roku než `year`.
- *
- * TODO(#292): kroky z dokladů (nabídka odeslána, faktura) a čekající kroky z návrhu 25b.
- * Ťuknutí na krok (návrh 25) otevře rozhovor u té věci: dnes u návštěvy místnost zákazníka zúženou na zakázku,
- * tutéž cestu jako „Do místnosti“. Zakázka bez místnosti má kroky jen čtené, ne tlačítka.
- * TODO(#596): čí návštěvy smí kdo vidět, rozhodnou role; TODO(#297): omezení zpracování.
- */
-function stepsOf({ visits }: Job, year: number, onOpenRoom: (() => void) | undefined): readonly ChapterStep[] {
-  return [...visits].reverse().map(({ starts_at, ends_at }) => ({
-    state: 'done',
-    label: texts.visit,
-    note: daysOf(starts_at, ends_at, year),
-    ...(onOpenRoom === undefined ? {} : { onPress: onOpenRoom }),
-  }));
 }
 
 const styles = StyleSheet.create({

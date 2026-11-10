@@ -1,0 +1,95 @@
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { networkFailure } from '@/api/rejection';
+import type { RecordRow } from '../../../records/recordSource';
+import type { RecordsState } from '../../../records/useRecords';
+import { OpenChapterCard, type OpenChapterProps } from './PersonChapters';
+import { PersonDetailView } from './PersonDetailScreen';
+import type { Person, PersonState } from './usePerson';
+
+/**
+ * Detail člověka (#288, návrh 11b) nad daty v paměti, bez serveru a navigace: hlavička s avatarem,
+ * „Do místnosti“, kapitoly (rozdělaná s kroky, hotové sbalené) a „Co si pamatuju“. Zavolat, shrnutí
+ * hotové kapitoly s penězi a dotaz na Báru z návrhu přijdou se svými tickety (hlášení k #288).
+ */
+const noop = () => undefined;
+
+const horakova: Person = {
+  address: 'people/0192f0c1-7a3e-7000-8000-00000000000b',
+  name: 'Jana Horáková',
+  short_name: 'Horáková',
+  initial: 'H',
+  name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' },
+  identifier: '+420 777 123 456',
+  kind: 'individual',
+  roles: ['customer'],
+  identifiers: [{ type: 'phone', value: '+420 777 123 456' }],
+  unverified_contacts: [],
+  created_at: '2024-03-12T10:00:00+01:00',
+  jobs_count: 3,
+  jobs: [
+    { address: 'jobs/1', title: 'Podlaha 2026', status: 'in_progress', state: 'open', job_site_address: 'Na Ořechovce 14' },
+    { address: 'jobs/2', title: 'Koupelna 2024', status: 'completed', state: 'closed', job_site_address: 'Na Ořechovce 14' },
+    { address: 'jobs/3', title: 'Kuchyň 2023', status: 'lost', state: 'closed', job_site_address: null },
+  ],
+  room_id: 'room-1',
+};
+
+const visits = [
+  { address: 'visits/2', starts_at: '2026-11-08T08:00:00+01:00', ends_at: '2026-11-09T15:00:00+01:00' },
+  { address: 'visits/1', starts_at: '2026-10-29T14:00:00+01:00', ends_at: '2026-10-29T15:00:00+01:00' },
+];
+
+/** Rozdělaná kapitola s návštěvami z paměti místo detailu zakázky ze serveru. */
+const StoryOpenChapter = (props: OpenChapterProps) => <OpenChapterCard {...props} visits={visits} />;
+
+const memory = (id: number, title: string, origin: string, date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
+
+const remembered = [
+  memory(3, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00'),
+  memory(2, 'Platí vždycky hned, převodem.', 'observed', '2025-06-02T10:00:00+02:00'),
+  memory(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00'),
+];
+
+const records = (rows: readonly RecordRow[] | null, extra: Partial<RecordsState> = {}): RecordsState => ({
+  rows,
+  count: rows?.length ?? null,
+  loading: false,
+  failure: null,
+  retry: noop,
+  hasMore: false,
+  moreFailed: false,
+  loadMore: noop,
+  ...extra,
+});
+
+const settled = { loading: false, failure: null, retry: noop } satisfies Partial<PersonState>;
+
+const meta = {
+  title: 'Obrazovky/Šuplík · detail člověka',
+  component: PersonDetailView,
+  parameters: { layout: 'fullscreen' },
+  args: {
+    companyId: 'storybook',
+    now: new Date(2026, 10, 10),
+    back: { label: 'Zpět na lidi', title: 'Lidé', onPress: noop },
+    onOpenRoom: noop,
+    OpenChapter: StoryOpenChapter,
+    state: { ...settled, person: horakova },
+    memories: records(remembered),
+  },
+} satisfies Meta<typeof PersonDetailView>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+export const Customer: Story = { name: 'Zákaznice s kapitolami a pamětí' };
+export const ManyJobs: Story = { name: 'Víc zakázek, než server poslal', args: { state: { ...settled, person: { ...horakova, jobs_count: 12 } } } };
+export const MoreMemories: Story = { name: 'Paměť na víc stránek', args: { memories: records(remembered, { hasMore: true }) } };
+export const NoRoom: Story = { name: 'Ještě nenapsal', args: { state: { ...settled, person: { ...horakova, room_id: null } } } };
+export const Nameless: Story = {
+  name: 'Bez jména, bez zakázek a bez paměti',
+  args: { state: { ...settled, person: { ...horakova, name: null, short_name: null, initial: null, name_forms: null, jobs_count: 0, jobs: [], created_at: '2026-11-01T10:00:00+01:00' } }, memories: records([]) },
+};
+export const Loading: Story = { name: 'Načítá', args: { state: { ...settled, person: null, loading: true }, memories: records(null, { loading: true }) } };
+export const Failed: Story = { name: 'Chyba čtení', args: { state: { ...settled, person: null, failure: networkFailure.message } } };

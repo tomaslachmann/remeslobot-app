@@ -958,6 +958,110 @@
                 }
             }
         },
+        "/companies/{company}/drawer/days": {
+            "get": {
+                "operationId": "companies.drawer.days.index",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nDen je v seznamu, kdy\u017e v rozhovoru \u0159emesln\u00edka byla aspo\u0148 jedna v\u011bc (co ud\u011blal par\u0165\u00e1k); den bez\nv\u011bc\u00ed se p\u0159esko\u010d\u00ed. Ka\u017ed\u00fd den je jeden \u0159\u00e1dek: `line` je \u201eDnes \u00b7 11 v\u011bc\u00ed\u201c u dne\u0161ka firmy,\njinak \u201est\u0159eda \u00b7 9 v\u011bc\u00ed\u201c. `count` je po\u010det v\u0161ech takov\u00fdch dn\u016f, ne jen na str\u00e1nce. Dal\u0161\u00ed\nstr\u00e1nku na\u010dte `cursor` z `next_cursor` (den, p\u0159ed kter\u00fdm se pokra\u010duje); `null` znamen\u00e1 posledn\u00ed str\u00e1nku.",
+                "summary": "Dny s v\u011bcmi po str\u00e1nk\u00e1ch, od nejnov\u011bj\u0161\u00edho",
+                "tags": [
+                    "DrawerDays"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerDayPageResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerDayPageResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/days/{date}": {
+            "get": {
+                "operationId": "companies.drawer.days.show",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`day` je \u0159\u00e1dek dne jako ve v\u00fdpisu. `stops` jsou zast\u00e1vky \u0159emesln\u00edka, tedy jeho prob\u011bhl\u00e9 n\u00e1v\u0161t\u011bvy,\nkter\u00e9 ten den zas\u00e1hly (nejv\u00fd\u0161 pades\u00e1t, od nejstar\u0161\u00ed; v\u00edcedenn\u00ed n\u00e1v\u0161t\u011bva je v ka\u017ed\u00e9m dni\na `date` je jej\u00ed za\u010d\u00e1tek). `steps` jsou kroky par\u0165\u00e1ka zapsan\u00e9 ten den do den\u00edku, od nejstar\u0161\u00edho.\nDen, kdy nic nebylo, je pr\u00e1zdn\u00fd detail. Datum, kter\u00e9 v kalend\u00e1\u0159i neexistuje, je 404.",
+                "summary": "Detail dne: \u0159\u00e1dek dne, zast\u00e1vky a kroky par\u0165\u00e1ka",
+                "tags": [
+                    "DrawerDays"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerDayDetailResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerDayDetailResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
@@ -3104,25 +3208,14 @@
                         }
                     },
                     "previous_day": {
-                        "type": [
-                            "object",
-                            "null"
-                        ],
-                        "properties": {
-                            "date": {
-                                "type": "string"
+                        "anyOf": [
+                            {
+                                "description": "D\u0159\u00edv\u011bj\u0161\u00ed den je v\u017edy p\u0159ed str\u00e1nkou, tak\u017ee se nikdy nejmenuje \u201eDnes\u201c; sd\u00edlen\u00fd tvar dne m\u00e1 jedno m\u00edsto (DrawerDayResource).",
+                                "$ref": "#/components/schemas/DrawerDayResource"
                             },
-                            "things": {
-                                "type": "integer"
-                            },
-                            "line": {
-                                "type": "string"
+                            {
+                                "type": "null"
                             }
-                        },
-                        "required": [
-                            "date",
-                            "things",
-                            "line"
                         ]
                     },
                     "changes": {
@@ -3602,6 +3695,75 @@
                     "hash"
                 ],
                 "title": "DocumentViewRequest"
+            },
+            "DrawerDayDetailResource": {
+                "type": "object",
+                "properties": {
+                    "day": {
+                        "$ref": "#/components/schemas/DrawerDayResource"
+                    },
+                    "stops": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerRecordRowResource"
+                        }
+                    },
+                    "steps": {
+                        "type": "array",
+                        "description": "Kroky par\u0165\u00e1ka z den\u00edku: `kind` je `did` (ud\u011blal), `proposed` (navrhl) nebo `discarded` (zahodil), `at` \u010das z\u00e1pisu v p\u00e1smu firmy (ISO 8601). Co p\u0159esn\u011b krok byl, den\u00edk \u0159\u00edk\u00e1 a\u017e v p\u0159ihr\u00e1dce Co ud\u011blala B\u00e1ra.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "kind": {
+                                    "type": "string"
+                                },
+                                "at": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "at"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "day",
+                    "stops",
+                    "steps"
+                ],
+                "title": "DrawerDayDetailResource"
+            },
+            "DrawerDayPageResource": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerDayResource"
+                        }
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items",
+                    "count",
+                    "next_cursor"
+                ],
+                "title": "DrawerDayPageResource"
             },
             "DrawerDayResource": {
                 "type": "object",

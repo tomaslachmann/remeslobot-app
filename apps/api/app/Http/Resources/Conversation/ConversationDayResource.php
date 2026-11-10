@@ -3,7 +3,9 @@
 namespace App\Http\Resources\Conversation;
 
 use App\Domain\Conversation\ConversationPage;
+use App\Domain\Drawer\Entry\RecentDay;
 use App\Domain\Proposals\Proposal;
+use App\Http\Resources\Drawer\DrawerDayResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -21,7 +23,7 @@ final class ConversationDayResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: array{date: string, things: int, line: string}|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>} */
+    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: DrawerDayResource|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>} */
     public function toArray(Request $request): array
     {
         $page = $this->resource;
@@ -31,7 +33,8 @@ final class ConversationDayResource extends JsonResource
         return [
             'date' => (string) $page->day->date,
             'entries' => ConversationEntryResource::collection($page->day->entries),
-            'previous_day' => $previous === null ? null : ['date' => (string) $previous->date, 'things' => $previous->things, 'line' => $previous->line()],
+            // Dřívější den je vždy před stránkou, takže se nikdy nejmenuje „Dnes“; sdílený tvar dne má jedno místo (DrawerDayResource).
+            'previous_day' => $previous === null ? null : new DrawerDayResource(RecentDay::of($previous, $page->day->date)),
             'changes' => $changes === null ? null : [
                 'seen_seq' => $changes->seenSeq,
                 'seen_on' => $changes->seenOn === null ? null : (string) $changes->seenOn,

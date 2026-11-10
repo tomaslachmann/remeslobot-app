@@ -31,25 +31,12 @@ final readonly class Drawer
      * dlaždici pro toho, kdo šuplík čte ({@see Section::count()}).
      *
      * Den je řádek z počtu věcí, dnešek se jmenuje „Dnes“ (zakladatel k #287: „Zatím počet věcí“,
-     * „Tři poslední dny s věcmi“). TODO(#290): věta dne od parťáka (návrh 10a, 11e).
-     *
-     * TODO(#290): dny se čtou po jednom přes `foldedBefore()` (dva dotazy na den); až přihrádka Dny
-     * zavede výpis dnů, nahradit jedním dotazem `Conversation::recentFolded(int $limit)`.
+     * „Tři poslední dny s věcmi“); věta dne od parťáka v systému není.
      */
     public function entry(Actor $actor): DrawerEntry
     {
         $today = $this->conversation->today();
-        $days = [];
-        $before = $today->next();
-
-        while (count($days) < self::RECENT_DAYS) {
-            $day = $this->conversation->foldedBefore($before);
-            if ($day === null) {
-                break;
-            }
-            $days[] = RecentDay::of($day, $today);
-            $before = $day->date;
-        }
+        $days = array_map(fn ($day) => RecentDay::of($day, $today), $this->conversation->recentFolded(self::RECENT_DAYS));
 
         $sections = array_map(
             fn (Section $section) => new SectionTile($section->name(), $section->count($actor)),

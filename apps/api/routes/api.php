@@ -12,6 +12,7 @@ use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Drawer\DrawerController;
+use App\Http\Controllers\Drawer\DrawerDaysController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\HealthController;
@@ -69,6 +70,10 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.records.jobs.show');
         Route::get('/companies/{company}/drawer/records/people/{person}', [DrawerRecordsController::class, 'person'])->whereUuid(['company', 'person'])
             ->name('companies.drawer.records.people.show');
+        // Přihrádka Dny (#290): dny s věcmi a detail dne.
+        Route::get('/companies/{company}/drawer/days', [DrawerDaysController::class, 'index'])->whereUuid('company')->name('companies.drawer.days.index');
+        Route::get('/companies/{company}/drawer/days/{date}', [DrawerDaysController::class, 'show'])->whereUuid('company')->where('date', '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            ->name('companies.drawer.days.show');
         // Hledání ze Šuplíku (#848): řemeslník se zeptá Báry z lišty a čte, kde hledá a co odpověděla.
         Route::post('/companies/{company}/drawer/searches', [DrawerSearchController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.drawer.searches.start');

@@ -7,11 +7,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Den na vstupu do šuplíku složený do jednoho řádku (CONTEXT: Složený den): datum, počet věcí
- * a řádek pro řemeslníka („Dnes · 11 věcí“ u dneška firmy, jinak „středa · 9 věcí“).
- *
- * TODO(#290): stejný tvar (`date`, `things`, `line`) má `previous_day` v `ConversationDayResource`;
- * až přihrádka Dny přidá výpis dnů, sjednotit na jeden sdílený resource složeného dne.
+ * Den složený do jednoho řádku (CONTEXT: Složený den): datum, počet věcí a řádek pro řemeslníka
+ * („Dnes · 11 věcí“ u dneška firmy, jinak „středa · 9 věcí“). Stejný tvar má den na vstupu do šuplíku,
+ * ve výpisu a detailu dne přihrádky Dny i `previous_day` v rozhovoru.
  *
  * @property RecentDay $resource
  */

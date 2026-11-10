@@ -332,6 +332,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dny s věcmi po stránkách, od nejnovějšího
+         * @description Číst je mohou všichni aktivní členové firmy.
+         *
+         *     Den je v seznamu, když v rozhovoru řemeslníka byla aspoň jedna věc (co udělal parťák); den bez
+         *     věcí se přeskočí. Každý den je jeden řádek: `line` je „Dnes · 11 věcí“ u dneška firmy,
+         *     jinak „středa · 9 věcí“. `count` je počet všech takových dnů, ne jen na stránce. Další
+         *     stránku načte `cursor` z `next_cursor` (den, před kterým se pokračuje); `null` znamená poslední stránku.
+         */
+        get: operations["companies.drawer.days.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/days/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detail dne: řádek dne, zastávky a kroky parťáka
+         * @description Číst ho mohou všichni aktivní členové firmy.
+         *
+         *     `day` je řádek dne jako ve výpisu. `stops` jsou zastávky řemeslníka, tedy jeho proběhlé návštěvy,
+         *     které ten den zasáhly (nejvýš padesát, od nejstarší; vícedenní návštěva je v každém dni
+         *     a `date` je její začátek). `steps` jsou kroky parťáka zapsané ten den do deníku, od nejstaršího.
+         *     Den, kdy nic nebylo, je prázdný detail. Datum, které v kalendáři neexistuje, je 404.
+         */
+        get: operations["companies.drawer.days.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/records": {
         parameters: {
             query?: never;
@@ -993,11 +1043,7 @@ export interface components {
         ConversationDayResource: {
             date: string;
             entries: components["schemas"]["ConversationEntryResource"][];
-            previous_day: {
-                date: string;
-                things: number;
-                line: string;
-            } | null;
+            previous_day: components["schemas"]["DrawerDayResource"] | null;
             changes: {
                 seen_seq: number | null;
                 seen_on: string | null;
@@ -1108,6 +1154,23 @@ export interface components {
             name: "privacy_notice";
             version: string;
             hash: string;
+        };
+        /** DrawerDayDetailResource */
+        DrawerDayDetailResource: {
+            day: components["schemas"]["DrawerDayResource"];
+            stops: components["schemas"]["DrawerRecordRowResource"][];
+            /** @description Kroky parťáka z deníku: `kind` je `did` (udělal), `proposed` (navrhl) nebo `discarded` (zahodil), `at` čas zápisu v pásmu firmy (ISO 8601). Co přesně krok byl, deník říká až v přihrádce Co udělala Bára. */
+            steps: {
+                id: string;
+                kind: string;
+                at: string;
+            }[];
+        };
+        /** DrawerDayPageResource */
+        DrawerDayPageResource: {
+            items: components["schemas"]["DrawerDayResource"][];
+            count: number;
+            next_cursor: string | null;
         };
         /** DrawerDayResource */
         DrawerDayResource: {
@@ -2426,6 +2489,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.drawer.days.index": {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerDayPageResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerDayPageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.drawer.days.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerDayDetailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerDayDetailResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

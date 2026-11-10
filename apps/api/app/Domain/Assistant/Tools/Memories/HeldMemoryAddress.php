@@ -17,7 +17,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 final readonly class HeldMemoryAddress
 {
     /** Pro Báru, když adresa neukazuje na paměť, kterou drží. */
-    public const string NOT_HELD = 'Takovou paměť nedržíš. Adresu ber z řádku své paměti nebo z hledání v záznamech '.MemoriesRecordKind::NAME.' tak, jak přišla.';
+    public const string NOT_HELD = 'Tohle si nepamatuješ. Adresu ber z řádku své paměti nebo z hledání v záznamech '.MemoriesRecordKind::NAME.' tak, jak přišla.';
 
     public function __construct(private RecordKinds $kinds) {}
 

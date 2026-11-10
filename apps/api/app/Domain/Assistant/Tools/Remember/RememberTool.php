@@ -16,6 +16,8 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\MemoryKind;
@@ -137,7 +139,8 @@ final readonly class RememberTool implements TurnTool
     }
 
     /**
-     * Výsledek říká, k čemu se paměť uložila, podle jejího řádku: po obnově i po zapomenutí je
+     * Výsledek říká, k čemu se paměť uložila, a dává adresu právě zapsané paměti, aby ji Bára mohla
+     * hned zapomenout nebo opravit. Subjekt se bere podle jejího řádku: po obnově i po zapomenutí je
      * stejný, protože kostra paměti subjekt drží dál. Řádek paměti se nikdy nemaže.
      */
     private function outcome(Result $result, ToolRun $run): ToolOutcome
@@ -151,7 +154,7 @@ final readonly class RememberTool implements TurnTool
             return $this->subjects->get($memory->subject_type->value)->savedTo($memory);
         });
 
-        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, ['saved_to' => $savedTo])->text."\n\n".self::REMEMBERED);
+        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, ['saved_to' => $savedTo, 'address' => (new RecordAddress(MemoriesRecordKind::NAME, $result->data['memory_id']))->toString()])->text."\n\n".self::REMEMBERED);
     }
 
     private static function text(mixed $value): string

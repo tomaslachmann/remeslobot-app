@@ -96,6 +96,7 @@ it('co Bára před řemeslníkem nedrží, nezapomene', function (Closure $addre
     $scene = Appointments::scene();
     $held = forgetHeld($scene, FORGET_DOG);
     [$company, $memoryId, $sent] = $address($scene);
+    $inputsBefore = Memories::inputs($scene->company, ForgetMemory::class);
 
     $result = forgetCall($scene, $sent);
 
@@ -103,7 +104,7 @@ it('co Bára před řemeslníkem nedrží, nezapomene', function (Closure $addre
         ->and($result['text'])->toStartWith(ForgetMemoryTool::NOTHING_FORGOTTEN)
         ->and(Memories::stored($scene->company, $held))->toMatchArray(['text' => FORGET_DOG, 'forgotten_at' => null])
         ->and($memoryId === null ? null : Memories::stored($company, $memoryId)['text'])->toBe($memoryId === null ? null : 'Kolínko je přechodová lišta.')
-        ->and(Memories::inputs($scene->company, ForgetMemory::class))->toBe([]);
+        ->and(Memories::inputs($scene->company, ForgetMemory::class))->toBe($inputsBefore);
 })->with([
     'zvyk kolegy z téže firmy' => [function (Appointments $scene) {
         $colleague = Companies::user();
@@ -121,6 +122,12 @@ it('co Bára před řemeslníkem nedrží, nezapomene', function (Closure $addre
     'adresa jiného druhu záznamu' => [fn (Appointments $scene) => [$scene->company, null, 'jobs/'.$scene->jobId]],
     'paměť, která není' => [fn (Appointments $scene) => [$scene->company, null, 'memories/'.Str::uuid7()]],
     'není to adresa' => [fn (Appointments $scene) => [$scene->company, null, 'to o psovi']],
+    'už zapomenutá paměť' => [function (Appointments $scene) {
+        $id = forgetHeld($scene, 'Kolínko je přechodová lišta.');
+        Memories::forget($scene->company, $id);
+
+        return [$scene->company, null, "memories/{$id}"];
+    }],
 ]);
 
 it('paměť, kterou nahradila oprava, už Bára nedrží: zapomíná se přes tu novou, a to i se starším zněním', function () {

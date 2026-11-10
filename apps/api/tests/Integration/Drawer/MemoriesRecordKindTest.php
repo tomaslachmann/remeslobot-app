@@ -299,7 +299,8 @@ it('„co jsem si poznamenal k Malému“: Bára si paměti o člověku vypíše
 
 it('v tahu zákazníka ani v hovoru paměť přes nástroje nejde: brána volání odmítne a text paměti se k modelu nedostane', function (string $tool, array $input, AssistantMode $mode) {
     $scene = Appointments::scene();
-    $id = Memories::id(Memories::remember($scene->company, 'U Malých tekl kotel.', 'person', $scene->customerId));
+    // Vlastní postřeh Báry před zákazníka nepatří ani v popisu místnosti (#903): k modelu by se dostal jen nástrojem.
+    $id = Memories::id(Memories::remember($scene->company, 'U Malých tekl kotel.', 'person', $scene->customerId, origin: 'observed'));
     Turns::registerTestModules();
     Proposals::registerTestModules();
     if ($mode === AssistantMode::Phone) {

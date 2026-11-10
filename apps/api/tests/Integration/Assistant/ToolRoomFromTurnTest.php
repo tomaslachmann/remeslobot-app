@@ -32,7 +32,7 @@ uses(CleanDatabase::class);
 const TOOL_ARGUMENTS = [
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
-    'answer_search' => ['refs', 'text'],
+    'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'question'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'waiting_for'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
@@ -55,6 +55,8 @@ const TOOL_ARGUMENTS = [
     // Čtení šuplíku (#843): adresa, druh a filtry říkají, co číst ve firmě tahu; `person_id` a `job_id`
     // jsou jen filtry, zákazníka tahu neurčují (`TurnTool::person()` vrací `null`).
     'get_record' => ['address'],
+    // Jen režim hledání v šuplíku (#930): druh, míra a filtry; zákazníka ani místnost neurčují.
+    'get_total' => ['filters', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.

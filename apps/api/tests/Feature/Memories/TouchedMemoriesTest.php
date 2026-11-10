@@ -201,6 +201,11 @@ it('hranice posluchače platí i při dotyku: zákazník slyší jen potvrzená 
             return 'podle modulu';
         }
 
+        public function subjectId(Memory $memory): ?string
+        {
+            return null;
+        }
+
         public function namedFrom(): array
         {
             return [];

@@ -83,13 +83,14 @@ final readonly class PersonContactTool implements Free, TurnTool
             // TODO(#596): člen vidí jen lidi ze svých zakázek.
             // O jednoho víc, než model dostane: jen tak se pozná, že na výběr nejsou všichni.
             $people = PersonTargets::of($call, self::LIMIT + 1);
+            $shown = array_slice($people, 0, self::LIMIT);
+            $person = count($people) > self::LIMIT
+                ? PersonTargets::unresolved(self::NAME, $shown, self::MORE_PEOPLE)
+                : PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
+            $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, self::contact($person));
 
-            if (count($people) > self::LIMIT) {
-                return PersonTargets::unresolved(self::NAME, array_slice($people, 0, self::LIMIT), self::MORE_PEOPLE);
-            }
-            $person = PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
-
-            return $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, self::contact($person));
+            // Čeho se výsledek týká, i kandidátů na výběr; co o nich Bára ví, přiloží jádro tahu (#933).
+            return $outcome->touching(...PersonTargets::addresses($shown));
         });
     }
 

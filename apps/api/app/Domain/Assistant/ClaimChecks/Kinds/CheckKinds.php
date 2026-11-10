@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds;
+namespace App\Domain\Assistant\ClaimChecks\Kinds;
 
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Support\Registry\NamedRegistry;

@@ -1,8 +1,7 @@
-import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { answer } from '@/api/answer';
-import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import { isRejection, isTemporaryFailure } from '@/api/rejection';
+import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
+import { isRejection } from '@/api/rejection';
 import { useOnline } from '@/connectivity/useOnline';
 import { useServices } from '@/services/ServicesContext';
 import { hasText } from '@/ui/bar/field/hasText';
@@ -36,21 +35,13 @@ export type DrawerQuestion = {
  * uložené, další pokus po něm je proto taky nová akce. Nová otázka předchozí hledání neruší.
  */
 export function useDrawerQuestion(companyId: string, section: DrawerSectionModule | null, onStarted: (search: DrawerSearch) => void): DrawerQuestion {
-  const { api, newUuid } = useServices();
+  const { api } = useServices();
   const online = useOnline();
   const keep = useKeepDrawerSearch(companyId);
   const [text, setText] = useState('');
-  const [write] = useState(() => new IdempotentWrite(newUuid));
-  const { mutate, isPending, error, reset } = useMutation({
-    mutationFn: (question: string) =>
-      write.run((key) =>
-        answer(api.POST('/companies/{company}/drawer/searches', { params: { path: { company: companyId }, header: key.headers() }, body: { question, section: section?.name ?? null } })),
-      ),
-    onError: (failure) => {
-      if (!isTemporaryFailure(failure)) write.reset();
-    },
-    throwOnError: (failure) => !isRejection(failure),
-  });
+  const { mutate, isPending, error, reset, resetKey } = useIdempotentMutation((key, question: string) =>
+    answer(api.POST('/companies/{company}/drawer/searches', { params: { path: { company: companyId }, header: key.headers() }, body: { question, section: section?.name ?? null } })),
+  );
 
   return {
     text,
@@ -58,7 +49,7 @@ export function useDrawerQuestion(companyId: string, section: DrawerSectionModul
       setText(next);
       if (error === null) return;
       // Otázka, kterou se nepovedlo poslat, se změnila: je to nová akce s novým klíčem.
-      write.reset();
+      resetKey();
       reset();
     },
     send: () => {

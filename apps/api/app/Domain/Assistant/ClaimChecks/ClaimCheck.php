@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ReplyCustomer\Check;
+namespace App\Domain\Assistant\ClaimChecks;
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
@@ -13,9 +13,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Thinking;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Support\Tenancy\CompanyContext;
 use UnexpectedValueException;
 
@@ -29,15 +28,12 @@ use UnexpectedValueException;
  * (obnova tahu pokračuje z poslední odpovědi modelu), je v záznamech volání pod účelem svého druhu.
  *
  * Selhání volání je výjimka: nic neodejde a obslouží to opakování jobu.
- *
- * TODO(#930): až kontrolu zavolá i `answer_search`, přesunout modul kontroly mimo `Tools/ReplyCustomer`;
- * druh pak nevybírá konstanta nástroje (`ReplyCustomerTool::CHECK`).
  */
 final readonly class ClaimCheck
 {
     /**
      * Podklad kontroly: otázka, kterou tah řemeslníkovi doopravdy položil nebo na kterou odkázal. Dodává
-     * ho kód, model ho neposílá a není to druh tvrzení ({@see ClaimKinds}), rozhodnutí manažera k #626.
+     * ho kód, model ho neposílá a není to druh tvrzení (`ClaimKinds`), rozhodnutí manažera k #626.
      */
     public const string TRADESMAN_QUESTION = 'tradesman_question';
 

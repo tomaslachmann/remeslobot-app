@@ -27,7 +27,8 @@ use Tests\Support\Proposals;
  * Co má Bára v hlavě pořád (#901, návrh vybavování v #285; zakladatel 10. 11. 2026: „Podle
  * situace“): slovník a zvyky řemeslníka, se kterým mluví, a to, jak se ve firmě pracuje. Věci
  * o konkrétním zákazníkovi nebo zakázce se jí vybaví, až na ně přijde řeč (#902). U paměti
- * společné firmě ví, kdo jí to řekl („Ano, jménem“).
+ * společné firmě ví, kdo jí to řekl („Ano, jménem“). Před zákazníkem má jen fakta o něm a jeho
+ * zakázkách, kolegu nejmenuje (#903).
  */
 
 /** Co má Bára před posluchačem v hlavě pořád; bez `$at` teď. */
@@ -75,7 +76,7 @@ it('řemeslník: Bára má v hlavě jeho zvyky a paměť bez vazby, od nejnověj
         ->and(standingTexts(standingMemories($a, MemoryAudience::member($pavel))))->toBe(['Lepidlo bereme u Nováka.', 'Pavel nebere hovory po páté.']);
 });
 
-it('před firmou bez člena jen paměť bez vazby; před zákazníkem ani před nikým Bára v hlavě nic nedrží', function () {
+it('před firmou bez člena jen paměť bez vazby; před neznámým zákazníkem ani před nikým Bára v hlavě nic nedrží', function () {
     $a = Companies::create('Hájek podlahy');
     $franta = Proposals::tradesman($a);
     $svoboda = People::create($a, 'Petr Svoboda', '777123456');
@@ -84,9 +85,37 @@ it('před firmou bez člena jen paměť bez vazby; před zákazníkem ani před 
     Memories::remember($a, 'Lepidlo bereme u Nováka.');
 
     expect(standingTexts(standingMemories($a, MemoryAudience::firm())))->toBe(['Lepidlo bereme u Nováka.'])
-        // Fakta o zákazníkovi patří k jeho rozhovoru až s #903; firemní paměť před ním nezazní nikdy.
-        ->and(standingMemories($a, MemoryAudience::customer($svoboda)))->toEqual(new Recollection([], 0))
+        // Skryté číslo: bez člověka nic, ani co Bára o někom ví.
+        ->and(standingMemories($a, MemoryAudience::customer(null)))->toEqual(new Recollection([], 0))
         ->and(standingMemories($a, MemoryAudience::none()))->toEqual(new Recollection([], 0));
+});
+
+it('před zákazníkem má Bára v hlavě fakta o něm a jeho zakázkách, kolegu nejmenuje a o něm samém neříká, o kom to je', function () {
+    $a = Companies::create('Hájek podlahy');
+    $janasAccount = Companies::user();
+    Companies::addMember($a, $janasAccount);
+    $jana = Actor::tradesman($a->id, $janasAccount->id);
+    // Člověk bez jména: Bára by ho jinak pojmenovala jeho číslem, a číslo v kontextu zákazníka není.
+    $nameless = People::create($a, null, '777123456');
+    $bathroom = Jobs::create($a, $nameless, 'Koupelna v patře');
+    Memories::remember($a, 'Zvonit dvakrát.', 'person', $nameless, actor: $jana);
+    Memories::remember($a, 'Klíče jsou pod rohožkou.', 'job', $bathroom, actor: $jana);
+    Memories::remember($a, 'Platí hotově.', 'person', $nameless, origin: 'from_customer');
+    Memories::remember($a, 'Asi má psa.', 'person', $nameless, origin: 'observed');
+    Memories::remember($a, 'Ráno nevolat.', 'person', $nameless, 'preference');
+    Memories::remember($a, 'Lepidlo bereme u Nováka.', actor: $jana);
+
+    $standing = standingMemories($a, MemoryAudience::customer($nameless));
+    $byText = array_column(array_map(fn (Recalled $recalled) => [$recalled->text, [$recalled->from, $recalled->about]], $standing->items), 1, 0);
+
+    expect($byText)->toEqualCanonicalizing([
+        'Zvonit dvakrát.' => ['řekl ti to někdo z firmy, ne ten, s kým teď mluvíš', null],
+        'Klíče jsou pod rohožkou.' => ['řekl ti to někdo z firmy, ne ten, s kým teď mluvíš', 'Koupelna v patře'],
+        'Platí hotově.' => ['řekl to zákazník, řemeslník potvrdil', null],
+    ])
+        ->and($standing->omitted)->toBe(0)
+        // Člen firmy tu samou paměť v hlavě pořád nemá: vybaví se mu, až na zákazníka přijde řeč.
+        ->and(standingTexts(standingMemories($a, MemoryAudience::member($janasAccount->id))))->toBe(['Lepidlo bereme u Nováka.']);
 });
 
 it('co Bára zapomněla, nahradila opravou nebo co už neplatí, v hlavě nemá; paměť s platností nese, dokdy platí', function () {
@@ -240,6 +269,11 @@ it('modul, který u subjektu v hlavě nic nedrží, ostatním nepřekáží; kdy
             return null;
         }
 
+        public function subjectId(Memory $memory): ?string
+        {
+            return null;
+        }
+
         public function namedFrom(): array
         {
             return [];
@@ -273,6 +307,11 @@ it('nový subjekt je jen modul: zaregistrovaný modul člověka se členovi vyba
         }
 
         public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function subjectId(Memory $memory): ?string
         {
             return null;
         }
@@ -320,6 +359,11 @@ it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu 
         }
 
         public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function subjectId(Memory $memory): ?string
         {
             return null;
         }

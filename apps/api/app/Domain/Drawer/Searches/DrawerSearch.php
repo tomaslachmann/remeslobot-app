@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
+use App\Domain\Drawer\Searches\Actions\CancelDrawerSearch;
 use App\Domain\Drawer\Searches\Actions\StartDrawerSearch;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\BelongsToUser;
@@ -25,8 +26,7 @@ use Illuminate\Support\Str;
  * firmy nevidí (RLS `company_user_owner`). Průběh a výsledek mění jen {@see AdvanceDrawerSearch};
  * čte se v kontextu firmy i uživatele.
  *
- * Zakládá ho {@see StartDrawerSearch} (#848).
- * TODO(#924): hledání ruší API (`CancelDrawerSearch`).
+ * Zakládá ho {@see StartDrawerSearch} (#848), ruší {@see CancelDrawerSearch} (#924).
  *
  * @property string $id
  * @property string $company_id
@@ -61,7 +61,7 @@ final class DrawerSearch extends Model
      */
     public function caughtUp(): self
     {
-        if ($this->state !== DrawerSearchState::Searching || $this->cancelled_at !== null || ! $this->turnEnded()) {
+        if ($this->state !== DrawerSearchState::Searching || ! $this->turnEnded()) {
             return $this;
         }
         app(Actions::class)->run(Actor::assistantFor($this->company_id, $this->user_id)->under(VerdictCeiling::freeOnly()), AdvanceDrawerSearch::failed($this->id, null));

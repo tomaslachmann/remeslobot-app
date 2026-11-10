@@ -86,11 +86,11 @@ export function DrawerSearchView({ state, question, cancel, onBack, onOpenRecord
 }
 
 /** Lišta „Bára hledá“ s křížkem; když se zrušit nepovedlo, řekne to nad lištou. */
-function SearchingBarWithCancel({ status, cancel: { run, pending, failure } }: { status: string; cancel: DrawerSearchCancel }) {
+function SearchingBarWithCancel({ status, cancel: { run, disabled, failure } }: { status: string; cancel: DrawerSearchCancel }) {
   return (
     <View style={styles.bar}>
       {failure === null ? null : <InfoStrip kind="warning" message={failure} />}
-      <SearchingBar status={status} onCancel={run} cancelling={pending} />
+      <SearchingBar status={status} onCancel={run} cancelling={disabled} />
     </View>
   );
 }

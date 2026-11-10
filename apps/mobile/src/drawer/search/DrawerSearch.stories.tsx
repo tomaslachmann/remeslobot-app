@@ -35,7 +35,7 @@ function Result({ state, failure = null, cancelFailure = null }: { state: Drawer
   const [text, setText] = useState('');
   const question: DrawerQuestion = { text, changeText: setText, send: noop, searching: null, failure, disabled: false };
 
-  const cancel: DrawerSearchCancel = { run: noop, pending: false, failure: cancelFailure };
+  const cancel: DrawerSearchCancel = { run: noop, disabled: false, failure: cancelFailure };
 
   return <DrawerSearchView state={state} question={question} cancel={cancel} onBack={noop} onOpenRecord={noop} />;
 }

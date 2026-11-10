@@ -254,6 +254,39 @@ it('křížek v liště hledání zruší: jde jen jednou, lišta se vrátí do 
   expect(field(shown)?.props.editable).toBe(true);
   expect(cancelButton(shown)).toBeUndefined();
   expect(reads(shown)).toHaveLength(1);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Dokladech…', 'Hledání zrušeno.']);
+});
+
+it('čtení, které začalo před zrušením, stav „zrušeno“ nepřepíše, ani když dorazí až po odpovědi na zrušení', async () => {
+  let lateRead: (value: Reply) => void = () => undefined;
+  let reads = 0;
+  const shown = await show(<DrawerSearchScreen companyId={COMPANY} searchId="search-1" />, (request) => {
+    if (request.path === CANCEL_PATH) return { status: 200, body: searching({ state: 'cancelled' }) };
+    reads += 1;
+
+    return reads === 2 ? new Promise<Reply>((resolve) => (lateRead = resolve)) : { status: 200, body: searching() };
+  });
+
+  await elapse();
+  await tap(cancelButton(shown));
+  await settle();
+  await act(async () => lateRead({ status: 200, body: searching() }));
+  await settle();
+  await elapse();
+
+  expect(cancelButton(shown)).toBeUndefined();
+  expect(field(shown)?.props.editable).toBe(true);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Dokladech…', 'Hledání zrušeno.']);
+});
+
+it('bez signálu křížek nejde ťuknout a nic se neodešle', async () => {
+  const shown = await cancelling(() => ({ status: 200, body: searching({ state: 'cancelled' }) }));
+  await act(async () => onlineManager.setOnline(false));
+
+  expect(cancelButton(shown)?.props.accessibilityState).toEqual({ disabled: true });
+  await tap(cancelButton(shown));
+
+  expect(posts(shown)).toEqual([]);
 });
 
 it('když hledání mezitím skončilo, zrušení ho nezmění a ukáže se odpověď, kterou Bára podala', async () => {

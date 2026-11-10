@@ -11,7 +11,7 @@ type Props = {
   status: string;
   /** Zruší hledání (křížek vpravo); bez něj se hledání zrušit nedá a křížek tu není. */
   onCancel?: () => void;
-  /** Zrušení je na cestě: křížek nejde ťuknout podruhé. */
+  /** Křížek nejde ťuknout: zrušení je na cestě nebo není signál. */
   cancelling?: boolean;
 };
 

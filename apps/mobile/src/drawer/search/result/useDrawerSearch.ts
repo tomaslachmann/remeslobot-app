@@ -16,14 +16,21 @@ const ASK_AGAIN_MS = 1000;
 const SEARCHES = ['searches'] as const;
 
 /**
- * Uloží hledání, které server právě založil, ať ho obrazovka výsledku ukáže hned a nečeká na
- * první čtení.
+ * Uloží hledání, které server právě vrátil (založené, zrušené), ať ho obrazovka výsledku ukáže
+ * hned a nečeká na čtení. Čtení, které začalo dřív a ještě běží, se zruší: jeho opožděná odpověď
+ * by jinak přepsala čerstvější hledání starším stavem (třeba zrušené zpátky na běžící).
  */
 export function useKeepDrawerSearch(companyId: string): (search: DrawerSearch) => void {
   const client = useQueryClient();
   const searches = useDrawerKey(companyId, SEARCHES);
 
-  return useCallback((search) => client.setQueryData([...searches, search.id], search), [client, searches]);
+  return useCallback(
+    (search) => {
+      const key = [...searches, search.id];
+      void client.cancelQueries({ queryKey: key }).then(() => client.setQueryData(key, search));
+    },
+    [client, searches],
+  );
 }
 
 /** Co obrazovka výsledku ukazuje: `search` je hledání, zbytek stav jeho čtení (`DrawerRead`). */

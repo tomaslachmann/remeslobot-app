@@ -8,7 +8,8 @@ import { apiRecordSource, recordsKey, type RecordFilters, type RecordRow } from 
 
 /**
  * Co přihrádka ukazuje z výpisu záznamů. `rows` je `null`, dokud nepřišla první odpověď; po
- * neúspěchu zůstává, co už přišlo. `failure` je věta, kterou má obrazovka říct, nebo `null`.
+ * neúspěchu zůstává, co už přišlo. `failure` je věta, kterou má obrazovka říct, nebo `null`;
+ * neúspěch další stránky do ní nepatří, ten se říká u konce seznamu (`moreFailed`).
  */
 export type RecordsState = {
   /** Řádky všech načtených stránek v pořadí ze serveru (od nejnovějšího); aplikace je neřadí. */
@@ -16,9 +17,13 @@ export type RecordsState = {
   /** Běží jakékoli čtení: první, obnovení i další stránka. */
   readonly loading: boolean;
   readonly failure: string | null;
+  /** Načte znovu, co už je vidět (po neúspěchu prvního čtení nebo obnovení). */
   readonly retry: () => void;
   /** Server má další stránku. */
   readonly hasMore: boolean;
+  /** Poslední pokus o další stránku spadl; načtené řádky zůstávají a `loadMore` ji zkusí znovu. */
+  readonly moreFailed: boolean;
+  /** Načte další stránku; po neúspěchu tutéž, načtené stránky znovu nečte. */
   readonly loadMore: () => void;
 };
 
@@ -39,7 +44,10 @@ export function useRecords(companyId: string, kind: string, filters: RecordFilte
     getNextPageParam: (page) => page.next_cursor,
     throwOnError: (error) => !isRejection(error),
   });
-  const failure = useReadFailure(query);
+  const shown = useReadFailure(query);
+  const failure = isRejection(shown) ? shown.message : null;
+  // Neúspěch další stránky se říká u konce seznamu, ne nad ním; bez signálu ho stejně jako jiné čtení řekne lišta.
+  const moreFailed = failure !== null && query.isFetchNextPageError;
   const { refetch, fetchNextPage } = query;
   const rows = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? null, [query.data]);
 
@@ -47,12 +55,13 @@ export function useRecords(companyId: string, kind: string, filters: RecordFilte
     () => ({
       rows,
       loading: query.isFetching,
-      failure: isRejection(failure) ? failure.message : null,
+      failure: moreFailed ? null : failure,
       retry: () => void refetch(),
       hasMore: query.hasNextPage,
+      moreFailed,
       // Ťuknutí během načítání další stránku nepošle podruhé: výchozí `cancelRefetch` by běžící čtení zrušil a poslal nové.
       loadMore: () => void fetchNextPage({ cancelRefetch: false }),
     }),
-    [failure, fetchNextPage, query.hasNextPage, query.isFetching, refetch, rows],
+    [failure, fetchNextPage, moreFailed, query.hasNextPage, query.isFetching, refetch, rows],
   );
 }

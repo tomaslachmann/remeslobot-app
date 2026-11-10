@@ -6,7 +6,7 @@ import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordPage, RecordRow } from '../../records/recordSource';
@@ -167,6 +167,30 @@ it('dvojí ťuknutí na „Ukázat další“ pošle další stránku jen jednou
 
   expect(asked(shown).filter(({ query }) => query.cursor !== undefined)).toHaveLength(1);
   expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+});
+
+it('když další stránka spadne, Bára to řekne u tlačítka i čtečce, řádky zůstanou a „Zkusit znovu“ načte jen tu další stránku', async () => {
+  const FAILED = 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.';
+  let next: Reply = 'network';
+  const shown = await open((request) => (request.query.cursor ? next : { status: 200, body: page([vinyl, floor], 'cursor-2', 3) }));
+
+  await tap(buttonNamed(shown.screen, MORE));
+  await settle();
+
+  expect(textsOf(shown.screen).slice(-2)).toEqual([FAILED, RETRY]);
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(nativeSystem.announcements).toEqual([FAILED]);
+  expect(buttonNamed(shown.screen, MORE)).toBeUndefined();
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+
+  next = { status: 200, body: page([kitchen], null, 3) };
+  await tap(buttonNamed(shown.screen, RETRY));
+  await settle();
+
+  expect(asked(shown).map(({ query }) => query.cursor)).toEqual([undefined, 'cursor-2', 'cursor-2']);
+  expect(textsOf(shown.screen)).not.toContain(FAILED);
+  expect(buttonNamed(shown.screen, RETRY)).toBeUndefined();
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
 });
 
 it('každý pohled stránkuje zvlášť: další stránka hotových nese filtr hotových', async () => {

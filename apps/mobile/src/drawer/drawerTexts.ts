@@ -13,7 +13,7 @@ import type { components } from '@remeslobot/contracts';
  *
  * Zakázky (`jobs`, #913): „Rozdělané / Hotové“ a „3 rozdělané“ na dlaždici jsou z návrhu (11c,
  * 10b), slova stavu podle CONTEXT (Stav zakázky). Popisek přepínače pro čtečku, dlaždice bez
- * rozdělaných, prázdný stav hotových a „Ukázat další“ návrh nekreslí, jsou to volby agenta k #913.
+ * rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené další stránce v návrhu nejsou, jsou to volby agenta k #913.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
@@ -37,6 +37,7 @@ export const drawerTexts = {
     closed: 'Hotové',
     emptyClosed: { title: 'Zatím tu žádná hotová zakázka není', message: 'Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.' },
     more: 'Ukázat další',
+    moreFailed: 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám zakázky',
     tile: (count: number) => (count === 0 ? 'žádná rozdělaná' : `${count} ${count === 1 ? 'rozdělaná' : count >= 2 && count <= 4 ? 'rozdělané' : 'rozdělaných'}`),
     /** Slovo ke stavu zakázky (`JobStatus` z kontraktu). */

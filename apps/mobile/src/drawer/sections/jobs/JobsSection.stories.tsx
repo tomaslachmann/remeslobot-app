@@ -27,7 +27,7 @@ const open = [
 const closed = [job(5, 'Koupelna', 'completed', 'Malý'), job(6, 'Terasa', 'lost', 'Novák, Řevnice'), job(7, 'Plot', 'cancelled')];
 const older = [job(8, 'Schodiště', 'completed', 'Černá'), job(9, 'Kuchyňská linka', 'completed', 'Veselý, Smíchov')];
 
-const settled = { loading: false, failure: null, retry: noop, hasMore: false, loadMore: noop } satisfies Partial<RecordsState>;
+const settled = { loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState>;
 
 /** Obsah nad pevným stavem: `states` říká, co vidí každý pohled. */
 const contentOf = (states: { open: RecordsState; closed: RecordsState }) =>
@@ -64,5 +64,6 @@ const storyOf = (name: string, records: RecordsState): Story => ({ name, args: {
 export const Jobs: Story = { name: 'Rozdělané a hotové' };
 export const Empty = storyOf('Bez zakázek', { ...settled, rows: [] });
 export const LoadingMore = storyOf('Načítá další', { ...settled, rows: open, hasMore: true, loading: true });
+export const MoreFailed = storyOf('Další stránka spadla', { ...settled, rows: open, hasMore: true, moreFailed: true });
 export const Loading = storyOf('Načítá', { ...settled, rows: null, loading: true });
 export const Failed = storyOf('Chyba čtení', { ...settled, rows: null, failure: networkFailure.message });

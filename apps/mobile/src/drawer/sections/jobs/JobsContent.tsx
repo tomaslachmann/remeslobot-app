@@ -2,6 +2,7 @@ import { Button } from '@/ui/controls/button/Button';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { drawerTexts } from '../../drawerTexts';
 import type { RecordRow } from '../../records/recordSource';
 import { useRecords, type RecordsState } from '../../records/useRecords';
@@ -40,17 +41,22 @@ type ListProps = {
  * data, nikdy podle důležitosti. Řádek nese název, zákazníka s místem a vpravo slovo stavu
  * (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“). Další stránku načte tlačítko pod
  * seznamem, ne skryté gesto; dokud běží jakékoli čtení, tlačítko pracuje a další ťuknutí nepustí.
+ * Když další stránka spadne, Bára to řekne přímo u tlačítka (čtečce se věta ohlásí) a tlačítko
+ * „Zkusit znovu“ načte tutéž stránku; co už je vidět, zůstává.
  *
+ * TODO(#929): z návrhu 11c tu zatím není věta stavu v odznaku místo šedého slova, avatar
+ * s iniciálou zákazníka, ukazatel průběhu ani podtitul s detaily (výměra, nabídka).
  * TODO(#914): ťuknutí na řádek otevře detail zakázky; do té doby řádek není tlačítko.
  */
 export function JobsList({ records, empty }: ListProps) {
-  const { rows, loading, failure, retry, hasMore, loadMore } = records;
+  const { rows, loading, failure, retry, hasMore, moreFailed, loadMore } = records;
 
   return (
     <>
       <ReadStatus loaded={rows !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {rows === null ? null : rows.length === 0 ? <EmptyState {...empty} /> : <RowGroup>{rows.map(jobRow)}</RowGroup>}
-      {hasMore ? <Button label={texts.more} variant="secondary" size="M" busy={loading} onPress={loadMore} /> : null}
+      {moreFailed ? <InfoStrip kind="warning" message={texts.moreFailed} /> : null}
+      {hasMore ? <Button label={moreFailed ? drawerTexts.retry : texts.more} variant="secondary" size="M" busy={loading} onPress={loadMore} /> : null}
     </>
   );
 }

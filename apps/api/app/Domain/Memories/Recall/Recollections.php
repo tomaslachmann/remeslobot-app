@@ -114,7 +114,8 @@ final readonly class Recollections
      */
     private function recalled(Collection $memories, MemoryAudience $audience): array
     {
-        $memories->loadMissing(['person.identifiers', 'job']);
+        // O kom nebo o čem paměť je, říká modul jejího subjektu; jádro člověka ani zakázku nezná.
+        $memories->loadMissing(array_merge(...array_map(fn (RecallSubject $subject): array => $subject->namedFrom(), $this->subjects->all())));
         $authors = $this->authors($memories);
         // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
         $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
@@ -130,7 +131,7 @@ final readonly class Recollections
                 $memory->origin->heardAs($memory->user_id === null && ! $fromListener, $names[$author ?? ''] ?? null),
                 $memory->created_at,
                 $memory->valid_until,
-                $memory->person?->shownName() ?? $memory->job?->title,
+                $this->subjects->find($memory->subject_type->value)?->named($memory),
             );
         })->all());
     }

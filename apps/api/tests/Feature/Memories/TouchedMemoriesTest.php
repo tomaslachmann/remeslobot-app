@@ -165,6 +165,16 @@ it('hranice posluchače platí i při dotyku: zákazník slyší jen potvrzená 
         {
             return Memory::query();
         }
+
+        public function named(Memory $memory): ?string
+        {
+            return 'podle modulu';
+        }
+
+        public function namedFrom(): array
+        {
+            return [];
+        }
     };
     $heard = fn (MemoryAudience $audience): array => array_column(touchedTexts(CompanyContext::run($a->id, fn () => (new Recollections(new RecallSubjects([$everything])))
         ->about($audience, CarbonImmutable::now(), [touchedPerson($svoboda)]))), 0);
@@ -173,7 +183,10 @@ it('hranice posluchače platí i při dotyku: zákazník slyší jen potvrzená 
         ->and(touchedMemories($a, MemoryAudience::none(), [touchedPerson($svoboda)]))->toEqual(new Recollection([], 0))
         ->and($heard(MemoryAudience::member($franta)))->toBe(['Svoboda asi má psa.', 'U Svobodů zvonit dvakrát.'])
         ->and($heard(MemoryAudience::customer($svoboda)))->toBe(['U Svobodů zvonit dvakrát.'])
-        ->and($heard(MemoryAudience::none()))->toBe([]);
+        ->and($heard(MemoryAudience::none()))->toBe([])
+        // O kom paměť je, říká modul jejího subjektu, ne jádro vybavování.
+        ->and(array_column(touchedTexts(CompanyContext::run($a->id, fn () => (new Recollections(new RecallSubjects([$everything])))
+            ->about(MemoryAudience::firm(), CarbonImmutable::now(), [touchedPerson($svoboda)]))), 1))->toBe(['podle modulu', 'podle modulu']);
 });
 
 it('řeč na řemeslníka, na nic nebo na někoho, kdo ve firmě není, nevybaví nic', function () {

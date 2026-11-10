@@ -3,6 +3,7 @@
 namespace App\Domain\Memories\Recall\Subjects\Job;
 
 use App\Domain\Jobs\Job;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubject;
@@ -30,5 +31,15 @@ final readonly class JobRecall implements RecallSubject
         return $held->where(fn (Builder $about) => $about
             ->where('job_id', $id)
             ->orWhereIn('person_id', Job::query()->whereKey($id)->select('customer_person_id')));
+    }
+
+    public function named(Memory $memory): ?string
+    {
+        return $memory->job?->title;
+    }
+
+    public function namedFrom(): array
+    {
+        return ['job'];
     }
 }

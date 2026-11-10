@@ -4,6 +4,7 @@ namespace App\Domain\Memories\Recall\Subjects\Person;
 
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubject;
@@ -34,5 +35,16 @@ final readonly class PersonRecall implements RecallSubject
         $open = array_map(fn (Job $job): string => $job->id, $this->jobs->forPerson($id));
 
         return $held->where(fn (Builder $about) => $about->where('person_id', $id)->orWhereIn('job_id', $open));
+    }
+
+    /** Jméno člověka; kdo jméno nemá, pozná se podle čísla nebo e-mailu. */
+    public function named(Memory $memory): ?string
+    {
+        return $memory->person?->shownName();
+    }
+
+    public function namedFrom(): array
+    {
+        return ['person.identifiers'];
     }
 }

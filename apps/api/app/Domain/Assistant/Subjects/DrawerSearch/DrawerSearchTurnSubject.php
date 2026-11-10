@@ -77,7 +77,7 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
 
     /**
      * Řemeslník hledání zrušil: tah skončí bez odpovědi.
-     * TODO(#848): `cancelled_at` nastavuje až zrušení z lišty.
+     * TODO(#924): `cancelled_at` nastavuje až zrušení z lišty.
      */
     public function overtaken(AssistantTurn $turn): bool
     {

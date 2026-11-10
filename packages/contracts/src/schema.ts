@@ -386,6 +386,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Řemeslník se zeptá Báry z lišty v Šuplíku
+         * @description Ptát se mohou všichni aktivní členové firmy.
+         *
+         *     `question` je otázka, jak ji napsal nebo nadiktoval, `section` přihrádka, ve které u toho
+         *     je; bez ní se ptá z celého šuplíku. Odpověď je založené hledání ve stavu `searching`;
+         *     Bára odpovídá na pozadí a aplikace se na stav ptá přes `GET …/drawer/searches/{search}`.
+         *     Opakovaný požadavek se stejným klíčem vrátí totéž hledání a druhé nezaloží.
+         */
+        post: operations["companies.drawer.searches.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/searches/{search}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jak je hledání na tom a co Bára odpověděla
+         * @description Číst ho může jen ten, kdo se ptal; hledání kolegy i jiné firmy je 404.
+         *
+         *     `state` je `searching`, dokud Bára hledá, `done` po odpovědi, `failed`, když to nedohledala,
+         *     a `cancelled` po zrušení. `status_text` je věta, kterou Bára naposledy řekla o tom, kde
+         *     zrovna hledá; `null`, dokud nic neřekla (úvodní „Hledám v …“ skládá aplikace z názvu
+         *     přihrádky). `answer` je `null`, dokud Bára neodpověděla: `sentence` je její věta a `records`
+         *     záznamy, ze kterých ji má, ve tvaru řádku výpisu záznamů. I u `failed` nese `answer` větu,
+         *     ať to řemeslník zkusí říct jinak.
+         */
+        get: operations["companies.drawer.searches.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1079,6 +1131,38 @@ export interface components {
             recent_days: components["schemas"]["DrawerDayResource"][];
             sections: components["schemas"]["DrawerSectionResource"][];
         };
+        /** DrawerSearchResource */
+        DrawerSearchResource: {
+            id: string;
+            question: string;
+            section: string | null;
+            state: components["schemas"]["DrawerSearchState"];
+            status_text: string | null;
+            answer: {
+                sentence: string;
+                /** @description Řádky záznamů pod větou: adresa (`druh/id`), druh, název, podtitul, čas záznamu a stav u druhu, který ho má. */
+                records: {
+                    address: string;
+                    kind: string;
+                    title: string;
+                    subtitle: string | null;
+                    date: string | null;
+                    status: string | null;
+                }[];
+            } | null;
+        };
+        /**
+         * DrawerSearchState
+         * @description Jak je na tom hledání v šuplíku ({@see DrawerSearch}). Hodnotu hlídá CHECK tabulky.
+         *     | |
+         *     |---|
+         *     | `searching` <br/> Bára hledá. |
+         *     | `done` <br/> Bára odpověděla. |
+         *     | `failed` <br/> Bára to nedohledala: u hledání je věta, ať to řemeslník zkusí říct jinak. |
+         *     | `cancelled` <br/> Řemeslník hledání zrušil. TODO(#924): zrušení (`cancelled_at` i tenhle stav) nastavuje až akce `CancelDrawerSearch`. |
+         * @enum {string}
+         */
+        DrawerSearchState: "searching" | "done" | "failed" | "cancelled";
         /** DrawerSectionResource */
         DrawerSectionResource: {
             name: string;
@@ -1634,6 +1718,16 @@ export interface components {
                 version: string;
                 hash: string;
             }[];
+        };
+        /**
+         * StartDrawerSearchRequest
+         * @description Otázka řemeslníka z lišty v Šuplíku (#848): text, jak ho napsal nebo nadiktoval, a přihrádka,
+         *     ve které u toho je. Přihrádku zná jen registr přihrádek; bez ní se ptá z celého šuplíku.
+         */
+        StartDrawerSearchRequest: {
+            question: string;
+            /** @enum {string|null} */
+            section?: "people" | "jobs" | "documents" | "money" | "days" | "notebook" | "price_list" | "agreements" | "step_log" | null;
         };
         /**
          * Unit
@@ -2336,6 +2430,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerJobResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.drawer.searches.start": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartDrawerSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description `DrawerSearchResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerSearchResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.searches.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                search: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerSearchResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerSearchResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

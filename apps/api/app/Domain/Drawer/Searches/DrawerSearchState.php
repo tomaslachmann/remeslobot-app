@@ -18,7 +18,7 @@ enum DrawerSearchState: string
 
     /**
      * Řemeslník hledání zrušil.
-     * TODO(#848): zrušení (`cancelled_at` i tenhle stav) nastavuje až akce `CancelDrawerSearch`.
+     * TODO(#924): zrušení (`cancelled_at` i tenhle stav) nastavuje až akce `CancelDrawerSearch`.
      */
     case Cancelled = 'cancelled';
 }

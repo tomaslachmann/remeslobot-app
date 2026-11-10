@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
+use App\Domain\Drawer\Searches\Actions\StartDrawerSearch;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\BelongsToUser;
 use Carbon\CarbonImmutable;
@@ -24,7 +25,8 @@ use Illuminate\Support\Str;
  * firmy nevidí (RLS `company_user_owner`). Průběh a výsledek mění jen {@see AdvanceDrawerSearch};
  * čte se v kontextu firmy i uživatele.
  *
- * TODO(#848): hledání zakládá a ruší API (`StartDrawerSearch`, `CancelDrawerSearch`).
+ * Zakládá ho {@see StartDrawerSearch} (#848).
+ * TODO(#924): hledání ruší API (`CancelDrawerSearch`).
  *
  * @property string $id
  * @property string $company_id
@@ -54,9 +56,8 @@ final class DrawerSearch extends Model
      * Hledání, jak ho má řemeslník vidět. Tah, který jádro ukončilo poslední pojistkou
      * (`AssistantTurns::lastResort()`), k hledání nic nezapsal a zůstalo by „hledá“ navždy: když
      * tah téhle otázky už skončil, dostane řemeslník větu, ať to zkusí říct jinak. Zrušené hledání
-     * nechá být. Volá se v kontextu firmy a vlastníka hledání.
-     *
-     * TODO(#848): volá čtení stavu hledání (`GET /drawer/searches/{id}`).
+     * nechá být. Volá ho čtení stavu hledání (`GET …/drawer/searches/{search}`), v kontextu firmy
+     * a vlastníka hledání.
      */
     public function caughtUp(): self
     {

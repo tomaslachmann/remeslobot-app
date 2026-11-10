@@ -154,6 +154,19 @@ it('hledání a výpis jen řeknou, čeho se dotkly; paměť sám nástroj nečt
         ->and($listed->text)->not->toContain('zvonit');
 });
 
+it('hledání řekne, čeho se dotklo, v pořadí řádků výsledku', function () {
+    foreach (range(1, 3) as $n) {
+        People::create($this->scene->company, "Vrána {$n}", "+42077700010{$n}");
+    }
+    $run = RecordTools::run($this->scene, AssistantMode::Tradesman, $this->scene->assistantFor());
+
+    $found = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Vrána', 'kinds' => ['people']]);
+
+    expect(array_map(fn (RecordAddress $address) => $address->toString(), $found->touched))
+        ->toBe(array_column(RecordTools::body(explode("\n\n", $found->text)[0])['items'], 'address'))
+        ->toHaveCount(3);
+});
+
 it('search_records: vlastní postřeh, který je i řádkem výsledku, má v bloku svůj původ, aby ho Bára neřekla jako fakt', function () {
     $dvorak = RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
     $noticed = Memories::id(Memories::remember($this->scene->company, 'Dvořákovi asi kape baterie.', 'person', $dvorak->customerId, origin: 'observed'));

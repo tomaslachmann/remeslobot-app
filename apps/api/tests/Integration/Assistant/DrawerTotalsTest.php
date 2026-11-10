@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -62,9 +63,9 @@ function totalsAnswerCall(string $text, array $refs = [], array $totals = [], st
 }
 
 /** `total_id` součtu „kolik lidé dluží“ za vlastníka scény, jak ho dostane `get_total`. */
-function totalsOwedId(Appointments $scene): string
+function totalsOwedId(Appointments $scene, array $filters = []): string
 {
-    return CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->total(SummedRecordKind::NAME, SummedRecordKind::OWED, [], Actor::assistantFor($scene->company->id, $scene->workerId)))->id();
+    return CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->total(SummedRecordKind::NAME, SummedRecordKind::OWED, $filters, Actor::assistantFor($scene->company->id, $scene->workerId)))->id();
 }
 
 /**
@@ -140,7 +141,8 @@ it('kontrola dostane větu s místy, součty s tím, co za ně kód dosadí, a c
     ['scene' => $scene] = totalsScene();
     DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $person = totalsPersonId($scene, 'Adam Novák');
-    $model = FakeModel::swap([totalsAnswerCall('Dluží ti {total:1}.', ["summed/{$person}"], [totalsOwedId($scene)]), ReplyTurns::checkPasses()]);
+    $filters = ['person_kind' => 'individual'];
+    $model = FakeModel::swap([totalsAnswerCall('Dluží ti {total:1}.', ["summed/{$person}"], [totalsOwedId($scene, $filters)]), ReplyTurns::checkPasses()]);
 
     DrawerSearches::runTurn($scene);
 
@@ -148,10 +150,11 @@ it('kontrola dostane větu s místy, součty s tím, co za ně kód dosadí, a c
 
     expect(totalsCheckSubject($check))->toBe([
         'sentence' => 'Dluží ti {total:1}.',
-        'totals' => [['phrase' => '23 600 Kč', 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'count' => 2]],
+        'totals' => [['phrase' => '23 600 Kč', 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => $filters, 'count' => 2]],
         'records' => [['address' => "summed/{$person}", 'name' => 'Adam Novák']],
     ])
         ->and($check->outputSchema?->name)->toBe('claim_check')
+        ->and($check->stablePrefix[0]->text)->toContain('Slova u místa musí sedět na kind, measure a filters součtu n')
         ->and($check->tools)->toBe([]);
 });
 
@@ -234,7 +237,71 @@ it('po druhém nálezu bez záznamů dostane řemeslník větu, ať to zkusí ji
 
     DrawerSearches::runTurn($scene);
 
-    expect(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []]);
+    expect(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Failed)
+        ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []]);
+});
+
+it('tah po get_total s větou bez místa kontrolou projde: Bára dostane nález, i když pod větou nic není', function () {
+    ['scene' => $scene] = totalsScene();
+    $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
+    $model = FakeModel::swap([
+        totalsGetCall(),
+        totalsAnswerCall('Dluží ti 23 600 Kč.'),
+        ReplyTurns::checkFinds('23 600 Kč'),
+        totalsAnswerCall('Dluží ti 23 601 Kč.', id: 'call_again'),
+        ReplyTurns::checkFinds('23 601 Kč'),
+    ]);
+
+    DrawerSearches::runTurn($scene);
+
+    expect(totalsChecks($model))->toHaveCount(2)
+        ->and(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Failed)
+        ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []]);
+});
+
+it('závěrečný text po get_total ani po nálezu kontrolu neobejde: do Šuplíku nejde', function (Closure $replies, int $checks) {
+    ['scene' => $scene] = totalsScene();
+    $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
+    $model = FakeModel::swap($replies($scene));
+
+    DrawerSearches::runTurn($scene);
+
+    $search = DrawerSearches::of($scene, $id);
+
+    expect($model->remaining())->toBe(0)
+        ->and(totalsChecks($model))->toHaveCount($checks)
+        ->and(implode(' ', array_map(ReplyTurns::firstMessage(...), totalsChecks($model))))->not->toContain('23 600 Kč')
+        ->and($search->state)->toBe(DrawerSearchState::Failed)
+        ->and($search->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
+        ->and((string) $search->status_text)->not->toContain('23 600 Kč');
+})->with([
+    'text po get_total' => [fn () => [totalsGetCall(), Reply::withText('Dluží ti 23 600 Kč.')], 0],
+    'text po nálezu' => [fn (Appointments $scene) => [totalsAnswerCall('Adam ti dluží 12 400 Kč.', ['summed/'.totalsPersonId($scene, 'Adam Novák')]), ReplyTurns::checkFinds('12 400 Kč'), Reply::withText('Dluží ti 23 600 Kč.')], 1],
+]);
+
+it('po get_total se stav hledání nezapisuje: text před dalším nástrojem nenese číslo do Šuplíku', function () {
+    ['scene' => $scene] = totalsScene();
+    $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
+    $seen = [];
+    FakeModel::swap([
+        Reply::withToolCall(GetTotalTool::NAME, ['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED], text: 'Kouknu, kolik to dělá.', id: 'call_total'),
+        function () use (&$seen, $scene, $id): Reply {
+            $seen[] = DrawerSearches::of($scene, $id)->status_text;
+
+            return Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], text: 'Je to 23 600 Kč, kouknu kdo.', id: 'call_search');
+        },
+        function () use (&$seen, $scene, $id): Reply {
+            $seen[] = DrawerSearches::of($scene, $id)->status_text;
+
+            return totalsAnswerCall('Dluží ti {total:1}.', ['summed/'.totalsPersonId($scene, 'Adam Novák')], [totalsOwedId($scene)]);
+        },
+        ReplyTurns::checkPasses(),
+    ]);
+
+    DrawerSearches::runTurn($scene);
+
+    expect($seen)->toBe(['Kouknu, kolik to dělá.', 'Kouknu, kolik to dělá.'])
+        ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toBe('Dluží ti 23 600 Kč.');
 });
 
 it('porušené místo je chyba s návodem, nic se neuloží a kontrola neběží', function (Closure $input, string $guide) {
@@ -324,6 +391,7 @@ it('součet nad žádným záznamem je nula a nula záznamů, věta smí říct 
     $model = FakeModel::swap([
         Reply::withToolCall(GetTotalTool::NAME, ['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => ['person_kind' => 'organization']], id: 'call_total'),
         totalsAnswerCall('Firmy ti nedluží nic.'),
+        ReplyTurns::checkPasses(),
     ]);
 
     DrawerSearches::runTurn($scene);

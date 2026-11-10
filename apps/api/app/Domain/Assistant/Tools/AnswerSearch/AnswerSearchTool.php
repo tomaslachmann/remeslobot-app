@@ -16,6 +16,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -25,7 +26,6 @@ use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordTotal;
-use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -40,9 +40,9 @@ use App\Support\Tenancy\CompanyContext;
  * a Bára dostane návod, jak ji opravit. Nástroj nic nezapisuje: větu se záznamy vrátí a k hledání
  * ji uloží režim ({@see TurnMode::handOver()}).
  *
- * Věta s penězi jde před uložením přes kontrolu ({@see SearchAnswerCheck}): když použila součet nebo
- * je pod ní druh, který se sčítá. Při nálezu má Bára jeden další pokus, po druhém nálezu dostane
- * řemeslník větu bez čísel. Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí
+ * Věta s penězi jde před uložením přes kontrolu ({@see SearchAnswerCheck}): když použila součet, je
+ * pod ní druh, který se sčítá, nebo tah sečetl peníze přes {@see GetTotalTool}. Při nálezu má Bára jeden další pokus, po druhém nálezu dostane
+ * řemeslník větu bez čísel, bez záznamů pod ní tah končí větou, ať to zkusí jinak. Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí
  * stejně jako druhý nález ({@see MAX_FINDINGS}, stejně jako `reply_customer`).
  *
  * Odpověď má tah jednu. Režim smí volat nástroje souběžně a jádro provede i zbytek odpovědi modelu,
@@ -90,7 +90,11 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         .'Částku z get_total napiš do věty jako {total:n} a její total_id dej do totals, n je jeho pořadí. '
         .'Když nic nemáš, pošli větu s prázdným refs. Odpovědí hledání končí.';
 
-    public function __construct(private RecordKinds $kinds, private TurnJournal $journal) {}
+    public function __construct(
+        private RecordKinds $kinds,
+        private TurnJournal $journal,
+        private AssistantPersonas $personas,
+    ) {}
 
     public function name(): string
     {
@@ -149,7 +153,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
                 return $this->failed($run, $violation);
             }
 
-            return $measured || $totals !== []
+            return $measured || $totals !== [] || $this->journal->steps($run->turn)->succeeded(GetTotalTool::NAME)
                 ? $this->checked($run, $sentence, $text->rendered(), $records, $totals)
                 : self::answer($text->rendered(), $records);
         } catch (Rejection $rejection) {
@@ -199,9 +203,10 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         if ($this->journal->steps($turn)->hasResultUnder($run->idempotencyKey)) {
             return $attempts->replayed($turn, self::NOT_SAVED);
         }
+        // Až tady, ne v konstruktoru: nástroj žije v singletonu a port modelu čte konfiguraci při každém získání.
         $findings = app(ClaimCheck::class)->findings($turn->companyId, SearchAnswerCheck::NAME, [
             'sentence' => $sentence,
-            'totals' => array_map(fn (RecordTotal $total): array => ['phrase' => self::phrase($total), 'kind' => $total->kind, 'measure' => $total->measure, 'count' => $total->count], $totals),
+            'totals' => array_map(fn (RecordTotal $total): array => ['phrase' => self::phrase($total), 'kind' => $total->kind, 'measure' => $total->measure, 'filters' => $total->filters, 'count' => $total->count], $totals),
             'records' => $this->cited($run, $records),
         ]);
 
@@ -210,7 +215,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         }
         $outcome = $attempts->failed($turn, sprintf(self::UNSUPPORTED, implode('; ', $findings)), limit: self::MAX_FINDINGS);
 
-        return $outcome->endsTurn ? self::answer($this->withoutNumbers($turn->companyId, $records), $records) : $outcome;
+        return $outcome->endsTurn && $records !== [] ? self::answer($this->withoutNumbers($turn->companyId), $records) : $outcome;
     }
 
     /**
@@ -230,17 +235,13 @@ final readonly class AnswerSearchTool implements Free, TurnTool
     }
 
     /**
-     * Věta bez čísel, složená kódem: záznamy jsou pod ní. Bez záznamů řemeslník dostane větu, ať to zkusí jinak.
-     *
-     * @param  array<string, array<string, mixed>>  $records
+     * Věta bez čísel, složená kódem: záznamy jsou pod ní.
      */
-    private function withoutNumbers(string $companyId, array $records): string
+    private function withoutNumbers(string $companyId): string
     {
-        $persona = CompanyContext::run($companyId, fn () => app(AssistantPersonas::class)->of($companyId));
+        $persona = CompanyContext::run($companyId, fn () => $this->personas->of($companyId));
 
-        return $records === []
-            ? AdvanceDrawerSearch::fallbackSentence($persona)
-            : $persona->gender->pick('Našla jsem to, ', 'Našel jsem to, ').$persona->tradesmanAddress->pick('podívej se dolů.', 'podívejte se dolů.');
+        return $persona->gender->pick('Našla jsem to, ', 'Našel jsem to, ').$persona->tradesmanAddress->pick('podívej se dolů.', 'podívejte se dolů.');
     }
 
     /**

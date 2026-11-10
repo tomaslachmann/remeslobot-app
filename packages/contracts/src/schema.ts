@@ -519,6 +519,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/searches/{search}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Řemeslník hledání zruší křížkem v liště
+         * @description Zrušit ho může jen ten, kdo se ptal; hledání kolegy i jiné firmy je 404. Odpověď je hledání
+         *     po zrušení ve stavu `cancelled`, bez odpovědi Báry. Hledání, které mezitím skončilo, se
+         *     nezmění a vrátí se, jak je. Opakovaný požadavek se stejným klíčem nic znovu neprovede.
+         */
+        post: operations["companies.drawer.searches.cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2714,6 +2736,43 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.drawer.searches.cancel": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                search: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerSearchResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerSearchResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     health: {

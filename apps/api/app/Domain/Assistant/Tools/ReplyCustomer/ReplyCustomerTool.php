@@ -9,13 +9,12 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
@@ -55,9 +54,6 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class ReplyCustomerTool implements Free, TurnTool
 {
     public const string NAME = 'reply_customer';
-
-    /** Druh kontroly, kterou odpověď před odesláním prochází ({@see CheckKinds}); pod tím jménem je i v záznamech volání modelu. */
-    public const string CHECK = 'claim_check';
 
     /** Kolik nálezů tah unese: nález a jeden další pokus, po druhém nálezu jde tah rovnou do zálohy (návrh §2.2). */
     public const int MAX_FINDINGS = 2;

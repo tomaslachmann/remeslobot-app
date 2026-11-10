@@ -35,6 +35,11 @@ final readonly class UnboundRecall implements RecallSubject
         return null;
     }
 
+    public function subjectId(Memory $memory): null
+    {
+        return null;
+    }
+
     public function namedFrom(): array
     {
         return [];

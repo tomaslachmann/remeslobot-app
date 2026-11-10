@@ -94,6 +94,16 @@ export const iconButtonKinds = {
     tint: colors.text.ink,
     halo: null,
   },
+  /** Zrušit běžící hledání vpravo v liště „Bára hledá“ (návrh 12a). */
+  cancelSearch: {
+    ...iconButtonSizes.cancelSearch,
+    icon: 'close',
+    label: 'Zrušit hledání',
+    background: colors.fill.surface,
+    pressedBackground: colors.fill.surfacePressed,
+    tint: colors.text.ink,
+    halo: null,
+  },
 } as const satisfies Record<string, IconButtonKind>;
 
 export type IconButtonKindName = keyof typeof iconButtonKinds;

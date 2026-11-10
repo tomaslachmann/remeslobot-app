@@ -79,6 +79,8 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.drawer.searches.start');
         Route::get('/companies/{company}/drawer/searches/{search}', [DrawerSearchController::class, 'show'])->whereUuid(['company', 'search'])
             ->name('companies.drawer.searches.show');
+        Route::post('/companies/{company}/drawer/searches/{search}/cancel', [DrawerSearchController::class, 'cancel'])->whereUuid(['company', 'search'])
+            ->middleware('idempotent')->name('companies.drawer.searches.cancel');
         // Místnost se zákazníkem v aplikaci (#183): hlavička a historie s autorem a kanálem.
         Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
         Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])

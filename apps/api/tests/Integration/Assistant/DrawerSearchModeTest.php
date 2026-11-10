@@ -86,7 +86,7 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         // Bára ví, kdo se ptá, jako v rozhovoru.
         ->and($first->system)->toContain('"tradesman_name": "Karel Hájek"')
         ->and($first->system)->toMatch('/"section": "people",\s+"section_kinds": \[\s+"people"\s+\]/')
-        ->and(array_map(fn ($tool) => $tool->name, $first->tools))->toBe(['answer_search', 'get_record', 'list_records', 'search_records'])
+        ->and(array_map(fn ($tool) => $tool->name, $first->tools))->toBe(['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'])
         ->and($found['error'])->toBeFalse()
         ->and(RecordTools::body($found['text'])['count'])->toBe(3)
         // Odpověď zůstává v Šuplíku: žádný záznam rozhovoru, žádné předání.

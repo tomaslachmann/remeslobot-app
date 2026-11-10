@@ -162,10 +162,6 @@ final readonly class ReplyDraft
     /** Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. */
     private function refusal(AssistantTurn $turn): ?ToolOutcome
     {
-        if ($this->attempts->exhausted($turn)) {
-            return ToolOutcome::endingError(ReplyCustomerTool::NO_ATTEMPTS);
-        }
-
         return $this->reachable($turn) ? null : ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
     }
 

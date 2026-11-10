@@ -19,9 +19,10 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\PriceList;
 
 /*
- * Druhy záznamů šuplíku `people`, `jobs`, `visits` (#862) a `memories` (#851) přes registr, jak je dostane obecné
+ * Druhy záznamů šuplíku `people`, `jobs`, `visits` (#862), `memories` (#851) a `price_list` (#294) přes registr, jak je dostane obecné
  * čtení (#843). Kontrakt běží nad každým druhem stejně: stránkuje přes limit (špatný klíč nebo
  * řazení by se u kratšího výpisu neprojevily), hledá, čte adresy zpět a drží izolaci firem.
  * Tabulka testů schválená zakladatelem v #842, řádky 2 a 4.
@@ -35,6 +36,7 @@ const DRAWER_KIND_CASES = [
     'jobs' => ['kotel', 3, 4],
     'visits' => ['kotel', 3, 3],
     'memories' => ['kotel', 3, 4],
+    'price_list' => ['kotel', 3, 4],
 ];
 
 dataset('druhy záznamů', array_map(fn (string $kind, array $case) => [$kind, ...$case], array_keys(DRAWER_KIND_CASES), DRAWER_KIND_CASES));
@@ -67,6 +69,7 @@ function drawerScene(): array
     foreach ([...array_map(fn (Appointments $customer) => 'Kotel má ve sklepě.', $customers), 'Zvonit dvakrát.'] as $index => $text) {
         Memories::remember($scene->company, $text, 'person', $customers[$index % 3]->customerId);
     }
+    array_map(fn (string $name) => PriceList::item($scene->company, $name), ['Kotel Vaillant', 'Kotel Bosch', 'Kotel revize', 'Radiátor']); // ceník: tři s kotlem, jedna bez
     test()->travelTo(Appointments::at('2026-11-09 10:00'));
 
     return ['scene' => $scene, 'customers' => $customers, 'visits' => $visits];
@@ -84,6 +87,7 @@ function drawerOtherCompany(Appointments $a): Appointments
     $b = drawerCustomer(new Appointments($scene->company, $a->workerId, $scene->customerId, $scene->jobId), 'Zdeněk Novák', '+420777000009', 'Kotel Bubeneč');
     $b->agreed(Appointments::slot('2026-10-08 08:00'));
     Memories::remember($b->company, 'Kotel má na půdě.', 'person', $b->customerId);
+    PriceList::item($b->company, 'Kotel Bubeneč');
     test()->travelTo(Appointments::at('2026-11-09 10:00'));
 
     return $b;
@@ -164,14 +168,15 @@ function drawerWalk(Appointments $scene, string $kind, bool $newestFirst, int $t
     return $addresses;
 }
 
-it('registr má lidi, zakázky, návštěvy a paměť a kontrakt běží nad každým druhem', function () {
+it('registr má lidi, zakázky, návštěvy, paměť a ceník a kontrakt běží nad každým druhem', function () {
     $kinds = app(RecordKinds::class);
 
     expect($kinds->names())->toBe(array_keys(DRAWER_KIND_CASES))
         ->and($kinds->get('people')->filters()->fields())->toBe(['role'])
         ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'state', 'from', 'to'])
         ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to'])
-        ->and($kinds->get('memories')->filters()->fields())->toBe(['person_id', 'job_id', 'subject', 'kind', 'from', 'to']);
+        ->and($kinds->get('memories')->filters()->fields())->toBe(['person_id', 'job_id', 'subject', 'kind', 'from', 'to'])
+        ->and($kinds->get('price_list')->filters()->fields())->toBe(['state']);
 
     foreach ($kinds->all() as $kind) {
         expect($kind->measures())->toBe([])->and($kind->section())->not->toBe('');

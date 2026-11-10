@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Domain\Drawer\Records\PriceList;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Mention;
+use App\Domain\Drawer\Records\NothingToExclude;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordKind;
+use App\Domain\Drawer\Records\RecordPage;
+use App\Domain\Drawer\Records\RecordQuery;
+use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemState;
+use App\Support\Text\CzechMoney;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Druh záznamu `price_list` (#294): položky ceníku (CONTEXT: Položka ceníku). Hledá se v názvu;
+ * filtruje se podle stavu, tedy jestli řemeslník položku potvrdil. Řádek nese cenu s jednotkou,
+ * počet použití a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
+ * nic neřekne (CONTEXT: Ceník).
+ *
+ * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
+ * s rolemi.
+ *
+ * @implements RecordKind<PriceListItem>
+ */
+final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
+{
+    public const string NAME = 'price_list';
+
+    private const string STATE = 'state';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function section(): string
+    {
+        return 'price_list';
+    }
+
+    public function filters(): FilterSchema
+    {
+        return new FilterSchema([
+            self::STATE => FilterSchema::oneOf(array_column(PriceListItemState::cases(), 'value'), 'Jestli řemeslník položku potvrdil: confirmed potvrzená (parťák z ní smí počítat), unconfirmed čeká na potvrzení.'),
+        ]);
+    }
+
+    public function source(Actor $actor): Builder
+    {
+        return PriceListItem::query();
+    }
+
+    public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
+    {
+        $found = $this->filtered($text->apply($records, ['name']), $query)->orderByDesc('created_at')->orderByDesc('id');
+
+        return $query->top($found, fn (PriceListItem $item) => $this->row($item));
+    }
+
+    public function list(Builder $records, RecordQuery $query): RecordPage
+    {
+        return $query->page($this->filtered($records, $query), fn (PriceListItem $item) => $this->row($item));
+    }
+
+    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
+    {
+        $item = $records->find($address->id);
+
+        if ($item === null) {
+            return null;
+        }
+
+        return [
+            'address' => $address->toString(),
+            'name' => $item->name,
+            'unit' => $item->unit->value,
+            'unit_price_hellers' => $item->unit_price,
+            'currency' => $item->currency,
+            'vat_code' => $item->vat_code,
+            'state' => $item->state->value,
+            'origin' => $item->origin->value,
+            'use_count' => $item->use_count,
+        ];
+    }
+
+    public function rowOf(Model $record): RecordRow
+    {
+        return $this->row($record);
+    }
+
+    public function measures(): array
+    {
+        return [];
+    }
+
+    public function excluded(Builder $query, Actor $actor): Builder
+    {
+        return $query;
+    }
+
+    public function nothingToExcludeBecause(): string
+    {
+        return 'Ceník nenese omezení zpracování a do rolí (#523) ho čte každý člen firmy; firmu drží BelongsToCompany.';
+    }
+
+    /**
+     * @param  Builder<PriceListItem>  $records
+     * @return Builder<PriceListItem>
+     */
+    private function filtered(Builder $records, RecordQuery $query): Builder
+    {
+        if ($query->filter(self::STATE) !== null) {
+            $records->where('state', $query->filter(self::STATE));
+        }
+
+        return $records;
+    }
+
+    /** Podtitul je cena v jednotce položky a počet použití, když už nějaké je („350 Kč/m² · použito 3×“). */
+    private function row(PriceListItem $item): RecordRow
+    {
+        return new RecordRow(
+            new RecordAddress(self::NAME, $item->id),
+            $item->name,
+            new Mention($item->name),
+            CzechMoney::format($item->unit_price).'/'.$item->unit->label().($item->use_count > 0 ? " · použito {$item->use_count}×" : ''),
+            $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
+            $item->state->value,
+        );
+    }
+}

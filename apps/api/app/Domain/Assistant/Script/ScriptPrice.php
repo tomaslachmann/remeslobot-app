@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\PriceBases\PriceBasis;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\PriceListItem;
+use App\Support\Text\CzechMoney;
 use InvalidArgumentException;
 
 /** Potvrzená sazba. Množství je strukturovaný vstup v jednotce položky. */
@@ -37,7 +38,7 @@ final readonly class ScriptPrice
     /** Sazba „od“; položka za 0 Kč žádnou nemá. */
     public function rate(): ?string
     {
-        return $this->item->unit_price <= 0 ? null : 'od '.$this->money($this->item->unit_price).'/'.$this->item->unit->label().$this->taxNote();
+        return $this->item->unit_price <= 0 ? null : 'od '.CzechMoney::format($this->item->unit_price).'/'.$this->item->unit->label().$this->taxNote();
     }
 
     /**
@@ -73,24 +74,11 @@ final readonly class ScriptPrice
             return intdiv($lower, self::THOUSAND).'–'.intdiv($upper, self::THOUSAND).' tisíc';
         }
 
-        return $this->number($lower).'–'.$this->money($upper);
+        return CzechMoney::number($lower).'–'.CzechMoney::format($upper);
     }
 
     private function taxNote(): string
     {
         return $this->priceBasis?->excludesVat() === true ? ' bez DPH' : '';
-    }
-
-    private function money(int $amount): string
-    {
-        return $this->number($amount).' Kč';
-    }
-
-    private function number(int $amount): string
-    {
-        $crowns = preg_replace('/\B(?=(\d{3})+(?!\d))/', ' ', (string) intdiv($amount, 100));
-        $hellers = $amount % 100;
-
-        return $crowns.($hellers === 0 ? '' : sprintf(',%02d', $hellers));
     }
 }

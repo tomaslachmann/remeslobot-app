@@ -203,7 +203,7 @@ it('výpis čte totéž co Bára: co druh záznamu nedrží, aplikace nedostane'
         ->and($memories->json('items.*.address'))->not->toContain("memories/{$forgotten}");
 });
 
-it('dlaždice Zakázky nese počet rozdělaných, ostatní přihrádky údaj nemají', function () {
+it('dlaždice Zakázky nese počet rozdělaných a Ceníku počet položek (viz DrawerPriceListTest), ostatní přihrádky údaj nemají', function () {
     $entry = fn (): TestResponse => $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
     $counts = fn (TestResponse $response): array => array_column(array_filter($response->json('sections'), fn (array $section) => array_key_exists('count', $section)), 'count', 'name');
 
@@ -211,7 +211,7 @@ it('dlaždice Zakázky nese počet rozdělaných, ostatní přihrádky údaj nem
     drawerRecordsJobs($this);
     $busy = $entry();
 
-    expect($counts($empty))->toBe(['jobs' => 0])
-        ->and($counts($busy))->toBe(['jobs' => 2]);
+    expect($counts($empty))->toBe(['jobs' => 0, 'price_list' => 0])
+        ->and($counts($busy))->toBe(['jobs' => 2, 'price_list' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });

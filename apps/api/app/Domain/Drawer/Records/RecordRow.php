@@ -5,8 +5,9 @@ namespace App\Domain\Drawer\Records;
 use Carbon\CarbonImmutable;
 
 /**
- * Řádek výsledku hledání nebo výpisu: adresa, podle které jde záznam přečíst celý, a to, podle
- * čeho ho člověk pozná.
+ * Řádek záznamu z hledání, výpisu nebo podle adresy ({@see RecordKinds::row()}): adresa, podle
+ * které jde záznam přečíst celý, to, podle čeho ho člověk pozná, a co záznam dosazuje do věty
+ * Báry ({@see Mention}; do {@see toArray()} nepatří, větu skládá kód).
  */
 final readonly class RecordRow
 {
@@ -16,6 +17,7 @@ final readonly class RecordRow
     public function __construct(
         public RecordAddress $address,
         public string $title,
+        public Mention $mention,
         public ?string $subtitle = null,
         public ?CarbonImmutable $date = null,
     ) {

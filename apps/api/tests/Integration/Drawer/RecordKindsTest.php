@@ -5,6 +5,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
@@ -15,6 +16,7 @@ use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -84,6 +86,11 @@ final class ProbeRecordKind implements RecordKind
         return $person === null ? null : ['address' => $address->toString(), 'name' => $person->display_name];
     }
 
+    public function rowOf(Model $record): RecordRow
+    {
+        return $this->row($record);
+    }
+
     public function measures(): array
     {
         return [];
@@ -105,7 +112,7 @@ final class ProbeRecordKind implements RecordKind
 
     private function row(Person $person): RecordRow
     {
-        return new RecordRow(new RecordAddress($this->name(), $person->id), (string) $person->display_name, date: $person->created_at?->toImmutable());
+        return new RecordRow(new RecordAddress($this->name(), $person->id), (string) $person->display_name, new Mention((string) $person->display_name), date: $person->created_at?->toImmutable());
     }
 }
 
@@ -251,6 +258,22 @@ it('pevnou hranici druhu přidá registr: vyřazený záznam se nenajde, nevypí
         ->and(ProbeRecordKind::$reads)->toBe(2);
 });
 
+it('řádek podle adresy je řádek z výpisu; vyřazený ani neexistující záznam řádek nemá a špatná adresa je odmítnutí', function () {
+    $company = companyWithPeople(['Jan Dvořák', 'Utajený']);
+    $kinds = recordKindsWithProbe();
+    $actor = Actor::system($company->id);
+    $hidden = CompanyContext::run($company->id, fn () => Person::query()->where('display_name', 'Utajený')->firstOrFail()->id);
+    $row = fn (string $address) => CompanyContext::run($company->id, fn () => $kinds->row($address, $actor));
+    $listed = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('probe'), $actor))->items[0];
+
+    expect($row($listed->address->toString()))->toEqual($listed)
+        ->and($row($listed->address->toString())?->mention->in())->toBe('Jan Dvořák')
+        ->and($row("probe/{$hidden}"))->toBeNull()
+        ->and($row('probe/'.Str::uuid7()))->toBeNull()
+        ->and(fn () => $row('invoices/'.Str::uuid7()))->toThrow(Rejection::class, 'Povolené druhy: ')
+        ->and(fn () => $row('probe/123'))->toThrow(Rejection::class, 'druh/uuid');
+});
+
 it('záznamy jdou číst jen v kontextu firmy aktéra', function () {
     [$a, $b] = Companies::two();
     $id = People::create($a, 'Jan Dvořák', '+420777000001');
@@ -259,6 +282,7 @@ it('záznamy jdou číst jen v kontextu firmy aktéra', function () {
     expect(fn () => CompanyContext::run($b->id, fn () => $kinds->read("probe/{$id}", Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
         ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->list($kinds->query('probe'), Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
         ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->search(new TextQuery('dvorak'), $kinds->query('probe'), Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
+        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->row("probe/{$id}", Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
         ->and(fn () => $kinds->read("probe/{$id}", Actor::system($a->id)))->toThrow(LogicException::class)
         ->and(ProbeRecordKind::$reads)->toBe(0);
 });

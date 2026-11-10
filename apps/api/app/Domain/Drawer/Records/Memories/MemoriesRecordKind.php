@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
@@ -19,6 +20,7 @@ use App\Domain\Memories\MemorySubject;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `memories` (#851): co si Bára pamatuje (CONTEXT: Paměť), aby šlo dohledat „co jsem
@@ -124,6 +126,11 @@ final readonly class MemoriesRecordKind implements RecordKind
         ];
     }
 
+    public function rowOf(Model $record): RecordRow
+    {
+        return $this->row($record, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -186,12 +193,16 @@ final readonly class MemoriesRecordKind implements RecordKind
         return $subject;
     }
 
-    /** Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li platnost. */
+    /**
+     * Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li
+     * platnost. Do věty jde text paměti.
+     */
     private function row(Memory $memory, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
+            new Mention((string) $memory->text),
             implode(', ', array_filter([$memory->person?->shownName() ?? $memory->job?->title, $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at?->toImmutable()->setTimezone($timezone->name),
         );

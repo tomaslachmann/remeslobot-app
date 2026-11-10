@@ -217,7 +217,7 @@ it('věta stavu: na tahu je řemeslník, pak zákazník s časem termínu, pak s
     $jobs = [
         'enquiry' => drawerRecordsJob($this, 'Podlaha 2026'),
         'quoted' => drawerRecordsJob($this, 'Koupelna 2026', JobStatus::Quoted),
-        'proposed' => drawerRecordsJob($this, 'Obhlídka kuchyně'),
+        'proposed' => drawerRecordsJob($this, 'Obhlídka kuchyně', JobStatus::Quoted),
         'held' => drawerRecordsJob($this, 'Terasa', JobStatus::Quoted),
         'lost' => drawerRecordsJob($this, 'Plot', JobStatus::Quoted),
         'completed' => drawerRecordsJob($this, 'Koupelna 2024', JobStatus::Completed),
@@ -226,7 +226,9 @@ it('věta stavu: na tahu je řemeslník, pak zákazník s časem termínu, pak s
     $proposed = drawerRecordsCalendar($this, $jobs['proposed']);
     $proposed->held($proposed->tradesman(), Appointments::slot('2026-11-11 09:00'));
     $held = drawerRecordsCalendar($this, $jobs['held']);
+    // Nabídnutá zakázka s časem u zákazníka je „Navrženo“; když zároveň něco čeká na řemeslníka, má přednost on.
     $held->held($held->customer(), Appointments::slot('2026-11-12 09:00'));
+    $held->held($held->tradesman(), Appointments::slot('2026-11-16 09:00'));
     $lost = drawerRecordsCalendar($this, $jobs['lost']);
     $lost->held($lost->customer(), Appointments::slot('2026-11-13 09:00'));
     expect(Jobs::run($this->firm, new AdvanceJobStatus($jobs['lost'], JobStatus::Lost, CloseReason::CustomerUnresponsive))->ok())->toBeTrue();

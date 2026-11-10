@@ -4,7 +4,6 @@ namespace Tests\Support\Evals;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 
 /**
  * Společná příprava testů `evals:run`: vlastní složka reportů a testovací databáze jako
@@ -23,28 +22,6 @@ final class EvalRuns
         config(['ai.evals.reports' => $reports, 'ai.evals.database' => DB::scalar('select current_database()')]);
 
         return $reports;
-    }
-
-    /**
-     * Pustí `evals:run` nad jediným případem `$yaml`, který má skončit kódem `$exitCode`; vrátí
-     * jeho první běh z reportu ve složce `$reports`.
-     *
-     * @return array<string, mixed>
-     */
-    public static function runCase(string $reports, string $yaml, int $exitCode): array
-    {
-        $dir = TestDirectories::unique('eval-cases');
-        File::ensureDirectoryExists($dir);
-        File::put($dir.'/a.yaml', $yaml);
-
-        try {
-            // Příkaz běží hned (bez přiřazení), dokud složka s případem existuje.
-            test()->artisan('evals:run', ['--path' => $dir])->assertExitCode($exitCode);
-        } finally {
-            File::deleteDirectory($dir);
-        }
-
-        return self::report($reports)['cases'][0]['results'][0];
     }
 
     /**

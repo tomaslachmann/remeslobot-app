@@ -3,7 +3,6 @@
 namespace App\Domain\Drawer;
 
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
@@ -47,7 +46,7 @@ final class DrawerServiceProvider extends ServiceProvider
         ], self::SECTIONS);
         Sections::bind($this->app, self::SECTIONS);
 
-        $this->app->tag([PeopleRecordKind::class, JobsRecordKind::class, VisitsRecordKind::class, MemoriesRecordKind::class], self::RECORD_KINDS);
+        $this->app->tag([PeopleRecordKind::class, JobsRecordKind::class, VisitsRecordKind::class], self::RECORD_KINDS);
         // Registr má vlastní konstruktor (kontrola hranice druhů), proto vlastní továrna.
         $this->app->singleton(RecordKinds::class, fn (Application $app) => new RecordKinds($app->tagged(self::RECORD_KINDS)));
     }

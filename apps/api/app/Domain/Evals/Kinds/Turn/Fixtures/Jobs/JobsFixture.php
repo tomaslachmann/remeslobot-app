@@ -6,9 +6,11 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
-use App\Domain\Evals\Kinds\Turn\Fixtures\People\SeededPeople;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Jobs\Actions\CreateJob;
+use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\PersonLookup;
+use App\Support\Tenancy\CompanyContext;
 use Closure;
 use LogicException;
 use RuntimeException;
@@ -28,7 +30,7 @@ final readonly class JobsFixture implements Fixture
 {
     public function __construct(
         private Actions $actions,
-        private SeededPeople $people,
+        private PersonLookup $people,
     ) {}
 
     public function name(): string
@@ -54,7 +56,11 @@ final readonly class JobsFixture implements Fixture
 
         return function (TurnWorld $world) use ($jobs): void {
             foreach ($jobs as $job) {
-                $personId = $this->people->idByPhone($world, $job['phone'], 'zakázky z `fixtures.jobs`');
+                try {
+                    $personId = CompanyContext::run($world->companyId, fn () => $this->people->byIdentifier('phone', $job['phone'])?->id);
+                } catch (InvalidIdentifier $invalid) {
+                    throw new RuntimeException("Telefon zakázky z `fixtures.jobs` není platný: {$invalid->getMessage()}", previous: $invalid);
+                }
                 if ($personId === null) {
                     throw new RuntimeException("Zakázka z `fixtures.jobs` nemá zákazníka s telefonem {$job['phone']} z `fixtures.people`.");
                 }

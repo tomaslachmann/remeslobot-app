@@ -151,8 +151,6 @@ fixtures:
     - {name: Jana Nováková, phone: '+420777123456'}
   jobs:
     - {phone: '+420777123456', title: Oprava kotle}
-  memories:                    # co si Bára už pamatuje: s `phone` o člověku výše, bez něj bez vazby; zapíše je řemeslník z `member`
-    - {phone: '+420777123456', text: 'Zvonit dvakrát, mají psa.'}
   appointments:                # domluvené termíny řemeslníka; `job` = pořadí zakázky, `at` relativně k běhu (formát PHP, pásmo firmy)
     - {job: 0, at: 'tomorrow 09:00', minutes: 60}
     - {job: 0, at: '-10 days 09:00'}   # proběhlá návštěva

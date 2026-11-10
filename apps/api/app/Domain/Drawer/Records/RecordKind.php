@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Druh záznamu šuplíku (CONTEXT: Druh záznamu, #842): lidé, zakázky, návštěvy, paměť, později
- * doklady a platby. Každý druh je modul ve vlastní podsložce a sám říká, jak se v něm hledá, podle
+ * Druh záznamu šuplíku (CONTEXT: Druh záznamu, #842): lidé, zakázky, návštěvy, později doklady,
+ * platby, paměť. Každý druh je modul ve vlastní podsložce a sám říká, jak se v něm hledá, podle
  * čeho se filtruje, jak vypadá řádek výsledku, jak se čte celý záznam a co se z něj vyřazuje.
  *
  * Záznamy se čtou jen přes {@see RecordKinds} (`search`, `list`, `read`): registr vezme

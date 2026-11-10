@@ -20,7 +20,7 @@ export type DrawerRead<T> = {
  * Klíč čtení ze šuplíku firmy `companyId` v cache: klíč šuplíku přihlášeného uživatele a za ním
  * `tail`. Co zneplatní šuplík, zneplatní i všechno, co se z něj čte.
  */
-export function useDrawerKey(companyId: string, tail: QueryKey = []): QueryKey {
+export function useDrawerKey(companyId: string, tail: QueryKey): QueryKey {
   const session = useSessionState();
 
   return [...drawerKey(session.status === 'signedIn' ? session.me.id : null, companyId), ...tail];

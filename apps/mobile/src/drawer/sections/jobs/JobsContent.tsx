@@ -46,8 +46,8 @@ type ListProps = {
 /**
  * Seznam zakázek nad daty odkudkoli (přihrádka, Storybook), v pořadí ze serveru: řadí se podle
  * data, nikdy podle důležitosti. Řádek nese název, zákazníka s místem a vpravo slovo stavu
- * (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“) a je tlačítko do detailu zakázky. Další stránku načte tlačítko pod
- * seznamem, ne skryté gesto; dokud běží jakékoli čtení, tlačítko pracuje a další ťuknutí nepustí.
+ * (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“) a je tlačítko do detailu zakázky.
+ * Další stránku načte tlačítko pod seznamem, ne skryté gesto; dokud běží jakékoli čtení, tlačítko pracuje a další ťuknutí nepustí.
  * Když další stránka spadne, Bára to řekne přímo u tlačítka (čtečce se věta ohlásí) a tlačítko
  * „Zkusit znovu“ načte tutéž stránku; co už je vidět, zůstává.
  *

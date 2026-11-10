@@ -51,7 +51,8 @@ type ViewProps = {
 
 /**
  * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět do Zakázek, název,
- * zákazník s místem, stav slovem s datem založení, kroky (starší návštěvy, které server neposlal, řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte.
+ * zákazník s místem, stav slovem s datem založení, kroky (starší návštěvy, které server neposlal,
+ * řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte.
  * Dokud zakázka nepřišla, je vidět jen pilulka zpět a stav čtení. „Do místnosti“ je dole na palec
  * a jen u zakázky, jejíž zákazník místnost má (`room_id`); dokud zákazník nenapsal, není kam jít.
  *

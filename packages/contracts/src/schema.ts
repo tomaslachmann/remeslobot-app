@@ -647,7 +647,8 @@ export interface paths {
          * @description Je to totéž zapomenutí jako „tohle zapomeň“ v rozhovoru (nástroj `forget_memory`): text paměti
          *     i jejích starších znění zmizí a Bára ji příště neví. Zapomenout jde jen to, co přihlášený
          *     řemeslník ve výpisu paměti vidí; zapomenutá paměť, paměť o kolegovi ani paměť jiné firmy
-         *     neexistuje (404). Opakovaný požadavek se stejným klíčem nic znovu neprovede.
+         *     neexistuje (404). Opakovaný požadavek se stejným klíčem nic znovu neprovede; týž klíč u jiné paměti
+         *     je odmítnutí `idempotency_key_reused`.
          */
         post: operations["companies.memories.forget"];
         delete?: never;

@@ -30,7 +30,8 @@ final class MemoryController extends Controller
      * Je to totéž zapomenutí jako „tohle zapomeň“ v rozhovoru (nástroj `forget_memory`): text paměti
      * i jejích starších znění zmizí a Bára ji příště neví. Zapomenout jde jen to, co přihlášený
      * řemeslník ve výpisu paměti vidí; zapomenutá paměť, paměť o kolegovi ani paměť jiné firmy
-     * neexistuje (404). Opakovaný požadavek se stejným klíčem nic znovu neprovede.
+     * neexistuje (404). Opakovaný požadavek se stejným klíčem nic znovu neprovede; týž klíč u jiné paměti
+     * je odmítnutí `idempotency_key_reused`.
      *
      * @throws Rejection
      */
@@ -38,11 +39,17 @@ final class MemoryController extends Controller
     {
         $actor = Actor::tradesman(strtolower($company), UserContext::active());
         $key = RequireIdempotencyKey::key($request);
-        // Opakování po zapomenutí: paměť už Bára nedrží, výsledek je uložený u klíče.
-        $result = $actions->completed($actor, ForgetMemory::class, $key);
+        $action = new ForgetMemory(strtolower($memory));
+        /** @var array<string, mixed> $input */
+        $input = get_object_vars($action);
+        // Opakování po zapomenutí: paměť už Bára nedrží, výsledek je uložený u klíče. Týž klíč
+        // u jiné paměti je jiný požadavek (`idempotency_key_reused`), ne opakování.
+        $result = $actions->completedWith($actor, ForgetMemory::class, $key, $input);
         if ($result === null) {
-            $id = $held->id((new RecordAddress(MemoriesRecordKind::NAME, strtolower($memory)))->toString(), $actor) ?? throw new NotFoundHttpException;
-            $result = $actions->run($actor, new ForgetMemory($id), $key);
+            if ($held->id((new RecordAddress(MemoriesRecordKind::NAME, $action->memoryId))->toString(), $actor) === null) {
+                throw new NotFoundHttpException;
+            }
+            $result = $actions->run($actor, $action, $key);
         }
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);

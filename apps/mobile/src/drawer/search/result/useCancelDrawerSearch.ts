@@ -31,14 +31,14 @@ export function useCancelDrawerSearch(companyId: string, searchId: string): Draw
   const online = useOnline();
   const client = useQueryClient();
   const keep = useKeepDrawerSearch(companyId);
-  const key = useDrawerSearchKey(companyId, searchId);
+  const readKey = useDrawerSearchKey(companyId, searchId);
   const { mutate, isPending, error } = useIdempotentMutation((key) =>
     answer(api.POST('/companies/{company}/drawer/searches/{search}/cancel', { params: { path: { company: companyId, search: searchId }, header: key.headers() } })),
   );
 
   const done = async (search: DrawerSearch) => {
     // Čtení, které začalo před zrušením, by svou opožděnou odpovědí přepsalo uložené hledání starším stavem.
-    await client.cancelQueries({ queryKey: key });
+    await client.cancelQueries({ queryKey: readKey });
     keep(search);
     // Hledání, které mezitím skončilo, se nezmění a ukáže se jeho odpověď; zrušení se neohlašuje.
     if (search.state === 'cancelled') announce(drawerTexts.search.cancelled);

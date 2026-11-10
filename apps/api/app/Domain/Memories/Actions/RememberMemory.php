@@ -7,9 +7,11 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Memories\Events\MemoryRemembered;
+use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
@@ -103,6 +105,16 @@ final readonly class RememberMemory implements Action, CustomerNever, Forgettabl
         ]);
 
         return ['memory_id' => $memory->id, 'supersedes_id' => $superseded?->id];
+    }
+
+    /**
+     * Paměť, kterou akce s tímto výsledkem zapsala, i když ji Bára mezitím přestala držet: zbyla
+     * kostra, která dál říká, k čemu paměť patřila. Slouží potvrzení zápisu tomu, kdo zapsal;
+     * co Bára drží a smí si vybavit, čte jen {@see HeldMemories}.
+     */
+    public static function written(Result $result): Memory
+    {
+        return Memory::query()->whereKey($result->data['memory_id'] ?? null)->firstOrFail();
     }
 
     /**

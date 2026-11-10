@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Domain\Memories;
+
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Posluchač paměti (CONTEXT: Paměť; návrh vybavování v #285): před kým Bára mluví, a tedy co si
+ * před ním smí vybavit. Každý posluchač nese svou hranici sám; co Bára drží, pro něj čte jen
+ * {@see HeldMemories}, takže viditelnost paměti je napsaná jen tady.
+ *
+ * Paměť o řemeslníkovi patří jednomu členovi firmy a slyší ji jen on (zakladatel 10. 11. 2026:
+ * „Ano, jen on sám“): vlastník ani kolega ne, zákazník nikdy.
+ */
+final readonly class MemoryAudience
+{
+    /** Původ, se kterým paměť smí zaznít před zákazníkem: řekl ji řemeslník, nebo ji potvrdil. */
+    private const array BEFORE_CUSTOMER = [MemoryOrigin::Said->value, MemoryOrigin::FromCustomer->value];
+
+    /**
+     * @param  Closure(Builder<Memory>): Builder<Memory>  $boundary
+     */
+    private function __construct(private Closure $boundary) {}
+
+    /** Člen firmy `$userId`: paměť firmy a z pamětí o řemeslníkovi jen ta o něm. */
+    public static function member(string $userId): self
+    {
+        return new self(static fn (Builder $memories): Builder => $memories->where(
+            static fn (Builder $heard) => $heard->where('subject_type', '!=', MemorySubject::Tradesman->value)->orWhere('user_id', strtolower($userId)),
+        ));
+    }
+
+    /** Firma bez konkrétního člena: paměť firmy, o žádném řemeslníkovi nic. */
+    public static function firm(): self
+    {
+        return new self(static fn (Builder $memories): Builder => $memories->where('subject_type', '!=', MemorySubject::Tradesman->value));
+    }
+
+    /**
+     * Zákazník `$personId`: jen fakta o něm a o jeho zakázkách, která řemeslník řekl nebo
+     * potvrdil. Co si Bára všimla sama nebo ví ze seznámení, před zákazníkem nezazní (zakladatel
+     * 10. 11. 2026: „Až po potvrzení“), stejně jako zvyky řemeslníka a paměť bez vazby.
+     * Zákazník, o kterém se neví, kdo je (`null`: skryté číslo, místnost bez člověka), neslyší nic.
+     */
+    public static function customer(?string $personId): self
+    {
+        if ($personId === null) {
+            return self::none();
+        }
+
+        return new self(static fn (Builder $memories): Builder => $memories
+            ->where('kind', MemoryKind::Fact->value)
+            ->whereIn('origin', self::BEFORE_CUSTOMER)
+            ->where(static fn (Builder $about) => $about
+                ->where('person_id', strtolower($personId))
+                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', strtolower($personId)))));
+    }
+
+    /** Nikdo: žádná paměť. */
+    public static function none(): self
+    {
+        return new self(static fn (Builder $memories): Builder => $memories->whereRaw('false'));
+    }
+
+    /**
+     * Zúží paměti na ty, které posluchač smí slyšet. Volá jen {@see HeldMemories}.
+     *
+     * @param  Builder<Memory>  $memories
+     * @return Builder<Memory>
+     */
+    public function hears(Builder $memories): Builder
+    {
+        return ($this->boundary)($memories);
+    }
+}

@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
@@ -68,7 +69,13 @@ final readonly class CustomerMode implements ScriptedMode
     /** Rozsah dává zákazník místnosti, ne nástroj (review #348 S2). */
     public function scope(AssistantTurn $turn): TurnScope
     {
-        return TurnScope::customer(CompanyContext::run($turn->companyId, fn () => RoomCustomer::of($turn->subjectId)));
+        return TurnScope::customer($this->customer($turn));
+    }
+
+    /** Mluví se zákazníkem místnosti: z paměti jen potvrzená fakta o něm a jeho zakázkách. */
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return MemoryAudience::customer($this->customer($turn));
     }
 
     public function toolCallLimit(): int
@@ -276,4 +283,10 @@ final readonly class CustomerMode implements ScriptedMode
     }
 
     public function afterFallback(AssistantTurn $turn): void {}
+
+    /** Zákazník místnosti tahu; `null` = místnost bez člověka. */
+    private function customer(AssistantTurn $turn): ?string
+    {
+        return CompanyContext::run($turn->companyId, fn () => RoomCustomer::of($turn->subjectId));
+    }
 }

@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
 
@@ -64,6 +65,11 @@ final class TradesmanTestMode implements TurnMode
     public function scope(AssistantTurn $turn): TurnScope
     {
         return TurnScope::byTool();
+    }
+
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return self::$actsFor === null ? MemoryAudience::firm() : MemoryAudience::member(self::$actsFor);
     }
 
     public function toolCallLimit(): int

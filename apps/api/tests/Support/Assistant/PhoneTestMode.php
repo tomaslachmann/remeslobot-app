@@ -19,6 +19,7 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
@@ -64,6 +65,11 @@ final readonly class PhoneTestMode implements ScriptedMode
     public function scope(AssistantTurn $turn): TurnScope
     {
         return $this->customer->scope($turn);
+    }
+
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return $this->customer->memoryAudience($turn);
     }
 
     public function toolCallLimit(): int

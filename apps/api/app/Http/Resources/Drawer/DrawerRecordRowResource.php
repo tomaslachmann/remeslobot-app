@@ -10,18 +10,19 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Řádek záznamu šuplíku, stejný pro každý druh i místo, kde ho aplikace dostane (výpis přihrádky,
  * záznamy pod větou hledání): adresa, podle které jde záznam přečíst celý (`druh/id`), to, podle
  * čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má (stav zakázky); slovo ke
- * stavu má aplikace.
+ * stavu má aplikace. U člověka je `initial`, iniciála od modelu pro avatar (#458), u paměti `origin`,
+ * odkud to Bára ví; slovo k němu má aplikace.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
- * Stav tam nese jen řádek druhu, který ho má; aplikace dostane vždy celý tvar.
+ * Stav, iniciálu a původ tam nese jen řádek druhu, který je má; aplikace dostane vždy celý tvar.
  *
- * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string} $resource
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null} */
+    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null} */
     public function toArray(Request $request): array
     {
         $row = $this->resource;
@@ -35,6 +36,8 @@ final class DrawerRecordRowResource extends JsonResource
             /** @var string|null */
             'date' => $row['date'],
             'status' => $row['status'] ?? null,
+            'initial' => $row['initial'] ?? null,
+            'origin' => $row['origin'] ?? null,
         ];
     }
 }

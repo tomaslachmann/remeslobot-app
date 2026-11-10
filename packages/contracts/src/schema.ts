@@ -345,7 +345,9 @@ export interface paths {
          *
          *     `kind` je druh záznamu z registru šuplíku a `filters` jeho filtry, třeba
          *     `filters[state]=open` u zakázek: `open` jsou rozdělané, `closed` hotové včetně ztracených
-         *     a zrušených. Řadí se vždy podle času záznamu, nikdy podle důležitosti. `count` je počet všech
+         *     a zrušených, nebo `filters[group]=customers` u lidí: `customers` mají roli zákazníka, `others`
+         *     ji nemají. Řadí se podle času záznamu, nikdy podle důležitosti; lidé i abecedně podle
+         *     příjmení (`filters[order]=alphabetical`). `count` je počet všech
          *     záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
          *     z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
          *     záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), jinak `null`. Neznámý
@@ -378,6 +380,32 @@ export interface paths {
          *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/records/people/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Celý člověk: jména, kontakty, zakázky a místnost
+         * @description Číst ho mohou všichni aktivní členové firmy.
+         *
+         *     `short_name`, `initial` a `name_forms` (pády krátkého jména) jsou data od modelu a můžou být
+         *     `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
+         *     nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
+         *     `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
+         *     „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404.
+         */
+        get: operations["companies.drawer.records.people.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1111,6 +1139,41 @@ export interface components {
             }[];
             room_id: string | null;
         };
+        /** DrawerPersonResource */
+        DrawerPersonResource: {
+            address: string;
+            name: string | null;
+            short_name: string | null;
+            initial: string | null;
+            name_forms: {
+                genitive: string;
+                dative: string;
+                accusative: string;
+                instrumental: string;
+            } | null;
+            identifier: string | null;
+            kind: string;
+            roles: string[];
+            identifiers: {
+                type: string;
+                value: string;
+            }[];
+            unverified_contacts: {
+                type: string;
+                value: string;
+            }[];
+            created_at: string | null;
+            jobs_count: number;
+            jobs: {
+                address: string;
+                title: string;
+                status: components["schemas"]["JobStatus"];
+                /** @enum {string} */
+                state: "open" | "closed";
+                job_site_address: string | null;
+            }[];
+            room_id: string | null;
+        };
         /** DrawerRecordPageResource */
         DrawerRecordPageResource: {
             items: components["schemas"]["DrawerRecordRowResource"][];
@@ -1125,6 +1188,8 @@ export interface components {
             subtitle: string | null;
             date: string | null;
             status: string | null;
+            initial: string | null;
+            origin: string | null;
         };
         /** DrawerResource */
         DrawerResource: {
@@ -2365,6 +2430,8 @@ export interface operations {
                 kind: string;
                 cursor?: string;
                 "filters[role]"?: string;
+                "filters[group]"?: string;
+                "filters[order]"?: string;
                 "filters[person_id]"?: string;
                 "filters[status]"?: string;
                 "filters[state]"?: string;
@@ -2423,6 +2490,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerJobResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.drawer.records.people.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerPersonResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerPersonResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

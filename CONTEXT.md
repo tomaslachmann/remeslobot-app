@@ -629,7 +629,7 @@ _Avoid_: pravidlo, dohoda
 **Paměť**:
 Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo.
 _Kód_: Memory, MemoryAudience (posluchač paměti), Recollection (co se parťákovi vybavilo)
-_Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené
+_Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené (platí pro název pojmu; nadpis „Co si pamatuju“ u člověka v šuplíku je Bára v první osobě, rozhodnutí zakladatele 4. 11. 2026)
 
 **Diktát**:
 Hlasový nebo textový vstup řemeslníka, ze kterého vznikne blok (faktura, nabídka, výměra…) nebo zpráva zákazníkovi. Co řemeslník napíše zákazníkovi sám, diktát není.

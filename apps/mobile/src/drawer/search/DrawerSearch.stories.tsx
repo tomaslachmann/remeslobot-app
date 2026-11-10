@@ -15,7 +15,7 @@ import type { DrawerSearch, DrawerSearchState } from './result/useDrawerSearch';
  */
 const noop = () => undefined;
 
-const record = (address: string, title: string, subtitle: string | null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status });
+const record = (address: string, title: string, subtitle: string | null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status, initial: null, origin: null });
 
 const asked: DrawerSearch = { id: 'storybook', question: 'Novák faktury', section: 'documents', state: 'searching', status_text: null, answer: null };
 const answered: DrawerSearch = {

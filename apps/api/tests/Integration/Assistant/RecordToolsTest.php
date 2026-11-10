@@ -295,7 +295,7 @@ it('list_records s filtrem mimo schéma druhu je chyba s povolenými poli a nic 
     $cursor = RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'people', 'cursor' => 'neni-kurzor']);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toContain('Povolená pole: role.')->toContain('nic se nenačetlo')
+        ->and($result['text'])->toContain('Povolená pole: role, group, order.')->toContain('nic se nenačetlo')
         ->and($cursor['error'])->toBeTrue()
         ->and($cursor['text'])->toContain('Kurzor není z předchozí stránky');
 });
@@ -318,7 +318,7 @@ it('list_records s filtrem mimo schéma druhu do šuplíku vůbec nesáhne: žá
     $listed = RecordTools::call($run, ListRecordsTool::NAME, ['kind' => 'people']);
 
     expect($refused->isError)->toBeTrue()
-        ->and($refused->text)->toContain('Povolená pole: role.')
+        ->and($refused->text)->toContain('Povolená pole: role, group, order.')
         ->and($refusedReads)->toBe([])
         ->and($listed->isError)->toBeFalse()
         ->and($reads)->not->toBeEmpty();

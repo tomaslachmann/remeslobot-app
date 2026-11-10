@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Drawer;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerJobResource;
+use App\Http\Resources\Drawer\DrawerPersonResource;
 use App\Http\Resources\Drawer\DrawerRecordPageResource;
 use App\Support\Tenancy\UserContext;
 use LogicException;
@@ -33,7 +36,9 @@ final class DrawerRecordsController extends Controller
      *
      * `kind` je druh záznamu z registru šuplíku a `filters` jeho filtry, třeba
      * `filters[state]=open` u zakázek: `open` jsou rozdělané, `closed` hotové včetně ztracených
-     * a zrušených. Řadí se vždy podle času záznamu, nikdy podle důležitosti. `count` je počet všech
+     * a zrušených, nebo `filters[group]=customers` u lidí: `customers` mají roli zákazníka, `others`
+     * ji nemají. Řadí se podle času záznamu, nikdy podle důležitosti; lidé i abecedně podle
+     * příjmení (`filters[order]=alphabetical`). `count` je počet všech
      * záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
      * z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
      * záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), jinak `null`. Neznámý
@@ -61,25 +66,44 @@ final class DrawerRecordsController extends Controller
      */
     public function job(string $company, string $job): DrawerJobResource
     {
-        $record = $this->jobRecord($job, $this->reader($company)) ?? throw new NotFoundHttpException;
+        $record = $this->record(JobsRecordKind::NAME, $job, $this->reader($company)) ?? throw new NotFoundHttpException;
 
         // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
         return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job))]);
     }
 
     /**
-     * Zakázka podle ID z cesty přes registr druhů; `null`, když ji čtenář nemá. Adresu skládá kód
-     * z druhu a UUID, takže odmítnutí registru tu je chyba, ne odpověď řemeslníkovi (kontrakt u
-     * detailu 422 nemá).
+     * Celý člověk: jména, kontakty, zakázky a místnost.
+     *
+     * Číst ho mohou všichni aktivní členové firmy.
+     *
+     * `short_name`, `initial` a `name_forms` (pády krátkého jména) jsou data od modelu a můžou být
+     * `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
+     * nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
+     * `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
+     * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404.
+     */
+    public function person(string $company, string $person): DrawerPersonResource
+    {
+        $record = $this->record(PeopleRecordKind::NAME, $person, $this->reader($company)) ?? throw new NotFoundHttpException;
+
+        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
+        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson(strtolower($person))]);
+    }
+
+    /**
+     * Záznam druhu `$kind` podle ID z cesty přes registr druhů; `null`, když ho čtenář nemá. Adresu
+     * skládá kód z druhu a UUID, takže odmítnutí registru tu je chyba, ne odpověď řemeslníkovi
+     * (kontrakt u detailu 422 nemá).
      *
      * @return array<string, mixed>|null
      */
-    private function jobRecord(string $job, Actor $reader): ?array
+    private function record(string $kind, string $id, Actor $reader): ?array
     {
         try {
-            return $this->kinds->read((new RecordAddress(JobsRecordKind::NAME, $job))->toString(), $reader);
+            return $this->kinds->read((new RecordAddress($kind, $id))->toString(), $reader);
         } catch (Rejection $rejection) {
-            throw new LogicException('Zakázku ze šuplíku nešlo přečíst: '.$rejection->getMessage(), previous: $rejection);
+            throw new LogicException('Záznam ze šuplíku nešlo přečíst: '.$rejection->getMessage(), previous: $rejection);
         }
     }
 

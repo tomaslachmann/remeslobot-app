@@ -21,8 +21,9 @@ use LogicException;
  * Dotaz na záznamy jednoho druhu: filtry, směr, limit a kurzor. Vzniká jen přes {@see of()}
  * (běžně {@see RecordKinds::query()}), takže filtry vždy odpovídají schématu druhu.
  *
- * Výpis je vždy podle času záznamu, od nejnovějšího nebo od nejstaršího; podle čeho se čas
- * bere, říká druh ({@see page()}). Hledání textem řadí podle shody ({@see top()}).
+ * Výpis je podle času záznamu, od nejnovějšího nebo od nejstaršího; podle čeho se čas bere, říká
+ * druh ({@see page()}), a druh se může nabídnout i abecedně ({@see ascending()}). Hledání textem
+ * řadí podle shody ({@see top()}).
  */
 final readonly class RecordQuery
 {
@@ -68,6 +69,12 @@ final readonly class RecordQuery
         }
 
         return new self($kind, $filters, $newestFirst, max(1, min($limit, self::MAX_LIMIT)), $cursor);
+    }
+
+    /** Tentýž dotaz vzestupně, pro výpis, který nejde od nejnovějšího (abecední výpis lidí). */
+    public function ascending(): self
+    {
+        return new self($this->kind, $this->filters, false, $this->limit, $this->cursor);
     }
 
     /** Hodnota filtru, `null` když ho dotaz nemá. */

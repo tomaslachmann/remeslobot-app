@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Records\PriceList;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
@@ -15,7 +16,6 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
-use App\Domain\Documents\Totals\SpokenAmount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 

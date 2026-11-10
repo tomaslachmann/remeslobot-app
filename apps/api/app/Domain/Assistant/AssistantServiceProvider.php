@@ -90,6 +90,13 @@ use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
+use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -142,6 +149,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Nástroje parťáka ({@see TurnTool}); katalog v1 přinese #104. */
     public const string TOOLS = 'assistant.tools';
 
+    /** Subjekty paměti nástroje `remember` ({@see RememberSubject}). */
+    public const string REMEMBER_SUBJECTS = 'assistant.remember_subjects';
+
     /** Druhy tvrzení v `reply_customer` ({@see ClaimKind}). */
     public const string CLAIM_KINDS = 'assistant.claim_kinds';
 
@@ -164,9 +174,10 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, RememberTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class,
         ], self::TOOLS);
+        $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class], self::CLAIM_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
@@ -181,6 +192,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
+        RememberSubjects::bind($this->app, self::REMEMBER_SUBJECTS);
         ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         TurnSources::bind($this->app, self::SOURCES);

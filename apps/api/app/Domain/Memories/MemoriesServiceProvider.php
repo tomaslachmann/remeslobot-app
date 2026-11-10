@@ -10,7 +10,7 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul paměti (CONTEXT: Paměť): zápis, oprava a zapomenutí (#284).
  *
- * TODO(#872): nástroj `remember` v režimu `tradesman`. TODO(#873): paměť z poznámky od zákazníka.
+ * Řemeslník ji Báře říká v rozhovoru nástrojem `remember` (#872). TODO(#873): paměť z poznámky od zákazníka.
  * TODO(#285): vybavování podle režimu a zapomenutí větou v rozhovoru.
  */
 final class MemoriesServiceProvider extends ServiceProvider

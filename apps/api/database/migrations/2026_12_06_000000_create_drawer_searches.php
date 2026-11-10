@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\Schema;
  * (`null` = celý šuplík), a co mu na ni Bára odpověděla. Odpověď zůstává u hledání, do rozhovoru
  * nejde (zakladatel 4. 11. 2026). Patří firmě (RLS, složený cizí klíč na členství, ADR 0038)
  * a jen tomu, kdo se ptal (`CompanyTable::ownedByUser`): odpověď může nést i to, co si Bára
- * pamatuje jen o něm (zakladatel 10. 11. 2026: „Ano, jen on sám“). Zapisuje se jen akcí v `Actions::run`. `turn_id` je jen stopa bez cizího klíče: tahy jsou
- * technický log s vlastní retencí. Tah nad hledáním běží v režimu `drawer_search`.
+ * pamatuje jen o něm (zakladatel 10. 11. 2026: „Ano, jen on sám“). Zapisuje se jen akcí
+ * v `Actions::run`. `turn_id` je jen stopa bez cizího klíče: tahy jsou technický log s vlastní
+ * retencí. Tah nad hledáním běží v režimu `drawer_search`.
  */
 return new class extends Migration
 {

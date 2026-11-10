@@ -141,7 +141,8 @@ final readonly class DrawerSearchMode implements TurnMode
 
     /**
      * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji. Odpověď se
-     * nestreamuje, přijde celá. Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství
+     * nestreamuje, přijde celá. Větu se zástupným místem jako stav nezapíše, zůstane ten předchozí.
+     * Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství
      * mezitím skončilo, za toho se Bára ani neptá modelu.
      */
     public function stream(AssistantTurn $turn): Closure
@@ -159,6 +160,11 @@ final readonly class DrawerSearchMode implements TurnMode
 
             if ($event instanceof ToolCallStart && $status !== '') {
                 $written = '';
+
+                // Zástupné místo ve stavu nemá kdo doplnit (jako ve `finish()`): řemeslník by četl `{ref:1}`.
+                if ((new ClaimText($status, [], AnswerSearchTool::KEY))->violation() !== null) {
+                    return;
+                }
 
                 try {
                     $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInputId, $turn->id, $status));

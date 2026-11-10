@@ -402,7 +402,8 @@ export interface paths {
          *     `question` je otázka, jak ji napsal nebo nadiktoval, `section` přihrádka, ve které u toho
          *     je; bez ní se ptá z celého šuplíku. Odpověď je založené hledání ve stavu `searching`;
          *     Bára odpovídá na pozadí a aplikace se na stav ptá přes `GET …/drawer/searches/{search}`.
-         *     Opakovaný požadavek se stejným klíčem vrátí totéž hledání a druhé nezaloží.
+         *     Opakovaný požadavek se stejným klíčem druhé hledání nezaloží a vrátí to první tak, jak je
+         *     na tom teď: když Bára mezitím odpověděla, už ve stavu `done` s její větou.
          */
         post: operations["companies.drawer.searches.start"];
         delete?: never;
@@ -1140,15 +1141,7 @@ export interface components {
             status_text: string | null;
             answer: {
                 sentence: string;
-                /** @description Řádky záznamů pod větou: adresa (`druh/id`), druh, název, podtitul, čas záznamu a stav u druhu, který ho má. */
-                records: {
-                    address: string;
-                    kind: string;
-                    title: string;
-                    subtitle: string | null;
-                    date: string | null;
-                    status: string | null;
-                }[];
+                records: components["schemas"]["DrawerRecordRowResource"][];
             } | null;
         };
         /**
@@ -1159,7 +1152,7 @@ export interface components {
          *     | `searching` <br/> Bára hledá. |
          *     | `done` <br/> Bára odpověděla. |
          *     | `failed` <br/> Bára to nedohledala: u hledání je věta, ať to řemeslník zkusí říct jinak. |
-         *     | `cancelled` <br/> Řemeslník hledání zrušil. TODO(#924): zrušení (`cancelled_at` i tenhle stav) nastavuje až akce `CancelDrawerSearch`. |
+         *     | `cancelled` <br/> Řemeslník hledání zrušil. |
          * @enum {string}
          */
         DrawerSearchState: "searching" | "done" | "failed" | "cancelled";

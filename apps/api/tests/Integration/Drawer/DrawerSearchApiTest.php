@@ -72,6 +72,7 @@ it('otázka z přihrádky Lidé: hledání vznikne, Bára hledá a po tahu má �
     FakeModel::swap([Reply::withToolCall(AnswerSearchTool::NAME, ['text' => 'Máš, je to {ref:1}.', 'refs' => [['address' => "people/{$person}"]]], text: 'Kouknu se do lidí.', id: 'call_answer')]);
     $pending = drawerSearchTurn($this);
     $answered = drawerSearchRead($this, $id)->assertOk();
+    $listed = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records?kind=people")->assertOk();
 
     ApiContract::matches($started, 'POST', '/companies/{company}/drawer/searches');
     ApiContract::matches($waiting, 'GET', '/companies/{company}/drawer/searches/{search}');
@@ -88,6 +89,8 @@ it('otázka z přihrádky Lidé: hledání vznikne, Bára hledá a po tahu má �
         ->and($answered->json('answer.sentence'))->toBe('Máš, je to Jana Horáková.')
         ->and($answered->json('answer.records'))->toHaveCount(1)
         ->and($answered->json('answer.records.0'))->toMatchArray(['address' => "people/{$person}", 'kind' => 'people', 'title' => 'Jana Horáková', 'status' => null])
+        // Řádek pod větou je tentýž řádek, jaký dává výpis přihrádky.
+        ->and($answered->json('answer.records.0'))->toBe($listed->json('items.0'))
         ->and(array_keys($answered->json('answer.records.0')))->toBe(['address', 'kind', 'title', 'subtitle', 'date', 'status']);
 });
 
@@ -114,11 +117,17 @@ it('jeden stisk je jedno hledání a jeden tah: opakování se stejným klíčem
     FakeModel::swap([Reply::withText('Naposledy v září.')]);
     $pending = drawerSearchTurn($this);
 
+    // Opakování po odpovědi (telefon o první odpověď přišel) vrátí hledání, jak je na tom teď.
+    $late = drawerSearchStart($this, ['question' => 'Kdy jsem byl u Nováka?', 'section' => 'days'], $key)->assertOk();
+    ApiContract::matches($late, 'POST', '/companies/{company}/drawer/searches');
+
     expect($again->json())->toBe($first->json())
         ->and($keyless->json('errors'))->toHaveKey('Idempotency-Key')
-        ->and(drawerSearchRows())->toBe(1)
         ->and($pending)->toBeFalse()
+        ->and([$late->json('id'), $late->json('state'), $late->json('answer')])->toBe([$first->json('id'), 'done', ['sentence' => 'Naposledy v září.', 'records' => []]])
+        ->and(drawerSearchRows())->toBe(1)
         ->and(Turns::all(Companies::find($this->company)))->toHaveCount(1);
+    Queue::assertPushed(RunAssistantTurn::class, 1);
 });
 
 it('hledání vidí jen ten, kdo se ptal: jiná firma i kolega z téže firmy dostanou 404', function () {

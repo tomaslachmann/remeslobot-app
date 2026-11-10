@@ -1142,7 +1142,7 @@
         "/companies/{company}/drawer/searches": {
             "post": {
                 "operationId": "companies.drawer.searches.start",
-                "description": "Pt\u00e1t se mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`question` je ot\u00e1zka, jak ji napsal nebo nadiktoval, `section` p\u0159ihr\u00e1dka, ve kter\u00e9 u toho\nje; bez n\u00ed se pt\u00e1 z cel\u00e9ho \u0161upl\u00edku. Odpov\u011b\u010f je zalo\u017een\u00e9 hled\u00e1n\u00ed ve stavu `searching`;\nB\u00e1ra odpov\u00edd\u00e1 na pozad\u00ed a aplikace se na stav pt\u00e1 p\u0159es `GET \u2026/drawer/searches/{search}`.\nOpakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem vr\u00e1t\u00ed tot\u00e9\u017e hled\u00e1n\u00ed a druh\u00e9 nezalo\u017e\u00ed.",
+                "description": "Pt\u00e1t se mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`question` je ot\u00e1zka, jak ji napsal nebo nadiktoval, `section` p\u0159ihr\u00e1dka, ve kter\u00e9 u toho\nje; bez n\u00ed se pt\u00e1 z cel\u00e9ho \u0161upl\u00edku. Odpov\u011b\u010f je zalo\u017een\u00e9 hled\u00e1n\u00ed ve stavu `searching`;\nB\u00e1ra odpov\u00edd\u00e1 na pozad\u00ed a aplikace se na stav pt\u00e1 p\u0159es `GET \u2026/drawer/searches/{search}`.\nOpakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem druh\u00e9 hled\u00e1n\u00ed nezalo\u017e\u00ed a vr\u00e1t\u00ed to prvn\u00ed tak, jak je\nna tom te\u010f: kdy\u017e B\u00e1ra mezit\u00edm odpov\u011bd\u011bla, u\u017e ve stavu `done` s jej\u00ed v\u011btou.",
                 "summary": "\u0158emesln\u00edk se zept\u00e1 B\u00e1ry z li\u0161ty v \u0160upl\u00edku",
                 "tags": [
                     "DrawerSearch"
@@ -3821,46 +3821,8 @@
                             },
                             "records": {
                                 "type": "array",
-                                "description": "\u0158\u00e1dky z\u00e1znam\u016f pod v\u011btou: adresa (`druh/id`), druh, n\u00e1zev, podtitul, \u010das z\u00e1znamu a stav u druhu, kter\u00fd ho m\u00e1.",
                                 "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "address": {
-                                            "type": "string"
-                                        },
-                                        "kind": {
-                                            "type": "string"
-                                        },
-                                        "title": {
-                                            "type": "string"
-                                        },
-                                        "subtitle": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "date": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "status": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        }
-                                    },
-                                    "required": [
-                                        "address",
-                                        "kind",
-                                        "title",
-                                        "subtitle",
-                                        "date",
-                                        "status"
-                                    ]
+                                    "$ref": "#/components/schemas/DrawerRecordRowResource"
                                 }
                             }
                         },
@@ -3882,7 +3844,7 @@
             },
             "DrawerSearchState": {
                 "type": "string",
-                "description": "Jak je na tom hled\u00e1n\u00ed v \u0161upl\u00edku ({@see DrawerSearch}). Hodnotu hl\u00edd\u00e1 CHECK tabulky.\n| |\n|---|\n| `searching` <br/> B\u00e1ra hled\u00e1. |\n| `done` <br/> B\u00e1ra odpov\u011bd\u011bla. |\n| `failed` <br/> B\u00e1ra to nedohledala: u hled\u00e1n\u00ed je v\u011bta, a\u0165 to \u0159emesln\u00edk zkus\u00ed \u0159\u00edct jinak. |\n| `cancelled` <br/> \u0158emesln\u00edk hled\u00e1n\u00ed zru\u0161il. TODO(#924): zru\u0161en\u00ed (`cancelled_at` i tenhle stav) nastavuje a\u017e akce `CancelDrawerSearch`. |",
+                "description": "Jak je na tom hled\u00e1n\u00ed v \u0161upl\u00edku ({@see DrawerSearch}). Hodnotu hl\u00edd\u00e1 CHECK tabulky.\n| |\n|---|\n| `searching` <br/> B\u00e1ra hled\u00e1. |\n| `done` <br/> B\u00e1ra odpov\u011bd\u011bla. |\n| `failed` <br/> B\u00e1ra to nedohledala: u hled\u00e1n\u00ed je v\u011bta, a\u0165 to \u0159emesln\u00edk zkus\u00ed \u0159\u00edct jinak. |\n| `cancelled` <br/> \u0158emesln\u00edk hled\u00e1n\u00ed zru\u0161il. |",
                 "enum": [
                     "searching",
                     "done",

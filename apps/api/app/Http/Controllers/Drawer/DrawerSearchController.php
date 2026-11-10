@@ -32,7 +32,8 @@ final class DrawerSearchController extends Controller
      * `question` je otázka, jak ji napsal nebo nadiktoval, `section` přihrádka, ve které u toho
      * je; bez ní se ptá z celého šuplíku. Odpověď je založené hledání ve stavu `searching`;
      * Bára odpovídá na pozadí a aplikace se na stav ptá přes `GET …/drawer/searches/{search}`.
-     * Opakovaný požadavek se stejným klíčem vrátí totéž hledání a druhé nezaloží.
+     * Opakovaný požadavek se stejným klíčem druhé hledání nezaloží a vrátí to první tak, jak je
+     * na tom teď: když Bára mezitím odpověděla, už ve stavu `done` s její větou.
      *
      * @throws Rejection
      */

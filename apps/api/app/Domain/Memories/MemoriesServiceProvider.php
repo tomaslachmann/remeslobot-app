@@ -5,7 +5,9 @@ namespace App\Domain\Memories;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
+use App\Domain\Memories\Recall\Subjects\Job\JobRecall;
 use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
+use App\Domain\Memories\Recall\Subjects\Person\PersonRecall;
 use App\Domain\Memories\Recall\Subjects\RecallSubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubjects;
 use App\Domain\Memories\Recall\Subjects\Tradesman\TradesmanRecall;
@@ -18,8 +20,9 @@ use Illuminate\Support\ServiceProvider;
  *
  * Řemeslník ji Báře říká v rozhovoru nástrojem `remember` (#872); co řekl zákazník,
  * si zapamatuje, až když řemeslník u poznámky zvolí „Zapamatovat“ (#873).
- * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901) a tah to nese v prefixu (#915).
- * TODO(#902): při dotyku člověka nebo zakázky. TODO(#903): před zákazníkem.
+ * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901) a tah to nese v prefixu (#915);
+ * co se jí vybaví, až přijde řeč na člověka nebo zakázku, skládá tamtéž (#932).
+ * TODO(#903): před zákazníkem.
  * TODO(#905): zapomenutí větou v rozhovoru.
  */
 final class MemoriesServiceProvider extends ServiceProvider
@@ -34,7 +37,7 @@ final class MemoriesServiceProvider extends ServiceProvider
     {
         MemoryTraces::bind($this->app, self::TRACES);
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
-        $this->app->tag([TradesmanRecall::class, UnboundRecall::class], self::RECALL_SUBJECTS);
+        $this->app->tag([TradesmanRecall::class, UnboundRecall::class, PersonRecall::class, JobRecall::class], self::RECALL_SUBJECTS);
         RecallSubjects::bind($this->app, self::RECALL_SUBJECTS);
     }
 }

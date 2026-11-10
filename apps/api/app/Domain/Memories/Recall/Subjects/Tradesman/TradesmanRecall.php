@@ -2,6 +2,7 @@
 
 namespace App\Domain\Memories\Recall\Subjects\Tradesman;
 
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubject;
@@ -22,5 +23,21 @@ final readonly class TradesmanRecall implements RecallSubject
     public function standing(Builder $held, MemoryAudience $audience): Builder
     {
         return $held->where('subject_type', MemorySubject::Tradesman->value);
+    }
+
+    /** Zvyky řemeslníka má Bára v hlavě pořád, při dotyku se nic dalšího nevybavuje. */
+    public function touchedBy(Builder $held, string $id): null
+    {
+        return null;
+    }
+
+    public function named(Memory $memory): null
+    {
+        return null;
+    }
+
+    public function namedFrom(): array
+    {
+        return [];
     }
 }

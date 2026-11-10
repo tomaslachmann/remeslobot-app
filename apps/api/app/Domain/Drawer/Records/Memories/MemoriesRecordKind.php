@@ -20,6 +20,7 @@ use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemorySubject;
+use App\Domain\Memories\Recall\Subjects\RecallSubjects;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,6 +58,9 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
         self::SUBJECT => 'subject_type',
         self::KIND => 'kind',
     ];
+
+    /** O kom nebo o čem paměť je, říká řádku modul jejího subjektu, stejně jako při vybavování. */
+    public function __construct(private RecallSubjects $subjects) {}
 
     public function name(): string
     {
@@ -208,7 +212,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
             Mention::none(),
-            implode(', ', array_filter([$memory->person?->shownName() ?? $memory->job?->title, $this->validity($memory, $timezone)], is_string(...))) ?: null,
+            implode(', ', array_filter([$this->subjects->nameOf($memory), $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at->setTimezone($timezone->name),
         );
     }

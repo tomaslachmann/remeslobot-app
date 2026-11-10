@@ -78,6 +78,8 @@ final readonly class Recollections
      * Kdo Báře řekl paměti společné firmě: ID paměti => jméno člena, který ji zapsal sám nebo ji
      * Báře řekl. Paměť, o které se to neví, v seznamu chybí.
      *
+     * TODO(#903): jméno dnes dostane každý posluchač; před zákazníkem se autor jmenovat nesmí.
+     *
      * @param  Collection<int, Memory>  $memories
      * @return array<string, string>
      */

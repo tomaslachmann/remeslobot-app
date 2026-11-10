@@ -71,10 +71,10 @@ final class DrawerSearches
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => DrawerSearch::query()->findOrFail($searchId)->caughtUp()));
     }
 
-    /** Řemeslník hledání zrušil (zápis mimo akci, zrušení samo přijde s #924). */
+    /** Hledání je zrušené, ale jeho tah o tom neví (souběh z #924, zápis mimo akci): zastaví ho jen `overtaken()`. */
     public static function cancel(string $searchId): void
     {
-        DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $searchId)->update(['cancelled_at' => now()]);
+        DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $searchId)->update(['state' => 'cancelled', 'cancelled_at' => now()]);
     }
 
     /** Řádek hledání zmizel (zápis mimo akci: mazání hledání zatím nic nedělá). */

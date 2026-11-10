@@ -195,7 +195,7 @@ it('zrušené hledání Bára nezačne a zrušené za běhu nedokončí: nic se 
 
     expect(array_column(Turns::all($scene->company), 'state'))->toBe($turnState === '' ? [] : [$turnState])
         ->and($model->remaining())->toBe($unused)
-        ->and([$read->state, $read->answer, $read->status_text])->toBe([DrawerSearchState::Searching, null, null])
+        ->and([$read->state, $read->answer, $read->status_text])->toBe([DrawerSearchState::Cancelled, null, null])
         ->and($read->cancelled_at)->not->toBeNull()
         ->and(Turns::handoffs($scene->company))->toBe([]);
 })->with([

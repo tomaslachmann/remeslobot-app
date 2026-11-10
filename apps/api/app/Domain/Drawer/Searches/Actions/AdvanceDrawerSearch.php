@@ -90,7 +90,7 @@ final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
         if (! $context->actor->assistsUser() || $context->actor->id !== strtolower($search->user_id)) {
             throw new Rejection('not_search_owner', 'Hledání posouvá jen Bára za toho, kdo se ptal.');
         }
-        if ($search->state !== DrawerSearchState::Searching || $search->cancelled_at !== null) {
+        if ($search->state !== DrawerSearchState::Searching) {
             return ['state' => $search->state->value];
         }
         $search->turn_id = $this->turnId ?? $search->turn_id;

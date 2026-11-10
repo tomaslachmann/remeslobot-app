@@ -210,6 +210,16 @@ it('když to Bára nedohledala, je tu jen její věta, ne prázdný stav, a jde 
   expect(field(shown)?.props.editable).toBe(true);
 });
 
+it('zrušené hledání nemá odpověď: zůstane otázka, jde se zeptat znovu a aplikace se dál neptá', async () => {
+  const shown = await result(searching({ state: 'cancelled' }));
+  await elapse();
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`]);
+  expect(nativeSystem.announcements).toEqual([]);
+  expect(field(shown)?.props.editable).toBe(true);
+  expect(reads(shown)).toHaveLength(1);
+});
+
 it.each([null, 'warehouse'])('u otázky mimo přihrádku, kterou aplikace zná (%s), lišta říká „Hledám v šuplíku…“', async (name) => {
   const shown = await result(searching({ section: name }));
 

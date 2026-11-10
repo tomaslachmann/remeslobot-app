@@ -53,6 +53,8 @@ type ViewProps = {
  * Podoba výsledku nad daty odkudkoli (obrazovka, Storybook). Dokud Bára hledá, lišta říká, kde:
  * nejdřív větu přihrádky, ze které otázka přišla („Hledám v Dokladech…“), pak to, co o hledání
  * řekne Bára sama. Čtečka čte otázku, větu a pak řádky; odpověď ohlásí, jakmile přijde.
+ * Zrušené hledání (`cancelled`) odpověď nemá: zůstane otázka a lišta v klidu, ať se jde zeptat znovu.
+ * TODO(#924): stav zatím nic nenastavuje, přijde se zrušením hledání.
  */
 export function DrawerSearchView({ state, question, onBack }: ViewProps) {
   const { search, loading, failure, retry } = state;

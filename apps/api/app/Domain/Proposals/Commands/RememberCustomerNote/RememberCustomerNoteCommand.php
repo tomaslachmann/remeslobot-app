@@ -26,8 +26,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * 10. 11. 2026). Otázka bez člověka (skryté číslo) paměť nezapíše a skončí „neprovedeno“
  * (`invalid_subject`): slova zákazníka nepatří do paměti společné celé firmě (manažer
  * 10. 11. 2026). Příkaz to odmítne sám, dřív než akci zavolá: odmítnutá akce by slova zákazníka
- * nechala ve vstupu svého záznamu a bez paměti by je odtud nikdo nenechal zapomenout (#907). O kom paměť je, se čte až ve chvíli odpovědi: když
- * řemeslník místnost mezitím přiřadil člověku, Bára si poznámku zapamatuje o něm.
+ * nechala ve vstupu svého záznamu a bez paměti by je odtud nikdo nenechal zapomenout (#907).
+ * O kom paměť je, se čte až ve chvíli odpovědi: když řemeslník místnost mezitím přiřadil
+ * člověku, Bára si poznámku zapamatuje o něm.
  */
 final readonly class RememberCustomerNoteCommand implements DeferredCommand
 {

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\File;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
-use Tests\Support\Evals\TestDirectories;
 
 /*
  * Případy rozhovoru řemeslníka (#219, rozhodnutí manažera B) z `evals/cases` přes `evals:run`
@@ -125,17 +124,9 @@ it('návštěvy: proběhlé termíny domluví seed v minulosti, obě Novákové 
 /** Pustí `evals:run` nad jediným případem se seedem `$fixtures`, který má spadnout; vrátí chyby běhu. */
 function memoriesSeedFailures(string $mode, string $fixtures): array
 {
-    $dir = TestDirectories::unique('eval-cases');
-    File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', "id: a\nkind: turn\nmode: {$mode}\ncompany: Hájek\nfixtures:\n{$fixtures}outcome:\n  last_message: {exists: false}\n");
+    $yaml = "id: a\nkind: turn\nmode: {$mode}\ncompany: Hájek\nfixtures:\n{$fixtures}outcome:\n  last_message: {exists: false}\n";
 
-    try {
-        test()->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
-    } finally {
-        File::deleteDirectory($dir);
-    }
-
-    return EvalRuns::report(test()->reports)['cases'][0]['results'][0]['failures'];
+    return EvalRuns::runCase(test()->reports, $yaml, 1)['failures'];
 }
 
 it('paměť: seed ji zapíše za řemeslníka k člověku z fixtures.people a výpis ji Báře dá', function () {

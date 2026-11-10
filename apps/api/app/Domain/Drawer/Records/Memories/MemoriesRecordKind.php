@@ -206,7 +206,8 @@ final readonly class MemoriesRecordKind implements RecordKind
         if ($memory->valid_until === null) {
             return null;
         }
-        $until = $memory->valid_until->setTimezone($timezone->name)->format('j. n. Y H:i');
+        // Hodina bez úvodní nuly, jak ji píše i `SpokenTime` („8:00“).
+        $until = $memory->valid_until->setTimezone($timezone->name)->format('j. n. Y G:i');
 
         return $memory->valid_until->isFuture() ? "platí do {$until}" : "platilo do {$until}, už neplatí";
     }

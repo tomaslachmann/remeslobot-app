@@ -3,6 +3,7 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\Owner;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -19,6 +20,9 @@ use LogicException;
  * text nese, a auditní stopa se neztratí (záznam, výsledek i důvod zůstávají). Opakování
  * původního příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí),
  * takže se zapomenuté znovu nezapíše.
+ *
+ * Akce, která text k zapomenutí nese jen někdy, má užší značku {@see ForgettableRecordInput}
+ * a {@see self::clearRecord()}: vstupy jejích ostatních záznamů zůstávají (#907).
  */
 final class InvocationInput
 {
@@ -37,15 +41,66 @@ final class InvocationInput
         if (! is_a($type, ForgettableInput::class, true)) {
             throw new LogicException("Vstup příkazu {$type} vyprázdnit nejde: akce nenese ForgettableInput.");
         }
+        self::emptied($context, $type, fn (Builder $attempt) => $attempt->where('id', $invocationId)->orWhereIn('outcome', self::rejected()));
+    }
+
+    /**
+     * Užší vyprázdnění pro akci se značkou {@see ForgettableRecordInput}: jen záznam
+     * `$invocationId` a odmítnuté pokusy se stejným idempotenčním klíčem, tedy dřívější pokusy
+     * o totéž. Ostatní záznamy typu `$type`, i odmítnuté, nechá být. Jinak platí totéž co pro
+     * {@see self::clear()}.
+     *
+     * `$result` přepíše jmenovaná pole výsledku záznamu `$invocationId`: výsledek smí nést
+     * hodnotu, ze které jde zapomenutý vstup odvodit (otisk obsahu), a ta se nahradí hodnotou
+     * po zapomenutí. Ostatní pole výsledku, výsledek i důvod zůstávají.
+     *
+     * @param  class-string<Action>  $type
+     * @param  array<string, mixed>  $result
+     *
+     * @throws LogicException typ nenese {@see ForgettableRecordInput}
+     */
+    public static function clearRecord(ActionContext $context, string $invocationId, string $type, array $result = []): void
+    {
+        if (! is_a($type, ForgettableRecordInput::class, true)) {
+            throw new LogicException("Vstup záznamu příkazu {$type} vyprázdnit nejde: akce nenese ForgettableRecordInput.");
+        }
         $owner = Owner::of($context->actor);
-        $rejected = array_map(fn (Outcome $outcome) => $outcome->value, self::REJECTED);
+
+        self::emptied($context, $type, fn (Builder $attempt) => $attempt->where('id', $invocationId)->orWhere(
+            fn (Builder $earlier) => $earlier->whereIn('outcome', self::rejected())
+                ->where('idempotency_key', fn (Builder $key) => $key->from($owner->invocationTable, 'record')->where('record.id', $invocationId)->select('record.idempotency_key')),
+        ));
+
+        if ($result !== []) {
+            DB::update(
+                "update {$owner->invocationTable} set result = result || ?::jsonb, updated_at = ? where id = ? and {$owner->column} = ? and command_type = ?",
+                [json_encode($result, JSON_THROW_ON_ERROR), now(), $invocationId, $owner->id, $type],
+            );
+        }
+    }
+
+    /**
+     * Vyprázdní vstup záznamů typu `$type` u vlastníka běžící akce, které vybere `$which`.
+     *
+     * @param  class-string<Action>  $type
+     * @param  Closure(Builder): mixed  $which
+     */
+    private static function emptied(ActionContext $context, string $type, Closure $which): void
+    {
+        $owner = Owner::of($context->actor);
 
         // Už vyprázdněné záznamy nechá být: další zapomenutí jim nepřepisuje `updated_at`.
         DB::table($owner->invocationTable)
             ->where($owner->column, $owner->id)
             ->where('command_type', $type)
             ->whereRaw("input <> '{}'::jsonb")
-            ->where(fn (Builder $attempt) => $attempt->where('id', $invocationId)->orWhereIn('outcome', $rejected))
+            ->where($which)
             ->update(['input' => '{}', 'updated_at' => now()]);
+    }
+
+    /** @return list<string> */
+    private static function rejected(): array
+    {
+        return array_map(fn (Outcome $outcome) => $outcome->value, self::REJECTED);
     }
 }

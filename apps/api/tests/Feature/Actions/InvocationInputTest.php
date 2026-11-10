@@ -8,6 +8,7 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,23 +16,27 @@ use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Memories;
+use Tests\Support\Proposals;
 
 /*
  * Vyprázdnění vstupu záznamu příkazu (#284): úzké rozhraní modulu akcí. Sáhne jen na záznam
  * typu, který volající jmenuje, jen u vlastníka běžící akce a jen u akce se značkou
- * `ForgettableInput`.
+ * `ForgettableInput`. Užší `clearRecord()` (#907) sáhne jen na jeden záznam akce se značkou
+ * `ForgettableRecordInput`.
  */
 
-/** Zavolá `InvocationInput::clear()` uvnitř akce firmy, jak ho volá modul, kterému akce patří. */
-function clearInvocationInput(Company $company, string $invocationId, string $type): Result
+/** Zavolá `InvocationInput::clear()` (s `$record` užší `clearRecord()`) uvnitř akce firmy, jak ho volá modul, kterému akce patří. */
+function clearInvocationInput(Company $company, string $invocationId, string $type, bool $record = false): Result
 {
-    $clear = new class($invocationId, $type) implements Action, Free
+    $clear = new class($invocationId, $type, $record) implements Action, Free
     {
-        public function __construct(public string $invocationId, public string $type) {}
+        public function __construct(public string $invocationId, public string $type, public bool $record) {}
 
         public function handle(ActionContext $context): array
         {
-            InvocationInput::clear($context, $this->invocationId, $this->type);
+            $this->record
+                ? InvocationInput::clearRecord($context, $this->invocationId, $this->type)
+                : InvocationInput::clear($context, $this->invocationId, $this->type);
 
             return [];
         }
@@ -97,4 +102,28 @@ it('vyprázdní odmítnuté pokusy všech druhů, provedené a rozpracované nec
         ['rejected_hard_limit', [], '2026-12-02 09:00:00'],
         ['rejected_signature', [], '2026-12-02 09:00:00'],
     ])->and($attempts())->toBe($first);
+});
+
+it('vstup jednoho záznamu jde vyprázdnit jen u akce se značkou ForgettableRecordInput; širší značka nestačí a naopak', function () {
+    $a = Companies::create('Hájek podlahy');
+    $write = Memories::remember($a, 'Zvonit dvakrát.');
+    $raise = Proposals::raise($a, 'notice', ['text' => 'Volal pan Novák.'], Proposals::room($a));
+
+    expect(fn () => clearInvocationInput($a, (string) $write->invocationId, RememberMemory::class, record: true))->toThrow(LogicException::class, 'ForgettableRecordInput')
+        ->and(fn () => clearInvocationInput($a, (string) $raise->invocationId, RaiseProposal::class))->toThrow(LogicException::class, 'ForgettableInput')
+        ->and(Memories::writeInput($a, Memories::id($write)))->toMatchArray(['text' => 'Zvonit dvakrát.'])
+        ->and(Memories::inputs($a, RaiseProposal::class)[0])->toHaveKey('payload');
+});
+
+it('užší vyprázdnění sáhne jen na jmenovaný záznam, firma B na záznam firmy A nedosáhne', function () {
+    [$a, $b] = Companies::two();
+    $first = Proposals::raise($a, 'notice', ['text' => 'Volal pan Novák.'], Proposals::room($a));
+    Proposals::raise($a, 'notice', ['text' => 'Volala paní Dvořáková.'], Proposals::room($a, '+420602111222'));
+
+    clearInvocationInput($b, (string) $first->invocationId, RaiseProposal::class, record: true);
+    $untouched = Memories::inputs($a, RaiseProposal::class);
+    clearInvocationInput($a, (string) $first->invocationId, RaiseProposal::class, record: true);
+
+    expect(array_map(fn (array $input) => $input['payload']['text'] ?? null, $untouched))->toBe(['Volal pan Novák.', 'Volala paní Dvořáková.'])
+        ->and(array_map(fn (array $input) => $input['payload']['text'] ?? null, Memories::inputs($a, RaiseProposal::class)))->toBe([null, 'Volala paní Dvořáková.']);
 });

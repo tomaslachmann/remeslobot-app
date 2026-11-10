@@ -5,6 +5,8 @@ namespace App\Domain\Memories;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
+use App\Domain\Memories\Traces\MemoryTrace;
+use App\Domain\Memories\Traces\MemoryTraces;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -16,8 +18,12 @@ use Illuminate\Support\ServiceProvider;
  */
 final class MemoriesServiceProvider extends ServiceProvider
 {
+    /** Stopy paměti podle původu ({@see MemoryTrace}). */
+    public const string TRACES = 'memories.traces';
+
     public function register(): void
     {
+        MemoryTraces::bind($this->app, self::TRACES);
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
     }
 }

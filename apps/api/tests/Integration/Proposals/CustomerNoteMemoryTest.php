@@ -2,10 +2,14 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -19,6 +23,10 @@ use Tests\Support\Rooms;
  * je jen návrh paměti. Paměť vznikne, až když řemeslník zvolí „Zapamatovat“: o člověku, kterého
  * se otázka týká, s původem „od zákazníka“. „Zahodit“ ani odpověď vlastními slovy nic nezapíšou.
  * Odpověď vyřizuje exekutor z logu událostí, proto bez obalující transakce.
+ *
+ * Když řemeslník nechá paměť z poznámky zapomenout (#907, zakladatel 9. 11. 2026: „Paměť a vstup
+ * příkazu“, u poznámky od zákazníka i obsah návrhu), slova zákazníka zmizí i z otázky a ze
+ * vstupu příkazu, který ji založil. Jiné otázky firmy a jejich vstupy zůstávají.
  */
 
 uses(CleanDatabase::class);
@@ -95,18 +103,18 @@ it('dokud řemeslník neodpoví, paměť nevznikne', function () {
     expect(Memories::count($a))->toBe(0);
 });
 
-it('poznámka z místnosti bez člověka se nezapamatuje a otázka skončí neprovedeno', function () {
+it('poznámka z místnosti bez člověka se nezapamatuje, otázka skončí neprovedeno a slova zákazníka nezůstanou ve vstupu žádného příkazu paměti', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
     $question = customerNoteQuestion($a, $room);
 
     answerCustomerNote($a, $question, ['option' => 'remember']);
-    $rejected = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('idempotency_key', "proposal:{$question}:command")->sole());
+    $step = CompanyContext::run($a->id, fn () => DB::table('assistant_steps')->where('proposal_id', $question)->where('deferred_command', 'remember_customer_note')->sole());
 
     expect(Rooms::room($a, $room)->person_id)->toBeNull()
         ->and(Memories::count($a))->toBe(0)
-        ->and($rejected->outcome)->toBe('rejected')
-        ->and(json_decode($rejected->result, true)['code'] ?? null)->toBe('invalid_subject')
+        ->and(Memories::inputs($a, RememberMemory::class))->toBe([])
+        ->and(json_decode($step->result, true))->toEqual(['outcome' => 'rejected', 'reason' => 'Nevím, kdo to řekl, takže si to nemám ke komu zapamatovat.'])
         ->and(Proposals::load($a, $question)->outcome)->toBe(SettlementOutcome::Failed);
 });
 
@@ -122,4 +130,112 @@ it('poznámku z místnosti skrytého čísla, kterou řemeslník mezitím přiř
     expect(customerNoteMemories($a))->toHaveCount(1)
         ->and(customerNoteMemories($a)[0])->toMatchArray(['subject_type' => 'person', 'person_id' => $jana, 'origin' => 'from_customer', 'origin_ref' => $question])
         ->and(Proposals::load($a, $question)->outcome)->toBe(SettlementOutcome::Answered);
+});
+
+/**
+ * Vstupy příkazů založení návrhu ve firmě podle idempotenčního klíče a výsledku.
+ *
+ * @return list<array{key: string|null, outcome: string, input: mixed}>
+ */
+function customerNoteRaiseInputs(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', RaiseProposal::class)->orderBy('created_at')->orderBy('id')->get()
+        ->map(fn (object $row) => ['key' => $row->idempotency_key, 'outcome' => $row->outcome, 'input' => json_decode($row->input, true)])->all());
+}
+
+/** Všechno, co firma drží v otázkách, pamětech, záznamech příkazů, událostech a deníku, jako jeden text. */
+function customerNoteTraces(Company $company): string
+{
+    return CompanyContext::run($company->id, fn () => (string) json_encode(
+        array_map(fn (string $table) => DB::table($table)->get()->all(), ['proposals', 'memories', 'action_invocations', 'domain_events', 'assistant_steps']),
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+    ));
+}
+
+it('po zapomenutí paměti z poznámky nejsou slova zákazníka v otázce, ve vstupu jejího založení ani jinde; otázka sama zůstává', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $question = customerNoteQuestion($a, Proposals::room($a), 'Klíče jsou pod rohožkou.');
+    answerCustomerNote($a, $question, ['option' => 'remember']);
+    $before = Proposals::load($a, $question);
+    $key = $before->idempotency_key;
+
+    $forgotten = Memories::forget($a, customerNoteMemories($a)[0]['id']);
+    $after = Proposals::load($a, $question);
+    $raise = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', RaiseProposal::class)->sole());
+
+    expect($forgotten->ok())->toBeTrue()
+        ->and($after->payload)->toBe(['kind' => 'customer_note', 'text' => ''])
+        ->and($after->answer)->toBe(['option' => 'remember'])
+        ->and($after->outcome)->toBe(SettlementOutcome::Answered)
+        ->and($after->payload_hash)->toBe(hash('sha256', '{"kind":"customer_note","text":""}'))
+        ->and(json_decode($raise->result, true))->toEqual(['status' => 'pending', 'proposal_id' => $question, 'payload_hash' => $after->payload_hash])
+        ->and(customerNoteRaiseInputs($a))->toBe([['key' => $key, 'outcome' => 'ok', 'input' => []]])
+        ->and(Memories::inputs($a, RememberMemory::class))->toBe([[]])
+        ->and(customerNoteTraces($a))->not->toContain('rohožkou')->not->toContain($before->payload_hash);
+});
+
+it('zapomenutí jedné poznámky nechá jiné otázky firmy, jejich vstupy i odmítnuté pokusy být', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $question = customerNoteQuestion($a, Proposals::room($a), 'Klíče jsou pod rohožkou.');
+    $other = customerNoteQuestion($a, Proposals::room($a, '+420602111222'), 'Ráno nevolat.');
+    $text = Proposals::question($a, Proposals::room($a, '+420603222333'));
+    $rejected = Proposals::raise($a, 'question', ['kind' => 'customer_note', 'text' => 'Bránu zavírat.', 'extra' => true], Proposals::room($a, '+420604333444'));
+    answerCustomerNote($a, $question, ['option' => 'remember']);
+
+    Memories::forget($a, customerNoteMemories($a)[0]['id']);
+    $inputs = array_column(customerNoteRaiseInputs($a), 'input', 'outcome');
+
+    expect($rejected->ok())->toBeFalse()
+        ->and(Proposals::load($a, $other)->payload)->toBe(['kind' => 'customer_note', 'text' => 'Ráno nevolat.'])
+        ->and(Proposals::load($a, $text)->payload['text'])->toBe('Kdy můžeš k Novákům?')
+        ->and(array_map(fn (array $row) => $row['input']['payload']['text'] ?? null, customerNoteRaiseInputs($a)))->toBe([null, 'Ráno nevolat.', 'Kdy můžeš k Novákům?', 'Bránu zavírat.'])
+        ->and($inputs['rejected']['payload'])->toBe(['kind' => 'customer_note', 'text' => 'Bránu zavírat.', 'extra' => true]);
+});
+
+it('zapomenutí vyprázdní i dřívější odmítnutý pokus o založení téže poznámky, odmítnutý pokus jiného návrhu ne', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $question = customerNoteQuestion($a, Proposals::room($a), 'Klíče jsou pod rohožkou.');
+    $key = Proposals::load($a, $question)->idempotency_key;
+    // Odmítnutý pokus se stejným klíčem a vstupem (parťák tehdy jednal za člena, který zrovna nebyl aktivní) a cizí odmítnutý pokus.
+    foreach ([$key => 'Klíče jsou pod rohožkou.', 'turn:other:1:0' => 'Bránu zavírat.'] as $attemptKey => $text) {
+        CompanyActions::run($a, new InsertRow('action_invocations', [
+            'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'actor_kind' => 'assistant', 'command_type' => RaiseProposal::class, 'idempotency_key' => $attemptKey,
+            'input' => json_encode(['payload' => ['kind' => 'customer_note', 'text' => $text]]), 'outcome' => 'rejected', 'created_at' => now(), 'updated_at' => now(),
+        ]));
+    }
+    answerCustomerNote($a, $question, ['option' => 'remember']);
+
+    Memories::forget($a, customerNoteMemories($a)[0]['id']);
+    $inputs = customerNoteRaiseInputs($a);
+    usort($inputs, fn (array $one, array $two) => [$one['key'], $one['outcome']] <=> [$two['key'], $two['outcome']]);
+
+    expect($inputs)->toEqual([
+        ['key' => $key, 'outcome' => 'ok', 'input' => []],
+        ['key' => $key, 'outcome' => 'rejected', 'input' => []],
+        ['key' => 'turn:other:1:0', 'outcome' => 'rejected', 'input' => ['payload' => ['kind' => 'customer_note', 'text' => 'Bránu zavírat.']]],
+    ]);
+});
+
+it('zapomenutí opravené paměti vyprázdní i poznámku, ze které vzniklo původní znění', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $question = customerNoteQuestion($a, Proposals::room($a), 'Klíče jsou pod rohožkou.');
+    answerCustomerNote($a, $question, ['option' => 'remember']);
+    $hash = Proposals::load($a, $question)->payload_hash;
+    $fix = Memories::id(Memories::remember($a, 'Klíče jsou u sousedky.', supersedes: customerNoteMemories($a)[0]['id']));
+
+    Memories::forget($a, $fix);
+
+    expect(Proposals::load($a, $question)->payload)->toBe(['kind' => 'customer_note', 'text' => ''])
+        ->and(customerNoteTraces($a))->not->toContain('rohožkou')->not->toContain('sousedky')->not->toContain($hash);
+});
+
+it('paměť, která se na poznámku jen odvolává, při zapomenutí cizí otázku nevyprázdní', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $text = Proposals::question($a, Proposals::room($a));
+    $memory = Memories::id(CompanyActions::run($a, new RememberMemory('none', null, 'fact', 'Zvonit dvakrát.', 'from_customer', $text), actor: Memories::tradesman($a)));
+
+    Memories::forget($a, $memory);
+
+    expect(Proposals::load($a, $text)->payload['text'])->toBe('Kdy můžeš k Novákům?')
+        ->and(customerNoteRaiseInputs($a)[0]['input'])->not->toBe([]);
 });

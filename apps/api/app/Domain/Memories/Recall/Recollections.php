@@ -65,7 +65,8 @@ final readonly class Recollections
     private function recalled(Collection $memories, MemoryAudience $audience): array
     {
         $authors = $this->authors($memories);
-        $names = TradesmanProfile::accountNames(array_values(array_unique($authors)));
+        // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
+        $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
 
         return array_values($memories->map(function (Memory $memory) use ($audience, $authors, $names): Recalled {
             $author = $authors[$memory->id] ?? null;

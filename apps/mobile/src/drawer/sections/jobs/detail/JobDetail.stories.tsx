@@ -33,7 +33,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { onBack: noop, onOpenRoom: noop, state: { ...settled, job: floor } },
+  args: { now: new Date(2026, 10, 10), onBack: noop, onOpenRoom: noop, state: { ...settled, job: floor } },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -47,5 +47,6 @@ export const ManyVisits = storyOf('Víc návštěv, než server poslal', { ...se
 export const NoVisits = storyOf('Bez návštěv', { ...settled, job: { ...floor, status: 'quoted', visits_count: 0, visits: [] } });
 export const NoRoom = storyOf('Zákazník ještě nenapsal', { ...settled, job: { ...floor, status: 'enquiry', visits_count: 0, visits: [], room_id: null } });
 export const Lost = storyOf('Ztracená', { ...settled, job: { ...floor, status: 'lost', visits_count: 0, visits: [] } });
+export const LastYear = storyOf('Loňská', { ...settled, job: { ...floor, status: 'completed', created_at: '2025-10-29T15:05:00+01:00', visits_count: 1, visits: [visit(1, '2025-12-30T08:00:00+01:00', '2026-01-02T15:00:00+01:00')] } });
 export const Loading = storyOf('Načítá', { ...settled, job: null, loading: true });
 export const Failed = storyOf('Chyba čtení', { ...settled, job: null, failure: networkFailure.message });

@@ -1,10 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { isRejection } from '@/api/rejection';
-import { useReadFailure } from '@/connectivity/useReadFailure';
 import { useServices } from '@/services/ServicesContext';
-import { useSessionState } from '@/session/useSession';
-import { apiRecordSource, recordsKey, type RecordFilters, type RecordRow } from './recordSource';
+import { throwUnlessRejection, useDrawerKey, useFailureMessage } from '../source/useDrawerRead';
+import { apiRecordSource, recordsKeyTail, type RecordFilters, type RecordRow } from './recordSource';
 
 /**
  * Co přihrádka ukazuje z výpisu záznamů. `rows` je `null`, dokud nepřišla první odpověď; po
@@ -35,17 +33,14 @@ export type RecordsState = {
  */
 export function useRecords(companyId: string, kind: string, filters: RecordFilters): RecordsState {
   const { api } = useServices();
-  const session = useSessionState();
-  const userId = session.status === 'signedIn' ? session.me.id : null;
   const query = useInfiniteQuery({
-    queryKey: recordsKey(userId, companyId, kind, filters),
+    queryKey: useDrawerKey(companyId, recordsKeyTail(kind, filters)),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => apiRecordSource(api, companyId, kind, filters).page(pageParam),
     getNextPageParam: (page) => page.next_cursor,
-    throwOnError: (error) => !isRejection(error),
+    throwOnError: throwUnlessRejection,
   });
-  const shown = useReadFailure(query);
-  const failure = isRejection(shown) ? shown.message : null;
+  const failure = useFailureMessage(query);
   // Neúspěch další stránky se říká u konce seznamu, ne nad ním; bez signálu ho stejně jako jiné čtení řekne lišta.
   // Odkud chyba je, si hook pamatuje podle jejího času: běžné obnovení (návrat z pozadí, návrat do
   // pohledu) směr čtení v dotazu smaže, ale chybu nad daty nechá, dokud ji nenahradí nový výsledek,

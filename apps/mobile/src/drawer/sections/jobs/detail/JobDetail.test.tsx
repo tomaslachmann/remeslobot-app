@@ -18,9 +18,14 @@ vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).ro
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
-beforeEach(() => resetNativeSystem());
+beforeEach(() => {
+  resetNativeSystem();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 10, 12, 0));
+});
 afterEach(async () => {
   await unmountAll();
+  vi.useRealTimers();
   onlineManager.setOnline(true);
 });
 
@@ -110,6 +115,12 @@ it('zakázka bez zákazníkova jména, místa, data a návštěv ukáže jen ná
 
   expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Ztraceno', ROOM]);
   expect(spoken(shown)).toEqual(['Ztraceno']);
+});
+
+it('den z jiného roku, než je letošní, nese i rok', async () => {
+  const shown = await showing({ ...floor, created_at: '2025-10-29T15:05:00+01:00', visits_count: 1, visits: [visit(1, '2025-12-30T08:00:00+01:00', '2026-01-02T15:00:00+01:00')] });
+
+  expect(spoken(shown)).toEqual(['Probíhá, od 29. 10. 2025', 'Návštěva, hotovo 30. 12. 2025 – 2. 1.']);
 });
 
 it('stav, který aplikace nezná, zůstane bez slova', async () => {

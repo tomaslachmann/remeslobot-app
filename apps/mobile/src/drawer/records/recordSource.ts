@@ -1,6 +1,5 @@
 import type { ApiClient, components, paths } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
-import { drawerKey } from '../source/drawerSource';
 
 export type RecordRow = components['schemas']['DrawerRecordRowResource'];
 export type RecordPage = components['schemas']['DrawerRecordPageResource'];
@@ -19,11 +18,8 @@ export type RecordSource = {
   readonly page: (cursor: string | null) => Promise<RecordPage>;
 };
 
-/**
- * Klíč výpisu v cache. Začíná klíčem šuplíku: co zneplatní šuplík (dlaždice s počtem), zneplatní
- * i výpisy jeho přihrádek.
- */
-export const recordsKey = (userId: string | null, companyId: string, kind: string, filters: RecordFilters) => [...drawerKey(userId, companyId), 'records', kind, filters];
+/** Klíč výpisu v cache za klíčem šuplíku (`useDrawerKey`): co zneplatní šuplík (dlaždice s počtem), zneplatní i výpisy jeho přihrádek. */
+export const recordsKeyTail = (kind: string, filters: RecordFilters) => ['records', kind, filters] as const;
 
 /** Výpis záznamů druhu `kind` firmy `companyId` z API (#912). */
 export function apiRecordSource(api: ApiClient, companyId: string, kind: string, filters: RecordFilters): RecordSource {

@@ -1,13 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
-import { colors, spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { DrawerPage } from '../page/DrawerPage';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import type { DrawerSectionModule } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
@@ -53,24 +51,10 @@ export function DrawerSectionView({ companyId, section, onBack }: ViewProps) {
   const [view, setView] = useState(toggle?.options[0]?.value ?? null);
 
   return (
-    <View style={styles.screen}>
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
-          <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-          {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
-          {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
-        </ScrollView>
-        <View style={styles.bar}>
-          <DrawerSearchBar />
-        </View>
-      </SafeAreaView>
-    </View>
+    <DrawerPage bar={<DrawerSearchBar />}>
+      <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
+      {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
+      {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
+    </DrawerPage>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.fill.paper },
-  fill: { flex: 1 },
-  content: { paddingTop: spacing.xxs, paddingHorizontal: spacing.l, paddingBottom: spacing.l, gap: spacing.m },
-  bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
-});

@@ -30,7 +30,7 @@ final class DrawerRecordsController extends Controller
     public function __construct(private readonly RecordKinds $kinds) {}
 
     /**
-     * Výpis záznamů jednoho druhu: stránka řádků od nejnovějšího.
+     * Výpis záznamů jednoho druhu po stránkách: od nejnovějšího, lidé i abecedně.
      *
      * Číst ho mohou všichni aktivní členové firmy.
      *
@@ -41,7 +41,9 @@ final class DrawerRecordsController extends Controller
      * příjmení (`filters[order]=alphabetical`). `count` je počet všech
      * záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
      * z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
-     * záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), jinak `null`. Neznámý
+     * záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), `initial` u člověka
+     * (iniciála od modelu pro avatar, bez ní `null`) a `origin` u paměti (odkud to Bára ví);
+     * u ostatních druhů jsou `null`. Neznámý
      * druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`), a cizí nebo
      * poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
      *

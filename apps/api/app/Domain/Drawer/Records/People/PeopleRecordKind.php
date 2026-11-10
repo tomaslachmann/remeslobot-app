@@ -3,6 +3,7 @@
 namespace App\Domain\Drawer\Records\People;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -98,15 +99,29 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return $query->top($found, fn (Person $person) => $this->row($person, $timezone));
     }
 
+    /**
+     * Od nejnovějšího, nebo abecedně (`order`); abecední pořadí je pevné, směr si k němu dotaz říct nesmí.
+     *
+     * @throws Rejection abecední výpis se směrem, nebo kurzor není z předchozí stránky tohoto dotazu
+     */
     public function list(Builder $records, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
         $row = fn (Person $person) => $this->row($person, $timezone);
         $filtered = $this->filtered($records, $query);
 
-        return $query->filter(self::ORDER) === self::ALPHABETICAL
-            ? $query->ascending()->page($filtered, $row, 'sort_name', self::ALPHABETICAL_KEY)
-            : $query->page($filtered, $row);
+        if ($query->filter(self::ORDER) !== self::ALPHABETICAL) {
+            return $query->page($filtered, $row);
+        }
+        if ($query->directionChosen) {
+            throw new Rejection(
+                'invalid_record_filter',
+                'Abecední výpis lidí (order alphabetical) má pevné pořadí podle příjmení, sort k němu nepatří, nic se nenačetlo. Pošli jen jedno z nich.',
+                ['kind' => self::NAME, 'fields' => [self::ORDER]],
+            );
+        }
+
+        return $query->ascending()->page($filtered, $row, 'sort_name', self::ALPHABETICAL_KEY);
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array

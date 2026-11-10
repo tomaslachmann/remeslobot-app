@@ -57,7 +57,7 @@ interface RecordKind extends Named
      *
      * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
      *
-     * @throws Rejection kurzor není z předchozí stránky tohoto dotazu
+     * @throws Rejection kurzor není z předchozí stránky tohoto dotazu, nebo si dotaz řekl o směr k pořadí druhu, které směr nemá
      */
     public function list(Builder $records, RecordQuery $query): RecordPage;
 

@@ -17,6 +17,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /*
  * Co čtecí nástroje šuplíku (#843) řeknou Báře předem, popisem a schématem: kde se dá číst, čím
@@ -68,9 +69,9 @@ final class GuideProbeKind implements NothingToExclude, RecordKind
         return null;
     }
 
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    public function rowOf(Model $record): RecordRow
     {
-        return null;
+        throw new LogicException('Testovací druh nic nečte.');
     }
 
     public function measures(): array

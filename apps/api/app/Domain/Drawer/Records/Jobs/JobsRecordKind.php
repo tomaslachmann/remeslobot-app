@@ -24,6 +24,7 @@ use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu a v adrese místa; filtruje se podle
@@ -125,11 +126,9 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    public function rowOf(Model $record): RecordRow
     {
-        $job = $records->find($address->id);
-
-        return $job === null ? null : $this->row($job, Company::current()->timezone);
+        return $this->row($record, Company::current()->timezone);
     }
 
     public function measures(): array

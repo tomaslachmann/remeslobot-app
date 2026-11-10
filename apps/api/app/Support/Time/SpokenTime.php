@@ -8,7 +8,7 @@ use IntlDateFormatter;
 
 /**
  * Okamžik česky pro text člověku, v pásmu firmy („úterý 10. 11. v 10:00“, ICU), den bez času
- * („pondělí 2. 11.“) a datum číslem („14. 9.“, {@see date()}): jediné místo těch formátů pro
+ * („pondělí 2. 11.“) a datum číslem („14. 9.“, {@see numericDate()}): jediné místo těch formátů pro
  * šablony zpráv i zprávy řemeslníkovi. Do věty s předložkou, jak ho řekne člověk, jdou
  * {@see on()} a {@see onDay()}.
  */
@@ -84,7 +84,7 @@ final class SpokenTime
      * Datum číslem do věty („14. 9.“); rok jen když není ten, ve kterém je `$today`
      * („14. 9. 2025“).
      */
-    public static function date(LocalDate $date, LocalDate $today): string
+    public static function numericDate(LocalDate $date, LocalDate $today): string
     {
         return "{$date->day}. {$date->month}.".($date->year === $today->year ? '' : " {$date->year}");
     }

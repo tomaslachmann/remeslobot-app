@@ -16,6 +16,7 @@ use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -85,11 +86,9 @@ final class ProbeRecordKind implements RecordKind
         return $person === null ? null : ['address' => $address->toString(), 'name' => $person->display_name];
     }
 
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    public function rowOf(Model $record): RecordRow
     {
-        $person = $records->find($address->id);
-
-        return $person === null ? null : $this->row($person);
+        return $this->row($record);
     }
 
     public function measures(): array

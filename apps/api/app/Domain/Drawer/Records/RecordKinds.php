@@ -105,7 +105,9 @@ final class RecordKinds extends NamedRegistry
         $address = RecordAddress::parse($address);
         $kind = $this->known($address->kind);
 
-        return $kind->rowAt($this->records($kind, $actor), $address);
+        $record = $this->records($kind, $actor)->find($address->id);
+
+        return $record === null ? null : $kind->rowOf($record);
     }
 
     protected function kind(): string

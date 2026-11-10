@@ -21,15 +21,12 @@ final readonly class NameForms
     /** Víc se nevejde do sloupce `initial`; dva grafémy můžou mít i víc znaků. */
     private const int MAX_INITIAL_LENGTH = 16;
 
+    /** Popisy pádů říká {@see NameCase::description()}: které pády jsou, je jen tam. */
     private const array DESCRIPTIONS = [
         'short_name' => 'Krátké jméno v 1. pádě, kterým se o něm mluví. U osoby s křestním jménem a příjmením vždy jen příjmení bez titulu, '
             .'i u cizího jména (Jana Horáková → Horáková, Ing. Jana Horáková → Horáková, Horáková Jana → Horáková, Jennifer Smith → Smith). Když je známé jen '
             .'křestní jméno, to jméno (Jana → Jana). U firmy nebo organizace její jméno bez čísla domu a bez právní formy (SVJ Lipová 12 → SVJ Lipová, Stavby Novák s.r.o. → Stavby Novák).',
         'initial' => 'Iniciála do avataru: první písmeno krátkého jména, velké (Horáková → H, Šustr → Š, Chalupa → Ch, SVJ Lipová → S).',
-        'genitive' => 'Krátké jméno ve 2. pádě, samotné bez předložky: Horákové, Malého, Nováka, Smitha, Jany. Co se česky neskloňuje (Jennifer Smith, SVJ Lipová), zůstane beze změny.',
-        'dative' => 'Krátké jméno ve 3. pádě, samotné bez předložky: Horákové, Malému, Novákovi, Janě. Co se česky neskloňuje, zůstane beze změny.',
-        'accusative' => 'Krátké jméno ve 4. pádě, samotné bez předložky: Horákovou, Malého, Nováka, Janu. Co se česky neskloňuje, zůstane beze změny.',
-        'instrumental' => 'Krátké jméno v 7. pádě, samotné bez předložky: Horákovou, Malým, Novákem, Janou. Co se česky neskloňuje, zůstane beze změny.',
     ];
 
     /**
@@ -49,7 +46,12 @@ final readonly class NameForms
      */
     public static function schemaProperties(): array
     {
-        return array_map(fn (string $description) => ['type' => 'string', 'description' => $description], self::DESCRIPTIONS);
+        $descriptions = self::DESCRIPTIONS;
+        foreach (NameCase::cases() as $case) {
+            $descriptions[$case->value] = $case->description();
+        }
+
+        return array_map(fn (string $description) => ['type' => 'string', 'description' => $description], $descriptions);
     }
 
     /**
@@ -62,7 +64,7 @@ final readonly class NameForms
     public static function fromModel(array $data): ?self
     {
         $values = [];
-        foreach (array_keys(self::DESCRIPTIONS) as $key) {
+        foreach (array_keys(self::schemaProperties()) as $key) {
             $value = is_string($data[$key] ?? null) ? trim($data[$key]) : '';
             if (! self::storable($value)) {
                 return null;
@@ -73,12 +75,10 @@ final readonly class NameForms
             return null;
         }
 
-        return new self($values['short_name'], $values['initial'], [
-            'genitive' => $values['genitive'],
-            'dative' => $values['dative'],
-            'accusative' => $values['accusative'],
-            'instrumental' => $values['instrumental'],
-        ]);
+        /** @var array{genitive: string, dative: string, accusative: string, instrumental: string} $cases */
+        $cases = array_intersect_key($values, array_flip(NameCase::values()));
+
+        return new self($values['short_name'], $values['initial'], $cases);
     }
 
     /** Jde hodnotu od modelu uložit? Neprázdná, v mezích, bez řídicích znaků (NUL databáze odmítne). */

@@ -15,12 +15,14 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
+use App\Domain\People\Names\NameCase;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `people` (#862): lidé, se kterými řemeslník pracovně jedná. Hledá se podle jména
@@ -107,11 +109,9 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    public function rowOf(Model $record): RecordRow
     {
-        $person = $records->find($address->id);
-
-        return $person === null ? null : $this->row($person, Company::current()->timezone);
+        return $this->row($record, Company::current()->timezone);
     }
 
     public function measures(): array
@@ -143,18 +143,30 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
     /**
      * Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně
      * pojmenované. Do věty jde krátké jméno v pádě, který Bára uvede; člověk bez tvarů od modelu
-     * (#458) dosadí v každém pádě to, čím se ukazuje.
+     * (#458) dosadí v každém pádě to, čím se ukazuje, a člověk bez jména i kontaktu
+     * {@see self::unnamed()}, ne popisek řádku.
      */
     private function row(Person $person, Timezone $timezone): RecordRow
     {
-        $title = $person->shownName() ?? 'Člověk bez jména a kontaktu';
+        $shown = $person->shownName();
 
         return new RecordRow(
             new RecordAddress(self::NAME, $person->id),
-            $title,
-            new Mention($person->short_name ?? $title, $person->name_forms ?? []),
+            $shown ?? 'Člověk bez jména a kontaktu',
+            $shown === null ? self::unnamed() : new Mention($person->short_name ?? $shown, $person->name_forms ?? []),
             $person->display_name === null ? null : $person->shownIdentifier(),
             $person->created_at?->toImmutable()->setTimezone($timezone->name),
         );
+    }
+
+    /** Jak Bára ve větě řekne člověka, o kterém neví jméno ani kontakt. */
+    private static function unnamed(): Mention
+    {
+        return new Mention('člověk bez jména', [
+            NameCase::Genitive->value => 'člověka bez jména',
+            NameCase::Dative->value => 'člověku bez jména',
+            NameCase::Accusative->value => 'člověka bez jména',
+            NameCase::Instrumental->value => 'člověkem bez jména',
+        ]);
     }
 }

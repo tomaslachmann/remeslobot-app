@@ -13,6 +13,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
 
@@ -68,9 +69,9 @@ abstract class ArchRecordKind implements RecordKind
         return null;
     }
 
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    public function rowOf(Model $record): RecordRow
     {
-        return null;
+        throw new LogicException('Testovací druh nic nečte.');
     }
 
     public function measures(): array

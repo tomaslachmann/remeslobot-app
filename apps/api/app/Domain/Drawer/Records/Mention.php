@@ -21,11 +21,11 @@ final readonly class Mention
      * @param  array<string, string>  $forms  hotové tvary podle pádu ({@see NameCase})
      */
     public function __construct(
-        public string $text,
+        private string $text,
         private array $forms = [],
     ) {}
 
-    /** Tvar do věty: zvolený pád, a když chybí nebo ho Bára neuvedla, základní tvar. */
+    /** Jediná cesta k tomu, co se dosadí. Tvar do věty: zvolený pád, a když chybí nebo ho Bára neuvedla, základní tvar. */
     public function in(?NameCase $case = null): string
     {
         return $case === null ? $this->text : ($this->forms[$case->value] ?? $this->text);

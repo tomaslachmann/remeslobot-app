@@ -73,13 +73,13 @@ interface RecordKind extends Named
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array;
 
     /**
-     * Řádek jednoho záznamu podle adresy, stejný, jaký dává hledání a výpis, a s ním, co záznam
-     * dosazuje do věty Báry ({@see RecordRow::$mention}); `null`, když mezi `$records` není (jiná
-     * firma, neexistuje, je vyřazený).
+     * Řádek načteného záznamu, stejný, jaký dává hledání a výpis, a s ním, co záznam dosazuje do
+     * věty Báry ({@see RecordRow::$mention}). Záznam podle adresy najde registr mezi záznamy
+     * s pevnou hranicí ({@see RecordKinds::row()}); druh ho jen popíše.
      *
-     * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
+     * @param  TModel  $record
      */
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow;
+    public function rowOf(Model $record): RecordRow;
 
     /**
      * Co smí druh sčítat (`get_total`, #846); druh bez součtů vrací prázdný seznam.

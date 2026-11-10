@@ -57,7 +57,7 @@ it('okno s koncem o půlnoci řekne den podle začátku', function () {
 });
 
 it('datum číslem nese rok, jen když není letošní', function (string $date, string $spoken) {
-    expect(SpokenTime::date(LocalDate::fromString($date), LocalDate::fromString('2026-11-10')))->toBe($spoken);
+    expect(SpokenTime::numericDate(LocalDate::fromString($date), LocalDate::fromString('2026-11-10')))->toBe($spoken);
 })->with([
     'letos' => ['2026-09-14', '14. 9.'],
     'letos na Nový rok' => ['2026-01-01', '1. 1.'],

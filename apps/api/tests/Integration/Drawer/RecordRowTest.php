@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Names\NameCase;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
@@ -91,6 +93,20 @@ it('člověk dosadí krátké jméno v pádě, který Bára uvede; bez tvarů to
         ->and($withoutForms?->mention->in(NameCase::Genitive))->toBe('Petr Malý')
         ->and($unnamed?->mention->in(NameCase::Dative))->toBe($unnamed?->title)
         ->and($unnamed?->title)->toContain('777');
+});
+
+it('člověk bez jména i kontaktu se do věty dosadí slovy, ne popiskem řádku', function () {
+    $scene = Appointments::scene();
+    $nobody = CompanyActions::string(People::run($scene->company, new CreatePerson)->data['person_id'] ?? null, 'Akce nevrátila ID člověka.');
+
+    $row = recordRowAt($scene, "people/{$nobody}");
+
+    expect($row?->title)->toBe('Člověk bez jména a kontaktu')
+        ->and($row?->mention->in())->toBe('člověk bez jména')
+        ->and($row?->mention->in(NameCase::Genitive))->toBe('člověka bez jména')
+        ->and($row?->mention->in(NameCase::Dative))->toBe('člověku bez jména')
+        ->and($row?->mention->in(NameCase::Accusative))->toBe('člověka bez jména')
+        ->and($row?->mention->in(NameCase::Instrumental))->toBe('člověkem bez jména');
 });
 
 it('zakázka dosadí název a paměť svůj text', function () {

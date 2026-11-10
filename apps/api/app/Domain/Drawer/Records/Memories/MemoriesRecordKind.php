@@ -20,6 +20,7 @@ use App\Domain\Memories\MemorySubject;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `memories` (#851): co si Bára pamatuje (CONTEXT: Paměť), aby šlo dohledat „co jsem
@@ -125,11 +126,9 @@ final readonly class MemoriesRecordKind implements RecordKind
         ];
     }
 
-    public function rowAt(Builder $records, RecordAddress $address): ?RecordRow
+    public function rowOf(Model $record): RecordRow
     {
-        $memory = $records->find($address->id);
-
-        return $memory === null ? null : $this->row($memory, Company::current()->timezone);
+        return $this->row($record, Company::current()->timezone);
     }
 
     public function measures(): array

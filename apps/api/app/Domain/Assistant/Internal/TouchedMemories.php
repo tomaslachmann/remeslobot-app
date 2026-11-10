@@ -27,6 +27,10 @@ use App\Support\Tenancy\CompanyContext;
  * mezitím zapomněla, už neřekne. Text paměti je tak jen ve výsledku nástroje, tedy v záznamu
  * dalšího volání modelu, a s ním vyprší (retence `model_calls`).
  *
+ * TODO(#297): co se vybaví s dotčeným záznamem (zákazník zakázky, otevřené zakázky člověka), míjí
+ * `excluded()` svých druhů stejně jako paměť v Šuplíku; až některý druh začne něco vyřazovat
+ * (omezení zpracování, role z #596), musí to platit i tady.
+ *
  * @phpstan-type Recall array{about: list<string>, memories: list<string>, omitted: int}
  */
 final readonly class TouchedMemories

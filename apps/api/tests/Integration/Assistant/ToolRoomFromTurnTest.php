@@ -42,6 +42,8 @@ const TOOL_ARGUMENTS = [
     'create_enquiry' => ['title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     'draft_customer_message' => ['name', 'person_id', 'text'],
+    // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
+    'forget_memory' => ['address'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `list_visits` určuje řemeslník svou otázkou.
     'get_day_schedule' => ['date'],
@@ -66,7 +68,7 @@ const TOOL_ARGUMENTS = [
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     'relay_customer_note' => ['text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
-    'remember' => ['affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'subject', 'text'],
+    'remember' => ['affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
     'save_customer_contact' => ['email', 'name', 'phone'],

@@ -23,7 +23,7 @@ use Illuminate\Support\ServiceProvider;
  * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901) a tah to nese v prefixu (#915);
  * co se jí vybaví, až přijde řeč na člověka nebo zakázku, skládá tamtéž (#932).
  * TODO(#903): před zákazníkem.
- * TODO(#905): zapomenutí větou v rozhovoru.
+ * Zapomíná nástrojem `forget_memory` (#905).
  */
 final class MemoriesServiceProvider extends ServiceProvider
 {

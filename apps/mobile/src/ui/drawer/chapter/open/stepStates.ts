@@ -8,6 +8,8 @@ export type ChapterStep = {
   readonly label: string;
   /** U hotového kroku datum („29. 10.“), u čekajícího důvod („čeká na souhlas“). */
   readonly note: string;
+  /** Ťuknutí na krok (např. otevře rozhovor u té věci); bez něj je krok jen čtený a není tlačítko. */
+  readonly onPress?: () => void;
 };
 
 /** Vzhled stavu kroku: ikona, barva ikony a textu a věta pro čtečku. */

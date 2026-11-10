@@ -7,14 +7,10 @@ import { drawerTexts } from '../../drawerTexts';
 import type { RecordRow } from '../../records/recordSource';
 import { RecordListRow } from '../../records/row/RecordListRow';
 import { useOpenRecord } from '../../records/row/useOpenRecord';
-import { useRecords, type RecordsState } from '../../records/useRecords';
+import type { RecordsState } from '../../records/useRecords';
 import { ReadStatus } from '../../status/DrawerStatus';
 import type { DrawerSectionContentProps } from '../drawerSection';
-
-/** Druh záznamu zakázek a hodnoty jeho filtru `state` z kontraktu (#912); jsou to i volby přepínače. */
-const KIND = 'jobs';
-export const JOBS_OPEN = 'open';
-export const JOBS_CLOSED = 'closed';
+import { JOBS_CLOSED, JOBS_OPEN, useJobRecords } from './views/jobViews';
 
 const texts = drawerTexts.jobs;
 
@@ -26,7 +22,7 @@ const texts = drawerTexts.jobs;
 export function JobsContent({ companyId, view }: DrawerSectionContentProps) {
   const openJob = useOpenRecord(companyId, useLeaveOnce());
   const closed = view === JOBS_CLOSED;
-  const records = useRecords(companyId, KIND, { 'filters[state]': closed ? JOBS_CLOSED : JOBS_OPEN });
+  const records = useJobRecords(companyId, closed ? JOBS_CLOSED : JOBS_OPEN);
 
   return <JobsList records={records} empty={closed ? texts.emptyClosed : drawerTexts.sections.jobs.empty} onOpen={openJob} />;
 }
@@ -48,8 +44,9 @@ type ListProps = {
  * Když další stránka spadne, Bára to řekne přímo u tlačítka (čtečce se věta ohlásí) a tlačítko
  * „Zkusit znovu“ načte tutéž stránku; co už je vidět, zůstává.
  *
- * TODO(#929): z návrhu 11c tu zatím není věta stavu v odznaku místo šedého slova, avatar
- * s iniciálou zákazníka, ukazatel průběhu ani podtitul s detaily (výměra, nabídka).
+ * TODO(#950): z návrhu 11c tu zatím není věta stavu v odznaku místo šedého slova, avatar
+ * s iniciálou zákazníka, ukazatel průběhu ani podtitul s detaily (výměra, nabídka); data k nim
+ * kontrakt nenese (#949).
  */
 export function JobsList({ records, empty, onOpen }: ListProps) {
   const { rows, loading, failure, retry, hasMore, moreFailed, loadMore } = records;

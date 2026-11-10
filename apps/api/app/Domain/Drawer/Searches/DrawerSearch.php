@@ -2,16 +2,25 @@
 
 namespace App\Domain\Drawer\Searches;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Tenancy\BelongsToUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Hledání v šuplíku (#896): otázka řemeslníka z lišty v Šuplíku a odpověď Báry, která zůstává
- * tady a do rozhovoru nejde. Průběh a výsledek mění jen {@see AdvanceDrawerSearch}; čte se
- * v kontextu firmy.
+ * tady a do rozhovoru nejde. Patří jen tomu, kdo se ptal: odpověď může nést i to, co si Bára
+ * pamatuje jen o něm (zakladatel 10. 11. 2026: „Ano, jen on sám“), takže ji kolega ani vlastník
+ * firmy nevidí (RLS `company_user_owner`). Průběh a výsledek mění jen {@see AdvanceDrawerSearch};
+ * čte se v kontextu firmy i uživatele.
  *
  * TODO(#848): hledání zakládá a ruší API (`StartDrawerSearch`, `CancelDrawerSearch`).
  *
@@ -30,7 +39,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class DrawerSearch extends Model
 {
-    use BelongsToCompany, HasUuids;
+    use BelongsToCompany, BelongsToUser, HasUuids;
 
     protected $table = 'drawer_searches';
 
@@ -38,6 +47,33 @@ final class DrawerSearch extends Model
 
     /** Čas s mikrosekundami. */
     protected $dateFormat = 'Y-m-d H:i:s.uO';
+
+    /**
+     * Hledání, jak ho má řemeslník vidět. Tah, který jádro ukončilo poslední pojistkou
+     * (`AssistantTurns::lastResort()`), k hledání nic nezapsal a zůstalo by „hledá“ navždy: když
+     * tah téhle otázky už skončil, dostane řemeslník větu, ať to zkusí říct jinak. Zrušené hledání
+     * nechá být. Volá se v kontextu firmy a vlastníka hledání.
+     *
+     * TODO(#848): volá čtení stavu hledání (`GET /drawer/searches/{id}`).
+     */
+    public function caughtUp(): self
+    {
+        if ($this->state !== DrawerSearchState::Searching || $this->cancelled_at !== null || ! $this->turnEnded()) {
+            return $this;
+        }
+        app(Actions::class)->run(Actor::assistantFor($this->company_id, $this->user_id)->under(VerdictCeiling::freeOnly()), AdvanceDrawerSearch::failed($this->id, null));
+
+        return $this->refresh();
+    }
+
+    /** Vzal už tuhle otázku tah, který skončil? Kurzor tahů řemeslníka je na ní, nebo za ní. */
+    private function turnEnded(): bool
+    {
+        $cursor = app(AssistantTurns::class)->unansweredRange($this->company_id, DrawerSearchTurnSubject::NAME, $this->user_id, AssistantMode::DrawerSearch)['after_input_id'];
+        $taken = $cursor === null ? null : self::query()->find($cursor);
+
+        return $taken !== null && ($taken->created_at->gt($this->created_at) || ($taken->created_at->eq($this->created_at) && $taken->id >= $this->id));
+    }
 
     protected function casts(): array
     {

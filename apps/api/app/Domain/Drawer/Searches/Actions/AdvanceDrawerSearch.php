@@ -5,15 +5,22 @@ namespace App\Domain\Drawer\Searches\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearchState;
 
 /**
- * Posune hledání v šuplíku (#896): za běhu zapíše, kde Bára zrovna hledá (`$statusText`), na
- * konci její větu (`$sentence`) a stav. Hledání, které už skončilo, nechá být a vrátí, jak
- * skončilo: opakovaný nebo pozdní zápis odpověď, kterou řemeslník už vidí, nepřepíše.
+ * Posune hledání v šuplíku (#896): za běhu zapíše, kde Bára zrovna hledá ({@see status()}), na
+ * konci její větu ({@see answered()}), nebo že to nedohledala ({@see failed()}). Jiný zápis složit
+ * nejde. Hledání, které už skončilo nebo ho řemeslník zrušil, nechá být a vrátí, jak na tom je:
+ * opakovaný nebo pozdní zápis nepřepíše odpověď, kterou řemeslník vidí, ani zrušené hledání.
+ *
+ * Zapisuje jen Bára za toho, kdo se ptal (`Actor::assistantFor` vlastníka hledání), v jeho
+ * `UserContext` (RLS `company_user_owner`); bez něj hledání nenajde.
  *
  * Věta i text stavu můžou jmenovat lidi a jako vstup příkazu jsou i v `action_invocations.input`,
  * bez vazby na člověka (ADR 0040).
@@ -25,39 +32,65 @@ use App\Domain\Drawer\Searches\DrawerSearchState;
  */
 final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
 {
-    public function __construct(
+    /** Věta, když to Bára nedohledala (rozhodnutí manažera k #896: jedna pro všechny důvody), v jejím rodě. */
+    private const array NOT_FOUND = ['Teď jsem to nedohledala,', 'Teď jsem to nedohledal,'];
+
+    /** Její druhá půlka v oslovení řemeslníka. */
+    private const array TRY_AGAIN = [' zkus to říct jinak.', ' zkuste to říct jinak.'];
+
+    private function __construct(
         public string $searchId,
-        /** Tah, který hledání posouvá; `null`, když ho dorovnává čtení po tahu, který skončil bez zápisu. */
+        /** Tah, který hledání posouvá; `null`, když ho dorovnává čtení ({@see DrawerSearch::caughtUp()}). */
         public ?string $turnId,
         public DrawerSearchState $state,
-        public ?string $statusText = null,
-        public ?string $sentence = null,
+        /** Text stavu, nebo věta odpovědi; větu, že to nedohledala, skládá akce sama. */
+        public ?string $text,
     ) {}
 
     /** Bára napsala, kde zrovna hledá. */
     public static function status(string $searchId, string $turnId, string $text): self
     {
-        return new self($searchId, $turnId, DrawerSearchState::Searching, statusText: $text);
+        return new self($searchId, $turnId, DrawerSearchState::Searching, $text);
     }
 
-    /** Hledání skončilo větou Báry, bez záznamů pod ní. */
-    public static function settled(string $searchId, ?string $turnId, DrawerSearchState $state, string $sentence): self
+    /** Bára odpověděla větou. */
+    public static function answered(string $searchId, string $turnId, string $sentence): self
     {
-        return new self($searchId, $turnId, $state, sentence: $sentence);
+        return new self($searchId, $turnId, DrawerSearchState::Done, $sentence);
     }
 
+    /** Bára to nedohledala: řemeslník dostane větu, ať to zkusí říct jinak. */
+    public static function failed(string $searchId, ?string $turnId): self
+    {
+        return new self($searchId, $turnId, DrawerSearchState::Failed, null);
+    }
+
+    /** Věta, kterou řemeslník dostane, když to Bára nedohledala. */
+    public static function fallbackSentence(AssistantPersona $persona): string
+    {
+        return $persona->gender->pick(...self::NOT_FOUND).$persona->tradesmanAddress->pick(...self::TRY_AGAIN);
+    }
+
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $search = LockedAggregate::find(DrawerSearch::class, $this->searchId);
 
-        if ($search->state === DrawerSearchState::Searching) {
-            $search->fill([
-                'turn_id' => $this->turnId ?? $search->turn_id,
-                'state' => $this->state,
-                'status_text' => $this->statusText ?? $search->status_text,
-                'answer' => $this->sentence === null ? null : ['sentence' => $this->sentence, 'records' => []],
-            ])->save();
+        if (! $context->actor->assistsUser() || $context->actor->id !== strtolower($search->user_id)) {
+            throw new Rejection('not_search_owner', 'Hledání posouvá jen Bára za toho, kdo se ptal.');
         }
+        if ($search->state !== DrawerSearchState::Searching || $search->cancelled_at !== null) {
+            return ['state' => $search->state->value];
+        }
+        $search->turn_id = $this->turnId ?? $search->turn_id;
+
+        if ($this->state === DrawerSearchState::Searching) {
+            $search->status_text = $this->text;
+        } else {
+            $search->state = $this->state;
+            $search->answer = ['sentence' => $this->text ?? self::fallbackSentence(app(AssistantPersonas::class)->of($context->companyId())), 'records' => []];
+        }
+        $search->save();
 
         return ['state' => $search->state->value];
     }

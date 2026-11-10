@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\DrawerSearch;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Stream\Event;
@@ -12,20 +13,18 @@ use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
-use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
-use App\Domain\Drawer\Searches\DrawerSearchState;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Closure;
 use Illuminate\Support\Facades\Log;
 use LogicException;
@@ -40,17 +39,17 @@ use Throwable;
  * Kam co jde: věta, kterou Bára napíše před nástrojem, je stav hledání („kde zrovna hledám“),
  * závěrečný text je odpověď. Obojí se zapisuje k hledání ({@see AdvanceDrawerSearch}).
  *
+ * Bára hledá za toho, kdo se ptá: subjekt tahu je on a otázka je vstup tahu, jako v rozhovoru.
+ * Jeho hledání vidí jen on, proto se k němu zapisuje v jeho `UserContext`.
+ *
  * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): i když
- * tah skončí zálohou, dostane tam větu {@see self::FALLBACK} ({@see afterFallback()}). Tah, který
- * skončil poslední pojistkou jádra a k hledání nic nezapsal, dorovná {@see caughtUp()}.
+ * tah skončí zálohou, dostane tam větu, ať to zkusí říct jinak ({@see afterFallback()}). Tah, který
+ * skončil poslední pojistkou jádra a k hledání nic nezapsal, dorovná {@see DrawerSearch::caughtUp()}.
  *
  * TODO(#845): odpověď nástrojem `answer_search` se záznamy pod větou; do té doby je odpověď jen věta.
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
-    /** Věta zálohy pro všechny důvody (rozhodnutí manažera k #896). */
-    public const string FALLBACK = 'Teď jsem to nedohledala, zkus to říct jinak.';
-
     public function name(): string
     {
         return AssistantMode::DrawerSearch->value;
@@ -64,10 +63,7 @@ final readonly class DrawerSearchMode implements TurnMode
     /** Bára hledá za toho, kdo se ptá, ověřeného členstvím ve firmě tahu. */
     public function actor(AssistantTurn $turn): Actor
     {
-        $userId = $this->search($turn)?->user_id;
-        $member = $userId === null ? null : ConversationOwner::active($turn->companyId, $userId);
-
-        return Actor::assistantFor($turn->companyId, $member ?? throw new LogicException("Hledání tahu {$turn->id} nepatří aktivnímu členovi firmy."));
+        return Actor::assistantFor($turn->companyId, ConversationOwner::of($turn));
     }
 
     /** Zákazník tahu není: rozsah určí nástroj. */
@@ -124,9 +120,10 @@ final readonly class DrawerSearchMode implements TurnMode
         return [];
     }
 
+    /** Hledání návrhy nezakládá; kdyby někdy vznikl, není to pokyn řemeslníka, jen jeho otázka. */
     public function proposalOrigin(): InitiatedBy
     {
-        return InitiatedBy::Tradesman;
+        return InitiatedBy::Assistant;
     }
 
     public function cardOutcomeGoesToDecider(): bool
@@ -136,10 +133,12 @@ final readonly class DrawerSearchMode implements TurnMode
 
     /**
      * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji. Odpověď se
-     * nestreamuje, přijde celá. Zápis stavu nesmí tah shodit, je to jen průběh.
+     * nestreamuje, přijde celá. Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství
+     * mezitím skončilo, za toho se Bára ani neptá modelu.
      */
     public function stream(AssistantTurn $turn): Closure
     {
+        ConversationOwner::of($turn);
         $written = '';
 
         return function (Event $event) use (&$written, $turn): void {
@@ -154,7 +153,7 @@ final readonly class DrawerSearchMode implements TurnMode
                 $written = '';
 
                 try {
-                    $this->advance($turn, AdvanceDrawerSearch::status($turn->subjectId, $turn->id, $status));
+                    $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInputId, $turn->id, $status));
                 } catch (Throwable $e) {
                     Log::warning('Stav hledání v šuplíku se nezapsal.', ['turn_id' => $turn->id, 'exception' => $e]);
                 }
@@ -168,13 +167,12 @@ final readonly class DrawerSearchMode implements TurnMode
         return $outcome;
     }
 
-    /** Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, řemeslník dostane větu zálohy. */
+    /** Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, řemeslník dostane větu, ať to zkusí jinak. */
     public function finish(TurnEnd $end): ?FallbackReason
     {
+        $turn = $end->turn;
         $sentence = trim($end->reply->text());
-        $this->advance($end->turn, $sentence === ''
-            ? AdvanceDrawerSearch::settled($end->turn->subjectId, $end->turn->id, DrawerSearchState::Failed, self::FALLBACK)
-            : AdvanceDrawerSearch::settled($end->turn->subjectId, $end->turn->id, DrawerSearchState::Done, $sentence));
+        $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
 
         return null;
     }
@@ -195,52 +193,30 @@ final readonly class DrawerSearchMode implements TurnMode
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
 
-    /** Tah skončil zálohou: řemeslník v Šuplíku dostane větu, ať to zkusí jinak. Hledání, které už není, nechá být. */
+    /**
+     * Tah skončil zálohou: řemeslník v Šuplíku dostane větu, ať to zkusí jinak. Hledání, které už
+     * není, a hledání toho, komu členství skončilo, nechá být.
+     */
     public function afterFallback(AssistantTurn $turn): void
     {
-        if ($this->search($turn) !== null) {
-            $this->advance($turn, AdvanceDrawerSearch::settled($turn->subjectId, $turn->id, DrawerSearchState::Failed, self::FALLBACK));
+        $owner = ConversationOwner::active($turn->companyId, $turn->subjectId);
+        $exists = $owner !== null && UserContext::run($owner, fn () => CompanyContext::run($turn->companyId, fn () => AggregateLookup::exists(DrawerSearch::class, $turn->lastInputId)));
+
+        if ($exists) {
+            $this->advance($turn, AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id));
         }
     }
 
     /**
-     * Hledání, jak ho má řemeslník vidět. Poslední pojistka jádra (`AssistantTurns::lastResort()`)
-     * režim po konci tahu nevolá, takže by hledání zůstalo „hledá“ navždy: když jeho tah už skončil
-     * a k hledání nic nezapsal, dostane větu zálohy tady. Čte ve firmě z `CompanyContext::run()` volajícího.
+     * Zápis k hledání za toho, kdo se ptá, jen volnou akcí a v jeho `UserContext`. Akce se resolvují
+     * až při zápisu: registr režimů je singleton.
      *
-     * TODO(#848): volá čtení stavu hledání (`GET /drawer/searches/{id}`).
+     * @throws LogicException zápis neprošel (chyba tahu, ne odpověď modelu)
      */
-    public function caughtUp(DrawerSearch $search): DrawerSearch
-    {
-        if ($search->state !== DrawerSearchState::Searching) {
-            return $search;
-        }
-        $taken = app(AssistantTurns::class)->unansweredRange($search->company_id, DrawerSearchTurnSubject::NAME, $search->id, $this->mode())['after_input_id'];
-
-        if ($taken === null) {
-            return $search;
-        }
-        $this->run($search->company_id, $search->user_id, AdvanceDrawerSearch::settled($search->id, null, DrawerSearchState::Failed, self::FALLBACK));
-
-        return $search->refresh();
-    }
-
-    private function search(AssistantTurn $turn): ?DrawerSearch
-    {
-        return CompanyContext::run($turn->companyId, fn () => DrawerSearch::query()->find($turn->subjectId));
-    }
-
-    /** @throws LogicException hledání tahu není nebo zápis neprošel (chyba tahu, ne odpověď modelu) */
     private function advance(AssistantTurn $turn, AdvanceDrawerSearch $action): void
     {
-        $search = $this->search($turn) ?? throw new LogicException("Hledání tahu {$turn->id} není.");
-        $this->run($turn->companyId, $search->user_id, $action);
-    }
-
-    /** Zápis k hledání za toho, kdo se ptá, jen volnou akcí. Akce se resolvují až při zápisu: registr režimů je singleton. */
-    private function run(string $companyId, string $userId, AdvanceDrawerSearch $action): void
-    {
-        $result = app(Actions::class)->run(Actor::assistantFor($companyId, $userId)->under(VerdictCeiling::freeOnly()), $action);
+        $owner = ConversationOwner::of($turn);
+        $result = UserContext::run($owner, fn () => app(Actions::class)->run(Actor::assistantFor($turn->companyId, $owner)->under(VerdictCeiling::freeOnly()), $action));
 
         if (! $result->ok()) {
             throw new LogicException("Hledání {$action->searchId} zápis odmítlo: {$result->reason}");

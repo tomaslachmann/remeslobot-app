@@ -27,8 +27,10 @@ final readonly class AppOnly
     /**
      * Pole pro aplikaci: hodnoty jen pro ni rozbalené, i ve vnořených polích.
      *
-     * @param  array<array-key, mixed>  $data
-     * @return array<array-key, mixed>
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $data
+     * @return array<TKey, mixed>
      */
     public static function unwrap(array $data): array
     {
@@ -42,8 +44,10 @@ final readonly class AppOnly
     /**
      * Pole pro model: bez hodnot jen pro aplikaci, i ve vnořených polích.
      *
-     * @param  array<array-key, mixed>  $data
-     * @return array<array-key, mixed>
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $data
+     * @return array<TKey, mixed>
      */
     public static function strip(array $data): array
     {

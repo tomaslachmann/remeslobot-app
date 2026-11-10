@@ -36,7 +36,7 @@ final readonly class RecordRow
     /**
      * Řádek pro aplikaci (výpis, uložená odpověď hledání): celý tvar.
      *
-     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<array-key, mixed>}
+     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>}
      */
     public function toArray(): array
     {
@@ -46,7 +46,7 @@ final readonly class RecordRow
     /**
      * Řádek pro model (výsledek nástroje): bez hodnot, které druh dal jen aplikaci ke kreslení.
      *
-     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<array-key, mixed>}
+     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>}
      */
     public function forModel(): array
     {
@@ -57,8 +57,8 @@ final readonly class RecordRow
      * Stav, iniciálu, původ a údaje zakázky nese jen řádek druhu, který je má, ať výstup pro model
      * zůstane krátký.
      *
-     * @param  Closure(array<string, mixed>): array<array-key, mixed>  $view  pohled na hodnoty jen pro aplikaci
-     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<array-key, mixed>}
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $view  pohled na hodnoty jen pro aplikaci
+     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>}
      */
     private function fields(Closure $view): array
     {

@@ -552,7 +552,7 @@ _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
 **Přemýšlení**:
-Co parťák napsal před voláním nástroje, šedý řádek nad jeho odpovědí, a jak dlouho přemýšlel. Tah bez nástroje přemýšlení nemá. Rozhoduje, že po textu následovalo volání nástroje, ne co text říká.
+Co parťák napsal před voláním nástroje, šedý řádek nad jeho odpovědí, a jak dlouho přemýšlel. Tah bez nástroje přemýšlení nemá; tah, který sečetl peníze, ho řemeslníkovi nedoručí, protože by v něm mohla být neověřená částka. Rozhoduje, že po textu následovalo volání nástroje, ne co text říká.
 _Kód_: EntryThinking, `thinking_delta`
 _Avoid_: reasoning, úvaha
 

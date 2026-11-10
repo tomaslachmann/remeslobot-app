@@ -16,7 +16,6 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordTotal;
 use App\Support\Tenancy\CompanyContext;
@@ -45,29 +44,25 @@ final readonly class TotalsCheck
         private AssistantPersonas $personas,
     ) {}
 
-    /** Sečetl tah peníze? Pak text ani přemýšlení nejdou řemeslníkovi bez kontroly. */
+    /** Sečetl tah peníze? Pak odpověď nejde řemeslníkovi bez kontroly a přemýšlení vůbec. */
     public function summed(AssistantTurn $turn): bool
     {
         return $this->journal->steps($turn)->succeeded(GetTotalTool::NAME);
     }
 
     /**
-     * Co v odpovědi nemá oporu v součtech tahu; tah, který peníze nesečetl, kontrolu neplatí.
+     * Co v odpovědi tahu, který sečetl peníze ({@see summed()}), nemá oporu v jeho součtech. Kontrola dostane
+     * jen text odpovědi: přemýšlení takový tah řemeslníkovi nedoručí.
      *
      * @return list<string>
      *
      * @throws ModelFailed|UnexpectedValueException když kontrola selže (obslouží opakování jobu)
      */
-    public function findings(AssistantTurn $turn, Actor $actor, string $text, ?EntryThinking $thinking): array
+    public function findings(AssistantTurn $turn, Actor $actor, string $text): array
     {
-        if (! $this->summed($turn)) {
-            return [];
-        }
-
         // Až tady, ne v konstruktoru: režim žije v singletonu a port modelu čte konfiguraci při každém získání.
         return app(ClaimCheck::class)->findings($turn->companyId, ConversationAnswerCheck::NAME, [
             'text' => $text,
-            'thinking' => $thinking?->text,
             'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
             'totals' => array_map(fn (RecordTotal $total): array => $total->cited(), $this->totals($turn, $actor)),
         ]);

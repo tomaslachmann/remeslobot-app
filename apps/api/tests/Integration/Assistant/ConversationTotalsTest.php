@@ -26,8 +26,8 @@ use Tests\Support\Drawer\SummedRecordKind;
 /*
  * Součty peněz v rozhovoru (#923, zakladatel 9. 11. 2026: „I v rozhovoru“, „Finance jen majitel“;
  * tabulka testů z #846 schválená 9. 11. 2026): odpověď tahu, který sečetl peníze, jde řemeslníkovi
- * až po kontrole částek, ne proudem; při nálezu má Bára jeden další pokus, pak dostane řemeslník
- * větu bez částky. Nad testovacím druhem s mírou, skutečné druhy ji dostanou v #850.
+ * až po kontrole částek, ne proudem, a bez přemýšlení (manažer k #923, varianta a); při nálezu má
+ * Bára jeden další pokus, pak dostane řemeslník větu bez částky. Nad testovacím druhem s mírou, skutečné druhy ji dostanou v #850.
  */
 
 uses(CleanDatabase::class);
@@ -78,7 +78,7 @@ function conversationAnswers(Appointments $scene): array
     return array_values(array_map(fn (array $entry) => $entry[1], array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === TextAssistantKind::NAME)));
 }
 
-it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako záznam rozhovoru, ne proudem', function () {
+it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako záznam rozhovoru, ne proudem, a bez přemýšlení', function () {
     $scene = conversationTotalsScene();
     $owed = conversationOwed($scene);
     $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [
@@ -91,15 +91,30 @@ it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako z
     $subject = conversationCheckSubject($check);
 
     expect($model->remaining())->toBe(0)
+        ->and(array_keys($subject))->toBe(['text', 'today', 'totals'])
         ->and($subject['text'])->toBe("Lidi ti dluží {$owed}.")
-        ->and($subject['thinking'])->toBe('Sečtu to.')
         ->and($subject['today'])->toBe('2026-11-09')
         ->and($subject['totals'])->toBe([['phrase' => $owed, 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => [], 'count' => 2]])
-        ->and(conversationAnswers($scene))->toHaveCount(1)
-        ->and(conversationAnswers($scene)[0]['text'])->toBe("Lidi ti dluží {$owed}.")
-        ->and(conversationAnswers($scene)[0]['thinking']['text'])->toBe('Sečtu to.')
+        ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]])
         ->and(RecordingStream::streamedText())->toBe('')
-        ->and(RecordingStream::messages())->toBe(['thinking_delta:Sečtu to.', 'done:tool_call', 'done:end_turn']);
+        ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:end_turn']);
+});
+
+it('odhad částky v přemýšlení se správnou odpovědí projde bez dalšího pokusu: přemýšlení se nekontroluje ani nedoručí', function () {
+    $scene = conversationTotalsScene();
+    $owed = conversationOwed($scene);
+    $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [
+        conversationTotalCall('Odhadem 9 000 Kč, ověřím to.'),
+        Reply::withText("Lidi ti dluží {$owed}."),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))->toHaveCount(2)
+        ->and(conversationChecks($model))->toHaveCount(1)
+        ->and(json_encode(conversationCheckSubject(conversationChecks($model)[0]), JSON_UNESCAPED_UNICODE))->not->toContain('9 000')
+        ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]])
+        ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:end_turn']);
 });
 
 it('výsledek get_total nese částku tak, jak ji kód řekne, a součet od vlastníka', function () {
@@ -193,5 +208,5 @@ it('tah, který sečetl peníze a skončil blokem bez textu, nepřiloží k blok
     expect(TradesmanTurns::lastBlock($scene))->toBeArray()
         ->and(TradesmanTurns::lastBlock($scene)['thinking'] ?? null)->toBeNull()
         ->and(conversationChecks($model))->toBe([])
-        ->and(RecordingStream::messages())->toBe(['thinking_delta:Sečtu to.', 'done:tool_call', 'done:tool_call', 'done:end_turn']);
+        ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:tool_call', 'done:end_turn']);
 });

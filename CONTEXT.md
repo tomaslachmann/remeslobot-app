@@ -862,7 +862,7 @@ _Kód_: RecordAddress
 _Avoid_: odkaz, link, ID záznamu (samotné ID druh neříká)
 
 **Míra**:
-Co smí druh záznamu sčítat, vždy v penězích: třeba kolik je vyfakturováno nebo kolik kdo dluží. Částku záznamu bere ze součtů dokladu nebo ze stavu jeho úhrady, druh ji sám nepočítá.
+Co smí druh záznamu sčítat: třeba kolik je vyfakturováno nebo kolik kdo dluží. Částku záznamu bere ze součtů dokladu nebo ze stavu jeho úhrady, druh ji sám nepočítá.
 _Kód_: Measure
 _Avoid_: metrika, agregace, sloupec
 

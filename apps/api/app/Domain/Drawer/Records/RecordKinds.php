@@ -4,8 +4,7 @@ namespace App\Domain\Drawer\Records;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Company\Membership;
-use App\Domain\Company\MembershipRole;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Support\Registry\NamedRegistry;
@@ -131,7 +130,7 @@ final class RecordKinds extends NamedRegistry
     {
         self::requireCompanyOf($actor, $kind);
 
-        if (! self::ownerActs($actor)) {
+        if (! CompanyRoles::ownerActs($actor)) {
             throw new Rejection('totals_owner_only', 'Finance vidí jen vlastník firmy, nic se nespočítalo.');
         }
         $module = $this->known($kind);
@@ -215,12 +214,6 @@ final class RecordKinds extends NamedRegistry
                 : "Druh záznamu {$kind->name()} součet {$name} nemá, nic se nespočítalo. Sčítat jde: ".implode(', ', $names).'.',
             ['kind' => $kind->name(), 'measures' => $names],
         );
-    }
-
-    /** Ptá se vlastník firmy, sám nebo přes parťáka, který jedná za něj? Kdokoli jiný (člen, parťák sám za sebe, systém) ne. */
-    private static function ownerActs(Actor $actor): bool
-    {
-        return $actor->actsForUser() && $actor->id !== null && Membership::activeFor($actor->id)?->role === MembershipRole::Owner;
     }
 
     /**

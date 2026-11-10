@@ -3,6 +3,7 @@
 namespace App\Domain\Company;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use LogicException;
 
@@ -17,7 +18,18 @@ final class CompanyRoles
             throw new LogicException('Nastavení vlastníka vyžaduje uživatelského aktéra.');
         }
 
-        self::requireOwnerRole(Membership::activeFor($context->actor->id)?->role);
+        if (! self::ownerActs($context->actor)) {
+            throw self::ownerRequired();
+        }
+    }
+
+    /**
+     * Jedná aktivní vlastník firmy z kontextu, sám nebo přes parťáka, který jedná za něj? Kdokoli
+     * jiný (člen, parťák sám za sebe, zákazník, systém) ne. Jediné místo, kde se to z aktéra určuje.
+     */
+    public static function ownerActs(Actor $actor): bool
+    {
+        return $actor->actsForUser() && $actor->id !== null && Membership::activeFor($actor->id)?->role === MembershipRole::Owner;
     }
 
     /**
@@ -29,7 +41,12 @@ final class CompanyRoles
     public static function requireOwnerRole(?MembershipRole $role): void
     {
         if ($role !== MembershipRole::Owner) {
-            throw new Rejection('owner_required', 'Nastavení smí měnit jen aktivní vlastník firmy.');
+            throw self::ownerRequired();
         }
+    }
+
+    private static function ownerRequired(): Rejection
+    {
+        return new Rejection('owner_required', 'Nastavení smí měnit jen aktivní vlastník firmy.');
     }
 }

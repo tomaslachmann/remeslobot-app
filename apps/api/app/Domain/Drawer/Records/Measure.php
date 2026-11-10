@@ -13,8 +13,8 @@ use InvalidArgumentException;
  * Míra druhu záznamu (CONTEXT: Míra, #842, #922): co smí druh sčítat. Nese stálé jméno, popis pro
  * model a výpočet: částky záznamů, které odpovídají dotazu, v haléřích.
  *
- * Míra je vždy v penězích. Částku záznamu druh nepočítá sám: bere ji ze součtů dokladu
- * ({@see DocumentTotals}) nebo ze stavu jeho úhrady (ADR 0039). Sečte je registr
+ * Částku záznamu druh nepočítá sám: bere ji ze součtů dokladu ({@see DocumentTotals}) nebo ze
+ * stavu jeho úhrady (ADR 0039). Sečte je registr
  * ({@see RecordKinds::total()}), který druhu podá jen záznamy za pevnou hranicí; druh je zúží
  * o filtry dotazu stejně jako při výpisu, ale načte všechny, které odpovídají: strop řádků výpisu
  * ({@see RecordQuery::page()}, {@see RecordQuery::top()}) by součet tiše ořízl.

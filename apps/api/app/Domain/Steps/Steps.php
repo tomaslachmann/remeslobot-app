@@ -32,6 +32,14 @@ final readonly class Steps
         return is_string($id) ? $id : null;
     }
 
+    /** Krok „udělal“ zprávy, kterou parťák zařadil sám bez návrhu (`result.message_id`), nebo `null`. */
+    public function ofMessage(string $messageId): ?string
+    {
+        $id = AssistantStep::query()->whereNull('proposal_id')->where('kind', StepKind::Did)->where('result->message_id', $messageId)->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
     /**
      * Výsledek kroku „zahodil“ k vyřízenému návrhu (`outcome` a `reason` neprovedeného příkazu), nebo `null`.
      *

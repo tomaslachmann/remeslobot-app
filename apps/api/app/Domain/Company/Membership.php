@@ -63,6 +63,21 @@ final class Membership extends Model
         return $userIds;
     }
 
+    /**
+     * Uživatel aktivního vlastníka firmy `$companyId`; víc vlastníků: nejstarší členství, žádný: `null`. Za
+     * něj parťák jedná, když práce žádného člena nemá (tah pro zákazníka, zpráva, kterou pošle sám). Čte ve
+     * firmě z `CompanyContext::run()`.
+     *
+     * TODO(#596): až budou členové a přiřazení k zakázkám, parťák bude jednat za přiřazeného člověka.
+     */
+    public static function eldestOwner(string $companyId): ?string
+    {
+        $userId = self::query()->where('company_id', $companyId)->where('role', MembershipRole::Owner->value)
+            ->where('state', MembershipState::Active->value)->orderBy('created_at')->orderBy('id')->value('user_id');
+
+        return is_string($userId) ? $userId : null;
+    }
+
     /** Výchozí místo člena, nebo `null`, když ho ještě neřekl. */
     public function homeBase(): ?HomeBase
     {

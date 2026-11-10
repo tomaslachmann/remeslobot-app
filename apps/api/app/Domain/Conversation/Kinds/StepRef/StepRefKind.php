@@ -15,9 +15,11 @@ use App\Domain\Conversation\Kinds\EntryView;
  */
 final readonly class StepRefKind implements EntryKind
 {
+    public const string NAME = 'step_ref';
+
     public function name(): string
     {
-        return 'step_ref';
+        return self::NAME;
     }
 
     public function author(): EntryAuthor

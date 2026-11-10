@@ -1,5 +1,6 @@
 import type { components } from '@remeslobot/contracts';
 import { roomTexts } from '@/room/roomTexts';
+import { countForm } from '@/text/countForm';
 
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
@@ -54,6 +55,8 @@ export const drawerTexts = {
   backToDrawer: 'Zpět do šuplíku',
   lead: 'Všechno, co se stalo. Mění se jen tím, co uděláš ty.',
   retry: 'Zkusit znovu',
+  /** Tlačítko pod seznamem záznamů, které načte další stránku. */
+  more: 'Ukázat další',
   loading: 'Načítám šuplík',
   noDays,
   counted,
@@ -74,10 +77,9 @@ export const drawerTexts = {
     open: 'Rozdělané',
     closed: 'Hotové',
     emptyClosed: { title: 'Zatím tu žádná hotová zakázka není', message: 'Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.' },
-    more: 'Ukázat další',
     moreFailed: 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám zakázky',
-    tile: (count: number) => (count === 0 ? 'žádná rozdělaná' : `${count} ${count === 1 ? 'rozdělaná' : count >= 2 && count <= 4 ? 'rozdělané' : 'rozdělaných'}`),
+    tile: (count: number) => countForm(count, { zero: 'žádná rozdělaná', one: 'rozdělaná', few: 'rozdělané', many: 'rozdělaných' }),
     /** Slovo ke stavu zakázky (`JobStatus` z kontraktu). */
     status: {
       enquiry: 'Poptávka',
@@ -100,10 +102,9 @@ export const drawerTexts = {
     },
   },
   priceList: {
-    more: 'Ukázat další',
     moreFailed: 'Další položky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám ceník',
-    tile: (count: number) => (count === 0 ? 'zatím prázdný' : `${count} ${count === 1 ? 'položka' : count >= 2 && count <= 4 ? 'položky' : 'položek'}`),
+    tile: (count: number) => countForm(count, { zero: 'zatím prázdný', one: 'položka', few: 'položky', many: 'položek' }),
     /** Slovo vpravo u položky, kterou řemeslník ještě nepotvrdil. */
     unconfirmed: 'Nepotvrzeno',
   },
@@ -112,10 +113,9 @@ export const drawerTexts = {
     customers: 'Zákazníci',
     others: 'Ostatní',
     emptyOthers: { title: 'Zatím tu nikdo další není', message: 'Řekni mi o prodejně, kolegovi nebo účetní, třeba „Liška je kolega, truhlář“, a zapíšu si je sem.' },
-    more: 'Ukázat další',
     moreFailed: 'Další lidi se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám lidi',
-    tile: (count: number) => (count === 0 ? 'zatím nikdo' : `${count} ${count === 1 ? 'člověk' : count >= 2 && count <= 4 ? 'lidé' : 'lidí'}`),
+    tile: (count: number) => countForm(count, { zero: 'zatím nikdo', one: 'člověk', few: 'lidé', many: 'lidí' }),
     detail: {
       back: 'Zpět na lidi',
       loading: 'Načítám člověka',
@@ -126,8 +126,7 @@ export const drawerTexts = {
       memories: {
         title: 'Co si pamatuju',
         loading: 'Načítám, co si pamatuju',
-        more: 'Ukázat další',
-        moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+            moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
         empty: { title: 'Zatím si nic nepamatuju', message: 'Řekni mi, co mám o tomhle člověku vědět, třeba že mají psa, a zapamatuju si to.' },
         /** Odkud to Bára ví (`origin` řádku paměti); původ, který aplikace nezná, slovo nemá. */
         origin: { said: 'z hovoru', observed: 'můj postřeh', onboarding: 'ze seznámení', from_customer: 'od zákazníka' } satisfies Record<components['schemas']['MemoryOrigin'], string>,

@@ -40,7 +40,7 @@ use Throwable;
  * {@see AnswerSearchTool}, nic jiného v režimu není: jako podagent jen ke čtení.
  * Strop 12 volání, přemýšlení a úsilí jako `tradesman` (rozhodnutí manažera k #845).
  *
- * Kam co jde: věta, kterou Bára napíše před nástrojem, je stav hledání („kde zrovna hledám“);
+ * Kam co jde: věta, kterou Bára napíše před nástrojem na hledání, je stav („kde zrovna hledám“);
  * odpověď je věta se záznamy z `answer_search` ({@see handOver()}), nebo závěrečný text bez
  * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}).
  *
@@ -140,10 +140,12 @@ final readonly class DrawerSearchMode implements TurnMode
     }
 
     /**
-     * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji. Odpověď se
-     * nestreamuje, přijde celá. Větu se zástupným místem jako stav nezapíše, zůstane ten předchozí.
-     * Zápis stavu nesmí tah shodit, je to jen průběh. Komu členství
-     * mezitím skončilo, za toho se Bára ani neptá modelu.
+     * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji na hledání.
+     * Co napíše před odpovědí ({@see answerTool()}), stav není: nehledá už, skládá větu, a co si
+     * k tomu poznamená, je její pracovní poznámka, ne zpráva pro řemeslníka (#937). Odpověď se
+     * nestreamuje, přijde celá. Prázdný text a větu se zástupným místem jako stav nezapíše. Ve
+     * všech těch případech zůstane stav předchozí. Zápis stavu nesmí tah shodit, je to jen průběh.
+     * Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
      */
     public function stream(AssistantTurn $turn): Closure
     {
@@ -156,20 +158,20 @@ final readonly class DrawerSearchMode implements TurnMode
 
                 return;
             }
+            if (! $event instanceof ToolCallStart) {
+                return;
+            }
             $status = trim($written);
+            $written = '';
 
-            if ($event instanceof ToolCallStart && $status !== '') {
-                $written = '';
+            if ($event->name === $this->answerTool() || self::unreadable($status)) {
+                return;
+            }
 
-                if (self::unreadable($status)) {
-                    return;
-                }
-
-                try {
-                    $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInputId, $turn->id, $status));
-                } catch (Throwable $e) {
-                    Log::warning('Stav hledání v šuplíku se nezapsal.', ['turn_id' => $turn->id, 'exception' => $e]);
-                }
+            try {
+                $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInputId, $turn->id, $status));
+            } catch (Throwable $e) {
+                Log::warning('Stav hledání v šuplíku se nezapsal.', ['turn_id' => $turn->id, 'exception' => $e]);
             }
         };
     }

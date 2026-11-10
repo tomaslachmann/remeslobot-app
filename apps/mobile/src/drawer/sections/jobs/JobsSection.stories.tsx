@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
 import { networkFailure } from '@/api/rejection';
 import { drawerTexts } from '../../drawerTexts';
+import { idleQuestion } from '../../search/ask/idleQuestion';
 import type { RecordRow } from '../../records/recordSource';
 import type { RecordsState } from '../../records/useRecords';
 import { DrawerSectionView } from '../../section/DrawerSectionScreen';
@@ -53,7 +54,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · přihrádka Zakázky',
   component: DrawerSectionView,
   parameters: { layout: 'fullscreen' },
-  args: { companyId: 'storybook', onBack: noop, section: { ...jobsSection, Content: PagedContent } },
+  args: { companyId: 'storybook', question: idleQuestion, onBack: noop, section: { ...jobsSection, Content: PagedContent } },
 } satisfies Meta<typeof DrawerSectionView>;
 
 export default meta;

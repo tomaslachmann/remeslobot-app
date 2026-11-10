@@ -33,7 +33,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), onBack: noop, onOpenRoom: noop, state: { ...settled, job: floor } },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, job: floor } },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;

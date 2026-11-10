@@ -40,8 +40,8 @@ export function DrawerSectionScreen({ companyId, name }: { companyId: string; na
 type ViewProps = {
   companyId: string;
   section: DrawerSectionModule;
-  /** Otázka Báře z lišty dole; bez ní lišta nic nepřijme. */
-  question?: DrawerQuestion;
+  /** Otázka Báře z lišty dole (`useDrawerQuestion`). */
+  question: DrawerQuestion;
   onBack: () => void;
 };
 

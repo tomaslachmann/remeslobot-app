@@ -19,8 +19,8 @@ use Illuminate\Database\Eloquent\Collection;
  * Co se vybaví u kterého subjektu, říkají moduly {@see RecallSubject}.
  *
  * U paměti společné firmě Bára ví i to, kdo jí to řekl (zakladatel 10. 11. 2026: „Ano, jménem“),
- * aby kolegovi mohla říct „to mi řekl Pavel“. Paměť o řemeslníkovi slyší jen on sám, tam jméno
- * netřeba.
+ * aby kolegovi mohla říct „to mi řekl Pavel“; když se to neví, nehádá, kdo z firmy to byl.
+ * Paměť o řemeslníkovi slyší jen on sám a ví ji přímo od něj.
  *
  * TODO(#902): vybavení při dotyku člověka nebo zakázky (`about`).
  */
@@ -68,8 +68,8 @@ final readonly class Recollections
         return array_values($memories->map(fn (Memory $memory): Recalled => new Recalled(
             $memory->id,
             (string) $memory->text,
-            $memory->origin->heardAs($authors[$memory->id] ?? null),
-            $memory->created_at?->toImmutable() ?? CarbonImmutable::now(),
+            $memory->origin->heardAs($memory->user_id === null, $authors[$memory->id] ?? null),
+            $memory->created_at,
             $memory->valid_until,
         ))->all());
     }
@@ -85,10 +85,7 @@ final readonly class Recollections
     {
         $shared = $memories->filter(fn (Memory $memory): bool => $memory->user_id === null && $memory->invocation_id !== null);
         $authors = InvocationAuthors::users(array_values($shared->map(fn (Memory $memory): string => (string) $memory->invocation_id)->all()));
-        $names = [];
-        foreach (array_unique($authors) as $userId) {
-            $names[$userId] = TradesmanProfile::accountName($userId);
-        }
+        $names = TradesmanProfile::accountNames(array_values(array_unique($authors)));
 
         $byMemory = [];
         foreach ($shared as $memory) {

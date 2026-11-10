@@ -3,13 +3,17 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\Recall\Recalled;
 use App\Domain\Memories\Recall\Recollection;
 use App\Domain\Memories\Recall\Recollections;
+use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
+use App\Domain\Memories\Recall\Subjects\RecallSubject;
 use App\Domain\Memories\Recall\Subjects\RecallSubjects;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
@@ -28,6 +32,16 @@ use Tests\Support\Proposals;
 function standingMemories(Company $company, MemoryAudience $audience, ?CarbonImmutable $at = null): Recollection
 {
     return CompanyContext::run($company->id, fn () => app(Recollections::class)->standing($audience, $at ?? CarbonImmutable::now()));
+}
+
+/**
+ * Co má Bára v hlavě pořád s jinými subjekty vybavování, než má aplikace.
+ *
+ * @param  list<RecallSubject>  $subjects
+ */
+function standingWith(Company $company, array $subjects, MemoryAudience $audience): Recollection
+{
+    return CompanyContext::run($company->id, fn () => (new Recollections(new RecallSubjects($subjects)))->standing($audience, CarbonImmutable::now()));
 }
 
 /**
@@ -112,32 +126,91 @@ it('v hlavě je nejvýš 60 nejnovějších věcí a Bára ví, kolik dalších 
         ->and(standingTexts($standing))->not->toContain('Zvyk 1.')->not->toContain('Postup 1.')->toContain('Zvyk 2.');
 });
 
-it('u paměti společné firmě Bára ví, kdo jí to řekl, i když to zapsala za něj; jinde říká, odkud to má', function () {
+it('u paměti společné firmě Bára ví, od koho ji má, i když ji zapsala za něj; když se to neví, nehádá, a své zvyky ví přímo od řemeslníka', function () {
     $a = Companies::create('Hájek podlahy');
     $franta = Proposals::tradesman($a);
-    $pavelsAccount = Companies::user();
-    Companies::addMember($a, $pavelsAccount);
-    $pavel = $pavelsAccount->id;
-    Memories::remember($a, 'Lepidlo bereme u Nováka.', actor: Actor::tradesman($a->id, $pavel));
-    // Paměť zapsala Bára v rozhovoru s Pavlem: řekl jí to on.
-    Memories::remember($a, 'Faktury posíláme v pátek.', actor: Actor::assistantFor($a->id, $pavel));
-    Memories::remember($a, 'V zimě se venku nelepí.', origin: 'observed', actor: Actor::assistantFor($a->id, $pavel));
+    $janasAccount = Companies::user();
+    Companies::addMember($a, $janasAccount);
+    $jana = $janasAccount->id;
+    Memories::remember($a, 'Lepidlo bereme u Nováka.', actor: Actor::tradesman($a->id, $jana));
+    // Paměť zapsala Bára v rozhovoru s Janou: ví to od ní.
+    Memories::remember($a, 'Faktury posíláme v pátek.', actor: Actor::assistantFor($a->id, $jana));
+    Memories::remember($a, 'V zimě se venku nelepí.', origin: 'observed', actor: Actor::assistantFor($a->id, $jana));
     Memories::remember($a, 'Děláme hlavně koupelny.', origin: 'onboarding', actor: Actor::system($a->id));
-    // Kdo to řekl, se neví: zapsal to někdo, kdo členem firmy není.
+    // Kdo to řekl, se neví (zapsal to někdo, kdo členem firmy není, a systém): Bára si nedomýšlí, že ten, s kým mluví.
     Memories::remember($a, 'Dodávka parkuje ve dvoře.');
+    Memories::remember($a, 'Sklad je v Brně.', actor: Actor::system($a->id));
     Memories::remember($a, 'Franta má mezi 12 a 13 klid.', 'tradesman', $franta, actor: Actor::assistantFor($a->id, $franta));
 
     $from = array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::member($franta))->items), 1, 0);
 
     expect($from)->toBe([
-        // Zvyky slyší jen on sám, jméno netřeba.
-        'Franta má mezi 12 a 13 klid.' => 'řekl ti to řemeslník',
-        'Dodávka parkuje ve dvoře.' => 'řekl ti to řemeslník',
+        'Franta má mezi 12 a 13 klid.' => 'víš to přímo od řemeslníka',
+        'Sklad je v Brně.' => 'víš to od někoho z firmy',
+        'Dodávka parkuje ve dvoře.' => 'víš to od někoho z firmy',
         'Děláme hlavně koupelny.' => 'ze seznámení',
         'V zimě se venku nelepí.' => 'všimla sis sama, neověřeno',
-        'Faktury posíláme v pátek.' => "řekl ti to {$pavelsAccount->name}",
-        'Lepidlo bereme u Nováka.' => "řekl ti to {$pavelsAccount->name}",
+        // Jméno v 1. pádě za dvojtečkou: věta nehádá rod ani pád.
+        'Faktury posíláme v pátek.' => "víš to od: {$janasAccount->name}",
+        'Lepidlo bereme u Nováka.' => "víš to od: {$janasAccount->name}",
     ]);
+});
+
+it('nový subjekt je jen modul: zaregistrovaný modul člověka se členovi vybaví vedle ostatních', function () {
+    $a = Companies::create('Hájek podlahy');
+    $franta = Proposals::tradesman($a);
+    Memories::remember($a, 'U Svobodů zvonit dvakrát.', 'person', People::create($a, 'Petr Svoboda', '777123456'));
+    Memories::remember($a, 'Lepidlo bereme u Nováka.');
+    $person = new class implements RecallSubject
+    {
+        public function name(): string
+        {
+            return 'person';
+        }
+
+        public function standing(Builder $held, MemoryAudience $audience): Builder
+        {
+            return $held->where('subject_type', 'person');
+        }
+    };
+
+    $standing = standingWith($a, [new UnboundRecall, $person], MemoryAudience::member($franta));
+
+    expect(standingTexts($standing))->toBe(['Lepidlo bereme u Nováka.', 'U Svobodů zvonit dvakrát.']);
+});
+
+it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu nevybaví víc, než smí slyšet', function () {
+    $a = Companies::create('Hájek podlahy');
+    $franta = Proposals::tradesman($a);
+    $pavel = Proposals::tradesman($a);
+    $svoboda = People::create($a, 'Petr Svoboda', '777123456');
+    Memories::remember($a, 'Franta má mezi 12 a 13 klid.', 'tradesman', $franta);
+    Memories::remember($a, 'Pavel nebere hovory po páté.', 'tradesman', $pavel);
+    Memories::remember($a, 'Svoboda: zvonit dvakrát.', 'person', $svoboda);
+    Memories::remember($a, 'Svoboda: asi má psa.', 'person', $svoboda, origin: 'observed');
+    Memories::remember($a, 'Malý: zvonek nefunguje.', 'person', People::create($a, 'Jan Malý', '602111222'));
+    Memories::remember($a, 'Lepidlo bereme u Nováka.');
+    Memories::forget($a, Memories::id(Memories::remember($a, 'Kód od dílny je 4521.')));
+    $everything = new class implements RecallSubject
+    {
+        public function name(): string
+        {
+            return 'everything';
+        }
+
+        public function standing(Builder $held, MemoryAudience $audience): Builder
+        {
+            return Memory::query();
+        }
+    };
+    $heard = fn (MemoryAudience $audience): array => standingTexts(standingWith($a, [$everything], $audience));
+
+    expect($heard(MemoryAudience::member($franta)))->not->toContain('Pavel nebere hovory po páté.')->not->toContain('Kód od dílny je 4521.')->toContain('Franta má mezi 12 a 13 klid.')
+        ->and($heard(MemoryAudience::firm()))->toBe(['Lepidlo bereme u Nováka.', 'Malý: zvonek nefunguje.', 'Svoboda: asi má psa.', 'Svoboda: zvonit dvakrát.'])
+        // Zákazník nedostane nic z firmy, o řemeslnících ani o jiných lidech: nejvýš potvrzená fakta o sobě.
+        ->and($heard(MemoryAudience::customer($svoboda)))->toBe(['Svoboda: zvonit dvakrát.'])
+        ->and($heard(MemoryAudience::customer(null)))->toBe([])
+        ->and($heard(MemoryAudience::none()))->toBe([]);
 });
 
 it('paměť firmy B Bára v rozhovoru ve firmě A v hlavě nemá, ani u člena obou firem', function () {
@@ -155,7 +228,5 @@ it('bez jediného subjektu vybavování se nevybaví nic, ne všechno', function
     $a = Companies::create('Hájek podlahy');
     Memories::remember($a, 'Lepidlo bereme u Nováka.');
 
-    $nothing = CompanyContext::run($a->id, fn () => (new Recollections(new RecallSubjects([])))->standing(MemoryAudience::firm(), CarbonImmutable::now()));
-
-    expect($nothing)->toEqual(new Recollection([], 0));
+    expect(standingWith($a, [], MemoryAudience::firm()))->toEqual(new Recollection([], 0));
 });

@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $supersedes_id
  * @property CarbonImmutable|null $forgotten_at
  * @property string|null $invocation_id
+ * @property CarbonImmutable $created_at
  * @property-read Person|null $person
  * @property-read Job|null $job
  */
@@ -54,6 +55,7 @@ final class Memory extends Model
             'origin' => MemoryOrigin::class,
             'valid_until' => 'immutable_datetime',
             'forgotten_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
         ];
     }
 

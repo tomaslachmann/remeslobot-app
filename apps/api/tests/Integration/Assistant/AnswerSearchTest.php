@@ -156,7 +156,7 @@ it('když Bára nic nenajde, odpoví větou bez záznamů; okraje věty se neukl
         ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => 'V šuplíku nic takového není.', 'records' => []]);
 });
 
-it('dva Novákové: věta se ptá, kterého myslí, celými jmény, a oba jsou pod ní; rozhodnutí kartou režim nemá', function () {
+it('dva Novákové: řádky obou říkají Novák, věta se ale ptá, kterého myslí, celými jmény, a oba jsou pod ní; rozhodnutí kartou režim nemá', function () {
     ['scene' => $scene, 'customers' => [$adam, $bedrich]] = RecordTools::scene();
     answerSearchNamed($adam);
     answerSearchNamed($bedrich);
@@ -170,7 +170,11 @@ it('dva Novákové: věta se ptá, kterého myslí, celými jmény, a oba jsou p
 
     $answer = DrawerSearches::of($scene, $id)->answer;
 
-    expect($answer['sentence'])->toBe('Který z nich: Adam Novák, nebo Bedřich Novák?')
+    $rows = array_column(RecordTools::body(RecordTools::results($model)[0]['text'])['items'], 'mention', 'title');
+
+    // Co by dva lidé dali ve větě stejně, řemeslník by nerozeznal: dosadí se celá jména, jak je řádky nesou v title.
+    expect($rows)->toMatchArray(['Adam Novák' => 'Novák', 'Bedřich Novák' => 'Novák'])
+        ->and($answer['sentence'])->toBe('Který z nich: Adam Novák, nebo Bedřich Novák?')
         ->and(array_column($answer['records'], 'title'))->toBe(['Adam Novák', 'Bedřich Novák'])
         ->and(array_map(fn ($tool) => $tool->name, $model->prompts()[0]->tools))->not->toContain('ask_for_decision')
         ->and(Turns::handoffs($scene->company))->toBe([]);

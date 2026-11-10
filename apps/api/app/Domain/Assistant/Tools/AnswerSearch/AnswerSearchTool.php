@@ -73,10 +73,12 @@ final readonly class AnswerSearchTool implements Free, TurnTool
     private const string MISSING = 'Záznam %s v šuplíku není, nic se neuložilo. Adresu ber z řádku hledání nebo výpisu tak, jak přišla, nebo ji z refs odeber.';
 
     private const string DESCRIPTION = 'Odpoví řemeslníkovi na jeho hledání: jedna věta a pod ní záznamy, ze kterých ji máš. Do refs dej adresy těch záznamů. '
-        .'Za {ref:n}, kde n je pořadí adresy v refs od jedné, se do věty dosadí přesně to, co má řádek toho záznamu v '.SourcedResult::MENTION.', a nic dalšího z něj; sama to do věty už nepiš. '
+        .'Za {ref:n}, kde n je pořadí adresy v refs od jedné, se do věty dosadí to, co má řádek toho záznamu v '.SourcedResult::MENTION.', a nic dalšího z něj; sama to do věty už nepiš. '
+        .'Kdyby dva lidé dali ve větě totéž, dosadí se u obou celé jméno z title v 1. pádě. '
         .'Třeba „Naposledy jsi byl u {ref:1} {ref:2}.“ s člověkem v genitive a jeho návštěvou dá „Naposledy jsi byl u Nováka 14. 9.“ '
         .'Jméno jde dosadit i v pádě, který uvedeš v case; jiný pád než nabízené neumíme, tak větu postav na ně nebo na první pád. '
-        .'Záznam, jehož řádek '.SourcedResult::MENTION.' nemá, ve větě místo nemá: řekni ho vlastními slovy a jeho adresu dej jen do refs. '
+        .'Paměť ve větě místo nemá, její řádek je bez '.SourcedResult::MENTION.': řekni ji vlastními slovy a její adresu dej jen do refs; '
+        .'u záznamu, který máš jen z get_record, ti '.SourcedResult::MENTION.' ukáže jeho řádek z hledání nebo výpisu. '
         .'Když nic nemáš, pošli větu s prázdným refs. Odpovědí hledání končí.';
 
     public function __construct(private RecordKinds $kinds, private TurnJournal $journal) {}

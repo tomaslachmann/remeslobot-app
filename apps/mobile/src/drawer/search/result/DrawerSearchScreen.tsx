@@ -100,7 +100,7 @@ function SearchingBarWithCancel({ status, cancel: { run, disabled, failure } }: 
  * kdo mluví, řekne čtečce věta. Když nic nenašla nebo to nedohledala, je tu jen její věta.
  *
  * Řádek kreslí druh záznamu z registru: zakázka vede na svůj detail a nese slovo stavu, člověk
- * na svůj detail s avatarem. Záznam druhu, který detail ještě nemá (termín TODO(#290), doklad TODO(#292)) nebo
+ * na svůj detail s avatarem, návštěva na detail dne. Záznam druhu, který detail ještě nemá (doklad TODO(#292)) nebo
  * který aplikace nezná, se ukáže názvem a podtitulem a není tlačítko.
  *
  * TODO(#68): z návrhu 11i tu nejsou nadpisy přihrádek nad skupinami záznamů („Lidé“, „Doklady“)

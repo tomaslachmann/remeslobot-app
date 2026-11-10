@@ -27,6 +27,7 @@ export default function AppLayout() {
       <Stack.Screen name="companies/[company]/drawer/searches/[search]" />
       <Stack.Screen name="companies/[company]/drawer/jobs/[job]" />
       <Stack.Screen name="companies/[company]/drawer/people/[person]" />
+      <Stack.Screen name="companies/[company]/drawer/days/[date]" />
     </Stack>
   );
 }

@@ -136,12 +136,13 @@ it('po návratu na obrazovku jde odejít znovu', async () => {
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }, { method: 'back' }]);
 });
 
-it('řádek dne zatím nikam nevede: není tlačítko a nemá šipku', async () => {
+it('ťuknutí na den na vstupu otevře jeho detail místo listu; druhé ťuknutí už nic nepošle', async () => {
   const { screen: sheet } = await entry(serving(drawer));
-  const day = byLabel(sheet, 'pondělí 9. listopadu, Dnes · 11 věcí');
 
-  expect([day?.type, day?.props.accessibilityRole, day?.props.onPress]).toEqual(['View', undefined, undefined]);
-  expect(byType(sheet, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
+  await tap(buttonNamed(sheet, 'pondělí 9. listopadu, Dnes · 11 věcí'));
+  await tap(buttonNamed(sheet, 'pondělí 9. listopadu, Dnes · 11 věcí'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'replace', href: { pathname: '/(app)/companies/[company]/drawer/days/[date]', params: { company: COMPANY, date: '2026-11-09' } } }]);
 });
 
 const SECTION = (name: string) => ({ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: COMPANY, section: name } } });

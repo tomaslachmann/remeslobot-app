@@ -37,7 +37,9 @@ import { countForm } from '@/text/countForm';
  *
  * Dny (`days`, #290, návrh 10b, 11e): „Dny“ a prázdný stav jsou z návrhu a ze vstupu do šuplíku. Dlaždice
  * „12 dnů“ (návrh říká „od března“, ale server posílá počet), popisek načítání a věta o nenačtené další
- * stránce jsou volby agenta k #290.
+ * stránce jsou volby agenta k #290. Detail dne (`days.detail`, návrh 25a): datum slovy v nadpisu a
+ * řádek „11 věcí · 2 zastávky“ jsou z návrhu; „Zpět na dny“, popisek načítání, prázdný den a slova kroků
+ * („Bára udělala“) jsou volby agenta k #290, věty kroků z návrhu („Faktura vystavena“) v datech nejsou.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
@@ -109,6 +111,15 @@ export const drawerTexts = {
     moreFailed: 'Další dny se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
     loading: 'Načítám dny',
     tile: (count: number) => countForm(count, { zero: 'zatím žádný', one: 'den', few: 'dny', many: 'dnů' }),
+    detail: {
+      back: 'Zpět na dny',
+      loading: 'Načítám den',
+      things: (count: number) => countForm(count, { zero: 'žádná věc', one: 'věc', few: 'věci', many: 'věcí' }),
+      stops: (count: number) => countForm(count, { zero: 'žádná zastávka', one: 'zastávka', few: 'zastávky', many: 'zastávek' }),
+      empty: { title: 'Na ose dne zatím nic není', message: 'Zastávka ani krok Báry z tohohle dne tu zatím nejsou.' },
+      /** Co udělala Bára (`kind` kroku z deníku); co přesně krok byl, řekne až přihrádka Co udělala Bára (#291). */
+      step: { did: 'Bára udělala', proposed: 'Bára navrhla', discarded: 'Bára zahodila' } satisfies Record<components['schemas']['StepKind'], string>,
+    },
   },
   priceList: {
     moreFailed: 'Další položky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',

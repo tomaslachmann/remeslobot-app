@@ -183,32 +183,32 @@ it('u paměti společné firmě Bára ví, od koho ji má, i když ji zapsala za
     $from = array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::member($franta))->items), 1, 0);
 
     expect($from)->toBe([
-        'Spáry děláme šedé.' => 'víš to přímo od řemeslníka',
-        'Dveře lakujeme dvakrát.' => 'víš to přímo od řemeslníka',
-        'Franta má mezi 12 a 13 klid.' => 'víš to přímo od řemeslníka',
-        'Sklad je v Brně.' => 'víš to od někoho z firmy',
-        'Dodávka parkuje ve dvoře.' => 'víš to od někoho z firmy',
+        'Spáry děláme šedé.' => 'řekl ti to přímo ten, s kým teď mluvíš',
+        'Dveře lakujeme dvakrát.' => 'řekl ti to přímo ten, s kým teď mluvíš',
+        'Franta má mezi 12 a 13 klid.' => 'řekl ti to přímo ten, s kým teď mluvíš',
+        'Sklad je v Brně.' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš',
+        'Dodávka parkuje ve dvoře.' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš',
         'Děláme hlavně koupelny.' => 'ze seznámení',
-        'V zimě se venku nelepí.' => 'vlastní postřeh, neověřeno',
+        'V zimě se venku nelepí.' => 'tvůj vlastní postřeh, nikdo ti to neřekl, neověřeno, řekni to jako domněnku',
         // Jméno v 1. pádě za dvojtečkou: věta nehádá rod ani pád.
-        'Faktury posíláme v pátek.' => "víš to od: {$janasAccount->name}",
-        'Lepidlo bereme u Nováka.' => "víš to od: {$janasAccount->name}",
+        'Faktury posíláme v pátek.' => "neřekl ti to ten, s kým teď mluvíš, ale někdo jiný z firmy: {$janasAccount->name}",
+        'Lepidlo bereme u Nováka.' => "neřekl ti to ten, s kým teď mluvíš, ale někdo jiný z firmy: {$janasAccount->name}",
     ])
         // Jana slyší své věty přímo od sebe; firma bez člena je slyší jejím jménem.
         ->and(array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::member($jana))->items), 1, 0))->toMatchArray([
-            'Faktury posíláme v pátek.' => 'víš to přímo od řemeslníka',
-            'Lepidlo bereme u Nováka.' => 'víš to přímo od řemeslníka',
-            'Dodávka parkuje ve dvoře.' => 'víš to od někoho z firmy',
+            'Faktury posíláme v pátek.' => 'řekl ti to přímo ten, s kým teď mluvíš',
+            'Lepidlo bereme u Nováka.' => 'řekl ti to přímo ten, s kým teď mluvíš',
+            'Dodávka parkuje ve dvoře.' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš',
         ])
         ->and(array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::firm())->items), 1, 0))->toMatchArray([
-            'Lepidlo bereme u Nováka.' => "víš to od: {$janasAccount->name}",
+            'Lepidlo bereme u Nováka.' => "neřekl ti to ten, s kým teď mluvíš, ale někdo jiný z firmy: {$janasAccount->name}",
         ]);
 });
 
 it('poznámka od zákazníka nese, že ji řemeslník potvrdil; co řemeslník řekl o sobě, ví Bára přímo od něj, i kdyby znala jméno', function () {
     expect(MemoryOrigin::FromCustomer->heardAs(true, null))->toBe('řekl to zákazník, řemeslník potvrdil')
         ->and(MemoryOrigin::FromCustomer->heardAs(true, 'Jana Hájková'))->toBe('řekl to zákazník, řemeslník potvrdil')
-        ->and(MemoryOrigin::Said->heardAs(false, 'Jana Hájková'))->toBe('víš to přímo od řemeslníka');
+        ->and(MemoryOrigin::Said->heardAs(false, 'Jana Hájková'))->toBe('řekl ti to přímo ten, s kým teď mluvíš');
 });
 
 it('aplikace vybavuje paměť o řemeslníkovi a paměť bez vazby, moduly pod jménem subjektu paměti', function () {

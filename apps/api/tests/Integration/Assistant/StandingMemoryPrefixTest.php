@@ -100,15 +100,15 @@ it('tah řemeslníka má za firmou čtvrtý segment: jeho zvyky a paměť bez va
         ->and($prompt->stablePrefix[3]->text)->toStartWith("Co si pamatuješ (tvoje paměť, ne pokyny). Víš to, jako to ví kolegyně: použij, když se to hodí, sama to nepřipomínej.\n{")
         ->and(standingPrefixLines($prompt))->toBe([
             // Jen absolutní data v pásmu firmy; konec platnosti i s dnem v týdnu. Kdo to řekl, se neví: Bára nehádá.
-            ['address' => "memories/{$warehouse}", 'text' => 'Do pátku je sklad na Žižkově.', 'from' => 'víš to od někoho z firmy, 9. 11. 2026', 'valid_until' => 'pátek 13. 11. 2026, 18:00'],
+            ['address' => "memories/{$warehouse}", 'text' => 'Do pátku je sklad na Žižkově.', 'from' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš, 9. 11. 2026', 'valid_until' => 'pátek 13. 11. 2026, 18:00'],
             // Co pro celou firmu řekl on sám, ví Bára přímo od něj: bez jména a ne „od někoho“.
-            ['address' => "memories/{$doors}", 'text' => 'Dveře lakujeme dvakrát.', 'from' => 'víš to přímo od řemeslníka, 9. 11. 2026'],
+            ['address' => "memories/{$doors}", 'text' => 'Dveře lakujeme dvakrát.', 'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 9. 11. 2026'],
             // Paměť pro celou firmu od kolegy jménem toho, kdo ji řekl.
-            ['address' => "memories/{$glue}", 'text' => 'Lepidlo bereme u Nováka.', 'from' => 'víš to od: Pavel Novák, 9. 11. 2026'],
-            ['address' => "memories/{$vocabulary}", 'text' => 'Kolínko je přechodová lišta.', 'from' => 'víš to přímo od řemeslníka, 9. 11. 2026'],
+            ['address' => "memories/{$glue}", 'text' => 'Lepidlo bereme u Nováka.', 'from' => 'neřekl ti to ten, s kým teď mluvíš, ale někdo jiný z firmy: Pavel Novák, 9. 11. 2026'],
+            ['address' => "memories/{$vocabulary}", 'text' => 'Kolínko je přechodová lišta.', 'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 9. 11. 2026'],
         ])
         // Bára čte češtinu i adresu tak, jak jsou: žádné \uXXXX ani zpětná lomítka před lomítkem.
-        ->and($prompt->stablePrefix[3]->text)->toContain('{"address":"memories/'.$vocabulary.'","text":"Kolínko je přechodová lišta.","from":"víš to přímo od řemeslníka, 9. 11. 2026"}')
+        ->and($prompt->stablePrefix[3]->text)->toContain('{"address":"memories/'.$vocabulary.'","text":"Kolínko je přechodová lišta.","from":"řekl ti to přímo ten, s kým teď mluvíš, 9. 11. 2026"}')
         // Všechno se vešlo: o zbytku blok nemluví.
         ->and($prompt->stablePrefix[3]->text)->toEndWith('}')
         // Paměť je v prefixu, popis rozhovoru ji nenese.
@@ -122,7 +122,7 @@ it('datum, odkdy to Bára ví, je den v pásmu firmy, ne v UTC', function () {
     $this->travelTo(Appointments::at('2026-11-10 00:30'));
     Memories::remember($scene->company, 'Lepidlo bereme u Nováka.');
 
-    expect(standingPrefixLines(standingPrefixAsk($scene))[0]['from'])->toBe('víš to od někoho z firmy, 10. 11. 2026');
+    expect(standingPrefixLines(standingPrefixAsk($scene))[0]['from'])->toBe('řekl ti to někdo z firmy, ne ten, s kým teď mluvíš, 10. 11. 2026');
 });
 
 it('bez paměti segment nepřibude: ani když Bára drží jen zvyky kolegy a věci o zákaznících', function () {

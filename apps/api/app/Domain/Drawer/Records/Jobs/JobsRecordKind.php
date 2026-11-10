@@ -28,6 +28,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use LogicException;
 use WeakMap;
 
 /**
@@ -261,7 +262,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
      */
     private function glance(Job $job, Timezone $timezone): array
     {
-        $facts = $this->facts[$job] ?? JobFacts::load([$job])[$job->id];
+        // Každá zakázka přichází z dotazu ze `source()`, který fakta načte naráz pro celou stránku.
+        $facts = $this->facts[$job] ?? throw new LogicException("Zakázka {$job->id} nepřišla z dotazu druhu, fakta nejsou načtená.");
         $closed = $this->policy->isTerminal($job->status);
         $now = CarbonImmutable::now();
 

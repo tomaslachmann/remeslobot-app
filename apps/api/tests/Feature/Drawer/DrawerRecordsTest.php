@@ -106,6 +106,9 @@ it('rozdělané jsou zakázky, které ještě běží, hotové všechny ostatní
             'job' => [
                 'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null],
                 'sentence' => null,
+                'progress' => null,
+                'quoted_at' => null,
+                'muted' => false,
             ],
         ])
         ->and($open->json('next_cursor'))->toBeNull();
@@ -186,6 +189,9 @@ it('celá zakázka nese stav, zákazníka, kontakty, návštěvy toho, kdo čte,
             'created_at' => '2026-11-03T10:00:00+01:00',
             'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null],
             'sentence' => null,
+            'progress' => ['day' => 1, 'days' => 1, 'next_at' => null],
+            'quoted_at' => null,
+            'muted' => false,
             'contacts' => [['address' => "people/{$husband}", 'name' => 'Karel Horák', 'note' => 'Manžel, je doma dopoledne.']],
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-11-04T08:00:00+01:00', 'ends_at' => '2026-11-04T09:00:00+01:00']],

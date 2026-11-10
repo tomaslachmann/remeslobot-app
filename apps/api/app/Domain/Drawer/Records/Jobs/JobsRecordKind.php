@@ -33,8 +33,8 @@ use WeakMap;
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu, v adrese místa a ve jménu zákazníka
  * (#906); filtruje se podle zákazníka, stavu, toho, jestli je zakázka rozdělaná nebo hotová (#912),
- * a období vzniku. Řádek i čtení nesou zákazníka pro avatar a větu stavu (#949) z téhož kódu,
- * aby řádek výpisu a hlavička detailu ukázaly totéž.
+ * a období vzniku. Řádek i čtení nesou zákazníka pro avatar, větu stavu, průběh a ztlumení (#949)
+ * z téhož kódu, aby řádek výpisu a hlavička detailu ukázaly totéž.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
@@ -151,7 +151,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
             // musí to platit i tady.
             'customer' => $this->customer($job),
-            ...$this->glance($job),
+            ...$this->glance($job, $timezone),
             'contacts' => array_values($job->contacts->map(fn (JobContact $contact) => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $contact->person_id))->toString(),
                 'name' => $contact->person?->shownName(),
@@ -231,7 +231,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
             $job->status->value,
-            job: ['customer' => $this->customer($job), ...$this->glance($job)],
+            job: ['customer' => $this->customer($job), ...$this->glance($job, $timezone)],
         );
     }
 
@@ -251,16 +251,25 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     }
 
     /**
-     * Co o zakázce ukáže řádek výpisu i hlavička detailu: větu stavu z registru vět. Uzavřená
-     * zakázka větu nemá; odznak hotové, ztracené a zrušené zakázky je otevřená otázka zakladatele
-     * a aplikace u ní ukáže slovo stavu.
+     * Co o zakázce ukáže řádek výpisu i hlavička detailu: větu stavu z registru vět, průběh
+     * z domluvených termínů a nabídku bez odpovědi. Uzavřená zakázka větu ani průběh nemá; odznak
+     * hotové, ztracené a zrušené zakázky je otevřená otázka zakladatele a aplikace u ní ukáže
+     * slovo stavu. Průběh má každá otevřená zakázka s domluveným termínem, i nabídnutá se
+     * zaměřením (zakladatel 10. 11. 2026: „I domluvená a nabídnutá“).
      *
-     * @return array{sentence: string|null}
+     * @return array{sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool}
      */
-    private function glance(Job $job): array
+    private function glance(Job $job, Timezone $timezone): array
     {
         $facts = $this->facts[$job] ?? JobFacts::load([$job])[$job->id];
+        $closed = $this->policy->isTerminal($job->status);
+        $now = CarbonImmutable::now();
 
-        return ['sentence' => $this->policy->isTerminal($job->status) ? null : $this->sentences->of($facts)];
+        return [
+            'sentence' => $closed ? null : $this->sentences->of($facts),
+            'progress' => $closed ? null : JobProgress::of($facts->plannedParts, $now, $timezone),
+            'quoted_at' => $facts->quotedAt === null ? null : IsoTimeRange::instantIn($facts->quotedAt, $timezone),
+            'muted' => UnansweredQuote::muted($facts, $now, $timezone),
+        ];
     }
 }

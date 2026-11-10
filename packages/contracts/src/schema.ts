@@ -401,10 +401,11 @@ export interface paths {
          *     záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
          *     z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
          *     záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), `initial` u člověka
-         *     (iniciála od modelu pro avatar, bez ní `null`) a `origin` u paměti (odkud to Bára ví);
-         *     u ostatních druhů jsou `null`. Neznámý
-         *     druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`), a cizí nebo
-         *     poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
+         *     (iniciála od modelu pro avatar, bez ní `null`), `origin` u paměti (odkud to Bára ví)
+         *     a `job` u zakázky (zákazník pro avatar a větu, věta stavu, průběh a ztlumení); u ostatních
+         *     druhů jsou `null`.
+         *     Neznámý druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`),
+         *     a cizí nebo poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
          */
         get: operations["companies.drawer.records.index"];
         put?: never;
@@ -423,12 +424,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Celá zakázka: stav, zákazník, kontakty, návštěvy a místnost zákazníka
+         * Celá zakázka: stav, věta stavu, průběh, zákazník, kontakty, návštěvy a místnost zákazníka
          * @description Číst ji mohou všichni aktivní členové firmy.
          *
          *     `status` je stav zakázky, `close_reason` a `close_note` důvod u ztracené nebo zrušené.
-         *     `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet nejnovějších
-         *     návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
+         *     `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
+         *     (věta a průběh jsou `null` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
+         *     nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
          *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
@@ -1249,6 +1251,20 @@ export interface components {
              * @enum {string|null}
              */
             sentence: "waiting_on_you" | "proposed" | "waiting_on_customer" | null;
+            /**
+             * @description Průběh ze všech domluvených termínů zakázky, stejný jako v řádku výpisu: `day`
+             *     kolikátý den už začal, `days` z kolika, `next_at` kdy se pokračuje; `null` bez
+             *     domluveného termínu a u uzavřené zakázky.
+             */
+            progress: {
+                day: number;
+                days: number;
+                next_at: string | null;
+            } | null;
+            /** @description Kdy byla zakázka nabídnutá; `null`, když nabídnutá není. */
+            quoted_at: string | null;
+            /** @description Nabídka, na kterou zákazník 14 dní nenapsal. */
+            muted: boolean;
             contacts: {
                 address: string;
                 name: string | null;
@@ -1319,7 +1335,11 @@ export interface components {
              *     jména, „Čeká na Novákovou“ je `accusative`) jsou data od modelu, bez nich `null`.
              *     `sentence` je věta stavu: na kom nebo na čem rozdělaná zakázka stojí, slova k ní má
              *     aplikace; `null` u uzavřené zakázky a tam, kde žádná věta neplatí (aplikace ukáže
-             *     slovo stavu).
+             *     slovo stavu). `progress` je průběh ze všech domluvených termínů zakázky ve dnech firmy:
+             *     `day` kolikátý den už začal (0, dokud nezačal žádný), `days` z kolika, `next_at` kdy se
+             *     pokračuje (`null`, když už nic nepřijde); `null` bez domluveného termínu a u uzavřené
+             *     zakázky. `quoted_at` je, kdy byla zakázka nabídnutá (`null`, když nabídnutá není),
+             *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
              */
             job: {
                 customer: {
@@ -1336,6 +1356,13 @@ export interface components {
                 };
                 /** @enum {string|null} */
                 sentence: "waiting_on_you" | "proposed" | "waiting_on_customer" | null;
+                progress: {
+                    day: number;
+                    days: number;
+                    next_at: string | null;
+                } | null;
+                quoted_at: string | null;
+                muted: boolean;
             } | null;
         };
         /** DrawerResource */

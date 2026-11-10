@@ -42,10 +42,11 @@ final class DrawerRecordsController extends Controller
      * záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
      * z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
      * záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), `initial` u člověka
-     * (iniciála od modelu pro avatar, bez ní `null`) a `origin` u paměti (odkud to Bára ví);
-     * u ostatních druhů jsou `null`. Neznámý
-     * druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`), a cizí nebo
-     * poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
+     * (iniciála od modelu pro avatar, bez ní `null`), `origin` u paměti (odkud to Bára ví)
+     * a `job` u zakázky (zákazník pro avatar a větu, věta stavu, průběh a ztlumení); u ostatních
+     * druhů jsou `null`.
+     * Neznámý druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`),
+     * a cizí nebo poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
      *
      * @throws Rejection
      */
@@ -57,13 +58,14 @@ final class DrawerRecordsController extends Controller
     }
 
     /**
-     * Celá zakázka: stav, zákazník, kontakty, návštěvy a místnost zákazníka.
+     * Celá zakázka: stav, věta stavu, průběh, zákazník, kontakty, návštěvy a místnost zákazníka.
      *
      * Číst ji mohou všichni aktivní členové firmy.
      *
      * `status` je stav zakázky, `close_reason` a `close_note` důvod u ztracené nebo zrušené.
-     * `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet nejnovějších
-     * návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
+     * `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
+     * (věta a průběh jsou `null` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
+     * nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
      * kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
      */
     public function job(string $company, string $job): DrawerJobResource

@@ -210,3 +210,23 @@ it('tah, který sečetl peníze a skončil blokem bez textu, nepřiloží k blok
         ->and(conversationChecks($model))->toBe([])
         ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:tool_call', 'done:end_turn']);
 });
+
+it('odmítnuté get_total v tahu součet nedá, kontrola na něm nespadne a částka z úspěšného volání projde', function () {
+    $scene = conversationTotalsScene();
+    $owed = conversationOwed($scene);
+    $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží a kolik jsem vybral?', [
+        conversationTotalCall(),
+        Reply::withToolCall(GetTotalTool::NAME, ['kind' => SummedRecordKind::NAME, 'measure' => 'neexistuje'], id: 'call_rejected'),
+        Reply::withText("Lidi ti dluží {$owed}."),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    $rejected = $model->prompts()[2]->messages[4]->content[0];
+    [$check] = conversationChecks($model);
+
+    expect($model->remaining())->toBe(0)
+        ->and($rejected->isError)->toBeTrue()
+        ->and(conversationChecks($model))->toHaveCount(1)
+        ->and(conversationCheckSubject($check)['totals'])->toBe([['phrase' => $owed, 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => [], 'count' => 2]])
+        ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]]);
+});

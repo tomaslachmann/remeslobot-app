@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Context;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\MemoryAudience;
@@ -34,6 +35,12 @@ final readonly class HeldMemoryRecall implements MemoryRecall
         private Recollections $recollections,
     ) {}
 
+    /** Adresa záznamu šuplíku, o kterém paměť je: {@see SUBJECTS} opačným směrem. */
+    public static function addressOf(Touched $subject): RecordAddress
+    {
+        return new RecordAddress((string) array_search($subject->subject, self::SUBJECTS, true), $subject->id);
+    }
+
     public function standing(AssistantTurn $turn): Recollection
     {
         return $this->recollections->standing($this->audience($turn), $turn->startedAt);
@@ -49,6 +56,14 @@ final readonly class HeldMemoryRecall implements MemoryRecall
         }
 
         return array_values($subjects);
+    }
+
+    public function alreadyRead(RecordAddress ...$touched): array
+    {
+        return array_values(array_map(
+            fn (RecordAddress $address): string => $address->id,
+            array_filter($touched, fn (RecordAddress $address): bool => $address->kind === MemoriesRecordKind::NAME),
+        ));
     }
 
     public function about(AssistantTurn $turn, array $subjects, array $except): Recollection

@@ -13,6 +13,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -64,6 +65,18 @@ function memoryOnTouchWriter(Appointments $scene, string $name, string $phone): 
 function memoryOnTouchRecalled(Appointments $scene): array
 {
     return array_map(fn (mixed $recalled) => json_decode((string) $recalled, true), DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('company_id', $scene->company->id)->where('kind', 'tool_result')->orderBy('seq')->pluck('recalled')->all());
+}
+
+/**
+ * Řádky paměti přiložené k výsledku nástroje.
+ *
+ * @return list<array<string, string>>
+ */
+function memoryOnTouchLines(string $result): array
+{
+    $lines = array_filter(explode("\n", $result), fn (string $line) => str_starts_with($line, '{"address"'));
+
+    return array_values(array_map(fn (string $line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines));
 }
 
 /** Tah „Napiš Dvořákovi“: výsledek `draft_customer_message`, jak ho dostal model. */
@@ -141,6 +154,71 @@ it('hledání a výpis jen řeknou, čeho se dotkly; paměť sám nástroj nečt
         ->and($listed->text)->not->toContain('zvonit');
 });
 
+it('search_records: paměť, která je sama řádkem výsledku, se u člověka nevybaví podruhé; jiná ano', function () {
+    $dvorak = RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    Memories::remember($this->scene->company, 'U Dvořáků zvonit dvakrát.', 'person', $dvorak->customerId);
+    Memories::remember($this->scene->company, 'Klíče jsou pod rohožkou.', 'person', $dvorak->customerId);
+
+    $found = RecordTools::ask($this->scene, SearchRecordsTool::NAME, ['query' => 'Dvořák']);
+
+    expect(substr_count($found['text'], 'zvonit dvakrát'))->toBe(1)
+        ->and(array_column(memoryOnTouchLines($found['text']), 'text'))->toBe(['Klíče jsou pod rohožkou.']);
+});
+
+it('search_records s limitem: do tří se počítají řádky výsledku, ne všechny shody', function () {
+    foreach (range(1, 4) as $n) {
+        Memories::remember($this->scene->company, "Věc {$n}.", 'person', People::create($this->scene->company, "Vrána {$n}", "+42077700010{$n}"));
+    }
+
+    $found = RecordTools::ask($this->scene, SearchRecordsTool::NAME, ['query' => 'Vrána', 'kinds' => ['people'], 'limit' => 2]);
+
+    expect(RecordTools::body(explode("\n\n", $found['text'])[0])['count'])->toBe(4)
+        ->and(array_column(memoryOnTouchLines($found['text']), 'text'))->toEqualCanonicalizing(['Věc 1.', 'Věc 2.']);
+});
+
+it('list_records: další stránka je čtení seznamu a nepřiloží nic, i když je krátká', function () {
+    $novak = RecordTools::customer($this->scene, 'Adam Novák', '+420777000001', 'Kotel Dejvice');
+    $older = Jobs::create($this->scene->company, $novak->customerId, 'Bojler');
+    Memories::remember($this->scene->company, 'Kotel do Vánoc.', 'job', $novak->jobId);
+    Memories::remember($this->scene->company, 'Bojler v komoře.', 'job', $older);
+    $filters = ['person_id' => $novak->customerId];
+
+    $first = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => $filters, 'limit' => 1]);
+    $next = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => $filters, 'limit' => 1, 'cursor' => RecordTools::body(explode("\n\n", $first['text'])[0])['next_cursor']]);
+
+    expect($first['text'])->toContain(MEMORY_ON_TOUCH_HEADING)
+        ->and(RecordTools::body($next['text'])['items'])->toHaveCount(1)
+        ->and($next['text'])->not->toContain(MEMORY_ON_TOUCH_HEADING);
+});
+
+it('kandidáti a pak znovu s person_id: co se vybavilo u kandidátů, se v tahu nezopakuje', function () {
+    $first = RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000005', 'Kotel Dejvice');
+    Memories::remember($this->scene->company, 'Ten z Vinohrad.', 'person', $first->customerId);
+
+    $model = TradesmanTurns::ask($this->scene, 'Jaký má Dvořák telefon?', [
+        Reply::withToolCall(PersonContactTool::NAME, ['name' => 'Jan Dvořák'], id: 'call_name'),
+        Reply::withToolCall(PersonContactTool::NAME, ['name' => 'Jan Dvořák', 'person_id' => $first->customerId], id: 'call_id'),
+        Reply::withText('Tady je.'),
+    ]);
+    [$candidates, $contact] = RecordTools::results($model);
+
+    expect($candidates['text'])->toContain('Ten z Vinohrad.')
+        ->and(RecordTools::body($contact['text'])['name'])->toBe('Jan Dvořák')
+        ->and($contact['text'])->not->toContain('Ten z Vinohrad.');
+});
+
+it('hledání z lišty v Šuplíku: u výsledku se Báře vybaví totéž jako v rozhovoru', function () {
+    $dvorak = RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    Memories::remember($this->scene->company, 'Zvonit dvakrát.', 'person', $dvorak->customerId);
+    DrawerSearches::ask($this->scene, 'Kde je Dvořák?');
+
+    $model = FakeModel::swap([Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Dvořák', 'kinds' => ['people']], id: 'call_search'), Reply::withText('Dvořáka máš v lidech.')]);
+    DrawerSearches::runTurn($this->scene);
+
+    expect(array_column(memoryOnTouchLines(RecordTools::results($model)[0]['text']), 'about_address', 'text'))->toBe(['Zvonit dvakrát.' => "people/{$dvorak->customerId}"]);
+});
+
 it('get_person_contact: u kontaktu se vybaví, co Bára o člověku ví; nástroj sám jen řekne o kom', function () {
     $dvorak = RecordTools::customer($this->scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
     Memories::remember($this->scene->company, 'Ráno nevolat, spí po noční.', 'person', $dvorak->customerId);
@@ -167,8 +245,13 @@ it('get_person_contact: kandidáti na výběr jsou ti, o kterých je řeč; nikd
     $nobody = RecordTools::ask($this->scene, PersonContactTool::NAME, ['name' => 'Nikdo Takový']);
     $many = RecordTools::ask($this->scene, PersonContactTool::NAME, ['name' => 'Vrána']);
 
-    expect(RecordTools::body(explode("\n\n", $candidates['text'])[0])['candidates'])->toHaveCount(2)
-        ->and($candidates['text'])->toContain('Ten z Vinohrad.')->toContain('Ten z Dejvic.')
+    $ids = array_column(RecordTools::body(explode("\n\n", $candidates['text'])[0])['candidates'], 'person_id');
+    $lines = memoryOnTouchLines($candidates['text']);
+
+    expect($ids)->toEqualCanonicalizing([$first->customerId, $second->customerId])
+        // Stejné jméno: ke kterému kandidátovi věta patří, řekne adresa.
+        ->and(array_column($lines, 'about'))->toBe(['Jan Dvořák', 'Jan Dvořák'])
+        ->and(array_column($lines, 'about_address', 'text'))->toEqual(['Ten z Vinohrad.' => "people/{$first->customerId}", 'Ten z Dejvic.' => "people/{$second->customerId}"])
         ->and($nobody['text'])->not->toContain(MEMORY_ON_TOUCH_HEADING)
         ->and(RecordTools::body(explode("\n\n", $many['text'])[0])['candidates'])->toHaveCount(5)
         ->and($many['text'])->not->toContain(MEMORY_ON_TOUCH_HEADING);

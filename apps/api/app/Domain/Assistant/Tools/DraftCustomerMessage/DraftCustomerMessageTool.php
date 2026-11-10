@@ -17,7 +17,6 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Person;
-use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
@@ -149,7 +148,9 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     /** Výsledek založení karty, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu (#933). */
     private function cardRaised(ToolRun $run, Result $raised): ToolOutcome
     {
-        return ToolOutcome::ofProposal($raised, self::READY, self::FAILED)->touching(...$this->recipient($run, $raised));
+        $outcome = ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+
+        return $outcome->proposalId === null ? $outcome : $outcome->touching(...$this->recipient($run, $outcome->proposalId));
     }
 
     /**
@@ -157,10 +158,10 @@ final readonly class DraftCustomerMessageTool implements TurnTool
      *
      * @return list<RecordAddress>
      */
-    private function recipient(ToolRun $run, Result $raised): array
+    private function recipient(ToolRun $run, string $proposalId): array
     {
-        return CompanyContext::run($run->turn->companyId, function () use ($raised): array {
-            $card = Proposal::query()->find(RaisedProposal::id($raised));
+        return CompanyContext::run($run->turn->companyId, function () use ($proposalId): array {
+            $card = Proposal::query()->find($proposalId);
             $customer = $card === null ? null : ($this->proposals->customerRoomsOf([$card])[$card->id]['customer'] ?? null);
 
             return $customer === null ? [] : PersonTargets::addresses([$customer]);

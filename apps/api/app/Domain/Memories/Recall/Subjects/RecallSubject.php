@@ -42,6 +42,12 @@ interface RecallSubject extends Named
     public function named(Memory $memory): ?string;
 
     /**
+     * ID člověka nebo zakázky, o kterých paměť tohoto subjektu je; `null`, když subjekt v záznamech
+     * nemá adresu (řemeslník, se kterým Bára mluví; paměť bez vazby).
+     */
+    public function subjectId(Memory $memory): ?string;
+
+    /**
      * Vazby paměti, ze kterých {@see self::named()} jméno skládá: kdo jmenuje víc pamětí naráz, načte
      * je předem jedním dotazem.
      *

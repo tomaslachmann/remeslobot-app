@@ -17,7 +17,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
-use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Support\Tenancy\CompanyContext;
@@ -130,7 +129,7 @@ final readonly class RememberTool implements TurnTool
             return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
         }
         $savedTo = CompanyContext::run($run->turn->companyId, function () use ($result): array {
-            $memory = Memory::query()->whereKey($result->data['memory_id'] ?? null)->firstOrFail();
+            $memory = RememberMemory::written($result);
 
             return $this->subjects->get($memory->subject_type->value)->savedTo($memory);
         });

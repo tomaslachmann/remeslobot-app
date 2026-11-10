@@ -13,6 +13,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Registry\Named;
 use Closure;
@@ -41,6 +42,13 @@ interface TurnMode extends Named
      * ({@see TurnScope::byTool()}). Nástroj, který tvrdí jiného zákazníka než režim, brána odmítne.
      */
     public function scope(AssistantTurn $turn): TurnScope;
+
+    /**
+     * Posluchač paměti: před kým Bára v tahu mluví, a tedy co si před ním smí vybavit
+     * ({@see MemoryAudience}; návrh vybavování v #285). Režim ho říct musí, žádný výchozí není:
+     * kdo o posluchači mlčí, ten by paměť řemeslníka mohl pustit k zákazníkovi.
+     */
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience;
 
     /**
      * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání

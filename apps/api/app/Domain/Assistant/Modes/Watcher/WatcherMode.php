@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
 
@@ -45,6 +46,15 @@ final readonly class WatcherMode implements TurnMode
     public function scope(AssistantTurn $turn): TurnScope
     {
         return TurnScope::byTool();
+    }
+
+    /**
+     * Hlídač za žádného člena nejedná: jen paměť firmy.
+     * TODO(#192): až bude vědět, do čího rozhovoru píše, je posluchačem ten člen (`member`).
+     */
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return MemoryAudience::firm();
     }
 
     public function toolCallLimit(): int

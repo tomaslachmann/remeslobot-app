@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Mention;
+use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKind;
@@ -14,7 +15,9 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\Memory;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemorySubject;
 use App\Support\Time\IsoTimeRange;
@@ -28,9 +31,9 @@ use Illuminate\Database\Eloquent\Model;
  * toho, o kom nebo o čem paměť je, co je zač a kdy si ji Bára zapamatovala.
  *
  * Co Bára už nedrží (`forgotten_at`: zapomenuté i nahrazené opravou), se neukáže nikdy, ani jako
- * prázdný řádek: vyřazuje to pevná hranice {@see excluded()}, ne filtr. Paměť o řemeslníkovi
- * patří jednomu členovi firmy, proto ji zdroj dává jen jemu samotnému (zakladatel 10. 11. 2026:
- * „Ano, jen on sám“).
+ * prázdný řádek, a paměť o řemeslníkovi dostane jen on sám (zakladatel 10. 11. 2026: „Ano, jen
+ * on sám“). Obojí je hranice paměti, ne filtr druhu: drží ji {@see HeldMemories}, jediné místo,
+ * kde se paměť čte, takže ji zdroj nese už od začátku.
  * TODO(#285): Hlídač za žádného uživatele nejedná; paměť člena dostane až přes vybavování.
  *
  * Paměť, které platnost vypršela, Bára dál drží; řádek proto říká, dokdy platila, aby ji nebrala
@@ -40,7 +43,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @implements RecordKind<Memory>
  */
-final readonly class MemoriesRecordKind implements RecordKind
+final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
 {
     public const string NAME = 'memories';
 
@@ -77,17 +80,14 @@ final readonly class MemoriesRecordKind implements RecordKind
     }
 
     /**
-     * Paměť firmy; z pamětí o řemeslníkovi jen ty o tom, za koho se čte (`user_id` má jen paměť
-     * o řemeslníkovi), aby se co Bára ví o jednom členovi, neukázalo druhému.
+     * Co Bára drží a smí ukázat tomu, za koho se čte: člen firmy je posluchačem sám, kdo za
+     * žádného člena nejedná, dostane jen paměť firmy.
      */
     public function source(Actor $actor): Builder
     {
-        return Memory::query()->with(['person.identifiers', 'job'])->where(function (Builder $visible) use ($actor): void {
-            $visible->whereNull('user_id');
-            if ($actor->actsForUser() && $actor->id !== null) {
-                $visible->orWhere('user_id', $actor->id);
-            }
-        });
+        $audience = $actor->actsForUser() && $actor->id !== null ? MemoryAudience::member($actor->id) : MemoryAudience::firm();
+
+        return HeldMemories::for($audience)->with(['person.identifiers', 'job']);
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -136,10 +136,14 @@ final readonly class MemoriesRecordKind implements RecordKind
         return [];
     }
 
-    /** Co Bára nedrží, nečte nikdo: zapomenutá paměť (zbyla kostra bez textu) ani ta, kterou nahradila oprava. */
     public function excluded(Builder $query, Actor $actor): Builder
     {
-        return $query->whereNull('forgotten_at');
+        return $query;
+    }
+
+    public function nothingToExcludeBecause(): string
+    {
+        return 'Hranici paměti (zapomenuté, nahrazené, cizí paměť o řemeslníkovi) drží HeldMemories už ve zdroji; druhá kopie tady by byla druhé místo, kde se o viditelnosti paměti rozhoduje.';
     }
 
     /**

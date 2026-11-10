@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -70,6 +71,12 @@ final readonly class DrawerSearchMode implements TurnMode
     public function scope(AssistantTurn $turn): TurnScope
     {
         return TurnScope::byTool();
+    }
+
+    /** Ptá se člen firmy a odpověď čte jen on: paměť firmy a co Bára ví o něm samotném. */
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return MemoryAudience::member(ConversationOwner::of($turn));
     }
 
     public function toolCallLimit(): int

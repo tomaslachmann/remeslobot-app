@@ -15,6 +15,7 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Dictation\Dictation;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
 
@@ -50,6 +51,12 @@ final readonly class DictationMode implements TurnMode
     public function scope(AssistantTurn $turn): TurnScope
     {
         return TurnScope::byTool();
+    }
+
+    /** Diktát jen zapisuje, co řemeslník říká: z paměti si Bára nevybavuje nic. */
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return MemoryAudience::none();
     }
 
     public function toolCallLimit(): int

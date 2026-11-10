@@ -19,6 +19,7 @@ use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Stream\ConversationStream;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
@@ -70,6 +71,12 @@ final readonly class TradesmanMode implements TurnMode
     public function scope(AssistantTurn $turn): TurnScope
     {
         return TurnScope::byTool();
+    }
+
+    /** Mluví s vlastníkem rozhovoru: paměť firmy a co Bára ví o něm samotném. */
+    public function memoryAudience(AssistantTurn $turn): MemoryAudience
+    {
+        return MemoryAudience::member(ConversationOwner::of($turn));
     }
 
     public function toolCallLimit(): int

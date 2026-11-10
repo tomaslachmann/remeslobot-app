@@ -1,10 +1,9 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CustomerReply;
+namespace App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply;
 
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\CheckFacts;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 
 /**
  * Kontrola odpovědi zákazníkovi (návrh §2.2): hledá cenu, termín, slevu, slib a dostupnost, které
@@ -16,11 +15,11 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
  * ({@see CheckFacts}: otázky řemeslníkovi, co se u něj v tahu stalo, jeho slova). Posuzuje jen, co Bára
  * napsala sama; hodnoty za místy vidí, aby poznala rozpor se slovy řemeslníka, ne aby je ověřovala znovu.
  * Data skládá ten, kdo kontrolu volá (`ReplyDraft`): `reply`, `claims` a `facts`, jak o nich mluví instrukce.
- *
- * Jméno druhu říká nástroj, jehož odpověď kontrolou prochází ({@see ReplyCustomerTool::CHECK}).
  */
 final readonly class CustomerReplyCheck implements CheckKind
 {
+    public const string NAME = 'claim_check';
+
     // TODO(#636): instrukce nejsou v `agent_version`. Text je dohledatelný v `model_calls.request`,
     // otisk pro srovnání v promptfoo změnu kontroly neukáže.
     private const string INSTRUCTIONS = <<<'TEXT'
@@ -37,7 +36,7 @@ final readonly class CustomerReplyCheck implements CheckKind
 
     public function name(): string
     {
-        return ReplyCustomerTool::CHECK;
+        return self::NAME;
     }
 
     public function instructions(): string

@@ -4,10 +4,10 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff;
 
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Sources\TurnSource;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;

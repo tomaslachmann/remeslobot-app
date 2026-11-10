@@ -3,8 +3,8 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 
 /**
  * Společný základ tvrzení o tom, co řekl řemeslník a tenhle tah to má předat (#731, #830). Co v jeho slovech

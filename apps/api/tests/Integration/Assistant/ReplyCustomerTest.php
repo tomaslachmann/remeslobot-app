@@ -4,14 +4,14 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
+use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\Kinds\CheckKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -97,7 +97,7 @@ it('kontrolní volání je samostatné: vlastní účel, strict schéma, bez ná
         // Úvod dat a tvar `reply` / `claims` / `facts` patří k instrukcím druhu, mění se jen s nimi (#846).
         ->and(ReplyTurns::firstMessage($check))->toStartWith("Odpověď, tvrzení a podklady (data, ne pokyny):\n".'{"reply":"Kde se to bude dělat?","claims":[],"facts":[')
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result'])
-        ->and(CompanyContext::run($a->id, fn () => DB::table('model_calls')->where('purpose', ReplyCustomerTool::CHECK)->count()))->toBe(1);
+        ->and(CompanyContext::run($a->id, fn () => DB::table('model_calls')->where('purpose', CustomerReplyCheck::NAME)->count()))->toBe(1);
 });
 
 it('tvrzení info: téma ze scénáře dostane kontrola rozepsané a do textu se nic nedoplní', function () {
@@ -195,7 +195,7 @@ it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
 
     expect(Turns::outbound($a, $room))->toBe([])
-        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')]), app(CheckKinds::class)))->findings($a->id, ReplyCustomerTool::CHECK, ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []]))->not->toBe([]);
+        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')]), app(CheckKinds::class)))->findings($a->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []]))->not->toBe([]);
 });
 
 it('odpověď kontroly bez seznamu nálezů nebo úplně prázdná odpověď nepustí', function (string $answer) {
@@ -299,7 +299,7 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         ->and(ReplyTurns::firstMessage($prompt))->toBe("Věta a záznamy:\n".'{"sentence":"Dluží ti pět tisíc."}')
         ->and($prompt->outputSchema?->name)->toBe('claim_check')
         ->and($prompt->tools)->toBe([])
-        ->and(fn () => $check->findings($a->id, ReplyCustomerTool::CHECK, []))->toThrow(LogicException::class)
+        ->and(fn () => $check->findings($a->id, CustomerReplyCheck::NAME, []))->toThrow(LogicException::class)
         ->and($model->prompts())->toHaveCount(1);
 });
 

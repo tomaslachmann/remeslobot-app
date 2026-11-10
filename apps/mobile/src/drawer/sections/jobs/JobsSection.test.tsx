@@ -1,0 +1,229 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { networkFailure } from '@/api/rejection';
+import { createQueryClient } from '@/query/createQueryClient';
+import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import type { Recorded } from '@/testSupport/fakeServer';
+import { fakeServices } from '@/testSupport/fakeServices';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { provideServices } from '@/testSupport/servicesMock';
+import type { RecordPage, RecordRow } from '../../records/recordSource';
+import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
+import { WholeDrawerScreen } from '../../whole/WholeDrawerScreen';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => resetNativeSystem());
+afterEach(unmountAll);
+
+const RECORDS_PATH = `/companies/${COMPANY}/drawer/records`;
+const MORE = 'Ukázat další';
+const RETRY = 'Zkusit znovu';
+const EMPTY_OPEN = 'Zatím tu žádná zakázka není. Řekni mi, na čem děláš nebo co tě čeká, a založím ji.';
+const EMPTY_CLOSED = 'Zatím tu žádná hotová zakázka není. Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.';
+
+const job = (id: number, title: string, status: string | null, subtitle: string | null = null): RecordRow => ({
+  address: `jobs/${id}`,
+  kind: 'jobs',
+  title,
+  subtitle,
+  date: '2026-11-09T08:00:00+01:00',
+  status,
+});
+const page = (items: RecordRow[], next_cursor: string | null = null, count = items.length): RecordPage => ({ items, count, next_cursor });
+
+const vinyl = job(3, 'Pokládka vinylu', 'in_progress', 'Svoboda, Bubeneč');
+const floor = job(2, 'Podlaha 2026', 'quoted', 'Horáková');
+const kitchen = job(1, 'Obhlídka kuchyně', 'enquiry');
+
+type Reply = { status: number; body?: unknown } | 'network';
+
+/** Otevře obrazovku šuplíku nad falešným serverem, který odpovídá podle `reply`. */
+async function show(element: ReactElement, reply: (request: Recorded) => Reply | Promise<Reply>) {
+  const { server, services } = fakeServices(reply);
+  provideServices(services);
+  const screen = await renderNative(<QueryClientProvider client={createQueryClient()}>{element}</QueryClientProvider>);
+  await settle();
+
+  return { screen, server };
+}
+
+/** Přihrádka Zakázky; `reply` odpovídá na výpis zakázek. */
+const open = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen companyId={COMPANY} name="jobs" />, reply);
+
+type Shown = Awaited<ReturnType<typeof open>>;
+const asked = ({ server }: Shown) => server.requests.map(({ method, path, query }) => ({ method, path, query }));
+const read = (query: Record<string, string>) => ({ method: 'GET', path: RECORDS_PATH, query: { kind: 'jobs', ...query } });
+const rows = ({ screen }: Shown) => readableOf(screen).map((node) => node.props.accessibilityLabel);
+const chosen = ({ screen }: Shown) =>
+  byType(screen, 'Pressable')
+    .filter((node) => node.props.accessibilityRole === 'radio')
+    .map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked]);
+const switchTo = async (shown: Shown, label: string) => {
+  await tap(byLabel(shown.screen, label));
+  await settle();
+};
+/** Odpovídá podle filtru `state`, ať test nezávisí na pořadí požadavků. */
+const serving = (byState: Record<string, RecordPage>) => (request: Recorded) => ({ status: 200, body: byState[request.query['filters[state]'] ?? ''] });
+
+it('otevře se na rozdělaných: čte je ze serveru a řádek řekne název, zákazníka s místem a slovo stavu', async () => {
+  const shown = await open(serving({ open: page([vinyl, floor, kitchen]) }));
+
+  expect(asked(shown)).toEqual([read({ 'filters[state]': 'open' })]);
+  expect(chosen(shown)).toEqual([['Rozdělané', true], ['Hotové', false]]);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', 'Zakázky', 'Rozdělané', 'Hotové', 'Pokládka vinylu', 'Svoboda, Bubeneč', 'Probíhá', 'Podlaha 2026', 'Horáková', 'Nabídnuto', 'Obhlídka kuchyně', 'Poptávka']);
+});
+
+it('přepínač pro čtečku řekne, co se přepíná', async () => {
+  const { screen } = await open(serving({ open: page([vinyl]) }));
+
+  expect(byLabel(screen, 'Které zakázky chceš vidět')?.props.accessibilityRole).toBe('radiogroup');
+});
+
+it('„Hotové“ čte uzavřené zakázky; ztracená a zrušená jsou mezi nimi se svým slovem', async () => {
+  const shown = await open(serving({ open: page([vinyl]), closed: page([job(9, 'Koupelna', 'completed'), job(8, 'Terasa', 'lost'), job(7, 'Plot', 'cancelled')]) }));
+
+  await switchTo(shown, 'Hotové');
+
+  expect(asked(shown)).toEqual([read({ 'filters[state]': 'open' }), read({ 'filters[state]': 'closed' })]);
+  expect(chosen(shown)).toEqual([['Rozdělané', false], ['Hotové', true]]);
+  expect(rows(shown)).toEqual(['Koupelna, Dokončeno', 'Terasa, Ztraceno', 'Plot, Zrušeno']);
+});
+
+it('návrat na „Rozdělané“ ukáže rozdělané znovu', async () => {
+  const shown = await open(serving({ open: page([vinyl]), closed: page([job(9, 'Koupelna', 'completed')]) }));
+
+  await switchTo(shown, 'Hotové');
+  await switchTo(shown, 'Rozdělané');
+
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá']);
+});
+
+it('řádky jsou v pořadí ze serveru, aplikace je neřadí', async () => {
+  const shown = await open(serving({ open: page([kitchen, vinyl, floor]) }));
+
+  expect(rows(shown)).toEqual(['Obhlídka kuchyně, Poptávka', 'Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+});
+
+it('řádek zatím nikam nevede: není tlačítko a nemá šipku', async () => {
+  const { screen } = await open(serving({ open: page([vinyl]) }));
+  const row = byLabel(screen, 'Pokládka vinylu, Svoboda, Bubeneč, Probíhá');
+
+  expect([row?.props.accessibilityRole, row?.props.onPress]).toEqual([undefined, undefined]);
+  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
+});
+
+it('stav, který aplikace nezná, a řádek bez stavu zůstanou bez slova', async () => {
+  const shown = await open(serving({ open: page([job(5, 'Střecha', 'on_hold', 'Malý'), job(4, 'Komín', null)]) }));
+
+  expect(rows(shown)).toEqual(['Střecha, Malý', 'Komín']);
+});
+
+it('bez rozdělaných Bára řekne, jak zakázka vznikne; bez hotových, že se tu objeví uzavřené', async () => {
+  const shown = await open(serving({ open: page([]), closed: page([]) }));
+
+  expect(rows(shown)).toEqual([EMPTY_OPEN]);
+
+  await switchTo(shown, 'Hotové');
+
+  expect(rows(shown)).toEqual([EMPTY_CLOSED]);
+  expect(buttonNamed(shown.screen, MORE)).toBeUndefined();
+});
+
+it('„Ukázat další“ je jen s další stránkou: načte ji kurzorem se stejným filtrem a řádky přidá za načtené', async () => {
+  const pages: Record<string, RecordPage> = { first: page([vinyl, floor], 'cursor-2', 3), 'cursor-2': page([kitchen], null, 3) };
+  const shown = await open((request) => ({ status: 200, body: pages[request.query.cursor ?? 'first'] }));
+
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+
+  await tap(buttonNamed(shown.screen, MORE));
+  await settle();
+
+  expect(asked(shown)).toEqual([read({ 'filters[state]': 'open' }), read({ 'filters[state]': 'open', cursor: 'cursor-2' })]);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto', 'Obhlídka kuchyně, Poptávka']);
+  expect(buttonNamed(shown.screen, MORE)).toBeUndefined();
+});
+
+it('dvojí ťuknutí na „Ukázat další“ pošle další stránku jen jednou a tlačítko mezitím řekne, že pracuje', async () => {
+  let release: (reply: Reply) => void = () => undefined;
+  const shown = await open((request) => (request.query.cursor ? new Promise<Reply>((resolve) => (release = resolve)) : { status: 200, body: page([vinyl], 'cursor-2', 2) }));
+
+  await tap(buttonNamed(shown.screen, MORE));
+  await tap(buttonNamed(shown.screen, MORE));
+  await settle();
+
+  expect(buttonNamed(shown.screen, MORE)?.props.accessibilityState).toEqual({ disabled: true, busy: true });
+
+  release({ status: 200, body: page([floor], null, 2) });
+  await settle();
+
+  expect(asked(shown).filter(({ query }) => query.cursor !== undefined)).toHaveLength(1);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', 'Podlaha 2026, Horáková, Nabídnuto']);
+});
+
+it('každý pohled stránkuje zvlášť: další stránka hotových nese filtr hotových', async () => {
+  const shown = await open((request) => ({ status: 200, body: request.query.cursor ? page([job(8, 'Terasa', 'lost')]) : page([job(9, 'Koupelna', 'completed')], 'cursor-closed', 2) }));
+
+  await switchTo(shown, 'Hotové');
+  await tap(buttonNamed(shown.screen, MORE));
+  await settle();
+
+  expect(asked(shown).at(-1)).toEqual(read({ 'filters[state]': 'closed', cursor: 'cursor-closed' }));
+  expect(rows(shown)).toEqual(['Koupelna, Dokončeno', 'Terasa, Ztraceno']);
+});
+
+it('dokud první odpověď nepřišla, čtečka slyší, že se zakázky načítají, a prázdný stav se neukáže', async () => {
+  const { screen } = await open(() => new Promise<Reply>(() => undefined));
+
+  expect(byType(screen, 'ActivityIndicator').map((node) => node.props.accessibilityLabel)).toEqual(['Načítám zakázky']);
+  expect(textsOf(screen)).toEqual(['Šuplík', 'Zakázky', 'Rozdělané', 'Hotové']);
+});
+
+it('když první čtení spadne, přihrádka to řekne bez prázdného stavu a „Zkusit znovu“ zakázky načte', async () => {
+  let reply: Reply = 'network';
+  const shown = await open(() => reply);
+
+  expect(textsOf(shown.screen)).toContain(networkFailure.message);
+  expect(rows(shown)).not.toContain(EMPTY_OPEN);
+
+  reply = { status: 200, body: page([vinyl]) };
+  await tap(buttonNamed(shown.screen, RETRY));
+  await settle();
+
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(rows(shown)).toEqual(['Pokládka vinylu, Svoboda, Bubeneč, Probíhá']);
+});
+
+/** Celý šuplík, kde server k Zakázkám poslal `count` rozdělaných a k Lidem počet, který dlaždice Lidé zatím neumí říct. */
+const whole = (count?: number) =>
+  show(<WholeDrawerScreen companyId={COMPANY} />, () => ({
+    status: 200,
+    body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'people', count: 24 }, count === undefined ? { name: 'jobs' } : { name: 'jobs', count }] },
+  }));
+
+it.each([
+  [0, 'žádná rozdělaná'],
+  [1, '1 rozdělaná'],
+  [3, '3 rozdělané'],
+  [5, '5 rozdělaných'],
+])('dlaždice Zakázky v celém šuplíku řekne počet rozdělaných ze serveru (%i) slovy „%s“, i čtečce', async (count, words) => {
+  const { screen } = await whole(count);
+
+  expect(textsOf(screen)).toContain(words);
+  expect(buttonNamed(screen, `Zakázky, ${words}`)).toBeDefined();
+});
+
+it('bez počtu ze serveru má dlaždice Zakázky jen název; počet u přihrádky, která údaj nemá, se neukáže', async () => {
+  const { screen } = await whole();
+
+  expect(buttonNamed(screen, 'Zakázky')).toBeDefined();
+  expect(buttonNamed(screen, 'Lidé')).toBeDefined();
+});

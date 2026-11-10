@@ -3,9 +3,10 @@ import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionView } from './DrawerSectionScreen';
 
 /**
- * Kostra přihrádky (návrh 11) nad každým z devíti modulů, bez serveru a navigace: pilulka zpět,
- * název a prázdný stav hlasem Báry. Podle těchto příběhů zakladatel schvaluje věty prázdných stavů
- * (#879). Obsah, počet vedle názvu a přepínač pohledu přijdou s #288 až #295.
+ * Kostra přihrádky (návrh 11) nad moduly, které zatím nemají obsah, bez serveru a navigace: pilulka
+ * zpět, název a prázdný stav hlasem Báry. Podle těchto příběhů zakladatel schvaluje věty prázdných
+ * stavů (#879). Obsah, počet vedle názvu a přepínač pohledu přijdou s #288 až #295; přihrádka
+ * s obsahem má příběhy u svého modulu (Zakázky: `sections/jobs/JobsSection.stories.tsx`).
  */
 const noop = () => undefined;
 
@@ -13,7 +14,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · přihrádka',
   component: DrawerSectionView,
   parameters: { layout: 'fullscreen' },
-  args: { onBack: noop },
+  args: { companyId: 'storybook', onBack: noop },
 } satisfies Meta<typeof DrawerSectionView>;
 
 export default meta;
@@ -29,7 +30,6 @@ function storyOf(name: string): Story {
 }
 
 export const People = storyOf('people');
-export const Jobs = storyOf('jobs');
 export const Documents = storyOf('documents');
 export const Money = storyOf('money');
 export const Days = storyOf('days');

@@ -40,7 +40,8 @@ type ViewProps = {
  * Podoba celého šuplíku nad daty odkudkoli (obrazovka, Storybook). Dlaždice jsou v pořadí, v jakém
  * přihrádky poslal server; aplikace je neřadí, takže se po změně dat nepřeskládají. Jméno, které
  * aplikace nezná (novější server), dlaždici nemá: neznámá přihrádka se neukazuje (rozhodnutí
- * zakladatele 10. 11. 2026). Dlaždice drží šířku třetiny řádku při jakémkoli počtu: neúplný
+ * zakladatele 10. 11. 2026). Údaj na dlaždici skládá modul z počtu ze serveru; přihrádka, která
+ * ho nemá, ukáže jen název. Dlaždice drží šířku třetiny řádku při jakémkoli počtu: neúplný
  * poslední řádek doplní prázdná místa.
  *
  * TODO(#71): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
@@ -48,10 +49,10 @@ type ViewProps = {
  */
 export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
   const { drawer } = state;
-  const known = (drawer?.sections ?? []).flatMap(({ name }) => {
+  const known = (drawer?.sections ?? []).flatMap(({ name, count }) => {
     const section = drawerSection(name);
 
-    return section ? [section] : [];
+    return section ? [{ ...section, count: count === undefined ? undefined : section.tileCount?.(count) }] : [];
   });
   const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 
@@ -63,9 +64,9 @@ export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
           <DrawerStatus state={state} />
           {drawer ? (
             <View style={styles.grid}>
-              {known.map(({ name, icon, title }) => (
+              {known.map(({ name, icon, title, count }) => (
                 <View key={name} style={styles.cell}>
-                  <DrawerTile icon={icon} title={title} onPress={onOpenSection && (() => onOpenSection(name))} />
+                  <DrawerTile icon={icon} title={title} {...(count === undefined ? {} : { count })} onPress={onOpenSection && (() => onOpenSection(name))} />
                 </View>
               ))}
               {Array.from({ length: spare }, (_, index) => (

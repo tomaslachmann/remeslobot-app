@@ -1,3 +1,5 @@
+import type { components } from '@remeslobot/contracts';
+
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
  * a názvy přihrádek jsou z návrhu (10a, 10b). Prázdný stav bez dnů, „Zkusit znovu“ a popisek
@@ -8,6 +10,10 @@
  * Prázdné stavy přihrádek (`sections.*.empty`) říká Bára: co tu zatím není a jak se to naplní.
  * Z návrhu je jen Ceník („Prázdný stav“), ostatní jsou návrh agenta k #890, který zakladatel
  * schválil 10. 11. 2026 (#879). Dny říkají totéž co vstup bez dnů.
+ *
+ * Zakázky (`jobs`, #913): „Rozdělané / Hotové“ a „3 rozdělané“ na dlaždici jsou z návrhu (11c,
+ * 10b), slova stavu podle CONTEXT (Stav zakázky). Popisek přepínače pro čtečku, dlaždice bez
+ * rozdělaných, prázdný stav hotových a „Ukázat další“ návrh nekreslí, jsou to volby agenta k #913.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
@@ -25,6 +31,25 @@ export const drawerTexts = {
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',
   noDays,
+  jobs: {
+    toggle: 'Které zakázky chceš vidět',
+    open: 'Rozdělané',
+    closed: 'Hotové',
+    emptyClosed: { title: 'Zatím tu žádná hotová zakázka není', message: 'Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.' },
+    more: 'Ukázat další',
+    loading: 'Načítám zakázky',
+    tile: (count: number) => (count === 0 ? 'žádná rozdělaná' : `${count} ${count === 1 ? 'rozdělaná' : count >= 2 && count <= 4 ? 'rozdělané' : 'rozdělaných'}`),
+    /** Slovo ke stavu zakázky (`JobStatus` z kontraktu). */
+    status: {
+      enquiry: 'Poptávka',
+      quoted: 'Nabídnuto',
+      agreed: 'Domluveno',
+      in_progress: 'Probíhá',
+      completed: 'Dokončeno',
+      lost: 'Ztraceno',
+      cancelled: 'Zrušeno',
+    } satisfies Record<components['schemas']['JobStatus'], string>,
+  },
   sections: {
     people: {
       title: 'Lidé',

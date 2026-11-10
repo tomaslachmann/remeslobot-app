@@ -1,5 +1,11 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { drawerSection } from './drawerSections';
+
+// Modul přihrádky nese i svůj obsah (komponentu), registr proto načítá nativní moduly.
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 /**
  * Jména přihrádek, jak je posílá API (`DrawerSectionResource.name`, moduly `Domain\Drawer\Sections`),

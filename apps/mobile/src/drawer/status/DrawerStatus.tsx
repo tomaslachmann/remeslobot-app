@@ -5,11 +5,23 @@ import { colors, spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
 import type { DrawerState } from '../source/useDrawer';
 
+/** Stav jednoho čtení šuplíku: vstupu, celého šuplíku i výpisu přihrádky. */
+export type ReadState = {
+  /** Už je co ukázat; načítání ani chyba pak data nenahrazují. */
+  readonly loaded: boolean;
+  readonly loading: boolean;
+  readonly failure: string | null;
+  readonly retry: () => void;
+  /** Co o načítání řekne čtečka. */
+  readonly loadingLabel: string;
+};
+
 /**
- * Co obrazovka šuplíku říká o čtení, stejně na vstupu i v celém šuplíku: neúspěch větou a „Zkusit
- * znovu“, a dokud žádná data nejsou, že se načítá. Nad načteným šuplíkem bez chyby nekreslí nic.
+ * Co obrazovka šuplíku říká o čtení, stejně na vstupu, v celém šuplíku i v přihrádce: neúspěch
+ * větou a „Zkusit znovu“, a dokud žádná data nejsou, že se načítá. Nad načtenými daty bez chyby
+ * nekreslí nic.
  */
-export function DrawerStatus({ state: { drawer, loading, failure, retry } }: { state: DrawerState }) {
+export function ReadStatus({ loaded, loading, failure, retry, loadingLabel }: ReadState) {
   if (failure !== null) {
     return (
       <View style={styles.failure}>
@@ -19,11 +31,16 @@ export function DrawerStatus({ state: { drawer, loading, failure, retry } }: { s
     );
   }
 
-  return drawer === null && loading ? (
+  return !loaded && loading ? (
     <View style={styles.loading}>
-      <ActivityIndicator accessibilityLabel={drawerTexts.loading} color={colors.text.ink} size="large" />
+      <ActivityIndicator accessibilityLabel={loadingLabel} color={colors.text.ink} size="large" />
     </View>
   ) : null;
+}
+
+/** Stav čtení vstupu do šuplíku (`useDrawer`). */
+export function DrawerStatus({ state: { drawer, loading, failure, retry } }: { state: DrawerState }) {
+  return <ReadStatus loaded={drawer !== null} loading={loading} failure={failure} retry={retry} loadingLabel={drawerTexts.loading} />;
 }
 
 const styles = StyleSheet.create({

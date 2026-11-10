@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import type { SegmentOption } from '@/ui/controls/segment/Segment';
 import type { IconName } from '@/ui/icon/icons';
 
@@ -6,6 +7,13 @@ export type DrawerSectionToggle = {
   /** Co se přepíná; čtečka to přečte u skupiny. */
   readonly label: string;
   readonly options: readonly SegmentOption<string>[];
+};
+
+/** Co kostra přihrádky předá jejímu obsahu. */
+export type DrawerSectionContentProps = {
+  readonly companyId: string;
+  /** Zvolená volba přepínače (`toggle`); `null` u přihrádky bez něj. */
+  readonly view: string | null;
 };
 
 /**
@@ -22,4 +30,8 @@ export type DrawerSectionModule = {
   readonly empty: { readonly title: string; readonly message: string };
   /** Nejvýš jeden; přihrádka bez něj ukáže jen seznam. */
   readonly toggle?: DrawerSectionToggle;
+  /** Obsah pod názvem a přepínačem; čtení, stránkování i vlastní prázdný stav si nese sám. Bez něj kostra ukáže `empty`. */
+  readonly Content?: ComponentType<DrawerSectionContentProps>;
+  /** Údaj na dlaždici v celém šuplíku z počtu, který k přihrádce poslal server („3 rozdělané“). Bez něj má dlaždice jen název. */
+  readonly tileCount?: (count: number) => string;
 };

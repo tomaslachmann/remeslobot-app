@@ -11,9 +11,8 @@ import { stepLogSection } from './stepLog/stepLogSection';
 
 /**
  * Registr přihrádek šuplíku podle stálého jména z kontraktu (CONTEXT: Přihrádka). Pořadí tu nic
- * neznamená, to určuje server. Stálý údaj na dlaždici („24 lidí“, „dluží 2 375“) zatím není
- * (rozhodnutí zakladatele 9. 11. 2026) a přepínač pohledu zatím žádná přihrádka nedeklaruje
- * (rozhodnutí zakladatele 10. 11. 2026); obojí doplní ticket obsahu každé přihrádky.
+ * neznamená, to určuje server. Údaj na dlaždici (`tileCount`), přepínač pohledu (`toggle`) a obsah
+ * (`Content`) deklaruje přihrádka, až je má; ostatním je doplní ticket jejich obsahu.
  */
 const modules: readonly DrawerSectionModule[] = [
   peopleSection,

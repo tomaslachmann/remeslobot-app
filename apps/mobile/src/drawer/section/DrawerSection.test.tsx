@@ -1,7 +1,9 @@
 import { act } from 'react';
+import { Text } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import type { DrawerSectionContentProps } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionScreen, DrawerSectionView } from './DrawerSectionScreen';
 
@@ -10,12 +12,13 @@ vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock'
 vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
 vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-/** Devět přihrádek z kontraktu (`DrawerServiceProvider`). */
-const names = ['people', 'jobs', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'];
+/** Přihrádky z kontraktu (`DrawerServiceProvider`), které zatím nemají obsah; Zakázky zkouší `sections/jobs/JobsSection.test.tsx`. */
+const names = ['people', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'];
 const COMPANY = '0192f0c1-7a3e-7000-8000-0000000000c1';
 const BACK = 'Zpět do šuplíku';
 const WHOLE = { method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };
@@ -67,13 +70,32 @@ it('přihrádka, kterou aplikace nezná, se neukáže a vrátí do celého šupl
   expect(nativeSystem.navigations).toEqual([WHOLE]);
 });
 
-it('přepínač pohledu kostra zatím nekreslí, ani když ho modul deklaruje', async () => {
+it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: začíná na první volbě a ťuknutí přepne', async () => {
   const section = drawerSection('people');
   if (section === null) throw new Error('Přihrádka people není v registru.');
   const toggle = { label: 'Řazení', options: [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
-  const screen = await renderNative(<DrawerSectionView section={{ ...section, toggle }} onBack={() => undefined} />);
+  const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle }} onBack={() => undefined} />);
+  const chosen = () => byType(screen, 'Pressable').filter((node) => node.props.accessibilityRole === 'radio').map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked]);
 
-  expect(textsOf(screen)).toEqual(['Šuplík', section.title, section.empty.title, section.empty.message]);
+  expect(visibleToReaderOf(screen).filter((node) => node.props.accessibilityRole === 'radiogroup').map((node) => node.props.accessibilityLabel)).toEqual(['Řazení']);
+  expect(chosen()).toEqual([['A–Z', true], ['Naposledy', false]]);
+
+  await tap(byLabel(screen, 'Naposledy'));
+
+  expect(chosen()).toEqual([['A–Z', false], ['Naposledy', true]]);
+  expect(byType(await open('people'), 'Pressable').filter((node) => node.props.accessibilityRole === 'radio')).toEqual([]);
+});
+
+it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený pohled', async () => {
+  const section = drawerSection('people');
+  if (section === null) throw new Error('Přihrádka people není v registru.');
+  const toggle = { label: 'Řazení', options: [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
+  const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
+  const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle, Content }} onBack={() => undefined} />);
+
+  await tap(byLabel(screen, 'Naposledy'));
+
+  expect(textsOf(screen)).toEqual(['Šuplík', section.title, 'A–Z', 'Naposledy', `${COMPANY} recent`]);
 });
 
 it('lišta hledání v přihrádce zatím nic nepřijme', async () => {

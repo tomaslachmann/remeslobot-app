@@ -86,7 +86,10 @@ it('součet bere filtry dotazu; nad žádným záznamem je nula a nula záznamů
     expect(owedTotal($kinds, $company, $actor, ['person_kind' => 'individual'])->value)->toBe(847000 + 1513000)
         ->and($none->value)->toBe(0)
         ->and($none->count)->toBe(0)
-        ->and($none->filters)->toBe(['person_kind' => 'organization']);
+        ->and($none->filters)->toBe(['person_kind' => 'organization'])
+        // Období je filtr jako každý jiný: co vzniklo mimo něj, se nesečte.
+        ->and(owedTotal($kinds, $company, $actor, ['from' => '2020-01-01'])->count)->toBe(2)
+        ->and(owedTotal($kinds, $company, $actor, ['to' => '2020-01-01'])->count)->toBe(0);
 });
 
 it('pevná hranice druhu platí i pro součet: vyřazený záznam se nesečte', function () {
@@ -98,11 +101,11 @@ it('pevná hranice druhu platí i pro součet: vyřazený záznam se nesečte', 
 });
 
 it('nemajitel součet nedostane a nic se kvůli němu nenačte', function (Closure $actorOf) {
-    [$company, , $kinds] = companyWithDebtors(['Jan Novák' => 'payer-net']);
+    [$company, $owner, $kinds] = companyWithDebtors(['Jan Novák' => 'payer-net']);
     $member = Companies::user();
     Companies::addMember($company, $member, 'member');
 
-    $rejection = totalRejection(fn () => owedTotal($kinds, $company, $actorOf($company, $member)));
+    $rejection = totalRejection(fn () => owedTotal($kinds, $company, $actorOf($company, $member, $owner)));
 
     expect($rejection?->reasonCode)->toBe('totals_owner_only')
         ->and($rejection?->getMessage())->toBe('Finance vidí jen vlastník firmy, nic se nespočítalo.')
@@ -112,6 +115,8 @@ it('nemajitel součet nedostane a nic se kvůli němu nenačte', function (Closu
     'člen sám' => [fn (Company $company, User $member) => Actor::tradesman($company->id, $member->id)],
     'Bára sama za sebe (zákazník, Hlídač)' => [fn (Company $company) => Actor::assistant($company->id)],
     'systém' => [fn (Company $company) => Actor::system($company->id)],
+    // Vlastníkem je jen uživatel firmy: stejné ID u aktéra jiného druhu nestačí.
+    'zákazník přes odkaz, i kdyby nesl ID vlastníka' => [fn (Company $company, User $member, User $owner) => Actor::customerLink($company->id, $owner->id)],
     'kdo ve firmě není' => [fn (Company $company) => Actor::assistantFor($company->id, Companies::user()->id)],
 ]);
 

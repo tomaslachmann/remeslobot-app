@@ -16,7 +16,8 @@ use InvalidArgumentException;
  * Míra je vždy v penězích. Částku záznamu druh nepočítá sám: bere ji ze součtů dokladu
  * ({@see DocumentTotals}) nebo ze stavu jeho úhrady (ADR 0039). Sečte je registr
  * ({@see RecordKinds::total()}), který druhu podá jen záznamy za pevnou hranicí; druh je zúží
- * o filtry dotazu stejně jako při výpisu.
+ * o filtry dotazu stejně jako při výpisu, ale načte všechny, které odpovídají: strop řádků výpisu
+ * ({@see RecordQuery::page()}, {@see RecordQuery::top()}) by součet tiše ořízl.
  */
 final readonly class Measure
 {

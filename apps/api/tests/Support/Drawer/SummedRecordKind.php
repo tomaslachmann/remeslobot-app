@@ -3,6 +3,7 @@
 namespace Tests\Support\Drawer;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Measure;
@@ -150,7 +151,19 @@ final class SummedRecordKind implements RecordKind
      */
     private function filtered(Builder $records, RecordQuery $query): Builder
     {
-        return $query->filter('person_kind') === null ? $records : $records->where('kind', $query->filter('person_kind'));
+        [$from, $until] = $query->period(Company::current()->timezone);
+
+        if ($query->filter('person_kind') !== null) {
+            $records->where('kind', $query->filter('person_kind'));
+        }
+        if ($from !== null) {
+            $records->where('created_at', '>=', $from);
+        }
+        if ($until !== null) {
+            $records->where('created_at', '<', $until);
+        }
+
+        return $records;
     }
 
     private function row(Person $person): RecordRow

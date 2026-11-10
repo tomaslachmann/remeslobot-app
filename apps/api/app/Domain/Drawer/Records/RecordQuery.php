@@ -54,6 +54,7 @@ final readonly class RecordQuery
      */
     public static function of(string $kind, FilterSchema $schema, array $filters = [], bool $newestFirst = true, int $limit = self::DEFAULT_LIMIT, ?string $cursor = null): self
     {
+        // TODO(#920): neplatné UTF-8 ve vstupu API končí tady pádem, odmítnout se má na hranici.
         $violations = SchemaValidator::violations($schema->toJson(), json_encode((object) $filters, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
         if ($violations !== []) {

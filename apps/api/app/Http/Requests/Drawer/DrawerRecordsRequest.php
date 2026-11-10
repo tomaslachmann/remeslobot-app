@@ -7,7 +7,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Výpis záznamů šuplíku (#912): druh, jeho filtry a kurzor další stránky. Filtry tu nic neověřuje:
+ * Výpis záznamů šuplíku (#912): druh, jeho filtry a kurzor další stránky. Tady se ověří jen to, že filtry jsou mapa:
  * jestli druh existuje, jestli k němu pole patří a jakou smí mít hodnotu, ví jen registr druhů
  * a odmítne to sám jedním tvarem (`invalid_record_filter`), dřív než cokoli načte.
  *

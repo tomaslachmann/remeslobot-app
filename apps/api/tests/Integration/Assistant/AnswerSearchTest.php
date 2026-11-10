@@ -142,12 +142,12 @@ it('adresa, kterou registr nepřečte, je chyba s návodem: z cizí firmy se do 
     'adresa jiného tvaru' => [fn (Appointments $b, string $visit) => 'Novák', 'Adresa záznamu má tvar druh/uuid'],
 ]);
 
-it('když Bára nic nenajde, odpoví větou bez záznamů', function () {
+it('když Bára nic nenajde, odpoví větou bez záznamů; okraje věty se neukládají', function () {
     ['scene' => $scene] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Dvořáků?');
     FakeModel::swap([
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Dvořák'], text: 'Kouknu se do lidí.', id: 'call_search'),
-        answerSearchCall('V šuplíku nic takového není.', []),
+        answerSearchCall("  V šuplíku nic takového není.\n", []),
     ]);
 
     DrawerSearches::runTurn($scene);
@@ -217,7 +217,7 @@ it('třetí neúspěšná odpověď tah ukončí: řemeslník dostane větu zál
     ['scene' => $scene] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
     $model = FakeModel::swap([
-        ...array_map(fn (int $try) => answerSearchCall('Byl jsi tam {ref:1}.', [], 'Mám to.', "call_{$try}"), range(1, AnswerSearchTool::MAX_FAILED_CALLS)),
+        ...array_map(fn (int $try) => answerSearchCall('Byl jsi tam {ref:1}.', [], 'Mám to.', "call_{$try}"), range(1, 3)),
         Reply::withText('Tohle už nikdo nečte.'),
     ]);
 
@@ -229,6 +229,41 @@ it('třetí neúspěšná odpověď tah ukončí: řemeslník dostane větu zál
         ->and($search->state)->toBe(DrawerSearchState::Failed)
         ->and($search->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
         ->and(Turns::handoffs($scene->company))->toBe([]);
+});
+
+it('věta i počet záznamů přesně na hraně schématu projdou', function () {
+    ['scene' => $scene, 'visits' => [$visit]] = RecordTools::scene();
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    $places = implode(' ', array_map(fn (int $place) => "{ref:{$place}}", range(1, 20)));
+    FakeModel::swap([answerSearchCall($places.' '.str_repeat('á', 599 - mb_strlen($places)), array_fill(0, 20, ['address' => "visits/{$visit}"]))]);
+
+    DrawerSearches::runTurn($scene);
+
+    expect(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Done)
+        ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toStartWith('7. 9. 7. 9.')
+        ->and(array_column(DrawerSearches::of($scene, $id)->answer['records'], 'address'))->toBe(["visits/{$visit}"]);
+});
+
+it('pád po třetím neúspěšném podání: obnovený tah ho přehraje jako poslední, další pokus Bára nedostane a model se už nevolá', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    $model = FakeModel::swap([
+        ...array_map(fn (int $try) => answerSearchCall('Byl jsi tam {ref:1}.', [], id: "call_{$try}"), range(1, 3)),
+        Reply::withText('Tohle už nikdo nečte.'),
+    ]);
+    Turns::breakTurnEnd();
+
+    try {
+        expect(fn () => DrawerSearches::runTurn($scene))->toThrow(TurnFailed::class);
+    } finally {
+        Turns::repairInserts();
+    }
+    DrawerSearches::runTurn($scene);
+
+    expect($model->remaining())->toBe(1)
+        ->and(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Failed)
+        ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
+        ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
 it('odpověď se do stropu volání nepočítá: po posledním čtení má Bára pořád místo odpovědět', function () {

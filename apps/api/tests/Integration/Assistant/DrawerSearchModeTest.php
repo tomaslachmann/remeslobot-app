@@ -62,7 +62,8 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
 
     $model = FakeModel::swap([
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], text: 'Kouknu se do lidí.', id: 'call_search'),
-        Reply::withText('Nováky máš tři: myslíš Adama, Bedřicha, nebo Cyrila?'),
+        // Okraje závěrečného textu se k hledání neukládají.
+        Reply::withText("  Nováky máš tři: myslíš Adama, Bedřicha, nebo Cyrila?\n"),
     ]);
     $pending = DrawerSearches::runTurn($scene);
 

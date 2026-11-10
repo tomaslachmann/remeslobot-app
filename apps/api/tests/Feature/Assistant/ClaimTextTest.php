@@ -37,6 +37,13 @@ it('fráze končící tečkou nenese před tečkou věty tu svou, jinde ji má c
         ->and($text->rendered())->toBe('Je to od 350 Kč/bal. Tedy od 350 Kč/bal., ano.');
 });
 
+it('slovo klíče bez závorky ani jiná složená závorka místo není: text projde a nemění se', function () {
+    $text = new ClaimText('Reklamace (claim) má číslo {A12}.', []);
+
+    expect($text->violation())->toBeNull()
+        ->and($text->rendered())->toBe('Reklamace (claim) má číslo {A12}.');
+});
+
 it('porušení kontraktu řekne modelu, co opravit', function (string $text, array $phrases, string $expected) {
     expect((new ClaimText($text, $phrases))->violation())->toContain($expected);
 })->with([
@@ -47,4 +54,5 @@ it('porušení kontraktu řekne modelu, co opravit', function (string $text, arr
     'nula' => ['Cena {claim:0}.', ['x'], 'Zástupné místo má tvar'],
     'bez čísla' => ['Cena {claim}.', ['x'], 'Zástupné místo má tvar'],
     'useknuté' => ['Cena {claim:1', ['x'], 'Zástupné místo má tvar'],
+    'místo vložené do useknutého místa' => ['Cena {cl{claim:1}aim:1}.', ['x'], 'Zástupné místo má tvar'],
 ]);

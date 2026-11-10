@@ -207,13 +207,19 @@ it('pod větou je jméno člověka a dokdy paměť platí; prošlou Bára dál d
 
     $subtitles = fn (RecordPage $page): array => array_column(array_map(fn (RecordRow $row) => $row->toArray(), $page->items), 'subtitle', 'title');
 
-    expect($subtitles(memoriesListed($scene, ['person_id' => $maly])))->toEqualCanonicalizing([
+    // Všechny tři vznikly ve stejný okamžik, pořadí výpisu je podle id: porovnává se věta s podtitulkem, ne pořadí.
+    expect($subtitles(memoriesListed($scene, ['person_id' => $maly])))->toEqual([
         'Do pátku je na dovolené.' => 'Karel Malý, platilo do 6. 11. 2026 18:00, už neplatí',
         'Do Vánoc chce mít hotovo.' => 'Karel Malý, platí do 24. 12. 2026 12:00',
         'Zvonit dvakrát.' => 'Karel Malý',
     ])
         ->and($subtitles(memoriesFound($scene, 'dovolené')))->toBe(['Do pátku je na dovolené.' => 'Karel Malý, platilo do 6. 11. 2026 18:00, už neplatí'])
         ->and(memoryRead($scene, $expired))->toMatchArray(['text' => 'Do pátku je na dovolené.', 'valid_until' => '2026-11-06T18:00:00+01:00']);
+
+    // Přesně v okamžiku konce už paměť neplatí.
+    $this->travelTo(Appointments::at('2026-12-24 12:00'));
+
+    expect($subtitles(memoriesFound($scene, 'Vánoc')))->toBe(['Do Vánoc chce mít hotovo.' => 'Karel Malý, platilo do 24. 12. 2026 12:00, už neplatí']);
 });
 
 it('čte paměť celou s původem a s adresou toho, o kom nebo o čem je', function () {

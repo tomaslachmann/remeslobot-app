@@ -197,7 +197,10 @@ final readonly class MemoriesRecordKind implements RecordKind
         );
     }
 
-    /** Dokdy paměť platí, nebo že už neplatí; `null` u paměti bez omezené platnosti. */
+    /**
+     * Dokdy paměť platí, nebo že už neplatí; `null` u paměti bez omezené platnosti. Platí jen před
+     * svým koncem: přesně v něm už ne, stejně jako platnost při zápisu (`RememberMemory`).
+     */
     private function validity(Memory $memory, Timezone $timezone): ?string
     {
         if ($memory->valid_until === null) {
@@ -205,6 +208,6 @@ final readonly class MemoriesRecordKind implements RecordKind
         }
         $until = $memory->valid_until->setTimezone($timezone->name)->format('j. n. Y H:i');
 
-        return $memory->valid_until->isPast() ? "platilo do {$until}, už neplatí" : "platí do {$until}";
+        return $memory->valid_until->isFuture() ? "platí do {$until}" : "platilo do {$until}, už neplatí";
     }
 }

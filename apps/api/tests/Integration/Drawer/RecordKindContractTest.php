@@ -294,7 +294,7 @@ it('lidé: řádek rozliší stejná jména identifikátorem, filtr role a čten
     }
 });
 
-it('zakázky: hledá i podle adresy místa, filtruje zákazníka, stav a období vzniku a čte se s adresami člověka a návštěv', function () {
+it('zakázky: hledá i podle adresy místa a jména zákazníka, filtruje zákazníka, stav a období vzniku a čte se s adresami člověka a návštěv', function () {
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = drawerScene();
     $status = Jobs::load($scene->company, $adam->jobId)->status->value;
     $other = $status === 'completed' ? 'lost' : 'completed';
@@ -307,6 +307,11 @@ it('zakázky: hledá i podle adresy místa, filtruje zákazníka, stav a období
         ->and(drawerAddresses(drawerList($scene, 'jobs', ['person_id' => $adam->customerId, 'status' => $status])))->toBe(["jobs/{$adam->jobId}"])
         ->and(drawerList($scene, 'jobs', ['person_id' => $adam->customerId, 'status' => $other])->count)->toBe(0)
         ->and(drawerSearch($scene, 'jobs', 'kotel', ['person_id' => $adam->customerId])->count)->toBe(1)
+        // Jméno zákazníka zakázku najde také (#906), a filtry platí dál.
+        ->and(drawerAddresses(drawerSearch($scene, 'jobs', 'adam novak')))->toBe(["jobs/{$adam->jobId}"])
+        // Tři Novákové podle jména a zakázka zákazníka beze jména podle názvu „Koupelna Nováková“.
+        ->and(drawerSearch($scene, 'jobs', 'novak')->count)->toBe(4)
+        ->and(drawerSearch($scene, 'jobs', 'novak', ['person_id' => $adam->customerId])->count)->toBe(1)
         // Zakázky vznikly 1. 10. 2026 v pásmu firmy; oba dny období jsou včetně.
         ->and(drawerList($scene, 'jobs', ['from' => '2026-10-01', 'to' => '2026-10-01'])->count)->toBe(4)
         ->and(drawerList($scene, 'jobs', ['from' => '2026-10-02'])->count)->toBe(0)

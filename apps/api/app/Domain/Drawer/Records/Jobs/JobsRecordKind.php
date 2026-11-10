@@ -19,14 +19,15 @@ use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\People\PersonSearch;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu a v adrese místa; filtruje se podle
- * zákazníka, stavu a období vzniku.
+ * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu, v adrese místa a ve jménu zákazníka
+ * (#906); filtruje se podle zákazníka, stavu a období vzniku.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
@@ -71,7 +72,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
-        $found = $this->filtered($text->apply($records, ['title', 'job_site_address']), $query, $timezone)->orderByDesc('created_at')->orderByDesc('id');
+        $found = $this->filtered($text->apply($records, ['title', 'job_site_address'], ['customer' => PersonSearch::COLUMNS]), $query, $timezone)->orderByDesc('created_at')->orderByDesc('id');
 
         return $query->top($found, fn (Job $job) => $this->row($job, $timezone));
     }

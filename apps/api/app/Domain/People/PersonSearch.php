@@ -16,6 +16,13 @@ use Illuminate\Database\Eloquent\Builder;
 final readonly class PersonSearch
 {
     /**
+     * Sloupce, ve kterých se člověk hledá podle jména. Každý má index z migrace `add_text_search`.
+     *
+     * @var non-empty-list<string>
+     */
+    public const array COLUMNS = ['display_name', 'short_name'];
+
+    /**
      * Nejvýš `$limit` lidí, jejichž jméno nebo krátké jméno vyhovuje `$name`, od nejlepší shody, při shodě podle
      * jména, včetně identifikátorů: kandidáty se stejným jménem rozliší {@see Person::shownIdentifier()}.
      *
@@ -43,6 +50,6 @@ final readonly class PersonSearch
      */
     public function among(Builder $people, string $name): Builder
     {
-        return TextMatch::apply($people, ['display_name', 'short_name'], $name)->orderBy('display_name')->orderBy('id');
+        return TextMatch::apply($people, self::COLUMNS, $name)->orderBy('display_name')->orderBy('id');
     }
 }

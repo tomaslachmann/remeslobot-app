@@ -23,8 +23,10 @@ use Throwable;
  * připíše každému členovi do rozhovoru, co si Bára za týden zapamatovala a on to smí vidět. Bez
  * modelu a jen když něco přibylo. Zákazníkovi nic: rozhovor je jen řemeslníka.
  *
- * Jedno shrnutí na člena a týden: ID záznamu je odvozené z člena a dne konce týdne, takže další
- * běh v témže týdnu nic nepřidá, ani když Bára mezitím něco zapomněla (záznam je už zapsaný).
+ * Jedno shrnutí na člena, firmu a týden: ID záznamu je odvozené z firmy, člena a dne konce týdne,
+ * takže další běh v témže týdnu nic nepřidá, ani když Bára mezitím něco zapomněla (záznam je už
+ * zapsaný), a člen dvou firem dostane shrnutí v každé z nich. Selhání u jednoho člena se nahlásí
+ * a ostatní členové shrnutí dostanou.
  */
 final class LearnedWeekCommand extends Command
 {
@@ -45,7 +47,7 @@ final class LearnedWeekCommand extends Command
             foreach ($companies as $row) {
                 $after = $row->company_id;
                 try {
-                    CompanyContext::run($after, fn () => $this->summarize($conversation, $week, $after, $now));
+                    $failed = CompanyContext::run($after, fn (): bool => $this->summarize($conversation, $week, $after, $now)) || $failed;
                 } catch (Throwable $error) {
                     report($error);
                     $failed = true;
@@ -57,35 +59,49 @@ final class LearnedWeekCommand extends Command
     }
 
     /**
-     * Shrnutí týdne pro každého aktivního člena firmy z kontextu, kterému něco přibylo.
-     *
-     * @throws Rejection zápis odmítnutý jinak než tím, že shrnutí týdne už člen má
+     * Shrnutí týdne pro každého aktivního člena firmy z kontextu, kterému něco přibylo. Vrátí, jestli
+     * u některého člena selhalo; selhání nahlásí a pokračuje dalším členem.
      */
-    private function summarize(Conversation $conversation, LearnedWeek $week, string $companyId, CarbonImmutable $now): void
+    private function summarize(Conversation $conversation, LearnedWeek $week, string $companyId, CarbonImmutable $now): bool
     {
         $due = $week->due(Company::current()->timezone, $now);
         if ($due === null) {
-            return;
+            return false;
         }
+        $failed = false;
         foreach (Membership::activeUserIds() as $userId) {
-            $learned = $week->learned($userId, $due);
-            if ($learned === []) {
-                continue;
-            }
-            $entry = new AppendEntry(EntryIds::derived(LearnedWeekKind::NAME.":{$userId}:{$due['week']}"), $userId, LearnedWeekKind::NAME, ['memory_ids' => $learned]);
-            UserContext::run($userId, function () use ($conversation, $companyId, $entry): void {
-                try {
-                    $result = $conversation->append(Actor::system($companyId), $entry);
-                    if (! $result->ok()) {
-                        throw new RuntimeException("Shrnutí týdne se nezapsalo: {$result->reason}");
-                    }
-                } catch (Rejection $taken) {
-                    // Shrnutí týdne už člen má, jen se mezitím změnilo, co v něm Bára drží.
-                    if ($taken->reasonCode !== 'entry_id_taken') {
-                        throw $taken;
-                    }
+            try {
+                $learned = $week->learned($userId, $due);
+                if ($learned !== []) {
+                    $entryId = EntryIds::derived(LearnedWeekKind::NAME.":{$companyId}:{$userId}:{$due['week']}");
+                    UserContext::run($userId, fn () => $this->append($conversation, $companyId, new AppendEntry($entryId, $userId, LearnedWeekKind::NAME, ['memory_ids' => $learned])));
                 }
-            });
+            } catch (Throwable $error) {
+                report($error);
+                $failed = true;
+            }
+        }
+
+        return $failed;
+    }
+
+    /**
+     * Zapíše shrnutí do rozhovoru člena z `UserContext`.
+     *
+     * @throws Rejection zápis odmítnutý jinak než tím, že shrnutí týdne už člen má
+     */
+    private function append(Conversation $conversation, string $companyId, AppendEntry $entry): void
+    {
+        try {
+            $result = $conversation->append(Actor::system($companyId), $entry);
+            if (! $result->ok()) {
+                throw new RuntimeException("Shrnutí týdne se nezapsalo: {$result->reason}");
+            }
+        } catch (Rejection $taken) {
+            // Shrnutí týdne už člen má, jen se mezitím změnilo, co v něm Bára drží.
+            if ($taken->reasonCode !== 'entry_id_taken') {
+                throw $taken;
+            }
         }
     }
 }

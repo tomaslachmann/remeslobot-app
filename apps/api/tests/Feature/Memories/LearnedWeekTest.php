@@ -3,8 +3,10 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\AddMember;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -175,6 +177,40 @@ it('člen dostane paměť firmy a svoje zvyky, zvyky kolegy ne; jiná firma nic'
     expect(learnedWeekTexts($this))->toBe([['Lepidlo bereme u Nováka.', 'Majitel má mezi 12 a 13 klid.']])
         ->and(learnedWeekTexts($this, $colleagueToken))->toBe([['Lepidlo bereme u Nováka.', 'Pavel nebere hovory po páté.']])
         ->and(Conversations::events($foreign->id))->toBe([]);
+});
+
+it('člen dvou firem dostane shrnutí v každé z nich', function () {
+    $second = Companies::create('Novák instalace');
+    $both = Companies::memberOfBoth($this->firm, $second);
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+    Memories::remember($second, 'Klíče od skladu má Pavel.');
+
+    learnedWeekRun($this);
+
+    expect(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toEqualCanonicalizing([$this->user->id, $both->id])
+        ->and(array_column(array_column(Conversations::events($second->id), 'payload'), 'user_id'))->toBe([$both->id]);
+});
+
+it('chyba u jednoho člena se nahlásí a ostatní shrnutí dostanou', function () {
+    Exceptions::fake();
+    [$colleague] = learnedWeekColleague($this);
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+    // Zápis do rozhovoru selže u toho člena, na kterého plánovač přijde první.
+    $broken = null;
+    ConversationEntry::creating(function (ConversationEntry $entry) use (&$broken): void {
+        $broken ??= $entry->user_id;
+        if ($entry->user_id === $broken) {
+            throw new RuntimeException('Výpadek zápisu do rozhovoru.');
+        }
+    });
+
+    $this->travelTo(LEARNED_WEEK_DUE);
+    $this->artisan('memories:learned-week')->assertFailed();
+
+    $members = [$this->user->id, $colleague];
+    expect($members)->toContain($broken)
+        ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toBe(array_values(array_diff($members, [$broken])));
+    Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'Výpadek zápisu do rozhovoru.');
 });
 
 it('zákazníkovi nic neodejde: shrnutí je jen v rozhovoru řemeslníka', function () {

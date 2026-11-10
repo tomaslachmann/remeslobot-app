@@ -61,7 +61,7 @@ export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
   const roomId = job?.room_id ?? null;
 
   return (
-    <DrawerPage {...(roomId === null ? {} : { bar: <Button label={texts.openRoom} icon="usersThree" variant="secondary" onPress={() => onOpenRoom(roomId)} /> })}>
+    <DrawerPage {...(roomId === null ? {} : { bar: <Button label={openRoomLabel(job)} icon="usersThree" variant="secondary" onPress={() => onOpenRoom(roomId)} /> })}>
       {job === null ? (
         <View style={styles.pill}>
           <HeaderPill kind="back" {...back} />
@@ -73,6 +73,12 @@ export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
       {job === null ? null : <JobBody job={job} year={now.getFullYear()} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />}
     </DrawerPage>
   );
+}
+
+/** „Do místnosti s Horákovou“ (návrh 25b); zákazník bez tvaru jména od modelu zůstane u „Do místnosti“. */
+function openRoomLabel(job: Job | null): string {
+  const instrumental = job?.customer.name_forms?.instrumental;
+  return instrumental === undefined ? texts.openRoom : texts.openRoomWith(instrumental);
 }
 
 /** Zákazník a místo zakázky jednou řádkou („Jana Horáková · Na Ořechovce 14“); co zakázka nemá, v ní není. */

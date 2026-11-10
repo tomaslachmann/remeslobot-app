@@ -335,7 +335,7 @@ it('zakázky: hledá i podle adresy místa a jména zákazníka, filtruje zákaz
             'status' => $status,
             'job_site_address' => 'Dejvická 5, Praha',
             'created_at' => '2026-10-01T10:00:00+02:00',
-            'customer' => ['address' => "people/{$adam->customerId}", 'name' => 'Adam Novák'],
+            'customer' => ['address' => "people/{$adam->customerId}", 'name' => 'Adam Novák', 'short_name' => null, 'initial' => null, 'name_forms' => null],
             'contacts' => [],
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-10-05T08:00:00+02:00', 'ends_at' => '2026-10-05T09:00:00+02:00']],

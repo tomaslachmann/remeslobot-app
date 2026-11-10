@@ -1206,6 +1206,14 @@ export interface components {
             customer: {
                 address: string;
                 name: string | null;
+                short_name: string | null;
+                initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
             };
             contacts: {
                 address: string;

@@ -110,7 +110,7 @@ it('otázka z přihrádky Lidé: hledání vznikne, Bára hledá a po tahu má �
         ->and($answered->json('answer.records.0'))->toMatchArray(['address' => "people/{$person}", 'kind' => 'people', 'title' => 'Jana Horáková', 'status' => null])
         // Řádek pod větou je tentýž řádek, jaký dává výpis přihrádky.
         ->and($answered->json('answer.records.0'))->toBe($listed->json('items.0'))
-        ->and(array_keys($answered->json('answer.records.0')))->toBe(['address', 'kind', 'title', 'subtitle', 'date', 'status']);
+        ->and(array_keys($answered->json('answer.records.0')))->toBe(['address', 'kind', 'title', 'subtitle', 'date', 'status', 'initial', 'origin']);
 });
 
 it('otázka z celého šuplíku přihrádku nemá; přihrádku mimo registr a prázdnou otázku API odmítne česky', function () {

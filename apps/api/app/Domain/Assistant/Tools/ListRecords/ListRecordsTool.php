@@ -36,6 +36,8 @@ final readonly class ListRecordsTool implements Free, TurnTool
 {
     public const string NAME = 'list_records';
 
+    private const string NEWEST = 'newest';
+
     private const string OLDEST = 'oldest';
 
     private const string NOTHING = 'Nic takového v šuplíku není. Zkus širší období, míň filtrů nebo jiný druh; podle slova hledá search_records. '
@@ -56,7 +58,7 @@ final readonly class ListRecordsTool implements Free, TurnTool
             json_encode(['type' => 'object', 'properties' => [
                 'kind' => ['type' => 'string', 'enum' => $kinds->names(), 'description' => 'Druh záznamů.'],
                 'filters' => ['type' => 'object', 'properties' => (object) $guide->properties(), 'additionalProperties' => false, 'description' => 'Jen pole, která zvolený druh má.'],
-                'sort' => ['type' => 'string', 'enum' => ['newest', self::OLDEST], 'description' => 'Od nejnovějšího (newest, běžně), nebo od nejstaršího.'],
+                'sort' => ['type' => 'string', 'enum' => [self::NEWEST, self::OLDEST], 'description' => 'Od nejnovějšího (newest, běžně), nebo od nejstaršího.'],
                 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => RecordQuery::MAX_LIMIT, 'description' => 'Kolik řádků na stránku, běžně '.RecordQuery::DEFAULT_LIMIT.'.'],
                 'cursor' => ['type' => 'string', 'description' => 'next_cursor z předchozí stránky, se stejnými filtry a řazením.'],
             ], 'required' => ['kind']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
@@ -104,7 +106,12 @@ final readonly class ListRecordsTool implements Free, TurnTool
                 $filters[$field] = $value;
             }
         }
-        $newestFirst = ($input['sort'] ?? null) !== self::OLDEST;
+        // Bez `sort` směr neurčuje model: druh jde od nejnovějšího, nebo vlastním pořadím (abecedně).
+        $newestFirst = match ($input['sort'] ?? null) {
+            self::NEWEST => true,
+            self::OLDEST => false,
+            default => null,
+        };
         $limit = is_int($input['limit'] ?? null) ? $input['limit'] : RecordQuery::DEFAULT_LIMIT;
         $cursor = is_string($input['cursor'] ?? null) && $input['cursor'] !== '' ? $input['cursor'] : null;
 

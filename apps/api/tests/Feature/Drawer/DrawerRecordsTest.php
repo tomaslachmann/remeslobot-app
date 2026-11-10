@@ -5,6 +5,8 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\People\Actions\NamePerson;
+use App\Domain\People\Roles\PersonRole;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
@@ -90,6 +92,8 @@ it('rozdělané jsou zakázky, které ještě běží, hotové všechny ostatní
             'subtitle' => 'Jana Horáková, Na Ořechovce 14, Praha',
             'date' => '2026-11-04T10:00:00+01:00',
             'status' => 'in_progress',
+            'initial' => null,
+            'origin' => null,
         ])
         ->and($open->json('next_cursor'))->toBeNull();
     ApiContract::matches($open, 'GET', '/companies/{company}/drawer/records');
@@ -203,7 +207,7 @@ it('výpis čte totéž co Bára: co druh záznamu nedrží, aplikace nedostane'
         ->and($memories->json('items.*.address'))->not->toContain("memories/{$forgotten}");
 });
 
-it('dlaždice Zakázky nese počet rozdělaných, ostatní přihrádky údaj nemají', function () {
+it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, ostatní přihrádky údaj nemají', function () {
     $entry = fn (): TestResponse => $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk();
     $counts = fn (TestResponse $response): array => array_column(array_filter($response->json('sections'), fn (array $section) => array_key_exists('count', $section)), 'count', 'name');
 
@@ -211,7 +215,129 @@ it('dlaždice Zakázky nese počet rozdělaných, ostatní přihrádky údaj nem
     drawerRecordsJobs($this);
     $busy = $entry();
 
-    expect($counts($empty))->toBe(['jobs' => 0])
-        ->and($counts($busy))->toBe(['jobs' => 2]);
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
+});
+
+/** Člověk ze scény s tvary jména od modelu (#458). */
+function drawerRecordsNamed(mixed $test, string $name, string $phone, string $short, string $initial, array $roles = [PersonRole::Customer]): string
+{
+    $person = People::create($test->firm, $name, $phone, $roles);
+    People::run($test->firm, new NamePerson($person, null, ['short_name' => $short, 'initial' => $initial, 'genitive' => "{$short}a", 'dative' => "{$short}ovi", 'accusative' => "{$short}a", 'instrumental' => "{$short}em"]));
+
+    return $person;
+}
+
+it('zákazníci a ostatní dělí lidi podle role: kdo roli zákazníka nemá, je mezi ostatními', function () {
+    $shop = People::create($this->firm, 'Podlahy Kubín', '+420777000501', [PersonRole::Shop]);
+    $both = People::create($this->firm, 'Tonda Liška', '+420777000502', [PersonRole::Colleague, PersonRole::Customer]);
+    $bare = People::create($this->firm, 'Bez Role', '+420777000503', []);
+
+    $customers = drawerRecords($this, ['kind' => 'people', 'filters' => ['group' => 'customers']])->assertOk();
+    $others = drawerRecords($this, ['kind' => 'people', 'filters' => ['group' => 'others']])->assertOk();
+
+    expect($customers->json('items.*.address'))->toEqualCanonicalizing(["people/{$this->customer}", "people/{$both}"])
+        ->and($customers->json('count'))->toBe(2)
+        ->and($others->json('items.*.address'))->toEqualCanonicalizing(["people/{$shop}", "people/{$bare}"])
+        ->and($others->json('count'))->toBe(2);
+    ApiContract::matches($others, 'GET', '/companies/{company}/drawer/records');
+});
+
+it('lidé jdou abecedně podle příjmení v českém řazení, člověk bez jména na konci, a stránky na sebe navazují', function () {
+    $novak = drawerRecordsNamed($this, 'Pavel Novák', '+420777000601', 'Novák', 'N');
+    $cerna = drawerRecordsNamed($this, 'Alena Černá', '+420777000602', 'Černá', 'Č');
+    $chalupa = drawerRecordsNamed($this, 'Ondřej Chalupa', '+420777000603', 'Chalupa', 'Ch');
+    $dvorak = drawerRecordsNamed($this, 'Jan Dvořák', '+420777000604', 'Dvořák', 'D');
+    $nameless = People::create($this->firm, null, '+420777000605');
+    // Jana Horáková ze scény tvary od modelu nemá: řadí se celým jménem, pod J.
+    $order = ["people/{$cerna}", "people/{$dvorak}", "people/{$chalupa}", "people/{$this->customer}", "people/{$novak}", "people/{$nameless}"];
+
+    $whole = drawerRecords($this, ['kind' => 'people', 'filters' => ['order' => 'alphabetical']])->assertOk();
+
+    expect($whole->json('items.*.address'))->toBe($order)
+        ->and($whole->json('items.0.initial'))->toBe('Č')
+        ->and($whole->json('items.5.initial'))->toBeNull();
+    ApiContract::matches($whole, 'GET', '/companies/{company}/drawer/records');
+
+    foreach (range(7, 25) as $number) {
+        People::create($this->firm, "Zzz {$number}", '+4207770007'.str_pad((string) $number, 2, '0', STR_PAD_LEFT));
+    }
+    $first = drawerRecords($this, ['kind' => 'people', 'filters' => ['order' => 'alphabetical']])->assertOk();
+    $second = drawerRecords($this, ['kind' => 'people', 'filters' => ['order' => 'alphabetical'], 'cursor' => $first->json('next_cursor')])->assertOk();
+    $addresses = [...$first->json('items.*.address'), ...$second->json('items.*.address')];
+
+    expect($first->json('items'))->toHaveCount(20)
+        ->and($first->json('count'))->toBe(25)
+        ->and($addresses)->toHaveCount(25)
+        ->and(array_unique($addresses))->toHaveCount(25)
+        ->and(array_slice($addresses, 24))->toBe(["people/{$nameless}"]);
+});
+
+it('celý člověk nese tvary jména, zakázky se stavem a místnost, jakmile napsal', function () {
+    $named = drawerRecordsNamed($this, 'Pavel Novák', '+420777000701', 'Novák', 'N');
+    $job = Jobs::create($this->firm, $named, 'Koupelna 2024', 'Na Ořechovce 14, Praha');
+    expect(Jobs::run($this->firm, new AdvanceJobStatus($job, JobStatus::Completed))->ok())->toBeTrue();
+    $open = Jobs::create($this->firm, $named, 'Podlaha 2026');
+    $path = "/api/companies/{$this->company}/drawer/records/people/{$named}";
+
+    $silent = $this->withToken($this->token)->getJson($path)->assertOk();
+    $room = Rooms::sms($this->firm, '+420777000701')->roomId;
+    $read = $this->withToken($this->token)->getJson($path)->assertOk();
+
+    // Tvary jména jsou v databázi jako JSON bez pořadí klíčů, proto `toEqual`.
+    expect($silent->json('room_id'))->toBeNull()
+        ->and($read->json())->toEqual([
+            'address' => "people/{$named}",
+            'name' => 'Pavel Novák',
+            'short_name' => 'Novák',
+            'initial' => 'N',
+            'name_forms' => ['genitive' => 'Nováka', 'dative' => 'Novákovi', 'accusative' => 'Nováka', 'instrumental' => 'Novákem'],
+            'identifier' => '+420 777 000 701',
+            'kind' => 'individual',
+            'roles' => ['customer'],
+            'identifiers' => [['type' => 'phone', 'value' => '+420 777 000 701']],
+            'unverified_contacts' => [],
+            'created_at' => '2026-11-02T10:00:00+01:00',
+            'jobs_count' => 2,
+            'jobs' => [
+                ['address' => "jobs/{$open}", 'title' => 'Podlaha 2026', 'status' => 'enquiry', 'state' => 'open', 'job_site_address' => null],
+                ['address' => "jobs/{$job}", 'title' => 'Koupelna 2024', 'status' => 'completed', 'state' => 'closed', 'job_site_address' => 'Na Ořechovce 14, Praha'],
+            ],
+            'room_id' => $room,
+        ]);
+    ApiContract::matches($silent, 'GET', '/companies/{company}/drawer/records/people/{person}');
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/people/{person}');
+});
+
+it('člověk bez jména a tvarů má v detailu i řádku prázdné jméno a iniciálu, ukáže se identifikátorem', function () {
+    $nameless = People::create($this->firm, null, '+420777000801');
+
+    $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/people/{$nameless}")->assertOk();
+
+    expect($read->json())->toMatchArray(['name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'identifier' => '+420 777 000 801']);
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/people/{person}');
+});
+
+it('člověka z firmy B firma A nepřečte: čtení přes ID firmy B je 404', function () {
+    ['token' => $foreignToken, 'company' => $foreign] = CompanyDetailsApi::owner($this);
+    $theirs = People::create(Companies::find($foreign), 'Cizí Zákazník', '+420777000901');
+
+    $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/people/{$theirs}")->assertNotFound();
+    $this->withToken($this->token)->getJson("/api/companies/{$foreign}/drawer/records/people/{$theirs}")->assertNotFound();
+    $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/people/".Str::uuid7())->assertNotFound();
+    $this->withToken($foreignToken)->getJson("/api/companies/{$foreign}/drawer/records/people/{$theirs}")->assertOk();
+});
+
+it('řádek paměti nese původ, řádek člověka iniciálu; paměť o člověku jde vypsat filtrem', function () {
+    $named = drawerRecordsNamed($this, 'Pavel Novák', '+420777001001', 'Novák', 'N');
+    $memory = Memories::id(Memories::remember($this->firm, 'Zvonit dvakrát, mají psa.', 'person', $named, origin: 'from_customer'));
+
+    $memories = drawerRecords($this, ['kind' => 'memories', 'filters' => ['person_id' => $named]])->assertOk();
+    $people = drawerRecords($this, ['kind' => 'people', 'filters' => ['order' => 'alphabetical']])->assertOk();
+
+    expect($memories->json('items.*.address'))->toBe(["memories/{$memory}"])
+        ->and($memories->json('items.0.origin'))->toBe('from_customer')
+        ->and(collect($people->json('items'))->firstWhere('address', "people/{$named}")['initial'])->toBe('N');
+    ApiContract::matches($memories, 'GET', '/companies/{company}/drawer/records');
 });

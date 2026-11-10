@@ -961,8 +961,8 @@
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch. \u0158ad\u00ed se v\u017edy podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti. `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), jinak `null`. Nezn\u00e1m\u00fd\ndruh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`), a ciz\u00ed nebo\npo\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
-                "summary": "V\u00fdpis z\u00e1znam\u016f jednoho druhu: str\u00e1nka \u0159\u00e1dk\u016f od nejnov\u011bj\u0161\u00edho",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch, nebo `filters[group]=customers` u lid\u00ed: `customers` maj\u00ed roli z\u00e1kazn\u00edka, `others`\nji nemaj\u00ed. \u0158ad\u00ed se podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti; lid\u00e9 i abecedn\u011b podle\np\u0159\u00edjmen\u00ed (`filters[order]=alphabetical`). `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), `initial` u \u010dlov\u011bka\n(inici\u00e1la od modelu pro avatar, bez n\u00ed `null`) a `origin` u pam\u011bti (odkud to B\u00e1ra v\u00ed);\nu ostatn\u00edch druh\u016f jsou `null`. Nezn\u00e1m\u00fd\ndruh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`), a ciz\u00ed nebo\npo\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
+                "summary": "V\u00fdpis z\u00e1znam\u016f jednoho druhu po str\u00e1nk\u00e1ch: od nejnov\u011bj\u0161\u00edho, lid\u00e9 i abecedn\u011b",
                 "tags": [
                     "DrawerRecords"
                 ],
@@ -994,6 +994,20 @@
                     },
                     {
                         "name": "filters[role]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filters[group]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filters[order]",
                         "in": "query",
                         "schema": {
                             "type": "string"
@@ -1126,6 +1140,52 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/DrawerJobResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/records/people/{person}": {
+            "get": {
+                "operationId": "companies.drawer.records.people.show",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho jm\u00e9na) jsou data od modelu a m\u016f\u017eou b\u00fdt\n`null`, dokud je nedodal. `identifier` je identifik\u00e1tor, kter\u00fdm se \u010dlov\u011bk ukazuje; `jobs` nese\nnejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch zak\u00e1zek (`jobs_count` je po\u010det v\u0161ech) s `state`: `open` rozd\u011blan\u00e1,\n`closed` hotov\u00e1 v\u010detn\u011b ztracen\u00fdch a zru\u0161en\u00fdch. `room_id` je m\u00edstnost \u010dlov\u011bka, kam vede\n\u201eDo m\u00edstnosti\u201c; `null`, dokud nenapsal. \u010clov\u011bk jin\u00e9 firmy je 404.",
+                "summary": "Cel\u00fd \u010dlov\u011bk: jm\u00e9na, kontakty, zak\u00e1zky a m\u00edstnost",
+                "tags": [
+                    "DrawerRecords"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "person",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerPersonResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerPersonResource"
                                 }
                             }
                         }
@@ -3766,6 +3826,178 @@
                 ],
                 "title": "DrawerJobResource"
             },
+            "DrawerPersonResource": {
+                "type": "object",
+                "properties": {
+                    "address": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "short_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "initial": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name_forms": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "genitive": {
+                                "type": "string"
+                            },
+                            "dative": {
+                                "type": "string"
+                            },
+                            "accusative": {
+                                "type": "string"
+                            },
+                            "instrumental": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "genitive",
+                            "dative",
+                            "accusative",
+                            "instrumental"
+                        ]
+                    },
+                    "identifier": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "identifiers": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {
+                                    "type": "string"
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "type",
+                                "value"
+                            ]
+                        }
+                    },
+                    "unverified_contacts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "type": {
+                                    "type": "string"
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "type",
+                                "value"
+                            ]
+                        }
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "jobs_count": {
+                        "type": "integer"
+                    },
+                    "jobs": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "address": {
+                                    "type": "string"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "status": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": [
+                                        "open",
+                                        "closed"
+                                    ]
+                                },
+                                "job_site_address": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "address",
+                                "title",
+                                "status",
+                                "state",
+                                "job_site_address"
+                            ]
+                        }
+                    },
+                    "room_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "address",
+                    "name",
+                    "short_name",
+                    "initial",
+                    "name_forms",
+                    "identifier",
+                    "kind",
+                    "roles",
+                    "identifiers",
+                    "unverified_contacts",
+                    "created_at",
+                    "jobs_count",
+                    "jobs",
+                    "room_id"
+                ],
+                "title": "DrawerPersonResource"
+            },
             "DrawerRecordPageResource": {
                 "type": "object",
                 "properties": {
@@ -3821,6 +4053,22 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "initial": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "origin": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/MemoryOrigin"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -3829,7 +4077,9 @@
                     "title",
                     "subtitle",
                     "date",
-                    "status"
+                    "status",
+                    "initial",
+                    "origin"
                 ],
                 "title": "DrawerRecordRowResource"
             },
@@ -4144,6 +4394,17 @@
                     "matches"
                 ],
                 "title": "LookupResource"
+            },
+            "MemoryOrigin": {
+                "type": "string",
+                "description": "Odkud B\u00e1ra pam\u011b\u0165 m\u00e1 (CONTEXT: Pam\u011b\u0165, n\u00e1vrh \u00a74.1): \u0159emesln\u00edk j\u00ed to \u0159ekl, v\u0161imla si toho sama, dozv\u011bd\u011bla se to p\u0159i sezn\u00e1men\u00ed, nebo to \u0159ekl z\u00e1kazn\u00edk a \u0159emesln\u00edk zvolil \u201eZapamatovat\u201c (pozn\u00e1mka od z\u00e1kazn\u00edka). Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `memories_origin_check`.\n",
+                "enum": [
+                    "said",
+                    "observed",
+                    "onboarding",
+                    "from_customer"
+                ],
+                "title": "MemoryOrigin"
             },
             "MessageRequest": {
                 "type": "object",

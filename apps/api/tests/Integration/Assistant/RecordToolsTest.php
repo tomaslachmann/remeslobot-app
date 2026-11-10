@@ -268,6 +268,19 @@ it('list_records řadí od nejnovějšího, se sort oldest od nejstaršího; pr�
         ->and($addresses(['sort' => 'newest', 'cursor' => '']))->toBe($addresses([]));
 });
 
+it('list_records: abecední výpis lidí má pevné pořadí; sort k němu je chyba s radou a nic nevypíše', function (string $sort) {
+    ['scene' => $scene] = RecordTools::scene();
+    $input = ['kind' => 'people', 'filters' => ['order' => 'alphabetical']];
+
+    $alphabetical = RecordTools::ask($scene, ListRecordsTool::NAME, $input);
+    $sorted = RecordTools::ask($scene, ListRecordsTool::NAME, [...$input, 'sort' => $sort]);
+
+    expect($alphabetical['error'])->toBeFalse()
+        ->and(RecordTools::body($alphabetical['text'])['items'])->toHaveCount(4)
+        ->and($sorted['error'])->toBeTrue()
+        ->and($sorted['text'])->toContain('sort k němu nepatří, nic se nenačetlo');
+})->with(['newest', 'oldest']);
+
 it('list_records: když záznamy mezi stránkami ubudou, prázdné pokračování řekne konec výpisu, ne „v šuplíku nic není“', function () {
     ['scene' => $scene, 'customers' => [$adam, $bedrich]] = RecordTools::scene();
     Jobs::create($scene->company, $adam->customerId, 'Kotel Dejvice, revize');
@@ -295,7 +308,7 @@ it('list_records s filtrem mimo schéma druhu je chyba s povolenými poli a nic 
     $cursor = RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'people', 'cursor' => 'neni-kurzor']);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toContain('Povolená pole: role.')->toContain('nic se nenačetlo')
+        ->and($result['text'])->toContain('Povolená pole: role, group, order.')->toContain('nic se nenačetlo')
         ->and($cursor['error'])->toBeTrue()
         ->and($cursor['text'])->toContain('Kurzor není z předchozí stránky');
 });
@@ -318,7 +331,7 @@ it('list_records s filtrem mimo schéma druhu do šuplíku vůbec nesáhne: žá
     $listed = RecordTools::call($run, ListRecordsTool::NAME, ['kind' => 'people']);
 
     expect($refused->isError)->toBeTrue()
-        ->and($refused->text)->toContain('Povolená pole: role.')
+        ->and($refused->text)->toContain('Povolená pole: role, group, order.')
         ->and($refusedReads)->toBe([])
         ->and($listed->isError)->toBeFalse()
         ->and($reads)->not->toBeEmpty();

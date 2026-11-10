@@ -45,13 +45,13 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Dotaz na záznamy druhu ověřený proti jeho filtrům.
+     * Dotaz na záznamy druhu ověřený proti jeho filtrům; bez směru (`$newestFirst = null`) od nejnovějšího.
      *
      * @param  array<string, mixed>  $filters
      *
      * @throws Rejection druh registr nezná (text říká povolené druhy), nebo filtr mimo schéma druhu (text říká povolená pole)
      */
-    public function query(string $kind, array $filters = [], bool $newestFirst = true, int $limit = RecordQuery::DEFAULT_LIMIT, ?string $cursor = null): RecordQuery
+    public function query(string $kind, array $filters = [], ?bool $newestFirst = null, int $limit = RecordQuery::DEFAULT_LIMIT, ?string $cursor = null): RecordQuery
     {
         return RecordQuery::of($kind, $this->known($kind)->filters(), $filters, $newestFirst, $limit, $cursor);
     }

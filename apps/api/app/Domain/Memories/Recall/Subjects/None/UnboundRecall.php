@@ -22,4 +22,10 @@ final readonly class UnboundRecall implements RecallSubject
     {
         return $held->where('subject_type', MemorySubject::None->value);
     }
+
+    /** Paměť bez vazby má Bára v hlavě pořád, při dotyku se nic dalšího nevybavuje. */
+    public function touchedBy(Builder $held, string $id): null
+    {
+        return null;
+    }
 }

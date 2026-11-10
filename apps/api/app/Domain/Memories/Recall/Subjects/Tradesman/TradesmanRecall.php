@@ -23,4 +23,10 @@ final readonly class TradesmanRecall implements RecallSubject
     {
         return $held->where('subject_type', MemorySubject::Tradesman->value);
     }
+
+    /** Zvyky řemeslníka má Bára v hlavě pořád, při dotyku se nic dalšího nevybavuje. */
+    public function touchedBy(Builder $held, string $id): null
+    {
+        return null;
+    }
 }

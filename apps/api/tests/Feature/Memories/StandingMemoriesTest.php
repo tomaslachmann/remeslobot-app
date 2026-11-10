@@ -211,8 +211,8 @@ it('poznámka od zákazníka nese, že ji řemeslník potvrdil; co řemeslník �
         ->and(MemoryOrigin::Said->heardAs(false, 'Jana Hájková'))->toBe('víš to přímo od řemeslníka');
 });
 
-it('aplikace vybavuje paměť o řemeslníkovi a paměť bez vazby, moduly pod jménem subjektu paměti', function () {
-    expect(app(RecallSubjects::class)->names())->toBe([MemorySubject::Tradesman->value, MemorySubject::None->value]);
+it('aplikace vybavuje paměť všech subjektů, moduly pod jménem subjektu paměti', function () {
+    expect(app(RecallSubjects::class)->names())->toEqualCanonicalizing(array_column(MemorySubject::cases(), 'value'));
 });
 
 it('modul, který u subjektu v hlavě nic nedrží, ostatním nepřekáží; když nedrží nic žádný, nevybaví se nic', function () {
@@ -226,6 +226,11 @@ it('modul, který u subjektu v hlavě nic nedrží, ostatním nepřekáží; kdy
         }
 
         public function standing(Builder $held, MemoryAudience $audience): ?Builder
+        {
+            return null;
+        }
+
+        public function touchedBy(Builder $held, string $id): null
         {
             return null;
         }
@@ -250,6 +255,11 @@ it('nový subjekt je jen modul: zaregistrovaný modul člověka se členovi vyba
         public function standing(Builder $held, MemoryAudience $audience): Builder
         {
             return $held->where('subject_type', 'person');
+        }
+
+        public function touchedBy(Builder $held, string $id): null
+        {
+            return null;
         }
     };
 
@@ -282,6 +292,11 @@ it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu 
         public function standing(Builder $held, MemoryAudience $audience): Builder
         {
             return Memory::query();
+        }
+
+        public function touchedBy(Builder $held, string $id): null
+        {
+            return null;
         }
     };
     $heard = fn (MemoryAudience $audience, ?CarbonImmutable $at = null): array => standingTexts(standingWith($a, [$everything], $audience, $at));

@@ -12,8 +12,6 @@ use Illuminate\Database\Eloquent\Builder;
  * Jak se Báře vybavuje paměť jednoho subjektu (návrh vybavování v #285): modul v podsložce
  * `Recall/Subjects/<Subjekt>`, jméno je hodnota `MemorySubject`. Vybavování se podle subjektu
  * nevětví; nový subjekt paměti je nový modul a registrace.
- *
- * TODO(#902): co se vybaví, když se rozhovor dotkne člověka nebo zakázky (`touchedBy()`).
  */
 interface RecallSubject extends Named
 {
@@ -26,4 +24,14 @@ interface RecallSubject extends Named
      * @return Builder<Memory>|null
      */
     public function standing(Builder $held, MemoryAudience $audience): ?Builder;
+
+    /**
+     * Co se Báře vybaví, když v rozhovoru přijde řeč na tento subjekt s ID `$id` (člověk i se
+     * svými otevřenými zakázkami, zakázka i se svým zákazníkem); `null`, když se u subjektu při
+     * dotyku nic nevybavuje. Stejně jako {@see standing()} jen zúží, co posluchač smí slyšet.
+     *
+     * @param  Builder<Memory>  $held
+     * @return Builder<Memory>|null
+     */
+    public function touchedBy(Builder $held, string $id): ?Builder;
 }

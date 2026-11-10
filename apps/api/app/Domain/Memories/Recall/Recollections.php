@@ -22,13 +22,14 @@ use Illuminate\Database\Eloquent\Collection;
  * aby kolegovi mohla říct „to mi řekl Pavel“; když se to neví, nehádá, kdo z firmy to byl.
  * Paměť o řemeslníkovi slyší jen on sám a ví ji přímo od něj. Stejně tak to, co jí pro celou
  * firmu řekl ten, s kým právě mluví: o člověku naproti si kolegyně nepíše poznámku ve třetí osobě.
- *
- * TODO(#902): vybavení při dotyku člověka nebo zakázky (`about`).
  */
 final readonly class Recollections
 {
     /** Kolik nejnovějších věcí má Bára v hlavě pořád; zbytek najde hledáním. */
     public const int STANDING_LIMIT = 60;
+
+    /** Kolik nejnovějších věcí se Báře vybaví naráz, když na někoho nebo něco přijde řeč. */
+    public const int TOUCH_LIMIT = 10;
 
     public function __construct(private RecallSubjects $subjects) {}
 
@@ -38,24 +39,73 @@ final readonly class Recollections
      */
     public function standing(MemoryAudience $audience, CarbonImmutable $at): Recollection
     {
-        $parts = array_values(array_filter(array_map(
+        return $this->newest($audience, $at, array_map(
             fn (RecallSubject $subject): ?Builder => $subject->standing(HeldMemories::current($audience, $at), $audience),
             $this->subjects->all(),
-        )));
+        ), self::STANDING_LIMIT);
+    }
+
+    /**
+     * Co se Báře před posluchačem vybaví, když přijde řeč na `$touched` (zakladatel 10. 11. 2026:
+     * „Podle situace“): nejvýš {@see TOUCH_LIMIT} nejnovějších věcí za všechny dohromady a počet
+     * zbylých. Co si v rozhovoru už vybavila (`$except`, ID pamětí), se jí nevybaví podruhé.
+     * Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * @param  list<Touched>  $touched
+     * @param  list<string>  $except
+     */
+    public function about(MemoryAudience $audience, CarbonImmutable $at, array $touched, array $except = []): Recollection
+    {
+        return $this->newest($audience, $at, array_map(
+            fn (Touched $one): ?Builder => $this->subjects->find($one->subject->value)?->touchedBy(HeldMemories::current($audience, $at), $one->id),
+            $touched,
+        ), self::TOUCH_LIMIT, $except);
+    }
+
+    /**
+     * Z toho, co se Báře už jednou vybavilo (`$ids`), to, co před posluchačem pořád drží, od
+     * nejnovějšího: nic nového nepřibude a co mezitím zapomněla, už neřekne.
+     *
+     * @param  list<string>  $ids
+     * @return list<Recalled>
+     */
+    public function stillHeld(MemoryAudience $audience, CarbonImmutable $at, array $ids): array
+    {
+        return $ids === [] ? [] : $this->recalled(self::newestFirst(HeldMemories::current($audience, $at)->whereIn('id', $ids))->get(), $audience);
+    }
+
+    /**
+     * Nejvýš `$limit` nejnovějších pamětí z částí, které vybraly moduly subjektů, a počet zbylých.
+     *
+     * @param  array<array-key, Builder<Memory>|null>  $parts
+     * @param  list<string>  $except
+     */
+    private function newest(MemoryAudience $audience, CarbonImmutable $at, array $parts, int $limit, array $except = []): Recollection
+    {
+        $parts = array_filter($parts);
 
         // Prázdná skupina podmínek by nezúžila nic: bez jediné části se nevybaví nic.
         if ($parts === []) {
             return new Recollection([], 0);
         }
-        $standing = HeldMemories::current($audience, $at)->where(function (Builder $any) use ($parts): void {
+        $recalled = HeldMemories::current($audience, $at)->whereNotIn('id', $except)->where(function (Builder $any) use ($parts): void {
             foreach ($parts as $part) {
                 $any->orWhereIn('id', $part->select('id'));
             }
         });
-        $total = $standing->count();
-        $newest = $standing->orderByDesc('created_at')->orderByDesc('id')->limit(self::STANDING_LIMIT)->get();
+        $total = $recalled->count();
+        $newest = self::newestFirst($recalled)->limit($limit)->get();
 
         return new Recollection($this->recalled($newest, $audience), $total - $newest->count());
+    }
+
+    /**
+     * @param  Builder<Memory>  $memories
+     * @return Builder<Memory>
+     */
+    private static function newestFirst(Builder $memories): Builder
+    {
+        return $memories->orderByDesc('created_at')->orderByDesc('id');
     }
 
     /**
@@ -64,6 +114,7 @@ final readonly class Recollections
      */
     private function recalled(Collection $memories, MemoryAudience $audience): array
     {
+        $memories->loadMissing(['person.identifiers', 'job']);
         $authors = $this->authors($memories);
         // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
         $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
@@ -79,6 +130,7 @@ final readonly class Recollections
                 $memory->origin->heardAs($memory->user_id === null && ! $fromListener, $names[$author ?? ''] ?? null),
                 $memory->created_at,
                 $memory->valid_until,
+                $memory->person?->shownName() ?? $memory->job?->title,
             );
         })->all());
     }

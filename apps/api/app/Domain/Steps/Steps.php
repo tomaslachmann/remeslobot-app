@@ -5,7 +5,6 @@ namespace App\Domain\Steps;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
-use App\Domain\Drawer\Sections\Days\Days;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
 use App\Support\Time\LocalDate;
@@ -47,8 +46,8 @@ final readonly class Steps
 
     /**
      * Všechny kroky firmy z kontextu, které parťák zapsal v den `$date`, od nejstaršího. Jsou celé
-     * firmy: komu který patří, říká rozhovor ({@see Conversation}), takže čtenář je smí dostat jen
-     * přefiltrované ({@see Days}).
+     * firmy: komu který patří, říká rozhovor, takže čtenář je smí dostat jen přefiltrované
+     * (přihrádka Dny čte jen kroky z rozhovoru čtenáře). Deník nezávisí na tom, kdo ho čte.
      *
      * @return list<AssistantStep>
      */

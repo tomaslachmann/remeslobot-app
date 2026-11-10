@@ -169,7 +169,7 @@ it('registr má lidi, zakázky, návštěvy a paměť a kontrakt běží nad ka�
 
     expect($kinds->names())->toBe(array_keys(DRAWER_KIND_CASES))
         ->and($kinds->get('people')->filters()->fields())->toBe(['role'])
-        ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'from', 'to'])
+        ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'state', 'from', 'to'])
         ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to'])
         ->and($kinds->get('memories')->filters()->fields())->toBe(['person_id', 'job_id', 'subject', 'kind', 'from', 'to']);
 
@@ -335,6 +335,8 @@ it('zakázky: hledá i podle adresy místa a jména zákazníka, filtruje zákaz
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-10-05T08:00:00+02:00', 'ends_at' => '2026-10-05T09:00:00+02:00']],
         ])
+        // Místnost zákazníka dostává jen aplikace (#912); Bára ji při čtení záznamu nevidí.
+        ->and($read)->not->toHaveKey('room_id')
         ->and(drawerRead($scene, "visits/{$visit}")['job']['address'] ?? null)->toBe("jobs/{$adam->jobId}");
 });
 

@@ -20,6 +20,7 @@ use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\PersonSearch;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
@@ -29,7 +30,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu, v adrese místa a ve jménu zákazníka
- * (#906); filtruje se podle zákazníka, stavu a období vzniku.
+ * (#906); filtruje se podle zákazníka, stavu, toho, jestli je zakázka rozdělaná nebo hotová (#912),
+ * a období vzniku.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
@@ -46,9 +48,18 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     /** Kolik nejnovějších návštěv nese čtení zakázky; další jdou vypsat druhem návštěv podle `job_id`. */
     public const int VISITS = RecordQuery::DEFAULT_LIMIT;
 
+    /** Filtr „rozdělané, nebo hotové“ (přepínač přihrádky Zakázky, návrh 11c). */
+    public const string STATE = 'state';
+
+    /** Rozdělaná: zakázka, která ještě není uzavřená ({@see JobStatusPolicy::openStatuses()}). */
+    public const string OPEN = 'open';
+
+    /** Hotová: všechny ostatní, i ztracené a zrušené (zakladatel 10. 11. 2026: „Pod Hotové“). */
+    public const string CLOSED = 'closed';
+
     private const string STATUS = 'status';
 
-    public function __construct(private PastVisits $visits) {}
+    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy) {}
 
     public function name(): string
     {
@@ -62,9 +73,14 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     public function filters(): FilterSchema
     {
+        // Výčet stavů v popisu filtru je z téže politiky jako filtr sám, ať se popis pro Báru nerozejde s chováním.
+        $open = $this->openStatuses();
+        $closed = array_values(array_diff(array_column(JobStatus::cases(), 'value'), $open));
+
         return new FilterSchema([
             FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky.'),
             self::STATUS => FilterSchema::oneOf(array_column(JobStatus::cases(), 'value'), 'Kde práce je: enquiry poptávka, quoted nabídnuto, agreed domluveno, in_progress probíhá, completed dokončeno, lost ztraceno, cancelled zrušeno.'),
+            self::STATE => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'Rozdělané, nebo hotové: open ještě běží ('.implode(', ', $open).'), closed je uzavřená ('.implode(', ', $closed).').'),
             ...FilterSchema::period('Vznik zakázky'),
         ]);
     }
@@ -163,6 +179,10 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 $records->where($column, $query->filter($filter));
             }
         }
+        if ($query->filter(self::STATE) !== null) {
+            $open = $this->openStatuses();
+            $query->filter(self::STATE) === self::OPEN ? $records->whereIn('status', $open) : $records->whereNotIn('status', $open);
+        }
         if ($from !== null) {
             $records->where('created_at', '>=', $from);
         }
@@ -173,7 +193,17 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
-    /** Do věty jde název zakázky. */
+    /**
+     * Hodnoty stavů rozdělané zakázky; jediné místo, odkud je bere filtr i jeho popis.
+     *
+     * @return list<string>
+     */
+    private function openStatuses(): array
+    {
+        return array_column($this->policy->openStatuses(), 'value');
+    }
+
+    /** Do věty jde název zakázky; stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). */
     private function row(Job $job, Timezone $timezone): RecordRow
     {
         return new RecordRow(
@@ -182,6 +212,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             new Mention($job->title),
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
+            $job->status->value,
         );
     }
 }

@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Http\Resources\Drawer;
+
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Jobs\JobStatus;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Celá zakázka ze šuplíku, jak ji přečetl druh záznamu ({@see JobsRecordKind::read()}), a k ní
+ * místnost zákazníka (`room_id`), kterou dostává jen aplikace.
+ *
+ * TODO(#292): doklady zakázky (nabídka, faktura) a kroky z nich, až budou doklady uložené.
+ * TODO(#293): peníze zakázky (nabídnuto, zaplaceno), až budou platby.
+ * TODO(#285): co si Bára k zakázce pamatuje, až bude vybavování (série #900 až #903); čtení je v druhu `memories`.
+ *
+ * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null}, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} $resource
+ */
+final class DrawerJobResource extends JsonResource
+{
+    public static $wrap = null;
+
+    /** @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null}, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} */
+    public function toArray(Request $request): array
+    {
+        $job = $this->resource;
+
+        // Tvar pole bere kontrakt z inline `@var`: čtení druhu je pro něj jen pole bez typů.
+        return [
+            /** @var string */
+            'address' => $job['address'],
+            /** @var string */
+            'title' => $job['title'],
+            /** @var JobStatus */
+            'status' => $job['status'],
+            /** @var string|null */
+            'close_reason' => $job['close_reason'],
+            /** @var string|null */
+            'close_note' => $job['close_note'],
+            /** @var string|null */
+            'job_site_address' => $job['job_site_address'],
+            /** @var string|null */
+            'created_at' => $job['created_at'],
+            /** @var array{address: string, name: string|null} */
+            'customer' => $job['customer'],
+            /** @var list<array{address: string, name: string|null, note: string|null}> */
+            'contacts' => $job['contacts'],
+            /** @var int */
+            'visits_count' => $job['visits_count'],
+            /** @var list<array{address: string, starts_at: string, ends_at: string}> */
+            'visits' => $job['visits'],
+            /** @var string|null */
+            'room_id' => $job['room_id'],
+        ];
+    }
+}

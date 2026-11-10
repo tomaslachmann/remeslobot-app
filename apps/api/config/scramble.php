@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\OpenApi\Blocks\ConversationBlockToSchema;
+use App\Http\OpenApi\Drawer\RecordFilterParameters;
 use App\Http\OpenApi\IdempotencyKeyHeader;
 use App\Http\OpenApi\Json\JsonObjectToSchema;
 use App\Http\OpenApi\MiddlewareResponses;
@@ -167,7 +168,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, ConversationBlockToSchema::class, OpenProposalToSchema::class, IdempotencyKeyHeader::class],
+    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, ConversationBlockToSchema::class, OpenProposalToSchema::class, IdempotencyKeyHeader::class, RecordFilterParameters::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route

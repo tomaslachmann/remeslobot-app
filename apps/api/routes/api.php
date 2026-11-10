@@ -12,6 +12,7 @@ use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Drawer\DrawerController;
+use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
@@ -61,6 +62,10 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.conversation.seen');
         // Vstup do šuplíku (#287): poslední dny a přihrádky v pevném pořadí.
         Route::get('/companies/{company}/drawer', [DrawerController::class, 'show'])->whereUuid('company')->name('companies.drawer.show');
+        // Obsah přihrádek (#912): výpis záznamů druhu a celý záznam, obojí přes registr druhů.
+        Route::get('/companies/{company}/drawer/records', [DrawerRecordsController::class, 'index'])->whereUuid('company')->name('companies.drawer.records.index');
+        Route::get('/companies/{company}/drawer/records/jobs/{job}', [DrawerRecordsController::class, 'job'])->whereUuid(['company', 'job'])
+            ->name('companies.drawer.records.jobs.show');
         // Místnost se zákazníkem v aplikaci (#183): hlavička a historie s autorem a kanálem.
         Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
         Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])

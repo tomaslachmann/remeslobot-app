@@ -131,7 +131,7 @@ it('hledání Báře nabídne jen filtry, které bere; výpis všechny filtry dr
 
     // Role člověka a stav zakázky hledání nebere: lidé jsou pro něj bez filtrů.
     expect($search)->toContain('people (přihrádka people): bez filtrů', 'jobs (přihrádka jobs): person_id, from, to', 'visits (přihrádka days): person_id, job_id, from, to')
-        ->and($list)->toContain('people (přihrádka people): role', 'jobs (přihrádka jobs): person_id, status, from, to', 'visits (přihrádka days): person_id, job_id, from, to');
+        ->and($list)->toContain('people (přihrádka people): role', 'jobs (přihrádka jobs): person_id, status, state, from, to', 'visits (přihrádka days): person_id, job_id, from, to');
 });
 
 it('schémata drží, co brána vynutí dřív, než nástroj cokoli čte: povinná pole, meze limitu a jen známé filtry', function () {

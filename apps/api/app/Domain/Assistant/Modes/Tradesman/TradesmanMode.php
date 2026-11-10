@@ -8,10 +8,12 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
+use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
@@ -31,7 +33,8 @@ use Closure;
  *
  * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace, přemýšlení před voláním nástroje
  * jako `thinking_delta` ({@see TurnRelay}) a pak obojí jako záznam rozhovoru; bloky z nástrojů
- * jako záznamy rozhovoru ({@see ConversationDelivery}).
+ * jako záznamy rozhovoru ({@see ConversationDelivery}). Tah, který sečetl peníze (`get_total`, #923),
+ * text proudem nepouští a přemýšlení nikam nepřikládá: odpověď předá až po kontrole částek ({@see TotalsCheck}).
  * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
  *
  * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
@@ -50,6 +53,7 @@ final readonly class TradesmanMode implements TurnMode
         private ConversationDelivery $delivery,
         private ConversationStream $stream,
         private TurnThinking $thinking,
+        private TotalsCheck $totals,
     ) {}
 
     public function name(): string
@@ -139,9 +143,16 @@ final readonly class TradesmanMode implements TurnMode
         return false;
     }
 
+    /**
+     * Tah, který sečetl peníze, text proudem nepouští: odpověď přijde až po kontrole částek ({@see finish()}).
+     * Text volání, které součet teprve volá, nepustí taky: mohl by nést odhad částky.
+     */
     public function stream(AssistantTurn $turn): Closure
     {
-        return (new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id))(...);
+        $relay = new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id,
+            withheld: $this->totals->summed($turn), withholding: [GetTotalTool::NAME]);
+
+        return $relay(...);
     }
 
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
@@ -153,18 +164,32 @@ final readonly class TradesmanMode implements TurnMode
         return $outcome;
     }
 
-    /** Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku. */
+    /**
+     * Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
+     *
+     * Tah, který sečetl peníze, předá odpověď až po kontrole částek ({@see TotalsCheck}, #923), a to bez
+     * přemýšlení: to by mohlo nést odhad částky a kontrolou nejde (rozhodnutí manažera k #923, varianta a).
+     * Při nálezu vrátí odpověď Báře s výtkou; když ani další pokus neprojde, dostane řemeslník větu bez částky.
+     */
     public function finish(TurnEnd $end): TurnFinish
     {
+        $turn = $end->turn;
         $text = trim($end->reply->text());
 
         if ($text === '') {
-            $this->keepThinkingOnLastBlock($end->turn);
+            $this->keepThinkingOnLastBlock($turn);
 
             return TurnFinish::done();
         }
-        $thinking = $this->thinking->of($end->turn)?->body();
-        $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking]);
+        $summed = $this->totals->summed($turn);
+        $thinking = $summed ? null : $this->thinking->of($turn);
+        $findings = $summed ? $this->totals->findings($turn, $this->actor($turn), $text) : [];
+
+        if ($findings !== [] && $end->returned + 1 < TotalsCheck::MAX_FINDINGS) {
+            return TurnFinish::retry($this->totals->rebuke($findings));
+        }
+        $text = $findings === [] ? $text : $this->totals->withoutAmount($turn);
+        $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking->body()]);
 
         return TurnFinish::done();
     }
@@ -188,10 +213,13 @@ final readonly class TradesmanMode implements TurnMode
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
 
-    /** Přemýšlení k poslednímu bloku tahu. Závěrečný text má své, tah bez bloku ho nemá kam uložit. */
+    /**
+     * Přemýšlení k poslednímu bloku tahu. Závěrečný text má své, tah bez bloku ho nemá kam uložit. Tah, který
+     * sečetl peníze, ho nepřikládá nikam, stejně jako k odpovědi ({@see finish()}): mohla by v něm být částka.
+     */
     private function keepThinkingOnLastBlock(AssistantTurn $turn): void
     {
-        $thinking = $this->thinking->of($turn);
+        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
 
         if ($thinking !== null) {
             $this->delivery->attachThinking($turn, BlockKind::NAME, $thinking);

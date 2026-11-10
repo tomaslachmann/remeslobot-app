@@ -31,6 +31,9 @@ use LogicException;
  * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a v režimech se zákazníkem věta o začátku odpovědi ({@see ScriptedMode::openingBrief()}); 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
+ *
+ * Za firmou stojí v prefixu ještě to, co má Bára v hlavě pořád ({@see MemoryBrief}, #915): vlastní
+ * segment, protože segment firmy sdílí všechny účty firmy a paměť je jiná podle posluchače.
  */
 final readonly class TurnContext
 {
@@ -52,6 +55,7 @@ final readonly class TurnContext
         private Script $script,
         private AssistantPersonas $personas,
         private ToneBrief $tone,
+        private MemoryRecall $memory,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -71,6 +75,7 @@ final readonly class TurnContext
                 PrefixSegment::short(self::constitution()),
                 PrefixSegment::short($this->modeLayer($mode)),
                 PrefixSegment::long($this->company($mode, $turn, $inputs)),
+                ...$this->standingMemory($turn),
             ],
         );
     }
@@ -133,6 +138,21 @@ final readonly class TurnContext
         return $mode instanceof ScriptedMode
             ? $brief."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt)->promptText()
             : $brief;
+    }
+
+    /**
+     * Co má Bára před posluchačem tahu v hlavě pořád, jako poslední segment prefixu; když nic,
+     * segment chybí. Prefix tím má nejvýš čtyři segmenty, tolik, kolik má Anthropic breakpointů
+     * cache: pátý by breakpoint sebral ústavě.
+     * TODO(#903): před zákazníkem si Bára zatím nic nevybaví; jeho paměť patří do vrstvy 5.
+     *
+     * @return list<PrefixSegment>
+     */
+    private function standingMemory(AssistantTurn $turn): array
+    {
+        $brief = MemoryBrief::of($this->memory->standing($turn), $this->personas->of($turn->companyId), Company::current()->timezone);
+
+        return $brief === null ? [] : [PrefixSegment::short($brief)];
     }
 
     /**

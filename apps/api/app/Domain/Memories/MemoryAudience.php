@@ -21,14 +21,18 @@ final readonly class MemoryAudience
     /**
      * @param  Closure(Builder<Memory>): Builder<Memory>  $boundary
      */
-    private function __construct(private Closure $boundary) {}
+    private function __construct(
+        private Closure $boundary,
+        /** Člen firmy, před kterým Bára mluví; `null`, když posluchač členem firmy není. */
+        public ?string $memberId = null,
+    ) {}
 
     /** Člen firmy `$userId`: paměť firmy a z pamětí o řemeslníkovi jen ta o něm. */
     public static function member(string $userId): self
     {
         return new self(static fn (Builder $memories): Builder => $memories->where(
             static fn (Builder $heard) => $heard->where('subject_type', '!=', MemorySubject::Tradesman->value)->orWhere('user_id', $userId),
-        ));
+        ), $userId);
     }
 
     /** Firma bez konkrétního člena: paměť firmy, o žádném řemeslníkovi nic. */

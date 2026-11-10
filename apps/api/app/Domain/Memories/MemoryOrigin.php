@@ -15,10 +15,11 @@ enum MemoryOrigin: string
     case FromCustomer = 'from_customer';
 
     /**
-     * Odkud to Bára ví, jako poznámka, kterou si k tomu sama udělala. Co jí kdo řekl o sobě
-     * (`$shared = false`: paměť o řemeslníkovi, slyší ji jen on), ví přímo od něj. U paměti
-     * společné firmě jmenuje člena, když se ví, kdo to byl (`$saidBy`); když se to neví, nehádá,
-     * kdo z firmy to byl. Jméno stojí v 1. pádě za dvojtečkou, ať věta nehádá rod ani pád.
+     * Odkud to Bára ví, jako poznámka, kterou si k tomu sama udělala. Co jí řekl ten, s kým
+     * právě mluví (`$shared = false`: paměť o něm samotném, nebo to řekl pro celou firmu), ví
+     * přímo od něj. U paměti společné firmě od někoho jiného jmenuje člena, když se ví, kdo to
+     * byl (`$saidBy`); když se to neví, nehádá, kdo z firmy to byl. Jméno stojí v 1. pádě za
+     * dvojtečkou, ať věta nehádá rod ani pád.
      */
     public function heardAs(bool $shared, ?string $saidBy): string
     {
@@ -28,7 +29,7 @@ enum MemoryOrigin: string
                 $saidBy !== null => "víš to od: {$saidBy}",
                 default => 'víš to od někoho z firmy',
             },
-            self::Observed => 'všimla sis sama, neověřeno',
+            self::Observed => 'vlastní postřeh, neověřeno',
             self::Onboarding => 'ze seznámení',
             self::FromCustomer => 'řekl to zákazník, řemeslník potvrdil',
         };

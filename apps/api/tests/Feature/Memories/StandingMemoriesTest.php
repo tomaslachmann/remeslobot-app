@@ -176,19 +176,33 @@ it('u paměti společné firmě Bára ví, od koho ji má, i když ji zapsala za
     Memories::remember($a, 'Dodávka parkuje ve dvoře.');
     Memories::remember($a, 'Sklad je v Brně.', actor: Actor::system($a->id));
     Memories::remember($a, 'Franta má mezi 12 a 13 klid.', 'tradesman', $franta, actor: Actor::assistantFor($a->id, $franta));
+    // Co pro celou firmu řekl ten, s kým Bára mluví, ví přímo od něj: sám ji zapsal, nebo ji zapsala za něj.
+    Memories::remember($a, 'Dveře lakujeme dvakrát.', actor: Actor::tradesman($a->id, $franta));
+    Memories::remember($a, 'Spáry děláme šedé.', actor: Actor::assistantFor($a->id, $franta));
 
     $from = array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::member($franta))->items), 1, 0);
 
     expect($from)->toBe([
+        'Spáry děláme šedé.' => 'víš to přímo od řemeslníka',
+        'Dveře lakujeme dvakrát.' => 'víš to přímo od řemeslníka',
         'Franta má mezi 12 a 13 klid.' => 'víš to přímo od řemeslníka',
         'Sklad je v Brně.' => 'víš to od někoho z firmy',
         'Dodávka parkuje ve dvoře.' => 'víš to od někoho z firmy',
         'Děláme hlavně koupelny.' => 'ze seznámení',
-        'V zimě se venku nelepí.' => 'všimla sis sama, neověřeno',
+        'V zimě se venku nelepí.' => 'vlastní postřeh, neověřeno',
         // Jméno v 1. pádě za dvojtečkou: věta nehádá rod ani pád.
         'Faktury posíláme v pátek.' => "víš to od: {$janasAccount->name}",
         'Lepidlo bereme u Nováka.' => "víš to od: {$janasAccount->name}",
-    ]);
+    ])
+        // Jana slyší své věty přímo od sebe; firma bez člena je slyší jejím jménem.
+        ->and(array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::member($jana))->items), 1, 0))->toMatchArray([
+            'Faktury posíláme v pátek.' => 'víš to přímo od řemeslníka',
+            'Lepidlo bereme u Nováka.' => 'víš to přímo od řemeslníka',
+            'Dodávka parkuje ve dvoře.' => 'víš to od někoho z firmy',
+        ])
+        ->and(array_column(array_map(fn (Recalled $recalled) => [$recalled->text, $recalled->from], standingMemories($a, MemoryAudience::firm())->items), 1, 0))->toMatchArray([
+            'Lepidlo bereme u Nováka.' => "víš to od: {$janasAccount->name}",
+        ]);
 });
 
 it('poznámka od zákazníka nese, že ji řemeslník potvrdil; co řemeslník řekl o sobě, ví Bára přímo od něj, i kdyby znala jméno', function () {

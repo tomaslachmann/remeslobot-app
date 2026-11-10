@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -47,7 +46,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
     public function __construct(
         private EntryKinds $kinds,
-        private MemoryRecall $memory,
         private EntryDigest $digest,
         private WaitingProposals $waiting,
     ) {}
@@ -89,14 +87,11 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $now = TurnClock::now();
         [$summary, $history] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
-        $memory = $this->memory->for($turn);
         $conversation = [
             // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.
             ...($name === null ? [] : ['tradesman_name' => $name]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
-            // Co si Bára pamatuje (#69). Dokud nic, klíč chybí, ať prázdná paměť nevypadá jako místo k zápisu (#591).
-            ...($memory === [] ? [] : ['memory' => $memory]),
             // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.
             ...$this->waiting->of($turn->subjectId, $timezone),
             // Co si Bára pamatuje ze starší části rozhovoru (#807); dokud nic, klíč chybí.

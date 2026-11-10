@@ -19,7 +19,7 @@ export const drawerTexts = {
   recentDays: 'Poslední dny',
   openWhole: 'Otevřít celý šuplík',
   back: 'Zpět k Báře',
-  backToDrawer: 'Zpět do Šuplíku',
+  backToDrawer: 'Zpět do šuplíku',
   lead: 'Všechno, co se stalo. Mění se jen tím, co uděláš ty.',
   retry: 'Zkusit znovu',
   loading: 'Načítám šuplík',

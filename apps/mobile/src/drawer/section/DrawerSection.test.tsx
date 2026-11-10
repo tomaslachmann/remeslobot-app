@@ -17,8 +17,8 @@ afterEach(unmountAll);
 /** Devět přihrádek z kontraktu (`DrawerServiceProvider`). */
 const names = ['people', 'jobs', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'];
 const COMPANY = '0192f0c1-7a3e-7000-8000-0000000000c1';
-const BACK = 'Zpět do Šuplíku';
-const WHOLE = { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } };
+const BACK = 'Zpět do šuplíku';
+const WHOLE = { method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };
 
 const open = (name: string) => renderNative(<DrawerSectionScreen companyId={COMPANY} name={name} />);
 type Shown = Awaited<ReturnType<typeof open>>;
@@ -38,13 +38,13 @@ it.each(names)('přihrádka %s ukáže svůj název jako nadpis, bez věty pod n
   expect(nativeSystem.navigations).toEqual([]);
 });
 
-it('pilulka zpět řekne čtečce, kam vede, a vrátí do celého šuplíku jen jednou', async () => {
+it('pilulka zpět řekne čtečce, kam vede, a vede do celého šuplíku téže firmy, i když pod přihrádkou není; jen jednou', async () => {
   const screen = await open('people');
 
   await tap(buttonNamed(screen, BACK));
   await tap(buttonNamed(screen, BACK));
 
-  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+  expect(nativeSystem.navigations).toEqual([WHOLE]);
 });
 
 it('po návratu do přihrádky jde odejít znovu', async () => {
@@ -55,7 +55,7 @@ it('po návratu do přihrádky jde odejít znovu', async () => {
   await act(async () => setScreenFocused(true));
   await tap(buttonNamed(screen, BACK));
 
-  expect(nativeSystem.navigations).toEqual([{ method: 'back' }, { method: 'back' }]);
+  expect(nativeSystem.navigations).toEqual([WHOLE, WHOLE]);
 });
 
 it('přihrádka, kterou aplikace nezná, se neukáže a vrátí do celého šuplíku, jednou', async () => {
@@ -64,7 +64,7 @@ it('přihrádka, kterou aplikace nezná, se neukáže a vrátí do celého šupl
   expect(textsOf(screen)).toEqual([]);
   expect(visibleToReaderOf(screen)).toEqual([]);
   expect(byType(screen, 'TextInput')).toEqual([]);
-  expect(nativeSystem.navigations).toEqual([{ method: 'dismissTo', href: WHOLE }]);
+  expect(nativeSystem.navigations).toEqual([WHOLE]);
 });
 
 it('přepínač pohledu kostra zatím nekreslí, ani když ho modul deklaruje', async () => {

@@ -17,6 +17,7 @@ import { drawerTexts } from '../drawerTexts';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
 import { DrawerStatus } from '../status/DrawerStatus';
+import { wholeDrawerHref } from '../whole/wholeDrawerHref';
 
 /**
  * Vstup do šuplíku (#878, návrh 10a): spodní list přes rozhovor s posledními dny a cestou do
@@ -41,7 +42,7 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
       state={state}
       offline={offline}
       onClose={once(() => router.back())}
-      onOpenWhole={once(() => router.replace({ pathname: '/(app)/companies/[company]/drawer/all', params: { company: companyId } }))}
+      onOpenWhole={once(() => router.replace(wholeDrawerHref(companyId)))}
     />
   );
 }

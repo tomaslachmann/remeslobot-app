@@ -48,8 +48,8 @@ it('hlavička stránky: pilulka Zpět nese název, kam se vracíš, a vrátí ta
 
 it('hlavička stránky bez věty ukáže jen pilulku a nadpis; pilulka může nést kratší text, než čte čtečka', async () => {
   const goBack = vi.fn();
-  const header = await renderNative(<PageHeader title="Lidé" back={{ label: 'Zpět do Šuplíku', title: 'Šuplík', onPress: goBack }} />);
-  await tap(buttonNamed(header, 'Zpět do Šuplíku'));
+  const header = await renderNative(<PageHeader title="Lidé" back={{ label: 'Zpět do šuplíku', title: 'Šuplík', onPress: goBack }} />);
+  await tap(buttonNamed(header, 'Zpět do šuplíku'));
 
   expect(textsOf(header)).toEqual(['Šuplík', 'Lidé']);
   expect(headersOf(header)).toEqual(['Lidé']);

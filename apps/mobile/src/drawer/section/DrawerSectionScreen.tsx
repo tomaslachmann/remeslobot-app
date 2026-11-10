@@ -10,12 +10,14 @@ import { drawerTexts } from '../drawerTexts';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import type { DrawerSectionModule } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
+import { wholeDrawerHref } from '../whole/wholeDrawerHref';
 
 /**
- * Přihrádka `name` šuplíku firmy `companyId` (#879, návrh 11). Jméno, které aplikace nezná
- * (novější server, odkaz zvenku), se neukáže a řemeslník se vrátí do celého šuplíku (rozhodnutí
- * zakladatele 10. 11. 2026): je-li celý šuplík pod přihrádkou, zásobník se k němu vrátí, jinak ho
- * přihrádka nahradí. „Šuplík“ vrací zpět jen jednou: druhé ťuknutí už druhé `back` nepošle.
+ * Přihrádka `name` šuplíku firmy `companyId` (#879, návrh 11). „Šuplík“ vede do celého šuplíku
+ * vždycky: je-li pod přihrádkou, zásobník se k němu vrátí, jinak (přihrádka otevřená odkazem
+ * zvenku) ho přihrádka nahradí. Odejít jde jen jednou, druhé ťuknutí už nic nepošle. Jméno, které
+ * aplikace nezná (novější server, odkaz zvenku), se neukáže a řemeslník se stejnou cestou vrátí
+ * do celého šuplíku sám (rozhodnutí zakladatele 10. 11. 2026).
  */
 export function DrawerSectionScreen({ companyId, name }: { companyId: string; name: string }) {
   const router = useRouter();
@@ -24,12 +26,12 @@ export function DrawerSectionScreen({ companyId, name }: { companyId: string; na
   const unknown = section === null;
 
   useEffect(() => {
-    if (unknown) router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/all', params: { company: companyId } });
+    if (unknown) router.dismissTo(wholeDrawerHref(companyId));
   }, [unknown, router, companyId]);
 
   if (unknown) return null;
 
-  return <DrawerSectionView section={section} onBack={once(() => router.back())} />;
+  return <DrawerSectionView section={section} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} />;
 }
 
 type ViewProps = {

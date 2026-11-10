@@ -1,0 +1,145 @@
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { networkFailure } from '@/api/rejection';
+import { createQueryClient } from '@/query/createQueryClient';
+import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import type { Recorded } from '@/testSupport/fakeServer';
+import { fakeServices } from '@/testSupport/fakeServices';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { provideServices } from '@/testSupport/servicesMock';
+import { JobDetailScreen } from './JobDetailScreen';
+import type { Job } from './useJob';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => resetNativeSystem());
+afterEach(async () => {
+  await unmountAll();
+  onlineManager.setOnline(true);
+});
+
+const JOB = '0192f0c1-7a3e-7000-8000-00000000000a';
+const JOB_PATH = `/companies/${COMPANY}/drawer/records/jobs/${JOB}`;
+const BACK = 'Zpět na zakázky';
+const ROOM = 'Do místnosti';
+const RETRY = 'Zkusit znovu';
+
+const visit = (id: number, starts_at: string, ends_at: string) => ({ address: `visits/${id}`, starts_at, ends_at });
+
+const floor: Job = {
+  address: `jobs/${JOB}`,
+  title: 'Podlaha 2026',
+  status: 'in_progress',
+  close_reason: null,
+  close_note: null,
+  job_site_address: 'Na Ořechovce 14',
+  created_at: '2026-10-29T15:05:00+01:00',
+  customer: { address: 'people/p-1', name: 'Jana Horáková' },
+  contacts: [],
+  visits_count: 2,
+  // Server posílá návštěvy od nejnovější.
+  visits: [visit(2, '2026-11-08T08:00:00+01:00', '2026-11-09T15:00:00+01:00'), visit(1, '2026-10-29T14:00:00+01:00', '2026-10-29T15:00:00+01:00')],
+  room_id: 'r-5',
+};
+
+type Reply = { status: number; body?: unknown } | 'network';
+
+/** Otevře detail zakázky nad falešným serverem, který odpovídá podle `reply`. */
+async function open(reply: (request: Recorded) => Reply | Promise<Reply>) {
+  const { server, services } = fakeServices(reply);
+  provideServices(services);
+  const screen = await renderNative(
+    <QueryClientProvider client={createQueryClient()}>
+      <JobDetailScreen companyId={COMPANY} jobId={JOB} />
+    </QueryClientProvider>,
+  );
+  await settle();
+
+  return { screen, server };
+}
+
+const showing = (job: Job) => open(() => ({ status: 200, body: job }));
+type Shown = Awaited<ReturnType<typeof open>>;
+const spoken = ({ screen }: Shown) => readableOf(screen).map((node) => node.props.accessibilityLabel);
+const headers = ({ screen }: Shown) =>
+  visibleToReaderOf(screen)
+    .filter((node) => node.props.accessibilityRole === 'header')
+    .flatMap((node) => node.children);
+
+it('čte zakázku ze serveru a ukáže název, zákazníka s místem, stav s datem založení a návštěvy jako kroky od nejstarší', async () => {
+  const shown = await showing(floor);
+
+  expect(shown.server.requests.map(({ method, path }) => ({ method, path }))).toEqual([{ method: 'GET', path: JOB_PATH }]);
+  expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
+  expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Jana Horáková · Na Ořechovce 14', 'Probíhá', 'od 29. 10.', 'Kroky', 'Návštěva', '29. 10.', 'Návštěva', '8. 11. – 9. 11.', ROOM]);
+  expect(spoken(shown)).toEqual(['Probíhá, od 29. 10.', 'Návštěva, hotovo 29. 10.', 'Návštěva, hotovo 8. 11. – 9. 11.']);
+});
+
+it('„Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázku; jen jednou', async () => {
+  const { screen } = await showing(floor);
+
+  await tap(buttonNamed(screen, ROOM));
+  await tap(buttonNamed(screen, ROOM));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', job: JOB } } }]);
+});
+
+it('zakázka, jejíž zákazník místnost nemá, „Do místnosti“ nenabízí', async () => {
+  const { screen } = await showing({ ...floor, room_id: null });
+
+  expect(buttonNamed(screen, ROOM)).toBeUndefined();
+});
+
+it('pilulka zpět řekne čtečce, kam vede, a vede do přihrádky Zakázky téže firmy, i když pod detailem není; jen jednou', async () => {
+  const { screen } = await showing(floor);
+
+  await tap(buttonNamed(screen, BACK));
+  await tap(buttonNamed(screen, BACK));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: COMPANY, section: 'jobs' } } }]);
+});
+
+it('zakázka bez zákazníkova jména, místa, data a návštěv ukáže jen název a stav', async () => {
+  const shown = await showing({ ...floor, status: 'lost', job_site_address: null, created_at: null, customer: { address: 'people/p-1', name: null }, visits_count: 0, visits: [] });
+
+  expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Ztraceno', ROOM]);
+  expect(spoken(shown)).toEqual(['Ztraceno']);
+});
+
+it('stav, který aplikace nezná, zůstane bez slova', async () => {
+  const shown = await showing({ ...floor, status: 'on_hold' as Job['status'], visits_count: 0, visits: [] });
+
+  expect(spoken(shown)).toEqual(['od 29. 10.']);
+});
+
+it('když server poslal jen část návštěv, řekne, kolik starších zbývá', async () => {
+  const { screen } = await showing({ ...floor, visits_count: 7 });
+
+  expect(textsOf(screen)).toContain('+ 5 dalších');
+});
+
+it('dokud zakázka nepřišla, ohlásí načítání a zpět jde hned', async () => {
+  const { screen } = await open(() => new Promise<Reply>(() => undefined));
+
+  expect(byType(screen, 'ActivityIndicator').map((node) => node.props.accessibilityLabel)).toEqual(['Načítám zakázku']);
+  expect(textsOf(screen)).toEqual(['Zakázky']);
+  expect(buttonNamed(screen, BACK)).toBeDefined();
+});
+
+it('neúspěch čtení řekne větou a „Zkusit znovu“ zakázku načte', async () => {
+  let fail = true;
+  const shown = await open(() => (fail ? 'network' : { status: 200, body: floor }));
+
+  expect(textsOf(shown.screen)).toEqual(['Zakázky', networkFailure.message, RETRY]);
+  fail = false;
+  await tap(buttonNamed(shown.screen, RETRY));
+  await settle();
+
+  expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
+});

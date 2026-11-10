@@ -19,6 +19,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
+use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
@@ -167,21 +168,21 @@ final readonly class DrawerSearchMode implements TurnMode
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $sentence = $outcome->block?->slots['sentence'] ?? null;
-        $records = $outcome->block?->slots['records'] ?? null;
+        $answer = $outcome->block;
 
-        if (is_string($sentence) && is_array($records)) {
-            /** @var list<array<string, mixed>> $rows řádky z `RecordRow::toArray()` */
-            $rows = array_values(array_filter($records, is_array(...)));
-            $this->advance($turn, AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence, $rows));
+        if ($answer?->type === AnswerSearchTool::ANSWER) {
+            /** @var array{sentence: string, records: list<array<string, mixed>>} $slots tvar z `AnswerSearchTool::run()` */
+            $slots = $answer->slots;
+            $this->advance($turn, AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $slots['sentence'], $slots['records']));
         }
 
         return $outcome;
     }
 
     /**
-     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, řemeslník dostane větu,
-     * ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před
+     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, nebo ve větě nechala
+     * zástupné místo (bez `answer_search` ho nemá kdo doplnit a řemeslník by četl `{ref:1}`),
+     * dostane řemeslník větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před
      * voláním, je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění; když jí pokusy na
      * odpověď došly, dostane řemeslník větu, ať to zkusí jinak.
      */
@@ -189,7 +190,8 @@ final readonly class DrawerSearchMode implements TurnMode
     {
         $turn = $end->turn;
         $sentence = $end->reply->toolCalls() === [] ? trim($end->reply->text()) : '';
-        $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
+        // Stejný kontrakt míst jako v nástroji, jen bez záznamů: každé místo je porušení.
+        $this->advance($turn, (new ClaimText($sentence, [], AnswerSearchTool::KEY))->violation() !== null ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
 
         return null;
     }

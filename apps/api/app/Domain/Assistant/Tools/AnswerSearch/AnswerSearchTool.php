@@ -11,8 +11,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\ReplyCustomer\ClaimText;
+use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -38,7 +39,7 @@ use App\Support\Tenancy\CompanyContext;
  * ji uloží režim ({@see TurnMode::handOver()}).
  *
  * Je to nástroj na odpověď režimu ({@see TurnMode::answerTool()}), do stropu volání se nepočítá,
- * proto si neúspěšné pokusy hlídá sám ({@see MAX_FAILED_CALLS}).
+ * proto si neúspěšné pokusy hlídá sám ({@see MAX_FAILED_CALLS}, {@see AnswerAttempts}).
  * TODO(#846): součty `{total:n}` a kontrola čísel a dat, která Bára napíše mimo místa.
  */
 final readonly class AnswerSearchTool implements Free, TurnTool
@@ -55,7 +56,8 @@ final readonly class AnswerSearchTool implements Free, TurnTool
 
     public const string NO_ATTEMPTS = 'Pokusy na odpověď došly, nic se neuložilo.';
 
-    private const string KEY = 'ref';
+    /** Klíč zástupného místa ve větě: `{ref:n}`. */
+    public const string KEY = 'ref';
 
     /** Porušení kontraktu míst slovy hledání ({@see ClaimText}); `%1$s` je klíč místa, `%2$d` pořadí adresy. */
     private const array WORDING = [
@@ -116,29 +118,31 @@ final readonly class AnswerSearchTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
+        $text = is_string($call->input['text'] ?? null) ? $call->input['text'] : '';
         $refs = is_array($call->input['refs'] ?? null) ? array_values(array_filter($call->input['refs'], is_array(...))) : [];
         $rows = [];
         $cases = [];
 
+        // Délku věty, počet záznamů i pád mimo nabídku odmítne už brána podle schématu (`ToolInputStep`).
         foreach ($refs as $ref) {
             $address = is_string($ref['address'] ?? null) ? $ref['address'] : '';
 
             try {
                 $row = CompanyContext::run($turn->companyId, fn () => $this->kinds->row($address, $run->actor()));
             } catch (Rejection $rejection) {
-                return $this->failed($turn, $rejection->getMessage());
+                return $this->failed($run, $rejection->getMessage());
             }
             if ($row === null) {
-                return $this->failed($turn, sprintf(self::MISSING, $address));
+                return $this->failed($run, sprintf(self::MISSING, $address));
             }
             $rows[] = $row;
             $cases[] = is_string($ref['case'] ?? null) ? NameCase::tryFrom($ref['case']) : null;
         }
-        $sentence = new ClaimText(is_string($call->input['text'] ?? null) ? $call->input['text'] : '', self::phrases($rows, $cases), self::KEY, self::WORDING);
+        $sentence = new ClaimText($text, self::phrases($rows, $cases), self::KEY, self::WORDING);
         $violation = $sentence->violation();
 
         if ($violation !== null) {
-            return $this->failed($turn, $violation);
+            return $this->failed($run, $violation);
         }
         $records = [];
         // Stejný záznam ve větě dvakrát (v různých pádech) je pod ní jednou.
@@ -175,11 +179,16 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         );
     }
 
-    /** Podání neprošlo: Bára dostane návod a další pokus, dokud nějaký má; pak tah končí. */
-    private function failed(AssistantTurn $turn, string $guide): ToolOutcome
+    /**
+     * Podání neprošlo: Bára dostane návod a další pokus, dokud nějaký má; pak tah končí. Obnovený
+     * tah, který přehrává podání s už zapsaným neúspěchem, za něj druhý pokus neplatí.
+     */
+    private function failed(ToolRun $run, string $guide): ToolOutcome
     {
-        return $this->journal->steps($turn)->failedCalls(self::NAME, app(GateDecisions::class)) + 1 >= self::MAX_FAILED_CALLS
-            ? ToolOutcome::endingError(self::NO_ATTEMPTS)
-            : ToolOutcome::error($guide);
+        $attempts = new AnswerAttempts($this->journal, app(GateDecisions::class), self::NAME, self::MAX_FAILED_CALLS, self::NO_ATTEMPTS);
+
+        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey)
+            ? $attempts->replayed($run->turn, $guide)
+            : $attempts->failed($run->turn, $guide);
     }
 }

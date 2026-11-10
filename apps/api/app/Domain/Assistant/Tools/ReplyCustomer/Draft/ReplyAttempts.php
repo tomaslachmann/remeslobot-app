@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 
@@ -15,15 +16,21 @@ use App\Domain\Assistant\Tools\ToolOutcome;
  * (zástupná místa, tvrzení bez opory, které tah nekončí, dvě předání) kontrolu nevolá a nic z ní neodejde, proto
  * poslední pokus nespotřebuje: tah má o jedno volání víc, víc ne ({@see ReplyCustomerTool::MAX_FAILED_CALLS}).
  * Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí tah stejně jako druhý nález.
+ * Počítá sdílené {@see AnswerAttempts}; tady jsou jen stropy a slova odpovědi zákazníkovi.
  */
 final readonly class ReplyAttempts
 {
-    public function __construct(private TurnJournal $journal, private GateDecisions $decisions) {}
+    private AnswerAttempts $attempts;
+
+    public function __construct(TurnJournal $journal, GateDecisions $decisions)
+    {
+        $this->attempts = new AnswerAttempts($journal, $decisions, ReplyCustomerTool::NAME, ReplyCustomerTool::MAX_FAILED_CALLS, ReplyCustomerTool::NO_ATTEMPTS);
+    }
 
     /** Došly pokusy? Pak volání nesmí ani ke kontrole (bez placeného volání modelu). */
     public function exhausted(AssistantTurn $turn): bool
     {
-        return $this->failedCalls($turn) >= ReplyCustomerTool::MAX_FAILED_CALLS;
+        return $this->attempts->exhausted($turn);
     }
 
     /**
@@ -32,13 +39,13 @@ final readonly class ReplyAttempts
      */
     public function finding(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->failed($turn, ReplyCustomerTool::MAX_FINDINGS, $retry, $reason);
+        return $this->attempts->failed($turn, $retry, $reason, ReplyCustomerTool::MAX_FINDINGS);
     }
 
     /** Chyba kontraktu: model dostane `$retry`, dokud má tah volání; pak tah končí a výsledek nese jen `$reason`. */
     public function malformed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->failed($turn, ReplyCustomerTool::MAX_FAILED_CALLS, $retry, $reason);
+        return $this->attempts->failed($turn, $retry, $reason);
     }
 
     /**
@@ -47,20 +54,6 @@ final readonly class ReplyAttempts
      */
     public function replayed(AssistantTurn $turn): ToolOutcome
     {
-        return $this->failedCalls($turn) >= ReplyCustomerTool::MAX_FINDINGS
-            ? ToolOutcome::endingError(ReplyCustomerTool::NO_ATTEMPTS)
-            : ToolOutcome::error(ReplyCustomerTool::NOT_SENT);
-    }
-
-    private function failed(AssistantTurn $turn, int $limit, string $retry, ?string $reason): ToolOutcome
-    {
-        return $this->failedCalls($turn) + 1 >= $limit
-            ? ToolOutcome::endingError(trim(ReplyCustomerTool::NO_ATTEMPTS.' '.$reason))
-            : ToolOutcome::error($retry);
-    }
-
-    private function failedCalls(AssistantTurn $turn): int
-    {
-        return $this->journal->steps($turn)->failedCalls(ReplyCustomerTool::NAME, $this->decisions);
+        return $this->attempts->replayed($turn, ReplyCustomerTool::NOT_SENT, ReplyCustomerTool::MAX_FINDINGS);
     }
 }

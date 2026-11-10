@@ -1,6 +1,6 @@
 <?php
 
-use App\Domain\Assistant\Tools\ReplyCustomer\ClaimText;
+use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 
 /*
  * Kontrakt zástupných míst (návrh §2.2, rozhodnutí manažera k #623): každé `{claim:n}` má tvrzení

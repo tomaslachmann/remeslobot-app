@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\ReplyCustomer;
+namespace App\Domain\Assistant\Tools\Placeholders;
 
 /**
  * Text Báry se zástupnými místy `{klíč:n}` (kontrakt zástupných míst, návrh §2.2; `n` počítá

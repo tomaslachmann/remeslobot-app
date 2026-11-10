@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Conversation\Blocks\Block;
-use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 
@@ -16,9 +15,6 @@ use App\Domain\Drawer\Records\RecordRow;
  */
 final class SourcedResult
 {
-    /** Pole řádku pro model: co záznam dosadí do věty za zástupné místo. */
-    public const string MENTION = 'mention';
-
     /** Pro model, když je pokračovací stránka výpisu prázdná: předchozí stránky byly konec. */
     private const string NO_FURTHER = 'Dál už nic není: od minulé stránky se v šuplíku něco změnilo. '
         .'Víc, než co máš z předchozích stránek, ve výpisu není, a i to se mohlo změnit; když na tom záleží, vypiš si ho znovu od začátku.';
@@ -80,22 +76,10 @@ final class SourcedResult
     }
 
     /**
-     * Řádky pro model. Ke každému patří i to, co záznam dosadí do věty Báry za zástupné místo
-     * (`mention`, {@see Mention}): Bára tak u řádku vidí, co za ni místo řekne, a nepíše to do
-     * věty podruhé (#937). Říká to druh záznamu u řádku; záznam, který nedosazuje nic, pole nemá.
-     *
      * @return array{items: list<array<string, mixed>>, count: int}
      */
     private static function rows(RecordPage $page): array
     {
-        return ['items' => array_map(self::row(...), $page->items), 'count' => $page->count];
-    }
-
-    /** @return array<string, mixed> */
-    private static function row(RecordRow $row): array
-    {
-        $mention = $row->mention->in();
-
-        return [...$row->toArray(), ...($mention === null ? [] : [self::MENTION => $mention])];
+        return ['items' => array_map(fn (RecordRow $row) => $row->toArray(), $page->items), 'count' => $page->count];
     }
 }

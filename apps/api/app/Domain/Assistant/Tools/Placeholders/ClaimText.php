@@ -4,13 +4,15 @@ namespace App\Domain\Assistant\Tools\Placeholders;
 
 /**
  * Text Báry se zástupnými místy `{klíč:n}` (kontrakt zástupných míst, návrh §2.2; `n` počítá
- * položky od jedné): `{claim:n}` v odpovědi zákazníkovi, `{ref:n}` ve větě hledání v šuplíku
- * (#845). Každé místo má položku s frází a každá položka s frází je v textu použitá. Položka bez
- * fráze (tvrzení jako opora pro kontrolu, záznam, který jde jen pod větu) v textu být nemusí
- * a místo mít nesmí (rozhodnutí manažera k #623). Kód doplní jen fráze, sám žádné věty nepřidává.
+ * položky od jedné): `{claim:n}` v odpovědi zákazníkovi. Každé místo má položku s frází a každá
+ * položka s frází je v textu použitá. Položka bez fráze (tvrzení jako opora pro kontrolu) v textu
+ * být nemusí a místo mít nesmí (rozhodnutí manažera k #623). Kód doplní jen fráze, sám žádné věty
+ * nepřidává.
  * `{klíč:n}` je strukturovaný identifikátor z našeho kontraktu, ne přirozený jazyk (ADR 0041).
  *
  * Kontrakt je jeden; nástroj dodá jen klíč místa a slova, kterými se porušení řekne modelu.
+ * TODO(#930): vlastní klíč a slova dnes nedodává nikdo (věta hledání je od #946 bez míst); použije
+ * je `{total:n}` v `answer_search`.
  */
 final readonly class ClaimText
 {

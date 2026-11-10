@@ -6,9 +6,10 @@ use Carbon\CarbonImmutable;
 
 /**
  * Řádek záznamu z hledání, výpisu nebo podle adresy ({@see RecordKinds::row()}): adresa, podle
- * které jde záznam přečíst celý, to, podle čeho ho člověk pozná, a co záznam dosazuje do věty
- * Báry ({@see Mention}; do {@see toArray()} nepatří, větu skládá kód). Druh, jehož záznam má stav
+ * které jde záznam přečíst celý, a to, podle čeho ho člověk pozná. Druh, jehož záznam má stav
  * (zakázka), ho řádku dá stálou hodnotou; slovo pro řemeslníka k ní má aplikace.
+ *
+ * TODO(#948): `$mention` od #946 nikdo nečte (větu hledání píše Bára celou sama); smazat.
  */
 final readonly class RecordRow
 {

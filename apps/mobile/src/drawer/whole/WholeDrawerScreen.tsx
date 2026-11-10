@@ -6,7 +6,9 @@ import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
 import { DrawerPage } from '../page/DrawerPage';
+import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
+import { drawerSearchHref } from '../search/result/drawerSearchHref';
 import { drawerSection } from '../sections/drawerSections';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
 import { DrawerStatus } from '../status/DrawerStatus';
@@ -15,8 +17,10 @@ const COLUMNS = 3;
 
 /**
  * Celý šuplík (#878, návrh 10b): devět pevných přihrádek jako dlaždice. Ťuknutí na dlaždici otevře
- * přihrádku (#879) a „Zpět k Báře“ vrací do rozhovoru. Odejít jde jen jednou: druhé ťuknutí už
- * druhou přihrádku neotevře ani druhé `back` nepošle.
+ * přihrádku (#879) a „Zpět k Báře“ vrací do rozhovoru. Otázka z lišty jde Báře bez přihrádky, hledá
+ * tedy v celém šuplíku, a její výsledek se otevře nad šuplíkem (#934). Odejít jde jen jednou: druhé
+ * ťuknutí už druhou přihrádku neotevře ani druhé `back` nepošle, a výsledek hledání se neotevře
+ * tomu, kdo mezitím odešel jinam.
  */
 export function WholeDrawerScreen({ companyId }: { companyId: string }) {
   const router = useRouter();
@@ -26,11 +30,15 @@ export function WholeDrawerScreen({ companyId }: { companyId: string }) {
   const openSection = (name: string) =>
     once(() => router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: name } }))();
 
-  return <WholeDrawerView state={state} onBack={once(() => router.back())} onOpenSection={openSection} />;
+  const question = useDrawerQuestion(companyId, null, (search) => once(() => router.push(drawerSearchHref(companyId, search.id)))());
+
+  return <WholeDrawerView state={state} question={question} onBack={once(() => router.back())} onOpenSection={openSection} />;
 }
 
 type ViewProps = {
   state: DrawerState;
+  /** Otázka Báře z lišty dole (`useDrawerQuestion`). */
+  question: DrawerQuestion;
   onBack: () => void;
   /** Bez něj dlaždice není tlačítko, jen se čte. */
   onOpenSection?: (name: string) => void;
@@ -47,7 +55,7 @@ type ViewProps = {
  * TODO(#71): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
  * TODO(#315): karta „Účet a předplatné“ pod dlaždicemi (návrh 10b); obrazovku účtu dodá #315.
  */
-export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
+export function WholeDrawerView({ state, question, onBack, onOpenSection }: ViewProps) {
   const { drawer } = state;
   const known = (drawer?.sections ?? []).flatMap(({ name, count }) => {
     const section = drawerSection(name);
@@ -57,7 +65,7 @@ export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
   const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 
   return (
-    <DrawerPage bar={<DrawerSearchBar />}>
+    <DrawerPage bar={<DrawerSearchBar question={question} />}>
       <PageHeader title={drawerTexts.title} lead={drawerTexts.lead} back={{ label: drawerTexts.back, onPress: onBack }} />
       <DrawerStatus state={state} />
       {drawer ? (

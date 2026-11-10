@@ -178,14 +178,90 @@ it('po návratu z přihrádky jde otevřít další', async () => {
   expect(nativeSystem.navigations).toEqual([SECTION('money'), SECTION('people')]);
 });
 
-it('lišta hledání na vstupu i v celém šuplíku zatím nic nepřijme', async () => {
-  const [{ screen: sheet }, { screen: page }] = [await entry(serving(drawer)), await whole(serving(drawer))];
+const SEARCHES_PATH = `${DRAWER_PATH}/searches`;
+const QUESTION = 'kdy jsem byl u Malého';
+const RESULT = { pathname: '/(app)/companies/[company]/drawer/searches/[search]', params: { company: COMPANY, search: 'search-1' } };
+const search = { id: 'search-1', question: QUESTION, section: null, state: 'searching', status_text: null, answer: null };
 
-  for (const screen of [sheet, page]) {
-    const field = byType(screen, 'TextInput')[0];
+/** Šuplík, který na otázku odpoví podle `started`; bez něj hledání hned založí. */
+const asking = (started: () => Reply | Promise<Reply> = () => ({ status: 200, body: search })) => (request: Recorded) => (request.method === 'POST' ? started() : { status: 200, body: drawer });
+const field = (screen: Shown) => byType(screen, 'TextInput')[0];
+const ask = async (screen: Shown) => {
+  await act(async () => field(screen)?.props.onChangeText(QUESTION));
+  await tap(buttonNamed(screen, 'Odeslat'));
+  await settle();
+};
+const posts = (server: { requests: Recorded[] }) => server.requests.filter(({ method }) => method === 'POST').map(({ path, body }) => ({ path, body }));
 
-    expect([field?.props.editable, field?.props.accessibilityState]).toEqual([false, { disabled: true }]);
-  }
+it.each([
+  ['ze vstupu do šuplíku', entry, 'replace'],
+  ['z celého šuplíku', whole, 'push'],
+] as const)('otázka %s jde Báře bez přihrádky; dokud je na cestě, lišta říká „Hledám v šuplíku…“, pak se otevře výsledek', async (_from, open, method) => {
+  let arrive: (reply: Reply) => void = () => undefined;
+  const { screen, server } = await open(asking(() => new Promise<Reply>((resolve) => (arrive = resolve))));
+
+  await ask(screen);
+
+  expect(posts(server)).toEqual([{ path: SEARCHES_PATH, body: { question: QUESTION, section: null } }]);
+  expect(textsOf(screen)).toContain('Hledám v šuplíku…');
+  expect(field(screen)).toBeUndefined();
+  expect(nativeSystem.navigations).toEqual([]);
+
+  await act(async () => arrive({ status: 200, body: search }));
+  await settle();
+
+  expect(nativeSystem.navigations).toEqual([{ method, href: RESULT }]);
+});
+
+it.each([
+  ['na vstupu do šuplíku', entry],
+  ['v celém šuplíku', whole],
+] as const)('bez signálu lišta %s nic nepřijme a otázka se neodešle ani nezařadí', async (_where, open) => {
+  const { screen, server } = await open(asking());
+  await act(async () => field(screen)?.props.onChangeText(QUESTION));
+  await setOnline(false);
+
+  expect([field(screen)?.props.editable, buttonNamed(screen, 'Odeslat')?.props.disabled]).toEqual([false, true]);
+  await act(async () => field(screen)?.props.onSubmitEditing());
+  await settle();
+  await setOnline(true);
+
+  expect(posts(server)).toEqual([]);
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('kdo list zavře, než Bára hledání založí, zůstane v rozhovoru: výsledek ho nenahradí', async () => {
+  let arrive: (reply: Reply) => void = () => undefined;
+  const { screen } = await entry(asking(() => new Promise<Reply>((resolve) => (arrive = resolve))));
+
+  await ask(screen);
+  await tap(scrimOf(screen));
+  await act(async () => arrive({ status: 200, body: search }));
+  await settle();
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
+it('kdo z celého šuplíku otevře přihrádku, než Bára hledání založí, zůstane v ní', async () => {
+  let arrive: (reply: Reply) => void = () => undefined;
+  const { screen } = await whole(asking(() => new Promise<Reply>((resolve) => (arrive = resolve))));
+
+  await ask(screen);
+  await tap(buttonNamed(screen, 'Peníze'));
+  await act(async () => arrive({ status: 200, body: search }));
+  await settle();
+
+  expect(nativeSystem.navigations).toEqual([SECTION('money')]);
+});
+
+it('když otázka ze vstupu po cestě spadne, Bára to řekne a otázka zůstane v poli', async () => {
+  const { screen } = await entry(asking(() => 'network'));
+
+  await ask(screen);
+
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(field(screen)?.props.value).toBe(QUESTION);
+  expect(nativeSystem.navigations).toEqual([]);
 });
 
 it('celý šuplík ukáže dlaždice v pořadí ze serveru, bez údaje, a „Zpět k Báře“ vrátí do rozhovoru jen jednou', async () => {

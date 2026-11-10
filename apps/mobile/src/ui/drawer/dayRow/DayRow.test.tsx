@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { DayRow } from './DayRow';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -30,4 +30,20 @@ it('čtečka přečte datum slovy místo zkratky a čísla, celý řádek jako t
   expect(readableOf(row).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([
     ['button', 'čtvrtek 29. října, Dnes · 11 věcí, Svoboda hotovo, nabídka odeslaná'],
   ]);
+});
+
+it('řádek bez ťuknutí není tlačítko a nemá šipku, čtečka ho jen přečte', async () => {
+  const row = await renderNative(<DayRow {...today} />);
+
+  expect(readableOf(row).map((node) => [node.type, node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([
+    ['View', undefined, 'čtvrtek 29. října, Dnes · 11 věcí, Svoboda hotovo, nabídka odeslaná'],
+  ]);
+  expect(byType(row, 'Pressable')).toEqual([]);
+  expect(byType(row, 'Icon')).toEqual([]);
+});
+
+it('řádek s ťuknutím šipku má', async () => {
+  const row = await renderNative(<DayRow {...today} onPress={vi.fn()} />);
+
+  expect(byType(row, 'Icon').map((icon) => icon.props.name)).toEqual(['chevron']);
 });

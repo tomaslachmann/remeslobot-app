@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { coveredByOfflineBar } from '@/connectivity/coveredByOfflineBar';
-import { useOnline } from '@/connectivity/useOnline';
+import { coveredByOfflineBar } from './coveredByOfflineBar';
+import { useOnline } from './useOnline';
 
 type Read = { readonly data: unknown; readonly error: unknown; readonly errorUpdatedAt: number };
 

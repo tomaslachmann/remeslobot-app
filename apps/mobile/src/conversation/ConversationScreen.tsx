@@ -1,6 +1,6 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
@@ -31,7 +31,7 @@ type Props = { userId: string; companyId: string };
 /**
  * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, karty návrhů, průběžně
  * psaná odpověď a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
- * TODO(#282): mikrofon. TODO(#287): ťuknutí na pilulku otevře Šuplík.
+ * Pilulka Šuplík otevře vstup do šuplíku (#878). TODO(#282): mikrofon.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
   // Jiný účet nebo firma je jiný rozhovor: stav prvního (vyřízené návrhy, věty, ohlášení) do něj nepatří.
@@ -71,6 +71,11 @@ function Conversation({ userId, companyId }: Props) {
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
+  // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
+  const openDrawer = () => {
+    Keyboard.dismiss();
+    router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
+  };
   useSentenceAnnouncement(rows, announcedCards, focused);
   useEffect(() => {
     if (focused) noteShown(shownProposals(rows));
@@ -87,7 +92,7 @@ function Conversation({ userId, companyId }: Props) {
         <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
           <ConversationHeader
             baraState={rows.some(speaking) ? 'speaking' : quietState}
-            action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: noop }}
+            action={{ kind: 'drawer', label: conversationTexts.drawer, onPress: openDrawer }}
           />
           {pages === null ? (
             <View style={styles.center}>

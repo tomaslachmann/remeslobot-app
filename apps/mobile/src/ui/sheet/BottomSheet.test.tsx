@@ -1,3 +1,4 @@
+import { Text } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, renderNative, rerenderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
@@ -59,4 +60,17 @@ it('s „Omezit pohyb“ je list hned na místě, bez animace', async () => {
   await renderSheet(true);
 
   expect(nativeSystem.timings).toBe(0);
+});
+
+it('obsah listu se posouvá a hlavička se zavřením stojí mimo posuv, ať při velkém písmu neuteče', async () => {
+  const sheet = await renderNative(
+    <BottomSheet visible title="Šuplík" onClose={vi.fn()}>
+      <Text>Poslední dny</Text>
+    </BottomSheet>,
+  );
+  const [scroll] = byType(sheet, 'ScrollView');
+  const inScroll = (label: string) => scroll.queryAll((node) => node.props.accessibilityLabel === label).length;
+
+  expect(textsOf(scroll)).toEqual(['Poslední dny']);
+  expect([inScroll('Zavřít'), buttonNamed(sheet, 'Zavřít') !== undefined]).toEqual([0, true]);
 });

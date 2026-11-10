@@ -172,7 +172,7 @@ it('řádek podle adresy je řádek z výpisu; vyřazený ani neexistující zá
     $listed = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed'), $actor))->items[0];
 
     expect($row($listed->address->toString()))->toEqual($listed)
-        ->and($row($listed->address->toString())?->mention->in())->toBe('Jan Dvořák')
+        ->and($row($listed->address->toString())?->title)->toBe('Jan Dvořák')
         ->and($row("summed/{$hidden}"))->toBeNull()
         ->and($row('summed/'.Str::uuid7()))->toBeNull()
         ->and(fn () => $row('invoices/'.Str::uuid7()))->toThrow(Rejection::class, 'Povolené druhy: ')

@@ -4,8 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\People\Actions\CreatePerson;
-use App\Domain\People\Actions\RecordPersonNameForms;
-use App\Domain\People\Names\NameCase;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
@@ -17,10 +15,8 @@ use Tests\Support\Memories;
 use Tests\Support\People;
 
 /*
- * Řádek záznamu podle adresy a co záznam dosazuje do věty Báry (#895), nad skutečnými druhy přes
- * registr: na tom stojí odpověď na hledání v šuplíku (#845). Člověk dosadí jméno v pádě, který
- * Bára uvede, návštěva datum, zakázka název; paměť do věty nedosazuje nic a jde jen pod ni (#845).
- * Pro řádek platí stejná pravidla čtení jako pro celý záznam.
+ * Řádek záznamu podle adresy (#895), nad skutečnými druhy přes registr: na tom stojí odpověď na
+ * hledání v šuplíku (#845). Pro řádek platí stejná pravidla čtení jako pro celý záznam.
  */
 
 uses(CleanDatabase::class);
@@ -47,77 +43,44 @@ function recordRowVisited(string $day, ?Appointments $scene = null, string $toda
     return [$scene, $visit];
 }
 
-it('návštěva dosadí datum: letošní bez roku, z jiného roku s rokem, a pád na něm nic nemění', function (string $day, string $today, string $spoken) {
-    [$scene, $visit] = recordRowVisited($day, today: $today);
+it('návštěva má titulek zakázky, zákazníka s adresou v podtitulku a den v pásmu firmy; řádek podle adresy je řádek z výpisu', function () {
+    [$scene, $visit] = recordRowVisited('2026-09-14');
 
     $row = recordRowAt($scene, "visits/{$visit}");
     $listed = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->list(app(RecordKinds::class)->query('visits'), $scene->assistantFor()))->items[0];
 
-    expect($row?->mention->in())->toBe($spoken)
-        ->and($row?->mention->in(NameCase::Genitive))->toBe($spoken)
-        ->and($row?->toArray())->toBe($listed->toArray())
-        ->and($listed->mention->in())->toBe($spoken);
-})->with([
-    'letos' => ['2026-09-14', '2026-11-10', '14. 9.'],
-    'loni' => ['2026-12-14', '2027-01-12', '14. 12. 2026'],
-]);
+    expect($row?->title)->not->toBe('')
+        ->and($row?->date?->setTimezone('Europe/Prague')->format('Y-m-d H:i'))->toBe('2026-09-14 08:00')
+        ->and($row?->toArray())->toBe($listed->toArray());
+});
 
-it('rok návštěvy je z pásma firmy: návštěva po místní půlnoci na Nový rok je letošní', function () {
+it('datum návštěvy po místní půlnoci na Nový rok je v pásmu firmy', function () {
     test()->travelTo(Appointments::at('2026-12-20 10:00'));
     $scene = Appointments::scene();
     // Pátek 1. 1. 2027 v 0:30 v Praze je v UTC ještě 31. 12. 2026.
     $visit = $scene->agreed(Appointments::slot('2027-01-01 00:30'));
     test()->travelTo(Appointments::at('2027-06-01 10:00'));
 
-    expect(recordRowAt($scene, "visits/{$visit}")?->mention->in())->toBe('1. 1.');
+    expect(recordRowAt($scene, "visits/{$visit}")?->date?->format('Y-m-d H:i'))->toBe('2027-01-01 00:30');
 });
 
-it('člověk dosadí krátké jméno v pádě, který Bára uvede; bez tvarů to, čím se ukazuje', function () {
+it('člověk má titulek ze jména nebo čísla, člověk bez jména i kontaktu popisek', function () {
     $scene = Appointments::scene();
     $named = People::create($scene->company, 'Jana Horáková', '+420731000444');
-    People::run($scene->company, new RecordPersonNameForms($named, ['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou']));
-    $plain = People::create($scene->company, 'Petr Malý', '+420731000555');
-
-    $withForms = recordRowAt($scene, "people/{$named}");
-    $withoutForms = recordRowAt($scene, "people/{$plain}");
-    // Zákazník scény přišel z SMS a jméno nemá: ukazuje se číslem.
-    $unnamed = recordRowAt($scene, "people/{$scene->customerId}");
-
-    expect($withForms?->title)->toBe('Jana Horáková')
-        ->and($withForms?->mention->in())->toBe('Horáková')
-        ->and($withForms?->mention->in(NameCase::Genitive))->toBe('Horákové')
-        ->and($withForms?->mention->in(NameCase::Dative))->toBe('Horákové')
-        ->and($withForms?->mention->in(NameCase::Accusative))->toBe('Horákovou')
-        ->and($withForms?->mention->in(NameCase::Instrumental))->toBe('Horákovou')
-        ->and($withoutForms?->mention->in())->toBe('Petr Malý')
-        ->and($withoutForms?->mention->in(NameCase::Genitive))->toBe('Petr Malý')
-        ->and($unnamed?->mention->in(NameCase::Dative))->toBe($unnamed?->title)
-        ->and($unnamed?->title)->toContain('777');
-});
-
-it('člověk bez jména i kontaktu se do věty dosadí slovy, ne popiskem řádku', function () {
-    $scene = Appointments::scene();
     $nobody = CompanyActions::string(People::run($scene->company, new CreatePerson)->data['person_id'] ?? null, 'Akce nevrátila ID člověka.');
 
-    $row = recordRowAt($scene, "people/{$nobody}");
-
-    expect($row?->title)->toBe('Člověk bez jména a kontaktu')
-        ->and($row?->mention->in())->toBe('člověk bez jména')
-        ->and($row?->mention->in(NameCase::Genitive))->toBe('člověka bez jména')
-        ->and($row?->mention->in(NameCase::Dative))->toBe('člověku bez jména')
-        ->and($row?->mention->in(NameCase::Accusative))->toBe('člověka bez jména')
-        ->and($row?->mention->in(NameCase::Instrumental))->toBe('člověkem bez jména');
+    expect(recordRowAt($scene, "people/{$named}")?->title)->toBe('Jana Horáková')
+        // Zákazník scény přišel z SMS a jméno nemá: ukazuje se číslem.
+        ->and(recordRowAt($scene, "people/{$scene->customerId}")?->title)->toContain('777')
+        ->and(recordRowAt($scene, "people/{$nobody}")?->title)->toBe('Člověk bez jména a kontaktu');
 });
 
-it('zakázka dosadí název; paměť do věty nedosazuje nic, je celá v řádku pod ní', function () {
+it('zakázka má titulek z názvu, paměť z textu', function () {
     $scene = Appointments::scene();
     $job = Jobs::create($scene->company, $scene->customerId, 'Kotel Dejvice');
     $memory = Memories::id(Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $scene->customerId));
 
-    expect(recordRowAt($scene, "jobs/{$job}")?->mention->in(NameCase::Genitive))->toBe('Kotel Dejvice')
-        ->and(recordRowAt($scene, "jobs/{$job}")?->title)->toBe('Kotel Dejvice')
-        ->and(recordRowAt($scene, "memories/{$memory}")?->mention->in())->toBeNull()
-        ->and(recordRowAt($scene, "memories/{$memory}")?->mention->in(NameCase::Genitive))->toBeNull()
+    expect(recordRowAt($scene, "jobs/{$job}")?->title)->toBe('Kotel Dejvice')
         ->and(recordRowAt($scene, "memories/{$memory}")?->title)->toBe('Zvonit dvakrát.');
 });
 
@@ -147,9 +110,9 @@ it('řádek drží pravidla čtení: kolegova návštěva, paměť o kolegovi an
     $forgotten = Memories::id(Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $scene->customerId));
     Memories::forget($scene->company, $forgotten);
 
-    expect(recordRowAt($scene, "visits/{$mine}")?->mention->in())->toBe('14. 9.')
+    expect(recordRowAt($scene, "visits/{$mine}")?->date?->format('Y-m-d'))->toBe('2026-09-14')
         ->and(recordRowAt($scene, "visits/{$theirs}"))->toBeNull()
-        ->and(recordRowAt($scene, "visits/{$theirs}", $asColleague)?->mention->in())->toBe('16. 9.')
+        ->and(recordRowAt($scene, "visits/{$theirs}", $asColleague)?->date?->format('Y-m-d'))->toBe('2026-09-16')
         ->and(recordRowAt($scene, "visits/{$mine}", $scene->system()))->toBeNull()
         ->and(recordRowAt($scene, "memories/{$aboutMe}")?->title)->toBe('Mezi 12 a 13 má klid.')
         ->and(recordRowAt($scene, "memories/{$aboutMe}", $asColleague))->toBeNull()

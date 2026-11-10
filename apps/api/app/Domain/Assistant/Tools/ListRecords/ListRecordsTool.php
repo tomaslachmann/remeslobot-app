@@ -27,7 +27,8 @@ use App\Support\Tenancy\CompanyContext;
  * druh, ověří až {@see RecordKinds::query()} a filtr mimo jeho schéma odmítne dřív, než se cokoli
  * načte. Proto nástroj není strict (rozpočet schémat, návrh §1.7).
  *
- * Řemeslník a Hlídač (zakladatel 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Čte se za
+ * Řemeslník (v rozhovoru i při hledání z lišty v Šuplíku, #896) a Hlídač (zakladatel 9. 11. 2026:
+ * „Hlídač čte“), zákazník a telefon nikdy. Čte se za
  * toho, za koho v tahu jedná režim, a jen v jeho firmě.
  * TODO(#596): Hlídač za žádného uživatele nejedná, proto z návštěv zatím nedostane nic.
  */
@@ -90,7 +91,7 @@ final readonly class ListRecordsTool implements Free, TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman, AssistantMode::Watcher];
+        return [AssistantMode::Tradesman, AssistantMode::Watcher, AssistantMode::DrawerSearch];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

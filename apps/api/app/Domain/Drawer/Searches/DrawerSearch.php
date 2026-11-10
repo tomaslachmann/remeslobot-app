@@ -61,7 +61,7 @@ final class DrawerSearch extends Model
      */
     public function caughtUp(): self
     {
-        if ($this->state !== DrawerSearchState::Searching || $this->cancelled_at !== null || ! $this->turnEnded()) {
+        if ($this->state !== DrawerSearchState::Searching || ! $this->turnEnded()) {
             return $this;
         }
         app(Actions::class)->run(Actor::assistantFor($this->company_id, $this->user_id)->under(VerdictCeiling::freeOnly()), AdvanceDrawerSearch::failed($this->id, null));

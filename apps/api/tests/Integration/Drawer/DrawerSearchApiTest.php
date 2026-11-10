@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
@@ -11,8 +12,8 @@ use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Support\Tenancy\Connections;
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -217,12 +218,10 @@ it('hledání zrušené, zatímco běží nástroj: výsledek nástroje se zahod
         Reply::withText('Máš, je to Jana Horáková.'),
     ]);
     $cancelled = false;
-    // Zrušení přijde v okamžiku, kdy se zapisuje výsledek nástroje: před dalším voláním modelu.
-    DB::listen(function (QueryExecuted $query) use (&$cancelled, $id): void {
-        if (! $cancelled && str_contains($query->sql, 'assistant_turn_steps') && in_array('tool_result', $query->bindings, true)) {
-            $cancelled = true;
-            drawerSearchCancel($this, $id)->assertOk();
-        }
+    // Zrušení přijde, když je výsledek nástroje hotový: před dalším voláním modelu.
+    Event::listen(ToolResult::class, function () use (&$cancelled, $id): void {
+        $cancelled = true;
+        drawerSearchCancel($this, $id)->assertOk();
     });
 
     drawerSearchTurn($this);
@@ -295,4 +294,37 @@ it('zrušit hledání může jen ten, kdo se ptal: jiná firma i kolega dostanou
     expect([$viaOwn->status(), $viaForeign->status(), $colleague->status()])->toBe([404, 404, 404])
         ->and(drawerSearchCancel($this, (string) Str::uuid7())->status())->toBe(404)
         ->and(drawerSearchRead($this, $id)->json('state'))->toBe('searching');
+});
+
+it('tah po pádu modelu běží dál; když řemeslník mezitím zruší, opakovaný job skončí `cancelled` a model už nezavolá', function () {
+    $id = drawerSearchStart($this, ['question' => 'Kde je ta faktura za bazén?'])->assertOk()->json('id');
+    $model = FakeModel::swap([fn () => throw new RuntimeException('model spadl'), Reply::withText('Bazén byl v září.')]);
+    expect(fn () => drawerSearchTurn($this))->toThrow(TurnFailed::class);
+    $running = drawerSearchTurnStates($this);
+
+    drawerSearchCancel($this, $id)->assertOk();
+    drawerSearchTurn($this);
+    $read = drawerSearchRead($this, $id)->assertOk();
+
+    expect($running)->toBe(['running'])
+        ->and([$read->json('state'), $read->json('answer')])->toBe(['cancelled', null])
+        ->and(drawerSearchTurnStates($this))->toBe(['cancelled'])
+        ->and($model->remaining())->toBe(1);
+});
+
+it('hledání, které poslední pojistka nechala bez zápisu, jde zrušit: skončí `cancelled` a tah zůstane `failed`', function () {
+    $id = drawerSearchStart($this, ['question' => 'Kde je ta faktura za bazén?'])->assertOk()->json('id');
+    FakeModel::swap([fn () => throw new RuntimeException('model spadl')]);
+    expect(fn () => drawerSearchTurn($this))->toThrow(TurnFailed::class);
+    $company = Companies::find($this->company);
+    app(AssistantTurns::class)->lastResort($this->company, DrawerSearchTurnSubject::NAME, $this->userId, AssistantMode::DrawerSearch, Turns::all($company)[0]->id, 1, FallbackReason::RetriesExhausted);
+    // Stav přímo z tabulky: čtení přes API by hledání dorovnalo na `failed`.
+    $stuck = DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $id)->value('state');
+
+    $cancelled = drawerSearchCancel($this, $id)->assertOk();
+
+    expect($stuck)->toBe('searching')
+        ->and([$cancelled->json('state'), $cancelled->json('answer')])->toBe(['cancelled', null])
+        ->and(drawerSearchTurnStates($this))->toBe(['failed'])
+        ->and(Turns::all($company)[0]->cancelled_at)->toBeNull();
 });

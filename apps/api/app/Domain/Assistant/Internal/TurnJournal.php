@@ -74,7 +74,6 @@ final class TurnJournal
     {
         $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)
             ->where(['subject_type' => $subjectType, 'subject_id' => $subjectId, 'last_input_id' => $inputId, 'state' => TurnState::Running])
-            ->whereNull('cancelled_at')
             ->update(['cancelled_at' => now()]));
     }
 

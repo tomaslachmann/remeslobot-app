@@ -84,6 +84,12 @@ function drawerQueuedReply(mixed $test, array $customer): string
     return $message;
 }
 
+/** Údaj na dlaždici Co udělala Bára ve vstupu do šuplíku, jak ho vidí řemeslník s tokenem `$token` (bez něj přihlášený). */
+function drawerStepsTile(mixed $test, ?string $token = null): ?int
+{
+    return collect($test->withToken($token ?? $test->token)->getJson("/api/companies/{$test->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'step_log')['count'];
+}
+
 /** Řemeslník ťukne „Vrátit“ u zprávy z řádku deníku, jak to posílá telefon. */
 function drawerStepUndo(mixed $test, array $row): TestResponse
 {
@@ -220,23 +226,20 @@ it('deník i dlaždice mají jen kroky z mého rozhovoru: kolega ani majitel kro
     Outbound::at('2026-11-03 10:03');
     // Zpráva bez návrhu nemá místo v ničím rozhovoru (otázka pro zakladatele, platí pro Dny i deník).
     drawerOrphanStep($this->firm, StepKind::Did, result: ['message_id' => (string) Str::uuid7(), 'status' => 'sent']);
-    $tile = fn (string $token): ?int => collect($this->withToken($token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'step_log')['count'];
 
     expect(drawerSteps($this)->json('items.*.id'))->toBe([$mine])
         ->and(drawerSteps($this)->json('count'))->toBe(1)
-        ->and($tile($this->token))->toBe(1)
+        ->and(drawerStepsTile($this))->toBe(1)
         ->and(drawerSteps($this, token: $colleagueToken)->json('items.*.id'))->toBe([$cardStep, $theirs])
-        ->and($tile($colleagueToken))->toBe(2);
+        ->and(drawerStepsTile($this, $colleagueToken))->toBe(2);
 });
 
 it('dlaždice Co udělala Bára nese počet kroků z mého rozhovoru', function () {
-    $tile = fn (): ?int => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'step_log')['count'];
-
-    $empty = $tile();
+    $empty = drawerStepsTile($this);
     drawerStep($this, StepKind::Did);
     drawerOrphanStep($this->firm, StepKind::Proposed);
 
-    expect($empty)->toBe(0)->and($tile())->toBe(1);
+    expect($empty)->toBe(0)->and(drawerStepsTile($this))->toBe(1);
 });
 
 it('firma A nedostane nic z firmy B ani přes ID firmy B', function () {

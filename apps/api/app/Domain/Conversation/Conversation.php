@@ -142,7 +142,8 @@ final readonly class Conversation
      * karty), obojí z kteréhokoli dne. Jediné pravidlo, kdo jaký krok vidí (přihrádky Dny i Co udělala
      * Bára); kroky ostatních členů firmy ani kroky bez místa v rozhovoru (zprávy bez návrhu) neprojdou.
      *
-     * TODO(#596): firemní pohled po zavedení rolí (majitel vidí víc, člen jen své zakázky).
+     * Firemní pohled pro majitele zatím není (rozhodnutí manažera v #291); kroky z cizího rozhovoru
+     * neuvidí ani majitel.
      *
      * @param  Builder<AssistantStep>  $steps
      * @return Builder<AssistantStep>

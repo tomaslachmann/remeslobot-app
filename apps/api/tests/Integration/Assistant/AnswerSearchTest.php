@@ -156,7 +156,7 @@ it('když Bára nic nenajde, odpoví větou bez záznamů; okraje věty se neukl
         ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => 'V šuplíku nic takového není.', 'records' => []]);
 });
 
-it('dva Novákové: věta se ptá, kterého myslí, celými jmény, a oba jsou pod ní; rozhodnutí kartou režim nemá', function () {
+it('dva Novákové: řádky obou říkají Novák, věta se ale ptá, kterého myslí, celými jmény, a oba jsou pod ní; rozhodnutí kartou režim nemá', function () {
     ['scene' => $scene, 'customers' => [$adam, $bedrich]] = RecordTools::scene();
     answerSearchNamed($adam);
     answerSearchNamed($bedrich);
@@ -170,7 +170,11 @@ it('dva Novákové: věta se ptá, kterého myslí, celými jmény, a oba jsou p
 
     $answer = DrawerSearches::of($scene, $id)->answer;
 
-    expect($answer['sentence'])->toBe('Který z nich: Adam Novák, nebo Bedřich Novák?')
+    $rows = array_column(RecordTools::body(RecordTools::results($model)[0]['text'])['items'], 'mention', 'title');
+
+    // Co by dva lidé dali ve větě stejně, řemeslník by nerozeznal: dosadí se celá jména, jak je řádky nesou v title.
+    expect($rows)->toMatchArray(['Adam Novák' => 'Novák', 'Bedřich Novák' => 'Novák'])
+        ->and($answer['sentence'])->toBe('Který z nich: Adam Novák, nebo Bedřich Novák?')
         ->and(array_column($answer['records'], 'title'))->toBe(['Adam Novák', 'Bedřich Novák'])
         ->and(array_map(fn ($tool) => $tool->name, $model->prompts()[0]->tools))->not->toContain('ask_for_decision')
         ->and(Turns::handoffs($scene->company))->toBe([]);
@@ -196,6 +200,29 @@ it('paměť místo ve větě nemá: Bára ji řekne svými slovy a paměť je po
         ->and($refused['text'])->toContain('Záznam 2 z refs se do věty nedosazuje, jde jen pod ni')
         ->and($answer['sentence'])->toBe('U Nováka máš zvonit dvakrát.')
         ->and(array_column($answer['records'], 'title'))->toBe(['Adam Novák', 'Zvonit dvakrát.']);
+});
+
+it('řádek hledání a výpisu říká, co záznam do věty dosadí: člověk krátké jméno, zakázka název, návštěva datum, paměť nic; věta to pak řekne právě tak', function () {
+    ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = RecordTools::scene();
+    answerSearchNamed($adam);
+    $memory = Memories::id(Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $adam->customerId));
+    $id = DrawerSearches::ask($scene, 'Co mám u Adama Nováka?');
+    $addresses = ["people/{$adam->customerId}", "jobs/{$adam->jobId}", "visits/{$visit}", "memories/{$memory}"];
+
+    $model = FakeModel::swap([
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Adam Novák', 'kinds' => ['people']], id: 'call_people'),
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Dejvice', 'kinds' => ['jobs']], id: 'call_jobs'),
+        Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'visits', 'filters' => ['job_id' => $adam->jobId]], id: 'call_visits'),
+        Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'memories'], id: 'call_memories'),
+        answerSearchCall('U {ref:1} máš {ref:2}, byl jsi tam {ref:3}, a máš zvonit dvakrát.', [['address' => $addresses[0], 'case' => 'genitive'], ...array_map(fn (string $address) => ['address' => $address], array_slice($addresses, 1))]),
+    ]);
+    DrawerSearches::runTurn($scene);
+
+    $rows = array_merge(...array_map(fn (array $result) => array_column(RecordTools::body($result['text'])['items'], null, 'address'), RecordTools::results($model)));
+
+    expect(array_map(fn (string $address) => $rows[$address]['mention'] ?? null, $addresses))->toBe(['Novák', 'Kotel Dejvice', '7. 9.', null])
+        ->and($rows[$addresses[3]])->not->toHaveKey('mention')
+        ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toBe('U Nováka máš Kotel Dejvice, byl jsi tam 7. 9., a máš zvonit dvakrát.');
 });
 
 it('stejný člověk ve větě dvakrát v různých pádech je pod ní jednou', function () {

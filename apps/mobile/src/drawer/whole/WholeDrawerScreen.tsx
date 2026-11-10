@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { DrawerTile } from '@/ui/drawer/drawerTile/DrawerTile';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
-import { colors, spacing } from '@/ui/theme';
+import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { DrawerPage } from '../page/DrawerPage';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { drawerSection } from '../sections/drawerSections';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
@@ -57,39 +57,28 @@ export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
   const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 
   return (
-    <View style={styles.screen}>
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
-          <PageHeader title={drawerTexts.title} lead={drawerTexts.lead} back={{ label: drawerTexts.back, onPress: onBack }} />
-          <DrawerStatus state={state} />
-          {drawer ? (
-            <View style={styles.grid}>
-              {known.map(({ name, icon, title, count }) => (
-                <View key={name} style={styles.cell}>
-                  <DrawerTile icon={icon} title={title} {...(count === undefined ? {} : { count })} onPress={onOpenSection && (() => onOpenSection(name))} />
-                </View>
-              ))}
-              {Array.from({ length: spare }, (_, index) => (
-                <View key={index} style={styles.cell} />
-              ))}
+    <DrawerPage bar={<DrawerSearchBar />}>
+      <PageHeader title={drawerTexts.title} lead={drawerTexts.lead} back={{ label: drawerTexts.back, onPress: onBack }} />
+      <DrawerStatus state={state} />
+      {drawer ? (
+        <View style={styles.grid}>
+          {known.map(({ name, icon, title, count }) => (
+            <View key={name} style={styles.cell}>
+              <DrawerTile icon={icon} title={title} {...(count === undefined ? {} : { count })} onPress={onOpenSection && (() => onOpenSection(name))} />
             </View>
-          ) : null}
-        </ScrollView>
-        <View style={styles.bar}>
-          <DrawerSearchBar />
+          ))}
+          {Array.from({ length: spare }, (_, index) => (
+            <View key={index} style={styles.cell} />
+          ))}
         </View>
-      </SafeAreaView>
-    </View>
+      ) : null}
+    </DrawerPage>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.fill.paper },
-  fill: { flex: 1 },
-  content: { paddingTop: spacing.xxs, paddingHorizontal: spacing.l, paddingBottom: spacing.l, gap: spacing.m },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   // Tři sloupce jako v návrhu: základ pod třetinou, ať se s mezerami vejdou právě tři, a růst je
   // dorovná na stejnou šířku. Při velkém písmu dlaždice roste do výšky.
   cell: { flexBasis: '30%', flexGrow: 1 },
-  bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
 });

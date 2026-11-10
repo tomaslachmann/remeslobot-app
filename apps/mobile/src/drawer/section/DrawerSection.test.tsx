@@ -1,8 +1,12 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { Text } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createQueryClient } from '@/query/createQueryClient';
+import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { provideServices } from '@/testSupport/servicesMock';
 import type { DrawerSectionContentProps } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
 import { DrawerSectionScreen, DrawerSectionView } from './DrawerSectionScreen';
@@ -23,7 +27,16 @@ const COMPANY = '0192f0c1-7a3e-7000-8000-0000000000c1';
 const BACK = 'Zpět do šuplíku';
 const WHOLE = { method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } };
 
-const open = (name: string) => renderNative(<DrawerSectionScreen companyId={COMPANY} name={name} />);
+/** Přihrádka nad službami bez serveru: kostra sama nic nečte, služby potřebuje jen lišta hledání. */
+const open = (name: string) => {
+  provideServices(fakeServices(() => 'network').services);
+
+  return renderNative(
+    <QueryClientProvider client={createQueryClient()}>
+      <DrawerSectionScreen companyId={COMPANY} name={name} />
+    </QueryClientProvider>,
+  );
+};
 type Shown = Awaited<ReturnType<typeof open>>;
 const headersOf = (screen: Shown) =>
   visibleToReaderOf(screen)
@@ -98,8 +111,8 @@ it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený poh
   expect(textsOf(screen)).toEqual(['Šuplík', section.title, 'A–Z', 'Naposledy', `${COMPANY} recent`]);
 });
 
-it('lišta hledání v přihrádce zatím nic nepřijme', async () => {
+it('lišta hledání v přihrádce přijme otázku; co se s ní stane, zkouší `search/DrawerSearch.test.tsx`', async () => {
   const field = byType(await open('notebook'), 'TextInput')[0];
 
-  expect([field?.props.editable, field?.props.accessibilityState]).toEqual([false, { disabled: true }]);
+  expect([field?.props.editable, field?.props.accessibilityState]).toEqual([true, { disabled: false }]);
 });

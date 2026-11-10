@@ -10,11 +10,14 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\MemoryKind;
@@ -33,6 +36,10 @@ use App\Support\Tenancy\CompanyContext;
  * po pravdě řekne, že si to zatím zapsat neumí (zakladatel 9. 11. 2026: „remember hned, dohody
  * s #261“).
  *
+ * Oprava („ne, klíče jsou u sousedky“) je totéž volání s polem `replaces` (#905): adresa paměti,
+ * kterou nová věta nahrazuje. Bára pak drží jen novou; opravit jde jen to, co před řemeslníkem
+ * drží ({@see HeldMemoryAddress}).
+ *
  * Obnovené volání vezme původní výsledek dřív, než cokoli hledá nebo zapisuje: když řemeslník
  * paměť mezitím nechal zapomenout ({@see ForgetMemory}), vstup příkazu je vyprázdněný a nový zápis
  * pod stejným klíčem by skončil jako cizí klíč (recenze #876).
@@ -50,7 +57,12 @@ final readonly class RememberTool implements TurnTool
         .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, nebo jde o peníze, drobnost není: '
         .'pošli to s affects_customer_or_money true a podle výsledku to řemeslníkovi řekni.';
 
-    public function __construct(private RememberSubjects $subjects) {}
+    public const string NOTHING_REPLACED = HeldMemoryAddress::NOT_HELD.' Nic se neuložilo.';
+
+    public function __construct(
+        private RememberSubjects $subjects,
+        private HeldMemoryAddress $held,
+    ) {}
 
     public function name(): string
     {
@@ -68,6 +80,7 @@ final readonly class RememberTool implements TurnTool
                 'job_id' => ['type' => 'string', 'description' => 'ID zakázky z předchozího výsledku, když jich má zákazník víc.'],
                 'kind' => ['type' => 'string', 'enum' => array_column(MemoryKind::cases(), 'value'), 'description' => 'fact je fakt, preference je zvyk nebo přání, vocabulary je slovo, kterému řemeslník říká po svém (kolínko = přechodová lišta).'],
                 'text' => ['type' => 'string', 'maxLength' => RememberMemory::MAX_TEXT_LENGTH, 'description' => 'Co si zapamatovat, jednou větou, aby dávala smysl i bez rozhovoru.'],
+                'replaces' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen když tím opravuješ věc, kterou si už pamatuješ: její adresa (memories/id). Starou pak nahradí tahle.'],
                 'affects_customer_or_money' => ['type' => 'boolean', 'description' => 'true, když to mění, jak jednáš se zákazníkem, nebo jde o peníze (ceny, slevy, co komu slíbit nebo napsat). Fakt o člověku nebo zakázce je false. Když váháš, pošli true.'],
             ],
             'required' => ['subject', 'kind', 'text', 'affects_customer_or_money'],
@@ -105,6 +118,12 @@ final readonly class RememberTool implements TurnTool
         if ($earlier !== null) {
             return $this->outcome($earlier, $run);
         }
+        // Prázdné `replaces` je jako žádné: nic se neopravuje.
+        $replaces = trim(self::text($call->input['replaces'] ?? null));
+        $supersedes = $replaces === '' ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => $this->held->id($replaces, $run->actor()));
+        if ($replaces !== '' && $supersedes === null) {
+            return ToolOutcome::error(self::NOTHING_REPLACED);
+        }
         // Schéma volání ověřila brána, subjekt je jeden z registrovaných.
         $subject = $this->subjects->get(self::text($call->input['subject'] ?? null));
         $subjectId = CompanyContext::run($run->turn->companyId, fn (): string|ToolOutcome|null => $subject->resolve($call, $run));
@@ -114,13 +133,14 @@ final readonly class RememberTool implements TurnTool
 
         return $this->outcome($actions->run(
             $run->actor(),
-            new RememberMemory($subject->name(), $subjectId, self::text($call->input['kind'] ?? null), self::text($call->input['text'] ?? null), MemoryOrigin::Said->value),
+            new RememberMemory($subject->name(), $subjectId, self::text($call->input['kind'] ?? null), self::text($call->input['text'] ?? null), MemoryOrigin::Said->value, supersedes: $supersedes),
             $run->idempotencyKey,
         ), $run);
     }
 
     /**
-     * Výsledek říká, k čemu se paměť uložila, podle jejího řádku: po obnově i po zapomenutí je
+     * Výsledek říká, k čemu se paměť uložila, a dává adresu právě zapsané paměti, aby ji Bára mohla
+     * hned zapomenout nebo opravit. Subjekt se bere podle jejího řádku: po obnově i po zapomenutí je
      * stejný, protože kostra paměti subjekt drží dál. Řádek paměti se nikdy nemaže.
      */
     private function outcome(Result $result, ToolRun $run): ToolOutcome
@@ -128,13 +148,16 @@ final readonly class RememberTool implements TurnTool
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
         }
-        $savedTo = CompanyContext::run($run->turn->companyId, function () use ($result): array {
+        $saved = CompanyContext::run($run->turn->companyId, function () use ($result): array {
             $memory = RememberMemory::written($result);
 
-            return $this->subjects->get($memory->subject_type->value)->savedTo($memory);
+            return [
+                'saved_to' => $this->subjects->get($memory->subject_type->value)->savedTo($memory),
+                'address' => (new RecordAddress(MemoriesRecordKind::NAME, $memory->id))->toString(),
+            ];
         });
 
-        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, ['saved_to' => $savedTo])->text."\n\n".self::REMEMBERED);
+        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, $saved)->text."\n\n".self::REMEMBERED);
     }
 
     private static function text(mixed $value): string

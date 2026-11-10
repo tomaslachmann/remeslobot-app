@@ -148,13 +148,16 @@ final readonly class RememberTool implements TurnTool
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
         }
-        $savedTo = CompanyContext::run($run->turn->companyId, function () use ($result): array {
+        $saved = CompanyContext::run($run->turn->companyId, function () use ($result): array {
             $memory = RememberMemory::written($result);
 
-            return $this->subjects->get($memory->subject_type->value)->savedTo($memory);
+            return [
+                'saved_to' => $this->subjects->get($memory->subject_type->value)->savedTo($memory),
+                'address' => (new RecordAddress(MemoriesRecordKind::NAME, $memory->id))->toString(),
+            ];
         });
 
-        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, ['saved_to' => $savedTo, 'address' => (new RecordAddress(MemoriesRecordKind::NAME, $result->data['memory_id']))->toString()])->text."\n\n".self::REMEMBERED);
+        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, $saved)->text."\n\n".self::REMEMBERED);
     }
 
     private static function text(mixed $value): string

@@ -5,7 +5,6 @@ import { useOnline } from '@/connectivity/useOnline';
 // TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
 import { calendarDay, spokenDate } from '@/conversation/blocks/calendar/calendarDates';
 import { dayTileOf } from '@/conversation/blocks/calendar/dayTile';
-import { AskBar } from '@/ui/bar/AskBar';
 import { Button } from '@/ui/controls/button/Button';
 import { DayRow } from '@/ui/drawer/dayRow/DayRow';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
@@ -15,10 +14,10 @@ import { SheetSurface } from '@/ui/sheet/SheetSurface';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
 import { DrawerStatus } from '../status/DrawerStatus';
-
-const noop = () => undefined;
+import { wholeDrawerHref } from '../whole/wholeDrawerHref';
 
 /**
  * Vstup do šuplíku (#878, návrh 10a): spodní list přes rozhovor s posledními dny a cestou do
@@ -43,7 +42,7 @@ export function DrawerEntryScreen({ companyId }: { companyId: string }) {
       state={state}
       offline={offline}
       onClose={once(() => router.back())}
-      onOpenWhole={once(() => router.replace({ pathname: '/(app)/companies/[company]/drawer/all', params: { company: companyId } }))}
+      onOpenWhole={once(() => router.replace(wholeDrawerHref(companyId)))}
     />
   );
 }
@@ -62,8 +61,7 @@ type ViewProps = {
  * Podoba vstupu nad daty odkudkoli (obrazovka, Storybook): povrch listu, který vyplní místo, které
  * dostane. Řádek dne je nadpis ze serveru („Dnes · 11 věcí“), aplikace ho neskládá; dnešek pozná
  * podle dneška firmy z odpovědi, ne podle hodin telefonu. Bez signálu to list na iOS řekne sám, pokud
- * už o neúspěchu nemluví chyba čtení. TODO(#290): věta dne pod nadpisem. Lišta hledání je zatím
- * v klidu a nic nepřijme. TODO(#849): hledání přes Báru.
+ * už o neúspěchu nemluví chyba čtení. TODO(#290): věta dne pod nadpisem.
  */
 export function DrawerEntryView({ state, offline = false, onClose, onOpenWhole, onOpenDay }: ViewProps) {
   const { drawer } = state;
@@ -92,7 +90,7 @@ export function DrawerEntryView({ state, offline = false, onClose, onOpenWhole, 
         </View>
       ) : null}
       <Button label={drawerTexts.openWhole} variant="secondary" onPress={onOpenWhole} />
-      <AskBar kind="search" text="" disabled onChangeText={noop} onSend={noop} onMicrophonePress={noop} onCancelRecording={noop} onLockRecording={noop} />
+      <DrawerSearchBar />
     </SheetSurface>
   );
 }

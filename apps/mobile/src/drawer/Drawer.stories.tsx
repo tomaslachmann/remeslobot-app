@@ -11,7 +11,8 @@ import { WholeDrawerView } from './whole/WholeDrawerScreen';
 /**
  * Vstup do šuplíku (10a) a celý šuplík (10b) nad daty v paměti, bez serveru a navigace. Dlaždice
  * jsou zatím bez údaje a řádek dne bez věty dne (rozhodnutí zakladatele 9. 11. 2026). Řádky dnů
- * a dlaždice zatím nikam nevedou, proto nejsou tlačítka (TODO(#290), TODO(#879)).
+ * zatím nikam nevedou, proto nejsou tlačítka (TODO(#290)). Dlaždice tlačítka jsou, přihrádku ale
+ * otevírá až navigace; kostru přihrádek ukazuje `section/DrawerSection.stories.tsx`.
  */
 const noop = () => undefined;
 
@@ -53,7 +54,7 @@ const meta = {
   title: 'Obrazovky/Šuplík',
   component: WholeDrawerView,
   parameters: { layout: 'fullscreen' },
-  args: { state: loaded, onBack: noop },
+  args: { state: loaded, onBack: noop, onOpenSection: noop },
 } satisfies Meta<typeof WholeDrawerView>;
 
 export default meta;

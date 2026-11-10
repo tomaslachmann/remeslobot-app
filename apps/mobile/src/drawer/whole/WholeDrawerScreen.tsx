@@ -1,31 +1,32 @@
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AskBar } from '@/ui/bar/AskBar';
 import { DrawerTile } from '@/ui/drawer/drawerTile/DrawerTile';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { drawerSection } from '../sections/drawerSections';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
 import { DrawerStatus } from '../status/DrawerStatus';
 
-const noop = () => undefined;
-
 const COLUMNS = 3;
 
 /**
- * Celý šuplík (#878, návrh 10b): devět pevných přihrádek jako dlaždice. „Zpět k Báře“ vrací do
- * rozhovoru, a to jen jednou: druhé ťuknutí už druhé `back` nepošle.
+ * Celý šuplík (#878, návrh 10b): devět pevných přihrádek jako dlaždice. Ťuknutí na dlaždici otevře
+ * přihrádku (#879) a „Zpět k Báře“ vrací do rozhovoru. Odejít jde jen jednou: druhé ťuknutí už
+ * druhou přihrádku neotevře ani druhé `back` nepošle.
  */
 export function WholeDrawerScreen({ companyId }: { companyId: string }) {
   const router = useRouter();
   const state = useDrawer(companyId);
   const once = useLeaveOnce();
 
-  // TODO(#879): ťuknutí na dlaždici otevře přihrádku (`onOpenSection`).
-  return <WholeDrawerView state={state} onBack={once(() => router.back())} />;
+  const openSection = (name: string) =>
+    once(() => router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: name } }))();
+
+  return <WholeDrawerView state={state} onBack={once(() => router.back())} onOpenSection={openSection} />;
 }
 
 type ViewProps = {
@@ -38,9 +39,9 @@ type ViewProps = {
 /**
  * Podoba celého šuplíku nad daty odkudkoli (obrazovka, Storybook). Dlaždice jsou v pořadí, v jakém
  * přihrádky poslal server; aplikace je neřadí, takže se po změně dat nepřeskládají. Jméno, které
- * aplikace nezná, dlaždici nemá (TODO(#879): neznámá přihrádka). Dlaždice drží šířku třetiny
- * řádku při jakémkoli počtu: neúplný poslední řádek doplní prázdná místa. Lišta hledání je zatím
- * v klidu a nic nepřijme. TODO(#849): hledání přes Báru.
+ * aplikace nezná (novější server), dlaždici nemá: neznámá přihrádka se neukazuje (rozhodnutí
+ * zakladatele 10. 11. 2026). Dlaždice drží šířku třetiny řádku při jakémkoli počtu: neúplný
+ * poslední řádek doplní prázdná místa.
  *
  * TODO(#71): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
  * TODO(#315): karta „Účet a předplatné“ pod dlaždicemi (návrh 10b); obrazovku účtu dodá #315.
@@ -74,7 +75,7 @@ export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
           ) : null}
         </ScrollView>
         <View style={styles.bar}>
-          <AskBar kind="search" text="" disabled onChangeText={noop} onSend={noop} onMicrophonePress={noop} onCancelRecording={noop} onLockRecording={noop} />
+          <DrawerSearchBar />
         </View>
       </SafeAreaView>
     </View>

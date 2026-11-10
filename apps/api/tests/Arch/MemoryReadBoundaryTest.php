@@ -22,6 +22,7 @@ const MEMORY_READS = [
     'import modelu pod jiným jménem' => '~\buse\s+App\\\\Domain\\\\Memories\\\\Memory\s+as\s~',
     'tabulka přes table()' => '~\btable\(\s*[\'"]memories\b~',
     'tabulka v SQL' => '~\b(from|join)\s+[\\\\"]*memories\b~i',
+    'tabulka metodou stavitele' => '~(from|join)\w*\(\s*[\'"]memories\b~i',
 ];
 
 function readsMemoryDirectly(string $code): bool
@@ -43,6 +44,8 @@ test('Memory::query() je jen v App\Domain\Memories: jinde se paměť čte přes 
         '<?php $rows = DB::select(\'select text from memories where forgotten_at is null\');',
         '<?php $rows = DB::select("select m.text FROM \"memories\" m");',
         '<?php $query->join(\'people\', fn ($on) => $on)->selectRaw(\'p.id\')->fromRaw(\'people p left join memories m on m.person_id = p.id\');',
+        '<?php $rows = $query->leftJoin(\'memories\', \'memories.person_id\', \'=\', \'persons.id\')->get();',
+        '<?php $rows = $query->from("memories")->get();',
     ];
 
     expect(array_filter($reads, fn (string $code) => ! readsMemoryDirectly($code)))->toBe([])

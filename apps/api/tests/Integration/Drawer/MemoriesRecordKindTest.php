@@ -7,10 +7,12 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Memories\Actions\RememberMemory;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
@@ -20,14 +22,17 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Memories;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 
 /*
  * Druh záznamu `memories` (#851) přes registr a čtecí nástroje (#843): Bára dohledá, co si
  * pamatuje. Co už nedrží (zapomenuté i nahrazené opravou), se neukáže nikdy, ani jako prázdný
  * řádek a ani s filtry; paměť druhé firmy a paměť o kolegovi také ne. Zákazník ani telefon se
- * k paměti nástroji nedostanou.
+ * k paměti nástroji nedostanou. Stránkování, limit hledání a izolaci firem zkouší s ostatními
+ * druhy `RecordKindContractTest`.
  */
 
 uses(CleanDatabase::class);
@@ -140,11 +145,17 @@ it('filtruje podle toho, o kom nebo o čem paměť je, co je zač a kdy si ji B�
     Memories::remember($scene->company, 'Volat jen dopoledne.', 'person', $other->customerId, 'preference');
     $this->travelTo(Appointments::at('2026-10-20 00:30'));
     Memories::remember($scene->company, 'Klíče jsou pod rohožkou.', 'job', $scene->jobId);
+    Memories::remember($scene->company, 'Lepidlo nechat v garáži.', 'job', $other->jobId);
     Memories::remember($scene->company, 'Kolínko je přechodová lišta.', 'tradesman', $scene->workerId, 'vocabulary', actor: $scene->tradesman());
     Memories::remember($scene->company, 'Materiál bereme u Hornbachu.');
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 
-    expect(memoryTexts(memoriesListed($scene, ['person_id' => $scene->customerId])))->toBe(['Zvonit dvakrát.'])
+    // K člověku patří i to, co Bára ví o jeho zakázkách; zakázka jiného zákazníka ne.
+    expect(memoryTexts(memoriesListed($scene, ['person_id' => $scene->customerId])))->toBe(['Klíče jsou pod rohožkou.', 'Zvonit dvakrát.'])
+        ->and(memoryTexts(memoriesListed($scene, ['person_id' => $other->customerId])))->toBe(['Lepidlo nechat v garáži.', 'Volat jen dopoledne.'])
+        ->and(memoryTexts(memoriesFound($scene, 'klíče rohožka', ['person_id' => $scene->customerId])))->toBe(['Klíče jsou pod rohožkou.'])
+        ->and(memoriesFound($scene, 'klíče rohožka', ['person_id' => $other->customerId])->count)->toBe(0)
+        ->and(memoryTexts(memoriesListed($scene, ['person_id' => $scene->customerId, 'subject' => 'person'])))->toBe(['Zvonit dvakrát.'])
         ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId])))->toBe(['Klíče jsou pod rohožkou.'])
         ->and(memoryTexts(memoriesListed($scene, ['subject' => 'tradesman'])))->toBe(['Kolínko je přechodová lišta.'])
         ->and(memoryTexts(memoriesListed($scene, ['subject' => 'none'])))->toBe(['Materiál bereme u Hornbachu.'])
@@ -153,12 +164,56 @@ it('filtruje podle toho, o kom nebo o čem paměť je, co je zač a kdy si ji B�
         ->and(memoryTexts(memoriesListed($scene, ['kind' => 'vocabulary'])))->toBe(['Kolínko je přechodová lišta.'])
         // Období je v pásmu firmy a „do“ je včetně: půl hodiny po půlnoci patří do 20. 10.
         ->and(memoriesListed($scene, ['to' => '2026-10-19'])->count)->toBe(2)
-        ->and(memoriesListed($scene, ['from' => '2026-10-20', 'to' => '2026-10-20'])->count)->toBe(3)
+        ->and(memoriesListed($scene, ['from' => '2026-10-20', 'to' => '2026-10-20'])->count)->toBe(4)
         // Filtry platí i při hledání textem.
         ->and(memoriesFound($scene, 'zvonit', ['person_id' => $other->customerId])->count)->toBe(0)
         ->and(memoryTexts(memoriesFound($scene, 'zvonit', ['person_id' => $scene->customerId, 'kind' => 'fact'])))->toBe(['Zvonit dvakrát.'])
-        // Výpis jde od nejnovější a stránkuje jako ostatní druhy.
-        ->and(memoriesListed($scene)->count)->toBe(5);
+        ->and(memoriesListed($scene)->count)->toBe(6);
+});
+
+it('výpis jde od nejnovější; stejně silné shody hledání od nejnovější a při stejném čase podle id', function () {
+    $this->travelTo(Appointments::at('2026-10-05 10:00'));
+    $scene = Appointments::scene();
+    $oldest = Memories::id(Memories::remember($scene->company, 'Kotel u Svobodů tekl.'));
+    $this->travelTo(Appointments::at('2026-10-06 10:00'));
+    $twins = [Memories::id(Memories::remember($scene->company, 'Kotel u Malých je nový.')), Memories::id(Memories::remember($scene->company, 'Kotel u Nováků hučí.'))];
+    Memories::remember($scene->company, 'Zvonit dvakrát.');
+    $this->travelTo(Appointments::at('2026-10-07 10:00'));
+    $newest = Memories::id(Memories::remember($scene->company, 'Kotel u Dvořáků je plynový.'));
+    rsort($twins);
+    $address = fn (string $id): string => "memories/{$id}";
+    $addresses = fn (RecordPage $page): array => array_map(fn (RecordRow $row) => $row->address->toString(), $page->items);
+
+    // Všechny čtyři věty mají slovo „kotel“ celé, shoda je stejně silná.
+    expect($addresses(memoriesFound($scene, 'kotel')))->toBe(array_map($address, [$newest, ...$twins, $oldest]))
+        ->and(memoryTexts(memoriesListed($scene))[0])->toBe('Kotel u Dvořáků je plynový.')
+        ->and(array_last(memoryTexts(memoriesListed($scene))))->toBe('Kotel u Svobodů tekl.')
+        ->and(memoriesListed($scene)->items[0]->date?->toIso8601String())->toBe('2026-10-07T10:00:00+02:00');
+});
+
+it('pod větou je jméno člověka a dokdy paměť platí; prošlou Bára dál drží, řádek ale říká, že už neplatí', function () {
+    $this->travelTo(Appointments::at('2026-11-02 10:00'));
+    $scene = Appointments::scene();
+    $maly = People::create($scene->company, 'Karel Malý', '+420777000111');
+    $until = fn (string $text, string $local) => Memories::id(CompanyActions::run(
+        $scene->company,
+        new RememberMemory('person', $maly, 'fact', $text, 'said', validUntil: Appointments::at($local)->toIso8601String()),
+        actor: $scene->tradesman(),
+    ));
+    $expired = $until('Do pátku je na dovolené.', '2026-11-06 18:00');
+    $until('Do Vánoc chce mít hotovo.', '2026-12-24 12:00');
+    Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $maly);
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+
+    $subtitles = fn (RecordPage $page): array => array_column(array_map(fn (RecordRow $row) => $row->toArray(), $page->items), 'subtitle', 'title');
+
+    expect($subtitles(memoriesListed($scene, ['person_id' => $maly])))->toEqualCanonicalizing([
+        'Do pátku je na dovolené.' => 'Karel Malý, platilo do 6. 11. 2026 18:00, už neplatí',
+        'Do Vánoc chce mít hotovo.' => 'Karel Malý, platí do 24. 12. 2026 12:00',
+        'Zvonit dvakrát.' => 'Karel Malý',
+    ])
+        ->and($subtitles(memoriesFound($scene, 'dovolené')))->toBe(['Do pátku je na dovolené.' => 'Karel Malý, platilo do 6. 11. 2026 18:00, už neplatí'])
+        ->and(memoryRead($scene, $expired))->toMatchArray(['text' => 'Do pátku je na dovolené.', 'valid_until' => '2026-11-06T18:00:00+01:00']);
 });
 
 it('čte paměť celou s původem a s adresou toho, o kom nebo o čem je', function () {
@@ -230,7 +285,10 @@ it('„co jsem si poznamenal k Malému“: Bára si paměti o člověku vypíše
     expect(array_column($listed['items'], 'title', 'address'))->toBe(["memories/{$id}" => 'U Malých tekl kotel.'])
         ->and(array_column($found['items'], 'address'))->toBe(["memories/{$id}"])
         ->and($found['counts']['memories'])->toBe(1)
-        ->and($read['record'])->toMatchArray(['text' => 'U Malých tekl kotel.', 'origin' => 'said']);
+        ->and($read['record'])->toMatchArray(['text' => 'U Malých tekl kotel.', 'origin' => 'said'])
+        // Paměť je v přihrádce Dohody, ne v Zápisníku: tam Bára řemeslníka pošle.
+        ->and(app(TurnTools::class)->get(SearchRecordsTool::NAME)->definition()->description)->toContain('memories (přihrádka agreements): person_id, job_id, from, to')
+        ->and(app(RecordKinds::class)->get('memories')->section())->toBe('agreements');
 });
 
 it('v tahu zákazníka ani v hovoru paměť přes nástroje nejde: brána volání odmítne a text paměti se k modelu nedostane', function (string $tool, array $input, AssistantMode $mode) {

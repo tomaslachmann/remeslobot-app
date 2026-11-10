@@ -27,8 +27,12 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Co Bára už nedrží (`forgotten_at`: zapomenuté i nahrazené opravou), se neukáže nikdy, ani jako
  * prázdný řádek: vyřazuje to pevná hranice {@see excluded()}, ne filtr. Paměť o řemeslníkovi
- * patří jednomu členovi firmy, proto ji zdroj dává jen tomu, za koho se čte.
- * TODO(#596): kdo za žádného uživatele nejedná (Hlídač), paměť o řemeslníkovi zatím nedostane.
+ * patří jednomu členovi firmy, proto ji zdroj dává jen jemu samotnému (zakladatel 10. 11. 2026:
+ * „Ano, jen on sám“).
+ * TODO(#285): Hlídač za žádného uživatele nejedná; paměť člena dostane až přes vybavování.
+ *
+ * Paměť, které platnost vypršela, Bára dál drží; řádek proto říká, dokdy platila, aby ji nebrala
+ * jako dnešní.
  *
  * Kdo paměť přes čtecí nástroje dostane, říkají režimy nástrojů (#843): zákazník ani telefon ne.
  *
@@ -42,9 +46,8 @@ final readonly class MemoriesRecordKind implements RecordKind
 
     private const string KIND = 'kind';
 
-    /** Filtr => sloupec, podle kterého zužuje. */
+    /** Filtr => sloupec, podle kterého zužuje; člověka zužuje {@see filtered()} i přes jeho zakázky. */
     private const array COLUMNS = [
-        FilterSchema::PERSON => 'person_id',
         FilterSchema::JOB => 'job_id',
         self::SUBJECT => 'subject_type',
         self::KIND => 'kind',
@@ -57,13 +60,13 @@ final readonly class MemoriesRecordKind implements RecordKind
 
     public function section(): string
     {
-        return 'notebook';
+        return 'agreements';
     }
 
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Člověk, o kterém paměť je.'),
+            FilterSchema::PERSON => FilterSchema::reference('Člověk, o kterém paměť je; přijdou i paměti o zakázkách, kde je zákazníkem.'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, o které paměť je.'),
             self::SUBJECT => FilterSchema::oneOf(array_column(MemorySubject::cases(), 'value'), 'O kom nebo o čem paměť je: person o člověku, job o zakázce, tradesman o řemeslníkovi samotném, none bez vazby.'),
             self::KIND => FilterSchema::oneOf(array_column(MemoryKind::cases(), 'value'), 'Co je paměť zač: fact fakt, preference jak to kdo chce, vocabulary slovo, které řemeslník používá.'),
@@ -139,7 +142,14 @@ final readonly class MemoriesRecordKind implements RecordKind
     private function filtered(Builder $records, RecordQuery $query, Timezone $timezone): Builder
     {
         [$from, $until] = $query->period($timezone);
+        $person = $query->filter(FilterSchema::PERSON);
 
+        // „Co jsem si poznamenal ke Svobodovi“ je i to, co Bára ví o jeho zakázkách (návrh §4.2).
+        if ($person !== null) {
+            $records->where(fn (Builder $about) => $about
+                ->where('person_id', $person)
+                ->orWhereHas('job', fn (Builder $jobs) => $jobs->where('customer_person_id', $person)));
+        }
         foreach (self::COLUMNS as $filter => $column) {
             if ($query->filter($filter) !== null) {
                 $records->where($column, $query->filter($filter));
@@ -176,14 +186,25 @@ final readonly class MemoriesRecordKind implements RecordKind
         return $subject;
     }
 
-    /** Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je. */
+    /** Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li platnost. */
     private function row(Memory $memory, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
-            $memory->person?->shownName() ?? $memory->job?->title,
+            implode(', ', array_filter([$memory->person?->shownName() ?? $memory->job?->title, $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at?->toImmutable()->setTimezone($timezone->name),
         );
+    }
+
+    /** Dokdy paměť platí, nebo že už neplatí; `null` u paměti bez omezené platnosti. */
+    private function validity(Memory $memory, Timezone $timezone): ?string
+    {
+        if ($memory->valid_until === null) {
+            return null;
+        }
+        $until = $memory->valid_until->setTimezone($timezone->name)->format('j. n. Y H:i');
+
+        return $memory->valid_until->isPast() ? "platilo do {$until}, už neplatí" : "platí do {$until}";
     }
 }

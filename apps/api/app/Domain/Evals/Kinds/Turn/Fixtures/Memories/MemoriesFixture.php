@@ -6,14 +6,12 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\People\SeededPeople;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Memories\MemorySubject;
-use App\Domain\People\Identifiers\InvalidIdentifier;
-use App\Domain\People\PersonLookup;
-use App\Support\Tenancy\CompanyContext;
 use Closure;
 use LogicException;
 use RuntimeException;
@@ -33,7 +31,7 @@ final readonly class MemoriesFixture implements Fixture
 {
     public function __construct(
         private Actions $actions,
-        private PersonLookup $people,
+        private SeededPeople $people,
     ) {}
 
     public function name(): string
@@ -79,12 +77,6 @@ final readonly class MemoriesFixture implements Fixture
 
     private function person(TurnWorld $world, string $phone): string
     {
-        try {
-            $personId = CompanyContext::run($world->companyId, fn () => $this->people->byIdentifier('phone', $phone)?->id);
-        } catch (InvalidIdentifier $invalid) {
-            throw new RuntimeException("Telefon paměti z `fixtures.memories` není platný: {$invalid->getMessage()}", previous: $invalid);
-        }
-
-        return $personId ?? throw new RuntimeException("Paměť z `fixtures.memories` je o člověku s telefonem {$phone}, kterého `fixtures.people` neznají.");
+        return $this->people->idByPhone($world, $phone, 'paměti z `fixtures.memories`') ?? throw new RuntimeException("Paměť z `fixtures.memories` je o člověku s telefonem {$phone}, kterého `fixtures.people` neznají.");
     }
 }

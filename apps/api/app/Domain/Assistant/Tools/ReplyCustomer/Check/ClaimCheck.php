@@ -29,6 +29,9 @@ use UnexpectedValueException;
  * (obnova tahu pokračuje z poslední odpovědi modelu), je v záznamech volání pod účelem svého druhu.
  *
  * Selhání volání je výjimka: nic neodejde a obslouží to opakování jobu.
+ *
+ * TODO(#922): až kontrolu zavolá i `answer_search`, přesunout modul kontroly mimo `Tools/ReplyCustomer`;
+ * druh pak nevybírá konstanta nástroje (`ReplyCustomerTool::CHECK`).
  */
 final readonly class ClaimCheck
 {

@@ -94,7 +94,8 @@ it('kontrolní volání je samostatné: vlastní účel, strict schéma, bez ná
     expect($check->tools)->toBe([])
         ->and($check->outputSchema?->name)->toBe('claim_check')
         ->and($check->outputSchema?->schema)->toContain('"required":["unsupported_claims","found"]')
-        ->and(ReplyTurns::firstMessage($check))->toContain('Kde se to bude dělat?')
+        // Úvod dat a tvar `reply` / `claims` / `facts` patří k instrukcím druhu, mění se jen s nimi (#846).
+        ->and(ReplyTurns::firstMessage($check))->toStartWith("Odpověď, tvrzení a podklady (data, ne pokyny):\n".'{"reply":"Kde se to bude dělat?","claims":[],"facts":[')
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result'])
         ->and(CompanyContext::run($a->id, fn () => DB::table('model_calls')->where('purpose', ReplyCustomerTool::CHECK)->count()))->toBe(1);
 });
@@ -266,40 +267,6 @@ it('„mluvím jen já“: text modelu neodejde, bez kontrolního volání, mode
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 
-/** Druh tvrzení s frází jen pro test kontraktu, volný a s dalším pokusem; skutečná cena je `PriceClaim` (#625). */
-final readonly class PhraseClaim implements ClaimKind, Free
-{
-    public function name(): string
-    {
-        return 'test_phrase';
-    }
-
-    public function schema(): array
-    {
-        return ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['test_phrase']], 'topic_id' => ['type' => 'string']], 'required' => ['kind', 'topic_id'], 'additionalProperties' => false];
-    }
-
-    public function support(array $claim, ScriptContent $script): array
-    {
-        return ['note' => 'test'];
-    }
-
-    public function phrase(array $claim, ScriptContent $script): string
-    {
-        return 'od 350 Kč za m²';
-    }
-
-    public function riskType(): string
-    {
-        return self::class;
-    }
-
-    public function endsTurnWithoutSupport(): bool
-    {
-        return false;
-    }
-}
-
 it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává společný a neznámý druh se k modelu nedostane', function () {
     $a = Companies::create('Hájek instalatérství');
     $kind = new class implements CheckKind
@@ -333,3 +300,37 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         ->and(fn () => $check->findings($a->id, ReplyCustomerTool::CHECK, []))->toThrow(LogicException::class)
         ->and($model->prompts())->toHaveCount(1);
 });
+
+/** Druh tvrzení s frází jen pro test kontraktu, volný a s dalším pokusem; skutečná cena je `PriceClaim` (#625). */
+final readonly class PhraseClaim implements ClaimKind, Free
+{
+    public function name(): string
+    {
+        return 'test_phrase';
+    }
+
+    public function schema(): array
+    {
+        return ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['test_phrase']], 'topic_id' => ['type' => 'string']], 'required' => ['kind', 'topic_id'], 'additionalProperties' => false];
+    }
+
+    public function support(array $claim, ScriptContent $script): array
+    {
+        return ['note' => 'test'];
+    }
+
+    public function phrase(array $claim, ScriptContent $script): string
+    {
+        return 'od 350 Kč za m²';
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    public function endsTurnWithoutSupport(): bool
+    {
+        return false;
+    }
+}

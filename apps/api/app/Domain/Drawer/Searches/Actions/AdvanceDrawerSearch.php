@@ -10,22 +10,23 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearchState;
 
 /**
  * Posune hledání v šuplíku (#896): za běhu zapíše, kde Bára zrovna hledá ({@see status()}), na
- * konci její větu ({@see answered()}), nebo že to nedohledala ({@see failed()}). Jiný zápis složit
+ * konci její větu a záznamy, ze kterých ji má ({@see answered()}, #845), nebo že to nedohledala
+ * ({@see failed()}). Jiný zápis složit
  * nejde. Hledání, které už skončilo nebo ho řemeslník zrušil, nechá být a vrátí, jak na tom je:
  * opakovaný nebo pozdní zápis nepřepíše odpověď, kterou řemeslník vidí, ani zrušené hledání.
  *
  * Zapisuje jen Bára za toho, kdo se ptal (`Actor::assistantFor` vlastníka hledání), v jeho
  * `UserContext` (RLS `company_user_owner`); bez něj hledání nenajde.
  *
- * Věta i text stavu můžou jmenovat lidi a jako vstup příkazu jsou i v `action_invocations.input`,
- * bez vazby na člověka (ADR 0040).
+ * Věta, text stavu i řádky záznamů můžou jmenovat lidi a jako vstup příkazu jsou i v
+ * `action_invocations.input`, bez vazby na člověka (ADR 0040).
  * TODO(#296): výmaz člověka rediguje i odpovědi hledání a vstupy téhle akce.
- * TODO(#845): s nástrojem `answer_search` ponese odpověď i záznamy pod větou.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do šuplíku řemeslníka nesahá
  * nikdy (`CustomerNever`).
@@ -45,6 +46,12 @@ final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
         public DrawerSearchState $state,
         /** Text stavu, nebo věta odpovědi; větu, že to nedohledala, skládá akce sama. */
         public ?string $text,
+        /**
+         * Řádky záznamů pod větou ({@see RecordRow::toArray()}), jak je při podání přečetl registr.
+         *
+         * @var list<array<string, mixed>>
+         */
+        public array $records = [],
     ) {}
 
     /** Bára napsala, kde zrovna hledá. */
@@ -53,10 +60,14 @@ final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
         return new self($searchId, $turnId, DrawerSearchState::Searching, $text);
     }
 
-    /** Bára odpověděla větou. */
-    public static function answered(string $searchId, string $turnId, string $sentence): self
+    /**
+     * Bára odpověděla větou; `$records` jsou záznamy, ze kterých ji má, a jdou pod ni.
+     *
+     * @param  list<array<string, mixed>>  $records
+     */
+    public static function answered(string $searchId, string $turnId, string $sentence, array $records = []): self
     {
-        return new self($searchId, $turnId, DrawerSearchState::Done, $sentence);
+        return new self($searchId, $turnId, DrawerSearchState::Done, $sentence, $records);
     }
 
     /** Bára to nedohledala: řemeslník dostane větu, ať to zkusí říct jinak. */
@@ -88,7 +99,7 @@ final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
             $search->status_text = $this->text;
         } else {
             $search->state = $this->state;
-            $search->answer = ['sentence' => $this->text ?? self::fallbackSentence(app(AssistantPersonas::class)->of($context->companyId())), 'records' => []];
+            $search->answer = ['sentence' => $this->text ?? self::fallbackSentence(app(AssistantPersonas::class)->of($context->companyId())), 'records' => $this->records];
         }
         $search->save();
 

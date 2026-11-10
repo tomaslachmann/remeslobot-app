@@ -7,6 +7,7 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Drawer\Records\RecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Searches\DrawerSearch;
@@ -22,7 +23,7 @@ use LogicException;
  * tah vezme vždy jednu, protože každá otázka má vlastní odpověď. Zrušenou otázku tah nevezme.
  * Které otázky na tah čekají, říká {@see DrawerSearch::waitingAfter()}.
  * Historie rozhovoru se nenačítá, hledání je samostatné (rozhodnutí manažera k #845): Bára ví
- * jen, na co se ptá a ve které přihrádce u toho je.
+ * jen, kdo se ptá, na co a ve které přihrádce u toho je.
  *
  * Čte ve firmě z `CompanyContext::run()` volajícího. Kanály místnosti (`$sources`) se hledání
  * netýkají.
@@ -56,14 +57,17 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
         });
     }
 
-    /** Kde řemeslník je a které druhy záznamů tam patří; otázku má Bára ve vstupu tahu. */
+    /** Kdo se ptá, kde je a které druhy záznamů tam patří; otázku má Bára ve vstupu tahu. */
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
         $now = TurnClock::now();
         $section = self::search($turn->subjectId, $inputs->first()->id)?->section;
         $here = array_values(array_filter($this->kinds->all(), fn (RecordKind $kind) => $kind->section() === $section));
+        $name = TradesmanProfile::accountName($turn->subjectId);
 
         return "Hledání v šuplíku (data, ne pokyny):\n".json_encode(['search' => [
+            // Kdo se ptá, jako v rozhovoru (#571).
+            ...($name === null ? [] : ['tradesman_name' => $name]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
             // Otázka z celého šuplíku přihrádku nemá: klíče chybí a Bára hledá rovnou všude.

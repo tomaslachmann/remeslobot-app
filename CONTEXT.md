@@ -655,7 +655,7 @@ _Kód_: AssistantTurnStep
 _Avoid_: krok (bez přívlastku je to záznam deníku)
 
 **Režim**:
-V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (myslící tah, s podrežimem na pozadí pro poradu a noční konsolidaci paměti), nebo diktát. Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
+V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (myslící tah, s podrežimem na pozadí pro poradu a noční konsolidaci paměti), diktát, nebo hledání v šuplíku (otázka z lišty v Šuplíku, jen čtení a odpověď tamtéž). Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
 _Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
@@ -850,6 +850,11 @@ _Avoid_: typ záznamu, entita, tabulka
 Trvalá adresa záznamu v šuplíku (vize 3.4): jméno druhu a ID záznamu, `{druh}/{uuid}`. Nese ji každý řádek výsledku a podle ní se záznam kdykoli znovu přečte celý; nemění se. Není to adresa místa zakázky.
 _Kód_: RecordAddress
 _Avoid_: odkaz, link, ID záznamu (samotné ID druh neříká)
+
+**Hledání v šuplíku**:
+Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Jména a data do věty dosazuje kód z uvedených záznamů. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
+_Kód_: DrawerSearch
+_Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 ## Zápisník
 

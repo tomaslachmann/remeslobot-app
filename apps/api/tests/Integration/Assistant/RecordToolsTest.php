@@ -112,7 +112,7 @@ it('„co mám u Dvořáka“: hledání podle příjmení zákazníka najde jeh
     // Název zakázky ani adresa jméno nenesou: zakázku najde jen jméno jejího zákazníka.
     expect(array_column($everywhere['items'], 'address'))->toBe(["people/{$dvorak->customerId}", "jobs/{$dvorak->jobId}"])
         ->and($everywhere['items'][1])->toMatchArray(['kind' => 'jobs', 'title' => 'Koupelna Vinohrady', 'subtitle' => 'Jan Dvořák'])
-        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0])
+        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0, 'memories' => 0])
         // Bez diakritiky i s překlepem, stejně jako hledání lidí.
         ->and(array_column($search($scene, ['query' => 'dvorak', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
         ->and(array_column($search($scene, ['query' => 'Dvořk', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])

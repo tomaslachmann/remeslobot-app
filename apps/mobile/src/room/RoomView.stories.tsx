@@ -25,8 +25,8 @@ const room: Room = {
     identifier: '+420 777 123 456',
   },
   jobs: [
-    { id: floor, title: 'Podlaha 2026' },
-    { id: bathroom, title: 'Koupelna 2024' },
+    { id: floor, title: 'Podlaha 2026', site: { address: 'Dlouhá 12, Kolín', verified: false } },
+    { id: bathroom, title: 'Koupelna 2024', site: { address: 'U Hřiště 3, Kutná Hora', verified: true } },
   ],
   channels: ['sms'],
   reply_channel: 'sms',

@@ -3,10 +3,9 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Worker\TurnWorker;
-use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
 
 /**
@@ -24,7 +23,7 @@ final readonly class HoldScene
 
     public const string NO_WORKER = 'Firma má víc členů a není jasné, kdo termín udělá. Nic se nepodrželo; termín domluví řemeslník.';
 
-    public const string NOT_OPEN_JOB = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti. Nic se nepodrželo; přečti je nástrojem list_open_jobs a pošli ID odtud, nebo job_id null pro novou poptávku.';
+    public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Nic se nepodrželo; přečti je nástrojem list_open_jobs a pošli ID odtud, nebo job_id null pro novou poptávku.';
 
     private function __construct(
         public string $customerId,
@@ -47,11 +46,11 @@ final readonly class HoldScene
         if ($worker === null) {
             return self::NO_WORKER;
         }
-        $open = array_map(fn (Job $job) => $job->id, app(JobLookup::class)->forPerson($customerId));
-        if ($request->jobId !== null && ! in_array(strtolower($request->jobId), $open, true)) {
+        $jobId = $request->jobId === null ? null : app(CustomerJobs::class)->openId($customerId, $request->jobId);
+        if ($request->jobId !== null && $jobId === null) {
             return self::NOT_OPEN_JOB;
         }
 
-        return new self($customerId, $worker, $request->jobId === null ? null : strtolower($request->jobId), TurnChannel::of($turn));
+        return new self($customerId, $worker, $jobId, TurnChannel::of($turn));
     }
 }

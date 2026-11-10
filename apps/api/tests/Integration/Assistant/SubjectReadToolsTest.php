@@ -88,8 +88,8 @@ it('list_open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v oba
 
     expect(json_decode($outcome->text, true)['source'])->toBe(OpenJobsTool::NAME)
         ->and(readBody($outcome))->toBe([
-            ['id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'status' => 'enquiry'],
-            ['id' => $later, 'title' => 'Nová dlažba', 'status' => 'enquiry'],
+            ['id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'status' => 'enquiry', 'has_address' => false],
+            ['id' => $later, 'title' => 'Nová dlažba', 'status' => 'enquiry', 'has_address' => false],
         ])
         ->and($outcome->text)->not->toContain($other->jobId);
 });
@@ -119,6 +119,7 @@ it('get_job_status vrátí zakázku zákazníka tahu v tvaru list_open_jobs jen 
             'id' => $scene->jobId,
             'title' => 'Koupelna Nováková',
             'status' => 'enquiry',
+            'has_address' => false,
             'appointments' => [[
                 'id' => $appointment,
                 'state' => $scene->load($appointment)->state->value,

@@ -1,17 +1,17 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '@/ui/theme';
-import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
+import { HeaderPill, type HeaderPillAction } from '@/ui/headers/pill/HeaderPill';
 
 type Props = {
   title: string;
-  /** Jedna věta, co tu najdeš („62 faktur a nabídek od března.“). */
-  lead: string;
+  /** Jedna věta, co tu najdeš („62 faktur a nabídek od března.“); přihrádka (návrh 11) ji nemá. */
+  lead?: string;
   /** Pilulka Zpět s názvem stránky, kam se vracíš („Zpět k Báře“); skládá ho volající. */
-  back: { label: string; onPress: () => void };
+  back: Omit<HeaderPillAction, 'kind'>;
 };
 
 /**
- * Hlavička stránky Šuplíku (návrh „Hlavička stránky“): pilulka Zpět, nadpis 34 a jedna věta.
+ * Hlavička stránky Šuplíku (návrh „Hlavička stránky“): pilulka Zpět, nadpis 34 a nejvýš jedna věta.
  * Nadpis čtečka ohlásí jako nadpis.
  */
 export function PageHeader({ title, lead, back }: Props) {
@@ -22,7 +22,7 @@ export function PageHeader({ title, lead, back }: Props) {
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
-        <Text style={styles.lead}>{lead}</Text>
+        {lead === undefined ? null : <Text style={styles.lead}>{lead}</Text>}
       </View>
     </View>
   );

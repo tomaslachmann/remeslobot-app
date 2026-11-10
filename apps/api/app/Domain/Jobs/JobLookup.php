@@ -56,6 +56,36 @@ final readonly class JobLookup
     }
 
     /**
+     * Poptávky zákazníků `$personIds`, které už mají místo realizace, od nejstarší: pro kartu návrhu,
+     * na které řemeslník o zákazníkovi rozhoduje (#867). Čte ve firmě z `CompanyContext::run()`.
+     *
+     * @param  array<array-key, string>  $personIds
+     * @return array<string, list<Job>> podle ID zákazníka; zákazník bez takové poptávky chybí
+     */
+    public function enquiriesWithSite(array $personIds): array
+    {
+        $personIds = array_values(array_unique(array_filter($personIds, fn (string $id) => Str::isUuid($id))));
+        if ($personIds === []) {
+            return [];
+        }
+        $jobs = Job::query()
+            ->whereIn('customer_person_id', $personIds)
+            ->where('status', JobStatus::Enquiry->value)
+            ->whereNotNull('job_site_address')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+        $found = [];
+        foreach ($jobs as $job) {
+            if ($job->site() !== null) {
+                $found[$job->customer_person_id][] = $job;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * Zakázka člověka (i uzavřená) ve firmě z `CompanyContext::run()`, nebo `null`, když taková
      * není nebo patří jinému člověku: čtení za zákazníka nikdy neprozradí cizí zakázku.
      */

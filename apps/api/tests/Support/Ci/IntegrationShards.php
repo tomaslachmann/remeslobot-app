@@ -28,15 +28,16 @@ final readonly class IntegrationShards
         }
         $target = $tests ?? ['--testsuite=Integration'];
         $expected = $this->listed($target);
-        $total = count($this->ports);
+        $parts = $this->parts($tests);
+        $total = count($parts);
 
         $processes = [];
-        foreach ($this->ports as $index => $port) {
+        foreach ($parts as $index => $part) {
             $shard = $index + 1;
             $process = new BoundedProcess(
-                [PHP_BINARY, 'vendor/bin/pest', ...$target, "--shard={$shard}/{$total}", '--compact', "--log-junit={$this->report($shard)}"],
+                [PHP_BINARY, 'vendor/bin/pest', ...$part, '--compact', "--log-junit={$this->report($shard)}"],
                 null,
-                ['DB_PORT' => (string) $port],
+                ['DB_PORT' => (string) $this->ports[$index]],
             );
             // Část trvá minuty a mez jí dává `timeout-minutes` jobu.
             $process->setTimeout(null);
@@ -57,6 +58,23 @@ final readonly class IntegrationShards
         }
 
         return $this->verifyComplete($expected, $total);
+    }
+
+    /**
+     * Argumenty Pestu pro každou část. Celou sadu dělí `--shard`. Vybrané soubory se rozdají
+     * ručně: část, na kterou při `--shard` nevyjde žádný soubor, pustí celý cíl znovu.
+     *
+     * @param  list<string>|null  $tests
+     * @return list<list<string>>
+     */
+    private function parts(?array $tests): array
+    {
+        $total = count($this->ports);
+        if ($tests === null) {
+            return array_map(fn (int $shard) => ['--testsuite=Integration', "--shard={$shard}/{$total}"], range(1, $total));
+        }
+
+        return array_chunk($tests, (int) ceil(count($tests) / $total));
     }
 
     private function report(int $shard): string

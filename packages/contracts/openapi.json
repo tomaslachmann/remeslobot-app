@@ -920,6 +920,44 @@
                 }
             }
         },
+        "/companies/{company}/drawer": {
+            "get": {
+                "operationId": "companies.drawer.show",
+                "description": "`recent_days` jsou nejv\u00fd\u0161 t\u0159i posledn\u00ed dny, kdy v rozhovoru \u0159emesln\u00edka byla n\u011bjak\u00e1 v\u011bc, od\nnejnov\u011bj\u0161\u00edho a v\u010detn\u011b dne\u0161ka (`today`, den firmy v jej\u00edm p\u00e1smu); den bez v\u011bc\u00ed se p\u0159esko\u010d\u00ed.\n`line` je \u0159\u00e1dek dne pro \u0159emesln\u00edka: \u201eDnes \u00b7 11 v\u011bc\u00ed\u201c u dne\u0161ka, jinak \u201est\u0159eda \u00b7 9 v\u011bc\u00ed\u201c.\n`sections` je dev\u011bt p\u0159ihr\u00e1dek v po\u0159ad\u00ed, kter\u00e9 se nikdy samo nem\u011bn\u00ed: aplikace je kresl\u00ed tak,\njak p\u0159i\u0161ly, a ne\u0159ad\u00ed je.",
+                "summary": "Vstup do \u0161upl\u00edku: posledn\u00ed dny po jednom \u0159\u00e1dku a p\u0159ihr\u00e1dky v pevn\u00e9m po\u0159ad\u00ed",
+                "tags": [
+                    "Drawer"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",
@@ -3203,6 +3241,64 @@
                 ],
                 "title": "DocumentViewRequest"
             },
+            "DrawerDayResource": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string"
+                    },
+                    "things": {
+                        "type": "integer"
+                    },
+                    "line": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "date",
+                    "things",
+                    "line"
+                ],
+                "title": "DrawerDayResource"
+            },
+            "DrawerResource": {
+                "type": "object",
+                "properties": {
+                    "today": {
+                        "type": "string"
+                    },
+                    "recent_days": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerDayResource"
+                        }
+                    },
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerSectionResource"
+                        }
+                    }
+                },
+                "required": [
+                    "today",
+                    "recent_days",
+                    "sections"
+                ],
+                "title": "DrawerResource"
+            },
+            "DrawerSectionResource": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "title": "DrawerSectionResource"
+            },
             "EconomicActivityResource": {
                 "type": "object",
                 "properties": {
@@ -3745,6 +3841,44 @@
                         ],
                         "additionalProperties": false,
                         "description": "\u010clov\u011bk m\u00edstnosti `room_id`, ve stejn\u00e9m tvaru jako `person` u m\u00edstnosti. Chyb\u00ed u n\u00e1vrhu bez m\u00edstnosti a u m\u00edstnosti bez \u010dlov\u011bka: kdy\u017e `room_id` je a `customer` chyb\u00ed, jde o nezn\u00e1m\u00e9ho ze skryt\u00e9ho \u010d\u00edsla."
+                    },
+                    "job_sites": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "site": {
+                                    "type": "object",
+                                    "properties": {
+                                        "address": {
+                                            "type": "string"
+                                        },
+                                        "verified": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "address",
+                                        "verified"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "title",
+                                "site"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "description": "Zak\u00e1zky, jejich\u017e m\u00edsto realizace karta uk\u00e1\u017ee. U n\u00e1vrhu s term\u00ednem (`appointments`) je to zak\u00e1zka toho term\u00ednu v jak\u00e9mkoli stavu, pokud m\u00edsto m\u00e1; popt\u00e1vky z\u00e1kazn\u00edka se k n\u00ed nep\u0159id\u00e1vaj\u00ed. U n\u00e1vrhu bez term\u00ednu jsou to popt\u00e1vky \u010dlov\u011bka `customer`, kter\u00e9 u\u017e m\u00edsto realizace maj\u00ed, od nejstar\u0161\u00ed. `site` je ve stejn\u00e9m tvaru jako u zak\u00e1zky v m\u00edstnosti: `address` je text, jak ho \u0159ekl z\u00e1kazn\u00edk nebo zapsal \u0159emesln\u00edk, `verified` \u0159\u00edk\u00e1, jestli ho potvrdil n\u00e1vrh geocodingu. Chyb\u00ed, kdy\u017e \u017e\u00e1dn\u00e1 takov\u00e1 zak\u00e1zka nen\u00ed."
                     },
                     "supersedes_id": {
                         "type": "string",
@@ -4407,6 +4541,21 @@
                     },
                     "title": {
                         "type": "string"
+                    },
+                    "site": {
+                        "type": "object",
+                        "properties": {
+                            "address": {
+                                "type": "string"
+                            },
+                            "verified": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "address",
+                            "verified"
+                        ]
                     }
                 },
                 "required": [

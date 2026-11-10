@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
+use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -28,7 +29,7 @@ use Tests\Support\Risk\RiskTool;
  * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
- * `relay_customer_note`, `create_enquiry` (#445) a `save_customer_contact` (#804).
+ * `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804) a `save_job_address` (#866).
  */
 
 /**
@@ -66,7 +67,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'search_records', 'withdraw_proposal'],
-    'customer' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'skip_customer_reply'],
+    'customer' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note'],
     'watcher' => ['ask_tradesman', 'get_record', 'list_records', 'search_records'],
     'dictation' => [],
@@ -92,7 +93,7 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
     expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
 });
 
-it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry a save_customer_contact', function () {
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen relay_customer_note, create_enquiry, save_customer_contact a save_job_address', function () {
     $tools = app(TurnTools::class);
     $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
@@ -100,9 +101,9 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
     ));
 
     // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `relay_customer_note` (G3)
-    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804) jen v režimu zákazník.
+    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804) a místo realizace `save_job_address` (#866) jen v režimu zákazník.
     expect(ToolClasses::customerViolations($tools))->toBe([])
-        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME, SaveCustomerContactTool::NAME])
+        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME, SaveCustomerContactTool::NAME, SaveJobAddressTool::NAME])
         ->and($writeInternal(AssistantMode::Phone))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME]);
 });
 
@@ -122,7 +123,7 @@ it('čtení šuplíku je třída čtení a není v žádném režimu zákazníka
 })->with(['search_records', 'list_records', 'get_record']);
 
 it('ask_tradesman i ask_for_decision jsou třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function (string $tool) {
-    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note`, `create_enquiry` (#445) a `save_customer_contact` (#804).
+    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804) a `save_job_address` (#866).
     expect(ToolClasses::of(app(TurnTools::class)->get($tool)))->toBe('ask');
 })->with([AskTradesmanTool::NAME, AskForDecisionTool::NAME]);
 

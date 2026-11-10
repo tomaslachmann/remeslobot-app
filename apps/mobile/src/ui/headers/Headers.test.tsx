@@ -46,6 +46,16 @@ it('hlavička stránky: pilulka Zpět nese název, kam se vracíš, a vrátí ta
   expect(goBack).toHaveBeenCalledTimes(1);
 });
 
+it('hlavička stránky bez věty ukáže jen pilulku a nadpis; pilulka může nést kratší text, než čte čtečka', async () => {
+  const goBack = vi.fn();
+  const header = await renderNative(<PageHeader title="Lidé" back={{ label: 'Zpět do šuplíku', title: 'Šuplík', onPress: goBack }} />);
+  await tap(buttonNamed(header, 'Zpět do šuplíku'));
+
+  expect(textsOf(header)).toEqual(['Šuplík', 'Lidé']);
+  expect(headersOf(header)).toEqual(['Lidé']);
+  expect(goBack).toHaveBeenCalledTimes(1);
+});
+
 it('hlavička detailu ukáže avatar, jméno jako nadpis a kontext; obě akce zavolají každá svou', async () => {
   const [call, room] = [vi.fn(), vi.fn()];
   const header = await renderNative(

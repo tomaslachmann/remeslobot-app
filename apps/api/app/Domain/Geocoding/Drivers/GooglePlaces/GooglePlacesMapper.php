@@ -4,6 +4,7 @@ namespace App\Domain\Geocoding\Drivers\GooglePlaces;
 
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\GeocodedPlace;
+use App\Domain\Location\GeoPoint;
 
 /** Překlad odpovědí Google Places (New) do výsledků portu. Bez sítě a bez stavu. */
 final class GooglePlacesMapper
@@ -56,8 +57,7 @@ final class GooglePlacesMapper
             postalCode: $parts['postal_code'] ?? null,
             region: $parts['administrative_area_level_1'] ?? null,
             country: $parts['country_short'] ?? $parts['country'] ?? null,
-            latitude: (float) $latitude,
-            longitude: (float) $longitude,
+            point: new GeoPoint((float) $latitude, (float) $longitude),
         );
     }
 

@@ -11,6 +11,7 @@ use App\Http\Requests\Proposals\AnswerRequest;
 use App\Http\Resources\Proposals\AnsweredProposalResource;
 use App\Http\Resources\Proposals\CancelledProposalResource;
 use App\Http\Resources\Proposals\OpenProposalsResource;
+use App\Http\Resources\Proposals\ProposalCards;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\JsonResponse;
@@ -27,9 +28,9 @@ final class ProposalController extends Controller
      *
      * Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat.
      */
-    public function index(Proposals $proposals): OpenProposalsResource
+    public function index(Proposals $proposals, ProposalCards $cards): OpenProposalsResource
     {
-        return new OpenProposalsResource($proposals->waiting());
+        return new OpenProposalsResource($cards->of($proposals->waiting()));
     }
 
     /**

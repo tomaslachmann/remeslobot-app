@@ -35,3 +35,6 @@ export const Design: Story = {
 };
 
 export const Playground: Story = { name: 'Jeden den' };
+
+/** Řádek, který zatím nemá kam vést: bez šipky, jen se čte. */
+export const Readable: Story = { name: 'Jen ke čtení', args: { onPress: undefined } };

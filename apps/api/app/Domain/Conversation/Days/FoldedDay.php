@@ -21,8 +21,12 @@ final readonly class FoldedDay
     /** Řádek pro řemeslníka: „středa · 9 věcí“. Den v týdnu plyne z kalendáře, ne z pásma. */
     public function line(): string
     {
-        $weekday = SpokenTime::weekday(CarbonImmutable::parse((string) $this->date, 'UTC'));
+        return $this->lineNamed(SpokenTime::weekday(CarbonImmutable::parse((string) $this->date, 'UTC')));
+    }
 
-        return $weekday.' · '.trans_choice(':count věc|:count věci|:count věcí', $this->things, [], 'cs');
+    /** Řádek se dnem pojmenovaným jinak než dnem v týdnu: „Dnes · 11 věcí“ na vstupu do šuplíku (#287). */
+    public function lineNamed(string $day): string
+    {
+        return $day.' · '.trans_choice(':count věc|:count věci|:count věcí', $this->things, [], 'cs');
     }
 }

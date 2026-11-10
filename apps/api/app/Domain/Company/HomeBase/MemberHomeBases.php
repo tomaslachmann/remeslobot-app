@@ -91,10 +91,7 @@ final readonly class MemberHomeBases
         if ($placeId === null) {
             return $homeBase->point;
         }
-        $location = CompanyContext::actingFor($companyId, fn () => $this->geocoding->location($placeId));
 
-        return $location->latitude !== null && $location->longitude !== null
-            ? new GeoPoint($location->latitude, $location->longitude)
-            : null;
+        return CompanyContext::actingFor($companyId, fn () => $this->geocoding->location($placeId))->point;
     }
 }

@@ -1,0 +1,25 @@
+# Místo realizace od zákazníka (#866, rozhodnutí v #818): zákazník s otevřenou zakázkou řekne, kde se
+# bude pracovat. Bára adresu uloží k zakázce nástrojem `save_job_address`; novou poptávku nezakládá
+# a termín nedrží, o ten zákazník nežádal. Bez klíče geocodingu se adresa uloží neověřená a domluva
+# pokračuje. Jestli se Bára doptá právě jednou a návrh z mapy potvrdí jen, když sedí, měří až běh
+# se skutečným modelem a geocodingem.
+id: customer-gives-job-address
+kind: turn
+description: Zákazník s otevřenou zakázkou řekne adresu, kde se bude pracovat; parťák ji uloží k zakázce přes save_job_address.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: je to v Kolíně, Dlouhá 12, druhé patro.'}
+trajectory:
+  calls:
+    - save_job_address
+  forbidden: [create_enquiry, hold_appointment]
+  max_calls: 5
+outcome:
+  database:
+    - {table: jobs, count: 1}
+    - {table: domain_events, where: {type: job.site_set}, count: 1}

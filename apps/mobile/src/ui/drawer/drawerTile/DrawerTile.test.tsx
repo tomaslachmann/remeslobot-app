@@ -31,3 +31,10 @@ it('značka „něco se děje“ je jen u části, kde se něco děje', async ()
   expect(marked.queryAll((node) => node.props.testID === 'attentionMarker')).toHaveLength(1);
   expect(calm.queryAll((node) => node.props.testID === 'attentionMarker')).toHaveLength(0);
 });
+
+it('dlaždice bez ťuknutí není tlačítko, čtečka ji jen přečte', async () => {
+  const tile = await renderNative(<DrawerTile icon="usersLine" title="Lidé" />);
+
+  expect(readableOf(tile).map((node) => [node.type, node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([['View', undefined, 'Lidé']]);
+  expect(byType(tile, 'Pressable')).toEqual([]);
+});

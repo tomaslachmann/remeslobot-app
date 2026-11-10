@@ -307,6 +307,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vstup do šuplíku: poslední dny po jednom řádku a přihrádky v pevném pořadí
+         * @description `recent_days` jsou nejvýš tři poslední dny, kdy v rozhovoru řemeslníka byla nějaká věc, od
+         *     nejnovějšího a včetně dneška (`today`, den firmy v jejím pásmu); den bez věcí se přeskočí.
+         *     `line` je řádek dne pro řemeslníka: „Dnes · 11 věcí“ u dneška, jinak „středa · 9 věcí“.
+         *     `sections` je devět přihrádek v pořadí, které se nikdy samo nemění: aplikace je kreslí tak,
+         *     jak přišly, a neřadí je.
+         */
+        get: operations["companies.drawer.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -947,6 +971,22 @@ export interface components {
             version: string;
             hash: string;
         };
+        /** DrawerDayResource */
+        DrawerDayResource: {
+            date: string;
+            things: number;
+            line: string;
+        };
+        /** DrawerResource */
+        DrawerResource: {
+            today: string;
+            recent_days: components["schemas"]["DrawerDayResource"][];
+            sections: components["schemas"]["DrawerSectionResource"][];
+        };
+        /** DrawerSectionResource */
+        DrawerSectionResource: {
+            name: string;
+        };
         /** EconomicActivityResource */
         EconomicActivityResource: {
             code: string;
@@ -1094,6 +1134,16 @@ export interface components {
                     value: string;
                 }[];
             };
+            /** @description Zakázky, jejichž místo realizace karta ukáže. U návrhu s termínem (`appointments`) je to zakázka toho termínu v jakémkoli stavu, pokud místo má; poptávky zákazníka se k ní nepřidávají. U návrhu bez termínu jsou to poptávky člověka `customer`, které už místo realizace mají, od nejstarší. `site` je ve stejném tvaru jako u zakázky v místnosti: `address` je text, jak ho řekl zákazník nebo zapsal řemeslník, `verified` říká, jestli ho potvrdil návrh geocodingu. Chybí, když žádná taková zakázka není. */
+            job_sites?: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                site: {
+                    address: string;
+                    verified: boolean;
+                };
+            }[];
             /**
              * Format: uuid
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
@@ -1287,6 +1337,10 @@ export interface components {
         RoomJobResource: {
             id: string;
             title: string;
+            site?: {
+                address: string;
+                verified: boolean;
+            };
         };
         /** RoomMessageResource */
         RoomMessageResource: {
@@ -2089,6 +2143,30 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
+        };
+    };
+    "companies.drawer.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
         };
     };
     health: {

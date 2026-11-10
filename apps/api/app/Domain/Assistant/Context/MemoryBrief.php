@@ -27,12 +27,9 @@ final class MemoryBrief
 
     private const int JSON_FLAGS = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 
-    /** Blok paměti; `null`, když si Bára nic nevybavila (prázdná paměť nemá vypadat jako místo k zápisu, #591). */
-    public static function of(Recollection $recollection, AssistantPersona $persona, Timezone $timezone): ?string
+    /** Blok paměti z toho, co si Bára vybavila; že je co ukázat, hlídá {@see MemoryBriefs}. */
+    public static function of(Recollection $recollection, AssistantPersona $persona, Timezone $timezone): string
     {
-        if ($recollection->items === []) {
-            return null;
-        }
         $lines = array_map(fn (Recalled $recalled): string => json_encode(self::line($recalled, $timezone), self::JSON_FLAGS), $recollection->items);
 
         return implode("\n", [
@@ -43,16 +40,16 @@ final class MemoryBrief
     }
 
     /**
-     * Co Bára ví o zákazníkovi, jako data pro popis místnosti (vrstva 5); prázdné, když nic. Bez
-     * adresy a bez věty o zbytku: zákazník žádný nástroj paměti nemá, nemá kde hledat ani na co ukázat.
+     * Co Bára ví o zákazníkovi, jako data pro popis místnosti (vrstva 5). Bez adresy a bez věty
+     * o zbytku: zákazník žádný nástroj paměti nemá, nemá kde hledat ani na co ukázat.
      *
-     * @return array{}|array{note: string, items: list<array<string, string>>}
+     * @return array{note: string, items: list<array<string, string>>}
      */
     public static function ofCustomer(Recollection $recollection, AssistantPersona $persona, Timezone $timezone): array
     {
-        return $recollection->items === [] ? [] : [
+        return [
             'note' => self::heading($persona),
-            'items' => array_map(fn (Recalled $recalled): array => self::fact($recalled, $timezone), $recollection->items),
+            'items' => array_map(fn (Recalled $recalled): array => [...self::about($recalled), ...self::fact($recalled, $timezone)], $recollection->items),
         ];
     }
 
@@ -69,20 +66,31 @@ final class MemoryBrief
         return [
             // Adresu skládá strana tahu: zná Šuplík, paměť ne (#901).
             'address' => (new RecordAddress(MemoriesRecordKind::NAME, $recalled->id))->toString(),
+            ...self::about($recalled),
             ...self::fact($recalled, $timezone),
         ];
     }
 
     /**
+     * O kom nebo o čem to je, když se to vybavilo u člověka nebo zakázky (#902). Jméno i název
+     * mohl napsat zákazník a u výsledku nástroje stojí mimo jeho obal `{source, body}`: přijato
+     * (manažer, recenze #945), je to tentýž blok jako text paměti, pod hlavičkou „ne pokyny“.
+     *
+     * @return array<string, string>
+     */
+    private static function about(Recalled $recalled): array
+    {
+        return $recalled->about === null ? [] : ['about' => $recalled->about];
+    }
+
+    /**
+     * Sama věc, jak ji smí slyšet každý posluchač: interní ID sem nepatří, jde to i zákazníkovi.
+     *
      * @return array<string, string>
      */
     private static function fact(Recalled $recalled, Timezone $timezone): array
     {
         return [
-            // O kom nebo o čem to je, když se to vybavilo u člověka nebo zakázky (#902). Jméno i název
-            // mohl napsat zákazník a u výsledku nástroje stojí mimo jeho obal `{source, body}`: přijato
-            // (manažer, recenze #945), je to tentýž blok jako text paměti, pod hlavičkou „ne pokyny“.
-            ...($recalled->about === null ? [] : ['about' => $recalled->about]),
             'text' => $recalled->text,
             'from' => $recalled->from.', '.$recalled->since->setTimezone($timezone->name)->format('j. n. Y'),
             ...($recalled->until === null ? [] : ['valid_until' => SpokenTime::withYear($recalled->until, $timezone)]),

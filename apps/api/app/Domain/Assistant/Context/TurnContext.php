@@ -56,6 +56,7 @@ final readonly class TurnContext
         private AssistantPersonas $personas,
         private ToneBrief $tone,
         private MemoryRecall $memory,
+        private MemoryBriefs $briefs,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -149,7 +150,7 @@ final readonly class TurnContext
      */
     private function standingMemory(AssistantTurn $turn): array
     {
-        $brief = MemoryBrief::of($this->memory->standing($turn), $this->personas->of($turn->companyId), Company::current()->timezone);
+        $brief = $this->briefs->of($turn->companyId, $this->memory->standing($turn));
 
         return $brief === null ? [] : [PrefixSegment::short($brief)];
     }

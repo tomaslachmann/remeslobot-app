@@ -28,7 +28,7 @@ final readonly class PersonRecall implements RecallSubject
     /** Fakta o zákazníkovi, se kterým Bára mluví; o koho jde a která fakta, hlídá hranice posluchače. */
     public function standing(Builder $held, MemoryAudience $audience): ?Builder
     {
-        return $audience->customerId === null ? null : $held->where('subject_type', MemorySubject::Person->value);
+        return $audience->heldInConversation() ? $held->where('subject_type', MemorySubject::Person->value) : null;
     }
 
     public function touchedBy(Builder $held, string $id): Builder

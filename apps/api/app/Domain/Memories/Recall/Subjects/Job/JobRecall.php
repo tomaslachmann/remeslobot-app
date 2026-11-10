@@ -24,7 +24,7 @@ final readonly class JobRecall implements RecallSubject
     /** Fakta o zakázkách zákazníka, se kterým Bára mluví; které zakázky a která fakta, hlídá hranice posluchače. */
     public function standing(Builder $held, MemoryAudience $audience): ?Builder
     {
-        return $audience->customerId === null ? null : $held->where('subject_type', MemorySubject::Job->value);
+        return $audience->heldInConversation() ? $held->where('subject_type', MemorySubject::Job->value) : null;
     }
 
     public function touchedBy(Builder $held, string $id): Builder

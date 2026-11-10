@@ -118,7 +118,7 @@ final readonly class Recollections
         // O kom nebo o čem paměť je, říká modul jejího subjektu; jádro člověka ani zakázku nezná.
         $memories->loadMissing(array_merge(...array_map(fn (RecallSubject $subject): array => $subject->namedFrom(), $this->subjects->all())));
         // Jméno zaměstnance do rozhovoru se zákazníkem nepatří; že to ví od firmy, věta o původu řekne.
-        $authors = $audience->customerId === null ? $this->authors($memories) : [];
+        $authors = $audience->namesAuthors() ? $this->authors($memories) : [];
         // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
         $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
 
@@ -134,7 +134,7 @@ final readonly class Recollections
                 $memory->created_at,
                 $memory->valid_until,
                 // O zákazníkovi samém Bára před ním nepíše, o kom to je: jméno ví a číslo (člověk bez jména) v jeho kontextu nemá být.
-                $audience->customerId !== null && $memory->person_id === $audience->customerId ? null : $this->subjects->nameOf($memory),
+                $audience->isAboutListener($memory->person_id) ? null : $this->subjects->nameOf($memory),
             );
         })->all());
     }

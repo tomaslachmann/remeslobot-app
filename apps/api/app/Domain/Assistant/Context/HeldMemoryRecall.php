@@ -38,14 +38,14 @@ final readonly class HeldMemoryRecall implements MemoryRecall
     {
         $audience = $this->audience($turn);
 
-        return $audience->customerId === null ? $this->recollections->standing($audience, $turn->startedAt) : new Recollection([], 0);
+        return $audience->heldInConversation() ? new Recollection([], 0) : $this->recollections->standing($audience, $turn->startedAt);
     }
 
     public function standingOfCustomer(AssistantTurn $turn): Recollection
     {
         $audience = $this->audience($turn);
 
-        return $audience->customerId === null ? new Recollection([], 0) : $this->recollections->standing($audience, $turn->startedAt);
+        return $audience->heldInConversation() ? $this->recollections->standing($audience, $turn->startedAt) : new Recollection([], 0);
     }
 
     public function subjects(RecordAddress ...$touched): array

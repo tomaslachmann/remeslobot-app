@@ -633,6 +633,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/memories/{memory}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vrátí, co se Bára naučila: paměť zapomene (#286)
+         * @description Je to totéž zapomenutí jako „tohle zapomeň“ v rozhovoru (nástroj `forget_memory`): text paměti
+         *     i jejích starších znění zmizí a Bára ji příště neví. Zapomenout jde jen to, co přihlášený
+         *     řemeslník ve výpisu paměti vidí; zapomenutá paměť, paměť o kolegovi ani paměť jiné firmy
+         *     neexistuje (404). Opakovaný požadavek se stejným klíčem nic znovu neprovede.
+         */
+        post: operations["companies.memories.forget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/identities/{method}": {
         parameters: {
             query?: never;
@@ -3002,6 +3025,41 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "companies.memories.forget": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                memory: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "me.identities": {

@@ -224,6 +224,83 @@ it('zrušené hledání nemá odpověď: zůstane otázka, jde se zeptat znovu a
   expect(reads(shown)).toHaveLength(1);
 });
 
+const CANCEL_PATH = `${SEARCHES_PATH}/search-1/cancel`;
+const cancelButton = (shown: Shown) => buttonNamed(shown.screen, 'Zrušit hledání');
+
+/** Výsledek hledání, jehož zrušení server vyřizuje podle `onCancel`; čtení vrací `current.search`. */
+async function cancelling(onCancel: (request: Recorded) => Reply | Promise<Reply>) {
+  const current = { search: searching() };
+  const shown = await show(<DrawerSearchScreen companyId={COMPANY} searchId="search-1" />, (request) => (request.path === CANCEL_PATH ? onCancel(request) : { status: 200, body: current.search }));
+
+  return { ...shown, current };
+}
+
+it('křížek v liště hledání zruší: jde jen jednou, lišta se vrátí do klidu a aplikace se dál neptá', async () => {
+  let reply: (value: Reply) => void = () => undefined;
+  const shown = await cancelling(() => new Promise<Reply>((resolve) => (reply = resolve)));
+
+  expect(field(shown)).toBeUndefined();
+  await tap(cancelButton(shown));
+  await tap(cancelButton(shown));
+
+  expect(posts(shown)).toEqual([{ path: CANCEL_PATH, body: undefined, key: expect.any(String) }]);
+  expect(cancelButton(shown)?.props.accessibilityState).toEqual({ disabled: true });
+
+  await act(async () => reply({ status: 200, body: searching({ state: 'cancelled' }) }));
+  await settle();
+  await elapse();
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`]);
+  expect(field(shown)?.props.editable).toBe(true);
+  expect(cancelButton(shown)).toBeUndefined();
+  expect(reads(shown)).toHaveLength(1);
+});
+
+it('když hledání mezitím skončilo, zrušení ho nezmění a ukáže se odpověď, kterou Bára podala', async () => {
+  const shown = await cancelling(() => ({ status: 200, body: done([novak]) }));
+
+  await tap(cancelButton(shown));
+  await settle();
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${SENTENCE}`, 'Pavel Novák, Petřiny']);
+  expect(cancelButton(shown)).toBeUndefined();
+});
+
+it('když se hledání zrušit nepovede, lišta to řekne a hledání běží dál; další ťuknutí nese stejný klíč', async () => {
+  const replies: Reply[] = ['network', { status: 200, body: searching({ state: 'cancelled' }) }];
+  const shown = await cancelling(() => replies.shift() ?? 'network');
+
+  await tap(cancelButton(shown));
+  await settle();
+
+  expect(textsOf(shown.screen)).toContain(networkFailure.message);
+  expect(cancelButton(shown)?.props.accessibilityState).toEqual({ disabled: false });
+  expect(field(shown)).toBeUndefined();
+
+  await tap(cancelButton(shown));
+  await settle();
+
+  const [first, second] = posts(shown).map(({ key }) => key);
+  expect(posts(shown)).toHaveLength(2);
+  expect(second).toBe(first);
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(field(shown)?.props.editable).toBe(true);
+});
+
+it('odmítnuté zrušení řekne lišta větou ze serveru a další pokus je nová akce', async () => {
+  const shown = await cancelling(() => ({ status: 422, body: { message: 'Hledání už nejde zrušit.', code: 'conflict' } }));
+
+  await tap(cancelButton(shown));
+  await settle();
+  await tap(cancelButton(shown));
+  await settle();
+
+  const [first, second] = posts(shown).map(({ key }) => key);
+  expect(textsOf(shown.screen)).toContain('Hledání už nejde zrušit.');
+  expect(posts(shown)).toHaveLength(2);
+  expect(second).not.toBe(first);
+});
+
 it('nalezená zakázka nese slovo stavu a ťuknutí otevře její detail, jen jednou; ani „Šuplík“ hned po něm už nic nepošle', async () => {
   const shown = await result(done([terrace, novak]));
 

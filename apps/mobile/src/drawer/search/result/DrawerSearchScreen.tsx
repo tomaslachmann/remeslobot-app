@@ -8,6 +8,7 @@ import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { Orb } from '@/ui/identity/orb/Orb';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
+import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../../drawerTexts';
 import { DrawerPage } from '../../page/DrawerPage';
@@ -20,6 +21,7 @@ import { wholeDrawerHref } from '../../whole/wholeDrawerHref';
 import { useDrawerQuestion, type DrawerQuestion } from '../ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../DrawerSearchBar';
 import { drawerSearchHref } from './drawerSearchHref';
+import { useCancelDrawerSearch, type DrawerSearchCancel } from './useCancelDrawerSearch';
 import { useDrawerSearch, type DrawerSearch, type DrawerSearchState } from './useDrawerSearch';
 
 const texts = drawerTexts.search;
@@ -40,15 +42,18 @@ export function DrawerSearchScreen({ companyId, searchId }: { companyId: string;
   const state = useDrawerSearch(companyId, searchId);
   const question = useDrawerQuestion(companyId, sectionOf(state.search), (next) => router.replace(drawerSearchHref(companyId, next.id)));
 
+  const cancel = useCancelDrawerSearch(companyId, searchId);
   const openRecord = useOpenRecord(companyId, once, 'search');
 
-  return <DrawerSearchView state={state} question={question} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} onOpenRecord={openRecord} />;
+  return <DrawerSearchView state={state} question={question} cancel={cancel} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} onOpenRecord={openRecord} />;
 }
 
 type ViewProps = {
   state: DrawerSearchState;
   /** Otázka Báře z lišty dole (`useDrawerQuestion`). */
   question: DrawerQuestion;
+  /** Zrušení běžícího hledání křížkem v liště (`useCancelDrawerSearch`). */
+  cancel: DrawerSearchCancel;
   onBack: () => void;
   /** Ťuknutí na záznam, který má detail; bez něj se řádky jen čtou. */
   onOpenRecord?: (row: RecordRow) => void;
@@ -60,16 +65,16 @@ type ViewProps = {
  * řekne Bára sama. Čtečka čte otázku, větu a pak řádky; odpověď ohlásí, jakmile přijde.
  * Že nic nenašla, řekne Bára svou větou sama („V šuplíku nic takového není.“); aplikace k ní nic
  * nepřidává, ať věta nezazní dvakrát.
+ * Hledání jde zrušit křížkem v liště; nepovede-li se to, řekne to lišta a hledání běží dál.
  * Zrušené hledání (`cancelled`) odpověď nemá: zůstane otázka a lišta v klidu, ať se jde zeptat znovu.
- * TODO(#924): stav zatím nic nenastavuje, přijde se zrušením hledání.
  */
-export function DrawerSearchView({ state, question, onBack, onOpenRecord }: ViewProps) {
+export function DrawerSearchView({ state, question, cancel, onBack, onOpenRecord }: ViewProps) {
   const { search, loading, failure, retry } = state;
   const answer = search?.answer ?? null;
   useAnnouncement(answer?.sentence);
 
   return (
-    <DrawerPage {...(search ? { bar: search.state === 'searching' ? <SearchingBar status={search.status_text ?? sectionOf(search)?.searching ?? texts.searching} /> : <DrawerSearchBar question={question} /> } : {})}>
+    <DrawerPage {...(search ? { bar: search.state === 'searching' ? <SearchingBarWithCancel status={search.status_text ?? sectionOf(search)?.searching ?? texts.searching} cancel={cancel} /> : <DrawerSearchBar question={question} /> } : {})}>
       <View style={styles.back}>
         <HeaderPill kind="back" label={drawerTexts.backToDrawer} title={drawerTexts.title} onPress={onBack} />
       </View>
@@ -77,6 +82,16 @@ export function DrawerSearchView({ state, question, onBack, onOpenRecord }: View
       {search ? <Bubble kind="toAssistant" text={search.question} /> : null}
       {answer === null ? null : <SearchAnswer answer={answer} onOpenRecord={onOpenRecord} />}
     </DrawerPage>
+  );
+}
+
+/** Lišta „Bára hledá“ s křížkem; když se zrušit nepovedlo, řekne to nad lištou. */
+function SearchingBarWithCancel({ status, cancel: { run, pending, failure } }: { status: string; cancel: DrawerSearchCancel }) {
+  return (
+    <View style={styles.bar}>
+      {failure === null ? null : <InfoStrip kind="warning" message={failure} />}
+      <SearchingBar status={status} onCancel={run} cancelling={pending} />
+    </View>
   );
 }
 
@@ -115,6 +130,7 @@ function SearchAnswer({ answer: { sentence, records }, onOpenRecord }: { answer:
 
 const styles = StyleSheet.create({
   back: { alignItems: 'flex-start' },
+  bar: { gap: spacing.s },
   sentence: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.m },
   words: { flex: 1, minWidth: 0 },
 });

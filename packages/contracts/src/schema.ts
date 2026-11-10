@@ -370,7 +370,7 @@ export interface paths {
          *
          *     `day` je řádek dne jako ve výpisu. `stops` jsou zastávky řemeslníka, tedy jeho proběhlé návštěvy,
          *     které ten den zasáhly (nejvýš padesát, od nejstarší; vícedenní návštěva je v každém dni
-         *     a `date` je její začátek). `steps` jsou kroky parťáka toho dne, které patří do rozhovoru řemeslníka: kroky návrhů, na které jeho rozhovor ukazuje (kdykoli), a kroky, na které ukazuje jeho záznam ze dne (od nejstaršího; kroky jiných členů firmy tu nejsou, stejně jako odchozí zprávy bez návrhu).
+         *     a `date` je její začátek). `steps` jsou kroky parťáka toho dne, které patří do rozhovoru řemeslníka: kroky a kroky návrhů, na které jeho rozhovor ukazuje (kdykoli; od nejstaršího; kroky jiných členů firmy tu nejsou, stejně jako odchozí zprávy bez návrhu).
          *     Den, kdy nic nebylo, je prázdný detail. Datum, které v kalendáři neexistuje, je 404.
          */
         get: operations["companies.drawer.days.show"];

@@ -136,15 +136,16 @@ final readonly class Conversation
     }
 
     /**
-     * ID kroků, na které ukazují záznamy rozhovoru uživatele z kontextu ze dne `$date`: kroky, které
-     * mají v jeho rozhovoru místo.
+     * Z kroků `$stepIds` ty, na které ukazuje nějaký záznam rozhovoru uživatele z kontextu (druh
+     * `step_ref`), z kteréhokoli dne: kroky, které jsou v jeho rozhovoru.
      *
+     * @param  list<string>  $stepIds
      * @return list<string>
      */
-    public function stepIdsOn(LocalDate $date): array
+    public function stepsAmong(array $stepIds): array
     {
-        return array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->where('local_date', (string) $date)
-            ->whereNotNull('step_id')->get(['step_id'])->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
+        return $stepIds === [] ? [] : array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('step_id', $stepIds)
+            ->get(['step_id'])->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
     }
 
     /**

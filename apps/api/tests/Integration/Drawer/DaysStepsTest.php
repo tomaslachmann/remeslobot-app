@@ -1,74 +1,94 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Drawer\Sections\Days\Days;
 use App\Domain\Events\EventConsumers;
-use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
-use Tests\Support\Conversations;
 use Tests\Support\Proposals;
 
 /*
  * Šev 1 (#290): kroky v detailu dne jsou ty, které vznikly při návrzích v rozhovoru řemeslníka. Návrh
- * se vyřídí skutečně přes exekutora, který zapíše kroky „navrhl“ a „udělal“ s odkazem na návrh. Exekutor
- * je konzument logu a vidí jen commitnuté události, proto bez obalující transakce.
+ * se vyřídí skutečně přes exekutora a odkaz do rozhovoru zapíše skutečný konzument `ProposalEntries`
+ * (karta z tahu pro zákazníka má po vyřízení výsledek v rozhovoru toho, kdo ji vyřídil). Konzumenti
+ * vidí jen commitnuté události, proto čistá databáze.
  */
 uses(CleanDatabase::class);
 
+afterEach(fn () => Turns::repairInserts());
+
 beforeEach(function () {
     Proposals::registerTestModules();
-    ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
-    $this->firm = Companies::find($this->company);
-    $this->room = Proposals::room($this->firm);
+    TradesmanTurns::install();
+    Queue::fake();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $this->scene = Appointments::scene();
+    drawerDaysDrain();
 });
 
-/** Schválený návrh, vyřízený exekutorem; vrací jeho ID. */
-function drawerDaysSettledProposal(mixed $test): string
+function drawerDaysDrain(): void
 {
-    $proposal = Proposals::approval($test->firm, $test->room);
-    Proposals::answer($test->firm, $test->user->id, $proposal, ['decision' => 'approve']);
-    app(EventConsumers::class)->run();
-
-    return $proposal;
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
 }
 
-/** Odkaz na návrh v rozhovoru uživatele `$userId` (záznam `proposal_ref`). */
-function drawerDaysRefer(mixed $test, string $proposal, string $userId): void
+/** Karta z tahu pro zákazníka nad novou místností; vrátí její ID. */
+function drawerDaysCard(Appointments $scene): string
 {
-    expect(Conversations::append(Actor::assistantFor($test->firm->id, $userId), $userId, 'proposal_ref', [], proposalId: $proposal)->ok())->toBeTrue();
+    $room = Proposals::room($scene->company);
+    $turn = Turns::finished($scene->company, AssistantMode::Customer, $room);
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('approval', ['text' => 'Poslat odpověď?', 'command' => ['type' => 'test_command', 'input' => []]], $room, subjectType: 'room', turnId: $turn)));
+    drawerDaysDrain();
+
+    return $card;
 }
 
-/** Druhy kroků v detailu dne `$date` (výchozí dnešek v Praze) pro čtenáře s tokenem `$token`. */
-function drawerDaysSteps(mixed $test, ?string $token = null, ?string $date = null): array
+function drawerDaysDecide(Appointments $scene, string $card, string $userId): void
 {
-    $date ??= now()->setTimezone('Europe/Prague')->toDateString();
-
-    return array_map(fn (array $step) => $step['kind'], $test->withToken($token ?? $test->token)->getJson("/api/companies/{$test->company}/drawer/days/{$date}")->assertOk()->json('steps'));
+    Proposals::answer($scene->company, $userId, $card, ['decision' => 'approve']);
+    drawerDaysDrain();
 }
 
-it('kroky návrhu, na který ukazuje můj rozhovor, jsou v detailu dne; kroky návrhu, který v něm není, ne', function () {
-    $mine = drawerDaysSettledProposal($this);
-    drawerDaysSettledProposal($this);
-    drawerDaysRefer($this, $mine, $this->user->id);
+/** Druhy kroků v detailu dne `$date` pro čtenáře `$userId`. @return list<string> */
+function drawerDaysSteps(Appointments $scene, string $userId, string $date): array
+{
+    $detail = CompanyContext::run($scene->company->id, fn () => UserContext::run($userId, fn () => app(Days::class)->detail(LocalDate::fromString($date), Actor::tradesman($scene->company->id, $userId))));
 
-    expect(drawerDaysSteps($this))->toBe(['proposed', 'did']);
+    return array_map(fn ($step) => $step->kind->value, $detail->steps);
+}
+
+it('kroky karty, kterou čtenář vyřídil, jsou v detailu dne; kroky návrhu bez místa v jeho rozhovoru ne', function () {
+    drawerDaysDecide($this->scene, drawerDaysCard($this->scene), $this->scene->workerId);
+    $room = Proposals::room($this->scene->company, '+420777000999');
+    Proposals::answer($this->scene->company, $this->scene->workerId, Proposals::approval($this->scene->company, $room), ['decision' => 'approve']);
+    drawerDaysDrain();
+
+    expect(drawerDaysSteps($this->scene, $this->scene->workerId, '2026-11-09'))->toBe(['proposed', 'did']);
 });
 
-it('kroky návrhu jsou v dni, kdy se zapsaly, i když na návrh rozhovor ukázal až později', function () {
-    $written = now()->setTimezone('Europe/Prague')->toDateString();
-    $proposal = drawerDaysSettledProposal($this);
+it('kroky karty jsou v dni, kdy se zapsaly, i když ji čtenář vyřídil až o dva dny později', function () {
+    $card = drawerDaysCard($this->scene);
     $this->travel(2)->days();
-    drawerDaysRefer($this, $proposal, $this->user->id);
+    drawerDaysDecide($this->scene, $card, $this->scene->workerId);
 
-    expect(drawerDaysSteps($this, date: $written))->toBe(['proposed', 'did'])
-        ->and(drawerDaysSteps($this))->toBe([]);
+    expect(drawerDaysSteps($this->scene, $this->scene->workerId, '2026-11-09'))->toBe(['proposed'])
+        ->and(drawerDaysSteps($this->scene, $this->scene->workerId, '2026-11-11'))->toBe(['did']);
 });
 
-it('kolega ve firmě kroky návrhu z cizího rozhovoru nevidí', function () {
-    ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
-    Companies::addMember($this->firm, $colleague, 'member');
-    drawerDaysRefer($this, drawerDaysSettledProposal($this), $this->user->id);
+it('kolega ve firmě kroky karty z cizího rozhovoru nevidí', function () {
+    $colleague = Companies::user();
+    Companies::addMember($this->scene->company, $colleague);
+    drawerDaysDecide($this->scene, drawerDaysCard($this->scene), $this->scene->workerId);
 
-    expect(drawerDaysSteps($this))->toBe(['proposed', 'did'])
-        ->and(drawerDaysSteps($this, $colleagueToken))->toBe([]);
+    expect(drawerDaysSteps($this->scene, $this->scene->workerId, '2026-11-09'))->toBe(['proposed', 'did'])
+        ->and(drawerDaysSteps($this->scene, $colleague->id, '2026-11-09'))->toBe([]);
 });

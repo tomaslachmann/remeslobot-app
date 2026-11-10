@@ -57,9 +57,9 @@ final readonly class Days
     }
 
     /**
-     * Kroky dne, které patří do rozhovoru čtenáře: kroky návrhů, na které rozhovor ukazuje (kdykoli,
-     * ne jen ten den), a kroky, na které ukazuje záznam rozhovoru ze dne `$date`. Kroky ostatních
-     * členů firmy ani kroky bez místa v rozhovoru se nevrací.
+     * Kroky dne, které patří do rozhovoru čtenáře: kroky, na které rozhovor ukazuje (odkaz na krok),
+     * a kroky návrhů, na které rozhovor ukazuje (odkaz na návrh nebo výsledek karty); obojí z kteréhokoli
+     * dne, ne jen z toho. Kroky ostatních členů firmy ani kroky bez místa v rozhovoru se nevrací.
      *
      * Odchozí zprávy bez návrhu (`MessageSteps`) odkaz do rozhovoru nemají, v detailu dne tedy zatím nejsou (otázka pro zakladatele v PR #966).
      *
@@ -68,10 +68,10 @@ final readonly class Days
     private function ownSteps(LocalDate $date): array
     {
         $day = $this->steps->on($date);
+        $steps = $this->conversation->stepsAmong(array_map(fn (AssistantStep $step) => $step->id, $day));
         $proposals = $this->conversation->proposalsAmong(array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->proposal_id, $day)))));
-        $placed = $this->conversation->stepIdsOn($date);
 
-        return array_values(array_filter($day, fn (AssistantStep $step) => in_array($step->id, $placed, true) || in_array($step->proposal_id, $proposals, true)));
+        return array_values(array_filter($day, fn (AssistantStep $step) => in_array($step->id, $steps, true) || in_array($step->proposal_id, $proposals, true)));
     }
 
     /**

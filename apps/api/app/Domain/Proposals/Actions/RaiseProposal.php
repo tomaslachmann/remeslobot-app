@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\Events\ProposalRaised;
@@ -24,8 +25,12 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * Obsah, subjekt a podpis ověří moduly druhu a subjektu; navazující krok naplánuje podle druhu.
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
  * volajícího podpis jen přidá, ubrat ho nemůže.
+ *
+ * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
+ * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
+ * té jedné poznámky, vstupy ostatních návrhů zůstávají (#907).
  */
-final readonly class RaiseProposal implements Action, Free
+final readonly class RaiseProposal implements Action, ForgettableRecordInput, Free
 {
     /**
      * @param  array<string, mixed>  $payload

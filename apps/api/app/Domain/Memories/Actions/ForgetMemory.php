@@ -10,6 +10,8 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Memory;
+use App\Domain\Memories\Traces\MemoryTrace;
+use App\Domain\Memories\Traces\MemoryTraces;
 use Carbon\CarbonImmutable;
 
 /**
@@ -21,6 +23,8 @@ use Carbon\CarbonImmutable;
  * Text nezůstane ani ve vstupu příkazu, který paměť zapsal ({@see InvocationInput}; zakladatel
  * 9. 11. 2026: „Paměť a vstup příkazu“), ani ve vstupu odmítnutých pokusů o zápis paměti: ty
  * nic nezapsaly, takže z nich nejde poznat, čí text nesou, a vyprázdní se ve firmě všechny. Události a výsledky akcí paměti text nenesly nikdy.
+ * Slova zmizí i odtud, odkud je Bára má, když to místo má stopu ({@see MemoryTrace}): u poznámky
+ * od zákazníka z otázky řemeslníkovi a ze vstupu příkazu, který otázku založil (#907).
  * Věta v rozhovoru zůstává a záznam volání modelu vyprší retencí 30 dní (ADR 0040).
  *
  * Opakované zapomenutí nic nezmění a nezapíše událost. Zapomíná, kdo jedná za řemeslníka;
@@ -48,6 +52,10 @@ final readonly class ForgetMemory implements Action, CustomerNever, FreeForUser
             $memory->update(['text' => null, 'forgotten_at' => $memory->forgotten_at ?? $now]);
             if ($memory->invocation_id !== null) {
                 InvocationInput::clear($context, $memory->invocation_id, RememberMemory::class);
+            }
+            $trace = $memory->origin_ref === null ? [] : app(MemoryTraces::class)->find($memory->origin->value)?->erase($memory->origin_ref) ?? [];
+            foreach ($trace as $invocationId => $type) {
+                InvocationInput::clearRecord($context, $invocationId, $type);
             }
             $context->record(MemoryForgotten::class, $memory->id);
             $emptied[] = $memory->id;

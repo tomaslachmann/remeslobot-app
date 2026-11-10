@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use Tests\Support\Arch\ActionTypes;
 
 /*
@@ -13,6 +15,14 @@ use Tests\Support\Arch\ActionTypes;
 test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
     $approved = [RememberMemory::class];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableInput::class, true)));
+
+    expect($forgettable)->toEqualCanonicalizing($approved);
+});
+
+// Užší značka: jen vstup jednoho záznamu, ostatní záznamy téhož typu zůstávají (#907).
+test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
+    $approved = [RaiseProposal::class];
+    $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableRecordInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);
 });

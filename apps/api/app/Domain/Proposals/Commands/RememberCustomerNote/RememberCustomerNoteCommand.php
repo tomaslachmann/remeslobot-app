@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\RememberCustomerNote;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Result;
 use App\Domain\Memories\Actions\RememberMemory;
@@ -22,14 +23,18 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * řemeslníka, který odpověděl: zákazník sám Báře do paměti nic nedá.
  *
  * Druh paměti je vždy fakt: poznámka druh nenese a kód slova zákazníka nečte (manažer
- * 10. 11. 2026). Otázka bez člověka (skryté číslo) paměť nezapíše, akce ji odmítne
- * (`invalid_subject`) a otázka skončí „neprovedeno“: slova zákazníka nepatří do paměti společné
- * celé firmě (manažer 10. 11. 2026). O kom paměť je, se čte až ve chvíli odpovědi: když
+ * 10. 11. 2026). Otázka bez člověka (skryté číslo) paměť nezapíše a skončí „neprovedeno“
+ * (`invalid_subject`): slova zákazníka nepatří do paměti společné celé firmě (manažer
+ * 10. 11. 2026). Příkaz to odmítne sám, dřív než akci zavolá: odmítnutá akce by slova zákazníka
+ * nechala ve vstupu svého záznamu a bez paměti by je odtud nikdo nenechal zapomenout (#907). O kom paměť je, se čte až ve chvíli odpovědi: když
  * řemeslník místnost mezitím přiřadil člověku, Bára si poznámku zapamatuje o něm.
  */
 final readonly class RememberCustomerNoteCommand implements DeferredCommand
 {
     public const string NAME = 'remember_customer_note';
+
+    /** Kód odmítnutí poznámky z místnosti bez člověka; stejný, jakým by ji odmítla akce paměti. */
+    public const string NO_PERSON = 'invalid_subject';
 
     public function __construct(private Actions $actions, private ProposalSubjects $subjects) {}
 
@@ -59,6 +64,10 @@ final readonly class RememberCustomerNoteCommand implements DeferredCommand
         /** @var array{text: string} $input */
         $input = $command->input;
         $personId = $this->subjects->get($command->subject->type)->customerId($command->subject->id);
+
+        if ($personId === null) {
+            return new Result(Outcome::Rejected, null, ['code' => self::NO_PERSON], 'Nevím, kdo to řekl, takže si to nemám ke komu zapamatovat.');
+        }
 
         return $this->actions->run($actor, new RememberMemory(
             MemorySubject::Person->value,

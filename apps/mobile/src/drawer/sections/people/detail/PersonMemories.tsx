@@ -9,8 +9,6 @@ import { dayOf } from '../../jobs/detail/jobDates';
 
 const texts = drawerTexts.people.detail.memories;
 
-const origins: ReadonlyMap<string, string> = new Map(Object.entries(texts.origin));
-
 /**
  * „Co si pamatuju“ u člověka (návrh 11b): co Bára o člověku a jeho zakázkách drží, od nejnovějšího
  * (`records` z `usePersonMemories`). Pod každou větou je odkud to Bára ví a kdy si to zapamatovala.
@@ -34,9 +32,11 @@ export function PersonMemories({ records, year }: { records: RecordsState; year:
   );
 }
 
-/** Odkud to Bára ví a kdy („z hovoru 29. 10.“); původ, který aplikace nezná, jen den. */
+/** Odkud to Bára ví a kdy („z hovoru 29. 10.“); slovo k původu je z výčtu kontraktu, původ od novějšího serveru slovo nemá a zbude jen den. */
 function originOf({ origin, date }: RecordRow, year: number): string {
-  return [origin === null ? undefined : origins.get(origin), date === null ? undefined : dayOf(date, year)].filter((part) => part !== undefined).join(' ');
+  const word: string | undefined = origin === null ? undefined : texts.origin[origin];
+
+  return [word, date === null ? undefined : dayOf(date, year)].filter((part) => part !== undefined).join(' ');
 }
 
 const styles = StyleSheet.create({

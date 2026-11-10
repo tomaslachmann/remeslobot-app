@@ -6,7 +6,7 @@ import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordPage, RecordRow } from '../../../records/recordSource';
 import { DrawerSectionScreen } from '../../../section/DrawerSectionScreen';
@@ -74,7 +74,7 @@ const floor: Job = {
   room_id: 'r-5',
 };
 
-const memory = (id: number, title: string, origin: string | null, date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
+const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
 const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.length, next_cursor: null });
 const dog = memory(2, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00');
 const vinyl = memory(1, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00');
@@ -187,6 +187,29 @@ it('člověk bez jména se ukáže identifikátorem; bez zakázek kapitoly nemá
   expect(headers(shown)).toEqual(['+420 777 123 456', 'Co si pamatuju']);
   expect(textsOf(shown.screen)).toContain('od 2026');
   expect(spoken(shown)).toContain('Zatím si nic nepamatuju. Řekni mi, co mám o tomhle člověku vědět, třeba že mají psa, a zapamatuju si to.');
+});
+
+it('když se kroky rozdělané zakázky nenačtou, řekne to věta pod kartou a „Zkusit znovu“ je načte', async () => {
+  let job: Reply = 'network';
+  const shown = await open((request) => (request.path.endsWith(FLOOR) ? job : serving(horakova)(request)));
+
+  expect(headers(shown)).toContain('Podlaha 2026');
+  expect(textsOf(shown.screen)).toContain(networkFailure.message);
+  expect(spoken(shown)).not.toContain('Návštěva, hotovo 29. 10.');
+
+  job = { status: 200, body: floor };
+  await tap(buttonNamed(shown.screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(spoken(shown)).toContain('Návštěva, hotovo 29. 10.');
+});
+
+it('člověk, o kterém se neví místo ani odkdy, nemá v hlavičce prázdnou řádku', async () => {
+  const shown = await open(serving({ ...horakova, created_at: null, jobs_count: 0, jobs: [] }));
+
+  expect(textsOf(shown.screen).slice(0, 5)).toEqual(['Lidé', 'H', 'Jana Horáková', ROOM, 'Co si pamatuju']);
+  expect(byType(shown.screen, 'Text').filter((node) => node.children.length === 0)).toEqual([]);
 });
 
 it('starší zakázky, které server neposlal, řekne řádek pod kapitolami', async () => {

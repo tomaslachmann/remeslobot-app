@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { useState, type ComponentType } from 'react';
 import { StyleSheet, View } from 'react-native';
 // TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
@@ -6,12 +5,11 @@ import { calendarDay, dateOf } from '@/conversation/blocks/calendar/calendarDate
 import { fullName } from '@/people/names/personNames';
 import { DetailHeader, type DetailAction } from '@/ui/headers/detail/DetailHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
-import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { drawerTexts } from '../../../drawerTexts';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { recordId } from '../../../records/recordSource';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
-import { useRecordBack, type RecordBack } from '../../../records/row/useRecordBack';
+import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import type { RecordsState } from '../../../records/useRecords';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { peopleSection } from '../peopleSection';
@@ -29,16 +27,10 @@ const texts = drawerTexts.people.detail;
  * jednou, druhé ťuknutí už nic nepošle.
  */
 export function PersonDetailScreen({ companyId, personId, origin }: { companyId: string; personId: string; origin?: RecordOrigin | undefined }) {
-  const router = useRouter();
-  const once = useLeaveOnce();
   const state = usePerson(companyId, personId);
   const memories = usePersonMemories(companyId, personId);
   const [now] = useState(() => new Date());
-  const back = useRecordBack(origin, once, {
-    label: texts.back,
-    title: peopleSection.title,
-    leave: () => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: peopleSection.name } }),
-  });
+  const { back, openRoom } = useRecordExits(companyId, origin, peopleSection, texts.back);
 
   return (
     <PersonDetailView
@@ -48,7 +40,7 @@ export function PersonDetailScreen({ companyId, personId, origin }: { companyId:
       OpenChapter={OpenJobChapter}
       now={now}
       back={back}
-      onOpenRoom={(room, job) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, ...(job === undefined ? {} : { job }) } }))()}
+      onOpenRoom={openRoom}
     />
   );
 }
@@ -75,7 +67,7 @@ type ViewProps = {
  * avatar jen barva. „Do místnosti“ je jen u člověka, který místnost má (`room_id`).
  */
 export function PersonDetailView({ companyId, state, memories, OpenChapter, now, back, onOpenRoom }: ViewProps) {
-  const { person, loading, failure, retry } = state;
+  const { data: person, loading, failure, retry } = state;
   const roomId = person?.room_id ?? null;
 
   return (
@@ -104,11 +96,12 @@ export function PersonDetailView({ companyId, state, memories, OpenChapter, now,
 /** Avatar a jméno do hlavičky: barva podle ID člověka, iniciála od modelu. */
 const identityOf = (person: Person) => ({ personId: recordId(person.address), name: fullName(person), initials: person.initial ?? '' });
 
-/** Kde s ním řemeslník dělá (místo nejnovější zakázky) a odkdy ho zná („Na Ořechovce 14 · od 2024“). */
-function contextOf({ jobs, created_at }: Person): string {
+/** Kde s ním řemeslník dělá (místo nejnovější zakázky) a odkdy ho zná („Na Ořechovce 14 · od 2024“); když neví ani jedno, nic. */
+function contextOf({ jobs, created_at }: Person): string | undefined {
   const place = jobs.find(({ job_site_address }) => job_site_address !== null)?.job_site_address;
+  const parts = [place, created_at === null ? undefined : texts.since(calendarDay(dateOf(created_at)).year)].filter((part) => part !== undefined && part !== null);
 
-  return [place, created_at === null ? undefined : texts.since(calendarDay(dateOf(created_at)).year)].filter((part) => part !== undefined && part !== null).join(' · ');
+  return parts.length === 0 ? undefined : parts.join(' · ');
 }
 
 /** „Do místnosti“, když člověk místnost má. */

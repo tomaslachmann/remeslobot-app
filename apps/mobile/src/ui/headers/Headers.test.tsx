@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ConversationHeader } from './conversation/ConversationHeader';
 import { DetailHeader } from './detail/DetailHeader';
 import { PageHeader } from './page/PageHeader';
@@ -16,6 +16,7 @@ const headersOf = (container: Awaited<ReturnType<typeof renderNative>>) =>
   visibleToReaderOf(container)
     .filter((node) => node.props.accessibilityRole === 'header')
     .flatMap((node) => node.children);
+const buttonsOf = (container: Awaited<ReturnType<typeof renderNative>>) => touchableOf(container).filter((node) => node.props.accessibilityRole === 'button');
 
 it('hlavička rozhovoru ukáže Báru se slovem stavu a pilulka Šuplík ho otevře', async () => {
   const openDrawer = vi.fn();
@@ -76,4 +77,20 @@ it('hlavička detailu ukáže avatar, jméno jako nadpis a kontext; obě akce za
   expect(textsOf(header)).toContain('Na Ořechovce 14 · od 2024');
   expect(call).toHaveBeenCalledTimes(1);
   expect(room).toHaveBeenCalledTimes(1);
+});
+
+it('hlavička detailu s jednou akcí má jen to tlačítko; bez akcí a bez kontextu jen avatar se jménem', async () => {
+  const person = { personId: '0192f0c1-7a3e-7000-8000-000000000003', name: 'Jana Horáková', initials: 'JH' };
+  const room = vi.fn();
+  const one = await renderNative(<DetailHeader person={person} context="od 2024" actions={[{ label: 'Do místnosti', icon: 'usersThree', onPress: room }]} />);
+  await tap(buttonNamed(one, 'Do místnosti'));
+
+  expect(buttonsOf(one).map((node) => node.props.accessibilityLabel)).toEqual(['Do místnosti']);
+  expect(room).toHaveBeenCalledTimes(1);
+
+  const bare = await renderNative(<DetailHeader person={person} actions={[]} />);
+
+  expect(buttonsOf(bare)).toEqual([]);
+  expect(textsOf(bare)).toEqual(['JH', 'Jana Horáková']);
+  expect(byType(bare, 'Text').filter((node) => node.children.length === 0)).toEqual([]);
 });

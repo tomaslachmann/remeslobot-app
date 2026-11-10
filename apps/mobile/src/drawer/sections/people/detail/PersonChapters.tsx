@@ -5,6 +5,7 @@ import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { colors, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
+import { ReadStatus } from '../../../status/DrawerStatus';
 import { recordId } from '../../../records/recordSource';
 import { useJob, type Job } from '../../jobs/detail/useJob';
 import { visitSteps } from '../../jobs/detail/visitSteps';
@@ -67,12 +68,18 @@ export function PersonChapters({ companyId, person, year, onOpenJobRoom, OpenCha
 
 /**
  * Rozdělaná zakázka nad serverem: kroky čte z detailu zakázky stejnou cestou a cache jako detail
- * zakázky (`useJob`); dokud nepřišly, karta je bez nich.
+ * zakázky (`useJob`); dokud nepřišly, karta je bez nich. Když se nenačtou, řekne to pod kartou
+ * věta jako u každého čtení v Šuplíku a „Zkusit znovu“ je načte.
  */
 export function OpenJobChapter(props: OpenChapterProps) {
-  const detail = useJob(props.companyId, recordId(props.job.address)).job;
+  const { data, loading, failure, retry } = useJob(props.companyId, recordId(props.job.address));
 
-  return <OpenChapterCard {...props} visits={detail?.visits ?? []} />;
+  return (
+    <>
+      <OpenChapterCard {...props} visits={data?.visits ?? []} />
+      <ReadStatus loaded loading={loading} failure={failure} retry={retry} loadingLabel={drawerTexts.jobs.detail.loading} />
+    </>
+  );
 }
 
 /** Rozdělaná zakázka jako karta s kroky (návrh 11b); ťuknutí na krok otevře místnost zúženou na tuhle zakázku. */

@@ -1,15 +1,13 @@
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
-import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
-import { useRecordBack, type RecordBack } from '../../../records/row/useRecordBack';
+import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
@@ -28,24 +26,11 @@ const texts = drawerTexts.jobs.detail;
  * se jde zpět sem. Odejít jde jen jednou, druhé ťuknutí už nic nepošle.
  */
 export function JobDetailScreen({ companyId, jobId, origin }: { companyId: string; jobId: string; origin?: RecordOrigin | undefined }) {
-  const router = useRouter();
-  const once = useLeaveOnce();
   const state = useJob(companyId, jobId);
   const [now] = useState(() => new Date());
-  const back = useRecordBack(origin, once, {
-    label: texts.back,
-    title: jobsSection.title,
-    leave: () => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: jobsSection.name } }),
-  });
+  const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return (
-    <JobDetailView
-      state={state}
-      now={now}
-      back={back}
-      onOpenRoom={(room) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, job: jobId } }))()}
-    />
-  );
+  return <JobDetailView state={state} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
@@ -72,7 +57,7 @@ type ViewProps = {
  * TODO(#285): co si Bára k zakázce pamatuje.
  */
 export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
-  const { job, loading, failure, retry } = state;
+  const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
 
   return (

@@ -10,8 +10,8 @@ export type DetailAction = { label: string; icon: IconName; onPress: () => void 
 type Props = {
   /** Člověk s ID z API (barva avataru), celým jménem a iniciálami. */
   person: { personId: string; name: string; initials: string };
-  /** Jedna řádka kontextu („Na Ořechovce 14 · od 2024“). */
-  context: string;
+  /** Jedna řádka kontextu („Na Ořechovce 14 · od 2024“); bez ní hlavička řádku nemá. */
+  context?: string | undefined;
   /** Nejvýš dvě secondary akce vedle sebe; akce, kterou člověk zrovna nemá (místnost, dokud nenapsal), chybí. */
   actions: readonly DetailAction[];
 };
@@ -30,7 +30,7 @@ export function DetailHeader({ person, context, actions }: Props) {
           <Text accessibilityRole="header" style={styles.name}>
             {person.name}
           </Text>
-          <Text style={styles.context}>{context}</Text>
+          {context === undefined ? null : <Text style={styles.context}>{context}</Text>}
         </View>
       </View>
       {actions.length === 0 ? null : (

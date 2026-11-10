@@ -42,7 +42,7 @@ const visits = [
 /** Rozdělaná kapitola s návštěvami z paměti místo detailu zakázky ze serveru. */
 const StoryOpenChapter = (props: OpenChapterProps) => <OpenChapterCard {...props} visits={visits} />;
 
-const memory = (id: number, title: string, origin: string, date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
+const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
 
 const remembered = [
   memory(3, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00'),
@@ -74,7 +74,7 @@ const meta = {
     back: { label: 'Zpět na lidi', title: 'Lidé', onPress: noop },
     onOpenRoom: noop,
     OpenChapter: StoryOpenChapter,
-    state: { ...settled, person: horakova },
+    state: { ...settled, data: horakova },
     memories: records(remembered),
   },
 } satisfies Meta<typeof PersonDetailView>;
@@ -84,12 +84,12 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Customer: Story = { name: 'Zákaznice s kapitolami a pamětí' };
-export const ManyJobs: Story = { name: 'Víc zakázek, než server poslal', args: { state: { ...settled, person: { ...horakova, jobs_count: 12 } } } };
+export const ManyJobs: Story = { name: 'Víc zakázek, než server poslal', args: { state: { ...settled, data: { ...horakova, jobs_count: 12 } } } };
 export const MoreMemories: Story = { name: 'Paměť na víc stránek', args: { memories: records(remembered, { hasMore: true }) } };
-export const NoRoom: Story = { name: 'Ještě nenapsal', args: { state: { ...settled, person: { ...horakova, room_id: null } } } };
+export const NoRoom: Story = { name: 'Ještě nenapsal', args: { state: { ...settled, data: { ...horakova, room_id: null } } } };
 export const Nameless: Story = {
   name: 'Bez jména, bez zakázek a bez paměti',
-  args: { state: { ...settled, person: { ...horakova, name: null, short_name: null, initial: null, name_forms: null, jobs_count: 0, jobs: [], created_at: '2026-11-01T10:00:00+01:00' } }, memories: records([]) },
+  args: { state: { ...settled, data: { ...horakova, name: null, short_name: null, initial: null, name_forms: null, jobs_count: 0, jobs: [], created_at: '2026-11-01T10:00:00+01:00' } }, memories: records([]) },
 };
-export const Loading: Story = { name: 'Načítá', args: { state: { ...settled, person: null, loading: true }, memories: records(null, { loading: true }) } };
-export const Failed: Story = { name: 'Chyba čtení', args: { state: { ...settled, person: null, failure: networkFailure.message } } };
+export const Loading: Story = { name: 'Načítá', args: { state: { ...settled, data: null, loading: true }, memories: records(null, { loading: true }) } };
+export const Failed: Story = { name: 'Chyba čtení', args: { state: { ...settled, data: null, failure: networkFailure.message } } };

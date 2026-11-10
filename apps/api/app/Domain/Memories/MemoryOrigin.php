@@ -15,4 +15,18 @@ enum MemoryOrigin: string
     case Observed = 'observed';
     case Onboarding = 'onboarding';
     case FromCustomer = 'from_customer';
+
+    /**
+     * Odkud to Bára ví, jak by to řekla kolegyně. U toho, co jí kdo řekl, jmenuje člena, když se
+     * ví, kdo to byl (`$saidBy`); jinak mluví o řemeslníkovi.
+     */
+    public function heardAs(?string $saidBy): string
+    {
+        return match ($this) {
+            self::Said => 'řekl ti to '.($saidBy ?? 'řemeslník'),
+            self::Observed => 'všimla sis sama, neověřeno',
+            self::Onboarding => 'ze seznámení',
+            self::FromCustomer => 'řekl to zákazník, řemeslník potvrdil',
+        };
+    }
 }

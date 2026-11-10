@@ -5,18 +5,28 @@ namespace App\Domain\Memories;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
+use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
+use App\Domain\Memories\Recall\Subjects\RecallSubject;
+use App\Domain\Memories\Recall\Subjects\RecallSubjects;
+use App\Domain\Memories\Recall\Subjects\Tradesman\TradesmanRecall;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul paměti (CONTEXT: Paměť): zápis, oprava a zapomenutí (#284).
  *
  * Řemeslník ji Báře říká v rozhovoru nástrojem `remember` (#872). TODO(#873): paměť z poznámky od zákazníka.
- * TODO(#285): vybavování podle režimu a zapomenutí větou v rozhovoru.
+ * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901).
+ * TODO(#285): vybavení v tahu, při dotyku člověka nebo zakázky a zapomenutí větou v rozhovoru.
  */
 final class MemoriesServiceProvider extends ServiceProvider
 {
+    /** Subjekty vybavování paměti ({@see RecallSubject}). */
+    public const string RECALL_SUBJECTS = 'memories.recall_subjects';
+
     public function register(): void
     {
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
+        $this->app->tag([TradesmanRecall::class, UnboundRecall::class], self::RECALL_SUBJECTS);
+        RecallSubjects::bind($this->app, self::RECALL_SUBJECTS);
     }
 }

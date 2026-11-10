@@ -161,7 +161,7 @@ final readonly class DrawerSearchMode implements TurnMode
         $written = '';
         $silent = $this->unchecked($turn);
 
-        return function (Event $event) use (&$written, &$silent, $turn): void {
+        return function (Event $event) use (&$written, $silent, $turn): void {
             if ($event instanceof TextDelta) {
                 $written .= $event->text;
 
@@ -172,10 +172,8 @@ final readonly class DrawerSearchMode implements TurnMode
             }
             $status = trim($written);
             $written = '';
-            $quiet = $silent || $event->name === $this->answerTool() || $status === '';
-            $silent = $silent || $event->name === GetTotalTool::NAME;
 
-            if ($quiet) {
+            if ($silent || $event->name === $this->answerTool() || $status === '') {
                 return;
             }
 
@@ -254,6 +252,8 @@ final readonly class DrawerSearchMode implements TurnMode
      * Tah sečetl peníze, nebo mu `answer_search` neprošel: text mimo `answer_search` by obešel kontrolu
      * věty i místa `{total:n}`. Číslice se ve větě nečtou (ADR 0041), rozhoduje jen, co se v tahu stalo.
      * Registr rozhodnutí brány se bere z kontejneru až tady: závisí na nástrojích.
+     *
+     * TODO(#850): až druhy dostanou míry, má predikát hlídat i přečtený záznam s částkou.
      */
     private function unchecked(AssistantTurn $turn): bool
     {

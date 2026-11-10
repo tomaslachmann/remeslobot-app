@@ -14,6 +14,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
@@ -41,8 +42,9 @@ use App\Support\Tenancy\CompanyContext;
  * ji uloží režim ({@see TurnMode::handOver()}).
  *
  * Věta s penězi jde před uložením přes kontrolu ({@see SearchAnswerCheck}): když použila součet, je
- * pod ní druh, který se sčítá, nebo tah sečetl peníze přes {@see GetTotalTool}. Při nálezu má Bára jeden další pokus, po druhém nálezu dostane
- * řemeslník větu bez čísel, bez záznamů pod ní tah končí větou, ať to zkusí jinak. Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí
+ * pod ní druh, který se sčítá, nebo tah sečetl peníze přes {@see GetTotalTool}. Při nálezu má Bára
+ * jeden další pokus, po druhém nálezu dostane řemeslník větu bez čísel, bez záznamů pod ní tah končí
+ * větou, ať to zkusí jinak. Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí
  * stejně jako druhý nález ({@see MAX_FINDINGS}, stejně jako `reply_customer`).
  *
  * Odpověď má tah jednu. Režim smí volat nástroje souběžně a jádro provede i zbytek odpovědi modelu,
@@ -201,11 +203,12 @@ final readonly class AnswerSearchTool implements Free, TurnTool
             return ToolOutcome::endingError(self::NO_ATTEMPTS);
         }
         if ($this->journal->steps($turn)->hasResultUnder($run->idempotencyKey)) {
-            return $attempts->replayed($turn, self::NOT_SAVED);
+            return $attempts->replayed($turn, self::NOT_SAVED, self::MAX_FINDINGS);
         }
         // Až tady, ne v konstruktoru: nástroj žije v singletonu a port modelu čte konfiguraci při každém získání.
         $findings = app(ClaimCheck::class)->findings($turn->companyId, SearchAnswerCheck::NAME, [
             'sentence' => $sentence,
+            'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
             'totals' => array_map(fn (RecordTotal $total): array => ['phrase' => self::phrase($total), 'kind' => $total->kind, 'measure' => $total->measure, 'filters' => $total->filters, 'count' => $total->count], $totals),
             'records' => $this->cited($run, $records),
         ]);

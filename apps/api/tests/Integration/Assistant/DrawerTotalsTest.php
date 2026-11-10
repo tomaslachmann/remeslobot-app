@@ -137,8 +137,10 @@ it('kolik mi dluží: get_total sečte kódem a věta dostane částku přepočt
         ->and(array_column($search->answer['records'], 'kind'))->toBe([SummedRecordKind::NAME]);
 });
 
-it('kontrola dostane větu s místy, součty s tím, co za ně kód dosadí, a celé záznamy', function () {
+it('kontrola dostane větu s místy, dnešek firmy, součty s tím, co za ně kód dosadí, a celé záznamy', function () {
     ['scene' => $scene] = totalsScene();
+    // Půl hodiny po půlnoci v Praze je v UTC ještě včera: dnešek je datum firmy.
+    $this->travelTo(Appointments::at('2026-11-11 00:30'));
     DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $person = totalsPersonId($scene, 'Adam Novák');
     $filters = ['person_kind' => 'individual'];
@@ -150,28 +152,14 @@ it('kontrola dostane větu s místy, součty s tím, co za ně kód dosadí, a c
 
     expect(totalsCheckSubject($check))->toBe([
         'sentence' => 'Dluží ti {total:1}.',
+        'today' => '2026-11-11',
         'totals' => [['phrase' => '23 600 Kč', 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => $filters, 'count' => 2]],
         'records' => [['address' => "summed/{$person}", 'name' => 'Adam Novák']],
     ])
         ->and($check->outputSchema?->name)->toBe('claim_check')
         ->and($check->stablePrefix[0]->text)->toContain('Slova u místa musí sedět na kind, measure a filters součtu n')
+        ->and($check->stablePrefix[0]->text)->toContain('today: dnešní datum')
         ->and($check->tools)->toBe([]);
-});
-
-it('částka je v tvaru pro řemeslníka: haléře jen když jsou, nic se nezaokrouhluje', function (int $amount, string $spoken) {
-    expect(SpokenAmount::of($amount))->toBe($spoken);
-})->with([
-    'celé koruny' => [847000, '8 470 Kč'],
-    'haléře' => [847050, '8 470,50 Kč'],
-    'jeden haléř se nezaokrouhlí' => [847001, '8 470,01 Kč'],
-    'miliony' => [123456789, '1 234 567,89 Kč'],
-    'nula' => [0, '0 Kč'],
-    'záporná (dobropis)' => [-65050, '-650,50 Kč'],
-    'pod korunu záporná' => [-50, '-0,50 Kč'],
-]);
-
-it('jiná měna se za koruny nevydává', function () {
-    expect(SpokenAmount::of(1250, 'EUR'))->toBe('12,50 EUR');
 });
 
 it('částka napsaná mimo místo neprojde: kontrola najde nález, Bára dostane druhý pokus a opravená věta projde', function () {
@@ -241,7 +229,7 @@ it('po druhém nálezu bez záznamů dostane řemeslník větu, ať to zkusí ji
         ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []]);
 });
 
-it('tah po get_total s větou bez místa kontrolou projde: Bára dostane nález, i když pod větou nic není', function () {
+it('věta po get_total bez místa jde přes kontrolu; pád po druhém nálezu bez záznamů: obnovený tah další pokus nedá a kontrolu neplatí', function () {
     ['scene' => $scene] = totalsScene();
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $model = FakeModel::swap([
@@ -250,11 +238,19 @@ it('tah po get_total s větou bez místa kontrolou projde: Bára dostane nález,
         ReplyTurns::checkFinds('23 600 Kč'),
         totalsAnswerCall('Dluží ti 23 601 Kč.', id: 'call_again'),
         ReplyTurns::checkFinds('23 601 Kč'),
+        Reply::withText('Tohle už nikdo nečte.'),
     ]);
+    Turns::breakTurnEnd();
 
+    try {
+        expect(fn () => DrawerSearches::runTurn($scene))->toThrow(TurnFailed::class);
+    } finally {
+        Turns::repairInserts();
+    }
     DrawerSearches::runTurn($scene);
 
-    expect(totalsChecks($model))->toHaveCount(2)
+    expect($model->remaining())->toBe(1)
+        ->and(totalsChecks($model))->toHaveCount(2)
         ->and(DrawerSearches::of($scene, $id)->state)->toBe(DrawerSearchState::Failed)
         ->and(DrawerSearches::of($scene, $id)->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []]);
 });

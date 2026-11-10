@@ -72,7 +72,7 @@ it('otázka z přihrádky Lidé: hledání vznikne, Bára hledá a po tahu má �
 
     FakeModel::swap([
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Horáková', 'kinds' => ['people']], text: 'Kouknu se do lidí.', id: 'call_search'),
-        Reply::withToolCall(AnswerSearchTool::NAME, ['text' => 'Máš, je to {ref:1}.', 'refs' => [['address' => "people/{$person}"]]], id: 'call_answer'),
+        Reply::withToolCall(AnswerSearchTool::NAME, ['text' => 'Máš, je to Jana Horáková.', 'refs' => ["people/{$person}"]], id: 'call_answer'),
     ]);
     $pending = drawerSearchTurn($this);
     $answered = drawerSearchRead($this, $id)->assertOk();

@@ -221,7 +221,7 @@ it('zrušené hledání Bára nezačne a zrušené za běhu nedokončí: nic se 
     ], 'done', 0],
 ]);
 
-it('stav hledání je to, co Bára napsala před posledním nástrojem na hledání: bez okrajů; když nenapsala nic, ve větě nechala zástupné místo nebo psala před odpovědí, zůstane ten předchozí', function () {
+it('stav hledání je to, co Bára napsala před posledním nástrojem na hledání: bez okrajů; když nenapsala nic nebo psala před odpovědí, zůstane ten předchozí', function () {
     ['scene' => $scene] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Nováka?');
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::DrawerSearch, DrawerSearchTurnSubject::NAME, $scene->workerId, null, $id, 'test-1', CarbonImmutable::now());
@@ -237,8 +237,6 @@ it('stav hledání je to, co Bára napsala před posledním nástrojem na hledá
         ->and($status("  Kouknu se\n", " do lidí.\n\n"))->toBe("Kouknu se\n do lidí.")
         ->and($status())->toBe("Kouknu se\n do lidí.")
         ->and($status('Ještě zakázky.'))->toBe('Ještě zakázky.')
-        // Místo bez `answer_search` nemá kdo doplnit: řemeslník by četl `{ref:1}`.
-        ->and($status('Kouknu na {ref:1}.'))->toBe('Ještě zakázky.')
         ->and($status('A teď návštěvy.'))->toBe('A teď návštěvy.');
 
     // Před odpovědí už Bára nehledá: co si k větě poznamená, stav není a nepřenese se ani do dalšího.

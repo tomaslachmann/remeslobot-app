@@ -261,6 +261,24 @@ it('čtyři lidé jsou seznam, i když na jednoho z nich už v tahu řeč přiš
         ->and($four['text'])->toBe('Seznam.');
 });
 
+it('výsledek o dvou lidech, z nichž na jednoho už v tahu řeč přišla, vybaví jen to o druhém', function () {
+    $scene = Appointments::scene();
+    $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    $novak = RecordTools::customer($scene, 'Adam Novák', '+420777000001', 'Kotel Dejvice');
+    Memories::remember($scene->company, 'U Dvořáků zvonit dvakrát.', 'person', $dvorak->customerId);
+    $boiler = Memories::id(Memories::remember($scene->company, 'Novák chce kotel do Vánoc.', 'person', $novak->customerId));
+    $people = ["people/{$dvorak->customerId}", "people/{$novak->customerId}"];
+    touchedMemoryTool();
+    touchedMemoryAddresses($people);
+
+    [, $both] = touchedMemoryAsk($scene, [[GetRecordTool::NAME, ['address' => $people[0]]], [TOUCHED_MEMORY_TOOL, []]]);
+    $step = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_call_id', 'call_1')->value('recalled');
+
+    expect(array_column(touchedMemoryBlock($both['text'])['lines'] ?? [], 'text'))->toBe(['Novák chce kotel do Vánoc.'])
+        // Krok říká, na koho řeč přišla nově: Dvořák už v tahu zazněl.
+        ->and(json_decode((string) $step, true))->toEqual(['about' => [$people[1]], 'memories' => [$boiler], 'omitted' => 0]);
+});
+
 it('výsledek o víc než třech lidech a zakázkách nepřiloží nic; o třech ano, a návštěva ani paměť se mezi ně nepočítá', function () {
     $scene = Appointments::scene();
     $customers = array_map(fn (int $n) => RecordTools::customer($scene, "Zákazník {$n}", "+42077700010{$n}", "Zakázka {$n}"), range(1, 4));
@@ -314,4 +332,32 @@ it('obnovený tah nevybírá znovu: zopakuje, co se vybavilo napoprvé, bez toho
         ->and($recalled)->toHaveCount(1)
         ->and(json_decode((string) $recalled[0], true))->toEqual(['about' => [$person], 'memories' => [$code, $bell], 'omitted' => 0])
         ->and(touchedMemorySteps($scene))->not->toContain('4521');
+});
+
+it('obnovený tah k výsledku, u kterého se nic nevybavilo, nepřiloží nic ani potom', function () {
+    $scene = Appointments::scene();
+    $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    $person = "people/{$dvorak->customerId}";
+    $read = fn (string $address, string $id): ToolCall => new ToolCall($id, GetRecordTool::NAME, json_encode(['address' => $address], JSON_THROW_ON_ERROR));
+
+    // Člověk, o kterém Bára nic neví, a záznam, který není; tah spadne na zápisu další odpovědi modelu.
+    FakeModel::swap([new Reply([$read($person, 'call_plain'), $read('people/019a0000-0000-7000-8000-000000000001', 'call_missing')], StopReason::ToolCall), function () {
+        Turns::breakInserts('assistant_turn_steps', 'model_reply');
+
+        return Reply::withText('Tady to je.');
+    }]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Co vím o Dvořákovi?']);
+    expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    Memories::remember($scene->company, 'Dvořák platí hotově.', 'person', $dvorak->customerId);
+    $resumed = FakeModel::swap([Reply::withText('Tady to je.')]);
+    TradesmanTurns::run($scene);
+    $results = array_map(fn (ToolResult $result) => $result->content, array_last($resumed->prompts()[0]->messages)->content);
+    $recalled = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->orderBy('seq')->pluck('recalled')->all();
+
+    expect($results)->toHaveCount(2)
+        ->and(implode("\n", $results))->toContain('Jan Dvořák')->not->toContain('Co si pamatuješ')->not->toContain('platí hotově')
+        // Na Dvořáka řeč přišla, i když o něm Bára nic nevěděla; záznam, který není, se netýká nikoho.
+        ->and(json_decode((string) $recalled[0], true))->toEqual(['about' => [$person], 'memories' => [], 'omitted' => 0])
+        ->and($recalled[1])->toBeNull();
 });

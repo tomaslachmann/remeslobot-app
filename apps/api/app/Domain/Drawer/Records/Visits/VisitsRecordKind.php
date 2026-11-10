@@ -80,7 +80,7 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
-        $found = $this->visits->newestFirst($this->filtered($text->apply($records, PastVisits::TEXT_COLUMNS), $query, $timezone));
+        $found = $this->visits->newestFirst($this->filtered($text->apply($records, PastVisits::textColumns()), $query, $timezone));
 
         return $query->top($found, fn (Appointment $row) => $this->row($row, $timezone));
     }

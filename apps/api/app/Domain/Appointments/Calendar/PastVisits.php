@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\People\PersonSearch;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,14 +22,22 @@ use UnexpectedValueException;
  */
 final readonly class PastVisits
 {
-    /**
-     * Sloupce, ve kterých se návštěva hledá textem: zakázka a její zákazník. Každý má index
-     * z migrace `add_text_search`.
-     */
-    public const array TEXT_COLUMNS = ['jobs.title', 'jobs.job_site_address', 'persons.display_name', 'persons.short_name'];
+    /** Sloupce zakázky, ve kterých se návštěva hledá textem. Každý má index z migrace `add_text_search`. */
+    private const array JOB_TEXT_COLUMNS = ['jobs.title', 'jobs.job_site_address'];
 
     /** Začátek návštěvy (první části termínu) jako výraz, podle kterého se návštěvy řadí a stránkují. */
     public const string STARTS_AT = '(select min(lower(d.during)) from appointment_days d where d.appointment_id = appointments.id)';
+
+    /**
+     * Sloupce, ve kterých se návštěva hledá textem: zakázka a její zákazník z joinu v {@see all()}.
+     * Sloupce jména jsou z {@see PersonSearch::COLUMNS}, jen s tabulkou.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function textColumns(): array
+    {
+        return [...self::JOB_TEXT_COLUMNS, ...array_map(fn (string $column) => "persons.{$column}", PersonSearch::COLUMNS)];
+    }
 
     /**
      * Části domluvených termínů, které skončily před `$before`.

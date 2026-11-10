@@ -22,6 +22,8 @@ use InvalidArgumentException;
  *
  * Řádek jde najít i podle textu záznamu ve vztahu (zakázka podle jména zákazníka, #906): shoda
  * i skóre jsou stejné, jen se počítají v poddotazu přes vztah modelu a bere se nejlepší z nich.
+ * Dotaz, který si druhou tabulku už sám připojuje joinem (návštěvy), hledá v jejím sloupci
+ * s tabulkou v názvu (`persons.display_name`); `$related` je pro dotaz bez joinu.
  */
 final class TextMatch
 {

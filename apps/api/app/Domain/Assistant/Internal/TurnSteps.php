@@ -13,6 +13,8 @@ use Carbon\CarbonImmutable;
 /**
  * Uložené kroky tahu, ze kterých obnovený tah pokračuje (návrh §1.3, H3): poslední odpověď
  * modelu, rozhodnutí brány a které nástroje už mají výsledek.
+ *
+ * @phpstan-import-type Recall from TouchedMemories
  */
 final readonly class TurnSteps
 {
@@ -157,7 +159,7 @@ final readonly class TurnSteps
     /**
      * Co se Báře v tahu vybavilo u výsledků nástrojů ({@see TouchedMemories}), v pořadí tahu.
      *
-     * @return list<array{about: list<string>, memories: list<string>, omitted: int}>
+     * @return list<Recall>
      */
     public function recalled(): array
     {
@@ -167,7 +169,7 @@ final readonly class TurnSteps
     /**
      * Co se Báře vybavilo u uloženého výsledku volání `$index` odpovědi `$replySeq`; `null` = nic.
      *
-     * @return array{about: list<string>, memories: list<string>, omitted: int}|null
+     * @return Recall|null
      */
     public function recalledAt(int $replySeq, int $index): ?array
     {

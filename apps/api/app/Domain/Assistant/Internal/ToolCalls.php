@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\Event;
  * bez paralelních volání nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním
  * by se tiše ztratilo. Odpověď na prvním místě se proto odmítne i s voláním za ní a model je zopakuje po
  * jednom; za jiným voláním se odmítne jen ona.
+ *
+ * @phpstan-import-type Recall from TouchedMemories
  */
 final readonly class ToolCalls
 {
@@ -100,7 +102,7 @@ final readonly class ToolCalls
      * Provede volání a k výsledku přiloží, co se Báře u něj vybavilo. Vybavené se uloží s krokem
      * jako odkazy; volání, které krok s výsledkem už má, nevybírá znovu a zopakuje totéž.
      *
-     * @param  list<array{about: list<string>, memories: list<string>, omitted: int}>  $recalled  co se v tahu už vybavilo; nové se připíše
+     * @param  list<Recall>  $recalled  co se v tahu už vybavilo; nové se připíše
      * @return array{ToolOutcome, string|null} výsledek a blok paměti pro model
      */
     private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled): array

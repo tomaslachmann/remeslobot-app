@@ -29,10 +29,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $ceiling_granted
  * @property string|null $pending_question
  * @property string|null $reached_tradesman
- * @property array{about: list<string>, memories: list<string>, omitted: int}|null $recalled
+ * @property Recall|null $recalled
  * @property bool $is_error
  * @property int|null $latency_ms
  * @property CarbonImmutable $created_at
+ *
+ * @phpstan-import-type Recall from TouchedMemories
  */
 final class TurnStepRecord extends Model
 {

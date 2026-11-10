@@ -3,8 +3,10 @@
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
@@ -219,6 +221,44 @@ it('na každého přijde řeč v tahu jednou a žádná věc se nevybaví dvakr�
         // Zakázka je v tahu nová: vybaví se k ní jen to, co ještě nezaznělo.
         ->and(array_column($later['lines'] ?? [], 'text'))->toBe(['Dvořák 3.', 'Dvořák 2.', 'Dvořák 1.'])
         ->and($later['rest'] ?? null)->toBe([]);
+});
+
+it('víc volání v jedné odpovědi: na téhož člověka přijde řeč jednou a u jeho zakázky se nic neopakuje', function () {
+    $scene = Appointments::scene();
+    $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    Memories::remember($scene->company, 'U Dvořáků zvonit dvakrát.', 'person', $dvorak->customerId);
+    Memories::remember($scene->company, 'Klíče jsou pod rohožkou.', 'job', $dvorak->jobId);
+    $read = fn (string $address, string $id): ToolCall => new ToolCall($id, GetRecordTool::NAME, json_encode(['address' => $address], JSON_THROW_ON_ERROR));
+    $person = "people/{$dvorak->customerId}";
+
+    $model = TradesmanTurns::ask($scene, 'Co je u Dvořáka?', [
+        new Reply([$read($person, 'call_a'), $read($person, 'call_b'), $read("jobs/{$dvorak->jobId}", 'call_c')], StopReason::ToolCall),
+        Reply::withText('Tady to je.'),
+    ]);
+    $results = array_map(fn (ToolResult $result) => explode("\n\nV tomto tahu", $result->content)[0], array_last($model->prompts()[1]->messages)->content);
+
+    expect($results)->toHaveCount(3)
+        ->and(array_column(touchedMemoryBlock($results[0])['lines'] ?? [], 'text'))->toBe(['Klíče jsou pod rohožkou.', 'U Dvořáků zvonit dvakrát.'])
+        ->and(touchedMemoryBlock($results[1]))->toBeNull()
+        ->and(touchedMemoryBlock($results[2]))->toBeNull()
+        ->and(RecordTools::body($results[2])['record']['title'] ?? null)->toBe('Koupelna Vinohrady')
+        ->and(substr_count(implode("\n", $results), 'rohožkou'))->toBe(1);
+});
+
+it('čtyři lidé jsou seznam, i když na jednoho z nich už v tahu řeč přišla: nepřiloží se nic', function () {
+    $scene = Appointments::scene();
+    $customers = array_map(fn (int $n) => RecordTools::customer($scene, "Zákazník {$n}", "+42077700010{$n}", "Zakázka {$n}"), range(1, 4));
+    foreach ($customers as $n => $customer) {
+        Memories::remember($scene->company, "Věc {$n}.", 'person', $customer->customerId);
+    }
+    $people = array_map(fn (Appointments $customer) => "people/{$customer->customerId}", $customers);
+    touchedMemoryTool();
+    touchedMemoryAddresses($people);
+
+    [$first, $four] = touchedMemoryAsk($scene, [[GetRecordTool::NAME, ['address' => $people[0]]], [TOUCHED_MEMORY_TOOL, []]]);
+
+    expect(array_column(touchedMemoryBlock($first['text'])['lines'] ?? [], 'text'))->toBe(['Věc 0.'])
+        ->and($four['text'])->toBe('Seznam.');
 });
 
 it('výsledek o víc než třech lidech a zakázkách nepřiloží nic; o třech ano, a návštěva ani paměť se mezi ně nepočítá', function () {

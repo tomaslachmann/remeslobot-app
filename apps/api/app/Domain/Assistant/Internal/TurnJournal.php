@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\DB;
  * Krok je zapsaný dřív, než se podle něj jedná (odpověď modelu před prvním nástrojem, rozhodnutí
  * brány před provedením), takže obnovený tah ví, kde skončil. Do kroku nejdou kopie vstupů ani
  * výstupů, jen odkazy (návrh §6.3).
+ *
+ * @phpstan-import-type Recall from TouchedMemories
  */
 final class TurnJournal
 {
@@ -181,7 +183,7 @@ final class TurnJournal
     }
 
     /**
-     * @param  array{about: list<string>, memories: list<string>, omitted: int}|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
+     * @param  Recall|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
      */
     public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null): void
     {

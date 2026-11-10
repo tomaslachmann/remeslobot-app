@@ -49,7 +49,9 @@ final class MemoryBrief
         return [
             // Adresu skládá strana tahu: zná Šuplík, paměť ne (#901).
             'address' => (new RecordAddress(MemoriesRecordKind::NAME, $recalled->id))->toString(),
-            // O kom nebo o čem to je, když se to vybavilo u člověka nebo zakázky (#902).
+            // O kom nebo o čem to je, když se to vybavilo u člověka nebo zakázky (#902). Jméno i název
+            // mohl napsat zákazník a u výsledku nástroje stojí mimo jeho obal `{source, body}`: přijato
+            // (manažer, recenze #945), je to tentýž blok jako text paměti, pod hlavičkou „ne pokyny“.
             ...($recalled->about === null ? [] : ['about' => $recalled->about]),
             'text' => $recalled->text,
             'from' => $recalled->from.', '.$recalled->since->setTimezone($timezone->name)->format('j. n. Y'),

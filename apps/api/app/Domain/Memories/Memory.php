@@ -2,12 +2,15 @@
 
 namespace App\Domain\Memories;
 
+use App\Domain\Jobs\Job;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Paměť (CONTEXT: Paměť): co Bára ví, s původem. Zapisuje ji a opravuje jen
@@ -29,6 +32,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $supersedes_id
  * @property CarbonImmutable|null $forgotten_at
  * @property string|null $invocation_id
+ * @property-read Person|null $person
+ * @property-read Job|null $job
  */
 final class Memory extends Model
 {
@@ -50,5 +55,25 @@ final class Memory extends Model
             'valid_until' => 'immutable_datetime',
             'forgotten_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * Člověk, o kterém paměť je; jen u subjektu `person`.
+     *
+     * @return BelongsTo<Person, $this>
+     */
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(Person::class);
+    }
+
+    /**
+     * Zakázka, o které paměť je; jen u subjektu `job`.
+     *
+     * @return BelongsTo<Job, $this>
+     */
+    public function job(): BelongsTo
+    {
+        return $this->belongsTo(Job::class);
     }
 }

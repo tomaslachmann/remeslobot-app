@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\DraftCustomerMessage;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -14,9 +15,12 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -128,7 +132,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne a příjemce se znovu nehledá.
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+            return $this->cardRaised($run, $raised);
         }
         $input = $call->input['text'] ?? null;
         $text = is_string($input) ? trim($input) : '';
@@ -139,7 +143,28 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
         return $target instanceof ToolOutcome
             ? $target
-            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $target)), self::READY, self::FAILED);
+            : $this->cardRaised($run, $this->proposals->raise($run->actor(), $run->approval($call, $target)));
+    }
+
+    /** Výsledek založení karty, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu (#933). */
+    private function cardRaised(ToolRun $run, Result $raised): ToolOutcome
+    {
+        return ToolOutcome::ofProposal($raised, self::READY, self::FAILED)->touching(...$this->recipient($run, $raised));
+    }
+
+    /**
+     * Komu karta jde, podle karty samotné: obnovený tah příjemce znovu nehledá.
+     *
+     * @return list<RecordAddress>
+     */
+    private function recipient(ToolRun $run, Result $raised): array
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($raised): array {
+            $card = Proposal::query()->find(RaisedProposal::id($raised));
+            $customer = $card === null ? null : ($this->proposals->customerRoomsOf([$card])[$card->id]['customer'] ?? null);
+
+            return $customer === null ? [] : PersonTargets::addresses([$customer]);
+        });
     }
 
     /** Karta se zněním pro člověka, kterého volání určuje jistě, nebo co s voláním dál. */
@@ -148,12 +173,12 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
 
         if ($person === null) {
-            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
+            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
         $room = RoomCustomer::roomIdOfPerson($person->id);
         $channel = $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
 
-        return $room === null || $channel === null ? new ToolOutcome(self::UNREACHABLE) : new Deferral(
+        return $room === null || $channel === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($run, $person, AiDisclosure::owedIn($room, $channel)),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),

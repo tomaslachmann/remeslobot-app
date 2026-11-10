@@ -126,7 +126,7 @@ export const drawerTexts = {
       memories: {
         title: 'Co si pamatuju',
         loading: 'Načítám, co si pamatuju',
-            moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+        moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
         empty: { title: 'Zatím si nic nepamatuju', message: 'Řekni mi, co mám o tomhle člověku vědět, třeba že mají psa, a zapamatuju si to.' },
         /** Odkud to Bára ví (`origin` řádku paměti); původ, který aplikace nezná, slovo nemá. */
         origin: { said: 'z hovoru', observed: 'můj postřeh', onboarding: 'ze seznámení', from_customer: 'od zákazníka' } satisfies Record<components['schemas']['MemoryOrigin'], string>,

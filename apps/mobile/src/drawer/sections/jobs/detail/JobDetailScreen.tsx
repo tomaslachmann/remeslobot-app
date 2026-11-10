@@ -66,7 +66,7 @@ type ViewProps = {
  * a jen u zakázky, jejíž zákazník místnost má (`room_id`); dokud zákazník nenapsal, není kam jít.
  *
  * Stav je slovo jako v řádku přihrádky (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“).
- * TODO(#929): odznak a věta stavu z návrhu místo slova.
+ * TODO(#950): odznak a věta stavu nad názvem (návrh 25b) místo slova; čeká na data z #949.
  * TODO(#293): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
  * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
  * TODO(#285): co si Bára k zakázce pamatuje.

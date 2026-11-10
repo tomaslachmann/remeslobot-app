@@ -9,7 +9,7 @@ import { DrawerPage } from '../page/DrawerPage';
 import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { drawerSearchHref } from '../search/result/drawerSearchHref';
-import type { DrawerSectionModule } from '../sections/drawerSection';
+import type { DrawerSectionModule, DrawerSectionToggle } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
 import { wholeDrawerHref } from '../whole/wholeDrawerHref';
 
@@ -53,14 +53,41 @@ type ViewProps = {
  * každé přihrádky (TODO v jejím modulu, #288 až #295).
  */
 export function DrawerSectionView({ companyId, section, question, onBack }: ViewProps) {
-  const { toggle, Content } = section;
-  const [view, setView] = useState(toggle?.options[0]?.value ?? null);
+  const { toggle } = section;
 
   return (
     <DrawerPage bar={<DrawerSearchBar question={question} />}>
       <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-      {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
-      {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
+      {toggle ? <ToggledBody key={`${section.name}:${companyId}`} companyId={companyId} section={section} toggle={toggle} /> : <SectionBody companyId={companyId} section={section} view={null} />}
     </DrawerPage>
+  );
+}
+
+type BodyProps = {
+  companyId: string;
+  section: DrawerSectionModule;
+  view: string | null;
+};
+
+/** Obsah přihrádky ze zvoleného pohledu; přihrádka bez obsahu ukáže svůj prázdný stav. */
+function SectionBody({ companyId, section: { Content, empty }, view }: BodyProps) {
+  return Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...empty} />;
+}
+
+/**
+ * Přepínač pohledu a pod ním tělo přihrádky se zvoleným pohledem. Volby dává modul hookem, proto
+ * má přepínač vlastní komponentu s klíčem přihrádky a firmy: jiná přihrádka jsou jiné hooky a jiná
+ * firma začíná znovu na první volbě. Dokud řemeslník nezvolil, platí první volba.
+ */
+function ToggledBody({ companyId, section, toggle }: Omit<BodyProps, 'view'> & { toggle: DrawerSectionToggle }) {
+  const options = toggle.useOptions(companyId);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const view = chosen ?? options[0]?.value ?? null;
+
+  return (
+    <>
+      {view === null ? null : <Segment label={toggle.label} options={options} value={view} onChange={setChosen} />}
+      <SectionBody companyId={companyId} section={section} view={view} />
+    </>
   );
 }

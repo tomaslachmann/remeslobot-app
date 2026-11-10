@@ -7,7 +7,11 @@ import type { IconName } from '@/ui/icon/icons';
 export type DrawerSectionToggle = {
   /** Co se přepíná; čtečka to přečte u skupiny. */
   readonly label: string;
-  readonly options: readonly SegmentOption<string>[];
+  /**
+   * Volby přepínače firmy `companyId`. Je to hook, ať popisek volby může nést i údaj ze serveru
+   * (počet zakázek v pohledu, návrh 11c); hodnoty voleb a jejich pořadí se mezi rendery nemění.
+   */
+  readonly useOptions: (companyId: string) => readonly SegmentOption<string>[];
 };
 
 /** Co kostra přihrádky předá jejímu obsahu. */

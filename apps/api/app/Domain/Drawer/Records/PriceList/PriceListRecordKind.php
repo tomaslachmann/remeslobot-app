@@ -15,16 +15,17 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
-use App\Support\Text\CzechMoney;
+use App\Domain\Documents\Totals\SpokenAmount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `price_list` (#294): položky ceníku (CONTEXT: Položka ceníku). Hledá se v názvu;
- * filtruje se podle stavu, tedy jestli řemeslník položku potvrdil. Řádek nese cenu s jednotkou,
- * počet použití a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
+ * filtruje se podle stavu, tedy jestli řemeslník položku potvrdil. Řádek nese cenu s jednotkou
+ * a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
  * nic neřekne (CONTEXT: Ceník).
  *
+ * TODO(#273): počet použití položky přibude s nabídkou, do řádku ani čtení zatím nepatří.
  * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
  * s rolemi.
  *
@@ -87,7 +88,6 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             'vat_code' => $item->vat_code,
             'state' => $item->state->value,
             'origin' => $item->origin->value,
-            'use_count' => $item->use_count,
         ];
     }
 
@@ -124,14 +124,14 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
-    /** Podtitul je cena v jednotce položky a počet použití, když už nějaké je („350 Kč/m² · použito 3×“). */
+    /** Podtitul je cena v jednotce položky („350 Kč/m²“). */
     private function row(PriceListItem $item): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $item->id),
             $item->name,
             new Mention($item->name),
-            CzechMoney::format($item->unit_price).'/'.$item->unit->label().($item->use_count > 0 ? " · použito {$item->use_count}×" : ''),
+            SpokenAmount::of($item->unit_price).'/'.$item->unit->label(),
             $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $item->state->value,
         );

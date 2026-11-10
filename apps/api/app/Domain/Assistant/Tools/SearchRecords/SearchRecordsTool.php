@@ -159,10 +159,13 @@ final readonly class SearchRecordsTool implements Free, TurnTool
                 default => self::NOTHING,
             };
 
-            return SourcedResult::matches(self::NAME, self::together($pages, $limit), $hint, [
+            $found = self::together($pages, $limit);
+
+            // Čeho se výsledek týká; co o tom Bára ví, přiloží jádro tahu, nástroj paměť nečte (#933).
+            return SourcedResult::matches(self::NAME, $found, $hint, [
                 ...(count($pages) > 1 ? ['counts' => array_map(fn (RecordPage $page) => $page->count, $pages)] : []),
                 ...($skipped === [] ? [] : ['skipped' => $skipped]),
-            ]);
+            ])->touching(...$found->addresses());
         });
     }
 

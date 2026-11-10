@@ -5,7 +5,6 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Testing\TestResponse;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
@@ -53,15 +52,6 @@ it('výpis řekne název, cenu v jednotce položky a stav; nepotvrzená položka
     ApiContract::matches($response, 'GET', '/companies/{company}/drawer/records');
 });
 
-it('podtitul nese počet použití, jakmile nějaké je, a haléře cena řekne', function () {
-    $item = PriceList::confirmedItem($this->firm, 'Silikon', 4250);
-    PriceList::run($this->firm, new RunStatement('update price_list_items set use_count = 3 where id = ?', [$item]));
-
-    $row = priceListRecords($this)->assertOk()->json('items.0');
-
-    expect($row['subtitle'])->toBe('42,50 Kč/m² · použito 3×');
-});
-
 it('filtr state vypíše jen potvrzené, nebo jen nepotvrzené; hodnota mimo výčet je odmítnutá', function () {
     $items = priceListItems($this);
 
@@ -70,7 +60,7 @@ it('filtr state vypíše jen potvrzené, nebo jen nepotvrzené; hodnota mimo vý
     expect(priceListRecords($this, ['state' => 'done'])->assertUnprocessable()->json('code'))->toBe('invalid_record_filter');
 });
 
-it('hledá se v názvu a celá položka nese cenu v haléřích, sazbu, původ a počet použití', function () {
+it('hledá se v názvu a celá položka nese cenu v haléřích, sazbu a původ', function () {
     $items = priceListItems($this);
 
     $found = CompanyContext::run($this->company, function () use ($items) {
@@ -93,7 +83,6 @@ it('hledá se v názvu a celá položka nese cenu v haléřích, sazbu, původ a
             'vat_code' => null,
             'state' => 'unconfirmed',
             'origin' => 'dictation',
-            'use_count' => 0,
         ]);
 });
 

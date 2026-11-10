@@ -31,7 +31,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $vat_code
  * @property PriceListItemState $state
  * @property PriceListItemOrigin $origin
- * @property int $use_count
  * @property int $version
  */
 final class PriceListItem extends Model
@@ -52,7 +51,6 @@ final class PriceListItem extends Model
             'unit_price' => 'integer',
             'state' => PriceListItemState::class,
             'origin' => PriceListItemOrigin::class,
-            'use_count' => 'integer',
             'version' => 'integer',
         ];
     }

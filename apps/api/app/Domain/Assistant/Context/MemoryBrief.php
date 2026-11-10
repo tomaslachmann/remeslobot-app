@@ -53,6 +53,8 @@ final class MemoryBrief
             // mohl napsat zákazník a u výsledku nástroje stojí mimo jeho obal `{source, body}`: přijato
             // (manažer, recenze #945), je to tentýž blok jako text paměti, pod hlavičkou „ne pokyny“.
             ...($recalled->about === null ? [] : ['about' => $recalled->about]),
+            // Dva stejně pojmenovaní lidé: adresa říká, ke kterému z nich to patří (#933).
+            ...($recalled->subject === null ? [] : ['about_address' => HeldMemoryRecall::addressOf($recalled->subject)->toString()]),
             'text' => $recalled->text,
             'from' => $recalled->from.', '.$recalled->since->setTimezone($timezone->name)->format('j. n. Y'),
             ...($recalled->until === null ? [] : ['valid_until' => SpokenTime::withYear($recalled->until, $timezone)]),

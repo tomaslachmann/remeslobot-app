@@ -5,8 +5,8 @@ namespace App\Domain\Assistant\Script;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\PriceBases\PriceBasis;
 use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\PriceList\PriceListItem;
-use App\Support\Text\CzechMoney;
 use InvalidArgumentException;
 
 /** Potvrzená sazba. Množství je strukturovaný vstup v jednotce položky. */
@@ -38,7 +38,7 @@ final readonly class ScriptPrice
     /** Sazba „od“; položka za 0 Kč žádnou nemá. */
     public function rate(): ?string
     {
-        return $this->item->unit_price <= 0 ? null : 'od '.CzechMoney::format($this->item->unit_price).'/'.$this->item->unit->label().$this->taxNote();
+        return $this->item->unit_price <= 0 ? null : 'od '.SpokenAmount::of($this->item->unit_price).'/'.$this->item->unit->label().$this->taxNote();
     }
 
     /**
@@ -74,7 +74,7 @@ final readonly class ScriptPrice
             return intdiv($lower, self::THOUSAND).'–'.intdiv($upper, self::THOUSAND).' tisíc';
         }
 
-        return CzechMoney::number($lower).'–'.CzechMoney::format($upper);
+        return SpokenAmount::number($lower).'–'.SpokenAmount::of($upper);
     }
 
     private function taxNote(): string

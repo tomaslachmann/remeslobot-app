@@ -132,6 +132,7 @@ final readonly class Recollections
                 $memory->created_at,
                 $memory->valid_until,
                 $this->subjects->nameOf($memory),
+                $this->subjects->subjectOf($memory),
             );
         })->all());
     }

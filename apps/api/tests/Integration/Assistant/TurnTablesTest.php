@@ -58,6 +58,8 @@ it('na skončeném tahu se smí jednou zapsat jen znovuotevření, nic jiného s
 
     expect(fn () => $update(['state' => 'failed']))->toThrow(QueryException::class, 'už skončil')
         ->and(fn () => $update(['reopened_at' => now(), 'error' => 'jiná změna']))->toThrow(QueryException::class, 'už skončil')
+        // Zrušení se na skončený tah nezapisuje: tah už odpověděl a není co zastavit.
+        ->and(fn () => $update(['cancelled_at' => now()]))->toThrow(QueryException::class, 'už skončil')
         ->and($update(['reopened_at' => now()]))->toBe(1)
         ->and(fn () => $update(['reopened_at' => now()->addMinute()]))->toThrow(QueryException::class, 'už skončil')
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);

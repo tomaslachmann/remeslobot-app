@@ -7,8 +7,9 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Přestal tah platit? Jediné místo téhle kontroly: tah buď znovu otevřel konzument vrácení přiřazení,
- * nebo subjekt ví, že ho skutečnost předběhla, i když konzument ještě neběžel (#692).
+ * Přestal tah platit? Jediné místo téhle kontroly: tah zrušil řemeslník (#924), znovu ho otevřel
+ * konzument vrácení přiřazení, nebo subjekt ví, že ho skutečnost předběhla, i když konzument ještě
+ * neběžel (#692). Zrušený tah končí `cancelled`, ostatní `done`.
  */
 final readonly class TurnStop
 {
@@ -16,7 +17,19 @@ final readonly class TurnStop
 
     public function applies(AssistantTurn $turn): bool
     {
-        return $this->journal->reopened($turn)
-            || CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)->overtaken($turn));
+        return $this->state($turn) !== null;
+    }
+
+    /** Stav, kterým tah skončí, protože přestal platit; `null`, když platí dál. */
+    public function state(AssistantTurn $turn): ?TurnState
+    {
+        return $this->cancelled($turn)
+            ?? ($this->journal->reopened($turn) || CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)->overtaken($turn)) ? TurnState::Done : null);
+    }
+
+    /** Stav tahu, který zrušil řemeslník; `null`, když zrušený není. */
+    public function cancelled(AssistantTurn $turn): ?TurnState
+    {
+        return $this->journal->cancelled($turn) ? TurnState::Cancelled : null;
     }
 }

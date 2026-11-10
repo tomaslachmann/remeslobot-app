@@ -56,7 +56,7 @@ it('zrušenou otázku tah přeskočí a vezme tu další', function () {
         // Bára ví, ve které přihrádce řemeslník je a co do ní patří.
         ->and($model->prompts()[0]->system)->toMatch('/"section": "days",\s+"section_kinds": \[\s+"visits"\s+\]/')
         ->and(DrawerSearches::of($scene, $next)->answer['sentence'])->toBe('Naposledy v září.')
-        ->and([DrawerSearches::of($scene, $cancelled)->state, DrawerSearches::of($scene, $cancelled)->answer])->toBe([DrawerSearchState::Searching, null]);
+        ->and([DrawerSearches::of($scene, $cancelled)->state, DrawerSearches::of($scene, $cancelled)->answer])->toBe([DrawerSearchState::Cancelled, null]);
 });
 
 it('otázka, která na tah teprve čeká ve frontě, při čtení dál hledá', function () {

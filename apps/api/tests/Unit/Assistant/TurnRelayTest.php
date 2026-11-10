@@ -36,9 +36,9 @@ function recordingRelayStream(bool $accepts = true): ConversationStream
     };
 }
 
-function relayFor(ConversationStream $stream): TurnRelay
+function relayFor(ConversationStream $stream, bool $withheld = false): TurnRelay
 {
-    return new TurnRelay($stream, 'firma', 'uzivatel', 'tah-1');
+    return new TurnRelay($stream, 'firma', 'uzivatel', 'tah-1', $withheld);
 }
 
 it('text volání drží až do konce a při volání nástroje ho pošle celý jako přemýšlení', function () {
@@ -144,3 +144,13 @@ it('gateway zprávu nepřevezme: konec volání stejně zkusí poslat', function
 
     expect(array_column($stream->events, 'type'))->toBe(['thinking_delta', 'done']);
 });
+
+it('tah, který sečetl peníze, nepošle text proudem ani jako přemýšlení, jen konec volání (#923)', function (StopReason $stopReason) {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream, withheld: true);
+
+    $relay(new TextDelta('Dluží ti 8 470 Kč.'));
+    $relay(new Done($stopReason));
+
+    expect($stream->events)->toBe([['type' => 'done', 'stop_reason' => $stopReason->value]]);
+})->with([StopReason::EndTurn, StopReason::ToolCall]);

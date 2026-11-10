@@ -5,6 +5,7 @@ namespace App\Domain\Assistant;
 use App\Domain\Ai\Model;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
@@ -191,7 +192,7 @@ final class AssistantServiceProvider extends ServiceProvider
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class], self::CLAIM_KINDS);
-        $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class], self::CHECK_KINDS);
+        $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class], self::CHECK_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([

@@ -18,6 +18,10 @@ use App\Domain\Conversation\Stream\StreamMessage;
  * Při `error` se text zahodí, nedomyšlenou větu aplikace neuvidí. Volání nástrojů aplikace nevidí,
  * jejich výsledek přijde jako záznam rozhovoru.
  *
+ * Tah, který sečetl peníze (`$withheld`, #923), text volání nepošle vůbec, ani jako přemýšlení: odpověď
+ * přijde až po kontrole částek jako záznam rozhovoru a částka bez kontroly do aplikace nesmí. Konec
+ * volání (`done`, `error`) jde dál jako dosud.
+ *
  * Předání je synchronní, ale nesmí brzdit čtení odpovědi modelu: jedno předání čeká nejvýš timeout
  * gateway (0,2 s) a relé je jedno na volání modelu, které předá nejvýš text a konec. Když je gateway
  * nepřevezme, aplikace dočte rozhovor po kurzoru `seq`.
@@ -31,6 +35,7 @@ final class TurnRelay
         private readonly string $companyId,
         private readonly string $userId,
         private readonly string $turnId,
+        private readonly bool $withheld,
     ) {}
 
     public function __invoke(Event $event): void
@@ -55,7 +60,7 @@ final class TurnRelay
     {
         $message = $stopReason === StopReason::ToolCall ? $this->thinking() : $this->answer();
 
-        if ($message !== null) {
+        if ($message !== null && ! $this->withheld) {
             $this->publish($message);
         }
     }

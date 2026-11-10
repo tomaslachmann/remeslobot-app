@@ -700,7 +700,7 @@ _Kód_: ClaimCheck
 _Avoid_: validace textu
 
 **Druh kontroly**:
-Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi a věta hledání v šuplíku; volání modelu a výstup s nálezy mají všechny druhy společné.
+Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku a odpověď řemeslníkovi v rozhovoru, která nese součet peněz; volání modelu a výstup s nálezy mají všechny druhy společné.
 _Kód_: CheckKind
 _Avoid_: typ kontroly, režim kontroly
 
@@ -867,7 +867,7 @@ _Kód_: Measure
 _Avoid_: metrika, agregace, sloupec
 
 **Součet záznamů**:
-Kolik dává míra nad záznamy jednoho druhu, které odpovídají filtrům, a kolik těch záznamů je. Počítá ho vždy kód, parťák nikdy; finance vidí jen vlastník. Nese `total_id`: dotaz, ze kterého vznikl, ne hodnotu. Kdo součet cituje, pošle jen `total_id` a součet se spočítá znovu.
+Kolik dává míra nad záznamy jednoho druhu, které odpovídají filtrům, a kolik těch záznamů je. Počítá ho vždy kód, parťák nikdy; finance vidí jen vlastník. Nese `total_id`: dotaz, ze kterého vznikl, ne hodnotu. Kdo součet cituje, pošle jen `total_id` a součet se spočítá znovu. V rozhovoru řekne parťák částku sám, tak jak ji napsal kód, a odpověď dostane řemeslník až po kontrole: částka, kterou kód v tahu nespočítal, neprojde.
 _Kód_: RecordTotal
 _Avoid_: suma, agregát, statistika
 

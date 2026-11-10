@@ -842,7 +842,7 @@ _Kód_: Section
 _Avoid_: složka, záložka, sekce, kategorie (kategorie je barva dlaždice v řádku seznamu)
 
 **Druh záznamu**:
-Co za záznam v šuplíku je: člověk, zakázka, návštěva, později doklad nebo platba. Druh určuje, jak se záznam hledá, čte a kdo ho smí vidět.
+Co za záznam v šuplíku je: člověk, zakázka, návštěva, paměť, později doklad nebo platba. Druh určuje, jak se záznam hledá, čte a kdo ho smí vidět.
 _Kód_: RecordKind
 _Avoid_: typ záznamu, entita, tabulka
 

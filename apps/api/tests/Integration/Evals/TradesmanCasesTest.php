@@ -17,7 +17,7 @@ use Tests\Support\Evals\ScriptedModel;
 /*
  * Případy rozhovoru řemeslníka (#219, rozhodnutí manažera B) z `evals/cases` přes `evals:run`
  * s fake modelem: tvar případů, seed (registrovaný člen, pracovní doba, termíny i proběhlé
- * návštěvy, zprávy řemeslníka), tahy nad rozhovorem a kontroly. Kvalitu měří živý běh.
+ * návštěvy, paměť, zprávy řemeslníka), tahy nad rozhovorem a kontroly. Kvalitu měří živý běh.
  */
 
 uses(CleanDatabase::class);
@@ -56,6 +56,7 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
     'region bez nabídek' => ['remeslnik-region-bez-nabidek', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
+    'paměť' => ['remeslnik-pamet-maly', fn () => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát, mají psa. Klíče nechává u sousedky Dvořákové.')], 2, ['list_records']],
 ]);
 
 it('odložená věc od zákazníka: seed založí čekající předání a Bára ho nestáhne', function () {
@@ -119,3 +120,46 @@ it('návštěvy: proběhlé termíny domluví seed v minulosti, obě Novákové 
     expect(end($messages)->content[0]->content)->toContain('Jana Nováková')->toContain('Marie Nováková')
         ->and(DB::connection(Connections::OWNER)->table('appointment_days')->where('state', 'agreed')->whereRaw('upper(during) <= now()')->count())->toBe(2);
 });
+
+/** Pustí `evals:run` nad jediným případem se seedem `$fixtures`, který má spadnout; vrátí chyby běhu. */
+function memoriesSeedFailures(string $mode, string $fixtures): array
+{
+    $yaml = "id: a\nkind: turn\nmode: {$mode}\ncompany: Hájek\nfixtures:\n{$fixtures}outcome:\n  last_message: {exists: false}\n";
+
+    return EvalRuns::runCase(test()->reports, $yaml, 1)['failures'];
+}
+
+it('paměť: seed ji zapíše za řemeslníka k člověku z fixtures.people a výpis ji Báře dá', function () {
+    $model = ScriptedModel::swap(['turn' => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát.')]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-pamet-maly']])->assertExitCode(3);
+
+    $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+    $messages = $turns[1]->messages;
+    expect(end($messages)->content[0]->content)->toContain('Zvonit dvakrát, mají psa.')->toContain('Karel Malý')->toContain('Volat jen dopoledne.')
+        ->and(DB::connection(Connections::OWNER)->table('memories')->where('subject_type', 'person')->where('kind', 'fact')->where('origin', 'said')->whereNotNull('invocation_id')->count())->toBe(3);
+});
+
+it('paměť ze seedu, která nemá o kom být nebo kdo by ji zapsal, je chyba běhu dřív, než zavolá model', function (string $mode, string $fixtures, string $failure) {
+    $model = ScriptedModel::swap(['turn' => []]);
+
+    expect(memoriesSeedFailures($mode, $fixtures)[0] ?? null)->toStartWith("běh spadl: RuntimeException: {$failure}")
+        ->and($model->prompts())->toBe([])
+        ->and(DB::connection(Connections::OWNER)->table('memories')->count())->toBe(0);
+})->with([
+    'člověka fixtures.people neznají' => [
+        'tradesman',
+        "  member: {name: Petr Hájek}\n  people:\n    - {name: Karel Malý, phone: '+420777123456'}\n  memories:\n    - {phone: '+420602111222', text: Zvonit dvakrát.}\n  tradesman_messages:\n    - Co vím o Malém?\n",
+        'Paměť z `fixtures.memories` je o člověku s telefonem +420602111222, kterého `fixtures.people` neznají.',
+    ],
+    'telefon není telefon' => [
+        'tradesman',
+        "  member: {name: Petr Hájek}\n  memories:\n    - {phone: 'u Malých', text: Zvonit dvakrát.}\n  tradesman_messages:\n    - Co vím o Malém?\n",
+        'Telefon paměti z `fixtures.memories` není platný: ',
+    ],
+    'chybí řemeslník' => [
+        'customer',
+        "  people:\n    - {name: Karel Malý, phone: '+420777123456'}\n  memories:\n    - {phone: '+420777123456', text: Zvonit dvakrát.}\n  messages:\n    - {channel: sms, from: '+420777123456', body: 'Dobrý den.'}\n",
+        '`fixtures.memories` potřebují řemeslníka z `fixtures.member`.',
+    ],
+]);

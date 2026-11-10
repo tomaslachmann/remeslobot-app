@@ -6,6 +6,8 @@ use App\Domain\Company\Actions\AddMember;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
@@ -211,6 +213,28 @@ it('chyba u jednoho člena se nahlásí a ostatní shrnutí dostanou', function 
     expect($members)->toContain($broken)
         ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toBe(array_values(array_diff($members, [$broken])));
     Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'Výpadek zápisu do rozhovoru.');
+});
+
+it('chyba databáze při výběru pamětí jednoho člena nezablokuje transakci firmy a ostatní shrnutí dostanou', function () {
+    Exceptions::fake();
+    [$colleague] = learnedWeekColleague($this);
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+    // Výběr týdne (`created_at <`) selže v databázi u toho člena, na kterého plánovač přijde první.
+    $broken = false;
+    DB::beforeExecuting(function (string $query) use (&$broken): void {
+        if (! $broken && str_contains($query, '"created_at" <')) {
+            $broken = true;
+            DB::select('select 1/0');
+        }
+    });
+
+    $this->travelTo(LEARNED_WEEK_DUE);
+    $this->artisan('memories:learned-week')->assertFailed();
+
+    expect($broken)->toBeTrue()
+        ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toHaveCount(1)
+        ->each->toBeIn([$this->user->id, $colleague]);
+    Exceptions::assertReported(QueryException::class);
 });
 
 it('zákazníkovi nic neodejde: shrnutí je jen v rozhovoru řemeslníka', function () {

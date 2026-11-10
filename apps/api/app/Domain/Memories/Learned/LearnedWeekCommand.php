@@ -71,11 +71,15 @@ final class LearnedWeekCommand extends Command
         $failed = false;
         foreach (Membership::activeUserIds() as $userId) {
             try {
-                $learned = $week->learned($userId, $due);
-                if ($learned !== []) {
-                    $entryId = EntryIds::derived(LearnedWeekKind::NAME.":{$companyId}:{$userId}:{$due['week']}");
-                    UserContext::run($userId, fn () => $this->append($conversation, $companyId, new AppendEntry($entryId, $userId, LearnedWeekKind::NAME, ['memory_ids' => $learned])));
-                }
+                // Celý člen ve vlastním `UserContext::run` (savepoint v transakci firmy): chyba SQL
+                // u jednoho člena transakci nezablokuje a ostatním se shrnutí zapíše.
+                UserContext::run($userId, function () use ($conversation, $week, $companyId, $userId, $due): void {
+                    $learned = $week->learned($userId, $due);
+                    if ($learned !== []) {
+                        $entryId = EntryIds::derived(LearnedWeekKind::NAME.":{$companyId}:{$userId}:{$due['week']}");
+                        $this->append($conversation, $companyId, new AppendEntry($entryId, $userId, LearnedWeekKind::NAME, ['memory_ids' => $learned]));
+                    }
+                });
             } catch (Throwable $error) {
                 report($error);
                 $failed = true;

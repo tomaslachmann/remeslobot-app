@@ -24,7 +24,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class LearnedWeek
 {
-    /** Kdy týden končí (moje volba, #286): pátek v 18:00, kdy je i večerní porada. */
+    /** Kdy týden končí: pátek v 18:00 v pásmu firmy (rozhodnutí zakladatele 10. 11. 2026 v #286: „Pátek 18:00 (Recommended)“). */
     private const int END_WEEKDAY = 5;
 
     private const string END_TIME = '18:00';

@@ -119,7 +119,7 @@ it('posluchač z firmy A paměť firmy B neslyší, ani když je členem obou ne
         ->and(heardBy($b, MemoryAudience::member($member)))->toBe(['Malý: zvonek nefunguje.', 'V dílně B má klid po obědě.']);
 });
 
-it('posluchače říká režim tahu: řemeslník je člen, zákazník zákazník místnosti, Hlídač firma a diktát nikdo', function () {
+it('posluchače říká režim tahu: řemeslník a hledání ze Šuplíku člen, zákazník zákazník místnosti, Hlídač firma a diktát nikdo', function () {
     $a = Companies::create('Hájek podlahy');
     $franta = Proposals::tradesman($a);
     $pavel = Proposals::tradesman($a);
@@ -134,6 +134,8 @@ it('posluchače říká režim tahu: řemeslník je člen, zákazník zákazník
     $firm = ['Lepidlo bereme u Nováka.', 'Svoboda: ráno nevolat.', 'Svoboda: zvonit dvakrát.'];
 
     expect(heardBy($a, audienceOfMode($a, AssistantMode::Tradesman, $franta)))->toBe(['Franta má mezi 12 a 13 klid.', ...$firm])
+        // Hledání ze Šuplíku je věc toho, kdo se ptá: Pavel dostane své zvyky, Frantovy ne.
+        ->and(heardBy($a, audienceOfMode($a, AssistantMode::DrawerSearch, $pavel)))->toBe(['Lepidlo bereme u Nováka.', 'Pavel nebere hovory po páté.', 'Svoboda: ráno nevolat.', 'Svoboda: zvonit dvakrát.'])
         ->and(heardBy($a, audienceOfMode($a, AssistantMode::Customer, (string) $message->roomId)))->toBe(['Svoboda: zvonit dvakrát.'])
         // Místnost bez člověka (skryté číslo): Bára neví, s kým mluví, a nevybaví si nic.
         ->and(heardBy($a, audienceOfMode($a, AssistantMode::Customer, (string) $hidden->roomId)))->toBe([])

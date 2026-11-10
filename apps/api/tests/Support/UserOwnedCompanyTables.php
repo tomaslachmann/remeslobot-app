@@ -9,5 +9,5 @@ namespace Tests\Support;
  */
 final class UserOwnedCompanyTables
 {
-    public const array TABLES = ['conversation_entries', 'conversation_reads', 'conversation_change_sentences', 'conversation_summaries'];
+    public const array TABLES = ['conversation_entries', 'conversation_reads', 'conversation_change_sentences', 'conversation_summaries', 'drawer_searches'];
 }

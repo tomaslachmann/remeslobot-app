@@ -32,6 +32,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
+use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
@@ -64,6 +65,7 @@ use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\Company\CompanyTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Job\NoOpenJobDocuments;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
@@ -169,8 +171,8 @@ final class AssistantServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
-        $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class], self::SUBJECTS);
+        $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class, DrawerSearchMode::class], self::MODES);
+        $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class, DrawerSearchTurnSubject::class], self::SUBJECTS);
         $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class,

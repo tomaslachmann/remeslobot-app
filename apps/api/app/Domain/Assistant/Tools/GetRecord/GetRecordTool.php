@@ -25,7 +25,8 @@ use App\Support\Tenancy\CompanyContext;
  * po stránkách přes `list_records`. Druh z adresy najde registr ({@see RecordKinds}), nástroj
  * druhy nezná.
  *
- * Řemeslník a Hlídač (zakladatel 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Adresa
+ * Řemeslník (v rozhovoru i při hledání z lišty v Šuplíku, #896) a Hlídač (zakladatel 9. 11. 2026:
+ * „Hlídač čte“), zákazník a telefon nikdy. Adresa
  * záznamu jiné firmy nic nenajde: čte se jen ve firmě tahu.
  * TODO(#596): Hlídač za žádného uživatele nejedná, proto návštěvu zatím nepřečte.
  */
@@ -73,7 +74,7 @@ final readonly class GetRecordTool implements Free, TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman, AssistantMode::Watcher];
+        return [AssistantMode::Tradesman, AssistantMode::Watcher, AssistantMode::DrawerSearch];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

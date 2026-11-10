@@ -31,7 +31,8 @@ use App\Support\Tenancy\CompanyContext;
  * Každému druhu pošle jen filtry, které druh má; druh, který poslaný filtr nemá, přeskočí
  * a ve výsledku to řekne (bez filtru by vrátil záznamy, na které se nikdo neptal).
  *
- * Řemeslník a Hlídač (zakladatel 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Čte se za
+ * Řemeslník (v rozhovoru i při hledání z lišty v Šuplíku, #896) a Hlídač (zakladatel 9. 11. 2026:
+ * „Hlídač čte“), zákazník a telefon nikdy. Čte se za
  * toho, za koho v tahu jedná režim, a jen v jeho firmě.
  * TODO(#596): Hlídač za žádného uživatele nejedná, proto z návštěv zatím nedostane nic.
  */
@@ -116,7 +117,7 @@ final readonly class SearchRecordsTool implements Free, TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman, AssistantMode::Watcher];
+        return [AssistantMode::Tradesman, AssistantMode::Watcher, AssistantMode::DrawerSearch];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

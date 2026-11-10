@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
@@ -9,7 +9,7 @@ import { DrawerPage } from '../page/DrawerPage';
 import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
 import { drawerSearchHref } from '../search/result/drawerSearchHref';
-import type { DrawerSectionModule } from '../sections/drawerSection';
+import type { DrawerSectionModule, DrawerSectionToggle } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
 import { wholeDrawerHref } from '../whole/wholeDrawerHref';
 
@@ -54,13 +54,37 @@ type ViewProps = {
  */
 export function DrawerSectionView({ companyId, section, question, onBack }: ViewProps) {
   const { toggle, Content } = section;
-  const [view, setView] = useState(toggle?.options[0]?.value ?? null);
+  const body = (view: string | null) => (Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />);
 
   return (
     <DrawerPage bar={<DrawerSearchBar question={question} />}>
       <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-      {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
-      {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
+      {toggle ? <ToggledBody key={section.name} companyId={companyId} toggle={toggle} body={body} /> : body(null)}
     </DrawerPage>
+  );
+}
+
+type ToggledProps = {
+  companyId: string;
+  toggle: DrawerSectionToggle;
+  /** Co je pod přepínačem při zvoleném pohledu. */
+  body: (view: string | null) => ReactNode;
+};
+
+/**
+ * Přepínač pohledu a pod ním tělo přihrádky se zvoleným pohledem. Volby dává modul hookem, proto
+ * má přepínač vlastní komponentu s klíčem přihrádky: jiná přihrádka jsou jiné hooky. Dokud
+ * řemeslník nezvolil, platí první volba.
+ */
+function ToggledBody({ companyId, toggle, body }: ToggledProps) {
+  const options = toggle.useOptions(companyId);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const view = chosen ?? options[0]?.value ?? null;
+
+  return (
+    <>
+      {view === null ? null : <Segment label={toggle.label} options={options} value={view} onChange={setChosen} />}
+      {body(view)}
+    </>
   );
 }

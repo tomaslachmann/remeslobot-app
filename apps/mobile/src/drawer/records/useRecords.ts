@@ -12,6 +12,8 @@ import { apiRecordSource, recordsKeyTail, type RecordFilters, type RecordRow } f
 export type RecordsState = {
   /** Řádky všech načtených stránek v pořadí ze serveru (od nejnovějšího); aplikace je neřadí. */
   readonly rows: readonly RecordRow[] | null;
+  /** Kolik záznamů dotazu odpovídá celkem, i těch na nenačtených stránkách; `null`, dokud nepřišla první odpověď. */
+  readonly count: number | null;
   /** Běží jakékoli čtení: první, obnovení i další stránka. */
   readonly loading: boolean;
   readonly failure: string | null;
@@ -52,9 +54,12 @@ export function useRecords(companyId: string, kind: string, filters: RecordFilte
   const { refetch, fetchNextPage } = query;
   const rows = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? null, [query.data]);
 
+  const count = query.data?.pages[0]?.count ?? null;
+
   return useMemo(
     () => ({
       rows,
+      count,
       loading: query.isFetching,
       failure: moreFailed ? null : failure,
       retry: () => void refetch(),
@@ -63,6 +68,6 @@ export function useRecords(companyId: string, kind: string, filters: RecordFilte
       // Ťuknutí během načítání další stránku nepošle podruhé: výchozí `cancelRefetch` by běžící čtení zrušil a poslal nové.
       loadMore: () => void fetchNextPage({ cancelRefetch: false }),
     }),
-    [failure, fetchNextPage, moreFailed, query.hasNextPage, query.isFetching, refetch, rows],
+    [count, failure, fetchNextPage, moreFailed, query.hasNextPage, query.isFetching, refetch, rows],
   );
 }

@@ -86,7 +86,7 @@ it('přihrádka, kterou aplikace nezná, se neukáže a vrátí do celého šupl
 it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: začíná na první volbě a ťuknutí přepne', async () => {
   const section = drawerSection('people');
   if (section === null) throw new Error('Přihrádka people není v registru.');
-  const toggle = { label: 'Řazení', options: [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
+  const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle }} onBack={() => undefined} />);
   const chosen = () => byType(screen, 'Pressable').filter((node) => node.props.accessibilityRole === 'radio').map((node) => [node.props.accessibilityLabel, node.props.accessibilityState.checked]);
 
@@ -102,7 +102,7 @@ it('přepínač pohledu kostra kreslí jen přihrádce, která ho deklaruje: za�
 it('obsah z modulu nahradí prázdný stav kostry a dostane firmu a zvolený pohled', async () => {
   const section = drawerSection('people');
   if (section === null) throw new Error('Přihrádka people není v registru.');
-  const toggle = { label: 'Řazení', options: [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
+  const toggle = { label: 'Řazení', useOptions: () => [{ value: 'name', label: 'A–Z' }, { value: 'recent', label: 'Naposledy' }] };
   const Content = ({ companyId, view }: DrawerSectionContentProps) => <Text>{`${companyId} ${view}`}</Text>;
   const screen = await renderNative(<DrawerSectionView companyId={COMPANY} section={{ ...section, toggle, Content }} onBack={() => undefined} />);
 

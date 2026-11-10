@@ -5,13 +5,14 @@ import { drawerTexts } from '../../drawerTexts';
 import type { RecordRow } from '../../records/recordSource';
 import type { RecordsState } from '../../records/useRecords';
 import { DrawerSectionView } from '../../section/DrawerSectionScreen';
-import type { DrawerSectionContentProps } from '../drawerSection';
-import { JOBS_CLOSED, JobsList } from './JobsContent';
+import type { DrawerSectionContentProps, DrawerSectionModule } from '../drawerSection';
+import { JobsList } from './JobsContent';
 import { jobsSection } from './jobsSection';
+import { JOBS_CLOSED, jobViewOptions } from './views/jobViews';
 
 /**
  * Přihrádka Zakázky (#913, návrh 11c) v kostře přihrádky nad daty v paměti, bez serveru a navigace:
- * přepínač Rozdělané / Hotové, řádky se slovem stavu, „Ukázat další“, prázdné stavy, načítání
+ * přepínač Rozdělané / Hotové s počty, řádky se slovem stavu, „Ukázat další“, prázdné stavy, načítání
  * a chyba. Řádky jsou tlačítka, detail zakázky ale otevírá až navigace; ukazuje ho
  * `detail/JobDetail.stories.tsx`.
  */
@@ -28,7 +29,7 @@ const open = [
 const closed = [job(5, 'Koupelna', 'completed', 'Malý'), job(6, 'Terasa', 'lost', 'Novák, Řevnice'), job(7, 'Plot', 'cancelled')];
 const older = [job(8, 'Schodiště', 'completed', 'Černá'), job(9, 'Kuchyňská linka', 'completed', 'Veselý, Smíchov')];
 
-const settled = { loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState>;
+const settled = { count: null, loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState>;
 
 /** Obsah nad pevným stavem: `states` říká, co vidí každý pohled. */
 const contentOf = (states: { open: RecordsState; closed: RecordsState }) =>
@@ -49,18 +50,30 @@ function PagedContent({ view }: DrawerSectionContentProps) {
 
 const sameInBoth = (records: RecordsState) => contentOf({ open: records, closed: records });
 
+/** Přihrádka Zakázky nad obsahem `Content`; přepínač říká počty `openCount` a `closedCount` místo čtení ze serveru. */
+const sectionOf = (Content: typeof PagedContent, openCount: number | null, closedCount: number | null): DrawerSectionModule => ({
+  ...jobsSection,
+  toggle: { label: drawerTexts.jobs.toggle, useOptions: () => jobViewOptions(openCount, closedCount) },
+  Content,
+});
+
 const meta = {
   title: 'Obrazovky/Šuplík · přihrádka Zakázky',
   component: DrawerSectionView,
   parameters: { layout: 'fullscreen' },
-  args: { companyId: 'storybook', onBack: noop, section: { ...jobsSection, Content: PagedContent } },
+  args: { companyId: 'storybook', onBack: noop, section: sectionOf(PagedContent, open.length, closed.length + older.length) },
 } satisfies Meta<typeof DrawerSectionView>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const storyOf = (name: string, records: RecordsState): Story => ({ name, args: { section: { ...jobsSection, Content: sameInBoth(records) } } });
+/** Příběh, kde oba pohledy ukazují totéž; počet v přepínači je, jen když řádky přišly. */
+const storyOf = (name: string, records: RecordsState): Story => {
+  const count = records.rows?.length ?? null;
+
+  return { name, args: { section: sectionOf(sameInBoth(records), count, count) } };
+};
 
 export const Jobs: Story = { name: 'Rozdělané a hotové' };
 export const Empty = storyOf('Bez zakázek', { ...settled, rows: [] });

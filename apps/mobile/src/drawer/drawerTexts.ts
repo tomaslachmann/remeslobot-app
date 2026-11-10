@@ -12,10 +12,10 @@ import { roomTexts } from '@/room/roomTexts';
  * Z návrhu je jen Ceník („Prázdný stav“), ostatní jsou návrh agenta k #890, který zakladatel
  * schválil 10. 11. 2026 (#879). Dny říkají totéž co vstup bez dnů.
  *
- * Zakázky (`jobs`, #913): „Rozdělané / Hotové“ a „3 rozdělané“ na dlaždici jsou z návrhu (11c,
- * 10b), slova stavu podle CONTEXT (Stav zakázky). Popisek přepínače pro čtečku, dlaždice bez
- * rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené další stránce v návrhu
- * nejsou, jsou to volby agenta k #913.
+ * Zakázky (`jobs`, #913): „Rozdělané / Hotové“ s počtem („Rozdělané · 3“, #929) a „3 rozdělané“ na
+ * dlaždici jsou z návrhu (11c, 10b), slova stavu podle CONTEXT (Stav zakázky). Popisek přepínače
+ * pro čtečku, dlaždice bez rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené
+ * další stránce v návrhu nejsou, jsou to volby agenta k #913.
  *
  * Hledání (`search`, `sections.*.searching`, #849): „Hledám v Dokladech…“ je z návrhu (12a). Věty
  * ostatních přihrádek, „Hledám v šuplíku…“ pro otázku mimo přihrádku, kterou aplikace zná, a popisek
@@ -51,6 +51,8 @@ export const drawerTexts = {
     toggle: 'Které zakázky chceš vidět',
     open: 'Rozdělané',
     closed: 'Hotové',
+    /** Volba přepínače s počtem zakázek v pohledu („Rozdělané · 3“); bez počtu jen název. */
+    counted: (label: string, count: number | null) => (count === null ? label : `${label} · ${count}`),
     emptyClosed: { title: 'Zatím tu žádná hotová zakázka není', message: 'Až některou zakázku uzavřeme, najdeš ji tady, i tu, která nedopadla.' },
     more: 'Ukázat další',
     moreFailed: 'Další zakázky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',

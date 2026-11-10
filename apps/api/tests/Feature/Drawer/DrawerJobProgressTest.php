@@ -111,8 +111,9 @@ it('nabídka bez odpovědi je ztlumená až po 14 dnech; jakákoli zpráva záka
     Rooms::sms($this->firm, '+420777000122', 'Ještě si to rozmyslím.');
 
     // Čas nabídky i zprávy dávají hodiny databáze, proto se dny počítají od vráceného času nabídky.
+    // Dny jsou kalendářní dny firmy: přes změnu času má den 23 nebo 25 hodin.
     [$fresh] = drawerProgressJob($this, $silent);
-    $quotedAt = CarbonImmutable::parse($fresh['quoted_at']);
+    $quotedAt = CarbonImmutable::parse($fresh['quoted_at'])->setTimezone($this->firm->timezone->name);
     $this->travelTo($quotedAt->addDays(13));
     [$thirteen] = drawerProgressJob($this, $silent);
     $this->travelTo($quotedAt->addDays(14)->addSecond());

@@ -64,7 +64,9 @@ interface RecordKind extends Named
     /**
      * Celý záznam s adresami navázaných záznamů; `null`, když mezi `$records` není (jiná firma,
      * neexistuje, je vyřazený). Navázané záznamy jiného druhu (návštěvy u zakázky) vybírá druh
-     * pro `$actor` stejně, jako by je četl jejich druh.
+     * pro `$actor` stejně, jako by je četl jejich druh. Co je jen pro aplikaci ke kreslení, ne pro
+     * Báru, druh obalí do {@see AppOnly}: aplikace to dostane rozbalené, model bez toho
+     * ({@see RecordKinds::readForModel()}).
      *
      * @param  Builder<TModel>  $records  záznamy druhu už s pevnou hranicí
      * @param  Actor  $actor  za koho se čte

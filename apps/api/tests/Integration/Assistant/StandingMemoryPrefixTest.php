@@ -107,6 +107,8 @@ it('tah řemeslníka má za firmou čtvrtý segment: jeho zvyky a paměť bez va
             ['address' => "memories/{$glue}", 'text' => 'Lepidlo bereme u Nováka.', 'from' => 'víš to od: Pavel Novák, 9. 11. 2026'],
             ['address' => "memories/{$vocabulary}", 'text' => 'Kolínko je přechodová lišta.', 'from' => 'víš to přímo od řemeslníka, 9. 11. 2026'],
         ])
+        // Bára čte češtinu i adresu tak, jak jsou: žádné \uXXXX ani zpětná lomítka před lomítkem.
+        ->and($prompt->stablePrefix[3]->text)->toContain('{"address":"memories/'.$vocabulary.'","text":"Kolínko je přechodová lišta.","from":"víš to přímo od řemeslníka, 9. 11. 2026"}')
         // Všechno se vešlo: o zbytku blok nemluví.
         ->and($prompt->stablePrefix[3]->text)->toEndWith('}')
         // Paměť je v prefixu, popis rozhovoru ji nenese.
@@ -135,17 +137,17 @@ it('bez paměti segment nepřibude: ani když Bára drží jen zvyky kolegy a v�
         ->and($prompt->system)->not->toContain('"memory"');
 });
 
-it('v hlavě je nejvýš šedesát nejnovějších věcí a blok řekne, kolik starších najde hledáním', function () {
+it('v hlavě je nejvýš šedesát nejnovějších věcí a blok řekne, kolik starších najde hledáním, i když je to jediná', function () {
     $scene = Appointments::scene();
-    foreach (range(1, Recollections::STANDING_LIMIT + 2) as $i) {
+    foreach (range(1, Recollections::STANDING_LIMIT + 1) as $i) {
         $this->travelTo(Appointments::at('2026-11-09 10:00')->addMinutes($i));
         Memories::remember($scene->company, "Zvyk {$i}.", 'tradesman', $scene->workerId, 'preference');
     }
 
     $prompt = standingPrefixAsk($scene);
 
-    expect(array_column(standingPrefixLines($prompt), 'text'))->toBe(array_map(fn (int $i) => "Zvyk {$i}.", range(62, 3)))
-        ->and($prompt->stablePrefix[3]->text)->toEndWith("\nStarších věcí, které se sem nevešly: 2. Najdeš je hledáním v záznamech memories.");
+    expect(array_column(standingPrefixLines($prompt), 'text'))->toBe(array_map(fn (int $i) => "Zvyk {$i}.", range(61, 2)))
+        ->and($prompt->stablePrefix[3]->text)->toEndWith("\nStarších věcí, které se sem nevešly: 1. Najdeš je hledáním v záznamech memories.");
 });
 
 it('paměť „do pátku 18:00“ platí do 18:00 v pásmu firmy, ať čas tahu nese kterékoli pásmo', function (string $timezone) {

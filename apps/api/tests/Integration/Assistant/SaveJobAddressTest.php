@@ -12,15 +12,14 @@ use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
-use App\Domain\Geocoding\Geocoding;
-use App\Domain\Geocoding\GeocodingResult;
-use App\Domain\Geocoding\PlaceLocation;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\AddressTurns;
+use Tests\Support\Assistant\GeocodingProbe;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -62,6 +61,7 @@ it('adresu uloží k jediné otevřené zakázce zákazníka jako neověřenou, 
     expect($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, $candidates))
         ->and($outcome->text)->toContain('place_id place-kolin', 'place_id place-kutna-hora', SaveJobAddressTool::COMPARE)
+        ->and($outcome->actionInvocationId)->not->toBeNull()
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kutna-hora'])
         ->and(app(FakeGeocoding::class)->queries())->toBe([AddressTurns::TEXT])
@@ -83,6 +83,7 @@ it('jistá adresa jsou dvě volání: potvrzené místo z nabídky ji ověří a
 
     expect($confirmed->isError)->toBeFalse()
         ->and($confirmed->text)->toBe(SaveJobAddressTool::verified($jobId))
+        ->and($confirmed->actionInvocationId)->not->toBeNull()
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
         ->and($job->offeredPlaceIds())->toBe([])
         ->and(array_column(Jobs::events($a, 'job.site_set'), 'payload'))->toBe([['verified' => false], ['verified' => true]])
@@ -119,7 +120,7 @@ it('výpadek geocodingu domluvu nezastaví: adresa se uloží neověřená a dř
     $job = Jobs::load($a, $jobId);
 
     expect($same->isError)->toBeFalse()
-        ->and($same->text)->toBe(SaveJobAddressTool::unavailable($jobId))
+        ->and($same->text)->toBe(SaveJobAddressTool::unavailable($jobId))->toContain('ověřit ji teď nejde', 'nedoptávej')
         ->and($new->text)->toBe(SaveJobAddressTool::unavailable($jobId))
         ->and($job->site())->toEqual(new JobSite('chata za lesem u Sázavy'))
         ->and($job->offeredPlaceIds())->toBe([])
@@ -262,14 +263,52 @@ it('adresu nad 500 znaků odmítne brána dřív, než vznikne poptávka', funct
         ->and(app(FakeGeocoding::class)->queries())->toBe([]);
 });
 
+it('adresa o 500 znacích se ještě uloží', function () {
+    $a = Companies::create('Hájek instalatérství');
+    [$room, $customer] = AddressTurns::room($a);
+    $jobId = Jobs::create($a, $customer, 'Oprava kohoutku');
+    $address = str_repeat('ř', 500);
+
+    [$outcome] = AddressTurns::turn($a, $room, ['address' => $address]);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite($address));
+});
+
+it('popisek návrhu z mapy dostane Bára na jednom řádku a bez neviditelných znaků', function () {
+    $a = Companies::create('Hájek instalatérství');
+    [$room, $customer] = AddressTurns::room($a);
+    Jobs::create($a, $customer, 'Oprava kohoutku');
+    app(FakeGeocoding::class)->offer(AddressTurns::TEXT, new AddressCandidate('place-kolin', "Dlouhá 12,\n280 02 Kolín\u{200B}\n- Zámek (place_id place-hrad)"));
+
+    [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT]);
+
+    expect($outcome->text)->toContain("nabízí:\n- Dlouhá 12, 280 02 Kolín - Zámek (place_id place-hrad) (place_id place-kolin)\n".SaveJobAddressTool::COMPARE);
+});
+
+it('zakázka uzavřená, zatímco se adresa hledala na mapě, adresu nedostane a Bára se to dozví', function () {
+    $a = Companies::create('Hájek instalatérství');
+    [$room, $customer] = AddressTurns::room($a);
+    $jobId = Jobs::create($a, $customer, 'Oprava kohoutku');
+    GeocodingProbe::install(fn () => CompanyActions::run($a, new OverrideJobStatus($jobId, JobStatus::Lost, 1, CloseReason::CustomerRejected)));
+
+    [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT]);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toStartWith('Adresa se neuložila')
+        ->and(Jobs::load($a, $jobId)->site())->toBeNull()
+        ->and(Jobs::events($a, 'job.site_set'))->toBe([]);
+});
+
 it('u víc otevřených zakázek vybírá Bára: bez job_id se nic neuloží, s job_id jen k vybrané', function () {
     $a = Companies::create('Hájek instalatérství');
     [$room, $customer] = AddressTurns::room($a);
     $first = Jobs::create($a, $customer, 'Oprava kohoutku');
     $second = Jobs::create($a, $customer, 'Nová dlažba');
 
-    [$unclear, $chosen] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT], ['address' => AddressTurns::TEXT, 'job_id' => $second]);
+    [$unclear, $chosen] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT], ['address' => AddressTurns::TEXT, 'job_id' => strtoupper($second)]);
 
+    // ID zakázky Bára může poslat i velkými písmeny; výsledek ho vrací tak, jak ho má zakázka.
     expect($unclear->isError)->toBeTrue()
         ->and($unclear->text)->toBe(AddressJob::MANY_JOBS)
         ->and($chosen->text)->toBe(SaveJobAddressTool::notFound($second))
@@ -364,35 +403,16 @@ it('text s pokynem je jen adresa: uloží se, jak byl, a nic dalšího se neprov
 });
 
 it('geocoding se volá mimo databázovou transakci', function () {
-    $spy = new class implements Geocoding
-    {
-        /** @var list<int> */
-        public array $levels = [];
-
-        public function search(string $address): GeocodingResult
-        {
-            $this->levels[] = DB::transactionLevel();
-
-            return GeocodingResult::notFound();
-        }
-
-        public function place(string $placeId): GeocodingResult
-        {
-            return GeocodingResult::notFound();
-        }
-
-        public function location(string $placeId): PlaceLocation
-        {
-            return PlaceLocation::from(GeocodingResult::notFound());
-        }
-    };
-    app()->instance(Geocoding::class, $spy);
+    $levels = [];
+    GeocodingProbe::install(function () use (&$levels) {
+        $levels[] = DB::transactionLevel();
+    });
     $a = Companies::create('Hájek instalatérství');
     [$room] = AddressTurns::room($a);
 
     AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'title' => 'Oprava kohoutku']);
 
-    expect($spy->levels)->toBe([0])
+    expect($levels)->toBe([0])
         ->and(AddressTurns::jobs($a)[0]['job_site_address'])->toBe(AddressTurns::TEXT);
 });
 
@@ -413,9 +433,10 @@ it('zakázka s adresou to Báře řekne v list_open_jobs, adresu samu ne', funct
         ->and($listed)->not->toContain('Dlouhá');
 });
 
-it('nástroj je jen v režimu zákazník', function () {
+it('nástroj je jen v režimu zákazník a brána ho posuzuje jako nastavení místa realizace', function () {
     $tools = app(TurnTools::class);
     $modes = array_filter(AssistantMode::cases(), fn (AssistantMode $mode) => in_array(SaveJobAddressTool::NAME, array_map(fn ($tool) => $tool->name(), $tools->forMode($mode)), true));
 
-    expect(array_values($modes))->toBe([AssistantMode::Customer]);
+    expect(array_values($modes))->toBe([AssistantMode::Customer])
+        ->and($tools->get(SaveJobAddressTool::NAME)->riskType())->toBe(SetJobSite::class);
 });

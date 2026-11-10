@@ -161,7 +161,8 @@ final readonly class SaveJobAddressTool implements TurnTool
             $enquiryKey = TurnKey::enquiry($run->idempotencyKey);
             $opened = $this->enquiries->run($call, new ToolRun($run->turn, $enquiryKey, $run->actor()));
             $jobId = $actions->completed($run->actor(), OpenEnquiry::class, $enquiryKey)?->data['job_id'] ?? null;
-            if ($opened->isError || ! is_string($jobId)) {
+            // Chyba poptávky nenechá hotovou akci, takže chybějící ID pokrývá i ji.
+            if (! is_string($jobId)) {
                 return new ToolOutcome(trim(self::NO_ENQUIRY.' '.$opened->text), true, $opened->actionInvocationId);
             }
         }

@@ -78,9 +78,9 @@ final class AddressTurns
             ->map(fn (object $proposal) => json_decode($proposal->payload, true)['text'] ?? '')->all());
     }
 
-    /** @return list<array<string, mixed>> zakázky firmy s místem realizace */
+    /** @return list<array<string, mixed>> zakázky firmy s místem realizace, od nejstarší (ID je UUIDv7, rozhodne i ve stejném okamžiku) */
     public static function jobs(Company $company): array
     {
-        return CompanyContext::run($company->id, fn () => DB::table('jobs')->orderBy('created_at')->get(['id', 'customer_person_id', 'title', 'status', 'source_channel', 'job_site_address', 'job_site_place_id'])->map(fn (object $job) => (array) $job)->all());
+        return CompanyContext::run($company->id, fn () => DB::table('jobs')->orderBy('created_at')->orderBy('id')->get(['id', 'customer_person_id', 'title', 'status', 'source_channel', 'job_site_address', 'job_site_place_id'])->map(fn (object $job) => (array) $job)->all());
     }
 }

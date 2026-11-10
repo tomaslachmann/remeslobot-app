@@ -6,14 +6,19 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobStatus;
 use Tests\Support\Assistant\AddressTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Obnova tahu, který spadl uprostřed `save_job_address` (#866, recenze #883): volání se opakuje se
@@ -107,6 +112,33 @@ it('obnova volání u otevřené zakázky se drží zakázky, ke které už ulo�
         ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(1);
 });
 
+it('obnova potvrzení místa se drží zakázky, u které už potvrdilo: neověří podruhé, i když zákazníkovi mezitím přibyla další zakázka', function () {
+    $a = Companies::create('Hájek instalatérství');
+    [$room, $customer] = AddressTurns::room($a);
+    $jobId = Jobs::create($a, $customer, 'Oprava kohoutku');
+    AddressTurns::offerKolin();
+    AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT]);
+    Rooms::sms($a, AddressTurns::PHONE, 'Ano, v Kolíně.');
+    $crashed = null;
+    $second = null;
+
+    $outcome = recoveredAddressCall($a, $room, ['place_id' => 'place-kolin'], function () use ($a, $customer, $jobId, &$crashed, &$second) {
+        $crashed = Jobs::load($a, $jobId);
+        $second = Jobs::create($a, $customer, 'Nová dlažba');
+    });
+    $job = Jobs::load($a, $jobId);
+
+    // Před pádem už bylo ověřeno; obnova jen vrátí stejný výsledek.
+    expect($crashed?->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
+        ->and($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toBe(SaveJobAddressTool::verified($jobId))
+        ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT, 'place-kolin'))
+        ->and($job->version)->toBe($crashed?->version)
+        ->and(Jobs::load($a, (string) $second)->site())->toBeNull()
+        ->and(array_column(Jobs::events($a, 'job.site_set'), 'payload'))->toBe([['verified' => false], ['verified' => true]])
+        ->and(app(FakeGeocoding::class)->queries())->toBe([AddressTurns::TEXT]);
+});
+
 it('obnova volání bez změny kolem nezapíše druhou událost ani nezvedne verzi', function (bool $offered) {
     $a = Companies::create('Hájek instalatérství');
     [$room, $customer] = AddressTurns::room($a);
@@ -130,17 +162,39 @@ it('obnova volání, kterému mapa po pádu nabídne něco jiného, nespadne a n
     $a = Companies::create('Hájek instalatérství');
     [$room, $customer] = AddressTurns::room($a);
     $jobId = Jobs::create($a, $customer, 'Oprava kohoutku');
-    AddressTurns::offerKolin();
+    [$kolin] = AddressTurns::offerKolin();
+    // První návrh zůstává, liší se až druhý: otisk nabídky musí nést všechny.
     $fresh = new AddressCandidate('place-kolin-2', 'Dlouhá 12a, 280 02 Kolín, Česko');
 
     // Klíč uložení s nabídkou nese její otisk: pod jedním klíčem by jiná nabídka byla jiný vstup a obnova by padala pořád.
-    $outcome = recoveredAddressCall($a, $room, ['address' => AddressTurns::TEXT], fn () => app(FakeGeocoding::class)->offer(AddressTurns::TEXT, $fresh));
+    $outcome = recoveredAddressCall($a, $room, ['address' => AddressTurns::TEXT], fn () => app(FakeGeocoding::class)->offer(AddressTurns::TEXT, $kolin, $fresh));
     $job = Jobs::load($a, $jobId);
 
     expect($outcome->isError)->toBeFalse()
-        ->and($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, [$fresh]))
+        ->and($outcome->text)->toBe(SaveJobAddressTool::offered($jobId, [$kolin, $fresh]))
         ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
-        ->and($job->offeredPlaceIds())->toBe(['place-kolin-2'])
+        ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kolin-2'])
+        ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('obnova volání s nabídkou, jehož zakázka se mezitím uzavřela, nespadne a adresu se stejnou nabídkou uloží k nové zakázce', function () {
+    $a = Companies::create('Hájek instalatérství');
+    [$room, $customer] = AddressTurns::room($a);
+    $closed = Jobs::create($a, $customer, 'Oprava kohoutku');
+    $candidates = AddressTurns::offerKolin();
+    $next = null;
+
+    // Klíč uložení s nabídkou nese i zakázku: pod jedním klíčem by jiná zakázka byla jiný vstup a obnova by padala pořád.
+    $outcome = recoveredAddressCall($a, $room, ['address' => AddressTurns::TEXT], function () use ($a, $customer, $closed, &$next) {
+        CompanyActions::run($a, new OverrideJobStatus($closed, JobStatus::Lost, Jobs::load($a, $closed)->version, CloseReason::CustomerRejected));
+        $next = Jobs::create($a, $customer, 'Nová dlažba');
+    });
+    $job = Jobs::load($a, (string) $next);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toBe(SaveJobAddressTool::offered((string) $next, $candidates))
+        ->and($job->site())->toEqual(new JobSite(AddressTurns::TEXT))
+        ->and($job->offeredPlaceIds())->toBe(['place-kolin', 'place-kutna-hora'])
         ->and(Turns::all($a)[0]->state)->toBe('done');
 });
 

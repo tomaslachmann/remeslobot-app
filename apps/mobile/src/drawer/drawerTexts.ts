@@ -103,8 +103,9 @@ export const drawerTexts = {
       steps: 'Kroky',
       visit: 'Návštěva',
       olderVisits: older,
-      // TODO(#939): „Do místnosti s Horákovou“ (návrh 25b); detail zakázky tvar jména zákazníka z API zatím nedostává.
       openRoom: 'Do místnosti',
+      // Sedmý pád krátkého jména, jak ho dodal model; aplikace ho ze jména neodvozuje (ADR 0041).
+      openRoomWith: (instrumental: string) => `Do místnosti s ${instrumental}`,
     },
   },
   days: {

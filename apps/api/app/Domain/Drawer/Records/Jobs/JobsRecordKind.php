@@ -131,6 +131,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'customer' => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $job->customer_person_id))->toString(),
                 'name' => $job->customer?->shownName(),
+                ...($job->customer?->nameShapes() ?? ['short_name' => null, 'initial' => null, 'name_forms' => null]),
             ],
             'contacts' => array_values($job->contacts->map(fn (JobContact $contact) => [
                 'address' => (new RecordAddress(PeopleRecordKind::NAME, $contact->person_id))->toString(),

@@ -109,6 +109,17 @@ final class Person extends Model
     }
 
     /**
+     * Krátké jméno, iniciála a pády krátkého jména, jak je dodal model (#458); `null`, dokud je nikdo
+     * nedodal. Jediné místo, odkud je čtou místnost, Šuplík i zakázka; nikdo je neodvozuje ze jména (ADR 0041).
+     *
+     * @return array{short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}
+     */
+    public function nameShapes(): array
+    {
+        return ['short_name' => $this->short_name, 'initial' => $this->initial, 'name_forms' => $this->name_forms];
+    }
+
+    /**
      * Identifikátor, kterým se člověk bez jména ukáže v aplikaci (první, který dostal), v zápisu
      * pro čtení; `null`, když žádný nemá. Hromadně načti `identifiers` předem.
      */

@@ -8,8 +8,8 @@
  * zakladatele ve Storybooku před sloučením #879. Dny říkají totéž co vstup bez dnů.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
- * Se jménem jde i rod: „udělala“ v názvu přihrádky a „neudělala“ v prázdném stavu `stepLog`
- * jsou v ženském rodě jen kvůli výchozímu jménu.
+ * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
+ * výchozímu jménu.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
 
@@ -54,7 +54,7 @@ export const drawerTexts = {
     },
     stepLog: {
       title: 'Co udělala Bára',
-      empty: { title: 'Zatím jsem za tebe nic neudělala', message: 'Každý můj krok se zapíše sem, i s tím, z čeho vzešel a jestli jde ještě vrátit.' },
+      empty: { title: 'Zatím tu ode mě nic není', message: 'Každý můj krok se zapíše sem, i s tím, z čeho vzešel a jestli jde ještě vrátit.' },
     },
   },
 } as const;

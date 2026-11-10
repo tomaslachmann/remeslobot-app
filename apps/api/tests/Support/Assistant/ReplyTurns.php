@@ -7,7 +7,6 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use Tests\Support\Rooms;
@@ -52,7 +51,7 @@ final class ReplyTurns
     /** @return list<Prompt> kontrolní volání modelu */
     public static function checkCalls(FakeModel $model): array
     {
-        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ClaimCheck::PURPOSE));
+        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ReplyCustomerTool::CHECK));
     }
 
     /**

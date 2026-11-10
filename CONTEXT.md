@@ -699,6 +699,11 @@ Samostatné volání modelu před odesláním odpovědi: dostane text tak, jak h
 _Kód_: ClaimCheck
 _Avoid_: validace textu
 
+**Druh kontroly**:
+Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. První druh je odpověď zákazníkovi; volání modelu a výstup s nálezy mají všechny druhy společné.
+_Kód_: CheckKind
+_Avoid_: typ kontroly, režim kontroly
+
 **Odpověď po kontrole**:
 Text Báry pro zákazníka s frázemi z tvrzení, který prošel kontrolou tvrzení. Jediný text modelu, který smí k zákazníkovi bez schválení řemeslníkem.
 _Kód_: CheckedReply

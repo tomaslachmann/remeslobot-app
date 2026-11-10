@@ -270,7 +270,7 @@ final readonly class ReplyDraft
      */
     private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
     {
-        $findings = $this->check->findings($turn->companyId, $reply['draft'], $supports, $facts);
+        $findings = $this->check->findings($turn->companyId, ReplyCustomerTool::CHECK, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts]);
 
         if ($findings === []) {
             return $reply;

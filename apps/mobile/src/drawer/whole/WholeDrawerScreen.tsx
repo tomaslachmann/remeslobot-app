@@ -7,7 +7,7 @@ import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
-import { drawerSectionLook } from '../sections/drawerSections';
+import { drawerSection } from '../sections/drawerSections';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
 import { DrawerStatus } from '../status/DrawerStatus';
 
@@ -48,9 +48,9 @@ type ViewProps = {
 export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
   const { drawer } = state;
   const known = (drawer?.sections ?? []).flatMap(({ name }) => {
-    const look = drawerSectionLook(name);
+    const section = drawerSection(name);
 
-    return look ? [{ name, look }] : [];
+    return section ? [section] : [];
   });
   const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 
@@ -62,9 +62,9 @@ export function WholeDrawerView({ state, onBack, onOpenSection }: ViewProps) {
           <DrawerStatus state={state} />
           {drawer ? (
             <View style={styles.grid}>
-              {known.map(({ name, look }) => (
+              {known.map(({ name, icon, title }) => (
                 <View key={name} style={styles.cell}>
-                  <DrawerTile icon={look.icon} title={look.title} onPress={onOpenSection && (() => onOpenSection(name))} />
+                  <DrawerTile icon={icon} title={title} onPress={onOpenSection && (() => onOpenSection(name))} />
                 </View>
               ))}
               {Array.from({ length: spare }, (_, index) => (

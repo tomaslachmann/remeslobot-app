@@ -2,6 +2,7 @@
 
 namespace App\Domain\Actions;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,12 +25,10 @@ final class InvocationAuthors
             return [];
         }
 
+        /** @var Collection<int, object{id: string, company_id: string, actor_kind: string, actor_id: string}> $rows */
         $rows = DB::table('action_invocations')->whereIn('id', $invocationIds)->whereNotNull('actor_id')->get(['id', 'company_id', 'actor_kind', 'actor_id']);
         $users = [];
         foreach ($rows as $row) {
-            if (! is_string($row->id) || ! is_string($row->company_id) || ! is_string($row->actor_kind) || ! is_string($row->actor_id)) {
-                continue;
-            }
             if ((new Actor(ActorKind::from($row->actor_kind), $row->company_id, $row->actor_id))->actsForUser()) {
                 $users[$row->id] = $row->actor_id;
             }

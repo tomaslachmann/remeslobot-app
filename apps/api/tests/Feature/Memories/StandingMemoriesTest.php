@@ -5,6 +5,8 @@ use App\Domain\Company\Company;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
+use App\Domain\Memories\MemoryOrigin;
+use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Recalled;
 use App\Domain\Memories\Recall\Recollection;
 use App\Domain\Memories\Recall\Recollections;
@@ -39,9 +41,9 @@ function standingMemories(Company $company, MemoryAudience $audience, ?CarbonImm
  *
  * @param  list<RecallSubject>  $subjects
  */
-function standingWith(Company $company, array $subjects, MemoryAudience $audience): Recollection
+function standingWith(Company $company, array $subjects, MemoryAudience $audience, ?CarbonImmutable $at = null): Recollection
 {
-    return CompanyContext::run($company->id, fn () => (new Recollections(new RecallSubjects($subjects)))->standing($audience, CarbonImmutable::now()));
+    return CompanyContext::run($company->id, fn () => (new Recollections(new RecallSubjects($subjects)))->standing($audience, $at ?? CarbonImmutable::now()));
 }
 
 /**
@@ -102,10 +104,43 @@ it('co Bára zapomněla, nahradila opravou nebo co už neplatí, v hlavě nemá;
     expect(standingTexts($before))->toBe(['Do pátku je Franta na horách.', 'Lepidlo bereme u Dvořáka.'])
         ->and($before->items[0]->until?->equalTo($friday))->toBeTrue()
         ->and($before->items[1]->until)->toBeNull()
+        ->and($before->items[0]->since->diffInSeconds($now, true))->toBeLessThan(60)
         ->and($before->items[1]->since->diffInSeconds($now, true))->toBeLessThan(60)
         // Platí jen před svým koncem: přesně v něm už ne.
         ->and(standingTexts(standingMemories($a, MemoryAudience::member($franta), $friday->subSecond())))->toHaveCount(2)
         ->and(standingTexts(standingMemories($a, MemoryAudience::member($franta), $friday)))->toBe(['Lepidlo bereme u Dvořáka.']);
+});
+
+it('platnost se měří okamžikem, ne hodinami na zdi: čas v pásmu firmy ani v jiném pásmu konec neposune', function () {
+    $a = Companies::create('Hájek podlahy');
+    $franta = Proposals::tradesman($a);
+    $friday = CarbonImmutable::now()->addDays(3)->startOfSecond();
+    CompanyActions::run($a, new RememberMemory('tradesman', $franta, 'fact', 'Do pátku je Franta na horách.', 'said', validUntil: $friday->toIso8601String()));
+    $heldAt = fn (CarbonImmutable $at): int => count(standingMemories($a, MemoryAudience::member($franta), $at)->items);
+
+    // Půl hodiny před koncem ukazují hodiny v Praze i v Tokiu víc než konec v UTC; půl hodiny po něm v New Yorku míň.
+    expect($heldAt($friday->subMinutes(30)->setTimezone('Europe/Prague')))->toBe(1)
+        ->and($heldAt($friday->subMinutes(30)->setTimezone('Asia/Tokyo')))->toBe(1)
+        ->and($heldAt($friday->addMinutes(30)->setTimezone('America/New_York')))->toBe(0)
+        ->and($heldAt($friday->setTimezone('Europe/Prague')))->toBe(0);
+});
+
+it('nejnovější je, co vzniklo naposled; stejně staré věci mají pořadí vždy stejné', function () {
+    $a = Companies::create('Hájek podlahy');
+    $now = CarbonImmutable::now()->startOfSecond();
+    CarbonImmutable::setTestNow($now);
+    $sameMoment = array_map(fn (int $n) => Memories::id(Memories::remember($a, "Postup {$n}.")), [1, 2, 3]);
+    // Zapsáno později, ale s dřívějším časem vzniku: pořadí zápisu ani ID o stáří nerozhoduje.
+    CarbonImmutable::setTestNow($now->subDay());
+    Memories::remember($a, 'Loni jsme brali lepidlo u Dvořáka.');
+    CarbonImmutable::setTestNow();
+    rsort($sameMoment);
+
+    $standing = standingMemories($a, MemoryAudience::firm());
+
+    expect(array_map(fn (Recalled $recalled) => $recalled->id, $standing->items))->toHaveCount(4)
+        ->and(array_slice(array_map(fn (Recalled $recalled) => $recalled->id, $standing->items), 0, 3))->toBe($sameMoment)
+        ->and(standingTexts($standing)[3])->toBe('Loni jsme brali lepidlo u Dvořáka.');
 });
 
 it('v hlavě je nejvýš 60 nejnovějších věcí a Bára ví, kolik dalších najde hledáním', function () {
@@ -156,6 +191,36 @@ it('u paměti společné firmě Bára ví, od koho ji má, i když ji zapsala za
     ]);
 });
 
+it('poznámka od zákazníka nese, že ji řemeslník potvrdil; co řemeslník řekl o sobě, ví Bára přímo od něj, i kdyby znala jméno', function () {
+    expect(MemoryOrigin::FromCustomer->heardAs(true, null))->toBe('řekl to zákazník, řemeslník potvrdil')
+        ->and(MemoryOrigin::FromCustomer->heardAs(true, 'Jana Hájková'))->toBe('řekl to zákazník, řemeslník potvrdil')
+        ->and(MemoryOrigin::Said->heardAs(false, 'Jana Hájková'))->toBe('víš to přímo od řemeslníka');
+});
+
+it('aplikace vybavuje paměť o řemeslníkovi a paměť bez vazby, moduly pod jménem subjektu paměti', function () {
+    expect(app(RecallSubjects::class)->names())->toBe([MemorySubject::Tradesman->value, MemorySubject::None->value]);
+});
+
+it('modul, který u subjektu v hlavě nic nedrží, ostatním nepřekáží; když nedrží nic žádný, nevybaví se nic', function () {
+    $a = Companies::create('Hájek podlahy');
+    Memories::remember($a, 'Lepidlo bereme u Nováka.');
+    $nothing = new class implements RecallSubject
+    {
+        public function name(): string
+        {
+            return 'job';
+        }
+
+        public function standing(Builder $held, MemoryAudience $audience): ?Builder
+        {
+            return null;
+        }
+    };
+
+    expect(standingTexts(standingWith($a, [$nothing, new UnboundRecall], MemoryAudience::firm())))->toBe(['Lepidlo bereme u Nováka.'])
+        ->and(standingWith($a, [$nothing], MemoryAudience::firm()))->toEqual(new Recollection([], 0));
+});
+
 it('nový subjekt je jen modul: zaregistrovaný modul člověka se členovi vybaví vedle ostatních', function () {
     $a = Companies::create('Hájek podlahy');
     $franta = Proposals::tradesman($a);
@@ -191,6 +256,8 @@ it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu 
     Memories::remember($a, 'Malý: zvonek nefunguje.', 'person', People::create($a, 'Jan Malý', '602111222'));
     Memories::remember($a, 'Lepidlo bereme u Nováka.');
     Memories::forget($a, Memories::id(Memories::remember($a, 'Kód od dílny je 4521.')));
+    $friday = CarbonImmutable::now()->addDays(3)->startOfSecond();
+    CompanyActions::run($a, new RememberMemory('none', null, 'fact', 'Do pátku je dílna zavřená.', 'said', validUntil: $friday->toIso8601String()));
     $everything = new class implements RecallSubject
     {
         public function name(): string
@@ -203,10 +270,12 @@ it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu 
             return Memory::query();
         }
     };
-    $heard = fn (MemoryAudience $audience): array => standingTexts(standingWith($a, [$everything], $audience));
+    $heard = fn (MemoryAudience $audience, ?CarbonImmutable $at = null): array => standingTexts(standingWith($a, [$everything], $audience, $at));
 
     expect($heard(MemoryAudience::member($franta)))->not->toContain('Pavel nebere hovory po páté.')->not->toContain('Kód od dílny je 4521.')->toContain('Franta má mezi 12 a 13 klid.')
-        ->and($heard(MemoryAudience::firm()))->toBe(['Lepidlo bereme u Nováka.', 'Malý: zvonek nefunguje.', 'Svoboda: asi má psa.', 'Svoboda: zvonit dvakrát.'])
+        ->and($heard(MemoryAudience::firm()))->toBe(['Do pátku je dílna zavřená.', 'Lepidlo bereme u Nováka.', 'Malý: zvonek nefunguje.', 'Svoboda: asi má psa.', 'Svoboda: zvonit dvakrát.'])
+        // Ani co už neplatí.
+        ->and($heard(MemoryAudience::firm(), $friday))->toBe(['Lepidlo bereme u Nováka.', 'Malý: zvonek nefunguje.', 'Svoboda: asi má psa.', 'Svoboda: zvonit dvakrát.'])
         // Zákazník nedostane nic z firmy, o řemeslnících ani o jiných lidech: nejvýš potvrzená fakta o sobě.
         ->and($heard(MemoryAudience::customer($svoboda)))->toBe(['Svoboda: zvonit dvakrát.'])
         ->and($heard(MemoryAudience::customer(null)))->toBe([])

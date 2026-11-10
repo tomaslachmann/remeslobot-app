@@ -27,7 +27,7 @@ final readonly class MemoryAudience
     public static function member(string $userId): self
     {
         return new self(static fn (Builder $memories): Builder => $memories->where(
-            static fn (Builder $heard) => $heard->where('subject_type', '!=', MemorySubject::Tradesman->value)->orWhere('user_id', strtolower($userId)),
+            static fn (Builder $heard) => $heard->where('subject_type', '!=', MemorySubject::Tradesman->value)->orWhere('user_id', $userId),
         ));
     }
 
@@ -53,8 +53,8 @@ final readonly class MemoryAudience
             ->where('kind', MemoryKind::Fact->value)
             ->whereIn('origin', self::BEFORE_CUSTOMER)
             ->where(static fn (Builder $about) => $about
-                ->where('person_id', strtolower($personId))
-                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', strtolower($personId)))));
+                ->where('person_id', $personId)
+                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId))));
     }
 
     /** Nikdo: žádná paměť. */

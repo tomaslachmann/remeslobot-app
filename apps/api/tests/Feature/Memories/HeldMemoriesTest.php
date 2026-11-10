@@ -58,8 +58,6 @@ it('člen slyší paměť firmy a své zvyky; kolega ani firma bez člena jeho z
     $firm = ['Lepidlo bereme u Nováka.', 'U Svobodů zvonit dvakrát.'];
 
     expect(heardBy($a, MemoryAudience::member($franta)))->toBe(['Franta má mezi 12 a 13 klid.', 'Kolínko je přechodová lišta.', ...$firm])
-        // ID člena přijde i velkými písmeny (z adresy, z tokenu).
-        ->and(heardBy($a, MemoryAudience::member(strtoupper($franta))))->toHaveCount(4)
         ->and(heardBy($a, MemoryAudience::member($pavel)))->toBe(['Lepidlo bereme u Nováka.', 'Pavel nebere hovory po páté.', 'U Svobodů zvonit dvakrát.'])
         ->and(heardBy($a, MemoryAudience::firm()))->toBe($firm)
         // Člen, o kterém Bára nic neví, cizí zvyky nedostane.
@@ -87,7 +85,7 @@ it('zákazník slyší jen fakta o sobě a svých zakázkách, která řemeslní
     Memories::remember($a, 'Lepidlo bereme u Nováka.');
 
     expect(heardBy($a, MemoryAudience::customer($svoboda)))->toBe(['Svoboda: klíče jsou pod rohožkou.', 'Svoboda: zvonit dvakrát.'])
-        ->and(heardBy($a, MemoryAudience::customer(strtoupper($maly))))->toBe(['Malý: klíče u sousedky.', 'Malý: zvonek nefunguje.'])
+        ->and(heardBy($a, MemoryAudience::customer($maly)))->toBe(['Malý: klíče u sousedky.', 'Malý: zvonek nefunguje.'])
         // Zákazník, o kterém se neví, kdo je (skryté číslo), a nikdo neslyší nic.
         ->and(heardBy($a, MemoryAudience::customer(null)))->toBe([])
         ->and(heardBy($a, MemoryAudience::none()))->toBe([]);

@@ -164,6 +164,19 @@ it('deník stránkuje kurzorem, stránky na sebe navazují a cizí kurzor dá pr
         ->and($unknown->json('items'))->toBe([]);
 });
 
+it('stránka, na které zbývá přesně limit kroků, další stránku nenabídne', function () {
+    $ids = [];
+    foreach (range(1, 2) as $minute) {
+        Outbound::at(sprintf('2026-11-03 10:%02d', $minute));
+        $ids[] = drawerStep($this, StepKind::Did);
+    }
+
+    $page = drawerSteps($this, ['limit' => 2])->assertOk();
+
+    expect($page->json('items.*.id'))->toBe([$ids[1], $ids[0]])
+        ->and($page->json('next_cursor'))->toBeNull();
+});
+
 it('kroky se stejným časem stránky nezdvojí ani nevynechají', function () {
     $ids = [drawerStep($this, StepKind::Did), drawerStep($this, StepKind::Proposed), drawerStep($this, StepKind::Discarded)];
     rsort($ids);

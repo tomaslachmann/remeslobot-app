@@ -112,9 +112,9 @@ final readonly class StepLog
         if ($byId === [] && $byProposal === []) {
             return [];
         }
-        // Od nejstarší, ať u návrhu s víc zprávami vyhraje nejnovější (stejně jako `ApprovedMessages`), ne náhodná.
-        $found = RoomMessage::query()->where(fn (Builder $messages) => $messages->whereIn('id', array_values($byId))->orWhereIn('proposal_id', array_values($byProposal)))
-            ->orderBy('created_at')->orderBy('id')->get();
+        // Návrh má nejvýš jednu zprávu: `proposal_id` zapisuje jen schválená odpověď s klíčem
+        // `proposal:{id}:command` (unikátní ve firmě) a znovuposlání mění tutéž zprávu.
+        $found = RoomMessage::query()->where(fn (Builder $messages) => $messages->whereIn('id', array_values($byId))->orWhereIn('proposal_id', array_values($byProposal)))->get();
         $ofId = $found->keyBy('id')->all();
         $ofProposal = $found->whereNotNull('proposal_id')->keyBy('proposal_id')->all();
 

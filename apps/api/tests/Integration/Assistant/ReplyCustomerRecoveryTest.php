@@ -260,6 +260,12 @@ it('obnova po vyčerpaných pokusech: pokusy došly, kontrola se neopakuje, mode
         ->and(Turns::all($a)[0]->state)->toBe('done');
 });
 
+/*
+ * Na `exhausted()` přesně na stropu běžný tah nedojde: třetí neúspěch tah končí, v režimu zákazníka
+ * brána pustí jedno volání na odpověď (dvě odpovědi v jedné odmítne obě, `ReplyCustomerEndTest`)
+ * a obnovený tah, který třetí volání přehrává, dostane stejný výsledek i z `replayed()`. Pojistku
+ * proto drží přímé volání `ReplyDraft::compose()` nad doběhlým tahem.
+ */
 it('strop pokusů drží přesně: po dvou neúspěšných voláních jde další ke kontrole, po třech už ne', function (int $failed, bool $checked) {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);

@@ -128,7 +128,7 @@ final readonly class SearchRecordsTool implements Free, TurnTool
             return ToolOutcome::error(self::NO_QUERY);
         }
         $limit = is_int($input['limit'] ?? null) ? max(1, min($input['limit'], self::LIMIT)) : self::LIMIT;
-        $filters = array_filter(array_intersect_key($input, array_flip(self::FILTERS)), fn (mixed $value) => $value !== null && $value !== '');
+        $filters = array_intersect_key($input, array_flip(self::FILTERS));
         $asked = array_values(array_filter(is_array($input['kinds'] ?? null) ? $input['kinds'] : [], is_string(...)));
         $wanted = $asked === [] ? $this->kinds->names() : array_values(array_unique($asked));
 

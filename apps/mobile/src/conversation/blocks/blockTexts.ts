@@ -24,8 +24,8 @@ export const blockTexts = {
   visits: (count: number) => countForm(count, { zero: '0 návštěv', one: 'návštěva', few: 'návštěvy', many: 'návštěv' }),
   latestVisits: 'poslední návštěvy',
   noVisits: 'Zatím žádná návštěva',
-  /** Nadpis týdenního shrnutí (#286); věty pamětí jsou pod ním beze změny. */
-  learnedWeek: 'Tento týden jsem se naučila',
+  /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
+  learnedWeek: { title: 'Tento týden jsem se naučila', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
   /** Co řekne čtečka, když Bára pošle kartu bez věty. */

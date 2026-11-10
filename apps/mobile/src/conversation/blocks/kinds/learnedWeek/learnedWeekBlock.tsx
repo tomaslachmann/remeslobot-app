@@ -18,11 +18,15 @@ function detailOf({ about, origin, remembered_at }: LearnedMemory): string {
 }
 
 /**
- * Co se Bára tento týden naučila (#286): nadpis ze šablony a pod ním paměti od nejstarší, každá
- * svou větou beze změny. Shrnutí přijde jen, když něco přibylo; co Bára mezitím zapomněla, server
- * neposílá.
+ * Co se Bára tento týden naučila (#286): nadpis ze šablony, pod ním paměti od nejstarší, každá svou
+ * větou beze změny, a nakonec odkaz do Dohod, kde je všechno, co se naučila, i s vrácením. Shrnutí
+ * přijde jen, když něco přibylo; co Bára mezitím zapomněla, server neposílá.
+ * TODO(#295): oddíl „Co se naučila“ v Dohodách; do té doby přihrádka ukáže svůj prázdný stav.
  */
-export const learnedWeekBlock: BlockModule<'learned_week'> = ({ memories }) => ({
-  header: { icon: 'handshakeLine', title: blockTexts.learnedWeek },
-  rows: memories.map((memory) => <ListRow key={memory.address} title={memory.text} subtitle={detailOf(memory)} />),
+export const learnedWeekBlock: BlockModule<'learned_week'> = ({ memories }, { openSection }) => ({
+  header: { icon: 'handshakeLine', title: blockTexts.learnedWeek.title },
+  rows: [
+    ...memories.map((memory) => <ListRow key={memory.address} title={memory.text} subtitle={detailOf(memory)} />),
+    <ListRow key="agreements" title={blockTexts.learnedWeek.inAgreements} onPress={() => openSection('agreements')} />,
+  ],
 });

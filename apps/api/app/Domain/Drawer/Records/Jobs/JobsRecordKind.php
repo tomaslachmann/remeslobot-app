@@ -32,6 +32,9 @@ use Illuminate\Database\Eloquent\Builder;
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
  *
+ * TODO(#297): hledání podle jména zákazníka i jméno v řádku míjejí `excluded()` druhu lidí; až
+ * lidé začnou někoho vyřazovat (omezení zpracování), musí to platit i tady.
+ *
  * @implements RecordKind<Job>
  */
 final readonly class JobsRecordKind implements NothingToExclude, RecordKind

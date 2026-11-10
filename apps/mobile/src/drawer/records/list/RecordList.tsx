@@ -11,8 +11,8 @@ type Props = {
   records: RecordsState;
   /** Co Bára řekne, když v seznamu nic není. */
   empty: { readonly title: string; readonly message: string };
-  /** Popisek načítání, „Ukázat další“ a věta o nenačtené další stránce. */
-  texts: { readonly loading: string; readonly more: string; readonly moreFailed: string };
+  /** Popisek načítání a věta o nenačtené další stránce. */
+  texts: { readonly loading: string; readonly moreFailed: string };
   /** Řádky všech načtených stránek v pořadí ze serveru; volá se jen s neprázdným seznamem. */
   children: (rows: readonly RecordRow[]) => ReactNode;
 };
@@ -32,7 +32,7 @@ export function RecordList({ records, empty, texts, children }: Props) {
       <ReadStatus loaded={rows !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {rows === null ? null : rows.length === 0 ? <EmptyState {...empty} /> : children(rows)}
       {moreFailed ? <InfoStrip kind="warning" message={texts.moreFailed} /> : null}
-      {hasMore ? <Button label={moreFailed ? drawerTexts.retry : texts.more} variant="secondary" size="M" busy={loading} onPress={loadMore} /> : null}
+      {hasMore ? <Button label={moreFailed ? drawerTexts.retry : drawerTexts.more} variant="secondary" size="M" busy={loading} onPress={loadMore} /> : null}
     </>
   );
 }

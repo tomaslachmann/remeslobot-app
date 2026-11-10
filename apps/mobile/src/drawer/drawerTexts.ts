@@ -17,10 +17,10 @@ import { roomTexts } from '@/room/roomTexts';
  * rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené další stránce v návrhu
  * nejsou, jsou to volby agenta k #913.
  *
- * Hledání (`search`, `sections.*.searching`, #849): „Hledám v Dokladech…“ a „V šuplíku nic takového
- * není“ jsou z návrhu (12a, 12b). Věty ostatních přihrádek, „Hledám v šuplíku…“ pro otázku mimo
- * přihrádku, kterou aplikace zná, a popisek načítání jsou volby agenta k #849. Větu skládá aplikace
- * celou, název přihrádky se neskloňuje kódem.
+ * Hledání (`search`, `sections.*.searching`, #849): „Hledám v Dokladech…“ je z návrhu (12a). Věty
+ * ostatních přihrádek, „Hledám v šuplíku…“ pro otázku mimo přihrádku, kterou aplikace zná, a popisek
+ * načítání jsou volby agenta k #849. Větu skládá aplikace celou, název přihrádky se neskloňuje
+ * kódem. Že nic nenašla („V šuplíku nic takového není.“, 12b), říká Bára sama, v aplikaci ta věta není.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
@@ -41,7 +41,6 @@ export const drawerTexts = {
   search: {
     assistantName: roomTexts.assistantName,
     searching: 'Hledám v šuplíku…',
-    empty: 'V šuplíku nic takového není',
     loading: 'Načítám hledání',
   },
   jobs: {

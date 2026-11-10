@@ -40,7 +40,7 @@ afterEach(async () => {
 const SEARCHES_PATH = `/companies/${COMPANY}/drawer/searches`;
 const QUESTION = 'Novák faktury';
 const SENTENCE = 'Pavel Novák má tři faktury, jedna je po splatnosti.';
-const NOT_FOUND = 'Nic takového jsem nenašla.';
+const NOT_FOUND = 'V šuplíku nic takového není.';
 const FALLBACK = 'Teď jsem to nedohledala, zkus to říct jinak.';
 const RESULT = (id: string) => ({ pathname: '/(app)/companies/[company]/drawer/searches/[search]', params: { company: COMPANY, search: id } });
 
@@ -196,14 +196,15 @@ it('odpověď je věta Báry a pod ní záznamy v pořadí ze serveru; čtečka 
   expect(reads(shown)).toHaveLength(2);
 });
 
-it('když Bára nic nenajde, výsledek řekne „V šuplíku nic takového není“ s její větou a žádné řádky', async () => {
+it('když Bára nic nenajde, je tu jen její věta „V šuplíku nic takového není.“, jednou na obrazovce i pro čtečku, a žádné řádky', async () => {
   const shown = await result(done([], NOT_FOUND));
 
-  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `V šuplíku nic takového není. ${NOT_FOUND}`]);
-  expect(nativeSystem.announcements).toEqual([`V šuplíku nic takového není. ${NOT_FOUND}`]);
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, NOT_FOUND]);
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${NOT_FOUND}`]);
+  expect(nativeSystem.announcements).toEqual([NOT_FOUND]);
 });
 
-it('když to Bára nedohledala, je tu jen její věta, ne prázdný stav, a jde se zeptat znovu', async () => {
+it('když to Bára nedohledala, je tu jen její věta a jde se zeptat znovu', async () => {
   const shown = await result(searching({ state: 'failed', answer: { sentence: FALLBACK, records: [] } }));
 
   expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${FALLBACK}`]);

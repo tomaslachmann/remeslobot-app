@@ -5,7 +5,6 @@ import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { SearchingBar } from '@/ui/bar/searching/SearchingBar';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
-import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
@@ -53,14 +52,15 @@ type ViewProps = {
  * Podoba výsledku nad daty odkudkoli (obrazovka, Storybook). Dokud Bára hledá, lišta říká, kde:
  * nejdřív větu přihrádky, ze které otázka přišla („Hledám v Dokladech…“), pak to, co o hledání
  * řekne Bára sama. Čtečka čte otázku, větu a pak řádky; odpověď ohlásí, jakmile přijde.
+ * Že nic nenašla, řekne Bára svou větou sama („V šuplíku nic takového není.“); aplikace k ní nic
+ * nepřidává, ať věta nezazní dvakrát.
  * Zrušené hledání (`cancelled`) odpověď nemá: zůstane otázka a lišta v klidu, ať se jde zeptat znovu.
  * TODO(#924): stav zatím nic nenastavuje, přijde se zrušením hledání.
  */
 export function DrawerSearchView({ state, question, onBack }: ViewProps) {
   const { search, loading, failure, retry } = state;
   const answer = search?.answer ?? null;
-  const nothingFound = search?.state === 'done' && answer?.records.length === 0;
-  useAnnouncement(answer === null ? null : nothingFound ? `${texts.empty}. ${answer.sentence}` : answer.sentence);
+  useAnnouncement(answer?.sentence);
 
   return (
     <View style={styles.screen}>
@@ -72,7 +72,7 @@ export function DrawerSearchView({ state, question, onBack }: ViewProps) {
             </View>
             <ReadStatus loaded={search !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
             {search ? <Bubble kind="toAssistant" text={search.question} /> : null}
-            {answer === null ? null : nothingFound ? <EmptyState title={texts.empty} message={answer.sentence} /> : <SearchAnswer answer={answer} />}
+            {answer === null ? null : <SearchAnswer answer={answer} />}
           </ScrollView>
           {search ? (
             <View style={styles.bar}>
@@ -87,7 +87,7 @@ export function DrawerSearchView({ state, question, onBack }: ViewProps) {
 
 /**
  * Věta Báry s malou koulí a pod ní záznamy v pořadí, v jakém je k větě dala. Koule nezazní zvlášť,
- * kdo mluví, řekne čtečce věta. Když to Bára nedohledala, je tu jen její věta.
+ * kdo mluví, řekne čtečce věta. Když nic nenašla nebo to nedohledala, je tu jen její věta.
  *
  * TODO(#934): ťuknutí na řádek otevře detail podle druhu záznamu a řádek ponese i to, co má vpravo
  * (slovo stavu); do té doby řádek není tlačítko a ukazuje název s podtitulem.

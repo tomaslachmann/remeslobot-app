@@ -29,6 +29,14 @@ it('fráze, která sama vypadá jako místo, se znovu nedosazuje', function () {
     expect((new ClaimText('{claim:1} a {claim:2}', ['{claim:2}', 'x']))->rendered())->toBe('{claim:2} a x');
 });
 
+// Cena za balení končí tečkou („/bal.“) stejně jako datum záznamu („14. 9.“).
+it('fráze končící tečkou nenese před tečkou věty tu svou, jinde ji má celou', function () {
+    $text = new ClaimText('Je to {claim:1}. Tedy {claim:1}, ano.', ['od 350 Kč/bal.']);
+
+    expect($text->violation())->toBeNull()
+        ->and($text->rendered())->toBe('Je to od 350 Kč/bal. Tedy od 350 Kč/bal., ano.');
+});
+
 it('porušení kontraktu řekne modelu, co opravit', function (string $text, array $phrases, string $expected) {
     expect((new ClaimText($text, $phrases))->violation())->toContain($expected);
 })->with([

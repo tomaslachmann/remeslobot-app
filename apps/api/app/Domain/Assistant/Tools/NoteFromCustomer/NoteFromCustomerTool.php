@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
 
@@ -27,9 +28,8 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteConten
  *
  * Mez textu (review #379 S2): obsah řídí zákazník, takže délku hlídá schéma, stejně jako otázku
  * `ask_tradesman` (≤ 500 znaků, jedna věta na displeji telefonu). Schéma není strict, mez ověří
- * brána (krok `tool_input`).
- *
- * TODO(#284): zápis paměti po „Zapamatovat“ ({@see CustomerNoteContent::command()}).
+ * brána (krok `tool_input`). Mez je mez paměti: co řemeslník potvrdí, si Bára zapamatuje celé
+ * ({@see CustomerNoteContent::command()}).
  */
 final readonly class NoteFromCustomerTool implements TurnTool
 {
@@ -38,7 +38,7 @@ final readonly class NoteFromCustomerTool implements TurnTool
     /** Událost u řemeslníka pro kontrolu odpovědi (#745); text poznámky je od zákazníka a oporou není. */
     public const string REACHED = 'customer_note_delivered';
 
-    public const int MAX_TEXT_LENGTH = 500;
+    public const int MAX_TEXT_LENGTH = RememberMemory::MAX_TEXT_LENGTH;
 
     private const string DESCRIPTION = 'Předá řemeslníkovi, co si podle zákazníka máš pamatovat '
         .'(třeba „zvonit dvakrát“ nebo „klíče jsou pod rohožkou“). Sám si nic nezapamatuješ: '

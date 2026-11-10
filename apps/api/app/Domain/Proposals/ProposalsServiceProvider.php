@@ -11,6 +11,7 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ExtendAppointmentHold\ExtendAppointmentHoldCommand;
 use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
 use App\Domain\Proposals\Commands\ReleaseLostCollision\ReleaseLostCollisionCommand;
+use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
@@ -77,7 +78,7 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class], self::SUBJECTS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
         $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class], self::QUESTION_CONTENTS);

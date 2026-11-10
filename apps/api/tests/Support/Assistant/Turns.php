@@ -16,6 +16,7 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
@@ -44,6 +45,8 @@ final class Turns
         ], $app->make(Channels::class)));
         app()->tag([NoteTool::class, LookupTool::class], AssistantServiceProvider::TOOLS);
         app()->forgetInstance(TurnModes::class);
+        // Subjekty tahu drží registr režimů (místnost přes posluchače paměti).
+        app()->forgetInstance(TurnSubjects::class);
         app()->forgetInstance(TurnTools::class);
         app()->bind(ToolGate::class, CountingGate::class);
         RecordingDecision::install();

@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Paměť o zakázce („klíče jsou pod rohožkou“): vybaví se, až na zakázku přijde řeč (zakladatel
- * 10. 11. 2026: „Podle situace“), a s ní i to, co Bára ví o jejím zákazníkovi.
+ * 10. 11. 2026: „Podle situace“), a s ní i to, co Bára ví o jejím zákazníkovi. Před zákazníkem
+ * má fakta o jeho zakázkách v hlavě pořád, protože v paměti tam hledat nemůže.
  */
 final readonly class JobRecall implements RecallSubject
 {
@@ -20,10 +21,10 @@ final readonly class JobRecall implements RecallSubject
         return MemorySubject::Job->value;
     }
 
-    /** TODO(#903): fakta o zakázkách zákazníka, se kterým Bára mluví, má před ním v hlavě pořád. */
-    public function standing(Builder $held, MemoryAudience $audience): null
+    /** Fakta o zakázkách zákazníka, se kterým Bára mluví; které zakázky a která fakta, hlídá hranice posluchače. */
+    public function standing(Builder $held, MemoryAudience $audience): ?Builder
     {
-        return null;
+        return $audience->customerId === null ? null : $held->where('subject_type', MemorySubject::Job->value);
     }
 
     public function touchedBy(Builder $held, string $id): Builder

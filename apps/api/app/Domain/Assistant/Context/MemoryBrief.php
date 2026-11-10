@@ -12,7 +12,8 @@ use App\Support\Time\Timezone;
 
 /**
  * Co si Bára pamatuje, jako blok pro model (návrh vybavování v #285): co má v hlavě pořád, stojí
- * ve stabilním prefixu tahu (#915); co se jí vybaví u člověka nebo zakázky, u výsledku nástroje (#902).
+ * ve stabilním prefixu tahu (#915); co se jí vybaví u člověka nebo zakázky, u výsledku nástroje (#902);
+ * co ví o zákazníkovi, se kterým mluví, v popisu místnosti (#903).
  * Jedna věc na řádek s adresou záznamu v Šuplíku, s tím, odkud a odkdy ji ví, a dokdy platí.
  * Data jsou jen absolutní a v pásmu firmy, takže se blok mezi tahy nemění, dokud se nezmění
  * paměť. Hlavička je jediné, co k paměti prompt říká (zakladatel: víc pravidel = horší model).
@@ -35,10 +36,29 @@ final class MemoryBrief
         $lines = array_map(fn (Recalled $recalled): string => json_encode(self::line($recalled, $timezone), self::JSON_FLAGS), $recollection->items);
 
         return implode("\n", [
-            sprintf(self::HEADING, $persona->gender->pick('kolegyně', 'kolega'), $persona->gender->pick('sama', 'sám')),
+            self::heading($persona),
             ...$lines,
             ...($recollection->omitted > 0 ? [sprintf(self::OMITTED, $recollection->omitted, MemoriesRecordKind::NAME)] : []),
         ]);
+    }
+
+    /**
+     * Co Bára ví o zákazníkovi, jako data pro popis místnosti (vrstva 5); prázdné, když nic. Bez
+     * adresy a bez věty o zbytku: zákazník žádný nástroj paměti nemá, nemá kde hledat ani na co ukázat.
+     *
+     * @return array{}|array{note: string, items: list<array<string, string>>}
+     */
+    public static function ofCustomer(Recollection $recollection, AssistantPersona $persona, Timezone $timezone): array
+    {
+        return $recollection->items === [] ? [] : [
+            'note' => self::heading($persona),
+            'items' => array_map(fn (Recalled $recalled): array => self::fact($recalled, $timezone), $recollection->items),
+        ];
+    }
+
+    private static function heading(AssistantPersona $persona): string
+    {
+        return sprintf(self::HEADING, $persona->gender->pick('kolegyně', 'kolega'), $persona->gender->pick('sama', 'sám'));
     }
 
     /**
@@ -49,6 +69,16 @@ final class MemoryBrief
         return [
             // Adresu skládá strana tahu: zná Šuplík, paměť ne (#901).
             'address' => (new RecordAddress(MemoriesRecordKind::NAME, $recalled->id))->toString(),
+            ...self::fact($recalled, $timezone),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function fact(Recalled $recalled, Timezone $timezone): array
+    {
+        return [
             // O kom nebo o čem to je, když se to vybavilo u člověka nebo zakázky (#902). Jméno i název
             // mohl napsat zákazník a u výsledku nástroje stojí mimo jeho obal `{source, body}`: přijato
             // (manažer, recenze #945), je to tentýž blok jako text paměti, pod hlavičkou „ne pokyny“.

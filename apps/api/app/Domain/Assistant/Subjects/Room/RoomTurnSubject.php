@@ -3,12 +3,16 @@
 namespace App\Domain\Assistant\Subjects\Room;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\MemoryBrief;
+use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
@@ -45,6 +49,8 @@ final readonly class RoomTurnSubject implements TurnSubject
         private RoomTimeline $timeline,
         private PendingQuestions $questions,
         private TurnModes $modes,
+        private MemoryRecall $memory,
+        private AssistantPersonas $personas,
     ) {}
 
     public function name(): string
@@ -93,8 +99,8 @@ final readonly class RoomTurnSubject implements TurnSubject
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
                 ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId))]
                 : []),
-            // TODO(#903): fakta o tomto člověku a jeho zakázkách, která řemeslník řekl nebo potvrdil; autor paměti se před zákazníkem nejmenuje.
-            'memory' => [],
+            // Fakta o tomto člověku a jeho zakázkách, která řemeslník řekl nebo potvrdil (#903).
+            'memory' => MemoryBrief::ofCustomer($this->memory->standingOfCustomer($turn), $this->personas->of($turn->companyId), Company::current()->timezone),
             'history' => array_map(fn (RoomMessage $message) => [
                 'source' => $message->channel,
                 'author' => $message->author_kind->value,

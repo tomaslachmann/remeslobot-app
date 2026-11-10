@@ -25,6 +25,8 @@ final readonly class MemoryAudience
         private Closure $boundary,
         /** Člen firmy, před kterým Bára mluví; `null`, když posluchač členem firmy není. */
         public ?string $memberId = null,
+        /** Zákazník, před kterým Bára mluví; `null`, když posluchač známým zákazníkem není. */
+        public ?string $customerId = null,
     ) {}
 
     /** Člen firmy `$userId`: paměť firmy a z pamětí o řemeslníkovi jen ta o něm. */
@@ -58,7 +60,7 @@ final readonly class MemoryAudience
             ->whereIn('origin', self::BEFORE_CUSTOMER)
             ->where(static fn (Builder $about) => $about
                 ->where('person_id', $personId)
-                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId))));
+                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId))), customerId: $personId);
     }
 
     /** Nikdo: žádná paměť. */

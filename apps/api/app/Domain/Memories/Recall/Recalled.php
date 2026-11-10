@@ -19,7 +19,7 @@ final readonly class Recalled
         public CarbonImmutable $since,
         /** Dokdy to platí; `null` = bez omezení. */
         public ?CarbonImmutable $until,
-        /** O kom nebo o čem to je: jméno člověka nebo název zakázky; `null` u paměti o řemeslníkovi a bez vazby. */
+        /** O kom nebo o čem to je: jméno člověka nebo název zakázky; `null` u paměti o řemeslníkovi, bez vazby a o zákazníkovi, před kterým Bára mluví. */
         public ?string $about,
     ) {}
 }

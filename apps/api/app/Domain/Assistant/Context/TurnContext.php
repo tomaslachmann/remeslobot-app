@@ -143,8 +143,7 @@ final readonly class TurnContext
     /**
      * Co má Bára před posluchačem tahu v hlavě pořád, jako poslední segment prefixu; když nic,
      * segment chybí. Prefix tím má nejvýš čtyři segmenty, tolik, kolik má Anthropic breakpointů
-     * cache: pátý by breakpoint sebral ústavě.
-     * TODO(#903): před zákazníkem si Bára zatím nic nevybaví; jeho paměť patří do vrstvy 5.
+     * cache: pátý by breakpoint sebral ústavě. Paměť zákazníka patří do vrstvy 5, nese ji subjekt.
      *
      * @return list<PrefixSegment>
      */

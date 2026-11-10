@@ -36,8 +36,8 @@ use Illuminate\Support\Str;
  * Text paměti je ve vstupu příkazu, proto akce nese {@see ForgettableInput}: zapomenutí ho
  * odtud vyprázdní podle `invocation_id`. Výsledek ani událost text nenesou.
  *
- * Volá ji nástroj `remember` v režimu `tradesman` (#872).
- * TODO(#873): po odpovědi „Zapamatovat“ ji s původem `from_customer` zavolá odložený příkaz.
+ * Volá ji nástroj `remember` v režimu `tradesman` (#872) a s původem `from_customer` odložený
+ * příkaz po odpovědi „Zapamatovat“ na poznámku od zákazníka (#873).
  */
 final readonly class RememberMemory implements Action, CustomerNever, ForgettableInput, FreeForUser
 {

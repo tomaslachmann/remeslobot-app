@@ -3,6 +3,8 @@
 namespace App\Domain\Proposals\Types\Question\Contents\CustomerNote;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
@@ -45,14 +47,11 @@ final readonly class CustomerNoteContent extends QuestionContentModule
     }
 
     /**
+     * Po „Zapamatovat“ si Bára slova zákazníka zapamatuje ({@see RememberCustomerNoteCommand}).
      * „Zahodit“ ani odpověď vlastními slovy kód neprovede.
-     *
-     * TODO(#284): „Zapamatovat“ má zapsat paměť s původem „od zákazníka“ k subjektu otázky
-     * (příkaz zápisu paměti). Do #284 se odpověď jen uloží u otázky; odpovědi „Zapamatovat“
-     * z doby před #284 musí #284 vyřídit (G3).
      */
-    public function command(array $payload, array $answer): null
+    public function command(array $payload, array $answer): ?CommandCall
     {
-        return null;
+        return ($answer['option'] ?? null) === self::REMEMBER ? new CommandCall(RememberCustomerNoteCommand::NAME, ['text' => $payload['text']]) : null;
     }
 }

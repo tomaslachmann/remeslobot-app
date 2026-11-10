@@ -14,7 +14,8 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul paměti (CONTEXT: Paměť): zápis, oprava a zapomenutí (#284).
  *
- * Řemeslník ji Báře říká v rozhovoru nástrojem `remember` (#872). TODO(#873): paměť z poznámky od zákazníka.
+ * Řemeslník ji Báře říká v rozhovoru nástrojem `remember` (#872); co řekl zákazník,
+ * si zapamatuje, až když řemeslník u poznámky zvolí „Zapamatovat“ (#873).
  * Co má Bára v hlavě pořád, skládá `Recall\Recollections` (#901).
  * TODO(#915): vybavení v tahu. TODO(#902): při dotyku člověka nebo zakázky. TODO(#903): před zákazníkem.
  * TODO(#905): zapomenutí větou v rozhovoru.

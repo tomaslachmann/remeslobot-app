@@ -13,7 +13,6 @@ const labelOf = labelsFrom({ remember: texts.remember, discard: texts.discard })
  * citát (rozhodnutí zakladatele 8. 11. 2026). Pod kartou Zapamatovat a Zahodit jako dvě rovnocenné
  * bubliny, žádná není hlavní (rozhodnutí zakladatele 7. 11. 2026).
  * Do paměti se nedostane bez „Zapamatovat“.
- * TODO(#284): server odpověď „Zapamatovat“ zatím jen uloží, paměť nevznikne.
  * V hlavičce kdo to řekl jako na kartě předání (20a): jméno stojí samo, nic se neskloňuje; bez místnosti
  * obecný popisek.
  */

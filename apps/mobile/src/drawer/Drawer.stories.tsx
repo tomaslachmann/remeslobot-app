@@ -9,10 +9,11 @@ import type { DrawerState } from './source/useDrawer';
 import { WholeDrawerView } from './whole/WholeDrawerScreen';
 
 /**
- * Vstup do šuplíku (10a) a celý šuplík (10b) nad daty v paměti, bez serveru a navigace. Dlaždice
- * jsou zatím bez údaje a řádek dne bez věty dne (rozhodnutí zakladatele 9. 11. 2026). Řádky dnů
- * zatím nikam nevedou, proto nejsou tlačítka (TODO(#290)). Dlaždice tlačítka jsou, přihrádku ale
- * otevírá až navigace; kostru přihrádek ukazuje `section/DrawerSection.stories.tsx`.
+ * Vstup do šuplíku (10a) a celý šuplík (10b) nad daty v paměti, bez serveru a navigace. Údaj na
+ * dlaždici mají zatím jen Zakázky (#913), ostatní dlaždice jsou bez něj a řádek dne bez věty dne
+ * (rozhodnutí zakladatele 9. 11. 2026). Řádky dnů zatím nikam nevedou, proto nejsou tlačítka
+ * (TODO(#290)). Dlaždice tlačítka jsou, přihrádku ale otevírá až navigace; kostru přihrádek
+ * ukazuje `section/DrawerSection.stories.tsx`.
  */
 const noop = () => undefined;
 
@@ -23,7 +24,7 @@ const drawer: Drawer = {
     { date: '2026-10-28', things: 9, line: 'středa · 9 věcí' },
     { date: '2026-10-27', things: 6, line: 'úterý · 6 věcí' },
   ],
-  sections: ['people', 'jobs', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'].map((name) => ({ name })),
+  sections: ['people', 'jobs', 'documents', 'money', 'days', 'notebook', 'price_list', 'agreements', 'step_log'].map((name): Drawer['sections'][number] => (name === 'jobs' ? { name, count: 3 } : { name })),
 };
 
 const loaded: DrawerState = { drawer, loading: false, failure: null, retry: noop };

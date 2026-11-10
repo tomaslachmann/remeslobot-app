@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
@@ -31,28 +32,33 @@ export function DrawerSectionScreen({ companyId, name }: { companyId: string; na
 
   if (unknown) return null;
 
-  return <DrawerSectionView section={section} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} />;
+  return <DrawerSectionView companyId={companyId} section={section} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} />;
 }
 
 type ViewProps = {
+  companyId: string;
   section: DrawerSectionModule;
   onBack: () => void;
 };
 
 /**
  * Kostra přihrádky nad modulem odkudkoli (obrazovka, Storybook): pilulka zpět do šuplíku, název
- * přihrádky bez věty pod ním a prázdný stav z modulu. Podle jména se tu nic nevětví, všechno nese
- * modul. Počet vedle názvu („Lidé 24“), seznam a přepínač pohledu (`toggle`) přijdou s obsahem
- * každé přihrádky (TODO v jejím modulu, #288 až #295); do té doby kostra `toggle` nekreslí ani
- * nečte (rozhodnutí zakladatele 10. 11. 2026).
+ * přihrádky bez věty pod ním, přepínač pohledu a obsah z modulu. Podle jména se tu nic nevětví,
+ * všechno nese modul: přepínač kreslí jen přihrádka, která ho deklaruje, a začíná na první volbě;
+ * přihrádka bez obsahu ukáže svůj prázdný stav. Počet vedle názvu („Lidé 24“) přijde s obsahem
+ * každé přihrádky (TODO v jejím modulu, #288 až #295).
  */
-export function DrawerSectionView({ section, onBack }: ViewProps) {
+export function DrawerSectionView({ companyId, section, onBack }: ViewProps) {
+  const { toggle, Content } = section;
+  const [view, setView] = useState(toggle?.options[0]?.value ?? null);
+
   return (
     <View style={styles.screen}>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
         <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
           <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-          <EmptyState {...section.empty} />
+          {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
+          {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
         </ScrollView>
         <View style={styles.bar}>
           <DrawerSearchBar />

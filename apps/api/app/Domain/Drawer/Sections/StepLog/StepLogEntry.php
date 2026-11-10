@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Domain\Drawer\Sections\StepLog;
+
+use App\Domain\People\Person;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Outbound\UndoDeadline;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Steps\AssistantStep;
+use Carbon\CarbonImmutable;
+
+/**
+ * Řádek deníku (návrh 11h): krok parťáka a to, čeho se týká. `proposal` je návrh, ze kterého krok
+ * vznikl, `message` zpráva zákazníkovi, kterou krok nese, `roomId` a `customer` místnost zákazníka
+ * a její člověk (jako u výpisu návrhů). `undoUntil` je konec okna na vrácení té zprávy
+ * ({@see UndoDeadline}); `null`, když vrátit nejde: krok zprávu nemá, nebo už k zákazníkovi
+ * odešla či odejít nemůže.
+ */
+final readonly class StepLogEntry
+{
+    public function __construct(
+        public AssistantStep $step,
+        public ?Proposal $proposal,
+        public ?RoomMessage $message,
+        public ?string $roomId,
+        public ?Person $customer,
+        public ?CarbonImmutable $undoUntil,
+    ) {}
+}

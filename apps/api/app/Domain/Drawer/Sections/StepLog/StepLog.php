@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Domain\Drawer\Sections\StepLog;
+
+use App\Domain\Proposals\Proposals;
+use App\Domain\Rooms\Outbound\Actions\UndoMessage;
+use App\Domain\Rooms\Outbound\UndoDeadline;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Steps\AssistantStep;
+use App\Domain\Steps\StepKind;
+use App\Domain\Steps\Steps;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Čtení deníku pro přihrádku Co udělala Bára (#291, CONTEXT: Deník): kroky parťáka od nejnovějšího.
+ * Krok návrhu je vidět, když čtenář vidí jeho návrh (stejný výběr jako výpis návrhů,
+ * {@see Proposals::visible()}); krok zprávy zákazníkovi bez návrhu vidí každý člen firmy, stejně
+ * jako místnost, kam zpráva šla.
+ *
+ * Vrátit jde jen zprávu, která k zákazníkovi ještě neodešla: řádek nese konec okna na vrácení
+ * z {@see UndoDeadline} a vrací se tímtéž příkazem jako v místnosti ({@see UndoMessage}, #464),
+ * který hranici hlídá sám.
+ */
+final readonly class StepLog
+{
+    public function __construct(
+        private Steps $steps,
+        private Proposals $proposals,
+        private UndoDeadline $undo,
+    ) {}
+
+    /**
+     * Nejvýš `$limit` kroků druhu `$kind` (bez něj všech) před krokem `$before`, od nejnovějšího.
+     * Kurzor, který není krok firmy, vrátí prázdnou stránku.
+     */
+    public function page(?StepKind $kind, int $limit, ?string $before): StepLogPage
+    {
+        $steps = $this->visible($kind);
+        $count = (clone $steps)->count();
+
+        if ($before !== null) {
+            $steps->whereRaw('(assistant_steps.created_at, assistant_steps.id) < (select before_step.created_at, before_step.id from assistant_steps before_step where before_step.id = ?)', [$before]);
+        }
+        $found = array_values($steps->orderByDesc('created_at')->orderByDesc('id')->limit($limit + 1)->get()->all());
+        $shown = array_slice($found, 0, $limit);
+
+        return new StepLogPage($this->entries($shown), $count, count($found) > $limit ? $shown[$limit - 1]->id : null);
+    }
+
+    /** Kolik kroků v deníku čtenář vidí (dlaždice přihrádky). */
+    public function count(): int
+    {
+        return $this->visible(null)->count();
+    }
+
+    /** @return Builder<AssistantStep> */
+    private function visible(?StepKind $kind): Builder
+    {
+        return $this->steps->log($kind)->where(fn (Builder $steps) => $steps->whereNull('proposal_id')
+            ->orWhereIn('proposal_id', $this->proposals->visible()->select('id')));
+    }
+
+    /**
+     * Návrhy, zprávy, místnosti i lidé se čtou najednou pro celou stránku.
+     *
+     * @param  list<AssistantStep>  $steps
+     * @return list<StepLogEntry>
+     */
+    private function entries(array $steps): array
+    {
+        $proposalIds = array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->proposal_id, $steps))));
+        $proposals = $proposalIds === [] ? [] : $this->proposals->visible()->whereIn('id', $proposalIds)->get()->keyBy('id')->all();
+        $proposalRooms = $this->proposals->customerRoomsOf(array_values($proposals));
+
+        $messages = $this->messages($steps);
+        $messageRooms = RoomCustomer::ofRooms(array_values(array_unique(array_map(fn (RoomMessage $message) => $message->room_id, $messages))));
+
+        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $messageRooms): StepLogEntry {
+            $proposal = $proposals[$step->proposal_id ?? ''] ?? null;
+            $message = $messages[$step->id] ?? null;
+            $room = ($message === null ? null : $messageRooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? null;
+
+            return new StepLogEntry($step, $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message));
+        }, $steps);
+    }
+
+    /**
+     * Zpráva zákazníkovi, kterou krok nese, podle ID kroku. Krok zprávy a krok schválené odpovědi,
+     * který už doplnil deník zpráv, ji mají ve výsledku (`message_id`). Krok, který provedl příkaz
+     * návrhu, ji jinak najde podle návrhu (`room_messages.proposal_id`): deník zpráv ho doplní až se
+     * změnou stavu, ale vrátit jde zpráva hned po zařazení.
+     *
+     * @param  list<AssistantStep>  $steps
+     * @return array<string, RoomMessage>
+     */
+    private function messages(array $steps): array
+    {
+        $byId = [];
+        $byProposal = [];
+        foreach ($steps as $step) {
+            $id = $step->result['message_id'] ?? null;
+            if (is_string($id)) {
+                $byId[$step->id] = $id;
+            } elseif ($step->deferred_command !== null && $step->proposal_id !== null) {
+                $byProposal[$step->id] = $step->proposal_id;
+            }
+        }
+        if ($byId === [] && $byProposal === []) {
+            return [];
+        }
+        $found = RoomMessage::query()->whereIn('id', array_values($byId))->orWhereIn('proposal_id', array_values($byProposal))->get();
+        $ofId = $found->keyBy('id')->all();
+        $ofProposal = $found->whereNotNull('proposal_id')->keyBy('proposal_id')->all();
+
+        return array_filter([
+            ...array_map(fn (string $id) => $ofId[$id] ?? null, $byId),
+            ...array_map(fn (string $proposalId) => $ofProposal[$proposalId] ?? null, $byProposal),
+        ]);
+    }
+}

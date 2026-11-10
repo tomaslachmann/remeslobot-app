@@ -1497,6 +1497,71 @@
                 }
             }
         },
+        "/companies/{company}/drawer/steps": {
+            "get": {
+                "operationId": "companies.drawer.steps.index",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nDen\u00edk ukazuje, co par\u0165\u00e1k ud\u011blal, navrhl a zahodil: kroky n\u00e1vrh\u016f, kter\u00e9 \u010dlen vid\u00ed ve v\u00fdpisu\nn\u00e1vrh\u016f (ne kroky ze soukrom\u00e9ho rozhovoru kolegy), a zpr\u00e1vy z\u00e1kazn\u00edk\u016fm bez n\u00e1vrhu. `step_kind`\nvybere jen jeden druh krok\u016f. `count` je po\u010det v\u0161ech krok\u016f v\u00fdb\u011bru, ne jen na str\u00e1nce. Dal\u0161\u00ed\nstr\u00e1nku na\u010dte `cursor` z `next_cursor` (krok, p\u0159ed kter\u00fdm se pokra\u010duje); `null` znamen\u00e1 posledn\u00ed\nstr\u00e1nku. Vr\u00e1tit jde jen zpr\u00e1vu, kter\u00e1 je\u0161t\u011b neode\u0161la: m\u00e1 `message.undo_until` a vrac\u00ed se\nstejn\u011b jako v m\u00edstnosti.",
+                "summary": "Kroky par\u0165\u00e1ka po str\u00e1nk\u00e1ch, od nejnov\u011bj\u0161\u00edho",
+                "tags": [
+                    "DrawerSteps"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "step_kind",
+                        "in": "query",
+                        "schema": {
+                            "$ref": "#/components/schemas/StepKind"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerStepPageResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerStepPageResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",
@@ -4332,6 +4397,253 @@
                 ],
                 "title": "DrawerSectionResource"
             },
+            "DrawerStepPageResource": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerStepResource"
+                        }
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items",
+                    "count",
+                    "next_cursor"
+                ],
+                "title": "DrawerStepPageResource"
+            },
+            "DrawerStepResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "description": "`did` (ud\u011blal), `proposed` (navrhl) nebo `discarded` (zahodil).",
+                        "$ref": "#/components/schemas/StepKind"
+                    },
+                    "at": {
+                        "type": "string",
+                        "description": "\u010cas z\u00e1pisu kroku v p\u00e1smu firmy (ISO 8601)."
+                    },
+                    "command": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Odlo\u017een\u00fd p\u0159\u00edkaz n\u00e1vrhu, kter\u00fd krok provedl nebo neprovedl (`customer_reply`\u2026); `null` u kroku bez p\u0159\u00edkazu."
+                    },
+                    "command_outcome": {
+                        "anyOf": [
+                            {
+                                "description": "Jak dopadl p\u0159\u00edkaz kroku: `ok`, nebo pro\u010d nepro\u0161el (`rejected`, `rejected_hard_limit`\u2026); takov\u00fd krok je \u201ezahodil\u201c. `null` u kroku bez p\u0159\u00edkazu.\n| |\n|---|\n| `pending` <br/>  |\n| `ok` <br/>  |\n| `rejected_hard_limit` <br/>  |\n| `rejected_signature` <br/>  |\n| `conflict` <br/>  |\n| `rejected` <br/> Akce p\u0159\u00edkaz odm\u00edtla podle stavu nebo vstupu ({@see Rejection}); k\u00f3d d\u016fvodu je v datech. |",
+                                "$ref": "#/components/schemas/Outcome"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "proposal": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "N\u00e1vrh, ze kter\u00e9ho krok vznikl: jeho druh a jak ho \u0159emesln\u00edk vy\u0159\u00eddil (`null` = \u010dek\u00e1); `null` u kroku bez n\u00e1vrhu.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "type": {
+                                "type": "string"
+                            },
+                            "outcome": {
+                                "anyOf": [
+                                    {
+                                        "$ref": "#/components/schemas/SettlementOutcome"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "type",
+                            "outcome"
+                        ]
+                    },
+                    "room_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Aktu\u00e1ln\u00ed m\u00edstnost z\u00e1kazn\u00edka, kter\u00e9ho se krok t\u00fdk\u00e1; `null`, kdy\u017e krok z\u00e1kazn\u00edka nem\u00e1."
+                    },
+                    "customer": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "short_name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name_forms": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental"
+                                ]
+                            },
+                            "identifier": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "unverified_contacts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "value"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "short_name",
+                            "initial",
+                            "name_forms",
+                            "identifier"
+                        ]
+                    },
+                    "message": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Zpr\u00e1va z\u00e1kazn\u00edkovi, kterou krok nese, s aktu\u00e1ln\u00edm stavem. `undo_until` je okam\u017eik, do\nkdy ji jde vr\u00e1tit (`POST \u2026/rooms/{room}/messages/{message}/undo`, jako v m\u00edstnosti);\n`null`, kdy\u017e u\u017e ode\u0161la, odej\u00edt nem\u016f\u017ee, nebo jde kan\u00e1lem bez okna na vr\u00e1cen\u00ed. `null`\nu kroku bez zpr\u00e1vy.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "room_id": {
+                                "type": "string"
+                            },
+                            "channel": {
+                                "type": "string"
+                            },
+                            "template": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "status": {
+                                "anyOf": [
+                                    {
+                                        "$ref": "#/components/schemas/OutboundStatus"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            },
+                            "status_reason": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "undo_until": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "room_id",
+                            "channel",
+                            "template",
+                            "status",
+                            "status_reason",
+                            "undo_until"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "kind",
+                    "at",
+                    "command",
+                    "command_outcome",
+                    "proposal",
+                    "room_id",
+                    "message"
+                ],
+                "title": "DrawerStepResource"
+            },
             "EconomicActivityResource": {
                 "type": "object",
                 "properties": {
@@ -5298,6 +5610,35 @@
                 "unevaluatedProperties": false,
                 "title": "OpenQuestionProposal"
             },
+            "OutboundStatus": {
+                "type": "string",
+                "description": "Stav odchoz\u00ed zpr\u00e1vy (datov\u00fd model \u00a79.4). Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `room_messages_status_check`; p\u0159echody jsou jen tady ({@see self::canMoveTo()}). Stav \u201enevysloveno\u201c pro telefon dopln\u00ed #45.\n| |\n|---|\n| `queued` <br/> \u010cek\u00e1 na konec okna na vr\u00e1cen\u00ed, p\u0159\u00edpadn\u011b tich\u00fdch hodin. |\n| `undone` <br/> \u0158emesln\u00edk ji vr\u00e1til d\u0159\u00edv, ne\u017e ode\u0161la. |\n| `dispatching` <br/> P\u0159ed\u00e1v\u00e1 se poskytovateli. |\n| `sent` <br/>  |\n| `unknown` <br/> Poskytovatel neodpov\u011bd\u011bl; nikdy se nepos\u00edl\u00e1 znovu naslepo, jen po dohled\u00e1n\u00ed nebo souhlasu \u0159emesln\u00edka. |\n| `delivered` <br/>  |\n| `read` <br/>  |\n| `failed` <br/> Neode\u0161la (poskytovatel ji odm\u00edtl, nem\u00e1 kam odej\u00edt); k\u00f3d d\u016fvodu od transportu je ve `status_reason`. |\n| `withdrawn` <br/> Dispe\u010der ji p\u0159ed odesl\u00e1n\u00edm st\u00e1hl (p\u0159eov\u011b\u0159en\u00ed, strop, st\u00e1\u0159\u00ed), neode\u0161la; d\u016fvod je ve `status_reason`. |",
+                "enum": [
+                    "queued",
+                    "undone",
+                    "dispatching",
+                    "sent",
+                    "unknown",
+                    "delivered",
+                    "read",
+                    "failed",
+                    "withdrawn"
+                ],
+                "title": "OutboundStatus"
+            },
+            "Outcome": {
+                "type": "string",
+                "description": "| |\n|---|\n| `pending` <br/>  |\n| `ok` <br/>  |\n| `rejected_hard_limit` <br/>  |\n| `rejected_signature` <br/>  |\n| `conflict` <br/>  |\n| `rejected` <br/> Akce p\u0159\u00edkaz odm\u00edtla podle stavu nebo vstupu ({@see Rejection}); k\u00f3d d\u016fvodu je v datech. |",
+                "enum": [
+                    "pending",
+                    "ok",
+                    "rejected_hard_limit",
+                    "rejected_signature",
+                    "conflict",
+                    "rejected"
+                ],
+                "title": "Outcome"
+            },
             "PhoneRequest": {
                 "type": "object",
                 "properties": {
@@ -6172,6 +6513,18 @@
                     "seq"
                 ],
                 "title": "SeenRequest"
+            },
+            "SettlementOutcome": {
+                "type": "string",
+                "description": "Jak n\u00e1vrh dopadl, kdy\u017e ho exekutor po rozhodnut\u00ed vy\u0159\u00eddil. Spole\u010dn\u00fd slovn\u00edk v\u0161ech druh\u016f n\u00e1vrh\u016f: m\u00edstnost i rozhovor uk\u00e1\u017eou \u201eschv\u00e1leno\u201c, \u201ezam\u00edtnuto\u201c, \u201eodpov\u011bzeno\u201c, \u201esta\u017eeno\u201c, nebo \u201eneprovedeno\u201c, kdy\u017e schv\u00e1len\u00fd odlo\u017een\u00fd p\u0159\u00edkaz odm\u00edtla akce (hranice, stav).\n",
+                "enum": [
+                    "approved",
+                    "declined",
+                    "answered",
+                    "withdrawn",
+                    "failed"
+                ],
+                "title": "SettlementOutcome"
             },
             "SignInRequest": {
                 "type": "object",

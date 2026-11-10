@@ -106,11 +106,12 @@ final readonly class Proposals
     }
 
     /**
-     * Návrhy firmy z kontextu kromě těch ze soukromého rozhovoru jiného uživatele než z `UserContext`.
+     * Návrhy firmy z kontextu kromě těch ze soukromého rozhovoru jiného uživatele než z `UserContext`:
+     * stejný výběr pro výpis návrhů i pro kroky návrhů v deníku (přihrádka Co udělala Bára, #291).
      *
      * @return Builder<Proposal>
      */
-    private function visible(): Builder
+    public function visible(): Builder
     {
         $user = UserContext::current();
 

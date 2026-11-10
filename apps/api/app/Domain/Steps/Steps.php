@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
 use App\Support\Time\LocalDate;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Deník parťáka (CONTEXT: Deník): jediný vstup pro zápis kroku. Do deníku jdou jen zápisy
@@ -54,6 +55,17 @@ final readonly class Steps
     public function on(LocalDate $date): array
     {
         return array_values(AssistantStep::query()->where('local_date', (string) $date)->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /**
+     * Kroky firmy z kontextu, volitelně jen druhu `$kind`, bez řazení: základ deníku. Stejně jako
+     * {@see on()} jsou celé firmy a co z nich smí čtenář vidět, zúží volající (přihrádka Co udělala Bára).
+     *
+     * @return Builder<AssistantStep>
+     */
+    public function log(?StepKind $kind = null): Builder
+    {
+        return AssistantStep::query()->when($kind !== null, fn (Builder $steps) => $steps->where('kind', $kind));
     }
 
     /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */

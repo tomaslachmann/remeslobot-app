@@ -26,7 +26,8 @@ export const touchTarget = controlSizes.L.height;
 export const minimumTouchTarget = 44;
 
 /**
- * Ikonová tlačítka: mikrofon a nahrávání 52 (ikona 22 a 20), zpět a zavřít 44 (ikona 16).
+ * Ikonová tlačítka: mikrofon a nahrávání 52 (ikona 22 a 20), zpět a zavřít 44 (ikona 16),
+ * křížek zrušení hledání 52 (ikona 18, návrh 12a).
  * Šipka Odeslat: 56 vedle lišty při nahrávání (ikona 22) a 38 v poli, když píšeš (ikona 17).
  */
 export const iconButtonSizes = {
@@ -34,6 +35,7 @@ export const iconButtonSizes = {
   recording: { size: 52, iconSize: 20, halo: 6 },
   back: { size: 44, iconSize: 16 },
   close: { size: 44, iconSize: 16 },
+  cancelSearch: { size: 52, iconSize: 18 },
   send: { size: 56, iconSize: 22 },
   sendInline: { size: 38, iconSize: 17 },
 } as const;

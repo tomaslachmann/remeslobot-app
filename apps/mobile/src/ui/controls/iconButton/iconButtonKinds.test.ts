@@ -16,12 +16,13 @@ it('Žár má jen nahrávání, kde Bára poslouchá; ostatní jsou inkoust a š
   expect(withEmber).toEqual(['recording']);
 });
 
-it('rozměry podle návrhu: mikrofon a nahrávání 52, zpět a zavřít 44', () => {
-  const measured = ['microphone', 'recording', 'back', 'close'];
+it('rozměry podle návrhu: mikrofon, nahrávání a zrušení hledání 52, zpět a zavřít 44', () => {
+  const measured = ['microphone', 'recording', 'back', 'close', 'cancelSearch'];
   expect(kinds.filter(([name]) => measured.includes(name)).map(([name, kind]) => [name, kind.size, kind.iconSize])).toEqual([
     ['microphone', 52, 22],
     ['recording', 52, 20],
     ['back', 44, 16],
     ['close', 44, 16],
+    ['cancelSearch', 52, 18],
   ]);
 });

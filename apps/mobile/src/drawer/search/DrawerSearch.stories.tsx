@@ -4,6 +4,7 @@ import { networkFailure } from '@/api/rejection';
 import type { RecordRow } from '../records/recordSource';
 import type { DrawerQuestion } from './ask/useDrawerQuestion';
 import { DrawerSearchView } from './result/DrawerSearchScreen';
+import type { DrawerSearchCancel } from './result/useCancelDrawerSearch';
 import type { DrawerSearch, DrawerSearchState } from './result/useDrawerSearch';
 
 /**
@@ -11,7 +12,7 @@ import type { DrawerSearch, DrawerSearchState } from './result/useDrawerSearch';
  * Bára hledá, odpověděla větou se záznamy, nic nenašla, nedohledala to, načítání a chyba. Do lišty
  * jde psát; odeslání tu nic nespustí. Řádek zakázky je tlačítko a nese slovo stavu, detail ale
  * otevírá až navigace; člověk, doklad a záznam druhu, který aplikace nezná, se jen čtou (#288, #292).
- * Křížek, kterým jde hledání zrušit, dodá #924.
+ * Křížek v liště hledání zruší; zrušené hledání má jen otázku a lištu v klidu, nepovedené zrušení řekne lišta.
  */
 const noop = () => undefined;
 
@@ -30,11 +31,13 @@ const answered: DrawerSearch = {
 const shown = (search: DrawerSearch): DrawerSearchState => ({ search, loading: false, failure: null, retry: noop });
 
 /** Výsledek s lištou, do které jde psát. */
-function Result({ state, failure = null }: { state: DrawerSearchState; failure?: string | null }) {
+function Result({ state, failure = null, cancelFailure = null }: { state: DrawerSearchState; failure?: string | null; cancelFailure?: string | null }) {
   const [text, setText] = useState('');
   const question: DrawerQuestion = { text, changeText: setText, send: noop, searching: null, failure, disabled: false };
 
-  return <DrawerSearchView state={state} question={question} onBack={noop} onOpenRecord={noop} />;
+  const cancel: DrawerSearchCancel = { run: noop, disabled: false, failure: cancelFailure };
+
+  return <DrawerSearchView state={state} question={question} cancel={cancel} onBack={noop} onOpenRecord={noop} />;
 }
 
 const meta = {
@@ -50,6 +53,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Searching: Story = { name: 'Bára hledá v přihrádce', args: { state: shown(asked) } };
 export const SearchingFurther: Story = { name: 'Bára říká, kde hledá', args: { state: shown({ ...asked, status_text: 'Dívám se na faktury pana Nováka z loňska a letoška.' }) } };
+export const Cancelled: Story = { name: 'Hledání zrušené křížkem', args: { state: shown({ ...asked, state: 'cancelled' }) } };
+export const CancelFailed: Story = { name: 'Hledání se nepovedlo zrušit', args: { state: shown(asked), cancelFailure: networkFailure.message } };
 export const Answered: Story = { name: 'Věta a záznamy' };
 export const AcrossKinds: Story = {
   name: 'Záznamy různých druhů',

@@ -30,7 +30,7 @@ use UnexpectedValueException;
  *
  * Selhání volání je výjimka: nic neodejde a obslouží to opakování jobu.
  *
- * TODO(#922): až kontrolu zavolá i `answer_search`, přesunout modul kontroly mimo `Tools/ReplyCustomer`;
+ * TODO(#930): až kontrolu zavolá i `answer_search`, přesunout modul kontroly mimo `Tools/ReplyCustomer`;
  * druh pak nevybírá konstanta nástroje (`ReplyCustomerTool::CHECK`).
  */
 final readonly class ClaimCheck

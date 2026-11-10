@@ -15,6 +15,9 @@ use App\Domain\People\Names\NameForms;
  * Pád kód z věty nehádá (ADR 0041): Bára ho u zástupného místa uvede a sem přijde jako hodnota.
  * Hotové tvary jsou data ({@see NameForms}); co tvar pro daný pád nemá (datum, název, člověk bez
  * tvarů), dosadí základní tvar.
+ *
+ * TODO(#948): od #946 píše Bára větu hledání celou sama a tohle nikdo nečte; smazat i s
+ * {@see RecordRow::$mention}.
  */
 final readonly class Mention
 {

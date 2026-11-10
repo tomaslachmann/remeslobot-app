@@ -302,7 +302,7 @@ it('lidé: řádek rozliší stejná jména identifikátorem, filtr role a čten
     }
 });
 
-it('zakázky: hledá i podle adresy místa, filtruje zákazníka, stav a období vzniku a čte se s adresami člověka a návštěv', function () {
+it('zakázky: hledá i podle adresy místa a jména zákazníka, filtruje zákazníka, stav a období vzniku a čte se s adresami člověka a návštěv', function () {
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = drawerScene();
     $status = Jobs::load($scene->company, $adam->jobId)->status->value;
     $other = $status === 'completed' ? 'lost' : 'completed';
@@ -315,6 +315,11 @@ it('zakázky: hledá i podle adresy místa, filtruje zákazníka, stav a období
         ->and(drawerAddresses(drawerList($scene, 'jobs', ['person_id' => $adam->customerId, 'status' => $status])))->toBe(["jobs/{$adam->jobId}"])
         ->and(drawerList($scene, 'jobs', ['person_id' => $adam->customerId, 'status' => $other])->count)->toBe(0)
         ->and(drawerSearch($scene, 'jobs', 'kotel', ['person_id' => $adam->customerId])->count)->toBe(1)
+        // Jméno zákazníka zakázku najde také (#906), a filtry platí dál.
+        ->and(drawerAddresses(drawerSearch($scene, 'jobs', 'adam novak')))->toBe(["jobs/{$adam->jobId}"])
+        // Tři Novákové podle jména a zakázka zákazníka beze jména podle názvu „Koupelna Nováková“.
+        ->and(drawerSearch($scene, 'jobs', 'novak')->count)->toBe(4)
+        ->and(drawerSearch($scene, 'jobs', 'novak', ['person_id' => $adam->customerId])->count)->toBe(1)
         // Zakázky vznikly 1. 10. 2026 v pásmu firmy; oba dny období jsou včetně.
         ->and(drawerList($scene, 'jobs', ['from' => '2026-10-01', 'to' => '2026-10-01'])->count)->toBe(4)
         ->and(drawerList($scene, 'jobs', ['from' => '2026-10-02'])->count)->toBe(0)
@@ -331,6 +336,16 @@ it('zakázky: hledá i podle adresy místa, filtruje zákazníka, stav a období
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-10-05T08:00:00+02:00', 'ends_at' => '2026-10-05T09:00:00+02:00']],
         ])
         ->and(drawerRead($scene, "visits/{$visit}")['job']['address'] ?? null)->toBe("jobs/{$adam->jobId}");
+});
+
+it('zakázky: jistá shoda ve jménu zákazníka předběhne novější zakázku, jejíž název je jen podobný', function () {
+    ['scene' => $scene, 'customers' => [$adam]] = drawerScene();
+    $dvorak = drawerCustomer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    test()->travelTo(Appointments::at('2026-11-10 10:00'));
+    $similar = Jobs::create($scene->company, $adam->customerId, 'Plot Dvořáček');
+
+    // Bez skóre vztahu by rozhodla jen podobnost názvu a novější zakázka by byla první.
+    expect(drawerAddresses(drawerSearch($scene, 'jobs', 'Dvořák')))->toBe(["jobs/{$dvorak->jobId}", "jobs/{$similar}"]);
 });
 
 it('návštěvy: řádek je jeden termín i u vícedenní práce a adresa je visits/{uuid} termínu', function () {

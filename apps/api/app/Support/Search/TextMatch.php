@@ -19,6 +19,11 @@ use InvalidArgumentException;
  *
  * Skóre řadí: jistá shoda (část textu, všechna slova) má 1, jinak je to `word_similarity`, takže
  * u jistých shod rozhoduje další řazení volajícího jako dřív.
+ *
+ * Řádek jde najít i podle textu záznamu ve vztahu (zakázka podle jména zákazníka, #906): shoda
+ * i skóre jsou stejné, jen se počítají v poddotazu přes vztah modelu a bere se nejlepší z nich.
+ * Dotaz, který si druhou tabulku už sám připojuje joinem (návštěvy), hledá v jejím sloupci
+ * s tabulkou v názvu (`persons.display_name`); `$related` je pro dotaz bez joinu.
  */
 final class TextMatch
 {
@@ -36,9 +41,10 @@ final class TextMatch
     private const int MAX_WORDS = 8;
 
     /**
-     * Zúží dotaz na řádky, kde aspoň jeden ze `$columns` vyhovuje `$text`, a seřadí je podle
-     * skóre sestupně (další řazení volajícího se přidá za něj). Prázdný dotaz nevyhovuje nic,
-     * dotaz delší než {@see self::MAX_LENGTH} se ořízne.
+     * Zúží dotaz na řádky, kde aspoň jeden ze `$columns` nebo sloupec záznamu ve vztahu
+     * z `$related` vyhovuje `$text`, a seřadí je podle skóre sestupně (další řazení volajícího
+     * se přidá za něj). Prázdný dotaz nevyhovuje nic, dotaz delší než {@see self::MAX_LENGTH}
+     * se ořízne.
      *
      * Index: GIN indexy z migrace `add_text_search` zatím slouží jen části `like`. Podmínka je
      * `or` s `word_similarity()`, který index nepoužije, takže dotaz čte řádky firmy po jednom;
@@ -48,9 +54,10 @@ final class TextMatch
      *
      * @param  Builder<TModel>  $query
      * @param  non-empty-list<string>  $columns  sloupce podle kódu, nikdy vstup uživatele; každý musí mít index z migrace `add_text_search` ve výrazu `f_unaccent(lower(sloupec))`, jinak hledání čte celou tabulku
+     * @param  array<string, non-empty-list<string>>  $related  vztah modelu dotazu => sloupce jeho záznamů, obojí podle kódu; čte se poddotazem na řádek, takže platí i hranice firmy (RLS) a rozsahy modelu ve vztahu
      * @return Builder<TModel>
      */
-    public static function apply(Builder $query, array $columns, string $text): Builder
+    public static function apply(Builder $query, array $columns, string $text, array $related = []): Builder
     {
         $text = trim(mb_substr(trim($text), 0, self::MAX_LENGTH));
 
@@ -67,6 +74,13 @@ final class TextMatch
             $conditions[] = $condition;
             $scores[] = $score;
             $bindings[] = $columnBindings;
+        }
+        foreach ($related as $relation => $relatedColumns) {
+            [$score, $relationBindings] = self::forRelation($query, $relation, $relatedColumns, $text);
+            // Jistá shoda má skóre 1, takže práh podobnosti nad skóre je táž podmínka jako u sloupce.
+            $conditions[] = "{$score} >= ".self::WORD_SIMILARITY_THRESHOLD;
+            $scores[] = $score;
+            $bindings[] = $relationBindings;
         }
 
         // Podmínka i skóre čtou vazby ve stejném pořadí, proto táž řada vazeb pro obě.
@@ -107,6 +121,38 @@ final class TextMatch
             "greatest(case when {$sure} then 1.0 else 0.0 end, {$similar})",
             $bindings,
         ];
+    }
+
+    /**
+     * Skóre nejlepší shody mezi záznamy ve vztahu `$relation` a jeho vazby; řádek bez záznamu
+     * ve vztahu má 0. Vazbu na řádek dotazu skládá vztah modelu sám, sloupce se v poddotazu
+     * čtou z tabulky vztahu.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  non-empty-list<string>  $columns
+     * @return array{string, list<mixed>}
+     */
+    private static function forRelation(Builder $query, string $relation, array $columns, string $text): array
+    {
+        $scores = [];
+        $bindings = [];
+
+        foreach ($columns as $column) {
+            [, $score, $columnBindings] = self::forColumn(self::column($column), $text);
+            $scores[] = $score;
+            $bindings[] = $columnBindings;
+        }
+
+        $link = $query->getRelation($relation);
+        $best = $link->getRelationExistenceQuery($link->getRelated()->newQuery(), $query)
+            ->select([])
+            // Názvy sloupců jsou ověřené v `column()`, hodnoty jdou jen vazbami; PHPStan to nepozná.
+            // @phpstan-ignore argument.type
+            ->selectRaw('max(greatest('.implode(', ', $scores).'))', array_merge(...$bindings));
+
+        return ["coalesce(({$best->toSql()}), 0)", $best->getBindings()];
     }
 
     private static function column(string $column): string

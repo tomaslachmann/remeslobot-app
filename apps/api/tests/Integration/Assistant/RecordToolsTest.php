@@ -100,6 +100,27 @@ it('„dva Novákové“: hledání lidí vrátí všechny shody s tím, čím s
         ->and($rows['count'])->toBe(3);
 });
 
+it('„co mám u Dvořáka“: hledání podle příjmení zákazníka najde jeho zakázku; Dvořák jiné firmy nic nepřidá', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    [$b] = RecordTools::otherCompany($scene);
+    $foreign = RecordTools::customer($b, 'Petr Dvořák', '+420777000008', 'Podlaha Karlín');
+    $search = fn (Appointments $in, array $input): array => RecordTools::body(RecordTools::ask($in, SearchRecordsTool::NAME, $input)['text']);
+
+    $everywhere = $search($scene, ['query' => 'Dvořák']);
+
+    // Název zakázky ani adresa jméno nenesou: zakázku najde jen jméno jejího zákazníka.
+    expect(array_column($everywhere['items'], 'address'))->toBe(["people/{$dvorak->customerId}", "jobs/{$dvorak->jobId}"])
+        ->and($everywhere['items'][1])->toMatchArray(['kind' => 'jobs', 'title' => 'Koupelna Vinohrady', 'subtitle' => 'Jan Dvořák'])
+        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0, 'memories' => 0])
+        // Bez diakritiky i s překlepem, stejně jako hledání lidí.
+        ->and(array_column($search($scene, ['query' => 'dvorak', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
+        ->and(array_column($search($scene, ['query' => 'Dvořk', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
+        // Firma B svého Dvořáka se zakázkou má a najde ji; firma A z ní nevidí nic.
+        ->and(array_column($search($b, ['query' => 'Dvořák', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$foreign->jobId}"])
+        ->and(json_encode($everywhere, JSON_UNESCAPED_UNICODE))->not->toContain('Karlín')->not->toContain('Petr Dvořák');
+});
+
 it('hledání nad limit se ořízne: dvacet řádků, počet všech a rada zúžit; přesně limit bez rady; limit mimo meze srovná nástroj sám', function () {
     $scene = Appointments::scene();
     foreach (range(1, SearchRecordsTool::LIMIT) as $i) {

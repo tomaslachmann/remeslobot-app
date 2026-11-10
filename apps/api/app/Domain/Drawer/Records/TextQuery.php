@@ -21,16 +21,18 @@ final readonly class TextQuery
     }
 
     /**
-     * Zúží dotaz na řádky, kde text odpovídá aspoň jednomu sloupci, od nejlepší shody.
+     * Zúží dotaz na řádky, kde text odpovídá aspoň jednomu sloupci nebo sloupci záznamu ve
+     * vztahu, od nejlepší shody.
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
      * @param  non-empty-list<string>  $columns  sloupce podle kódu druhu ({@see TextMatch::apply()})
+     * @param  array<string, non-empty-list<string>>  $related  vztah modelu => sloupce jeho záznamů ({@see TextMatch::apply()})
      * @return Builder<TModel>
      */
-    public function apply(Builder $query, array $columns): Builder
+    public function apply(Builder $query, array $columns, array $related = []): Builder
     {
-        return TextMatch::apply($query, $columns, $this->text);
+        return TextMatch::apply($query, $columns, $this->text, $related);
     }
 }

@@ -234,6 +234,16 @@ it('modul, který u subjektu v hlavě nic nedrží, ostatním nepřekáží; kdy
         {
             return null;
         }
+
+        public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function namedFrom(): array
+        {
+            return [];
+        }
     };
 
     expect(standingTexts(standingWith($a, [$nothing, new UnboundRecall], MemoryAudience::firm())))->toBe(['Lepidlo bereme u Nováka.'])
@@ -260,6 +270,16 @@ it('nový subjekt je jen modul: zaregistrovaný modul člověka se členovi vyba
         public function touchedBy(Builder $held, string $id): null
         {
             return null;
+        }
+
+        public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function namedFrom(): array
+        {
+            return [];
         }
     };
 
@@ -297,6 +317,16 @@ it('modul, který hranici posluchače obejde a vrátí všechnu paměť, nikomu 
         public function touchedBy(Builder $held, string $id): null
         {
             return null;
+        }
+
+        public function named(Memory $memory): ?string
+        {
+            return null;
+        }
+
+        public function namedFrom(): array
+        {
+            return [];
         }
     };
     $heard = fn (MemoryAudience $audience, ?CarbonImmutable $at = null): array => standingTexts(standingWith($a, [$everything], $audience, $at));

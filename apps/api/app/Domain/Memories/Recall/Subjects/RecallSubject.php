@@ -34,4 +34,18 @@ interface RecallSubject extends Named
      * @return Builder<Memory>|null
      */
     public function touchedBy(Builder $held, string $id): ?Builder;
+
+    /**
+     * O kom nebo o čem paměť tohoto subjektu je, jak to pozná člověk (jméno člověka, název
+     * zakázky); `null`, když subjekt jméno nemá (řemeslník, se kterým Bára mluví; paměť bez vazby).
+     */
+    public function named(Memory $memory): ?string;
+
+    /**
+     * Vazby paměti, ze kterých {@see named()} jméno skládá: kdo jmenuje víc pamětí naráz, načte
+     * je předem jedním dotazem.
+     *
+     * @return list<string>
+     */
+    public function namedFrom(): array;
 }

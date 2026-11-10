@@ -50,11 +50,16 @@ final class InvocationInput
      * o totéž. Ostatní záznamy typu `$type`, i odmítnuté, nechá být. Jinak platí totéž co pro
      * {@see self::clear()}.
      *
+     * `$result` přepíše jmenovaná pole výsledku záznamu `$invocationId`: výsledek smí nést
+     * hodnotu, ze které jde zapomenutý vstup odvodit (otisk obsahu), a ta se nahradí hodnotou
+     * po zapomenutí. Ostatní pole výsledku, výsledek i důvod zůstávají.
+     *
      * @param  class-string<Action>  $type
+     * @param  array<string, mixed>  $result
      *
      * @throws LogicException typ nenese {@see ForgettableRecordInput}
      */
-    public static function clearRecord(ActionContext $context, string $invocationId, string $type): void
+    public static function clearRecord(ActionContext $context, string $invocationId, string $type, array $result = []): void
     {
         if (! is_a($type, ForgettableRecordInput::class, true)) {
             throw new LogicException("Vstup záznamu příkazu {$type} vyprázdnit nejde: akce nenese ForgettableRecordInput.");
@@ -65,6 +70,17 @@ final class InvocationInput
             fn (Builder $earlier) => $earlier->whereIn('outcome', self::rejected())
                 ->where('idempotency_key', fn (Builder $key) => $key->from($table, 'record')->where('record.id', $invocationId)->select('record.idempotency_key')),
         ));
+
+        if ($result !== []) {
+            $owner = Owner::of($context->actor);
+            $patch = json_encode($result, JSON_THROW_ON_ERROR);
+
+            // Už přepsaný výsledek nechá být, stejně jako vyprázdněný vstup.
+            DB::update(
+                "update {$owner->invocationTable} set result = result || ?::jsonb, updated_at = ? where id = ? and {$owner->column} = ? and command_type = ? and not result @> ?::jsonb",
+                [$patch, now(), $invocationId, $owner->id, $type, $patch],
+            );
+        }
     }
 
     /**

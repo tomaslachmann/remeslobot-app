@@ -27,9 +27,10 @@ interface MemoryTrace extends Named
      * nechá být.
      *
      * Záznamy příkazů, jejichž vstup slova nese také, jen vrátí: vyprázdní je modul paměti
-     * ({@see ForgettableRecordInput}).
+     * ({@see ForgettableRecordInput}). `result` jsou pole výsledku záznamu, která se mají
+     * přepsat, protože se ze slov dají odvodit (otisk obsahu).
      *
-     * @return array<string, class-string<Action>> typ akce podle ID záznamu příkazu
+     * @return list<array{invocation: string, type: class-string<Action>, result: array<string, mixed>}>
      */
     public function erase(string $originRef): array;
 }

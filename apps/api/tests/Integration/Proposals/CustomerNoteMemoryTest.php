@@ -5,7 +5,6 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -162,15 +161,17 @@ it('po zapomenutí paměti z poznámky nejsou slova zákazníka v otázce, ve vs
 
     $forgotten = Memories::forget($a, customerNoteMemories($a)[0]['id']);
     $after = Proposals::load($a, $question);
+    $raise = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', RaiseProposal::class)->sole());
 
     expect($forgotten->ok())->toBeTrue()
         ->and($after->payload)->toBe(['kind' => 'customer_note', 'text' => ''])
         ->and($after->answer)->toBe(['option' => 'remember'])
         ->and($after->outcome)->toBe(SettlementOutcome::Answered)
-        ->and($after->payload_hash)->toBe($before->payload_hash)
+        ->and($after->payload_hash)->toBe(hash('sha256', '{"kind":"customer_note","text":""}'))
+        ->and(json_decode($raise->result, true))->toEqual(['status' => 'pending', 'proposal_id' => $question, 'payload_hash' => $after->payload_hash])
         ->and(customerNoteRaiseInputs($a))->toBe([['key' => $key, 'outcome' => 'ok', 'input' => []]])
         ->and(Memories::inputs($a, RememberMemory::class))->toBe([[]])
-        ->and(customerNoteTraces($a))->not->toContain('rohožkou');
+        ->and(customerNoteTraces($a))->not->toContain('rohožkou')->not->toContain($before->payload_hash);
 });
 
 it('zapomenutí jedné poznámky nechá jiné otázky firmy, jejich vstupy i odmítnuté pokusy být', function () {
@@ -219,12 +220,13 @@ it('zapomenutí opravené paměti vyprázdní i poznámku, ze které vzniklo pů
     $a = Companies::create('Hájek instalatérství');
     $question = customerNoteQuestion($a, Proposals::room($a), 'Klíče jsou pod rohožkou.');
     answerCustomerNote($a, $question, ['option' => 'remember']);
+    $hash = Proposals::load($a, $question)->payload_hash;
     $fix = Memories::id(Memories::remember($a, 'Klíče jsou u sousedky.', supersedes: customerNoteMemories($a)[0]['id']));
 
     Memories::forget($a, $fix);
 
     expect(Proposals::load($a, $question)->payload)->toBe(['kind' => 'customer_note', 'text' => ''])
-        ->and(customerNoteTraces($a))->not->toContain('rohožkou')->not->toContain('sousedky');
+        ->and(customerNoteTraces($a))->not->toContain('rohožkou')->not->toContain('sousedky')->not->toContain($hash);
 });
 
 it('paměť, která se na poznámku jen odvolává, při zapomenutí cizí otázku nevyprázdní', function () {
@@ -236,11 +238,4 @@ it('paměť, která se na poznámku jen odvolává, při zapomenutí cizí otáz
 
     expect(Proposals::load($a, $text)->payload['text'])->toBe('Kdy můžeš k Novákům?')
         ->and(customerNoteRaiseInputs($a)[0]['input'])->not->toBe([]);
-});
-
-it('poznámku, kterou řemeslník nechal zapomenout, už opožděné vyřízení odpovědi nezapisuje', function () {
-    $content = app(QuestionContents::class)->get('customer_note');
-
-    expect($content->command(['kind' => 'customer_note', 'text' => ''], ['option' => 'remember']))->toBeNull()
-        ->and($content->command(['kind' => 'customer_note', 'text' => 'Zvonit dvakrát.'], ['option' => 'remember']))->not->toBeNull();
 });

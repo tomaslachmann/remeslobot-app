@@ -48,12 +48,10 @@ final readonly class CustomerNoteContent extends QuestionContentModule
 
     /**
      * Po „Zapamatovat“ si Bára slova zákazníka zapamatuje ({@see RememberCustomerNoteCommand}).
-     * „Zahodit“ ani odpověď vlastními slovy kód neprovede. Poznámku, kterou už řemeslník nechal
-     * zapomenout ({@see CustomerNoteTrace}, prázdný text), také ne: opožděné vyřízení odpovědi
-     * by jinak chtělo zapsat prázdnou paměť pod klíčem té zapomenuté.
+     * „Zahodit“ ani odpověď vlastními slovy kód neprovede.
      */
     public function command(array $payload, array $answer): ?CommandCall
     {
-        return ($answer['option'] ?? null) === self::REMEMBER && $payload['text'] !== '' ? new CommandCall(RememberCustomerNoteCommand::NAME, ['text' => $payload['text']]) : null;
+        return ($answer['option'] ?? null) === self::REMEMBER ? new CommandCall(RememberCustomerNoteCommand::NAME, ['text' => $payload['text']]) : null;
     }
 }

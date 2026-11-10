@@ -141,7 +141,7 @@ it('součet vidí jen záznamy firmy aktéra a jen v jejím kontextu', function 
     expect(owedTotal($kinds, $company, Actor::assistantFor($company->id, $owner->id))->value)->toBe(847000)
         ->and(owedTotal($kinds, $other, Actor::assistantFor($other->id, $otherOwner->id))->value)->toBe(1513000)
         ->and(fn () => owedTotal($kinds, $other, Actor::assistantFor($company->id, $owner->id)))->toThrow(LogicException::class, 'firmy aktéra')
-        ->and(fn () => $kinds->total(SummedRecordKind::NAME, SummedRecordKind::OWED, [], Actor::assistantFor($company->id, $owner->id)))->toThrow(LogicException::class, 'firmy aktéra');
+        ->and(fn () => $kinds->total(SummedRecordKind::NAME, SummedRecordKind::OWED, [], Actor::assistantFor($company->id, $owner->id)))->toThrow(LogicException::class, 'CompanyContext::run()');
 });
 
 it('druh bez míry se nesčítá, neznámá míra říká, co sčítat jde, a nic se nenačte', function () {

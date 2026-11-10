@@ -20,6 +20,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -84,6 +85,7 @@ it('tah řemeslníka má za firmou čtvrtý segment: jeho zvyky a paměť bez va
     Memories::forget($scene->company, Memories::id(Memories::remember($scene->company, 'Kód od dílny je 4521.')));
     standingPrefixUntil($scene, 'Dnes je dílna zavřená.', '2026-11-09T18:00:00+01:00');
     $glue = Memories::id(Memories::remember($scene->company, 'Lepidlo bereme u Nováka.', kind: 'preference', actor: Actor::tradesman($scene->company->id, $pavel)));
+    $doors = Memories::id(Memories::remember($scene->company, 'Dveře lakujeme dvakrát.', kind: 'preference', actor: $scene->tradesman()));
     $this->travelTo(Appointments::at('2026-11-09 23:30'));
     $warehouse = standingPrefixUntil($scene, 'Do pátku je sklad na Žižkově.', '2026-11-13T18:00:00+01:00');
 
@@ -99,7 +101,9 @@ it('tah řemeslníka má za firmou čtvrtý segment: jeho zvyky a paměť bez va
         ->and(standingPrefixLines($prompt))->toBe([
             // Jen absolutní data v pásmu firmy; konec platnosti i s dnem v týdnu. Kdo to řekl, se neví: Bára nehádá.
             ['address' => "memories/{$warehouse}", 'text' => 'Do pátku je sklad na Žižkově.', 'from' => 'víš to od někoho z firmy, 9. 11. 2026', 'valid_until' => 'pátek 13. 11. 2026, 18:00'],
-            // Paměť pro celou firmu jménem toho, kdo ji řekl.
+            // Co pro celou firmu řekl on sám, ví Bára přímo od něj: bez jména a ne „od někoho“.
+            ['address' => "memories/{$doors}", 'text' => 'Dveře lakujeme dvakrát.', 'from' => 'víš to přímo od řemeslníka, 9. 11. 2026'],
+            // Paměť pro celou firmu od kolegy jménem toho, kdo ji řekl.
             ['address' => "memories/{$glue}", 'text' => 'Lepidlo bereme u Nováka.', 'from' => 'víš to od: Pavel Novák, 9. 11. 2026'],
             ['address' => "memories/{$vocabulary}", 'text' => 'Kolínko je přechodová lišta.', 'from' => 'víš to přímo od řemeslníka, 9. 11. 2026'],
         ])
@@ -158,6 +162,20 @@ it('paměť „do pátku 18:00“ platí do 18:00 v pásmu firmy, ať čas tahu 
         ->and($heldAt('2026-11-13 17:59'))->toBe(['Do pátku je sklad na Žižkově.'])
         ->and($heldAt('2026-11-13 18:00'))->toBe([]);
 })->with(['Europe/Prague', 'UTC', 'America/New_York', 'Asia/Tokyo']);
+
+it('hledání ze Šuplíku: Bára má v hlavě zvyky toho, kdo se ptá, zvyky kolegy ne', function () {
+    $scene = Appointments::scene();
+    Memories::remember($scene->company, 'Kolínko je přechodová lišta.', 'tradesman', $scene->workerId, 'vocabulary');
+    Memories::remember($scene->company, 'Pavel nebere hovory po páté.', 'tradesman', Proposals::tradesman($scene->company), 'preference');
+    DrawerSearches::ask($scene, 'Kde mám to kolínko?');
+    $model = FakeModel::swap([Reply::withText('Nic takového tu nemáš.')]);
+
+    DrawerSearches::runTurn($scene);
+    $prompt = $model->prompts()[0];
+
+    expect($prompt->stablePrefix)->toHaveCount(4)
+        ->and(array_column(standingPrefixLines($prompt), 'text'))->toBe(['Kolínko je přechodová lišta.']);
+});
 
 it('Bára v mužském rodě ví věci jako kolega', function () {
     $scene = Appointments::scene();

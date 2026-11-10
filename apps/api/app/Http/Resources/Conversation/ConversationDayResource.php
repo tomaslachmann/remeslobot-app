@@ -21,7 +21,7 @@ final class ConversationDayResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: array{date: string, things: int, line: string}|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>} */
+    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: FoldedDayResource|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null, superseded_proposals: list<array{proposal_id: string, successor_id: string, superseded_at: string}>} */
     public function toArray(Request $request): array
     {
         $page = $this->resource;
@@ -31,7 +31,7 @@ final class ConversationDayResource extends JsonResource
         return [
             'date' => (string) $page->day->date,
             'entries' => ConversationEntryResource::collection($page->day->entries),
-            'previous_day' => $previous === null ? null : ['date' => (string) $previous->date, 'things' => $previous->things, 'line' => $previous->line()],
+            'previous_day' => $previous === null ? null : new FoldedDayResource($previous),
             'changes' => $changes === null ? null : [
                 'seen_seq' => $changes->seenSeq,
                 'seen_on' => $changes->seenOn === null ? null : (string) $changes->seenOn,

@@ -3,6 +3,7 @@
 namespace App\Domain\Steps;
 
 use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $turn_id
  * @property string $local_date
  * @property int $version
+ * @property CarbonInterface $created_at
  */
 final class AssistantStep extends Model
 {

@@ -115,6 +115,30 @@ it('otázka z přihrádky jde Báře s touhle přihrádkou; dokud je na cestě, 
   expect(field(shown)?.props.value).toBe('');
 });
 
+it('založené hledání je v cache dřív, než se otevře jeho obrazovka', async () => {
+  const client = createQueryClient();
+  const navigationsWhenKept: number[] = [];
+  const setQueryData = client.setQueryData.bind(client);
+  client.setQueryData = ((...args: Parameters<typeof setQueryData>) => {
+    navigationsWhenKept.push(nativeSystem.navigations.length);
+
+    return setQueryData(...args);
+  }) as typeof client.setQueryData;
+  const { server, services } = fakeServices(() => ({ status: 200, body: searching() }));
+  provideServices(services);
+  const screen = await renderNative(
+    <QueryClientProvider client={client}>
+      <DrawerSectionScreen companyId={COMPANY} name="documents" />
+    </QueryClientProvider>,
+  );
+  await settle();
+
+  await ask({ screen, server }, QUESTION);
+
+  expect(navigationsWhenKept).toEqual([0]);
+  expect(nativeSystem.navigations).toEqual([{ method: 'push', href: RESULT('search-1') }]);
+});
+
 it('bez signálu lišta nic nepřijme a otázka se neodešle ani nezařadí; po připojení jde poslat', async () => {
   const shown = await section(() => ({ status: 200, body: searching() }));
   await write(shown, QUESTION);
@@ -242,6 +266,7 @@ it('křížek v liště hledání zruší: jde jen jednou, lišta se vrátí do 
   expect(field(shown)).toBeUndefined();
   await tap(cancelButton(shown));
   await tap(cancelButton(shown));
+  await settle();
 
   expect(posts(shown)).toEqual([{ path: CANCEL_PATH, body: undefined, key: expect.any(String) }]);
   expect(cancelButton(shown)?.props.accessibilityState).toEqual({ disabled: true });

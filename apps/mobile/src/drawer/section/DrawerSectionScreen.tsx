@@ -1,14 +1,17 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
+import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
+import { drawerSearchHref } from '../search/result/drawerSearchHref';
 import type { DrawerSectionModule } from '../sections/drawerSection';
 import { drawerSection } from '../sections/drawerSections';
 import { wholeDrawerHref } from '../whole/wholeDrawerHref';
@@ -18,13 +21,15 @@ import { wholeDrawerHref } from '../whole/wholeDrawerHref';
  * vždycky: je-li pod přihrádkou, zásobník se k němu vrátí, jinak (přihrádka otevřená odkazem
  * zvenku) ho přihrádka nahradí. Odejít jde jen jednou, druhé ťuknutí už nic nepošle. Jméno, které
  * aplikace nezná (novější server, odkaz zvenku), se neukáže a řemeslník se stejnou cestou vrátí
- * do celého šuplíku sám (rozhodnutí zakladatele 10. 11. 2026).
+ * do celého šuplíku sám (rozhodnutí zakladatele 10. 11. 2026). Otázka z lišty jde Báře s touhle
+ * přihrádkou a její výsledek se otevře nad přihrádkou (#849).
  */
 export function DrawerSectionScreen({ companyId, name }: { companyId: string; name: string }) {
   const router = useRouter();
   const once = useLeaveOnce();
   const section = drawerSection(name);
   const unknown = section === null;
+  const question = useDrawerQuestion(companyId, section, (search) => router.push(drawerSearchHref(companyId, search.id)));
 
   useEffect(() => {
     if (unknown) router.dismissTo(wholeDrawerHref(companyId));
@@ -32,12 +37,14 @@ export function DrawerSectionScreen({ companyId, name }: { companyId: string; na
 
   if (unknown) return null;
 
-  return <DrawerSectionView companyId={companyId} section={section} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} />;
+  return <DrawerSectionView companyId={companyId} section={section} question={question} onBack={once(() => router.dismissTo(wholeDrawerHref(companyId)))} />;
 }
 
 type ViewProps = {
   companyId: string;
   section: DrawerSectionModule;
+  /** Otázka Báře z lišty dole; bez ní lišta nic nepřijme. */
+  question?: DrawerQuestion;
   onBack: () => void;
 };
 
@@ -48,21 +55,23 @@ type ViewProps = {
  * přihrádka bez obsahu ukáže svůj prázdný stav. Počet vedle názvu („Lidé 24“) přijde s obsahem
  * každé přihrádky (TODO v jejím modulu, #288 až #295).
  */
-export function DrawerSectionView({ companyId, section, onBack }: ViewProps) {
+export function DrawerSectionView({ companyId, section, question, onBack }: ViewProps) {
   const { toggle, Content } = section;
   const [view, setView] = useState(toggle?.options[0]?.value ?? null);
 
   return (
     <View style={styles.screen}>
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
-          <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
-          {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
-          {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
-        </ScrollView>
-        <View style={styles.bar}>
-          <DrawerSearchBar />
-        </View>
+        <ScreenKeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+          <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
+            {toggle && view !== null ? <Segment label={toggle.label} options={toggle.options} value={view} onChange={setView} /> : null}
+            {Content ? <Content companyId={companyId} view={view} /> : <EmptyState {...section.empty} />}
+          </ScrollView>
+          <View style={styles.bar}>
+            <DrawerSearchBar question={question} />
+          </View>
+        </ScreenKeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

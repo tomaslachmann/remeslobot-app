@@ -1,0 +1,262 @@
+import { environmentManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { networkFailure } from '@/api/rejection';
+import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
+import { createQueryClient } from '@/query/createQueryClient';
+import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import type { Recorded } from '@/testSupport/fakeServer';
+import { fakeServices } from '@/testSupport/fakeServices';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { provideServices } from '@/testSupport/servicesMock';
+import type { RecordRow } from '../records/recordSource';
+import { DrawerSectionScreen } from '../section/DrawerSectionScreen';
+import { DrawerSearchScreen } from './result/DrawerSearchScreen';
+import type { DrawerSearch } from './result/useDrawerSearch';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => {
+  resetNativeSystem();
+  // Jen interval, kterým se aplikace ptá na průběh; ostatní časovače běží, ať dotazy doběhnou.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  // Na Node by TanStack Query měl test za server a opakované čtení by nespustil; v telefonu `window` je.
+  environmentManager.setIsServer(() => false);
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.useRealTimers();
+  environmentManager.setIsServer(() => true);
+  onlineManager.setOnline(true);
+});
+
+const SEARCHES_PATH = `/companies/${COMPANY}/drawer/searches`;
+const QUESTION = 'Novák faktury';
+const SENTENCE = 'Pavel Novák má tři faktury, jedna je po splatnosti.';
+const NOT_FOUND = 'Nic takového jsem nenašla.';
+const FALLBACK = 'Teď jsem to nedohledala, zkus to říct jinak.';
+const RESULT = (id: string) => ({ pathname: '/(app)/companies/[company]/drawer/searches/[search]', params: { company: COMPANY, search: id } });
+
+const record = (address: string, title: string, subtitle: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status: null });
+const novak = record('people/7', 'Pavel Novák', 'Petřiny');
+const invoice = record('documents/41', '2026-041', '8. 10. 2026');
+
+const searching = (overrides: Partial<DrawerSearch> = {}): DrawerSearch => ({ id: 'search-1', question: QUESTION, section: 'documents', state: 'searching', status_text: null, answer: null, ...overrides });
+const done = (records: RecordRow[], sentence = SENTENCE) => searching({ state: 'done', answer: { sentence, records } });
+
+type Reply = { status: number; body?: unknown } | 'network';
+
+/** Otevře obrazovku šuplíku nad falešným serverem, který odpovídá podle `reply`. */
+async function show(element: ReactElement, reply: (request: Recorded) => Reply | Promise<Reply>) {
+  const { server, services } = fakeServices(reply);
+  provideServices(services);
+  const screen = await renderNative(<QueryClientProvider client={createQueryClient()}>{element}</QueryClientProvider>);
+  await settle();
+
+  return { screen, server };
+}
+
+type Shown = Awaited<ReturnType<typeof show>>;
+
+/** Přihrádka Doklady; `reply` odpovídá na založení hledání. */
+const section = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen companyId={COMPANY} name="documents" />, reply);
+/** Výsledek hledání `search-1`; server vrací, co je zrovna v `current.search`. */
+async function result(first: DrawerSearch) {
+  const current = { search: first };
+  const shown = await show(<DrawerSearchScreen companyId={COMPANY} searchId="search-1" />, (request) => ({ status: 200, body: request.method === 'POST' ? searching({ id: 'search-2', section: current.search.section }) : current.search }));
+
+  return { ...shown, current };
+}
+
+const field = ({ screen }: Shown) => byType(screen, 'TextInput')[0];
+const write = async (shown: Shown, text: string) => {
+  await act(async () => field(shown)?.props.onChangeText(text));
+};
+const ask = async (shown: Shown, text: string) => {
+  await write(shown, text);
+  await tap(buttonNamed(shown.screen, 'Odeslat'));
+  await settle();
+};
+const posts = ({ server }: Shown) => server.requests.filter((request) => request.method === 'POST').map(({ path, body, headers }) => ({ path, body, key: headers.get(IDEMPOTENCY_HEADER) }));
+const reads = ({ server }: Shown) => server.requests.filter((request) => request.method === 'GET').map((request) => request.path);
+/** Uplyne čas, po kterém se aplikace zeptá na průběh znovu. */
+const elapse = async () => {
+  await act(async () => vi.advanceTimersByTime(1000));
+  await settle();
+};
+const heard = ({ screen }: Shown) => readableOf(screen).map((node) => node.props.accessibilityLabel);
+
+it('otázka z přihrádky jde Báře s touhle přihrádkou; dokud je na cestě, lišta říká „Hledám v Dokladech…“ a nejde do ní psát', async () => {
+  let arrive: (reply: Reply) => void = () => undefined;
+  const shown = await section(() => new Promise<Reply>((resolve) => (arrive = resolve)));
+
+  await ask(shown, QUESTION);
+
+  expect(posts(shown)).toEqual([{ path: SEARCHES_PATH, body: { question: QUESTION, section: 'documents' }, key: 'uuid-1' }]);
+  expect(textsOf(shown.screen)).toContain('Hledám v Dokladech…');
+  expect(nativeSystem.announcements).toEqual(['Hledám v Dokladech…']);
+  expect(field(shown)).toBeUndefined();
+  expect(nativeSystem.navigations).toEqual([]);
+
+  await act(async () => arrive({ status: 200, body: searching() }));
+  await settle();
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'push', href: RESULT('search-1') }]);
+  expect(field(shown)?.props.value).toBe('');
+});
+
+it('bez signálu lišta nic nepřijme a otázka se neodešle ani nezařadí; po připojení jde poslat', async () => {
+  const shown = await section(() => ({ status: 200, body: searching() }));
+  await write(shown, QUESTION);
+  await act(async () => onlineManager.setOnline(false));
+
+  expect([field(shown)?.props.editable, buttonNamed(shown.screen, 'Odeslat')?.props.disabled]).toEqual([false, true]);
+  await act(async () => field(shown)?.props.onSubmitEditing());
+  await settle();
+  expect(posts(shown)).toEqual([]);
+
+  await act(async () => onlineManager.setOnline(true));
+  await settle();
+  expect(posts(shown)).toEqual([]);
+
+  await tap(buttonNamed(shown.screen, 'Odeslat'));
+  await settle();
+  expect(posts(shown)).toHaveLength(1);
+});
+
+it('když otázka po cestě spadne, Bára to řekne a otázka zůstane v poli; táž otázka nese stejný klíč, změněná nový', async () => {
+  const replies: Reply[] = ['network', 'network', { status: 200, body: searching() }];
+  const shown = await section(() => replies.shift() ?? 'network');
+
+  await ask(shown, QUESTION);
+
+  expect(textsOf(shown.screen)).toContain(networkFailure.message);
+  expect(field(shown)?.props.value).toBe(QUESTION);
+  expect(nativeSystem.navigations).toEqual([]);
+
+  await tap(buttonNamed(shown.screen, 'Odeslat'));
+  await settle();
+  await ask(shown, 'Novák faktury 2026');
+
+  expect(posts(shown).map(({ body, key }) => [body, key])).toEqual([
+    [{ question: QUESTION, section: 'documents' }, 'uuid-1'],
+    [{ question: QUESTION, section: 'documents' }, 'uuid-1'],
+    [{ question: 'Novák faktury 2026', section: 'documents' }, 'uuid-2'],
+  ]);
+  expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  expect(nativeSystem.navigations).toEqual([{ method: 'push', href: RESULT('search-1') }]);
+});
+
+it('odmítnutou otázku řekne lišta větou ze serveru a další pokus je nová akce', async () => {
+  const refused = { status: 422, body: { message: 'Otázka je moc dlouhá.', errors: { question: ['Otázka je moc dlouhá.'] } } };
+  const shown = await section(() => refused);
+
+  await ask(shown, QUESTION);
+  await tap(buttonNamed(shown.screen, 'Odeslat'));
+  await settle();
+
+  expect(textsOf(shown.screen)).toContain('Otázka je moc dlouhá.');
+  expect(posts(shown).map(({ key }) => key)).toEqual(['uuid-1', 'uuid-2']);
+});
+
+it('dokud Bára hledá, výsledek ukazuje otázku a lišta větu přihrádky, pak to, co řekne Bára; aplikace se ptá znovu', async () => {
+  const shown = await result(searching());
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`]);
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, 'Hledám v Dokladech…']);
+  expect(field(shown)).toBeUndefined();
+
+  shown.current.search = searching({ status_text: 'Dívám se na faktury Nováka.' });
+  await elapse();
+
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, 'Dívám se na faktury Nováka.']);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Dokladech…', 'Dívám se na faktury Nováka.']);
+  expect(reads(shown)).toEqual([`${SEARCHES_PATH}/search-1`, `${SEARCHES_PATH}/search-1`]);
+});
+
+it('odpověď je věta Báry a pod ní záznamy v pořadí ze serveru; čtečka čte otázku, větu a řádky a aplikace se dál neptá', async () => {
+  const shown = await result(searching());
+  shown.current.search = done([novak, invoice]);
+  await elapse();
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${SENTENCE}`, 'Pavel Novák, Petřiny', '2026-041, 8. 10. 2026']);
+  expect(nativeSystem.announcements).toEqual(['Hledám v Dokladech…', SENTENCE]);
+  expect(field(shown)?.props.editable).toBe(true);
+
+  await elapse();
+  await elapse();
+
+  expect(reads(shown)).toHaveLength(2);
+});
+
+it('když Bára nic nenajde, výsledek řekne „V šuplíku nic takového není“ s její větou a žádné řádky', async () => {
+  const shown = await result(done([], NOT_FOUND));
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `V šuplíku nic takového není. ${NOT_FOUND}`]);
+  expect(nativeSystem.announcements).toEqual([`V šuplíku nic takového není. ${NOT_FOUND}`]);
+});
+
+it('když to Bára nedohledala, je tu jen její věta, ne prázdný stav, a jde se zeptat znovu', async () => {
+  const shown = await result(searching({ state: 'failed', answer: { sentence: FALLBACK, records: [] } }));
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${FALLBACK}`]);
+  expect(field(shown)?.props.editable).toBe(true);
+});
+
+it.each([null, 'warehouse'])('u otázky mimo přihrádku, kterou aplikace zná (%s), lišta říká „Hledám v šuplíku…“', async (name) => {
+  const shown = await result(searching({ section: name }));
+
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', QUESTION, 'Hledám v šuplíku…']);
+});
+
+it('další otázka z výsledku se ptá z téže přihrádky a nový výsledek ten starý nahradí', async () => {
+  const shown = await result(done([invoice]));
+
+  await ask(shown, 'a loni?');
+
+  expect(posts(shown)).toEqual([{ path: SEARCHES_PATH, body: { question: 'a loni?', section: 'documents' }, key: 'uuid-1' }]);
+  expect(nativeSystem.navigations).toEqual([{ method: 'replace', href: RESULT('search-2') }]);
+});
+
+it('bez signálu se aplikace na průběh neptá; po připojení se zeptá sama', async () => {
+  const shown = await result(searching());
+  await act(async () => onlineManager.setOnline(false));
+  await elapse();
+  await elapse();
+
+  expect(reads(shown)).toHaveLength(1);
+
+  shown.current.search = done([invoice]);
+  await act(async () => onlineManager.setOnline(true));
+  await settle();
+
+  expect(heard(shown)).toContain(`Bára: ${SENTENCE}`);
+});
+
+it('hledání, které server nevydá, řekne větou ze serveru, jde zkusit znovu a lištu neukáže', async () => {
+  const shown = await show(<DrawerSearchScreen companyId={COMPANY} searchId="search-9" />, () => ({ status: 404, body: { message: 'Tohle tu není.' } }));
+
+  expect(textsOf(shown.screen)).toEqual(['Šuplík', 'Tohle tu není.', 'Zkusit znovu']);
+  expect(field(shown)).toBeUndefined();
+
+  await tap(buttonNamed(shown.screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(reads(shown)).toEqual([`${SEARCHES_PATH}/search-9`, `${SEARCHES_PATH}/search-9`]);
+});
+
+it('„Šuplík“ řekne čtečce, kam vede, a vede do celého šuplíku téže firmy, jen jednou', async () => {
+  const shown = await result(done([invoice]));
+
+  await tap(buttonNamed(shown.screen, 'Zpět do šuplíku'));
+  await tap(buttonNamed(shown.screen, 'Zpět do šuplíku'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/all', params: { company: COMPANY } } }]);
+});

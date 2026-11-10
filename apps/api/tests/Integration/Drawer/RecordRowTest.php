@@ -28,28 +28,27 @@ function recordRowAt(Appointments $scene, string $address, ?Actor $actor = null)
 }
 
 /**
- * Scéna, kde řemeslník byl u zákazníka v daný den v 8:00, a ID té návštěvy; dnes je 10. 11. 2026,
- * když test neřekne jinak.
+ * Scéna, kde řemeslník byl u zákazníka v daný den v 8:00, a ID té návštěvy; dnes je pak 10. 11. 2026.
  *
  * @return array{Appointments, string}
  */
-function recordRowVisited(string $day, ?Appointments $scene = null, string $today = '2026-11-10'): array
+function recordRowVisited(string $day, ?Appointments $scene = null): array
 {
     test()->travelTo(Appointments::at($day.' 08:00')->subDays(7));
     $scene ??= Appointments::scene();
     $visit = $scene->agreed(Appointments::slot("{$day} 08:00"));
-    test()->travelTo(Appointments::at("{$today} 10:00"));
+    test()->travelTo(Appointments::at('2026-11-10 10:00'));
 
     return [$scene, $visit];
 }
 
-it('návštěva má titulek zakázky, zákazníka s adresou v podtitulku a den v pásmu firmy; řádek podle adresy je řádek z výpisu', function () {
+it('návštěva má titulek zakázky a den v pásmu firmy; řádek podle adresy je řádek z výpisu, včetně podtitulku', function () {
     [$scene, $visit] = recordRowVisited('2026-09-14');
 
     $row = recordRowAt($scene, "visits/{$visit}");
     $listed = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->list(app(RecordKinds::class)->query('visits'), $scene->assistantFor()))->items[0];
 
-    expect($row?->title)->not->toBe('')
+    expect($row?->title)->toBe('Koupelna Nováková')
         ->and($row?->date?->setTimezone('Europe/Prague')->format('Y-m-d H:i'))->toBe('2026-09-14 08:00')
         ->and($row?->toArray())->toBe($listed->toArray());
 });

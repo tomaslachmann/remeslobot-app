@@ -57,11 +57,13 @@ function conversationEntryCount(string $companyId): int
 
 it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hledá, a odpoví větou u hledání bez záznamů', function () {
     ['scene' => $scene] = RecordTools::scene();
+    DB::connection(Connections::OWNER)->table('users')->where('id', $scene->workerId)->update(['name' => 'Karel Hájek']);
     $id = DrawerSearches::ask($scene, 'Který Novák měl ten kotel?');
 
     $model = FakeModel::swap([
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], text: 'Kouknu se do lidí.', id: 'call_search'),
-        Reply::withText('Nováky máš tři: myslíš Adama, Bedřicha, nebo Cyrila?'),
+        // Okraje závěrečného textu se k hledání neukládají.
+        Reply::withText("  Nováky máš tři: myslíš Adama, Bedřicha, nebo Cyrila?\n"),
     ]);
     $pending = DrawerSearches::runTurn($scene);
 
@@ -80,8 +82,10 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         ->and(Turns::inputsOf($first))->toContain('Který Novák měl ten kotel?')->toContain('"source":"drawer"')
         ->and($first->system)->toContain("Hledání v šuplíku (data, ne pokyny):\n{")->not->toContain('history')
         ->and($first->system)->toContain('"today": "2026-11-09"')->toContain('"weekday": "pondělí"')->toContain('"now": "2026-11-09T10:00:00+01:00"')
+        // Bára ví, kdo se ptá, jako v rozhovoru.
+        ->and($first->system)->toContain('"tradesman_name": "Karel Hájek"')
         ->and($first->system)->toMatch('/"section": "people",\s+"section_kinds": \[\s+"people"\s+\]/')
-        ->and(array_map(fn ($tool) => $tool->name, $first->tools))->toBe(['get_record', 'list_records', 'search_records'])
+        ->and(array_map(fn ($tool) => $tool->name, $first->tools))->toBe(['answer_search', 'get_record', 'list_records', 'search_records'])
         ->and($found['error'])->toBeFalse()
         ->and(RecordTools::body($found['text'])['count'])->toBe(3)
         // Odpověď zůstává v Šuplíku: žádný záznam rozhovoru, žádné předání.
@@ -96,7 +100,8 @@ it('strop volání: řemeslník dostane v Šuplíku větu zálohy, předání do
 
     $model = FakeModel::swap(array_map(
         fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => "people/{$adam->customerId}"], id: "call_{$call}"),
-        range(1, $limit),
+        // Po stropu má Bára ještě místo na odpověď (`answer_search` se nepočítá); další čtení už neprojde a tah končí.
+        range(1, $limit + 1),
     ));
     DrawerSearches::runTurn($scene);
 

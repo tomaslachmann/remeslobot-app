@@ -19,8 +19,8 @@ use Tests\Support\People;
 /*
  * Řádek záznamu podle adresy a co záznam dosazuje do věty Báry (#895), nad skutečnými druhy přes
  * registr: na tom stojí odpověď na hledání v šuplíku (#845). Člověk dosadí jméno v pádě, který
- * Bára uvede, návštěva datum, zakázka název, paměť svůj text. Pro řádek platí stejná pravidla
- * čtení jako pro celý záznam.
+ * Bára uvede, návštěva datum, zakázka název; paměť do věty nedosazuje nic a jde jen pod ni (#845).
+ * Pro řádek platí stejná pravidla čtení jako pro celý záznam.
  */
 
 uses(CleanDatabase::class);
@@ -109,14 +109,16 @@ it('člověk bez jména i kontaktu se do věty dosadí slovy, ne popiskem řádk
         ->and($row?->mention->in(NameCase::Instrumental))->toBe('člověkem bez jména');
 });
 
-it('zakázka dosadí název a paměť svůj text', function () {
+it('zakázka dosadí název; paměť do věty nedosazuje nic, je celá v řádku pod ní', function () {
     $scene = Appointments::scene();
     $job = Jobs::create($scene->company, $scene->customerId, 'Kotel Dejvice');
     $memory = Memories::id(Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $scene->customerId));
 
     expect(recordRowAt($scene, "jobs/{$job}")?->mention->in(NameCase::Genitive))->toBe('Kotel Dejvice')
         ->and(recordRowAt($scene, "jobs/{$job}")?->title)->toBe('Kotel Dejvice')
-        ->and(recordRowAt($scene, "memories/{$memory}")?->mention->in())->toBe('Zvonit dvakrát.');
+        ->and(recordRowAt($scene, "memories/{$memory}")?->mention->in())->toBeNull()
+        ->and(recordRowAt($scene, "memories/{$memory}")?->mention->in(NameCase::Genitive))->toBeNull()
+        ->and(recordRowAt($scene, "memories/{$memory}")?->title)->toBe('Zvonit dvakrát.');
 });
 
 it('adresa záznamu cizí firmy řádek nevrátí, ani když je řemeslník členem obou firem', function () {
@@ -149,7 +151,7 @@ it('řádek drží pravidla čtení: kolegova návštěva, paměť o kolegovi an
         ->and(recordRowAt($scene, "visits/{$theirs}"))->toBeNull()
         ->and(recordRowAt($scene, "visits/{$theirs}", $asColleague)?->mention->in())->toBe('16. 9.')
         ->and(recordRowAt($scene, "visits/{$mine}", $scene->system()))->toBeNull()
-        ->and(recordRowAt($scene, "memories/{$aboutMe}")?->mention->in())->toBe('Mezi 12 a 13 má klid.')
+        ->and(recordRowAt($scene, "memories/{$aboutMe}")?->title)->toBe('Mezi 12 a 13 má klid.')
         ->and(recordRowAt($scene, "memories/{$aboutMe}", $asColleague))->toBeNull()
         ->and(recordRowAt($scene, "memories/{$forgotten}"))->toBeNull();
 });

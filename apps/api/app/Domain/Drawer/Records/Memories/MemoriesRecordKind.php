@@ -199,14 +199,15 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
 
     /**
      * Řádek je paměť celá (je to jedna věta) a pod ní, o kom nebo o čem je a dokdy platí, má-li
-     * platnost. Do věty jde text paměti.
+     * platnost. Do věty Báry se nedosazuje ({@see Mention::none()}): je to celá věta, Bára ji
+     * řekne svými slovy a paměť je pod ní.
      */
     private function row(Memory $memory, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
-            new Mention((string) $memory->text),
+            Mention::none(),
             implode(', ', array_filter([$memory->person?->shownName() ?? $memory->job?->title, $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at?->toImmutable()->setTimezone($timezone->name),
         );

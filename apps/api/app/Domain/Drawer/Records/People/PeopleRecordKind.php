@@ -144,7 +144,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
      * Člověka beze jména ukáže identifikátor; u člověka se jménem identifikátor rozliší dva stejně
      * pojmenované. Do věty jde krátké jméno v pádě, který Bára uvede; člověk bez tvarů od modelu
      * (#458) dosadí v každém pádě to, čím se ukazuje, a člověk bez jména i kontaktu
-     * {@see self::unnamed()}, ne popisek řádku.
+     * {@see self::unnamed()}, ne popisek řádku. Kde by krátké jméno dva lidi nerozlišilo, dosadí
+     * se to, čím se člověk ukazuje ({@see Mention::full()}).
      */
     private function row(Person $person, Timezone $timezone): RecordRow
     {
@@ -153,7 +154,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         return new RecordRow(
             new RecordAddress(self::NAME, $person->id),
             $shown ?? 'Člověk bez jména a kontaktu',
-            $shown === null ? self::unnamed() : new Mention($person->short_name ?? $shown, $person->name_forms ?? []),
+            $shown === null ? self::unnamed() : new Mention($person->short_name ?? $shown, $person->name_forms ?? [], $shown),
             $person->display_name === null ? null : $person->shownIdentifier(),
             $person->created_at?->toImmutable()->setTimezone($timezone->name),
         );

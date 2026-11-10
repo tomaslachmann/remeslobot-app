@@ -18,6 +18,8 @@ use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
+use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
@@ -32,13 +34,15 @@ use LogicException;
 use Throwable;
 
 /**
- * Režim hledání v šuplíku (#896, rodič #68): řemeslník se z lišty v Šuplíku zeptá a Bára mu odpoví
- * tam, jednou větou; do rozhovoru odpověď nejde (zakladatel 4. 11. 2026: „platí kolo 12“). Hledá
- * stejnými čtecími nástroji jako v rozhovoru, nic jiného v režimu není: jako podagent jen ke čtení.
+ * Režim hledání v šuplíku (#896, #845, rodič #68): řemeslník se z lišty v Šuplíku zeptá a Bára mu
+ * odpoví tam, jednou větou a záznamy pod ní; do rozhovoru odpověď nejde (zakladatel 4. 11. 2026:
+ * „platí kolo 12“). Hledá stejnými čtecími nástroji jako v rozhovoru a odpovídá přes
+ * {@see AnswerSearchTool}, nic jiného v režimu není: jako podagent jen ke čtení.
  * Strop 12 volání, přemýšlení a úsilí jako `tradesman` (rozhodnutí manažera k #845).
  *
- * Kam co jde: věta, kterou Bára napíše před nástrojem, je stav hledání („kde zrovna hledám“),
- * závěrečný text je odpověď. Obojí se zapisuje k hledání ({@see AdvanceDrawerSearch}).
+ * Kam co jde: věta, kterou Bára napíše před nástrojem, je stav hledání („kde zrovna hledám“);
+ * odpověď je věta se záznamy z `answer_search` ({@see handOver()}), nebo závěrečný text bez
+ * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}).
  *
  * Bára hledá za toho, kdo se ptá: subjekt tahu je on a otázka je vstup tahu, jako v rozhovoru.
  * Jeho hledání vidí jen on, proto se k němu zapisuje v jeho `UserContext`.
@@ -46,8 +50,6 @@ use Throwable;
  * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): i když
  * tah skončí zálohou, dostane tam větu, ať to zkusí říct jinak ({@see afterFallback()}). Tah, který
  * skončil poslední pojistkou jádra a k hledání nic nezapsal, dorovná {@see DrawerSearch::caughtUp()}.
- *
- * TODO(#845): odpověď nástrojem `answer_search` se záznamy pod větou; do té doby je odpověď jen věta.
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
@@ -84,10 +86,9 @@ final readonly class DrawerSearchMode implements TurnMode
         return 12;
     }
 
-    /** TODO(#845): `answer_search`. */
-    public function answerTool(): ?string
+    public function answerTool(): string
     {
-        return null;
+        return AnswerSearchTool::NAME;
     }
 
     public function instructions(): string
@@ -168,18 +169,36 @@ final readonly class DrawerSearchMode implements TurnMode
         };
     }
 
-    /** Čtecí nástroje řemeslníkovi nic nepodávají, výsledek je jen pro Báru. */
+    /**
+     * Větu se záznamy z `answer_search` uloží k hledání; čtecí nástroje řemeslníkovi nic
+     * nepodávají, jejich výsledek je jen pro Báru.
+     */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
+        $answer = $outcome->block;
+
+        if ($answer?->type === AnswerSearchTool::ANSWER) {
+            /** @var array{sentence: string, records: list<array<string, mixed>>} $slots tvar z `AnswerSearchTool::run()` */
+            $slots = $answer->slots;
+            $this->advance($turn, AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $slots['sentence'], $slots['records']));
+        }
+
         return $outcome;
     }
 
-    /** Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, řemeslník dostane větu, ať to zkusí jinak. */
+    /**
+     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, nebo ve větě nechala
+     * zástupné místo (bez `answer_search` ho nemá kdo doplnit a řemeslník by četl `{ref:1}`),
+     * dostane řemeslník větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá:
+     * co Bára napsala před voláním, je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění;
+     * když jí pokusy na odpověď došly, dostane řemeslník větu, ať to zkusí jinak.
+     */
     public function finish(TurnEnd $end): ?FallbackReason
     {
         $turn = $end->turn;
-        $sentence = trim($end->reply->text());
-        $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
+        $sentence = $end->reply->toolCalls() === [] ? trim($end->reply->text()) : '';
+        // Stejný kontrakt míst jako v nástroji, jen bez záznamů: každé místo je porušení.
+        $this->advance($turn, (new ClaimText($sentence, [], AnswerSearchTool::KEY))->violation() !== null ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
 
         return null;
     }

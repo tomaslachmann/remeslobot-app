@@ -43,7 +43,7 @@ final class DrawerDaysController extends Controller
      *
      * `day` je řádek dne jako ve výpisu. `stops` jsou zastávky řemeslníka, tedy jeho proběhlé návštěvy,
      * které ten den zasáhly (nejvýš padesát, od nejstarší; vícedenní návštěva je v každém dni
-     * a `date` je její začátek). `steps` jsou kroky parťáka zapsané ten den do deníku, od nejstaršího.
+     * a `date` je její začátek). `steps` jsou kroky parťáka, které mají ten den místo v rozhovoru řemeslníka, od nejstaršího (kroky jiných členů firmy ani kroky bez místa v rozhovoru tu nejsou).
      * Den, kdy nic nebylo, je prázdný detail. Datum, které v kalendáři neexistuje, je 404.
      */
     public function show(string $company, string $date): DrawerDayDetailResource

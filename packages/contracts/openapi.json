@@ -1019,7 +1019,7 @@
         "/companies/{company}/drawer/days/{date}": {
             "get": {
                 "operationId": "companies.drawer.days.show",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`day` je \u0159\u00e1dek dne jako ve v\u00fdpisu. `stops` jsou zast\u00e1vky \u0159emesln\u00edka, tedy jeho prob\u011bhl\u00e9 n\u00e1v\u0161t\u011bvy,\nkter\u00e9 ten den zas\u00e1hly (nejv\u00fd\u0161 pades\u00e1t, od nejstar\u0161\u00ed; v\u00edcedenn\u00ed n\u00e1v\u0161t\u011bva je v ka\u017ed\u00e9m dni\na `date` je jej\u00ed za\u010d\u00e1tek). `steps` jsou kroky par\u0165\u00e1ka zapsan\u00e9 ten den do den\u00edku, od nejstar\u0161\u00edho.\nDen, kdy nic nebylo, je pr\u00e1zdn\u00fd detail. Datum, kter\u00e9 v kalend\u00e1\u0159i neexistuje, je 404.",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`day` je \u0159\u00e1dek dne jako ve v\u00fdpisu. `stops` jsou zast\u00e1vky \u0159emesln\u00edka, tedy jeho prob\u011bhl\u00e9 n\u00e1v\u0161t\u011bvy,\nkter\u00e9 ten den zas\u00e1hly (nejv\u00fd\u0161 pades\u00e1t, od nejstar\u0161\u00ed; v\u00edcedenn\u00ed n\u00e1v\u0161t\u011bva je v ka\u017ed\u00e9m dni\na `date` je jej\u00ed za\u010d\u00e1tek). `steps` jsou kroky par\u0165\u00e1ka, kter\u00e9 maj\u00ed ten den m\u00edsto v rozhovoru \u0159emesln\u00edka, od nejstar\u0161\u00edho (kroky jin\u00fdch \u010dlen\u016f firmy ani kroky bez m\u00edsta v rozhovoru tu nejsou).\nDen, kdy nic nebylo, je pr\u00e1zdn\u00fd detail. Datum, kter\u00e9 v kalend\u00e1\u0159i neexistuje, je 404.",
                 "summary": "Detail dne: \u0159\u00e1dek dne, zast\u00e1vky a kroky par\u0165\u00e1ka",
                 "tags": [
                     "DrawerDays"
@@ -3210,8 +3210,7 @@
                     "previous_day": {
                         "anyOf": [
                             {
-                                "description": "D\u0159\u00edv\u011bj\u0161\u00ed den je v\u017edy p\u0159ed str\u00e1nkou, tak\u017ee se nikdy nejmenuje \u201eDnes\u201c; sd\u00edlen\u00fd tvar dne m\u00e1 jedno m\u00edsto (DrawerDayResource).",
-                                "$ref": "#/components/schemas/DrawerDayResource"
+                                "$ref": "#/components/schemas/FoldedDayResource"
                             },
                             {
                                 "type": "null"
@@ -3700,7 +3699,7 @@
                 "type": "object",
                 "properties": {
                     "day": {
-                        "$ref": "#/components/schemas/DrawerDayResource"
+                        "$ref": "#/components/schemas/FoldedDayResource"
                     },
                     "stops": {
                         "type": "array",
@@ -3718,7 +3717,7 @@
                                     "type": "string"
                                 },
                                 "kind": {
-                                    "type": "string"
+                                    "$ref": "#/components/schemas/StepKind"
                                 },
                                 "at": {
                                     "type": "string"
@@ -3745,7 +3744,7 @@
                     "items": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/DrawerDayResource"
+                            "$ref": "#/components/schemas/FoldedDayResource"
                         }
                     },
                     "count": {
@@ -3764,26 +3763,6 @@
                     "next_cursor"
                 ],
                 "title": "DrawerDayPageResource"
-            },
-            "DrawerDayResource": {
-                "type": "object",
-                "properties": {
-                    "date": {
-                        "type": "string"
-                    },
-                    "things": {
-                        "type": "integer"
-                    },
-                    "line": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "date",
-                    "things",
-                    "line"
-                ],
-                "title": "DrawerDayResource"
             },
             "DrawerJobResource": {
                 "type": "object",
@@ -4181,7 +4160,7 @@
                     "recent_days": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/DrawerDayResource"
+                            "$ref": "#/components/schemas/FoldedDayResource"
                         }
                     },
                     "sections": {
@@ -4298,6 +4277,26 @@
                     "name"
                 ],
                 "title": "EconomicActivityResource"
+            },
+            "FoldedDayResource": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string"
+                    },
+                    "things": {
+                        "type": "integer"
+                    },
+                    "line": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "date",
+                    "things",
+                    "line"
+                ],
+                "title": "FoldedDayResource"
             },
             "FreeTimeBlock": {
                 "type": "object",
@@ -6288,6 +6287,16 @@
                     "question"
                 ],
                 "title": "StartDrawerSearchRequest"
+            },
+            "StepKind": {
+                "type": "string",
+                "description": "Druh kroku v den\u00edku (CONTEXT: Krok): par\u0165\u00e1k n\u011bco ud\u011blal, navrhl, nebo zahodil.\n",
+                "enum": [
+                    "did",
+                    "proposed",
+                    "discarded"
+                ],
+                "title": "StepKind"
             },
             "Unit": {
                 "type": "string",

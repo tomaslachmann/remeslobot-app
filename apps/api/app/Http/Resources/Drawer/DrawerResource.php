@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Drawer;
 
 use App\Domain\Drawer\Entry\DrawerEntry;
+use App\Http\Resources\Conversation\FoldedDayResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -16,14 +17,14 @@ final class DrawerResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{today: string, recent_days: AnonymousResourceCollection<int, DrawerDayResource>, sections: AnonymousResourceCollection<int, DrawerSectionResource>} */
+    /** @return array{today: string, recent_days: AnonymousResourceCollection<int, FoldedDayResource>, sections: AnonymousResourceCollection<int, DrawerSectionResource>} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
 
         return [
             'today' => (string) $entry->today,
-            'recent_days' => DrawerDayResource::collection($entry->recentDays),
+            'recent_days' => FoldedDayResource::collection($entry->recentDays),
             'sections' => DrawerSectionResource::collection($entry->sections),
         ];
     }

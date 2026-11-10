@@ -135,6 +135,18 @@ final readonly class Conversation
         return $this->ownThings()->distinct()->count('local_date');
     }
 
+    /**
+     * ID kroků, na které ukazují záznamy rozhovoru uživatele z kontextu ze dne `$date`: kroky, které
+     * mají v jeho rozhovoru místo.
+     *
+     * @return list<string>
+     */
+    public function stepIdsOn(LocalDate $date): array
+    {
+        return array_values(array_unique(ConversationEntry::query()->where('user_id', UserContext::active())->where('local_date', (string) $date)
+            ->whereNotNull('step_id')->get()->map(fn (ConversationEntry $entry) => (string) $entry->step_id)->all()));
+    }
+
     /** Den `$date` složený do jednoho řádku; den bez věcí má `things` nula. */
     public function folded(LocalDate $date): FoldedDay
     {

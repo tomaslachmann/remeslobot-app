@@ -2,7 +2,7 @@
 
 namespace App\Domain\Drawer\Sections\Days;
 
-use App\Domain\Drawer\Entry\RecentDay;
+use App\Domain\Conversation\Days\FoldedDay;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Steps\AssistantStep;
 
@@ -17,5 +17,5 @@ final readonly class DayDetail
      * @param  list<RecordRow>  $stops
      * @param  list<AssistantStep>  $steps
      */
-    public function __construct(public RecentDay $day, public array $stops, public array $steps) {}
+    public function __construct(public FoldedDay $day, public array $stops, public array $steps) {}
 }

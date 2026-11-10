@@ -5,7 +5,7 @@ namespace App\Domain\Drawer\Sections\Days;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\Conversation;
-use App\Domain\Drawer\Entry\RecentDay;
+use App\Domain\Conversation\Days\FoldedDay;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordQuery;
@@ -18,7 +18,7 @@ use LogicException;
 /**
  * Čtení dnů pro přihrádku Dny (#290, vize 5.5): výpis dnů s věcmi a detail jednoho dne. Den je den
  * rozhovoru uživatele z kontextu ({@see Conversation}), zastávky jsou návštěvy z registru druhů
- * záznamů ({@see RecordKinds}, takže platí jejich zdroj i pevná hranice) a kroky parťáka čte {@see Steps}.
+ * záznamů ({@see RecordKinds}, takže platí jejich zdroj i pevná hranice) a kroky parťáka čte {@see Steps}, ale jen ty, které mají místo v rozhovoru toho dne.
  */
 final readonly class Days
 {
@@ -40,19 +40,19 @@ final readonly class Days
         $last = $shown === [] ? null : $shown[count($shown) - 1];
 
         return new DayPage(
-            array_map(fn ($day) => RecentDay::of($day, $today), $shown),
+            array_map(fn (FoldedDay $day) => $day->namedWhenToday($today), $shown),
             $this->conversation->foldedCount(),
             count($days) > $limit && $last !== null ? (string) $last->date : null,
         );
     }
 
     /**
-     * Detail dne `$date` pro aktéra: počet věcí dne, zastávky (nejvýš padesát) a kroky parťáka. Den,
+     * Detail dne `$date` pro aktéra: počet věcí dne, zastávky (nejvýš padesát) a kroky parťáka z rozhovoru toho, kdo čte (krok jiného člena firmy ani krok bez místa v rozhovoru se neukáže). Den,
      * kdy nic nebylo, je prázdný detail, ne chyba.
      */
     public function detail(LocalDate $date, Actor $actor): DayDetail
     {
-        return new DayDetail(RecentDay::of($this->conversation->folded($date), $this->conversation->today()), $this->stops($date, $actor), $this->steps->on($date));
+        return new DayDetail($this->conversation->folded($date)->namedWhenToday($this->conversation->today()), $this->stops($date, $actor), $this->steps->among($this->conversation->stepIdsOn($date)));
     }
 
     /**

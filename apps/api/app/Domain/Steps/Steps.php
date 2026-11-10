@@ -7,7 +7,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
-use App\Support\Time\LocalDate;
 
 /**
  * Deník parťáka (CONTEXT: Deník): jediný vstup pro zápis kroku. Do deníku jdou jen zápisy
@@ -45,13 +44,15 @@ final readonly class Steps
     }
 
     /**
-     * Kroky firmy z kontextu, které parťák zapsal v den `$date`, od nejstaršího.
+     * Kroky firmy z kontextu s ID z `$ids`, od nejstaršího. Které kroky jsou čí, říká rozhovor
+     * (záznam rozhovoru ukazuje na krok), ne deník.
      *
+     * @param  list<string>  $ids
      * @return list<AssistantStep>
      */
-    public function on(LocalDate $date): array
+    public function among(array $ids): array
     {
-        return array_values(AssistantStep::query()->where('local_date', (string) $date)->orderBy('created_at')->orderBy('id')->get()->all());
+        return array_values(AssistantStep::query()->whereIn('id', $ids)->orderBy('created_at')->orderBy('id')->get()->all());
     }
 
     /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */

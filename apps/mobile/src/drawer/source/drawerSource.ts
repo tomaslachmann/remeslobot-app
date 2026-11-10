@@ -2,7 +2,7 @@ import type { ApiClient, components } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
 
 export type Drawer = components['schemas']['DrawerResource'];
-export type DrawerDay = components['schemas']['DrawerDayResource'];
+export type DrawerDay = components['schemas']['FoldedDayResource'];
 export type DrawerSection = components['schemas']['DrawerSectionResource'];
 
 /** Odkud se čte vstup do šuplíku. Neúspěch vyhodí `Rejection` (výpadek sítě je `networkFailure`). */

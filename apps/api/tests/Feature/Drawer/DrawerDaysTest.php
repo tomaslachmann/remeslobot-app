@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use Illuminate\Support\Str;
@@ -93,29 +95,80 @@ it('dlaždice Dny nese počet dnů s věcmi', function () {
     expect($empty['count'])->toBe(0)->and($entry()['count'])->toBe(4);
 });
 
-it('detail dne nese řádek dne, zastávky a kroky parťáka od nejstaršího', function () {
-    CompanyActions::run($this->firm, new SetCalendarSettings(array_fill(1, 5, [['08:00', '16:00']]), Appointments::SURVEY_MINUTES, null));
+/** Krok parťáka zapsaný do deníku a jeho místo v rozhovoru uživatele `$userId` (záznam `step_ref`). */
+function drawerDaysStep(mixed $test, StepKind $kind, ?string $userId = null): string
+{
+    $step = (string) CompanyActions::run($test->firm, new RecordStep($kind))->data['step_id'];
+    Conversations::append(Actor::system($test->firm->id), $userId ?? $test->user->id, 'step_ref', [], stepId: $step);
+
+    return $step;
+}
+
+it('detail dne nese řádek dne, zastávky a kroky z mého rozhovoru od nejstaršího', function () {
     $customer = People::create($this->firm, 'Jana Horáková', '+420777000111');
     $job = Jobs::create($this->firm, $customer, 'Podlaha 2026', 'Na Ořechovce 14, Praha');
+    CompanyActions::run($this->firm, new SetCalendarSettings(array_fill(1, 5, [['08:00', '16:00']]), Appointments::SURVEY_MINUTES, null));
     $visit = (new Appointments($this->firm, $this->user->id, $customer, $job))->agreed(Appointments::slot('2026-11-04 08:00'));
     $this->travelTo(Appointments::at('2026-11-04 10:00'));
     Conversations::assistantTexts($this->firm, $this->user->id, 2);
-    $did = (string) CompanyActions::run($this->firm, new RecordStep(StepKind::Did))->data['step_id'];
+    $did = drawerDaysStep($this, StepKind::Did);
     $this->travel(5)->minutes();
-    $proposed = (string) CompanyActions::run($this->firm, new RecordStep(StepKind::Proposed))->data['step_id'];
+    $proposed = drawerDaysStep($this, StepKind::Proposed);
     $this->travelTo(Appointments::at('2026-11-05 10:00'));
-    CompanyActions::run($this->firm, new RecordStep(StepKind::Discarded));
+    drawerDaysStep($this, StepKind::Discarded);
 
     $day = drawerDay($this, '2026-11-04')->assertOk();
 
-    expect($day->json('day'))->toBe(['date' => '2026-11-04', 'things' => 2, 'line' => 'středa · 2 věci'])
+    expect($day->json('day'))->toBe(['date' => '2026-11-04', 'things' => 4, 'line' => 'středa · 4 věci'])
         ->and($day->json('stops'))->toHaveCount(1)
         ->and($day->json('stops.0'))->toMatchArray(['address' => "visits/{$visit}", 'kind' => 'visits', 'title' => 'Podlaha 2026', 'date' => '2026-11-04T08:00:00+01:00'])
-        ->and($day->json('steps'))->toHaveCount(2)
         ->and($day->json('steps.*.id'))->toBe([$did, $proposed])
         ->and($day->json('steps.*.kind'))->toBe(['did', 'proposed'])
         ->and($day->json('steps.0.at'))->toBe('2026-11-04T10:00:00+01:00');
     ApiContract::matches($day, 'GET', '/companies/{company}/drawer/days/{date}');
+});
+
+it('kroky v detailu dne jsou jen z rozhovoru toho, kdo čte: kolega ve firmě cizí kroky nevidí', function () {
+    ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
+    Companies::addMember($this->firm, $colleague, 'member');
+    $mine = drawerDaysStep($this, StepKind::Did);
+    $theirs = drawerDaysStep($this, StepKind::Discarded, $colleague->id);
+    $orphan = (string) CompanyActions::run($this->firm, new RecordStep(StepKind::Proposed))->data['step_id'];
+
+    expect(drawerDay($this, '2026-11-02')->json('steps.*.id'))->toBe([$mine])
+        ->and(drawerDay($this, '2026-11-02', $colleagueToken)->json('steps.*.id'))->toBe([$theirs])
+        ->and(drawerDay($this, '2026-11-02')->json('steps.*.id'))->not->toContain($orphan);
+});
+
+it('věc a krok po půlnoci místního času patří do místního dne, ne do dne v UTC', function () {
+    // 00:30 v Praze 5. 11. je 23:30 UTC 4. 11.
+    $this->travelTo(Appointments::at('2026-11-05 00:30'));
+    Conversations::assistantText($this->firm, $this->user->id);
+    $step = drawerDaysStep($this, StepKind::Did);
+
+    $local = drawerDay($this, '2026-11-05')->assertOk();
+
+    expect($local->json('day.things'))->toBe(2)
+        ->and($local->json('steps.*.id'))->toBe([$step])
+        ->and($local->json('steps.0.at'))->toBe('2026-11-05T00:30:00+01:00')
+        ->and(drawerDay($this, '2026-11-04')->json('day.things'))->toBe(0)
+        ->and(drawerDay($this, '2026-11-04')->json('steps'))->toBe([])
+        ->and(drawerDays($this)->json('items.0.date'))->toBe('2026-11-05');
+});
+
+it('vícedenní návštěva je zastávkou v každém dni, který zasáhla', function () {
+    $customer = People::create($this->firm, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($this->firm, $customer, 'Podlaha 2026', 'Na Ořechovce 14, Praha');
+    CompanyActions::run($this->firm, new SetCalendarSettings(array_fill(1, 5, [['08:00', '16:00']]), Appointments::SURVEY_MINUTES, null));
+    $scene = new Appointments($this->firm, $this->user->id, $customer, $job);
+    $work = Appointments::id($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-03 09:00', 120), Appointments::slot('2026-11-04 09:00', 120)], AppointmentKind::Work));
+    Appointments::ok($scene->confirm($scene->customer(), $work));
+    $this->travelTo(Appointments::at('2026-11-06 10:00'));
+
+    expect(drawerDay($this, '2026-11-03')->json('stops.*.address'))->toBe(["visits/{$work}"])
+        ->and(drawerDay($this, '2026-11-04')->json('stops.*.address'))->toBe(["visits/{$work}"])
+        ->and(drawerDay($this, '2026-11-04')->json('stops.0.date'))->toBe('2026-11-03T09:00:00+01:00')
+        ->and(drawerDay($this, '2026-11-05')->json('stops'))->toBe([]);
 });
 
 it('den, kdy nic nebylo, je prázdný detail; datum mimo kalendář je 404', function () {

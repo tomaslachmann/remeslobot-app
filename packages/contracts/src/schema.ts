@@ -370,7 +370,7 @@ export interface paths {
          *
          *     `day` je řádek dne jako ve výpisu. `stops` jsou zastávky řemeslníka, tedy jeho proběhlé návštěvy,
          *     které ten den zasáhly (nejvýš padesát, od nejstarší; vícedenní návštěva je v každém dni
-         *     a `date` je její začátek). `steps` jsou kroky parťáka zapsané ten den do deníku, od nejstaršího.
+         *     a `date` je její začátek). `steps` jsou kroky parťáka, které mají ten den místo v rozhovoru řemeslníka, od nejstaršího (kroky jiných členů firmy ani kroky bez místa v rozhovoru tu nejsou).
          *     Den, kdy nic nebylo, je prázdný detail. Datum, které v kalendáři neexistuje, je 404.
          */
         get: operations["companies.drawer.days.show"];
@@ -1043,7 +1043,7 @@ export interface components {
         ConversationDayResource: {
             date: string;
             entries: components["schemas"]["ConversationEntryResource"][];
-            previous_day: components["schemas"]["DrawerDayResource"] | null;
+            previous_day: components["schemas"]["FoldedDayResource"] | null;
             changes: {
                 seen_seq: number | null;
                 seen_on: string | null;
@@ -1157,26 +1157,20 @@ export interface components {
         };
         /** DrawerDayDetailResource */
         DrawerDayDetailResource: {
-            day: components["schemas"]["DrawerDayResource"];
+            day: components["schemas"]["FoldedDayResource"];
             stops: components["schemas"]["DrawerRecordRowResource"][];
             /** @description Kroky parťáka z deníku: `kind` je `did` (udělal), `proposed` (navrhl) nebo `discarded` (zahodil), `at` čas zápisu v pásmu firmy (ISO 8601). Co přesně krok byl, deník říká až v přihrádce Co udělala Bára. */
             steps: {
                 id: string;
-                kind: string;
+                kind: components["schemas"]["StepKind"];
                 at: string;
             }[];
         };
         /** DrawerDayPageResource */
         DrawerDayPageResource: {
-            items: components["schemas"]["DrawerDayResource"][];
+            items: components["schemas"]["FoldedDayResource"][];
             count: number;
             next_cursor: string | null;
-        };
-        /** DrawerDayResource */
-        DrawerDayResource: {
-            date: string;
-            things: number;
-            line: string;
         };
         /** DrawerJobResource */
         DrawerJobResource: {
@@ -1259,7 +1253,7 @@ export interface components {
         /** DrawerResource */
         DrawerResource: {
             today: string;
-            recent_days: components["schemas"]["DrawerDayResource"][];
+            recent_days: components["schemas"]["FoldedDayResource"][];
             sections: components["schemas"]["DrawerSectionResource"][];
         };
         /** DrawerSearchResource */
@@ -1295,6 +1289,12 @@ export interface components {
         EconomicActivityResource: {
             code: string;
             name: string | null;
+        };
+        /** FoldedDayResource */
+        FoldedDayResource: {
+            date: string;
+            things: number;
+            line: string;
         };
         /** FreeTimeBlock */
         FreeTimeBlock: {
@@ -1858,6 +1858,12 @@ export interface components {
             /** @enum {string|null} */
             section?: "people" | "jobs" | "documents" | "money" | "days" | "notebook" | "price_list" | "agreements" | "step_log" | null;
         };
+        /**
+         * StepKind
+         * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.
+         * @enum {string}
+         */
+        StepKind: "did" | "proposed" | "discarded";
         /**
          * Unit
          * @enum {string}

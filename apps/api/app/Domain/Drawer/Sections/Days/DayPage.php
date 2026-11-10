@@ -2,7 +2,7 @@
 
 namespace App\Domain\Drawer\Sections\Days;
 
-use App\Domain\Drawer\Entry\RecentDay;
+use App\Domain\Conversation\Days\FoldedDay;
 
 /**
  * Stránka výpisu dnů (přihrádka Dny, návrh 11e): dny s věcmi od nejnovějšího, počet všech takových
@@ -10,6 +10,6 @@ use App\Domain\Drawer\Entry\RecentDay;
  */
 final readonly class DayPage
 {
-    /** @param  list<RecentDay>  $items */
+    /** @param  list<FoldedDay>  $items */
     public function __construct(public array $items, public int $count, public ?string $nextCursor) {}
 }

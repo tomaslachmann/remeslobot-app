@@ -4,8 +4,8 @@ namespace App\Domain\Drawer;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Conversation\Conversation;
+use App\Domain\Conversation\Days\FoldedDay;
 use App\Domain\Drawer\Entry\DrawerEntry;
-use App\Domain\Drawer\Entry\RecentDay;
 use App\Domain\Drawer\Entry\SectionTile;
 use App\Domain\Drawer\Sections\Section;
 use App\Domain\Drawer\Sections\Sections;
@@ -36,7 +36,7 @@ final readonly class Drawer
     public function entry(Actor $actor): DrawerEntry
     {
         $today = $this->conversation->today();
-        $days = array_map(fn ($day) => RecentDay::of($day, $today), $this->conversation->recentFolded(self::RECENT_DAYS));
+        $days = array_map(fn (FoldedDay $day) => $day->namedWhenToday($today), $this->conversation->recentFolded(self::RECENT_DAYS));
 
         $sections = array_map(
             fn (Section $section) => new SectionTile($section->name(), $section->count($actor)),

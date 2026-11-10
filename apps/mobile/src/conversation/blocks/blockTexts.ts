@@ -1,3 +1,4 @@
+import { countForm } from '@/text/countForm';
 import type { BlockSlots, BlockType } from './blockModule';
 
 type UnknownSource = BlockSlots<'free_time'>['unknown'][number];
@@ -20,7 +21,7 @@ export const blockTexts = {
   unknown: (sources: readonly UnknownSource[]) =>
     sources.every(isNamedSource) ? `Nevím ${sources.map((source) => unknownSources[source]).join(' a ')}, tak si to ještě ověř.` : 'Nevím o všem, co máš v plánu, tak si to ještě ověř.',
   /** Počet návštěv („1 návštěva“, „2 návštěvy“, „5 návštěv“). */
-  visits: (count: number) => `${count} ${count === 1 ? 'návštěva' : count >= 2 && count <= 4 ? 'návštěvy' : 'návštěv'}`,
+  visits: (count: number) => countForm(count, { zero: '0 návštěv', one: 'návštěva', few: 'návštěvy', many: 'návštěv' }),
   latestVisits: 'poslední návštěvy',
   noVisits: 'Zatím žádná návštěva',
   /** Druh termínu (`kind`) slovem. */

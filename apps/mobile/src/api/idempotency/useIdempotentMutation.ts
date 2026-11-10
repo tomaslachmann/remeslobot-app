@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { IdempotentWrite } from './IdempotentWrite';
+import type { RequestKey } from './RequestKey';
 import { isRejection, isTemporaryFailure } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 
@@ -11,6 +11,9 @@ import { useServices } from '@/services/ServicesContext';
  * další pokus po něm je proto nová akce s novým klíčem; `resetKey` začne novou akci i po změně
  * vstupu. Odmítnutí z API je `error` (`isRejection`), cokoli jiného je chyba v kódu a dotaz ji
  * vyhodí při renderu, ať ji chytí error boundary.
+ *
+ * Pro zápisy přes TanStack Query (výsledek jde do cache). Zápis, který vrací výsledek místo vyhození
+ * odmítnutí a drží vlastní `busy`, je `useIdempotentWrite`; oba stojí na {@link IdempotentWrite}.
  */
 export function useIdempotentMutation<Variables, Result>(request: (key: RequestKey, variables: Variables) => Promise<Result>) {
   const { newUuid } = useServices();

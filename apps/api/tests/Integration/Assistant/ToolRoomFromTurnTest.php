@@ -55,7 +55,7 @@ const TOOL_ARGUMENTS = [
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'kind', 'to'],
     'list_open_jobs' => [],
-    'list_records' => ['cursor', 'filters', 'filters.from', 'filters.job_id', 'filters.person_id', 'filters.role', 'filters.status', 'filters.to', 'kind', 'limit', 'sort'],
+    'list_records' => ['cursor', 'filters', 'filters.from', 'filters.job_id', 'filters.kind', 'filters.person_id', 'filters.role', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],

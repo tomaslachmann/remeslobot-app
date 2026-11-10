@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
+use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -23,6 +24,7 @@ use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu a v adrese místa; filtruje se podle
@@ -124,6 +126,11 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         ];
     }
 
+    public function rowOf(Model $record): RecordRow
+    {
+        return $this->row($record, Company::current()->timezone);
+    }
+
     public function measures(): array
     {
         return [];
@@ -162,11 +169,13 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
+    /** Do věty jde název zakázky. */
     private function row(Job $job, Timezone $timezone): RecordRow
     {
         return new RecordRow(
             new RecordAddress(self::NAME, $job->id),
             $job->title,
+            new Mention($job->title),
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
         );

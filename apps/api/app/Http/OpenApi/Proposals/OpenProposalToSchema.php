@@ -3,6 +3,7 @@
 namespace App\Http\OpenApi\Proposals;
 
 use App\Domain\Conversation\Blocks\ScheduleSlots;
+use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalType;
@@ -29,8 +30,6 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
     private const string NAME = 'OpenProposal';
 
     private const string BASE = 'OpenProposalBase';
-
-    private const array NAME_CASES = ['genitive', 'dative', 'accusative', 'instrumental'];
 
     public function shouldHandle(Type $type): bool
     {
@@ -78,7 +77,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     'name' => ['type' => ['string', 'null']],
                     'short_name' => ['type' => ['string', 'null']],
                     'initial' => ['type' => ['string', 'null']],
-                    'name_forms' => ['type' => ['object', 'null'], 'properties' => array_fill_keys(self::NAME_CASES, PayloadSchema::TEXT), 'required' => self::NAME_CASES, 'additionalProperties' => false],
+                    'name_forms' => ['type' => ['object', 'null'], 'properties' => array_fill_keys(NameCase::values(), PayloadSchema::TEXT), 'required' => NameCase::values(), 'additionalProperties' => false],
                     'identifier' => ['type' => ['string', 'null']],
                 ], ['unverified_contacts' => ['type' => 'array', 'items' => PayloadSchema::object(['type' => ['type' => 'string'], 'value' => ['type' => 'string']])]]),
                 'description' => 'Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla.',

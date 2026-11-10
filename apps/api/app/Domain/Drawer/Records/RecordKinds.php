@@ -15,10 +15,10 @@ use Throwable;
 
 /**
  * Registr druhů záznamů šuplíku (pod {@see DrawerServiceProvider::RECORD_KINDS}) a jediná cesta,
- * kudy se záznamy čtou: {@see search()}, {@see list()}, {@see read()} a {@see row()} najdou druh podle jména,
- * jeho zdrojový dotaz zúží o pevnou hranici {@see RecordKind::excluded()} a teprve pak ho druhu
- * podají. Obecné čtení (#843) se podle druhu nevětví: schéma výpisu skládá z {@see names()}
- * a {@see RecordKind::filters()}, takže nový druh stačí zaregistrovat.
+ * kudy se záznamy čtou: {@see search()}, {@see list()}, {@see read()} a {@see row()} najdou druh
+ * podle jména, jeho zdrojový dotaz zúží o pevnou hranici {@see RecordKind::excluded()} a teprve
+ * pak ho druhu podají. Obecné čtení (#843) se podle druhu nevětví: schéma výpisu skládá
+ * z {@see names()} a {@see RecordKind::filters()}, takže nový druh stačí zaregistrovat.
  *
  * Registr nevznikne, a aplikace tak nenastartuje, když některý druh nechává hranici mlčky
  * prázdnou: buď dotaz zužuje, nebo nese značku {@see NothingToExclude} s důvodem.

@@ -90,9 +90,9 @@ interface RecordKind extends Named
 
     /**
      * Pevná hranice druhu: zúží dotaz o záznamy, které aktér vidět nesmí (omezení zpracování,
-     * role). Volá ji registr před každým hledáním, výpisem i čtením, celého záznamu i řádku. Druh, který zatím nic
-     * nevyřazuje, to říká výslovně značkou {@see NothingToExclude} a dotaz vrací beze změny;
-     * jinak registr nevznikne a aplikace nenastartuje ({@see RecordKinds}).
+     * role). Volá ji registr před každým hledáním, výpisem i čtením, celého záznamu i řádku.
+     * Druh, který zatím nic nevyřazuje, to říká výslovně značkou {@see NothingToExclude} a dotaz
+     * vrací beze změny; jinak registr nevznikne a aplikace nenastartuje ({@see RecordKinds}).
      *
      * @param  Builder<TModel>  $query
      * @return Builder<TModel>

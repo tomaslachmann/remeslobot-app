@@ -11,8 +11,9 @@ use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 
 /**
- * Co má Bára v hlavě pořád, jako blok stabilního prefixu tahu (#915, návrh vybavování v #285):
- * jedna věc na řádek s adresou záznamu v Šuplíku, s tím, odkud a odkdy ji ví, a dokdy platí.
+ * Co si Bára pamatuje, jako blok pro model (návrh vybavování v #285): co má v hlavě pořád, stojí
+ * ve stabilním prefixu tahu (#915); co se jí vybaví u člověka nebo zakázky, u výsledku nástroje (#902).
+ * Jedna věc na řádek s adresou záznamu v Šuplíku, s tím, odkud a odkdy ji ví, a dokdy platí.
  * Data jsou jen absolutní a v pásmu firmy, takže se blok mezi tahy nemění, dokud se nezmění
  * paměť. Hlavička je jediné, co k paměti prompt říká (zakladatel: víc pravidel = horší model).
  */
@@ -48,6 +49,8 @@ final class MemoryBrief
         return [
             // Adresu skládá strana tahu: zná Šuplík, paměť ne (#901).
             'address' => (new RecordAddress(MemoriesRecordKind::NAME, $recalled->id))->toString(),
+            // O kom nebo o čem to je, když se to vybavilo u člověka nebo zakázky (#902).
+            ...($recalled->about === null ? [] : ['about' => $recalled->about]),
             'text' => $recalled->text,
             'from' => $recalled->from.', '.$recalled->since->setTimezone($timezone->name)->format('j. n. Y'),
             ...($recalled->until === null ? [] : ['valid_until' => SpokenTime::withYear($recalled->until, $timezone)]),

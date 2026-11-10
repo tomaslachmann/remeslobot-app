@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Support\Tenancy\CompanyContext;
 
@@ -84,11 +85,13 @@ final readonly class GetRecordTool implements Free, TurnTool
         return CompanyContext::run($run->turn->companyId, function () use ($address, $run): ToolOutcome {
             try {
                 $record = $this->kinds->read($address, $run->actor());
+                // Čeho se čtení týká; co o tom Bára ví, přiloží jádro tahu, nástroj paměť nečte (#902).
+                $touched = $record === null ? [] : [RecordAddress::parse($address)];
             } catch (Rejection $rejection) {
                 return ToolOutcome::error($rejection->getMessage());
             }
 
-            return SourcedResult::of(self::NAME, $record === null ? ['record' => null, 'hint' => self::MISSING] : ['record' => $record]);
+            return SourcedResult::of(self::NAME, $record === null ? ['record' => null, 'hint' => self::MISSING] : ['record' => $record])->touching(...$touched);
         });
     }
 }

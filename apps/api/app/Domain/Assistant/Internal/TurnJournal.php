@@ -180,7 +180,10 @@ final class TurnJournal
         ]);
     }
 
-    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs): void
+    /**
+     * @param  array{about: list<string>, memories: list<string>, omitted: int}|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
+     */
+    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null): void
     {
         $this->append($turn, TurnStepKind::ToolResult, [
             ...$this->call($replySeq, $index, $call),
@@ -188,6 +191,7 @@ final class TurnJournal
             'proposal_id' => $outcome->proposalId,
             'pending_question' => $outcome->pendingQuestion,
             'reached_tradesman' => $outcome->reachedTradesman,
+            'recalled' => $recalled,
             'is_error' => $outcome->isError,
             'latency_ms' => $latencyMs,
         ]);

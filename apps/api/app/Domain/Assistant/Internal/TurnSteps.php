@@ -154,6 +154,26 @@ final readonly class TurnSteps
             && $decisions->get((string) $this->call(TurnStepKind::GateDecision, (int) $step->reply_seq, (int) $step->tool_index)?->gate_decision)->runsTool()));
     }
 
+    /**
+     * Co se Báře v tahu vybavilo u výsledků nástrojů ({@see TouchedMemories}), v pořadí tahu.
+     *
+     * @return list<array{about: list<string>, memories: list<string>, omitted: int}>
+     */
+    public function recalled(): array
+    {
+        return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->recalled, $this->of(TurnStepKind::ToolResult))));
+    }
+
+    /**
+     * Co se Báře vybavilo u uloženého výsledku volání `$index` odpovědi `$replySeq`; `null` = nic.
+     *
+     * @return array{about: list<string>, memories: list<string>, omitted: int}|null
+     */
+    public function recalledAt(int $replySeq, int $index): ?array
+    {
+        return $this->call(TurnStepKind::ToolResult, $replySeq, $index)?->recalled;
+    }
+
     /** Skončilo v tahu aspoň jedno volání nástroje `$toolName` bez chyby? */
     public function succeeded(string $toolName): bool
     {

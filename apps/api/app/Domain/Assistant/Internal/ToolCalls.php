@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Event;
  * zápisový dostane uložený výsledek z `Actions::run`. Chybějící krok `tool_result` se doplní.
  * Co volání podává (blok, odpověď po kontrole), předá režim ({@see TurnMode::handOver()}) se stejným
  * klíčem. Do kroku `tool_result` a modelu jde výsledek, který režim vrátí: když předání odmítli, chyba.
+ * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
  *
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
@@ -44,6 +45,7 @@ final readonly class ToolCalls
         private ToolGate $gate,
         private GateDecisions $decisions,
         private TurnJournal $journal,
+        private TouchedMemories $memories,
     ) {}
 
     /**
@@ -55,11 +57,12 @@ final readonly class ToolCalls
         $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool(), $this->decisions);
         $results = [];
         $endsTurn = false;
+        $recalled = $steps->recalled();
 
         foreach ($calls as $index => $call) {
             $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget, count($calls));
-            $outcome = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps);
-            $results[] = $this->result($turn, $replySeq, $index, $call, $outcome);
+            [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled);
+            $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
         }
 
@@ -93,23 +96,36 @@ final readonly class ToolCalls
         return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;
     }
 
-    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolOutcome
+    /**
+     * Provede volání a k výsledku přiloží, co se Báře u něj vybavilo. Vybavené se uloží s krokem
+     * jako odkazy; volání, které krok s výsledkem už má, nevybírá znovu a zopakuje totéž.
+     *
+     * @param  list<array{about: list<string>, memories: list<string>, omitted: int}>  $recalled  co se v tahu už vybavilo; nové se připíše
+     * @return array{ToolOutcome, string|null} výsledek a blok paměti pro model
+     */
+    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled): array
     {
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
         $outcome = $this->decisions->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $mode->actor($turn)->under($verdict->ceiling)), $verdict);
         $outcome = $mode->handOver($turn, $key, $outcome);
 
-        if (! $steps->hasResult($replySeq, $index)) {
-            $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));
+        if ($steps->hasResult($replySeq, $index)) {
+            return [$outcome, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];
+        }
+        [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
+        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new);
+
+        if ($new !== null) {
+            $recalled[] = $new;
         }
 
-        return $outcome;
+        return [$outcome, $memory];
     }
 
-    private function result(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): ToolResult
+    private function result(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, ?string $memory): ToolResult
     {
-        $result = new ToolResult($call->id, $outcome->text, $outcome->isError);
+        $result = new ToolResult($call->id, $memory === null ? $outcome->text : "{$outcome->text}\n\n{$memory}", $outcome->isError);
         // Pozorování výsledku v procesu, bez dalšího zápisu nebo volání modelu.
         Event::dispatch(ToolResult::class, [$result, $turn->id, $replySeq, $index]);
 

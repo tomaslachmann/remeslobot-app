@@ -2,6 +2,8 @@
 
 namespace App\Domain\Evals\Running\Isolation;
 
+use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
+use App\Domain\Geocoding\Geocoding;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
@@ -15,7 +17,10 @@ use Illuminate\Support\Facades\Config;
  *   a další práce, kterou by jinak udělal worker. Tahy, konzumenty událostí i odeslání pouští
  *   eval sám ve svém procesu (případ `turn`);
  * - každý kanál má místo skutečného odeslání {@see EvalTransport}: odchozí zpráva projde
- *   dispečerem ({@see Dispatcher}) jako v produkci, ale nic neodejde.
+ *   dispečerem ({@see Dispatcher}) jako v produkci, ale nic neodejde;
+ * - geocoding je {@see FakeGeocoding} bez mapy, ať je v prostředí jakýkoli ovladač a klíč: adresa
+ *   z případu nikdy neodejde ke Googlu (#887). Hlásí výpadek, stejně jako Google bez klíče, takže
+ *   Bára adresu uloží neověřenou a domluva pokračuje.
  *
  * Spolu s vlastní databází ({@see EvalDatabase}) tak po evalu nezůstane nic, co by později
  * něco odeslalo nebo spustilo.
@@ -47,12 +52,16 @@ final readonly class Isolation
             array_map(fn (string $channel) => new EvalTransport($channel), $channels),
             $this->container->make(Channels::class),
         ));
+        $geocoding = new FakeGeocoding;
+        $geocoding->unavailable();
+        $this->container->instance(Geocoding::class, $geocoding);
 
         try {
             return $work();
         } finally {
             Config::set('queue.default', $queue);
             $this->container->forgetInstance(Transports::class);
+            $this->container->forgetInstance(Geocoding::class);
         }
     }
 }

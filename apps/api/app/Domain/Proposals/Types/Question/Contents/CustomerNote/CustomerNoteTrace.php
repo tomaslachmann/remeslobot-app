@@ -6,6 +6,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Memories\Traces\MemoryTrace;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Internal\PayloadHash;
 use App\Domain\Proposals\Proposal;
@@ -21,6 +22,11 @@ use Illuminate\Support\Str;
  *
  * Odkaz na původ je jen tvrzení toho, kdo paměť zapsal: jiný návrh než poznámku od zákazníka
  * stopa nechá být, ať zapomenutí nevyprázdní cizí otázku.
+ *
+ * Telefonu se o vyprázdnění neříká nic (#918): paměť z poznámky vzniká až po odpovědi „Zapamatovat“
+ * ({@see RememberCustomerNoteCommand}), odpověď je konečná a zodpovězenou otázku výpis návrhů pro
+ * aplikaci nevrací. Karta se slovy zákazníka je tou dobou na telefonu dávno stopa „Tvoje odpověď“
+ * nebo „Už vyřízeno.“, takže citát nemá kde zůstat a prázdný nemá odkud přijít.
  */
 final readonly class CustomerNoteTrace implements MemoryTrace
 {
@@ -40,7 +46,6 @@ final readonly class CustomerNoteTrace implements MemoryTrace
         }
         $payload = [...$note->payload, 'text' => ''];
         $hash = PayloadHash::of($payload);
-        // TODO(#918): karta na telefonu se o vyprázdnění nedozví, dál ukazuje slova zákazníka z paměti zařízení.
         $note->update(['payload' => $payload, 'payload_hash' => $hash]);
         $raised = $this->events->latest(ProposalRaised::class, $note->id);
 

@@ -167,8 +167,8 @@ it('get_record zakázky: Báře se vybaví, co ví o zakázce i o jejím zákazn
     expect(RecordTools::body(explode("\n\n", $read['text'])[0])['record']['title'])->toBe('Koupelna Vinohrady')
         ->and($block['heading'] ?? null)->toBe(TOUCHED_MEMORY_HEADING)
         ->and($block['lines'] ?? null)->toBe([
-            ['address' => "memories/{$keys}", 'about' => 'Koupelna Vinohrady', 'text' => 'Klíče jsou pod rohožkou.', 'from' => 'tvůj vlastní postřeh, nikdo ti to neřekl, neověřeno, řekni to jako domněnku, 10. 11. 2026'],
-            ['address' => "memories/{$bell}", 'about' => 'Jan Dvořák', 'text' => 'U Dvořáků zvonit dvakrát.', 'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 10. 11. 2026'],
+            ['address' => "memories/{$keys}", 'about' => 'Koupelna Vinohrady', 'about_address' => $address, 'text' => 'Klíče jsou pod rohožkou.', 'from' => 'tvůj vlastní postřeh, nikdo ti to neřekl, neověřeno, řekni to jako domněnku, 10. 11. 2026'],
+            ['address' => "memories/{$bell}", 'about' => 'Jan Dvořák', 'about_address' => "people/{$dvorak->customerId}", 'text' => 'U Dvořáků zvonit dvakrát.', 'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 10. 11. 2026'],
         ])
         ->and($block['rest'] ?? null)->toBe([])
         // Co se vybaví až u člověka nebo zakázky, v hlavě pořád není: prefix tahu paměť nenese.

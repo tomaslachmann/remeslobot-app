@@ -14,6 +14,16 @@ final readonly class RecordPage
     public function __construct(public array $items, public int $count, public ?string $nextCursor = null) {}
 
     /**
+     * Adresy záznamů na stránce, v jejím pořadí.
+     *
+     * @return list<RecordAddress>
+     */
+    public function addresses(): array
+    {
+        return array_map(fn (RecordRow $row): RecordAddress => $row->address, $this->items);
+    }
+
+    /**
      * @return array{items: list<array<string, mixed>>, count: int, next_cursor: string|null}
      */
     public function toArray(): array

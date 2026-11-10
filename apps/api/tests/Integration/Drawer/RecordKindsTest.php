@@ -3,23 +3,18 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
-use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Drawer\Records\FilterSchema;
-use App\Domain\Drawer\Records\Mention;
 use App\Domain\Drawer\Records\RecordAddress;
-use App\Domain\Drawer\Records\RecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
-use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Drawer\SummedRecordKind;
 use Tests\Support\People;
 
 /*
@@ -31,100 +26,10 @@ use Tests\Support\People;
 
 uses(CleanDatabase::class);
 
-/**
- * @implements RecordKind<Person>
- */
-final class ProbeRecordKind implements RecordKind
-{
-    /** Kolikrát se četl celý záznam: odmítnutá adresa nesmí načíst nic. */
-    public static int $reads = 0;
-
-    /** Řadit výpis podle výrazu místo sloupce `created_at`: jméno, u Cyrila a Davida chybí. */
-    public static bool $byName = false;
-
-    public function name(): string
-    {
-        return 'probe';
-    }
-
-    public function section(): string
-    {
-        return 'people';
-    }
-
-    public function filters(): FilterSchema
-    {
-        return new FilterSchema([
-            'person_kind' => FilterSchema::oneOf(['individual', 'organization'], 'Osoba, nebo firma.'),
-            'person_id' => FilterSchema::reference('Člověk.'),
-            ...FilterSchema::period('Vznik záznamu'),
-        ]);
-    }
-
-    public function source(Actor $actor): Builder
-    {
-        return Person::query();
-    }
-
-    public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
-    {
-        return $query->top($this->filtered($text->apply($records, ['display_name']), $query)->orderBy('display_name')->orderBy('id'), $this->row(...));
-    }
-
-    public function list(Builder $records, RecordQuery $query): RecordPage
-    {
-        return self::$byName
-            ? $query->page($this->filtered($records, $query), $this->row(...), 'sort_name', "case when persons.display_name in ('Cyril', 'David') then null else persons.display_name end")
-            : $query->page($this->filtered($records, $query), $this->row(...));
-    }
-
-    public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
-    {
-        self::$reads++;
-        $person = $records->find($address->id);
-
-        return $person === null ? null : ['address' => $address->toString(), 'name' => $person->display_name];
-    }
-
-    public function rowOf(Model $record): RecordRow
-    {
-        return $this->row($record);
-    }
-
-    public function measures(): array
-    {
-        return [];
-    }
-
-    public function excluded(Builder $query, Actor $actor): Builder
-    {
-        return $query->whereNotNull('display_name')->where('display_name', '!=', 'Utajený');
-    }
-
-    /**
-     * @param  Builder<Person>  $records
-     * @return Builder<Person>
-     */
-    private function filtered(Builder $records, RecordQuery $query): Builder
-    {
-        return $query->filter('person_kind') === null ? $records : $records->where('kind', $query->filter('person_kind'));
-    }
-
-    private function row(Person $person): RecordRow
-    {
-        return new RecordRow(new RecordAddress($this->name(), $person->id), (string) $person->display_name, new Mention((string) $person->display_name), date: $person->created_at?->toImmutable());
-    }
-}
-
 /** Registr tak, jak ho dostane obecné čtení, s testovacím druhem přidaným jen registrací. */
 function recordKindsWithProbe(): RecordKinds
 {
-    app()->tag([ProbeRecordKind::class], DrawerServiceProvider::RECORD_KINDS);
-    app()->forgetInstance(RecordKinds::class);
-    ProbeRecordKind::$reads = 0;
-    ProbeRecordKind::$byName = false;
-
-    return app(RecordKinds::class);
+    return SummedRecordKind::register();
 }
 
 /**
@@ -152,7 +57,7 @@ function walkProbePages(RecordKinds $kinds, Company $company, bool $newestFirst,
     $cursor = null;
     $pages = 0;
     do {
-        $page = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('probe', $filters, $newestFirst, 2, $cursor), Actor::system($company->id)));
+        $page = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed', $filters, $newestFirst, 2, $cursor), Actor::system($company->id)));
         expect(count($page->items))->toBeLessThanOrEqual(2);
         $titles = [...$titles, ...array_map(fn (RecordRow $row) => $row->title, $page->items)];
         $cursor = $page->nextCursor;
@@ -170,9 +75,9 @@ it('registr aplikace se sestaví a nový druh stačí zaregistrovat', function (
     $before = app(RecordKinds::class)->names();
     $kinds = recordKindsWithProbe();
 
-    expect($kinds->names())->toBe([...$before, 'probe'])
-        ->and($kinds->get('probe')->filters()->fields())->toBe(['person_kind', 'person_id', 'from', 'to'])
-        ->and($kinds->get('probe')->filters()->toJson())->toContain('"additionalProperties":false', '"person_id":{"type":"string","format":"uuid"');
+    expect($kinds->names())->toBe([...$before, 'summed'])
+        ->and($kinds->get('summed')->filters()->fields())->toBe(['person_kind', 'person_id', 'from', 'to'])
+        ->and($kinds->get('summed')->filters()->toJson())->toContain('"additionalProperties":false', '"person_id":{"type":"string","format":"uuid"');
 });
 
 it('řádek hledání nese adresu, kterou registr zpět přečte', function () {
@@ -181,23 +86,23 @@ it('řádek hledání nese adresu, kterou registr zpět přečte', function () {
     $kinds = recordKindsWithProbe();
 
     [$found, $read] = CompanyContext::run($company->id, function () use ($kinds, $actor) {
-        $found = $kinds->search(new TextQuery('  dvorak '), $kinds->query('probe', limit: 5), $actor);
+        $found = $kinds->search(new TextQuery('  dvorak '), $kinds->query('summed', limit: 5), $actor);
 
         return [$found, $kinds->read($found->items[0]->toArray()['address'], $actor)];
     });
     $row = $found->items[0];
 
     expect($found->count)->toBe(1)
-        ->and($row->kind)->toBe('probe')
-        ->and($row->toArray())->toMatchArray(['kind' => 'probe', 'title' => 'Jan Dvořák', 'subtitle' => null])
-        ->and($row->toArray()['address'])->toBe('probe/'.$row->address->id)
+        ->and($row->kind)->toBe('summed')
+        ->and($row->toArray())->toMatchArray(['kind' => 'summed', 'title' => 'Jan Dvořák', 'subtitle' => null])
+        ->and($row->toArray()['address'])->toBe('summed/'.$row->address->id)
         ->and($read)->toBe(['address' => $row->address->toString(), 'name' => 'Jan Dvořák']);
 });
 
 it('hledání bere filtry, vrátí nejvýš limit řádků a počet všech shod', function () {
     $company = companyWithPeople(['Jan Novák', 'Petr Novák', 'Adam Novák', 'Jan Dvořák']);
     $kinds = recordKindsWithProbe();
-    $search = fn (array $filters, int $limit) => CompanyContext::run($company->id, fn () => $kinds->search(new TextQuery('novak'), $kinds->query('probe', $filters, limit: $limit), Actor::system($company->id)));
+    $search = fn (array $filters, int $limit) => CompanyContext::run($company->id, fn () => $kinds->search(new TextQuery('novak'), $kinds->query('summed', $filters, limit: $limit), Actor::system($company->id)));
 
     $cut = $search([], 2);
 
@@ -224,12 +129,12 @@ it('adresa druhu, který registr nezná, je odmítnutí s povolenými druhy a ni
         ->and($rejection?->getMessage())->toContain('invoices', 'Povolené druhy: '.implode(', ', $kinds->names()).'.')
         ->and($rejection?->data)->toBe(['kinds' => $kinds->names()]);
 
-    foreach (['probe', 'probe/123', 'Probe/'.Str::uuid7(), 'probe/'.Str::uuid7().'/x'] as $malformed) {
+    foreach (['summed', 'summed/123', 'Summed/'.Str::uuid7(), 'summed/'.Str::uuid7().'/x'] as $malformed) {
         expect($read($malformed))->toThrow(Rejection::class, 'druh/uuid');
     }
 
     expect(fn () => $kinds->query('invoices'))->toThrow(Rejection::class, 'Povolené druhy: ')
-        ->and(ProbeRecordKind::$reads)->toBe(0);
+        ->and(SummedRecordKind::$reads)->toBe(0);
 });
 
 it('registr bez druhů neslibuje povolené druhy', function () {
@@ -244,10 +149,10 @@ it('pevnou hranici druhu přidá registr: vyřazený záznam se nenajde, nevypí
     $unnamed = CompanyContext::run($company->id, fn () => Person::query()->whereNull('display_name')->firstOrFail()->id);
 
     [$found, $listed, $missing, $excluded] = CompanyContext::run($company->id, fn () => [
-        $kinds->search(new TextQuery('utajeny'), $kinds->query('probe'), $actor),
-        $kinds->list($kinds->query('probe'), $actor),
-        $kinds->read('probe/'.Str::uuid7(), $actor),
-        $kinds->read("probe/{$unnamed}", $actor),
+        $kinds->search(new TextQuery('utajeny'), $kinds->query('summed'), $actor),
+        $kinds->list($kinds->query('summed'), $actor),
+        $kinds->read('summed/'.Str::uuid7(), $actor),
+        $kinds->read("summed/{$unnamed}", $actor),
     ]);
 
     expect($found->toArray())->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
@@ -255,7 +160,7 @@ it('pevnou hranici druhu přidá registr: vyřazený záznam se nenajde, nevypí
         ->and(array_map(fn (RecordRow $row) => $row->title, $listed->items))->toBe(['Jan Dvořák'])
         ->and($missing)->toBeNull()
         ->and($excluded)->toBeNull()
-        ->and(ProbeRecordKind::$reads)->toBe(2);
+        ->and(SummedRecordKind::$reads)->toBe(2);
 });
 
 it('řádek podle adresy je řádek z výpisu; vyřazený ani neexistující záznam řádek nemá a špatná adresa je odmítnutí', function () {
@@ -264,14 +169,14 @@ it('řádek podle adresy je řádek z výpisu; vyřazený ani neexistující zá
     $actor = Actor::system($company->id);
     $hidden = CompanyContext::run($company->id, fn () => Person::query()->where('display_name', 'Utajený')->firstOrFail()->id);
     $row = fn (string $address) => CompanyContext::run($company->id, fn () => $kinds->row($address, $actor));
-    $listed = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('probe'), $actor))->items[0];
+    $listed = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed'), $actor))->items[0];
 
     expect($row($listed->address->toString()))->toEqual($listed)
         ->and($row($listed->address->toString())?->mention->in())->toBe('Jan Dvořák')
-        ->and($row("probe/{$hidden}"))->toBeNull()
-        ->and($row('probe/'.Str::uuid7()))->toBeNull()
+        ->and($row("summed/{$hidden}"))->toBeNull()
+        ->and($row('summed/'.Str::uuid7()))->toBeNull()
         ->and(fn () => $row('invoices/'.Str::uuid7()))->toThrow(Rejection::class, 'Povolené druhy: ')
-        ->and(fn () => $row('probe/123'))->toThrow(Rejection::class, 'druh/uuid');
+        ->and(fn () => $row('summed/123'))->toThrow(Rejection::class, 'druh/uuid');
 });
 
 it('záznamy jdou číst jen v kontextu firmy aktéra', function () {
@@ -279,12 +184,12 @@ it('záznamy jdou číst jen v kontextu firmy aktéra', function () {
     $id = People::create($a, 'Jan Dvořák', '+420777000001');
     $kinds = recordKindsWithProbe();
 
-    expect(fn () => CompanyContext::run($b->id, fn () => $kinds->read("probe/{$id}", Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
-        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->list($kinds->query('probe'), Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
-        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->search(new TextQuery('dvorak'), $kinds->query('probe'), Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
-        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->row("probe/{$id}", Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
-        ->and(fn () => $kinds->read("probe/{$id}", Actor::system($a->id)))->toThrow(LogicException::class)
-        ->and(ProbeRecordKind::$reads)->toBe(0);
+    expect(fn () => CompanyContext::run($b->id, fn () => $kinds->read("summed/{$id}", Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
+        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->list($kinds->query('summed'), Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
+        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->search(new TextQuery('dvorak'), $kinds->query('summed'), Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
+        ->and(fn () => CompanyContext::run($b->id, fn () => $kinds->row("summed/{$id}", Actor::system($a->id))))->toThrow(LogicException::class, 'firmy aktéra')
+        ->and(fn () => $kinds->read("summed/{$id}", Actor::system($a->id)))->toThrow(LogicException::class)
+        ->and(SummedRecordKind::$reads)->toBe(0);
 });
 
 it('výpis s filtrem mimo schéma druhu je odmítnutí, které říká povolená pole', function (array $filters) {
@@ -292,14 +197,14 @@ it('výpis s filtrem mimo schéma druhu je odmítnutí, které říká povolená
 
     $rejection = null;
     try {
-        $kinds->query('probe', $filters);
+        $kinds->query('summed', $filters);
     } catch (Rejection $e) {
         $rejection = $e;
     }
 
     expect($rejection?->reasonCode)->toBe('invalid_record_filter')
-        ->and($rejection?->getMessage())->toContain('probe', 'Povolená pole: person_kind, person_id, from, to.')
-        ->and($rejection?->data)->toBe(['kind' => 'probe', 'fields' => ['person_kind', 'person_id', 'from', 'to']]);
+        ->and($rejection?->getMessage())->toContain('summed', 'Povolená pole: person_kind, person_id, from, to.')
+        ->and($rejection?->data)->toBe(['kind' => 'summed', 'fields' => ['person_kind', 'person_id', 'from', 'to']]);
 })->with([
     'pole, které druh nemá' => [['status' => 'open']],
     'hodnota mimo výčet' => [['person_kind' => 'robot']],
@@ -311,14 +216,14 @@ it('výpis s filtrem mimo schéma druhu je odmítnutí, které říká povolená
 it('výpis filtruje podle schématu a limit drží v mezích', function () {
     $company = companyWithPeople(['Jan Dvořák', 'Petr Novák']);
     $kinds = recordKindsWithProbe();
-    $list = fn (array $filters) => CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('probe', $filters), Actor::system($company->id)));
+    $list = fn (array $filters) => CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed', $filters), Actor::system($company->id)));
 
     expect($list(['person_kind' => 'individual'])->count)->toBe(2)
         ->and($list(['person_kind' => 'organization'])->toArray())->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($list(['person_id' => (string) Str::uuid7(), 'from' => '2026-11-09', 'to' => '2026-11-10'])->count)->toBe(2)
-        ->and($kinds->query('probe')->limit)->toBe(RecordQuery::DEFAULT_LIMIT)
-        ->and($kinds->query('probe', limit: 0)->limit)->toBe(1)
-        ->and($kinds->query('probe', limit: 1000)->limit)->toBe(RecordQuery::MAX_LIMIT);
+        ->and($kinds->query('summed')->limit)->toBe(RecordQuery::DEFAULT_LIMIT)
+        ->and($kinds->query('summed', limit: 0)->limit)->toBe(1)
+        ->and($kinds->query('summed', limit: 1000)->limit)->toBe(RecordQuery::MAX_LIMIT);
 });
 
 it('kurzor a limit stránkují deterministicky: stejné pořadí, žádné duplicity ani mezery', function () {
@@ -328,7 +233,7 @@ it('kurzor a limit stránkují deterministicky: stejné pořadí, žádné dupli
 
     $newest = walkProbePages($kinds, $company, true);
     $oldest = walkProbePages($kinds, $company, false);
-    $whole = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('probe', limit: 5), Actor::system($company->id)));
+    $whole = CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed', limit: 5), Actor::system($company->id)));
     $sorted = $newest;
     sort($sorted);
 
@@ -343,7 +248,7 @@ it('kurzor a limit stránkují deterministicky: stejné pořadí, žádné dupli
 it('stránkuje i podle výrazu z kódu druhu a záznamy bez hodnoty nevynechá', function () {
     $company = companyWithPeople(['Adam', 'Bedřich', 'Cyril', 'David', 'Emil']);
     $kinds = recordKindsWithProbe();
-    ProbeRecordKind::$byName = true;
+    SummedRecordKind::$byName = true;
 
     $newest = walkProbePages($kinds, $company, true);
     $oldest = walkProbePages($kinds, $company, false);
@@ -360,7 +265,7 @@ it('kurzor, který není z předchozí stránky tohoto dotazu, je odmítnutí', 
     $company = companyWithPeople(['Adam', 'Bedřich', 'Cyril']);
     $kinds = recordKindsWithProbe();
     $actor = Actor::system($company->id);
-    $list = fn (?string $cursor, array $filters = [], bool $newestFirst = true) => CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('probe', $filters, $newestFirst, 1, $cursor), $actor));
+    $list = fn (?string $cursor, array $filters = [], bool $newestFirst = true) => CompanyContext::run($company->id, fn () => $kinds->list($kinds->query('summed', $filters, $newestFirst, 1, $cursor), $actor));
 
     $cursor = $list(null)->nextCursor;
     [$payload, $signature] = explode('.', (string) $cursor);
@@ -389,14 +294,14 @@ it('kurzor, který není z předchozí stránky tohoto dotazu, je odmítnutí', 
 
     // Kurzor jednoho druhu neplatí pro stejný dotaz na jiný druh.
     expect(fn () => RecordQuery::of('other', new FilterSchema, limit: 1, cursor: $cursor)->position('created_at'))->toThrow(Rejection::class, 'Kurzor není z předchozí stránky tohoto dotazu')
-        ->and(RecordQuery::of('probe', new FilterSchema, limit: 1, cursor: $cursor)->position('created_at'))->toBeArray();
+        ->and(RecordQuery::of('summed', new FilterSchema, limit: 1, cursor: $cursor)->position('created_at'))->toBeArray();
 
-    ProbeRecordKind::$byName = true;
+    SummedRecordKind::$byName = true;
     expect(fn () => $list($cursor))->toThrow(Rejection::class, 'Kurzor není z předchozí stránky tohoto dotazu');
 });
 
 it('kurzor jde složit jen za řádkem s klíčem UUID', function () {
-    $query = recordKindsWithProbe()->query('probe');
+    $query = recordKindsWithProbe()->query('summed');
 
     expect(fn () => $query->cursorAfter('2026-11-09 10:00:00+00', 'x', 'created_at'))->toThrow(LogicException::class, 'klíčem UUID')
         ->and($query->cursorAfter(null, (string) Str::uuid7(), 'created_at'))->toContain('.');
@@ -405,7 +310,7 @@ it('kurzor jde složit jen za řádkem s klíčem UUID', function () {
 it('adresa záznamu drží tvar druh/uuid', function () {
     $id = (string) Str::uuid7();
 
-    expect(RecordAddress::parse(' probe/'.strtoupper($id).' ')->toString())->toBe("probe/{$id}")
+    expect(RecordAddress::parse(' summed/'.strtoupper($id).' ')->toString())->toBe("summed/{$id}")
         ->and(fn () => new RecordAddress('Probe', $id))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => new RecordAddress('probe', 'x'))->toThrow(InvalidArgumentException::class);
+        ->and(fn () => new RecordAddress('summed', 'x'))->toThrow(InvalidArgumentException::class);
 });

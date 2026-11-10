@@ -302,6 +302,8 @@ it('odkaz na čekající otázku musí být text a smí ho jen režim, který č
 ]);
 
 it('čekající otázky jsou v kontextu jen u režimu, který je vidí', function (AssistantMode $mode, bool $sees) {
+    // Skutečný režim řemeslníka tah nad místností odmítne (patří k rozhovoru člena), tah řemeslníka nad místností má jen testovací režim.
+    Turns::registerTestModules();
     $company = Companies::create('Hájek instalatérství');
     $room = Proposals::room($company);
     $turn = new AssistantTurn((string) Str::uuid7(), $company->id, $mode, RoomSubject::NAME, $room, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());

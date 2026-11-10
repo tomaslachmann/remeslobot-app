@@ -123,7 +123,9 @@ final readonly class ListRecordsTool implements Free, TurnTool
                 return ToolOutcome::error($rejection->getMessage());
             }
 
-            return SourcedResult::page(self::NAME, $page, self::NOTHING, continued: $cursor !== null);
+            // Čeho se výsledek týká; co o tom Bára ví, přiloží jádro tahu, nástroj paměť nečte (#933).
+            // Další stránka je čtení seznamu, ne řeč o někom: i krátká se ničeho nedotýká.
+            return SourcedResult::page(self::NAME, $page, self::NOTHING, continued: $cursor !== null)->touching(...($cursor === null ? $page->addresses() : []));
         });
     }
 }

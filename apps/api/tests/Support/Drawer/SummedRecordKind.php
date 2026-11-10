@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 use Tests\Support\Documents\GoldenTotals;
 
 /**
- * Testovací druh záznamu s mírou (#922): do #850 žádný skutečný druh míru nemá. Záznamy jsou lidé
+ * Testovací druh záznamu (#842) s mírou (#922): do #850 žádný skutečný druh míru nemá. Záznamy jsou lidé
  * a každý „dluží“ doklad z golden fixtures podle svého jména ({@see $documents}); částku dává
  * `DocumentTotals`, druh ji sám nepočítá. Registruje se jen tagem ({@see register()}), jádro o něm
  * neví. Hranici `excluded()` („Utajený“) sám nikde nevolá: že platí i pro součet, je práce registru.
@@ -44,17 +44,25 @@ final class SummedRecordKind implements RecordKind
     /** Kolikrát si registr vzal záznamy druhu: odmítnutý součet nesmí načíst nic. */
     public static int $sourced = 0;
 
+    /** Kolikrát se četl celý záznam: odmítnutá adresa nesmí načíst nic. */
+    public static int $reads = 0;
+
+    /** Řadit výpis podle výrazu místo sloupce `created_at`: jméno, u Cyrila a Davida chybí. */
+    public static bool $byName = false;
+
     /**
      * Registr s testovacím druhem navíc, jak ho dostane kdokoli z kontejneru.
      *
      * @param  array<string, string>  $documents  jméno člověka => jméno golden fixture
      */
-    public static function register(array $documents): RecordKinds
+    public static function register(array $documents = []): RecordKinds
     {
         app()->tag([self::class], DrawerServiceProvider::RECORD_KINDS);
         app()->forgetInstance(RecordKinds::class);
         self::$documents = $documents;
         self::$sourced = 0;
+        self::$reads = 0;
+        self::$byName = false;
 
         return app(RecordKinds::class);
     }
@@ -79,6 +87,7 @@ final class SummedRecordKind implements RecordKind
     {
         return new FilterSchema([
             'person_kind' => FilterSchema::oneOf(['individual', 'organization'], 'Osoba, nebo firma.'),
+            'person_id' => FilterSchema::reference('Člověk.'),
             ...FilterSchema::period('Vznik záznamu'),
         ]);
     }
@@ -97,11 +106,14 @@ final class SummedRecordKind implements RecordKind
 
     public function list(Builder $records, RecordQuery $query): RecordPage
     {
-        return $query->page($this->filtered($records, $query), $this->row(...));
+        return self::$byName
+            ? $query->page($this->filtered($records, $query), $this->row(...), 'sort_name', "case when persons.display_name in ('Cyril', 'David') then null else persons.display_name end")
+            : $query->page($this->filtered($records, $query), $this->row(...));
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
+        self::$reads++;
         $person = $records->find($address->id);
 
         return $person === null ? null : ['address' => $address->toString(), 'name' => $person->display_name];
@@ -119,7 +131,7 @@ final class SummedRecordKind implements RecordKind
 
     public function excluded(Builder $query, Actor $actor): Builder
     {
-        return $query->where('display_name', '!=', 'Utajený');
+        return $query->whereNotNull('display_name')->where('display_name', '!=', 'Utajený');
     }
 
     /**

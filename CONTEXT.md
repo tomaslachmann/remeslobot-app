@@ -700,7 +700,7 @@ _Kód_: ClaimCheck
 _Avoid_: validace textu
 
 **Druh kontroly**:
-Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. První druh je odpověď zákazníkovi; volání modelu a výstup s nálezy mají všechny druhy společné.
+Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi a věta hledání v šuplíku; volání modelu a výstup s nálezy mají všechny druhy společné.
 _Kód_: CheckKind
 _Avoid_: typ kontroly, režim kontroly
 
@@ -872,7 +872,7 @@ _Kód_: RecordTotal
 _Avoid_: suma, agregát, statistika
 
 **Hledání v šuplíku**:
-Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Větu píše parťák celou sám; kód jen hlídá, že záznamy pod ní existují. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
+Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Větu píše parťák celou sám; kód hlídá, že záznamy pod ní existují, a dosazuje do ní jen součty (místa `{total:n}`, spočítané znovu při podání). Věta s penězi jde přes kontrolu tvrzení: co v ní nemá oporu v záznamech ani v součtech, neprojde. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
 _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 

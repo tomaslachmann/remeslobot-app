@@ -1,5 +1,5 @@
 import type { components } from '@remeslobot/contracts';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { answer } from '@/api/answer';
 import { useOnline } from '@/connectivity/useOnline';
@@ -16,14 +16,20 @@ const ASK_AGAIN_MS = 1000;
 const SEARCHES = ['searches'] as const;
 
 /**
- * Uloží hledání, které server právě založil, ať ho obrazovka výsledku ukáže hned a nečeká na
- * první čtení.
+ * Uloží hledání, které server právě vrátil (založené, zrušené), ať ho obrazovka výsledku ukáže
+ * hned a nečeká na čtení. Ukládá se okamžitě, než volající otevře obrazovku; čtení, které už běží
+ * a mohlo by uložené přepsat, zruší `useDrawerSearchKey` na straně zrušení hledání.
  */
 export function useKeepDrawerSearch(companyId: string): (search: DrawerSearch) => void {
   const client = useQueryClient();
   const searches = useDrawerKey(companyId, SEARCHES);
 
   return useCallback((search) => client.setQueryData([...searches, search.id], search), [client, searches]);
+}
+
+/** Klíč čtení hledání `searchId` v cache; podle něj jde zrušit rozběhnuté čtení (`cancelQueries`). */
+export function useDrawerSearchKey(companyId: string, searchId: string): QueryKey {
+  return useDrawerKey(companyId, [...SEARCHES, searchId]);
 }
 
 /** Co obrazovka výsledku ukazuje: `search` je hledání, zbytek stav jeho čtení (`DrawerRead`). */

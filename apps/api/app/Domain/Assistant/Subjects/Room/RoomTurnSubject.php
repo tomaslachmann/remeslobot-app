@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Subjects\Room;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\MemoryBriefs;
+use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnClock;
@@ -45,6 +47,8 @@ final readonly class RoomTurnSubject implements TurnSubject
         private RoomTimeline $timeline,
         private PendingQuestions $questions,
         private TurnModes $modes,
+        private MemoryRecall $memory,
+        private MemoryBriefs $briefs,
     ) {}
 
     public function name(): string
@@ -93,8 +97,8 @@ final readonly class RoomTurnSubject implements TurnSubject
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
                 ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId))]
                 : []),
-            // TODO(#903): fakta o tomto člověku a jeho zakázkách, která řemeslník řekl nebo potvrdil; autor paměti se před zákazníkem nejmenuje.
-            'memory' => [],
+            // Fakta o tomto člověku a jeho zakázkách, která řemeslník řekl nebo potvrdil (#903).
+            'memory' => $this->briefs->ofCustomer($turn->companyId, $this->memory->standingOfCustomer($turn)),
             'history' => array_map(fn (RoomMessage $message) => [
                 'source' => $message->channel,
                 'author' => $message->author_kind->value,

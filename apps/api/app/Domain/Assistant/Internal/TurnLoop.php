@@ -120,6 +120,9 @@ final readonly class TurnLoop
             if ($shifts) {
                 $prompt = $prompt->followedBy($this->context->inputs($arrived));
             }
+            if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+                return;
+            }
             [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
 
             if ($shifts) {
@@ -128,6 +131,9 @@ final readonly class TurnLoop
             }
         }
 
+        if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+            return;
+        }
         $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
 
         if ($reason !== null) {
@@ -236,18 +242,28 @@ final readonly class TurnLoop
     }
 
     /**
-     * Tah přestal platit ({@see TurnStop}): skončí bez odpovědi i bez předání. Znovu ho otevře konzument
-     * vrácení přiřazení, až zavře karty, ať nový tah nad tím, co v místnosti zbylo, kartu z cizích
-     * zpráv nevidí a odpověď, která mezitím odešla, se neopakuje.
+     * Tah přestal platit ({@see TurnStop}): skončí bez odpovědi i bez předání stavem, který řekl
+     * `TurnStop`. Znovu ho otevře konzument vrácení přiřazení, až zavře karty, ať nový tah nad tím,
+     * co v místnosti zbylo, kartu z cizích zpráv nevidí a odpověď, která mezitím odešla, se neopakuje.
      *
      * @phpstan-impure
      */
     private function stopped(AssistantTurn $turn): bool
     {
-        if (! $this->stop->applies($turn)) {
+        return $this->endedAs($turn, $this->stop->state($turn));
+    }
+
+    /**
+     * Tah skončí stavem `$state`; bez stavu běží dál.
+     *
+     * @phpstan-impure
+     */
+    private function endedAs(AssistantTurn $turn, ?TurnState $state): bool
+    {
+        if ($state === null) {
             return false;
         }
-        $this->journal->finish($turn, TurnState::Done);
+        $this->journal->finish($turn, $state);
 
         return true;
     }

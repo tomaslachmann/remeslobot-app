@@ -97,6 +97,16 @@ final readonly class AssistantTurns
         return $this->pending($companyId, $subject, $subjectId, $mode);
     }
 
+    /**
+     * Řemeslník zrušil vstup `$inputId`: běžící tah, který na něj odpovídá, skončí `cancelled` bez
+     * odpovědi a model se po zrušení už nevolá. Volání, které zrovna běží, se nepřeruší, jeho
+     * výsledek se zahodí. Tah nad jiným vstupem běží dál.
+     */
+    public function cancel(string $companyId, string $subjectType, string $subjectId, string $inputId): void
+    {
+        $this->journal->cancelRunning($companyId, $subjectType, $subjectId, $inputId);
+    }
+
     public function isRunning(string $companyId, string $subjectType, string $subjectId): bool
     {
         return $this->journal->running($companyId, $subjectType, $subjectId) !== null;

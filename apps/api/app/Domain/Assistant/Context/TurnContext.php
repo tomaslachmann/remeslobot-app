@@ -56,6 +56,7 @@ final readonly class TurnContext
         private AssistantPersonas $personas,
         private ToneBrief $tone,
         private MemoryRecall $memory,
+        private MemoryBriefs $briefs,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -143,14 +144,13 @@ final readonly class TurnContext
     /**
      * Co má Bára před posluchačem tahu v hlavě pořád, jako poslední segment prefixu; když nic,
      * segment chybí. Prefix tím má nejvýš čtyři segmenty, tolik, kolik má Anthropic breakpointů
-     * cache: pátý by breakpoint sebral ústavě.
-     * TODO(#903): před zákazníkem si Bára zatím nic nevybaví; jeho paměť patří do vrstvy 5.
+     * cache: pátý by breakpoint sebral ústavě. Paměť zákazníka patří do vrstvy 5, nese ji subjekt.
      *
      * @return list<PrefixSegment>
      */
     private function standingMemory(AssistantTurn $turn): array
     {
-        $brief = MemoryBrief::of($this->memory->standing($turn), $this->personas->of($turn->companyId), Company::current()->timezone);
+        $brief = $this->briefs->of($turn->companyId, $this->memory->standing($turn));
 
         return $brief === null ? [] : [PrefixSegment::short($brief)];
     }

@@ -335,6 +335,8 @@ it('zakázky: hledá i podle adresy místa a jména zákazníka, filtruje zákaz
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-10-05T08:00:00+02:00', 'ends_at' => '2026-10-05T09:00:00+02:00']],
         ])
+        // Místnost zákazníka dostává jen aplikace (#912); Bára ji při čtení záznamu nevidí.
+        ->and($read)->not->toHaveKey('room_id')
         ->and(drawerRead($scene, "visits/{$visit}")['job']['address'] ?? null)->toBe("jobs/{$adam->jobId}");
 });
 

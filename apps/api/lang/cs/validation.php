@@ -240,5 +240,18 @@ return [
         'segments.*.end_ms' => 'konec segmentu',
         'channel' => 'kanál',
         'Idempotency-Key' => 'klíč požadavku',
+        'kind' => 'druh záznamu',
+        'cursor' => 'kurzor další stránky',
+        // Filtry výpisu záznamů šuplíku (#912): parametry dotazu se v kontraktu jmenují `filters[pole]`.
+        'filters' => 'filtry',
+        'filters[role]' => 'filtr role',
+        'filters[person_id]' => 'filtr člověka',
+        'filters[job_id]' => 'filtr zakázky',
+        'filters[status]' => 'filtr stavu',
+        'filters[state]' => 'filtr rozdělaných a hotových',
+        'filters[from]' => 'filtr ode dne',
+        'filters[to]' => 'filtr do dne',
+        'filters[subject]' => 'filtr předmětu',
+        'filters[kind]' => 'filtr druhu',
     ],
 ];

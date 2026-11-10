@@ -1,8 +1,13 @@
 <?php
 
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionsServiceProvider;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\HardLimit;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Assistant\TradesmanTestMode;
@@ -31,10 +36,26 @@ beforeEach(function () {
     $this->room = (string) Rooms::hiddenCall($this->firm, 'call-1', 'Vzkaz: kape mi baterie.')->roomId;
 });
 
+afterEach(fn () => Turns::repairInserts());
+
 /** @return list<array<string, mixed>> */
 function rejectedCallRows(mixed $test, ?string $token = null, ?string $company = null): array
 {
     return $test->withToken($token ?? $test->token)->getJson('/api/companies/'.($company ?? $test->company).'/drawer/steps')->assertOk()->json('items');
+}
+
+/** Pevná hranice odmítne každý zápis poznámky. */
+function refuseNoteWrites(): void
+{
+    $limit = new class implements HardLimit
+    {
+        public function check(Actor $actor, Action $action): ?string
+        {
+            return $action instanceof WriteNote ? 'Poznámky teď ne.' : null;
+        }
+    };
+    app()->bind('test.note_limit', fn () => $limit);
+    app()->tag('test.note_limit', ActionsServiceProvider::HARD_LIMITS);
 }
 
 /** Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. */
@@ -77,4 +98,36 @@ it('provedený příkaz krok „zahodila“ nemá', function () {
 
     expect(WriteNote::$executed)->toBe(['Zavolat kvůli kotli'])
         ->and(rejectedCallRows($this, $this->colleagueToken))->toBe([]);
+});
+
+it('příkaz odmítnutý pevnou hranicí je „zahodila“ s výsledkem rejected_hard_limit', function () {
+    TradesmanTestMode::$actsFor = $this->colleague->id;
+    refuseNoteWrites();
+
+    rejectedCallTurn($this, 'Zavolat kvůli kotli', AssistantMode::Tradesman);
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->sole());
+
+    expect(WriteNote::$executed)->toBe([])
+        ->and($step->result)->toEqual(['outcome' => 'rejected_hard_limit', 'reason' => 'Poznámky teď ne.', 'tool' => 'write_note'])
+        ->and(array_column(rejectedCallRows($this, $this->colleagueToken), 'command_outcome'))->toBe(['rejected_hard_limit']);
+});
+
+it('obnovený tah po pádu před zápisem výsledku krok nezdvojí ani nespadne na klíči: zůstane první odmítnutí a tah doběhne', function () {
+    TradesmanTestMode::$actsFor = $this->colleague->id;
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => WriteNote::REJECTED], id: 'call_note'), Reply::withText('Dám vědět.')]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($this->firm, $this->room, AssistantMode::Tradesman))->toThrow(TurnFailed::class);
+    $first = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->sole());
+
+    Turns::repairInserts();
+    Turns::run($this->firm, $this->room, AssistantMode::Tradesman);
+    $steps = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->get()->all());
+
+    expect($steps)->toHaveCount(1)
+        ->and($steps[0]->id)->toBe($first->id)
+        ->and($steps[0]->action_invocation_id)->toBe($first->action_invocation_id)
+        ->and(Turns::all($this->firm)[0]->state)->toBe('done')
+        ->and($model->remaining())->toBe(0)
+        ->and(array_column(rejectedCallRows($this, $this->colleagueToken), 'id'))->toBe([$first->id]);
 });

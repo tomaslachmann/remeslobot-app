@@ -34,7 +34,8 @@ final readonly class Steps
 
     /**
      * Krok, který aktér zapsal pod klíčem `$idempotencyKey`, nebo `null`. Volá ho jen ten, komu klíč
-     * patří ({@see Actions::completed()}), třeba deník zpráv u kroku zprávy bez návrhu.
+     * patří ({@see Actions::completed()}): deník zpráv u kroku zprávy bez návrhu, obnovený tah u kroku
+     * odmítnutého volání.
      */
     public function recordedUnder(Actor $actor, string $idempotencyKey): ?string
     {

@@ -923,7 +923,7 @@
         "/companies/{company}/drawer": {
             "get": {
                 "operationId": "companies.drawer.show",
-                "description": "`recent_days` jsou nejv\u00fd\u0161 t\u0159i posledn\u00ed dny, kdy v rozhovoru \u0159emesln\u00edka byla n\u011bjak\u00e1 v\u011bc, od\nnejnov\u011bj\u0161\u00edho a v\u010detn\u011b dne\u0161ka (`today`, den firmy v jej\u00edm p\u00e1smu); den bez v\u011bc\u00ed se p\u0159esko\u010d\u00ed.\n`line` je \u0159\u00e1dek dne pro \u0159emesln\u00edka: \u201eDnes \u00b7 11 v\u011bc\u00ed\u201c u dne\u0161ka, jinak \u201est\u0159eda \u00b7 9 v\u011bc\u00ed\u201c.\n`sections` je dev\u011bt p\u0159ihr\u00e1dek v po\u0159ad\u00ed, kter\u00e9 se nikdy samo nem\u011bn\u00ed: aplikace je kresl\u00ed tak,\njak p\u0159i\u0161ly, a ne\u0159ad\u00ed je.",
+                "description": "`recent_days` jsou nejv\u00fd\u0161 t\u0159i posledn\u00ed dny, kdy v rozhovoru \u0159emesln\u00edka byla n\u011bjak\u00e1 v\u011bc, od\nnejnov\u011bj\u0161\u00edho a v\u010detn\u011b dne\u0161ka (`today`, den firmy v jej\u00edm p\u00e1smu); den bez v\u011bc\u00ed se p\u0159esko\u010d\u00ed.\n`line` je \u0159\u00e1dek dne pro \u0159emesln\u00edka: \u201eDnes \u00b7 11 v\u011bc\u00ed\u201c u dne\u0161ka, jinak \u201est\u0159eda \u00b7 9 v\u011bc\u00ed\u201c.\n`sections` je dev\u011bt p\u0159ihr\u00e1dek v po\u0159ad\u00ed, kter\u00e9 se nikdy samo nem\u011bn\u00ed: aplikace je kresl\u00ed tak,\njak p\u0159i\u0161ly, a ne\u0159ad\u00ed je. `count` je st\u00e1l\u00fd \u00fadaj na dla\u017edici p\u0159ihr\u00e1dky a nese ho jen p\u0159ihr\u00e1dka,\nkter\u00e1 ho m\u00e1: u `jobs` po\u010det rozd\u011blan\u00fdch zak\u00e1zek.",
                 "summary": "Vstup do \u0161upl\u00edku: posledn\u00ed dny po jednom \u0159\u00e1dku a p\u0159ihr\u00e1dky v pevn\u00e9m po\u0159ad\u00ed",
                 "tags": [
                     "Drawer"
@@ -954,6 +954,206 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/records": {
+            "get": {
+                "operationId": "companies.drawer.records.index",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu (`people`, `jobs`, `visits`, `memories`) a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch. \u0158ad\u00ed se v\u017edy podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti. `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), jinak `null`. Nezn\u00e1m\u00fd\ndruh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`), a ciz\u00ed nebo\npo\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
+                "summary": "V\u00fdpis z\u00e1znam\u016f jednoho druhu: str\u00e1nka \u0159\u00e1dk\u016f od nejnov\u011bj\u0161\u00edho",
+                "tags": [
+                    "DrawerRecords"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[role]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[person_id]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[status]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[state]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[from]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[to]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[job_id]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[subject]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "filters[kind]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 512
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerRecordPageResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerRecordPageResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/drawer/records/jobs/{job}": {
+            "get": {
+                "operationId": "companies.drawer.records.jobs.show",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch\nn\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. Zak\u00e1zka jin\u00e9 firmy je 404.",
+                "summary": "Cel\u00e1 zak\u00e1zka: stav, z\u00e1kazn\u00edk, kontakty, n\u00e1v\u0161t\u011bvy a m\u00edstnost z\u00e1kazn\u00edka",
+                "tags": [
+                    "DrawerRecords"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "job",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerJobResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerJobResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -3261,6 +3461,203 @@
                 ],
                 "title": "DrawerDayResource"
             },
+            "DrawerJobResource": {
+                "type": "object",
+                "properties": {
+                    "address": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "close_reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "close_note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "job_site_address": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "room_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "customer": {
+                        "type": "object",
+                        "properties": {
+                            "address": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "address",
+                            "name"
+                        ]
+                    },
+                    "contacts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "address": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "note": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "address",
+                                "name",
+                                "note"
+                            ]
+                        }
+                    },
+                    "visits_count": {
+                        "type": "integer"
+                    },
+                    "visits": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "address": {
+                                    "type": "string"
+                                },
+                                "starts_at": {
+                                    "type": "string"
+                                },
+                                "ends_at": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "address",
+                                "starts_at",
+                                "ends_at"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "address",
+                    "title",
+                    "status",
+                    "close_reason",
+                    "close_note",
+                    "job_site_address",
+                    "created_at",
+                    "room_id",
+                    "customer",
+                    "contacts",
+                    "visits_count",
+                    "visits"
+                ],
+                "title": "DrawerJobResource"
+            },
+            "DrawerRecordPageResource": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerRecordRowResource"
+                        }
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "items",
+                    "count",
+                    "next_cursor"
+                ],
+                "title": "DrawerRecordPageResource"
+            },
+            "DrawerRecordRowResource": {
+                "type": "object",
+                "properties": {
+                    "address": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subtitle": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "date": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "address",
+                    "kind",
+                    "title",
+                    "subtitle",
+                    "date",
+                    "status"
+                ],
+                "title": "DrawerRecordRowResource"
+            },
             "DrawerResource": {
                 "type": "object",
                 "properties": {
@@ -3292,6 +3689,9 @@
                 "properties": {
                     "name": {
                         "type": "string"
+                    },
+                    "count": {
+                        "type": "integer"
                     }
                 },
                 "required": [

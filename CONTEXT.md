@@ -218,6 +218,11 @@ Kde je práce: poptávka → nabídnuto → domluveno → probíhá → dokonče
 _Kód_: JobStatus
 _Avoid_: vyfakturováno, zaplaceno (to jsou stavy úhrady)
 
+**Rozdělaná a hotová zakázka**:
+Dělení zakázek v přihrádce Zakázky. Rozdělaná je zakázka, která ještě běží: poptávka, nabídnuto, domluveno, probíhá. Hotová je každá uzavřená: dokončeno, ztraceno i zrušeno. Odvozuje se ze stavu zakázky, sama se nezapisuje.
+_Kód_: filtr `state` druhu záznamu `jobs` s hodnotami `open` a `closed`
+_Avoid_: aktivní, archiv, otevřená jako další stav zakázky
+
 **Stav úhrady**:
 Jak je na tom zakázka nebo doklad s penězi: nic, k úhradě, po splatnosti, nebo uhrazeno. Odvozuje se z vystavených dokladů a plateb, nikdy se nezapisuje ručně.
 _Kód_: BillingState

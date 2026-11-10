@@ -2,9 +2,12 @@
 
 namespace App\Domain\Drawer;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Drawer\Entry\DrawerEntry;
 use App\Domain\Drawer\Entry\RecentDay;
+use App\Domain\Drawer\Entry\SectionTile;
+use App\Domain\Drawer\Sections\Section;
 use App\Domain\Drawer\Sections\Sections;
 
 /**
@@ -22,9 +25,10 @@ final readonly class Drawer
     ) {}
 
     /**
-     * Vstup do šuplíku uživatele z kontextu: poslední dny, kdy v jeho rozhovoru byla nějaká věc
+     * Vstup do šuplíku řemeslníka `$actor` (uživatel z kontextu): poslední dny, kdy v jeho rozhovoru byla nějaká věc
      * (prázdný den se přeskočí stejně jako nad dneškem v rozhovoru, #220), od nejnovějšího včetně
-     * dneška, a přihrádky v pevném pořadí registru ({@see Sections}).
+     * dneška, a přihrádky v pevném pořadí registru ({@see Sections}), každá se svým údajem na
+     * dlaždici pro toho, kdo šuplík čte ({@see Section::count()}).
      *
      * Den je řádek z počtu věcí, dnešek se jmenuje „Dnes“ (zakladatel k #287: „Zatím počet věcí“,
      * „Tři poslední dny s věcmi“). TODO(#290): věta dne od parťáka (návrh 10a, 11e).
@@ -32,7 +36,7 @@ final readonly class Drawer
      * TODO(#290): dny se čtou po jednom přes `foldedBefore()` (dva dotazy na den); až přihrádka Dny
      * zavede výpis dnů, nahradit jedním dotazem `Conversation::recentFolded(int $limit)`.
      */
-    public function entry(): DrawerEntry
+    public function entry(Actor $actor): DrawerEntry
     {
         $today = $this->conversation->today();
         $days = [];
@@ -47,6 +51,11 @@ final readonly class Drawer
             $before = $day->date;
         }
 
-        return new DrawerEntry($today, $days, $this->sections->all());
+        $sections = array_map(
+            fn (Section $section) => new SectionTile($section->name(), $section->count($actor)),
+            $this->sections->all(),
+        );
+
+        return new DrawerEntry($today, $days, $sections);
     }
 }

@@ -19,7 +19,9 @@ use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
+use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\PersonSearch;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
@@ -29,7 +31,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu, v adrese místa a ve jménu zákazníka
- * (#906); filtruje se podle zákazníka, stavu a období vzniku.
+ * (#906); filtruje se podle zákazníka, stavu, toho, jestli je zakázka rozdělaná nebo hotová (#912),
+ * a období vzniku.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
@@ -46,9 +49,18 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     /** Kolik nejnovějších návštěv nese čtení zakázky; další jdou vypsat druhem návštěv podle `job_id`. */
     public const int VISITS = RecordQuery::DEFAULT_LIMIT;
 
+    /** Filtr „rozdělané, nebo hotové“ (přepínač přihrádky Zakázky, návrh 11c). */
+    public const string STATE = 'state';
+
+    /** Rozdělaná: zakázka, která ještě není uzavřená ({@see JobStatusPolicy::openStatuses()}). */
+    public const string OPEN = 'open';
+
+    /** Hotová: všechny ostatní, i ztracené a zrušené (zakladatel 10. 11. 2026: „Pod Hotové“). */
+    public const string CLOSED = 'closed';
+
     private const string STATUS = 'status';
 
-    public function __construct(private PastVisits $visits) {}
+    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy) {}
 
     public function name(): string
     {
@@ -65,6 +77,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return new FilterSchema([
             FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky.'),
             self::STATUS => FilterSchema::oneOf(array_column(JobStatus::cases(), 'value'), 'Kde práce je: enquiry poptávka, quoted nabídnuto, agreed domluveno, in_progress probíhá, completed dokončeno, lost ztraceno, cancelled zrušeno.'),
+            self::STATE => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'Rozdělané, nebo hotové: open ještě běží (enquiry, quoted, agreed, in_progress), closed je uzavřená (completed, lost, cancelled).'),
             ...FilterSchema::period('Vznik zakázky'),
         ]);
     }
@@ -110,6 +123,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'close_note' => $job->close_note,
             'job_site_address' => $job->job_site_address,
             'created_at' => $job->created_at === null ? null : IsoTimeRange::instantIn($job->created_at, $timezone),
+            // Místnost zákazníka, kam vede „Do místnosti“ z detailu zakázky (#183); `null`, dokud nepsal.
+            'room_id' => JobCustomerRoom::of($job->id),
             // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
             // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
             // musí to platit i tady.
@@ -163,6 +178,10 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 $records->where($column, $query->filter($filter));
             }
         }
+        if ($query->filter(self::STATE) !== null) {
+            $open = array_column($this->policy->openStatuses(), 'value');
+            $query->filter(self::STATE) === self::OPEN ? $records->whereIn('status', $open) : $records->whereNotIn('status', $open);
+        }
         if ($from !== null) {
             $records->where('created_at', '>=', $from);
         }
@@ -173,7 +192,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
-    /** Do věty jde název zakázky. */
+    /** Do věty jde název zakázky; stav řádku je stav zakázky (zakladatel 10. 11. 2026: „Teď slovo stavu“). */
     private function row(Job $job, Timezone $timezone): RecordRow
     {
         return new RecordRow(
@@ -182,6 +201,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             new Mention($job->title),
             implode(', ', array_filter([$job->customer?->shownName(), $job->job_site_address], is_string(...))) ?: null,
             $job->created_at?->toImmutable()->setTimezone($timezone->name),
+            $job->status->value,
         );
     }
 }

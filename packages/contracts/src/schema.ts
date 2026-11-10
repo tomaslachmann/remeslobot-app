@@ -320,9 +320,64 @@ export interface paths {
          *     nejnovějšího a včetně dneška (`today`, den firmy v jejím pásmu); den bez věcí se přeskočí.
          *     `line` je řádek dne pro řemeslníka: „Dnes · 11 věcí“ u dneška, jinak „středa · 9 věcí“.
          *     `sections` je devět přihrádek v pořadí, které se nikdy samo nemění: aplikace je kreslí tak,
-         *     jak přišly, a neřadí je.
+         *     jak přišly, a neřadí je. `count` je stálý údaj na dlaždici přihrádky a nese ho jen přihrádka,
+         *     která ho má: u `jobs` počet rozdělaných zakázek.
          */
         get: operations["companies.drawer.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Výpis záznamů jednoho druhu: stránka řádků od nejnovějšího
+         * @description Číst ho mohou všichni aktivní členové firmy.
+         *
+         *     `kind` je druh záznamu (`people`, `jobs`, `visits`, `memories`) a `filters` jeho filtry, třeba
+         *     `filters[state]=open` u zakázek: `open` jsou rozdělané, `closed` hotové včetně ztracených
+         *     a zrušených. Řadí se vždy podle času záznamu, nikdy podle důležitosti. `count` je počet všech
+         *     záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
+         *     z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
+         *     záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), jinak `null`. Neznámý
+         *     druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`), a cizí nebo
+         *     poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
+         */
+        get: operations["companies.drawer.records.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/records/jobs/{job}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Celá zakázka: stav, zákazník, kontakty, návštěvy a místnost zákazníka
+         * @description Číst ji mohou všichni aktivní členové firmy.
+         *
+         *     `status` je stav zakázky, `close_reason` a `close_note` důvod u ztracené nebo zrušené.
+         *     `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet nejnovějších
+         *     návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
+         *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
+         */
+        get: operations["companies.drawer.records.jobs.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -977,6 +1032,47 @@ export interface components {
             things: number;
             line: string;
         };
+        /** DrawerJobResource */
+        DrawerJobResource: {
+            address: string;
+            title: string;
+            status: string;
+            close_reason: string | null;
+            close_note: string | null;
+            job_site_address: string | null;
+            created_at: string | null;
+            room_id: string | null;
+            customer: {
+                address: string;
+                name: string | null;
+            };
+            contacts: {
+                address: string;
+                name: string | null;
+                note: string | null;
+            }[];
+            visits_count: number;
+            visits: {
+                address: string;
+                starts_at: string;
+                ends_at: string;
+            }[];
+        };
+        /** DrawerRecordPageResource */
+        DrawerRecordPageResource: {
+            items: components["schemas"]["DrawerRecordRowResource"][];
+            count: number;
+            next_cursor: string | null;
+        };
+        /** DrawerRecordRowResource */
+        DrawerRecordRowResource: {
+            address: string;
+            kind: string;
+            title: string;
+            subtitle: string | null;
+            date: string | null;
+            status: string | null;
+        };
         /** DrawerResource */
         DrawerResource: {
             today: string;
@@ -986,6 +1082,7 @@ export interface components {
         /** DrawerSectionResource */
         DrawerSectionResource: {
             name: string;
+            count?: number;
         };
         /** EconomicActivityResource */
         EconomicActivityResource: {
@@ -2167,6 +2264,85 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.drawer.records.index": {
+        parameters: {
+            query: {
+                kind: string;
+                "filters[role]"?: string;
+                "filters[person_id]"?: string;
+                "filters[status]"?: string;
+                "filters[state]"?: string;
+                "filters[from]"?: string;
+                "filters[to]"?: string;
+                "filters[job_id]"?: string;
+                "filters[subject]"?: string;
+                "filters[kind]"?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerRecordPageResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerRecordPageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.records.jobs.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerJobResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerJobResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     health: {

@@ -46,9 +46,6 @@ use Illuminate\Database\Eloquent\Model;
  */
 final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
 {
-    /** O kom nebo o čem paměť je, říká řádku modul jejího subjektu, stejně jako při vybavování. */
-    public function __construct(private RecallSubjects $subjects) {}
-
     public const string NAME = 'memories';
 
     private const string SUBJECT = 'subject';
@@ -61,6 +58,9 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
         self::SUBJECT => 'subject_type',
         self::KIND => 'kind',
     ];
+
+    /** O kom nebo o čem paměť je, říká řádku modul jejího subjektu, stejně jako při vybavování. */
+    public function __construct(private RecallSubjects $subjects) {}
 
     public function name(): string
     {
@@ -212,7 +212,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             new RecordAddress(self::NAME, $memory->id),
             (string) $memory->text,
             Mention::none(),
-            implode(', ', array_filter([$this->subjects->find($memory->subject_type->value)?->named($memory), $this->validity($memory, $timezone)], is_string(...))) ?: null,
+            implode(', ', array_filter([$this->subjects->nameOf($memory), $this->validity($memory, $timezone)], is_string(...))) ?: null,
             $memory->created_at->setTimezone($timezone->name),
         );
     }

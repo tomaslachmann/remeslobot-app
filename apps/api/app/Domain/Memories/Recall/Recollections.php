@@ -131,7 +131,7 @@ final readonly class Recollections
                 $memory->origin->heardAs($memory->user_id === null && ! $fromListener, $names[$author ?? ''] ?? null),
                 $memory->created_at,
                 $memory->valid_until,
-                $this->subjects->find($memory->subject_type->value)?->named($memory),
+                $this->subjects->nameOf($memory),
             );
         })->all());
     }

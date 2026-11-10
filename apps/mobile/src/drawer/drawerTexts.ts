@@ -13,7 +13,8 @@ import type { components } from '@remeslobot/contracts';
  *
  * Zakázky (`jobs`, #913): „Rozdělané / Hotové“ a „3 rozdělané“ na dlaždici jsou z návrhu (11c,
  * 10b), slova stavu podle CONTEXT (Stav zakázky). Popisek přepínače pro čtečku, dlaždice bez
- * rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené další stránce v návrhu nejsou, jsou to volby agenta k #913.
+ * rozdělaných, prázdný stav hotových, „Ukázat další“ a věta o nenačtené další stránce v návrhu
+ * nejsou, jsou to volby agenta k #913.
  *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli

@@ -1,5 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Users\Actions\RecordAccountGender;
+use App\Domain\Users\Actions\RenameUser;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +26,7 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
     $me->assertOk()
         ->assertJsonPath('id', $signIn->json('user_id'))
         ->assertJsonPath('missing', [])
+        ->assertJsonPath('gender', null)
         ->assertJsonCount(1, 'companies')
         ->assertJsonPath('companies.0.role', 'owner')
         ->assertJsonPath('companies.0.name', 'Moje firma');
@@ -32,6 +37,18 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
             ->and(DB::table('user_consents')->orderBy('kind')->pluck('version', 'kind')->all())->toBe(['ai_assistant' => '2026-11-03.1', 'terms' => '2026-11-03.1'])
             ->and(DB::table('memberships')->pluck('state')->all())->toBe(['active']);
     });
+});
+
+it('`/me` nese rod účtu, podle kterého aplikace mluví o tom, kdo čte (#992)', function () {
+    $token = SignIns::newUser($this);
+    $account = Actor::user($this->withToken($token)->getJson('/api/me')->json('id'));
+    app(Actions::class)->run($account, new RenameUser('Jana Horáková'));
+    app(Actions::class)->run($account, new RecordAccountGender('female', 'Jana Horáková'));
+
+    $me = $this->withToken($token)->getJson('/api/me');
+
+    $me->assertOk()->assertJsonPath('gender', 'female');
+    ApiContract::matches($me, 'GET', '/me');
 });
 
 it('odpověď na odeslání kódu nese počet číslic z nastavení a kód v SMS jich má právě tolik', function () {

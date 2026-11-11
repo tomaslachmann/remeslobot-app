@@ -1,3 +1,4 @@
+import type { components } from '@remeslobot/contracts';
 import { act } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -5,7 +6,7 @@ import { networkFailure } from '@/api/rejection';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
-import type { Recorded } from '@/testSupport/fakeServer';
+import { me, type Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
@@ -49,11 +50,23 @@ const queuedReply = (overrides: Partial<Message> = {}) =>
 
 type Reply = { status: number; body?: unknown } | 'network';
 
-/** Přihrádka Co udělala Bára nad falešným serverem; deník odpovídá podle `steps`, zpět vrácení podle `undo`. */
-async function openLog(steps: (request: Recorded) => Reply, undo: (request: Recorded) => Reply = () => ({ status: 200, body: {} })) {
+type Gender = components['schemas']['AccountGender'];
+
+/**
+ * Přihrádka Co udělala Bára nad falešným serverem; deník odpovídá podle `steps`, zpět vrácení podle
+ * `undo`. S `reader` je přihlášený uživatel, jehož účet má ten rod (`/me`; `null` účet bez rodu), jinak se ještě neví.
+ */
+async function openLog(steps: (request: Recorded) => Reply, undo: (request: Recorded) => Reply = () => ({ status: 200, body: {} }), reader?: Gender | null) {
   const { server, services } = fakeServices((request) =>
-    request.path === STEPS_PATH ? steps(request) : request.path === UNDO_PATH ? undo(request) : { status: 200, body: { today: '2026-11-09', recent_days: [], sections: [] } },
+    request.path === STEPS_PATH
+      ? steps(request)
+      : request.path === UNDO_PATH
+        ? undo(request)
+        : request.path === '/me'
+          ? { status: 200, body: { ...me, gender: reader ?? null } }
+          : { status: 200, body: { today: '2026-11-09', recent_days: [], sections: [] } },
   );
+  if (reader !== undefined) await services.session.signedIn('t-1');
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
@@ -100,6 +113,36 @@ it('čte všechny kroky od nejnovějšího po dnech; krok řekne čas, co Bára 
     'Krok',
     'zahodila, narazila na pevnou hranici',
   ]);
+});
+
+it('co řádek říká o tom, kdo čte, je v rodě jeho účtu: řemeslnice „schválila“, „zamítla“, „vrátila“ (#992)', async () => {
+  const settled = (id: string, outcome: 'approved' | 'declined' | 'answered') => step({ id, kind: 'proposed', proposal: { id, type: 'approval', outcome }, room_id: 'room-1', customer: horakova });
+  const shown = [
+    settled('s-5', 'approved'),
+    settled('s-4', 'declined'),
+    settled('s-3', 'answered'),
+    { ...queuedReply({ status: 'undone', undo_until: null }), id: 's-2' },
+    step({ id: 's-1', room_id: 'room-1', customer: horakova, message: message({ status: 'withdrawn', status_reason: 'initiation_closed' }) }),
+  ];
+  const { screen } = await openLog(serving(shown), undefined, 'female');
+
+  expect(rows(screen)).toEqual([
+    '15:07, Návrh pro Horákovou, navrhla, schválila jsi ty',
+    '15:07, Návrh pro Horákovou, navrhla, zamítla jsi',
+    '15:07, Návrh pro Horákovou, navrhla, odpověděla jsi',
+    '15:07, Odpověď Horákové, vrátila jsi, nic neodešlo',
+    '15:07, Zpráva Horákové, nakonec neposlala, protože jsi jí psaní zákazníkům sama od sebe vypnula',
+  ]);
+});
+
+it.each([
+  ['s mužským rodem', 'male' as const],
+  ['bez rodu', null],
+])('účet %s čte jako dosud: „schválil jsi ty“', async (_, reader) => {
+  const approved = step({ kind: 'proposed', proposal: { id: 'n-1', type: 'approval', outcome: 'approved' }, room_id: 'room-1', customer: horakova });
+  const { screen } = await openLog(serving([approved]), undefined, reader);
+
+  expect(rows(screen)).toEqual(['15:07, Návrh pro Horákovou, navrhla, schválil jsi ty']);
 });
 
 it('stažená zpráva je jeden krok se stavem: řekne proč neodešla a nepíše „zahodila“', async () => {

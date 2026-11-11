@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { clockOf } from '@/conversation/blocks/calendar/calendarDates';
+import { useReaderGender, type ReaderGender } from '@/session/useReaderGender';
 import { StepLogRow } from '@/ui/drawer/stepLog/StepLogRow';
 import type { StepLogRowProps } from '@/ui/drawer/stepLog/stepLogKinds';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
@@ -36,6 +37,7 @@ type Props = {
 export function StepEntry({ companyId, step, onOpen }: Props) {
   const { message } = step;
   const undo = useUndoStep(companyId);
+  const reader = useReaderGender();
   const deadline = Date.parse(message?.undo_until ?? '');
   const { remaining } = useCountdown(Number.isNaN(deadline) ? 0 : (deadline - Date.now()) / 1000);
   const counting = useRef(false);
@@ -51,11 +53,13 @@ export function StepEntry({ companyId, step, onOpen }: Props) {
   }, [remaining, stillQueued, undo]);
   const undoable = stillQueued && (remaining > 0 || undo.running);
 
-  return <StepEntryView step={step} onOpen={() => onOpen(step)} failure={undo.failure} {...(undoable ? { onUndo: () => undo.run(message) } : {})} />;
+  return <StepEntryView step={step} reader={reader} onOpen={() => onOpen(step)} failure={undo.failure} {...(undoable ? { onUndo: () => undo.run(message) } : {})} />;
 }
 
 type ViewProps = {
   step: DrawerStep;
+  /** Rod toho, kdo čte: „schválila jsi ty“, nebo „schválil jsi ty“ (#992). */
+  reader: ReaderGender;
   onOpen: () => void;
   /** Vrátit krok; jen když ještě jde. */
   onUndo?: () => void;
@@ -67,8 +71,8 @@ type ViewProps = {
  * Krok deníku nad daty odkudkoli (přihrádka, Storybook; návrh „Řádek deníku“, 11h): čas, co Bára
  * udělala a komu, jak to dopadlo a ikona; pod ním věta o vrácení, které neprošlo.
  */
-export function StepEntryView({ step, onOpen, onUndo, failure }: ViewProps) {
-  const { form, origin } = stepState(step);
+export function StepEntryView({ step, reader, onOpen, onUndo, failure }: ViewProps) {
+  const { form, origin } = stepState(step, reader);
   const row = rows[form]({ ...stepSubject(step), time: clockOf(step.at), origin, onOpen, ...(onUndo ? { onUndo } : {}) });
 
   return (

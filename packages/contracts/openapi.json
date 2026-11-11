@@ -1641,6 +1641,7 @@
         "/me": {
             "get": {
                 "operationId": "me",
+                "description": "`gender` je rod \u00fa\u010dtu, podle kter\u00e9ho aplikace mluv\u00ed o tom, kdo \u010dte (\u201eschv\u00e1lila jsi\u201c, #992);\n`null`, dokud ho \u00fa\u010det nem\u00e1.",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel, co mu chyb\u00ed (`phone`) a jeho firmy s rol\u00ed",
                 "tags": [
                     "Me"
@@ -1662,6 +1663,16 @@
                                                 "null"
                                             ]
                                         },
+                                        "gender": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/AccountGender"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ]
+                                        },
                                         "missing": {
                                             "type": "array",
                                             "items": {
@@ -1678,6 +1689,7 @@
                                     "required": [
                                         "id",
                                         "name",
+                                        "gender",
                                         "missing",
                                         "companies"
                                     ]

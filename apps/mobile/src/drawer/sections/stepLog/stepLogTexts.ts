@@ -1,4 +1,5 @@
 import type { components } from '@remeslobot/contracts';
+import type { ByGender } from '@/text/byGender';
 import { countForm } from '@/text/countForm';
 
 /** Tvary jména zákazníka kroku, jak je dodal model; aplikace je ze jména neodvozuje (ADR 0041). */
@@ -10,10 +11,17 @@ const steps = (count: number) => countForm(count, { zero: 'zatím žádný', one
 /** Název kroku bez jména a se jménem v pádě, který věta chce. */
 const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain, named });
 
+/** Slova v rodě toho, kdo čte (#992); bez rodu se mluví jako dosud, v mužském. */
+const yours = (female: string, male: string): ByGender<string> => ({ female, male, unknown: male });
+/** Slova, která na rodu toho, kdo čte, nezávisí. */
+const anyone = (text: string): ByGender<string> => ({ unknown: text });
+
 /**
  * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“,
  * „Dnes · 11 kroků“, „schválil jsi ty“, „zahodila, …“ a „vrátil jsi, nic neodešlo“ jsou z návrhu.
- * Názvy kroků, slova stavů a důvodů a věty o nevráceném kroku jsou volby agenta k #291.
+ * Názvy kroků, slova stavů a důvodů a věty o nevráceném kroku jsou volby agenta k #291. Co říkají
+ * o tom, kdo čte, je v jeho rodě („schválila jsi ty“; bez rodu dosavadní tvar), rozhodnutí
+ * zakladatele 11. 11. 2026 (#992).
  *
  * Slova kroků jsou v ženském rodě kvůli výchozímu jménu parťáka (TODO(#457) v `drawerTexts`).
  */
@@ -65,13 +73,13 @@ export const stepLogTexts = {
   unnamed: (what: string, name: string) => `${what} · ${name}`,
   /** Jak řemeslník vyřídil návrh, ze kterého krok vznikl (`pending`: ještě nevyřídil). */
   proposal: {
-    pending: 'čeká na tebe',
-    approved: 'schválil jsi ty',
-    declined: 'zamítl jsi',
-    answered: 'odpověděl jsi',
-    withdrawn: 'už nebyl potřeba',
-    failed: 'nakonec nešel provést',
-  } satisfies Record<components['schemas']['SettlementOutcome'] | 'pending', string>,
+    pending: anyone('čeká na tebe'),
+    approved: yours('schválila jsi ty', 'schválil jsi ty'),
+    declined: yours('zamítla jsi', 'zamítl jsi'),
+    answered: yours('odpověděla jsi', 'odpověděl jsi'),
+    withdrawn: anyone('už nebyl potřeba'),
+    failed: anyone('nakonec nešel provést'),
+  } satisfies Record<components['schemas']['SettlementOutcome'] | 'pending', ByGender<string>>,
   /** Proč příkaz kroku neprošel; provedený a rozpracovaný nic neříkají. */
   outcome: {
     pending: null,
@@ -83,26 +91,26 @@ export const stepLogTexts = {
   } satisfies Record<components['schemas']['Outcome'], string | null>,
   /** Kde je zpráva, kterou krok nese; staženou říká `withdrawn` i s důvodem. */
   message: {
-    queued: 'čeká na odeslání',
-    dispatching: 'právě odchází',
-    sent: 'poslala',
-    delivered: 'poslala, doručeno',
-    read: 'poslala, přečteno',
-    failed: 'nedošla',
-    unknown: 'poslala, nevím, jestli došla',
-    undone: 'vrátil jsi, nic neodešlo',
-  } satisfies Record<Exclude<components['schemas']['OutboundStatus'], 'withdrawn'>, string>,
+    queued: anyone('čeká na odeslání'),
+    dispatching: anyone('právě odchází'),
+    sent: anyone('poslala'),
+    delivered: anyone('poslala, doručeno'),
+    read: anyone('poslala, přečteno'),
+    failed: anyone('nedošla'),
+    unknown: anyone('poslala, nevím, jestli došla'),
+    undone: yours('vrátila jsi, nic neodešlo', 'vrátil jsi, nic neodešlo'),
+  } satisfies Record<Exclude<components['schemas']['OutboundStatus'], 'withdrawn'>, ByGender<string>>,
   withdrawn: (because: string | null) => (because === null ? 'nakonec neposlala' : `nakonec neposlala, protože ${because}`),
   /** Proč dispečer zprávu stáhl (`status_reason`); důvod, který aplikace nezná, se neříká. */
   withdrawnBecause: {
-    customer_wrote: 'zákazník mezitím napsal',
-    expired: 'čekala moc dlouho',
-    past_valid_until: 'už to neplatilo',
-    appointment_not_agreed: 'termín už nebyl domluvený',
-    initiated_limit: 'by překročila denní strop zpráv',
-    initiation_closed: 'jsi jí psaní zákazníkům sama od sebe vypnul',
-    room_unassigned: 'se zpráva vrátila do původní místnosti',
-  } as Readonly<Record<string, string>>,
+    customer_wrote: anyone('zákazník mezitím napsal'),
+    expired: anyone('čekala moc dlouho'),
+    past_valid_until: anyone('už to neplatilo'),
+    appointment_not_agreed: anyone('termín už nebyl domluvený'),
+    initiated_limit: anyone('by překročila denní strop zpráv'),
+    initiation_closed: yours('jsi jí psaní zákazníkům sama od sebe vypnula', 'jsi jí psaní zákazníkům sama od sebe vypnul'),
+    room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
+  } as Readonly<Record<string, ByGender<string>>>,
   /** Vrácení, které server odmítl (`code`); jiný kód řekne větou ze serveru. */
   undoRefused: {
     already_dispatched: 'Už je na cestě k zákazníkovi, vrátit ji nejde.',

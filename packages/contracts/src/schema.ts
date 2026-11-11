@@ -626,7 +626,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Přihlášený uživatel, co mu chybí (`phone`) a jeho firmy s rolí */
+        /**
+         * Přihlášený uživatel, co mu chybí (`phone`) a jeho firmy s rolí
+         * @description `gender` je rod účtu, podle kterého aplikace mluví o tom, kdo čte („schválila jsi“, #992);
+         *     `null`, dokud ho účet nemá.
+         */
         get: operations["me"];
         put?: never;
         post?: never;
@@ -3128,6 +3132,7 @@ export interface operations {
                     "application/json": {
                         id: string;
                         name: string | null;
+                        gender: components["schemas"]["AccountGender"] | null;
                         missing: string[];
                         companies: components["schemas"]["CompanyMembershipResource"][];
                     };

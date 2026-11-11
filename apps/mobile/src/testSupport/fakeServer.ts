@@ -69,4 +69,4 @@ export function memoryStore(initial: Record<string, string> = {}): SecretStore &
   };
 }
 
-export const me = { id: 'user-1', name: 'František Hájek', missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const }] };
+export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const }] };

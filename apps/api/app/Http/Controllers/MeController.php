@@ -12,6 +12,9 @@ final class MeController extends Controller
 {
     /**
      * Přihlášený uživatel, co mu chybí (`phone`) a jeho firmy s rolí.
+     *
+     * `gender` je rod účtu, podle kterého aplikace mluví o tom, kdo čte („schválila jsi“, #992);
+     * `null`, dokud ho účet nemá.
      */
     public function __invoke(): JsonResponse
     {
@@ -20,6 +23,7 @@ final class MeController extends Controller
         return response()->json([
             'id' => $user->id,
             'name' => $user->name,
+            'gender' => $user->gender,
             'missing' => Profile::missing(),
             'companies' => CompanyMembershipResource::collection(Profile::companies()),
         ]);

@@ -152,7 +152,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             // Původ: odkud to Bára ví a odkdy.
             'origin' => $memory->origin->value,
             'remembered_at' => IsoTimeRange::instantIn($memory->created_at, $timezone),
-            'valid_until' => $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone),
+            'valid_until' => self::validUntil($memory, $timezone),
         ];
     }
 
@@ -248,9 +248,15 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             origin: $memory->origin->value,
             memory: AppOnly::each([
                 'author' => $this->authors[$memory] ?? null,
-                'valid_until' => $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone),
+                'valid_until' => self::validUntil($memory, $timezone),
             ]),
         );
+    }
+
+    /** Okamžik, kdy paměť přestala nebo přestane platit, v pásmu firmy; `null` u paměti bez omezené platnosti. */
+    private static function validUntil(Memory $memory, Timezone $timezone): ?string
+    {
+        return $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone);
     }
 
     /**

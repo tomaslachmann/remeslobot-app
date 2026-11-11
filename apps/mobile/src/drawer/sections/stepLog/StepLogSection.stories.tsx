@@ -7,7 +7,7 @@ import type { DrawerSectionModule } from '../drawerSection';
 import { StepEntryView } from './row/StepEntry';
 import { StepLogList } from './StepLogContent';
 import { stepLogSection } from './stepLogSection';
-import type { DrawerStep } from './useSteps';
+import type { DrawerStep, LoggedStep } from './useSteps';
 
 /**
  * Přihrádka Co udělala Bára (#291, návrh 11h) v kostře přihrádky nad daty v paměti, bez serveru:
@@ -30,7 +30,7 @@ const horakova: NonNullable<DrawerStep['customer']> = {
 const dvorak: NonNullable<DrawerStep['customer']> = { ...horakova, id: 'p-2', name: 'Petr Dvořák', name_forms: { genitive: 'Dvořáka', dative: 'Dvořákovi', accusative: 'Dvořáka', instrumental: 'Dvořákem' } };
 
 let ids = 0;
-const step = (at: string, overrides: Partial<DrawerStep>): DrawerStep => ({
+const step = (at: string, overrides: Partial<LoggedStep>): LoggedStep => ({
   id: `s-${++ids}`,
   kind: 'did',
   at: `2026-11-09T${at}:00+01:00`,
@@ -40,20 +40,26 @@ const step = (at: string, overrides: Partial<DrawerStep>): DrawerStep => ({
   room_id: 'room-1',
   customer: horakova,
   message: null,
+  dayCount: null,
   ...overrides,
 });
 const message = (overrides: Partial<Message>): Message => ({ id: `m-${ids}`, room_id: 'room-1', channel: 'email', template: null, status: 'sent', status_reason: null, undo_until: null, ...overrides });
 const approved = { id: 'n-1', type: 'approval', outcome: 'approved' } as const;
 const reply = (at: string, overrides: Partial<Message>) => step(at, { command: 'customer_reply', proposal: approved, message: message(overrides) });
 
-/** Deník jako na obrazovce 11h: odeslaná nabídka, čekající e-mail s „Vrátit“, zahozený návrh, navržený termín a vrácená připomínka. */
-const design: DrawerStep[] = [
-  reply('15:07', { status: 'delivered' }),
-  reply('14:40', { status: 'queued', undo_until: LATER }),
-  step('07:20', { kind: 'discarded', proposal: { id: 'n-2', type: 'approval', outcome: 'declined' }, customer: dvorak }),
-  step('07:15', { kind: 'proposed', command: 'confirm_appointment', proposal: { id: 'n-3', type: 'question', outcome: null } }),
-  step('07:14', { customer: dvorak, message: message({ status: 'undone' }) }),
-  { ...step('16:30', { command: 'set_weekend_reminders', customer: undefined, room_id: null }), at: '2026-11-05T16:30:00+01:00' },
+/**
+ * Deník jako na obrazovce 11h: odeslaná nabídka, čekající e-mail s „Vrátit“, zahozený návrh, navržený
+ * termín a vrácená připomínka. Dnešek má jedenáct kroků, zbytek je na další stránce („Dnes · 11 kroků“).
+ */
+const design: LoggedStep[] = [
+  ...[
+    reply('15:07', { status: 'delivered' }),
+    reply('14:40', { status: 'queued', undo_until: LATER }),
+    step('07:20', { kind: 'discarded', proposal: { id: 'n-2', type: 'approval', outcome: 'declined' }, customer: dvorak }),
+    step('07:15', { kind: 'proposed', command: 'confirm_appointment', proposal: { id: 'n-3', type: 'question', outcome: null } }),
+    step('07:14', { customer: dvorak, message: message({ status: 'undone' }) }),
+  ].map((today) => ({ ...today, dayCount: 11 })),
+  { ...step('16:30', { command: 'set_weekend_reminders', customer: undefined, room_id: null, dayCount: 1 }), at: '2026-11-05T16:30:00+01:00' },
 ];
 
 const statuses: components['schemas']['OutboundStatus'][] = ['queued', 'dispatching', 'sent', 'delivered', 'read', 'failed', 'unknown', 'undone', 'withdrawn'];
@@ -61,9 +67,9 @@ const withdrawalReasons = ['customer_wrote', 'expired', 'past_valid_until', 'app
 const failures: components['schemas']['Outcome'][] = ['rejected', 'rejected_hard_limit', 'rejected_signature', 'conflict'];
 const settlements: (components['schemas']['SettlementOutcome'] | null)[] = [null, 'approved', 'declined', 'answered', 'withdrawn', 'failed'];
 
-const settled = { count: null, loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState<DrawerStep>>;
+const settled = { count: null, loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState<LoggedStep>>;
 
-const sectionOf = (records: RecordsState<DrawerStep>, failure: string | null = null): DrawerSectionModule => ({
+const sectionOf = (records: RecordsState<LoggedStep>, failure: string | null = null): DrawerSectionModule => ({
   ...stepLogSection,
   Content: function StoryContent() {
     return <StepLogList records={records} today="2026-11-09" entry={(shown) => <StepEntryView key={shown.id} step={shown} onOpen={noop} failure={failure} {...(shown.message?.undo_until ? { onUndo: noop } : {})} />} />;
@@ -81,7 +87,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const storyOf = (name: string, rows: DrawerStep[] | null, overrides: Partial<RecordsState<DrawerStep>> = {}, failure: string | null = null): Story => ({
+const storyOf = (name: string, rows: LoggedStep[] | null, overrides: Partial<RecordsState<LoggedStep>> = {}, failure: string | null = null): Story => ({
   name,
   args: { section: sectionOf({ ...settled, rows, ...overrides }, failure) },
 });
@@ -105,7 +111,7 @@ export const Discarded = storyOf('Zahodila: každý důvod', [
   step('06:40', { kind: 'discarded', customer: undefined, room_id: null }),
 ]);
 export const UndoRefused = storyOf('Vrácení neprošlo', [reply('14:40', { status: 'dispatching' })], {}, 'Už je na cestě k zákazníkovi, vrátit ji nejde.');
-export const Unknown = storyOf('Neznámý druh a příkaz', [{ ...step('10:00', { command: 'brand_new_command', customer: { ...horakova, name_forms: null } }), kind: 'thought' } as unknown as DrawerStep]);
+export const Unknown = storyOf('Neznámý druh a příkaz', [{ ...step('10:00', { command: 'brand_new_command', customer: { ...horakova, name_forms: null } }), kind: 'thought' } as unknown as LoggedStep]);
 export const More = storyOf('S další stránkou', design.slice(0, 2), { hasMore: true });
 export const Empty = storyOf('Bez kroků', []);
 export const Loading = storyOf('Načítá', null, { loading: true });

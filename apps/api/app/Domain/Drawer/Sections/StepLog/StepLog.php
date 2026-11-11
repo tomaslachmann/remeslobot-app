@@ -14,6 +14,7 @@ use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use Illuminate\Database\Eloquent\Builder;
+use UnexpectedValueException;
 
 /**
  * Čtení deníku pro přihrádku Co udělala Bára (#291, CONTEXT: Deník): kroky parťáka od nejnovějšího.
@@ -48,7 +49,27 @@ final readonly class StepLog
         $found = array_values($steps->orderByDesc('created_at')->orderByDesc('id')->limit($limit + 1)->get()->all());
         $shown = array_slice($found, 0, $limit);
 
-        return new StepLogPage($this->entries($shown), $count, count($found) > $limit ? $shown[$limit - 1]->id : null);
+        return new StepLogPage($this->entries($shown), $count, count($found) > $limit ? $shown[$limit - 1]->id : null, $this->days($kind, $shown));
+    }
+
+    /**
+     * Kolik kroků druhu `$kind` má celkem každý den firmy, který je na stránce, od nejnovějšího: i ty
+     * na jiných stránkách. Den je den firmy v jejím pásmu, kdy krok vznikl (`local_date`), jako dnešek
+     * šuplíku a dny v přihrádce Dny.
+     *
+     * @param  list<AssistantStep>  $steps
+     * @return array<string, int>
+     */
+    private function days(?StepKind $kind, array $steps): array
+    {
+        $dates = array_values(array_unique(array_map(fn (AssistantStep $step) => $step->local_date, $steps)));
+        $days = [];
+        foreach ($this->visible($kind)->whereIn('local_date', $dates)->selectRaw('local_date, count(*) as steps')->groupBy('local_date')->orderByDesc('local_date')->get() as $day) {
+            $count = $day->getAttribute('steps');
+            $days[$day->local_date] = is_numeric($count) ? (int) $count : throw new UnexpectedValueException("Den {$day->local_date} bez počtu kroků.");
+        }
+
+        return $days;
     }
 
     /** Kolik kroků v deníku čtenář vidí (dlaždice přihrádky). */

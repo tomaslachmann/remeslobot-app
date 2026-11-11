@@ -37,7 +37,11 @@ const forms = { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horá
 const horakova: Customer = { id: 'p-1', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: forms, identifier: null, unverified_contacts: [] };
 const message = (overrides: Partial<Message> = {}): Message => ({ id: 'm-1', room_id: 'room-1', channel: 'email', template: null, status: 'queued', status_reason: null, undo_until: null, ...overrides });
 const step = (overrides: Partial<DrawerStep> = {}): DrawerStep => ({ id: 's-1', kind: 'did', at: '2026-11-09T15:07:00+01:00', command: null, command_outcome: null, proposal: null, room_id: null, message: null, ...overrides });
-const page = (items: DrawerStep[], next_cursor: string | null = null) => ({ items, count: items.length, next_cursor });
+type DayCount = { date: string; count: number };
+/** Dny kroků na stránce a kolik kroků z nich na stránce je; deník, který má celé dny na jedné stránce. */
+const daysOf = (items: DrawerStep[]): DayCount[] =>
+  [...new Set(items.map(({ at }) => at.slice(0, 10)))].map((date) => ({ date, count: items.filter(({ at }) => at.slice(0, 10) === date).length }));
+const page = (items: DrawerStep[], next_cursor: string | null = null, days: DayCount[] = daysOf(items)) => ({ items, count: items.length, next_cursor, days });
 
 /** Odpověď ze serveru se schválenou odpovědí Horákové, která čeká na odeslání a jde ji vrátit. */
 const queuedReply = (overrides: Partial<Message> = {}) =>
@@ -81,14 +85,14 @@ it('čte všechny kroky od nejnovějšího po dnech; krok řekne čas, co Bára 
     'Vše',
     'Odeslala',
     'Zahodila',
-    'Dnes',
+    'Dnes · 2 kroky',
     '15:07',
     'Odpověď Horákové',
     'poslala, doručeno',
     '7:15',
     'Návrh pro Horákovou',
     'navrhla, čeká na tebe',
-    'čtvrtek 5. listopadu',
+    'čtvrtek 5. listopadu · 2 kroky',
     '7:20',
     'Návrh pro Horákovou',
     'zahodila, zamítl jsi',
@@ -108,6 +112,25 @@ it('stažená zpráva je jeden krok se stavem: řekne proč neodešla a nepíše
     '15:07, Zpráva Horákové, nakonec neposlala, protože by překročila denní strop zpráv',
     '15:07, Zpráva Horákové, nakonec neposlala',
   ]);
+});
+
+it('den řekne počet kroků celého dne ze serveru, i když jeho část je na další stránce; počet je podle přepínače', async () => {
+  const today = (id: string, at = '2026-11-09T15:07:00+01:00') => step({ id, at, command: 'set_weekend_reminders' });
+  const { screen } = await openLog(({ query }) =>
+    query.cursor === 's-3'
+      ? { status: 200, body: page([today('s-2', '2026-11-09T07:00:00+01:00'), step({ id: 's-1', at: '2026-11-05T07:00:00+01:00' })], null, [{ date: '2026-11-09', count: 11 }, { date: '2026-11-05', count: 1 }]) }
+      : { status: 200, body: page([today('s-4'), today('s-3')], 's-3', [{ date: '2026-11-09', count: query.step_kind === 'did' ? 4 : 11 }]) },
+  );
+  const days = () => byType(screen, 'Text').filter((node) => node.props.accessibilityRole === 'header').map((node) => node.children.join(''));
+
+  expect(days()).toContain('Dnes · 11 kroků');
+  await tap(buttonNamed(screen, 'Ukázat další'));
+  await settle();
+  expect(days().filter((day) => day.startsWith('Dnes') || day.startsWith('čtvrtek'))).toEqual(['Dnes · 11 kroků', 'čtvrtek 5. listopadu · 1 krok']);
+
+  await tap(byLabel(screen, 'Odeslala'));
+  await settle();
+  expect(days()).toContain('Dnes · 4 kroky');
 });
 
 it('neznámý druh, příkaz i stav zprávy nespadne; zákazník bez tvarů jména stojí za názvem, jak je', async () => {
@@ -226,10 +249,10 @@ it('bez sítě vrácení řekne proč a další ťuknutí pošle stejný klíč,
 it('čtečka čte nadpis dne, krok jako odkaz a „Vrátit“ jako samostatné tlačítko, v pořadí jako oko', async () => {
   const { screen } = await openLog(serving([queuedReply()]));
   const reader = visibleToReaderOf(screen).filter((node) => node.props.accessibilityRole === 'header' || node.props.accessibilityLabel);
-  const day = reader.findIndex((node) => node.props.accessibilityRole === 'header' && node.children.join('') === 'Dnes');
+  const day = reader.findIndex((node) => node.props.accessibilityRole === 'header' && node.children.join('') === 'Dnes · 1 krok');
 
   expect(reader.slice(day, day + 3).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel ?? node.children.join('')])).toEqual([
-    ['header', 'Dnes'],
+    ['header', 'Dnes · 1 krok'],
     ['link', '15:07, Odpověď Horákové, čeká na odeslání'],
     ['button', UNDO],
   ]);

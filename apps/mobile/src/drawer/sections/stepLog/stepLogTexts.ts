@@ -4,13 +4,16 @@ import { countForm } from '@/text/countForm';
 /** Tvary jména zákazníka kroku, jak je dodal model; aplikace je ze jména neodvozuje (ADR 0041). */
 type NameForms = NonNullable<NonNullable<components['schemas']['DrawerStepResource']['customer']>['name_forms']>;
 
+/** Počet kroků („1 krok“, „11 kroků“); nula je „zatím žádný“. */
+const steps = (count: number) => countForm(count, { zero: 'zatím žádný', one: 'krok', few: 'kroky', many: 'kroků' });
+
 /** Název kroku bez jména a se jménem v pádě, který věta chce. */
 const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain, named });
 
 /**
- * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“, „Dnes“,
- * „schválil jsi ty“, „zahodila, …“ a „vrátil jsi, nic neodešlo“ jsou z návrhu. Názvy kroků, slova
- * stavů a důvodů a věty o nevráceném kroku jsou volby agenta k #291.
+ * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“,
+ * „Dnes · 11 kroků“, „schválil jsi ty“, „zahodila, …“ a „vrátil jsi, nic neodešlo“ jsou z návrhu.
+ * Názvy kroků, slova stavů a důvodů a věty o nevráceném kroku jsou volby agenta k #291.
  *
  * Slova kroků jsou v ženském rodě kvůli výchozímu jménu parťáka (TODO(#457) v `drawerTexts`).
  */
@@ -20,7 +23,9 @@ export const stepLogTexts = {
   today: 'Dnes',
   loading: 'Načítám kroky',
   moreFailed: 'Další kroky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
-  tile: (count: number) => countForm(count, { zero: 'zatím žádný', one: 'krok', few: 'kroky', many: 'kroků' }),
+  tile: steps,
+  /** Nadpis dne s počtem jeho kroků ve zvoleném výběru („Dnes · 11 kroků“); bez počtu jen den. */
+  day: (day: string, count: number | null) => (count === null ? day : `${day} · ${steps(count)}`),
   /**
    * Druh kroku: volba přepínače a druhý řádek z toho, jak krok dopadl (`detail`). Zahozený řádek sám
    * přidá „zahodila,“. Návrhy mají vlastní volbu jen ve „Vše“; schválený návrh je v „Odeslala“ krokem,

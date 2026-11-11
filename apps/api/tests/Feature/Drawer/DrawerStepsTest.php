@@ -161,7 +161,32 @@ it('deník stránkuje kurzorem, stránky na sebe navazují a cizí kurzor dá pr
         ->and($last->json('items.*.id'))->toBe([$ids[0]])
         ->and($last->json('next_cursor'))->toBeNull()
         ->and($last->json('count'))->toBe(5)
-        ->and($unknown->json('items'))->toBe([]);
+        ->and($unknown->json('items'))->toBe([])
+        ->and($unknown->json('days'))->toBe([]);
+});
+
+it('days nese u každého dne na stránce počet kroků výběru za celý den firmy, i za hranicí stránky', function () {
+    Outbound::at('2026-11-02 23:50');
+    $yesterday = drawerStep($this, StepKind::Did);
+    // V pásmu firmy je už 3. 11., v UTC ještě 2. 11.
+    Outbound::at('2026-11-03 00:30');
+    drawerStep($this, StepKind::Did);
+    Outbound::at('2026-11-03 10:01');
+    drawerStep($this, StepKind::Proposed);
+    Outbound::at('2026-11-03 10:02');
+    drawerStep($this, StepKind::Did);
+    // Krok bez místa v mém rozhovoru se nepočítá.
+    drawerOrphanStep($this->firm, StepKind::Did);
+
+    $all = drawerSteps($this, ['limit' => 2])->assertOk();
+    $did = drawerSteps($this, ['step_kind' => 'did', 'limit' => 1])->assertOk();
+    $didLast = drawerSteps($this, ['step_kind' => 'did', 'limit' => 2, 'cursor' => $did->json('next_cursor')])->assertOk();
+
+    ApiContract::matches($all, 'GET', '/companies/{company}/drawer/steps');
+    expect($all->json('days'))->toBe([['date' => '2026-11-03', 'count' => 3]])
+        ->and($did->json('days'))->toBe([['date' => '2026-11-03', 'count' => 2]])
+        ->and($didLast->json('items.1.id'))->toBe($yesterday)
+        ->and($didLast->json('days'))->toBe([['date' => '2026-11-03', 'count' => 2], ['date' => '2026-11-02', 'count' => 1]]);
 });
 
 it('stránka, na které zbývá přesně limit kroků, další stránku nenabídne', function () {

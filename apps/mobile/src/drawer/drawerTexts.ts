@@ -31,6 +31,10 @@ import { countForm } from '@/text/countForm';
  * a „z hovoru“ z návrhu (11b, rozhodnutí zakladatele 4. 11. 2026 k nadpisu); ostatní slova původu
  * paměti, prázdný stav paměti, popisky načítání a pilulky pro čtečku jsou volby agenta k #288.
  *
+ * Řádek zakázky (#950, návrh 11c): „Navrženo“, „2. den ze 3 · zítra 7:30“ a „nabídka 22. 10. · bez
+ * odpovědi“ jsou z návrhu, „Čeká na Novákovou“ z rozhodnutí zakladatele (#949). „Čeká na zákazníka“,
+ * „dnes“ a počet dnů před prvním dnem práce návrh nekreslí, jsou to volby agenta k #950.
+ *
  * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
  * o starších návštěvách návrh nekreslí, jsou to volby agenta k #914.
@@ -96,6 +100,25 @@ export const drawerTexts = {
       lost: 'Ztraceno',
       cancelled: 'Zrušeno',
     } satisfies Record<components['schemas']['JobStatus'], string>,
+    /**
+     * Věta stavu (`job.sentence` z kontraktu, #949): na kom nebo na čem zakázka stojí. „Čeká na
+     * tebe“ je slovo odznaku z registru odznaků; „Čeká na Novákovou“ je 4. pád krátkého jména,
+     * jak ho dodal model, bez něj „Čeká na zákazníka“ (zakladatel 10. 11. 2026).
+     */
+    sentence: {
+      proposed: 'Navrženo',
+      waitingOnCustomer: (accusative: string | null) => (accusative === null ? 'Čeká na zákazníka' : `Čeká na ${accusative}`),
+    },
+    /** Průběh rozdělané práce („2. den ze 3 · zítra 7:30“, návrh 11c); dokud žádný den nezačal, jen kolik dnů práce bude („3 dny“). */
+    progress: {
+      day: (day: number, days: number) => `${day}. den ze ${days}`,
+      notStarted: (days: number) => countForm(days, { zero: 'žádný den', one: 'den', few: 'dny', many: 'dnů' }),
+      /** Kdy se pokračuje, podle dnů od dneška firmy; další dny zkratkou dne a datem („čt 12. 11.“). */
+      relativeDays: ['dnes', 'zítra'],
+      at: (day: string, clock: string) => `${day} ${clock}`,
+    },
+    /** Ztlumená nabídka, na kterou zákazník 14 dní nenapsal („nabídka 22. 10. · bez odpovědi“, návrh 11c). */
+    muted: { quoted: (date: string) => `nabídka ${date}`, unanswered: 'bez odpovědi' },
     detail: {
       back: 'Zpět na zakázky',
       loading: 'Načítám zakázku',

@@ -19,3 +19,10 @@ it('odznak s ikonou ji ukáže před slovem, Koncept ikonu nemá', async () => {
   expect(await icons('overdue')).toEqual(['warningTriangle']);
   expect(await icons('draft')).toEqual([]);
 });
+
+it('slova z dat nahradí slovo druhu a vzhled i ikona zůstanou z druhu', async () => {
+  const badge = await renderNative(<Badge kind="waitingForYou" text="Čeká na Novákovou" />);
+
+  expect(textsOf(badge)).toEqual(['Čeká na Novákovou']);
+  expect(byType(badge, 'Icon').map((icon) => icon.props.name)).toEqual(['clock']);
+});

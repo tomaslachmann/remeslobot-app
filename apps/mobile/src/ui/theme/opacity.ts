@@ -5,6 +5,8 @@ export const opacity = {
   tentative: 0.35,
   /** Kruh kolem nahrávání (Žár na 20 %). */
   halo: 0.2,
+  /** Ztlumená karta, která čeká na druhého a nic po tobě nechce (nabídka bez odpovědi, návrh 11c). */
+  muted: 0.6,
   /** Prvek, který drží místo, ale není vidět (popisek tlačítka při „pracuju“). */
   hidden: 0,
   /**

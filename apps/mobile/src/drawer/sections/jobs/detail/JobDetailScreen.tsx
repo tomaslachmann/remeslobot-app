@@ -4,6 +4,7 @@ import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
+import { Badge } from '@/ui/status/badge/Badge';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
@@ -11,7 +12,7 @@ import { useRecordExits, type RecordBack } from '../../../records/detail/useReco
 import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
-import { jobStatusWord } from '../status/jobStatusWord';
+import { jobBadge } from '../sentence/jobBadge';
 import { dayOf } from './jobDates';
 import { useJob, type Job, type JobState } from './useJob';
 import { visitSteps } from './visitSteps';
@@ -44,14 +45,14 @@ type ViewProps = {
 };
 
 /**
- * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět do Zakázek, název,
- * zákazník s místem, stav slovem s datem založení, kroky (starší návštěvy, které server neposlal,
+ * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět do Zakázek, nad názvem
+ * odznak s datem založení, název, zákazník s místem, kroky (starší návštěvy, které server neposlal,
  * řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte, krok je tlačítko do rozhovoru.
  * Dokud zakázka nepřišla, je vidět jen pilulka zpět a stav čtení. „Do místnosti“ je dole na palec
  * a jen u zakázky, jejíž zákazník místnost má (`room_id`); dokud zákazník nenapsal, není kam jít.
  *
- * Stav je slovo jako v řádku přihrádky (rozhodnutí zakladatele 10. 11. 2026: „Teď slovo stavu“).
- * TODO(#950): odznak a věta stavu nad názvem (návrh 25b) místo slova; čeká na data z #949.
+ * Odznak říká totéž co karta v přihrádce: větu stavu, nebo slovo stavu u uzavřené zakázky a tam,
+ * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
  * TODO(#293): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
  * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
  * TODO(#285): co si Bára k zakázce pamatuje.
@@ -67,7 +68,7 @@ export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
           <HeaderPill kind="back" {...back} />
         </View>
       ) : (
-        <PageHeader title={job.title} {...leadOf(job)} back={back} />
+        <PageHeader above={<StatusLine job={job} year={now.getFullYear()} />} title={job.title} {...leadOf(job)} back={back} />
       )}
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {job === null ? null : <JobBody job={job} year={now.getFullYear()} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />}
@@ -88,23 +89,30 @@ function leadOf({ customer, job_site_address }: Job): { lead?: string } {
   return parts.length === 0 ? {} : { lead: parts.join(' · ') };
 }
 
-/** Stav zakázky a její kroky. Stav, který aplikace nezná (novější server), slovo nemá. */
+/**
+ * Odznak nad názvem s datem založení („Probíhá · od 29. 10.“, návrh 25b); čtečka obojí přečte
+ * jedním prvkem před názvem. Stav, který aplikace nezná (novější server), odznak nemá.
+ */
+function StatusLine({ job, year }: { job: Job; year: number }) {
+  const badge = jobBadge(job.status, job);
+  const since = job.created_at === null ? undefined : texts.since(dayOf(job.created_at, year));
+  const spoken = [badge?.text, since].filter((part) => part !== undefined);
+
+  return spoken.length === 0 ? null : (
+    <View accessible accessibilityLabel={spoken.join(', ')} style={styles.status}>
+      {badge === undefined ? null : <Badge kind={badge.kind} text={badge.text} />}
+      {since === undefined ? null : <Text style={styles.note}>{since}</Text>}
+    </View>
+  );
+}
+
+/** Kroky zakázky; starší návštěvy, které server neposlal, řekne řádek nad nimi. */
 function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom: (() => void) | undefined }) {
-  const status = [jobStatusWord(job.status), job.created_at === null ? undefined : texts.since(dayOf(job.created_at, year))].filter((part) => part !== undefined);
   const steps = visitSteps(job, year, onOpenRoom);
   const older = job.visits_count - job.visits.length;
 
   return (
     <>
-      {status.length === 0 ? null : (
-        <View accessible accessibilityLabel={status.join(', ')} style={styles.status}>
-          {status.map((part, index) => (
-            <Text key={part} style={index === 0 ? styles.statusWord : styles.note}>
-              {part}
-            </Text>
-          ))}
-        </View>
-      )}
       {steps.length === 0 ? null : (
         <>
           <Text accessibilityRole="header" style={styles.heading}>
@@ -120,8 +128,7 @@ function JobBody({ job, year, onOpenRoom }: { job: Job; year: number; onOpenRoom
 
 const styles = StyleSheet.create({
   pill: { alignItems: 'flex-start' },
-  status: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: spacing.s },
-  statusWord: { ...typography.calloutStrong, color: colors.text.ink },
+  status: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.s },
   note: { ...typography.footnote, color: colors.text.gray },
   heading: { ...typography.sectionTitle, color: colors.text.ink },
 });

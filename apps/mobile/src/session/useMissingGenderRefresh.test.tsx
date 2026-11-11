@@ -39,10 +39,14 @@ function Reader() {
   return <Text>{inGender(stepLogTexts.proposal.declined, useReaderGender())}</Text>;
 }
 
-/** Přihlášená řemeslnice, jejíž účet má na serveru rod `gender.now`; kolikrát se četlo `/me`, řekne `meReads`. */
+/** Přihlášená řemeslnice, jejíž účet má na serveru rod `gender.now`; `gender.failWith` simuluje chybu `/me`. */
 async function signedIn(initial: Gender | null) {
-  const gender = { now: initial };
-  const { server, services } = fakeServices((request) => (request.path === '/me' ? { status: 200, body: { ...me, gender: gender.now } } : { status: 404 }));
+  const gender = { now: initial, failWith: null as number | null };
+  const { server, services } = fakeServices((request) => {
+    if (request.path !== '/me') return { status: 404 };
+
+    return gender.failWith === null ? { status: 200, body: { ...me, gender: gender.now } } : { status: gender.failWith };
+  });
   await services.session.signedIn('t-1');
   provideServices(services);
   const screen = await renderNative(
@@ -52,7 +56,7 @@ async function signedIn(initial: Gender | null) {
   );
   await settle();
 
-  return { gender, screen, meReads: () => server.requests.filter(({ path }) => path === '/me').length };
+  return { gender, screen, session: services.session, meReads: () => server.requests.filter(({ path }) => path === '/me').length };
 }
 
 async function backToApp() {
@@ -104,4 +108,15 @@ it('bez signálu se nevolá: nepovedené /me by poslalo uživatele na obrazovku 
   await backToApp();
 
   expect(meReads()).toBe(1);
+});
+
+it('výpadek serveru při návratu do popředí nechá uživatele přihlášeného a na obrazovce', async () => {
+  const { gender, screen, session, meReads } = await signedIn(null);
+  gender.failWith = 503;
+
+  await backToApp();
+
+  expect(meReads()).toBe(2);
+  expect(session.getState().status).toBe('signedIn');
+  expect(textsOf(screen)).toEqual(['zamítl jsi']);
 });

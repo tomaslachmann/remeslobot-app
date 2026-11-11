@@ -1,12 +1,17 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\Turns;
@@ -16,9 +21,12 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * `relay_customer_note(text)` (rozhodnutí manažera G3 k #345, návrh §4.1): z volání v tahu
+ * `relay_customer_note(text, about_money)` (rozhodnutí manažera G3 k #345, návrh §4.1): z volání v tahu
  * zákazníka vznikne otázka řemeslníkovi se slovy zákazníka a původem „od zákazníka“, Zapamatovat /
  * Zahodit, k subjektu tahu. Do paměti se nic nezapíše bez řemeslníka.
+ *
+ * Že je poznámka o penězích, řekne model polem `about_money` (#989) a příznak jde do obsahu
+ * otázky; kód text nečte. Model je fake: že pole posílá správně, měří eval.
  */
 
 uses(CleanDatabase::class);
@@ -56,13 +64,13 @@ it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k su
     $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
 
-    [$room, $model] = noteTurn($a, ['text' => 'Zvonit dvakrát.', 'room_id' => $other, 'subject_id' => $other]);
+    [$room, $model] = noteTurn($a, ['text' => 'Zvonit dvakrát.', 'about_money' => false, 'room_id' => $other, 'subject_id' => $other]);
     [$note] = customerNotes($a);
     $step = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_call_id', 'call_note')->sole());
 
     expect(customerNotes($a))->toHaveCount(1)
         ->and($step->proposal_id)->not->toBeNull()
-        ->and($note['payload'])->toBe(['kind' => 'customer_note', 'text' => 'Zvonit dvakrát.'])
+        ->and($note['payload'])->toBe(['kind' => 'customer_note', 'text' => 'Zvonit dvakrát.', 'about_money' => false])
         ->and($note['subject'])->toBe(RoomSubject::NAME.":{$room}")
         ->and($note['turn_id'])->toBe(Turns::all($a)[0]->id)
         ->and($note['tool_call_id'])->toBe('call_note')
@@ -72,7 +80,7 @@ it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k su
 
 it('řemeslník poznámku zapamatuje, nebo zahodí; jinou možnost nemá, vlastními slovy odpovědět smí', function (array $answer, bool $ok) {
     $a = Companies::create('Hájek instalatérství');
-    noteTurn($a, ['text' => 'Klíče jsou pod rohožkou.']);
+    noteTurn($a, ['text' => 'Klíče jsou pod rohožkou.', 'about_money' => false]);
     $user = Proposals::tradesman($a);
 
     $result = Proposals::answer($a, $user, customerNotes($a)[0]['id'], $answer);
@@ -96,14 +104,62 @@ it('poznámka bez textu nebo delší než 500 znaků se nepoloží a model dosta
         ->and($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT." {$path}");
 })->with([
-    'bez textu' => [[], ''],
-    'text nad 500 znaků' => [['text' => str_repeat('ř', 501)], '/text'],
+    'bez textu' => [['about_money' => false], ''],
+    'text nad 500 znaků' => [['text' => str_repeat('ř', 501), 'about_money' => false], '/text'],
 ]);
 
 it('poznámka na mezi 500 znaků se položí', function () {
     $a = Companies::create('Hájek instalatérství');
 
-    noteTurn($a, ['text' => str_repeat('ř', 500)]);
+    noteTurn($a, ['text' => str_repeat('ř', 500), 'about_money' => false]);
 
     expect(customerNotes($a))->toHaveCount(1);
+});
+
+it('poznámku o penězích Bára označí a příznak jde do obsahu otázky', function () {
+    $a = Companies::create('Hájek instalatérství');
+
+    noteTurn($a, ['text' => 'Doplatek pošlu až v pondělí.', 'about_money' => true]);
+
+    expect(customerNotes($a)[0]['payload'])->toBe(['kind' => 'customer_note', 'text' => 'Doplatek pošlu až v pondělí.', 'about_money' => true])
+        // Tak, jak se ptá eval (`payload->about_money: true`).
+        ->and(CompanyContext::run($a->id, fn () => DB::table('proposals')->where('payload->about_money', true)->count()))->toBe(1)
+        ->and(CompanyContext::run($a->id, fn () => DB::table('proposals')->where('payload->about_money', false)->count()))->toBe(0);
+});
+
+it('poznámku bez příznaku peněz, nebo s příznakem jiného typu, brána nepustí', function (array $input, string $path) {
+    $a = Companies::create('Hájek instalatérství');
+
+    [, $model] = noteTurn($a, ['text' => 'Doplatek pošlu až v pondělí.', ...$input]);
+    $result = $model->prompts()[1]->messages[2]->content[0];
+
+    expect(customerNotes($a))->toBe([])
+        ->and($result->isError)->toBeTrue()
+        ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT." {$path}");
+})->with([
+    'pole chybí' => [[], ''],
+    'text "false"' => [['about_money' => 'false'], '/about_money'],
+]);
+
+it('bez výslovného false je poznámka o penězích', function (array $flag) {
+    $a = Companies::create('Hájek instalatérství');
+    Turns::finished($a, AssistantMode::Customer, (string) Rooms::sms($a, '+420777123456', 'Doplatek pošlu až v pondělí.')->roomId);
+    $turn = Turns::first($a);
+    $input = ['text' => 'Doplatek pošlu až v pondělí.', ...$flag];
+
+    app(NoteFromCustomerTool::class)->run(new ToolCall('call_note', NoteFromCustomerTool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistant($a->id)));
+
+    expect(customerNotes($a)[0]['payload']['about_money'])->toBeTrue();
+})->with([
+    'pole chybí' => [[]],
+    'null' => [['about_money' => null]],
+    'text "false"' => [['about_money' => 'false']],
+    'nula' => [['about_money' => 0]],
+]);
+
+it('schéma pole about_money vyžaduje jako boolean', function () {
+    $schema = json_decode(app(NoteFromCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($schema['required'])->toBe(['text', 'about_money'])
+        ->and($schema['properties']['about_money']['type'])->toBe('boolean');
 });

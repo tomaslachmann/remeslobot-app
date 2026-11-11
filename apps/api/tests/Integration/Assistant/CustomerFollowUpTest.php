@@ -189,7 +189,7 @@ it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka ne
 })->with([
     'podržení' => [HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']], 'job_id' => null, 'title' => 'Sleva']],
     'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva']],
-    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.']],
+    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false]],
 ]);
 
 it('navazující tah bez vazby na návrh akci nepustí: rozhoduje podnět tahu', function () {

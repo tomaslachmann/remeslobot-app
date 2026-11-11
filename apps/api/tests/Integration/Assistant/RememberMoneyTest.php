@@ -66,6 +66,20 @@ function moneyNextPrefix(Appointments $scene): string
     return (string) json_encode(TradesmanTurns::ask($scene, 'Co mám zítra?', [Reply::withText('Nic.')])->prompts()[0]->stablePrefix, JSON_UNESCAPED_UNICODE);
 }
 
+/** Spustí krok migrace příznaku tak, jak běží v nasazení: výchozím spojením je vlastník. */
+function moneyMigration(string $step): void
+{
+    $migration = require database_path('migrations/2026_12_10_000000_add_about_money_to_memories.php');
+    $previous = DB::getDefaultConnection();
+    DB::setDefaultConnection(Connections::OWNER);
+
+    try {
+        $migration->{$step}();
+    } finally {
+        DB::setDefaultConnection($previous);
+    }
+}
+
 /** @return array<string, bool> text paměti => příznak peněz */
 function moneyFlags(Appointments $scene): array
 {
@@ -88,9 +102,11 @@ it('člen bez role vlastníka: paměť se uloží, Bára mu po pravdě řekne, �
     $member = moneyMemberScene($owner);
 
     $result = moneyRemember($member);
-    moneyRemember($member, ['text' => TOOL_PLAIN, 'about_money' => false]);
+    $plain = moneyRemember($member, ['text' => TOOL_PLAIN, 'about_money' => false]);
 
     expect($result['text'])->toContain(RememberTool::REMEMBERED)->toContain(RememberTool::OWNER_ONLY)
+        // Co o penězích není, si člen příště vybaví, takže mu Bára nic takového neříká.
+        ->and($plain['text'])->toContain(RememberTool::REMEMBERED)->not->toContain(RememberTool::OWNER_ONLY)
         ->and(moneyFlags($owner))->toBe([TOOL_MONEY => true, TOOL_PLAIN => false])
         ->and(moneyNextPrefix($member))->toContain(TOOL_PLAIN)->not->toContain(TOOL_MONEY)
         ->and(moneyNextPrefix($owner))->toContain(TOOL_PLAIN)->toContain(TOOL_MONEY);
@@ -179,3 +195,14 @@ it('role se čte až při čtení: kdo přestal být vlastníkem nebo není akti
     'už jen člen' => [['role' => 'member']],
     'neaktivní' => [['state' => 'pending']],
 ]);
+
+it('paměť zapsaná před příznakem zůstane po migraci běžnou: člen ji slyší dál', function () {
+    $scene = Appointments::scene();
+    $member = moneyMemberScene($scene);
+    Memories::remember($scene->company, TOOL_PLAIN, kind: 'preference');
+    moneyMigration('down');
+    moneyMigration('up');
+
+    expect(moneyFlags($scene))->toBe([TOOL_PLAIN => false])
+        ->and(CompanyContext::run($scene->company->id, fn () => HeldMemories::for(MemoryAudience::member($member->workerId))->pluck('text')->all()))->toBe([TOOL_PLAIN]);
+});

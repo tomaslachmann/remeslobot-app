@@ -3,8 +3,8 @@ import { WeekGrid } from '@/ui/calendar/week/WeekGrid';
 import type { BlockModule } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { labelledHeadlineOf, spokenHeadlineOf } from '@/conversation/blocks/calendar/appointmentParts';
-import { dateOf, daysBetween, rangeTitle, spokenDate, spokenDays, weekdayShort } from '@/conversation/blocks/calendar/calendarDates';
-import { dayTileOf } from '@/conversation/blocks/calendar/dayTile';
+import { dateOf, daysBetween, rangeTitle, spokenDate, spokenDays, weekdayShort } from '@/time/calendar/calendarDates';
+import { dayTileOf } from '@/time/calendar/dayTile';
 import { weekBars } from './weekBars';
 
 /**

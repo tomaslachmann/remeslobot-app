@@ -2,7 +2,7 @@ import { TimeSlot } from '@/ui/calendar/timeSlot/TimeSlot';
 import type { BlockModule } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { customerOf, lookOf, spokenWorkOf, workOf } from '@/conversation/blocks/calendar/appointmentParts';
-import { calendarDay, clockOf, dayTitle } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, clockOf, dayTitle } from '@/time/calendar/calendarDates';
 
 /**
  * Den (návrh 7f, „Co mám zítra?“): nadpis dne a termíny v pořadí začátku; prázdný den to řekne.

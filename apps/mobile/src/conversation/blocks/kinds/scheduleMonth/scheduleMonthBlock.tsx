@@ -4,7 +4,7 @@ import { weekdaysFromMonday } from '@/time/weekdays';
 import type { BlockModule } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { lookOf, spokenHeadlineOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
-import { dateOf, daysOfMonth, mondayIndex, monthTitle, spokenDate } from '@/conversation/blocks/calendar/calendarDates';
+import { dateOf, daysOfMonth, mondayIndex, monthTitle, spokenDate } from '@/time/calendar/calendarDates';
 
 /** Den s aspoň jedním domluveným termínem je plný, jen s návrhy obrys, bez termínů bez kolečka. */
 export function dayLook(parts: readonly AppointmentPart[]): SlotLookName | null {

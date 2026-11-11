@@ -1,6 +1,6 @@
 import { DateRow } from '@/ui/calendar/dateRow/DateRow';
-import { calendarDay, clockSpan, dateOf, spokenDate, spokenRange } from './calendarDates';
-import { dayTileOf } from './dayTile';
+import { calendarDay, clockSpan, dateOf, spokenDate, spokenRange } from '@/time/calendar/calendarDates';
+import { dayTileOf } from '@/time/calendar/dayTile';
 
 /** Časové okno volna v kalendáři. */
 type TimeWindow = { readonly start: string; readonly end: string };

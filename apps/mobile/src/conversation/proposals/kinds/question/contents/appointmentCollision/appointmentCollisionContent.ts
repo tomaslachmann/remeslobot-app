@@ -1,4 +1,4 @@
-import { dateOf } from '@/conversation/blocks/calendar/calendarDates';
+import { dateOf } from '@/time/calendar/calendarDates';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';
 import { alternativeRows, appointmentOf, appointmentRows } from '@/conversation/proposals/kinds/question/contents/appointmentRows/appointmentRows';

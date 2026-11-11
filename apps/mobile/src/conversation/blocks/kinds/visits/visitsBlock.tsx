@@ -2,7 +2,7 @@ import { DateRow } from '@/ui/calendar/dateRow/DateRow';
 import type { BlockModule } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { customerOf, spokenWorkOf } from '@/conversation/blocks/calendar/appointmentParts';
-import { calendarDay, clockRange, dateOf, monthShortYear, spokenDate, spokenRange } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, clockRange, dateOf, monthShortYear, spokenDate, spokenRange } from '@/time/calendar/calendarDates';
 
 /**
  * Server pošle nejvýš tolik návštěv (`VisitsTool::VISITS`): od tohoto počtu by číslo mohlo lhát.

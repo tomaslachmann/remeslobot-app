@@ -1,7 +1,7 @@
 import { DateRow } from '@/ui/calendar/dateRow/DateRow';
 import { customerOf, spokenWorkOf, workOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
-import { appointmentSpan, calendarDay, clockSpan, dateOf, datedSpan, spokenAppointmentRange, spokenDate, spokenRange } from '@/conversation/blocks/calendar/calendarDates';
-import { dayTileOf } from '@/conversation/blocks/calendar/dayTile';
+import { appointmentSpan, calendarDay, clockSpan, dateOf, datedSpan, spokenAppointmentRange, spokenDate, spokenRange } from '@/time/calendar/calendarDates';
+import { dayTileOf } from '@/time/calendar/dayTile';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 /** Termín, na který návrh odkazuje, a co řádek v kartě znamená; popisek patří k ID, ne k pozici. */

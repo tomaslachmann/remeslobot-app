@@ -1,6 +1,6 @@
 import type { BlockModule } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
-import { rangeTitle, spokenDays } from '@/conversation/blocks/calendar/calendarDates';
+import { rangeTitle, spokenDays } from '@/time/calendar/calendarDates';
 import { timeWindowRow } from '@/conversation/blocks/calendar/timeWindowRow';
 
 /**

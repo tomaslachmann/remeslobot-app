@@ -1,7 +1,7 @@
 import type { components } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
-import { dateOf } from '@/conversation/blocks/calendar/calendarDates';
 import { useServices } from '@/services/ServicesContext';
+import { dateOf } from '@/time/calendar/calendarDates';
 import { usePagedRows } from '../../records/useRecords';
 import type { RecordsState } from '../../records/useRecords';
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { clockOf } from '@/conversation/blocks/calendar/calendarDates';
+import { clockOf } from '@/time/calendar/calendarDates';
 import { StepLogRow } from '@/ui/drawer/stepLog/StepLogRow';
 import type { StepLogRowProps } from '@/ui/drawer/stepLog/stepLogKinds';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';

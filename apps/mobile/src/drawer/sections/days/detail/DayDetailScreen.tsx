@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { calendarDay, dayTitle } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, dayTitle } from '@/time/calendar/calendarDates';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { TimelineRow } from '@/ui/drawer/timeline/TimelineRow';
 import { PageHeader } from '@/ui/headers/page/PageHeader';

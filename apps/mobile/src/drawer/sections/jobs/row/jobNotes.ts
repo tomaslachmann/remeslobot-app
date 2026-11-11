@@ -1,5 +1,4 @@
-// TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
-import { calendarDay, clockOf, dateOf, daysBetween, shortDate, weekdayShort } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, clockOf, dateOf, daysApart, shortDate, weekdayShort } from '@/time/calendar/calendarDates';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordRow } from '../../../records/recordSource';
 import { dayOf } from '../detail/jobDates';
@@ -21,7 +20,7 @@ export function progressNote({ day, days, next_at }: Progress, today: string | n
 
 /** Den pokračování: „dnes“ a „zítra“ podle dneška firmy, jinak zkratka dne s datem („čt 12. 11.“). */
 function dayWord(date: string, today: string | null): string {
-  const relative: string | undefined = today === null ? undefined : texts.progress.relativeDays[daysBetween(today, date).length - 1];
+  const relative: string | undefined = today === null ? undefined : texts.progress.relativeDays[daysApart(today, date)];
   const day = calendarDay(date);
 
   return relative ?? `${weekdayShort(day)} ${shortDate(day)}`;

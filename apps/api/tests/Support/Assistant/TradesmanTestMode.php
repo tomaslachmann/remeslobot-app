@@ -7,20 +7,20 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
 
 /**
  * Režim registrovaný jen v testu: jádro tahu ho obslouží bez jediné změny. Vstupy bere z kanálu
- * `phone` (v aplikaci ho žádný režim nemá), konce i zálohy tahu si jen zapamatuje. Strop volání
- * a paralelní volání jde v testu přenastavit.
+ * `phone` (v aplikaci ho žádný režim nemá), konce i zálohy tahu si jen zapamatuje. Strop volání,
+ * paralelní volání a výtky, se kterými konec vrátí, jde v testu přenastavit.
  */
 final class TradesmanTestMode implements TurnMode
 {
@@ -29,6 +29,12 @@ final class TradesmanTestMode implements TurnMode
 
     /** @var list<string> id tahů, které skončily zálohou */
     public static array $fellBack = [];
+
+    /** @var list<string> výtky, se kterými režim vrátí další konce tahu ({@see TurnFinish::retry()}), v pořadí */
+    public static array $rebukes = [];
+
+    /** @var (Closure(TurnEnd): void)|null co se stane uvnitř konce tahu, než ho režim vrátí nebo přijme */
+    public static ?Closure $finishing = null;
 
     public static int $limit = 8;
 
@@ -42,6 +48,8 @@ final class TradesmanTestMode implements TurnMode
         self::$actsFor = null;
         self::$ended = [];
         self::$fellBack = [];
+        self::$rebukes = [];
+        self::$finishing = null;
         self::$limit = 8;
         self::$parallel = true;
     }
@@ -138,11 +146,15 @@ final class TradesmanTestMode implements TurnMode
         return $outcome;
     }
 
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
         self::$ended[] = $end;
+        if (self::$finishing !== null) {
+            (self::$finishing)($end);
+        }
+        $rebuke = array_shift(self::$rebukes);
 
-        return null;
+        return $rebuke === null ? TurnFinish::done() : TurnFinish::retry($rebuke);
     }
 
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool

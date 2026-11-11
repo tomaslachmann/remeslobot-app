@@ -8,7 +8,6 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -19,6 +18,7 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
@@ -142,7 +142,7 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->handOver($turn, $callKey, $outcome);
     }
 
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
         return $this->customer->finish($end);
     }

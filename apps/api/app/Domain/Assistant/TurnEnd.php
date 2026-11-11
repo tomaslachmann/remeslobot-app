@@ -11,9 +11,14 @@ use App\Domain\Assistant\Subjects\TurnInputs;
  */
 final readonly class TurnEnd
 {
+    /**
+     * @param  int  $returned  kolik odpovědí tahu už režim vrátil k přepsání ({@see TurnFinish::retry()}),
+     *                         z kroků tahu, takže obnovený tah počítá stejně
+     */
     public function __construct(
         public AssistantTurn $turn,
         public TurnInputs $inputs,
         public Reply $reply,
+        public int $returned,
     ) {}
 }

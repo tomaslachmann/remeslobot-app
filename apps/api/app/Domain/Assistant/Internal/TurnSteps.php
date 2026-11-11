@@ -7,6 +7,7 @@ use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Proposals\TurnKey;
 use Carbon\CarbonImmutable;
 
@@ -174,6 +175,18 @@ final readonly class TurnSteps
     public function recalledAt(int $replySeq, int $index): ?array
     {
         return $this->call(TurnStepKind::ToolResult, $replySeq, $index)?->recalled;
+    }
+
+    /**
+     * Kolik odpovědí modelu před krokem `$replySeq` režim vrátil k přepsání ({@see TurnFinish::retry()}):
+     * jen taková odpověď je v tahu bez volání nástrojů a není poslední. Odpověď s voláním se pozná podle
+     * rozhodnutí brány: má ho každé volání a uloží se dřív, než se volání provede.
+     */
+    public function returnedAnswers(int $replySeq): int
+    {
+        $calling = array_map(fn (TurnStepRecord $step) => $step->reply_seq, $this->of(TurnStepKind::GateDecision));
+
+        return count(array_filter($this->of(TurnStepKind::ModelReply), fn (TurnStepRecord $step) => $step->seq < $replySeq && ! in_array($step->seq, $calling, true)));
     }
 
     /** Skončilo v tahu aspoň jedno volání nástroje `$toolName` bez chyby? */

@@ -10,11 +10,11 @@ import { DrawerPage } from '../../../page/DrawerPage';
 import { recordId } from '../../../records/recordSource';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
+import { MemorySection, useMemories } from '../../../records/memories/MemorySection';
 import type { RecordsState } from '../../../records/useRecords';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { peopleSection } from '../peopleSection';
 import { OpenJobChapter, PersonChapters, type OpenChapterProps } from './PersonChapters';
-import { PersonMemories, usePersonMemories } from './PersonMemories';
 import { usePerson, type Person, type PersonState } from './usePerson';
 
 const texts = drawerTexts.people.detail;
@@ -28,7 +28,8 @@ const texts = drawerTexts.people.detail;
  */
 export function PersonDetailScreen({ companyId, personId, origin }: { companyId: string; personId: string; origin?: RecordOrigin | undefined }) {
   const state = usePerson(companyId, personId);
-  const memories = usePersonMemories(companyId, personId);
+  // K člověku patří i to, co Bára ví o jeho zakázkách (filtr člověka v `memories`).
+  const memories = useMemories(companyId, { 'filters[person_id]': personId });
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, peopleSection, texts.back);
 
@@ -86,7 +87,7 @@ export function PersonDetailView({ companyId, state, memories, OpenChapter, now,
             onOpenJobRoom={roomId === null ? undefined : (jobId) => onOpenRoom(roomId, jobId)}
             OpenChapter={OpenChapter}
           />
-          <PersonMemories records={memories} year={now.getFullYear()} />
+          <MemorySection records={memories} now={now} empty={texts.memories.empty} />
         </>
       )}
     </DrawerPage>

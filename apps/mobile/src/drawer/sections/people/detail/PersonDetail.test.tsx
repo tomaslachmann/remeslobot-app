@@ -8,6 +8,7 @@ import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
+import { memoryRow as memory } from '../../../records/memories/memoryFixtures';
 import type { RecordPage, RecordRow } from '../../../records/recordSource';
 import { DrawerSectionScreen } from '../../../section/DrawerSectionScreen';
 import type { Job } from '../../jobs/detail/useJob';
@@ -78,7 +79,6 @@ const floor: Job = {
   room_id: 'r-5',
 };
 
-const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin, job: null });
 const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.length, next_cursor: null });
 const dog = memory(2, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00');
 const vinyl = memory(1, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00');
@@ -263,4 +263,12 @@ it('ťuknutí na člověka v přihrádce Lidé otevře jeho detail; jen jednou',
   await tap(buttonNamed(screen, 'Jana Horáková'));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/people/[person]', params: { company: COMPANY, person: PERSON } } }]);
+});
+
+it('u paměti, kterou Báře někdo z firmy řekl, je jméno kolegy, u vlastní „řekl jsi“; prošlá paměť říká, že už neplatí', async () => {
+  const fromPavel = { ...dog, memory: { author: { you: false, name: 'Pavel' }, valid_until: null } };
+  const mine = memory(3, 'Tyká si s tebou.', 'said', '2026-11-03T10:00:00+01:00', { author: { you: true, name: null }, valid_until: '2026-11-07T18:00:00+01:00' });
+  const shown = await open(serving(horakova, memories([mine, fromPavel])));
+
+  expect(spoken(shown).slice(-2)).toEqual(['Tyká si s tebou. řekl jsi 3. 11. · už neplatí', 'Zvonit dvakrát, mají psa. řekl Pavel 12. 3. 2024']);
 });

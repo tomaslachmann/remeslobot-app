@@ -35,6 +35,11 @@ import { countForm } from '@/text/countForm';
  * odpovědi“ jsou z návrhu, „Čeká na Novákovou“ z rozhodnutí zakladatele (#949). „Čeká na zákazníka“,
  * „dnes“ a počet dnů před prvním dnem práce návrh nekreslí, jsou to volby agenta k #950.
  *
+ * Paměť (`memories`, #285): „Co si pamatuju“ s větou a původem pod ní je z návrhu (11b) a platí
+ * v detailu člověka i zakázky. „řekl jsi“ a „řekl Pavel“ u věty, kterou Báře někdo z firmy řekl,
+ * a „už neplatí“ u prošlé paměti jsou rozhodnutí zakladatele 11. 11. 2026; „platí do 15. 11.“ je
+ * volba agenta k #285 podle řádku paměti ve výpisu Šuplíku.
+ *
  * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
  * o starších návštěvách návrh nekreslí, jsou to volby agenta k #914.
@@ -54,11 +59,26 @@ const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu 
 /** Řádek o starších záznamech, které server neposlal („+ 3 starší“). */
 const older = (count: number) => `+ ${count} ${count >= 5 ? 'starších' : 'starší'}`;
 
+/** Paměť Báry pod větou, stejná v detailu člověka i zakázky (`MemorySection`). */
+const memories = {
+  title: 'Co si pamatuju',
+  loading: 'Načítám, co si pamatuju',
+  moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+  /** Odkud to Bára ví (`origin` řádku paměti); původ, který aplikace nezná, slovo nemá. */
+  origin: { said: 'z hovoru', observed: 'můj postřeh', onboarding: 'ze seznámení', from_customer: 'od zákazníka' } satisfies Record<components['schemas']['MemoryOrigin'], string>,
+  /** Kdo to Báře řekl, u původu, kde na tom záleží, místo slova původu („řekl Pavel“); jméno je z účtu, neskloňuje se. */
+  toldBy: { said: { you: 'řekl jsi', colleague: (name: string) => `řekl ${name}` } } satisfies Partial<Record<components['schemas']['MemoryOrigin'], unknown>>,
+  /** Dokdy paměť platí („platí do 15. 11.“), nebo že už neplatí. */
+  validUntil: (day: string) => `platí do ${day}`,
+  lapsed: 'už neplatí',
+};
+
 /** Volba přepínače s počtem záznamů v pohledu („Rozdělané · 3“, „Zákazníci · 24“); bez počtu jen název. */
 const counted = (label: string, count: number | null) => (count === null ? label : `${label} · ${count}`);
 
 export const drawerTexts = {
   title: 'Šuplík',
+  memories,
   recentDays: 'Poslední dny',
   openWhole: 'Otevřít celý šuplík',
   back: 'Zpět k Báře',
@@ -168,12 +188,8 @@ export const drawerTexts = {
       chapters: 'Kapitoly',
       olderJobs: older,
       memories: {
-        title: 'Co si pamatuju',
-        loading: 'Načítám, co si pamatuju',
-        moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
+        ...memories,
         empty: { title: 'Zatím si nic nepamatuju', message: 'Řekni mi, co mám o tomhle člověku vědět, třeba že mají psa, a zapamatuju si to.' },
-        /** Odkud to Bára ví (`origin` řádku paměti); původ, který aplikace nezná, slovo nemá. */
-        origin: { said: 'z hovoru', observed: 'můj postřeh', onboarding: 'ze seznámení', from_customer: 'od zákazníka' } satisfies Record<components['schemas']['MemoryOrigin'], string>,
       },
     },
   },

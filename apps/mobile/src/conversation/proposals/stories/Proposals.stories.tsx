@@ -4,28 +4,8 @@ import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
-
-const base = {
-  status: 'pending',
-  free_text_field: null,
-  requires_signature: false,
-  created_at: '2026-11-07T09:00:00Z',
-  room_id: null,
-  turn_id: null,
-  appointments: [] as OpenProposal['appointments'],
-} as const;
-
-/** Termín z výpisu: jako ze serveru, čas v pásmu firmy. */
-const appointment = (appointment_id: string, customer: string | null, customer_short: string | undefined, start: string, end: string, job: string): OpenProposal['appointments'][number] => ({
-  appointment_id,
-  start: `${start}:00+01:00`,
-  end: `${end}:00+01:00`,
-  kind: 'survey',
-  state: 'awaiting_tradesman',
-  customer,
-  job,
-  ...(customer_short ? { customer_short } : {}),
-});
+import type { ReaderGender } from '@/session/useReaderGender';
+import { appointment, base, collision, collisionKeptGone, collisionNoAlternatives, offerCollision } from './proposalSamples';
 
 /** Návrh termínu z 28a: podržení čeká na řemeslníka. */
 const appointmentRequest: ProposalOf<'question'> = {
@@ -53,40 +33,6 @@ const appointmentRequestNameless: ProposalOf<'question'> = {
   ...appointmentRequest,
   id: 'p-request-nameless',
   appointments: [appointment('a-3', null, undefined, '2026-11-11T10:00', '2026-11-11T10:30', 'Kuchyně')],
-};
-
-/** Srážka dvou podržení s jinými časy pro toho, kdo čas nedostane. */
-const collision: ProposalOf<'question'> = {
-  ...base,
-  id: 'p-collision',
-  type: 'question',
-  payload: {
-    kind: 'appointment_collision',
-    appointment_id: 'a-2',
-    version: 1,
-    kept_appointment_id: 'a-1',
-    kept_version: 2,
-    alternatives: [
-      { starts_at: '2026-11-11T09:00:00+01:00', ends_at: '2026-11-11T10:00:00+01:00' },
-      { starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T15:00:00+01:00' },
-    ],
-  },
-  appointments: [
-    appointment('a-2', 'Petr Dvořák', 'Dvořák', '2026-11-10T09:00', '2026-11-10T10:00', 'Koupelna'),
-    appointment('a-1', 'Jana Horáková', 'Horáková', '2026-11-10T09:00', '2026-11-10T10:00', 'Podlaha'),
-  ],
-  answer_options: [{ option: 'accept' }, { option: 'decline' }],
-  free_text_field: 'text',
-};
-
-/** Totéž, ale termín, kterému čas zůstane, byl mezitím smazaný: druhý si nechá svůj popisek. */
-const collisionKeptGone: ProposalOf<'question'> = { ...collision, id: 'p-collision-gone', appointments: collision.appointments.filter(({ appointment_id }) => appointment_id !== 'a-1') };
-
-/** Totéž, ale jiné časy nejsou: druhý termín říká jen „Uvolním termín“. */
-const collisionNoAlternatives: ProposalOf<'question'> = {
-  ...collision,
-  id: 'p-collision-no-alternatives',
-  payload: { kind: 'appointment_collision', appointment_id: 'a-2', version: 1, kept_appointment_id: 'a-1', kept_version: 2, alternatives: [] },
 };
 
 /** Otázka větou s možnostmi (9a). */
@@ -175,8 +121,8 @@ const notice: ProposalOf<'notice'> = {
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
-const Shown = ({ proposal, state = idle, arriving = false }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean }) => (
-  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} />
+const Shown = ({ proposal, state = idle, arriving = false, reader = null }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean; reader?: ReaderGender }) => (
+  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} reader={reader} />
 );
 
 const meta = { title: 'Rozhovor/Návrhy', component: ProposalCard, args: { proposal: appointmentRequest, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
@@ -260,6 +206,21 @@ export const QuestionKinds: Story = {
       </StorySection>
       <StorySection title="Víkendové připomínky · otázka větou" layout="column">
         <Shown proposal={weekendReminders} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Co karta říká o tom, kdo čte, je v rodě jeho účtu: „jsi už nabídla“, „Rozhodnu sama.“ (#992). */
+export const ByReader: Story = {
+  name: 'Rod toho, kdo čte',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Už nabídnutý čas · čte řemeslnice" layout="column">
+        <Shown proposal={offerCollision} reader="female" />
+      </StorySection>
+      <StorySection title="Už nabídnutý čas · čte řemeslník nebo účet bez rodu" layout="column">
+        <Shown proposal={offerCollision} />
       </StorySection>
     </StoryPage>
   ),

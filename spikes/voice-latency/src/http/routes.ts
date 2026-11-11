@@ -1,5 +1,6 @@
 // HTTP webhooky Vonage: /answer (NCCO), /event (události hovoru), /recording (hotová nahrávka), /health.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { callOptions } from '../call/options.ts';
 import { settings } from '../config/settings.ts';
 import { maskNumber, type Journal } from '../metrics/journal.ts';
 import { answerNcco } from '../vonage/ncco.ts';
@@ -30,10 +31,9 @@ export function routes(journal: Journal) {
     if (url.pathname === '/answer') {
       const host = settings.publicHost || request.headers['x-forwarded-host']?.toString() || request.headers.host || '';
       const call = String(data.uuid ?? '');
-      const mode = String(data.mode ?? settings.mode);
-      const speech = String(data.speech ?? settings.speech);
-      journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, mode, speech, from: maskNumber(data.from) });
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answerNcco({ host, call, mode, speech })));
+      const options = callOptions(url.searchParams);
+      journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, ...options, from: maskNumber(data.from) });
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answerNcco({ host, call, options })));
       return;
     }
     if (url.pathname === '/event') {

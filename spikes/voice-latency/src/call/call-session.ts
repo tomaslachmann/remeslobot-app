@@ -1,17 +1,21 @@
-// Jeden hovor na WebSocketu od Vonage: zvuk → Deepgram → promluvy → výměny popořadě.
-// Zapisuje interim i finální přepisy s časem, výměny a nástup zvuku Báry ve WebSocketu (pokud ho slyší).
+// Jeden hovor na WebSocketu od Vonage: zvuk → přepis (hlavní stopa + srovnávací) → výměny popořadě.
+// Řeč volajícího se nikdy nezahazuje: když mluví do Báry, syntéza se zastaví (barge-in) a promluva
+// se zpracuje; promluva začatá během řeči Báry je ve výměně označená `overlap`.
 import type WebSocket from 'ws';
 import { AudioClock, frameDbfs } from '../audio/clock.ts';
-import { UtteranceAssembler, type Utterance } from '../conversation/utterance.ts';
+import { settings } from '../config/settings.ts';
 import type { Journal } from '../metrics/journal.ts';
 import type { ReplyStrategy, Turn } from '../reply/reply.ts';
-import type { SpeechOutput } from '../speech/speech.ts';
-import { openDeepgram, type DeepgramResult, type DeepgramStream } from '../stt/deepgram.ts';
+import type { SpeechContext, SpeechOutput } from '../speech/speech.ts';
+import { transcriber } from '../stt/registry.ts';
 import { runExchange } from './exchange.ts';
+import type { CallOptions } from './options.ts';
+import { TranscriptionTrack, type TimedUtterance } from './track.ts';
 
 export type SessionOptions = {
   socket: WebSocket;
   call: string | null;
+  options: CallOptions;
   reply: ReplyStrategy;
   speech: SpeechOutput;
   journal: Journal;
@@ -22,10 +26,9 @@ const ONSET_DBFS = -40;
 const ONSET_WINDOW_MS = 6_000;
 
 export class CallSession {
-  readonly #options: SessionOptions;
+  readonly #session: SessionOptions;
   readonly #clock = new AudioClock();
-  readonly #assembler = new UtteranceAssembler();
-  readonly #deepgram: DeepgramStream;
+  readonly #tracks: TranscriptionTrack[];
   readonly #history: Turn[] = [];
   #chain: Promise<void> = Promise.resolve();
   #exchanges = 0;
@@ -33,96 +36,107 @@ export class CallSession {
   #speakingUntil = 0;
   #onsetWatch: { n: number; from: number } | null = null;
 
-  constructor(options: SessionOptions) {
-    this.#options = options;
-    const { journal, call } = options;
-    journal.write({ type: 'socket_open', call, mode: options.reply.name, speech: options.speech.name });
-    this.#deepgram = openDeepgram({
-      opened: (requestId) => journal.write({ type: 'deepgram_open', call, request_id: requestId }),
-      failed: (reason) => journal.write({ type: 'deepgram_error', call, reason }),
-      speechStarted: (timestamp) =>
-        journal.write({ type: 'stt_speech_started', call, audio_at: timestamp, wall: this.#clock.wallAt(timestamp) }),
-      utteranceEnd: (lastWordEnd) => {
-        journal.write({ type: 'stt_utterance_end', call, last_word_end: lastWordEnd, wall: this.#clock.wallAt(lastWordEnd) });
-        this.#utterance(this.#assembler.onUtteranceEnd());
-      },
-      result: (result) => this.#result(result),
-    });
-    options.socket.on('message', (data, isBinary) => {
+  constructor(session: SessionOptions) {
+    this.#session = session;
+    const { journal, call, options, speech } = session;
+    journal.write({ type: 'socket_open', call, ...options, reply: session.reply.name });
+    const transcriberSettings = { hints: options.hints ? settings.hints : [], endpointingMs: options.endpointingMs };
+    const track = (name: string, primary: boolean) =>
+      new TranscriptionTrack({
+        factory: transcriber(name),
+        settings: transcriberSettings,
+        primary,
+        clock: this.#clock,
+        journal,
+        call,
+        ...(primary ? { onWords: (text: string) => this.#bargeIn(text), onUtterance: (u: TimedUtterance) => this.#utterance(u) } : {}),
+      });
+    this.#tracks = [track(options.stt, true), ...options.compare.filter((name) => name !== options.stt).map((name) => track(name, false))];
+
+    const prewarmStart = Date.now();
+    speech.prewarm?.().then(
+      () => journal.write({ type: 'speech_prewarm', call, ms: Date.now() - prewarmStart }),
+      (error: Error) => journal.write({ type: 'speech_prewarm_error', call, reason: error.message }),
+    );
+    if (options.bridge) {
+      for (const phrase of settings.bridgePhrases) {
+        speech.precache?.(phrase, options.voice).catch((error: Error) => journal.write({ type: 'precache_error', call, reason: error.message }));
+      }
+    }
+
+    session.socket.on('message', (data, isBinary) => {
       if (isBinary) this.#audio(data as Buffer);
       else journal.write({ type: 'socket_text', call, body: data.toString().slice(0, 500) });
     });
-    options.socket.on('close', (code) => {
-      this.#deepgram.close();
+    session.socket.on('close', (code) => {
+      for (const t of this.#tracks) t.close();
       journal.write({ type: 'socket_close', call, code, audio_seconds: this.#clock.seconds, exchanges: this.#exchanges });
     });
+  }
+
+  #context(exchange: number): SpeechContext {
+    const { call, socket, options } = this.#session;
+    return { call, socket, voice: options.voice, exchange };
   }
 
   #audio(frame: Buffer): void {
     const now = Date.now();
     this.#clock.push(frame.length, now);
-    this.#deepgram.send(frame);
+    for (const t of this.#tracks) t.send(frame);
     const watch = this.#onsetWatch;
     if (watch === null) return;
     if (now - watch.from > ONSET_WINDOW_MS) {
       this.#onsetWatch = null;
     } else if (frameDbfs(frame) > ONSET_DBFS) {
-      this.#options.journal.write({ type: 'ws_onset', call: this.#options.call, n: watch.n, onset_at: now, sent_at: watch.from });
+      this.#session.journal.write({ type: 'ws_onset', call: this.#session.call, n: watch.n, onset_at: now, sent_at: watch.from });
       this.#onsetWatch = null;
     }
   }
 
-  #result(result: DeepgramResult): void {
-    const alternative = result.channel.alternatives[0];
-    if (alternative?.transcript) {
-      const audioEnd = result.start + result.duration;
-      this.#options.journal.write({
-        type: 'stt',
-        call: this.#options.call,
-        kind: result.is_final ? 'final' : 'interim',
-        speech_final: result.speech_final,
-        audio_start: result.start,
-        audio_end: audioEnd,
-        audio_end_wall: this.#clock.wallAt(audioEnd),
-        last_word_end_wall: this.#clock.wallAt(alternative.words.at(-1)?.end ?? audioEnd),
-        confidence: alternative.confidence,
-        text: alternative.transcript,
-      });
-    }
-    this.#utterance(this.#assembler.onResult(result));
+  /** Volající mluví, zatímco mluví Bára: syntéza, která to umí, přestane; promluva se pak zpracuje. */
+  #bargeIn(heard: string): void {
+    const { speech, call, journal } = this.#session;
+    const now = Date.now();
+    if (speech.interrupt === undefined || now < this.#speakingFrom || now >= this.#speakingUntil) return;
+    const stopped = speech.interrupt(this.#context(this.#exchanges));
+    if (stopped === null) return;
+    journal.write({ type: 'barge_in', call, n: this.#exchanges, heard, speaking_from: this.#speakingFrom });
+    stopped.then(
+      (result) => journal.write({ type: 'barge_in_stopped', call, n: this.#exchanges, ms: Date.now() - now, ...result }),
+      (error: Error) => journal.write({ type: 'barge_in_error', call, reason: error.message }),
+    );
+    this.#speakingFrom = 0;
+    this.#speakingUntil = 0;
   }
 
-  #utterance(utterance: Utterance | null): void {
-    if (utterance === null) return;
-    const speechStartAt = this.#clock.wallAt(utterance.firstWordStart);
-    const speechEndAt = this.#clock.wallAt(utterance.lastWordEnd);
-    // Promluva začala, zatímco (podle odhadu) mluví Bára: může to být její ozvěna, neodpovídá se na ni.
-    if (speechStartAt !== null && speechStartAt >= this.#speakingFrom && speechStartAt < this.#speakingUntil) {
-      this.#options.journal.write({ type: 'ignored_overlap', call: this.#options.call, heard: utterance.text, speech_start_at: speechStartAt });
-      return;
-    }
+  #utterance(utterance: TimedUtterance): void {
+    const start = utterance.speechStartAt;
+    const overlap = start !== null && start >= this.#speakingFrom && start < this.#speakingUntil;
     const n = ++this.#exchanges;
-    this.#chain = this.#chain.then(() => this.#exchange(n, utterance, speechStartAt, speechEndAt));
+    this.#chain = this.#chain.then(() => this.#exchange(n, utterance, overlap));
   }
 
-  async #exchange(n: number, utterance: Utterance, speechStartAt: number | null, speechEndAt: number | null): Promise<void> {
-    const { reply, speech, socket, call, journal } = this.#options;
+  async #exchange(n: number, utterance: TimedUtterance, overlap: boolean): Promise<void> {
+    const { reply, speech, journal, options } = this.#session;
     this.#history.push({ role: 'user', content: utterance.text });
+    const phrases = settings.bridgePhrases;
     const outcome = await runExchange(
       {
         reply,
         speech,
         journal,
-        context: { call, socket },
+        context: this.#context(n),
+        bridge: options.bridge ? (phrases[(n - 1) % phrases.length] ?? null) : null,
         firstSpeechSent: (at) => {
           this.#speakingFrom = at;
           this.#speakingUntil = Number.MAX_SAFE_INTEGER;
           this.#onsetWatch = { n, from: at };
         },
       },
-      { n, utterance, speechStartAt, speechEndAt, history: [...this.#history] },
+      { n, utterance, overlap, history: [...this.#history] },
     );
-    this.#speakingUntil = outcome.speakingUntil;
+    // Po barge-in (okno vynulované) se okno neobnovuje: zbytek odpovědi se už nepřehrál.
+    if (this.#speakingUntil !== 0) this.#speakingUntil = outcome.speakingUntil;
     if (outcome.replyText === null) this.#history.pop();
     else this.#history.push({ role: 'assistant', content: outcome.replyText });
   }

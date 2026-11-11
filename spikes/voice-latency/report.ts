@@ -6,6 +6,7 @@ import { loadRows, type Row } from './src/report/load.ts';
 import { recordingGaps } from './src/report/recording-gaps.ts';
 import { segments, type ExchangeExtra } from './src/report/segments.ts';
 import { share, summarize } from './src/report/stats.ts';
+import { printSttComparison } from './src/report/stt-compare.ts';
 
 const rows = loadRows(process.argv.slice(2), settings.dataDir);
 const exchanges = rows.filter((row) => row.type === 'exchange');
@@ -26,7 +27,8 @@ function extra(exchange: Row): ExchangeExtra {
   return { truthEndAt: truth?.speech_end_at ?? null, wsOnsetAt: onset?.onset_at ?? null };
 }
 
-const groups = Map.groupBy(exchanges, (e) => `${String(e.call).startsWith('local-') ? 'lokálně' : 'hovor'} · ${e.mode} · ${e.speech}`);
+const where = (e: Row) => (String(e.call).startsWith('local-') ? 'lokálně' : 'hovor');
+const groups = Map.groupBy(exchanges, (e) => `${where(e)} · ${e.mode} · ${e.speech}${e.voice ? ` · ${e.voice}` : ''}`);
 console.log(`Výměn: ${exchanges.length}, hovorů: ${new Set(exchanges.map((e) => e.call)).size}\n`);
 
 for (const [group, items] of groups) {
@@ -41,7 +43,7 @@ for (const [group, items] of groups) {
   console.log(`podíl výměn s „konec řeči → talk přijat“ nad 0,5 s: ${share(totals, (v) => v > 500)}, nad 1,5 s: ${share(totals, (v) => v > 1500)}\n`);
 }
 
-const interims = rows.filter((row) => row.type === 'stt' && row.kind === 'interim' && typeof row.audio_end_wall === 'number');
+const interims = rows.filter((row) => row.type === 'stt' && row.primary !== false && row.kind === 'interim' && typeof row.audio_end_wall === 'number');
 const interimLag = summarize(interims.map((row) => row.at - row.audio_end_wall));
 console.log("* první hlasitý rámec po odeslání odpovědi: Bára, pokud ji WebSocket slyší, jinak volající nebo šum.\n");
 console.log(`Interim: ${interimLag.n} výsledků, zpoždění za zvukem medián ${fmt(interimLag.median)}, p90 ${fmt(interimLag.p90)}`);
@@ -65,16 +67,22 @@ if (recordings.length > 0) {
   console.log('Nahrávky: žádná stažená (po hovoru přijde webhook /recording).\n');
 }
 
-console.log('== Přepisy ==');
+printSttComparison(rows);
+
+console.log('== Výměny ==');
 for (const [call, items] of Map.groupBy(exchanges, (e) => String(e.call))) {
   console.log(`-- ${call}`);
   for (const e of items) {
     const truth = truthOf(e);
     if (truth) console.log(`   řečeno:   ${truth.text}`);
-    console.log(`${String(e.n).padStart(2)} slyšela:  ${e.heard}  [${e.trigger}, interim ${e.interim_count}]`);
+    const flags = [e.trigger, `interim ${e.interim_count}`, ...(e.overlap ? ['během řeči Báry'] : [])].join(', ');
+    console.log(`${String(e.n).padStart(2)} slyšela:  ${e.heard}  [${flags}]`);
     if (e.mode !== 'echo') console.log(`   Bára:     ${e.reply_text ?? `(chyba: ${e.error})`}`);
   }
   for (const ignored of rows.filter((r) => r.type === 'ignored_overlap' && r.call === call)) {
-    console.log(`   (přeskočeno, mluvila Bára): ${ignored.heard}`);
+    console.log(`   (zahozeno starou verzí, mluvila Bára): ${ignored.heard}`);
+  }
+  for (const barge of rows.filter((r) => r.type === 'barge_in' && r.call === call)) {
+    console.log(`   (barge-in ve výměně ${barge.n}, Bára zmlkla po ${barge.at - barge.speaking_from} ms): ${barge.heard}`);
   }
 }

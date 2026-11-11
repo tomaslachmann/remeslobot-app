@@ -1,23 +1,26 @@
-// Jedna výměna: promluva volajícího → odpověď (echo nebo model) → syntéza. Zapíše časové značky výměny.
-import type { Utterance } from '../conversation/utterance.ts';
+// Jedna výměna: promluva volajícího → (přemosťovací fráze) → odpověď (echo nebo model) → syntéza.
+// Zapíše časové značky výměny.
 import type { Journal } from '../metrics/journal.ts';
 import type { ReplyStrategy, ReplyUsage, Turn } from '../reply/reply.ts';
 import type { SpeechContext, SpeechOutput, SpeechTiming } from '../speech/speech.ts';
+import type { TimedUtterance } from './track.ts';
 
 export type ExchangeDeps = {
   reply: ReplyStrategy;
   speech: SpeechOutput;
   context: SpeechContext;
   journal: Journal;
+  /** Okamžitá fráze hned po konci řeči, než doběhne odpověď (`?bridge=1`); null = bez ní. */
+  bridge: string | null;
   /** Volá se s časem odeslání první věty do syntézy (hlídání ozvěny a nástupu zvuku). */
   firstSpeechSent(at: number): void;
 };
 
 export type ExchangeInput = {
   n: number;
-  utterance: Utterance;
-  speechStartAt: number | null;
-  speechEndAt: number | null;
+  utterance: TimedUtterance;
+  /** Promluva začala, zatímco mluvila Bára. */
+  overlap: boolean;
   history: readonly Turn[];
 };
 
@@ -31,14 +34,20 @@ export async function runExchange(deps: ExchangeDeps, input: ExchangeInput): Pro
   let speakChain: Promise<void> = Promise.resolve();
   const timings: SpeechTiming[] = [];
 
-  const speakSentence = async (text: string, at: number): Promise<void> => {
+  const speakSentence = async (text: string, at: number, bridge = false): Promise<void> => {
     try {
-      timings.push(await deps.speech.speak(text, deps.context));
+      const timing = await deps.speech.speak(text, deps.context);
+      timings.push(bridge ? { ...timing, bridge: true } : timing);
     } catch (error) {
       const now = Date.now();
       timings.push({ text, sent_at: at, responded_at: now, speaking_until: now, error: (error as Error).message });
     }
   };
+
+  if (deps.bridge !== null) {
+    deps.firstSpeechSent(replySentAt);
+    speakChain = speakSentence(deps.bridge, replySentAt, true);
+  }
 
   let replyText: string | null = null;
   let usage: ReplyUsage | null = null;
@@ -51,7 +60,7 @@ export async function runExchange(deps: ExchangeDeps, input: ExchangeInput): Pro
       sentence(text, at) {
         if (firstSentenceAt === null) {
           firstSentenceAt = at;
-          deps.firstSpeechSent(at);
+          if (deps.bridge === null) deps.firstSpeechSent(at);
         }
         speakChain = speakChain.then(() => speakSentence(text, at));
       },
@@ -70,10 +79,13 @@ export async function runExchange(deps: ExchangeDeps, input: ExchangeInput): Pro
     n: input.n,
     mode: deps.reply.name,
     speech: deps.speech.name,
+    voice: deps.context.voice,
     heard: utterance.text,
     trigger: utterance.trigger,
-    speech_start_at: input.speechStartAt,
-    speech_end_at: input.speechEndAt,
+    overlap: input.overlap,
+    bridge: deps.bridge,
+    speech_start_at: utterance.speechStartAt,
+    speech_end_at: utterance.speechEndAt,
     final_at: utterance.finalAt,
     first_interim_at: utterance.firstInterimAt,
     interim_count: utterance.interimCount,

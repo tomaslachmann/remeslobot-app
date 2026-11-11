@@ -1,7 +1,8 @@
 // Testovací klient místo Vonage: pošle do /socket stejné zprávy jako Vonage (websocket:connected
 // a binární L16 16 kHz po 640 B / 20 ms v reálném čase) a mezi větami ticho, ať Deepgram pozná konec.
 // Skutečný konec řeči (poslední hlasitý rámec) zapíše jako `truth` do deníku pro srovnání s Deepgramem.
-// Použití: node tools/ws-client.ts [mode=echo] [speech=none] [ticho mezi větami v ms=3000]
+// Použití: node tools/ws-client.ts ["mode=echo&speech=none&stt=deepgram&compare=azure"] [ticho mezi větami v ms=3000]
+// (volby jako v answer_url). Krátké ticho (např. 1500) pustí další větu do řeči Báry a vyzkouší barge-in.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import WebSocket from 'ws';
@@ -9,17 +10,20 @@ import { frameDbfs } from '../src/audio/clock.ts';
 import { settings } from '../src/config/settings.ts';
 import { openJournal } from '../src/metrics/journal.ts';
 
-const [mode = 'echo', speech = 'none', gapArg = '3000'] = process.argv.slice(2);
+const [query = 'mode=echo&speech=none', gapArg = '3000'] = process.argv.slice(2);
+const params = new URLSearchParams(query);
 const FRAME = 640;
-const call = `local-${mode}-${Date.now()}`;
+const call = `local-${params.get('mode') ?? 'echo'}-${Date.now()}`;
+params.set('call', call);
 const journal = openJournal();
 const dir = join(settings.dataDir, 'samples');
 const samples = readdirSync(dir).filter((file) => file.endsWith('.raw')).sort();
 
-const socket = new WebSocket(`ws://${settings.host}:${settings.port}/socket?call=${call}&mode=${mode}&speech=${speech}`);
+const socket = new WebSocket(`ws://${settings.host}:${settings.port}/socket?${params}`);
 let firstReturnedAudio: number | null = null;
 socket.on('message', (data, isBinary) => {
   if (isBinary && firstReturnedAudio === null) firstReturnedAudio = Date.now();
+  if (!isBinary) journal.write({ type: 'client_text', call, body: data.toString().slice(0, 200) });
 });
 await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
 socket.send(JSON.stringify({ event: 'websocket:connected', 'content-type': 'audio/l16;rate=16000' }));

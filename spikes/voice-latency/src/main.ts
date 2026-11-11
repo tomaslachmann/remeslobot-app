@@ -1,9 +1,11 @@
 // Spike #18: telefonní hovor s Bárou a měření latence.
-// Spuštění: node src/main.ts  (127.0.0.1:8788; VOICE_MODE=echo|model, VOICE_SPEECH=talk|socket|none)
-// Režim i syntézu jde přepnout i v answer_url: …/answer?mode=model&speech=talk
+// Spuštění: node src/main.ts  (127.0.0.1:8788). Volby hovoru v answer_url (výchozí v config/settings.ts):
+//   mode=echo|model  speech=talk|azure|openai|socket|none  voice=<hlas syntézy>
+//   stt=deepgram|azure|openai|openai-live  compare=<další přepisy čárkou>  hints=1  endpointing=<ms>  bridge=1
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { CallSession } from './call/call-session.ts';
+import { callOptions } from './call/options.ts';
 import { settings } from './config/settings.ts';
 import { routes } from './http/routes.ts';
 import { openJournal } from './metrics/journal.ts';
@@ -11,6 +13,9 @@ import { replyStrategy } from './reply/registry.ts';
 import { speechOutput } from './speech/registry.ts';
 
 const journal = openJournal();
+// Spike běží bez dozoru během hovorů: chyba jednoho hovoru nesmí shodit server.
+process.on('uncaughtException', (error) => journal.write({ type: 'uncaught', reason: error.message, stack: error.stack?.slice(0, 500) }));
+process.on('unhandledRejection', (error) => journal.write({ type: 'uncaught', reason: String(error) }));
 const server = createServer((request, response) => {
   routes(journal)(request, response).catch((error: Error) => {
     journal.write({ type: 'http_error', url: request.url, reason: error.message });
@@ -28,11 +33,13 @@ server.on('upgrade', (request, socket, head) => {
   sockets.handleUpgrade(request, socket, head, (ws) => {
     const call = url.searchParams.get('call') || null;
     try {
+      const options = callOptions(url.searchParams);
       new CallSession({
         socket: ws,
         call,
-        reply: replyStrategy(url.searchParams.get('mode') ?? settings.mode),
-        speech: speechOutput(url.searchParams.get('speech') ?? settings.speech),
+        options,
+        reply: replyStrategy(options.mode),
+        speech: speechOutput(options.speech),
         journal,
       });
     } catch (error) {

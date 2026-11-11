@@ -3,7 +3,14 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 
-export type SecretName = 'VONAGE_APPLICATION_ID' | 'VONAGE_PRIVATE_KEY_PATH' | 'DEEPGRAM_API_KEY' | 'ANTHROPIC_API_KEY';
+export type SecretName =
+  | 'VONAGE_APPLICATION_ID'
+  | 'VONAGE_PRIVATE_KEY_PATH'
+  | 'DEEPGRAM_API_KEY'
+  | 'ANTHROPIC_API_KEY'
+  | 'AZURE_SPEECH_KEY'
+  | 'AZURE_SPEECH_REGION'
+  | 'OPENAI_API_KEY';
 
 const DEFAULT_ENV_FILE = '/Users/tomaslachmann/Desktop/work/Personal/Standaweb/apps/api/.env';
 const cache = new Map<SecretName, string>();

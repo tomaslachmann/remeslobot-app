@@ -13,6 +13,7 @@
     "report": "node --no-warnings report.ts"
   },
   "dependencies": {
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

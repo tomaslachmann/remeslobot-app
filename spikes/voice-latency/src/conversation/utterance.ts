@@ -1,13 +1,13 @@
-// Skládá promluvu z finálních výsledků Deepgramu. Konec promluvy = `speech_final` (endpointing),
-// záloha = `UtteranceEnd` (pro hlučné linky, kde endpointing nepřijde).
-import type { DeepgramResult } from '../stt/deepgram.ts';
+// Skládá promluvu z finálních výsledků přepisu. Konec promluvy = konec podle poskytovatele
+// (endOfUtterance), záloha = utteranceEnd (Deepgram UtteranceEnd pro hlučné linky).
+import type { TranscriptEvent } from '../stt/transcriber.ts';
 
 export type Utterance = {
   text: string;
   /** Začátek prvního a konec posledního slova v sekundách audia. */
   firstWordStart: number;
   lastWordEnd: number;
-  trigger: 'speech_final' | 'utterance_end';
+  trigger: 'end_of_utterance' | 'utterance_end';
   finalAt: number;
   /** Kdy přišel první interim výsledek této promluvy. */
   firstInterimAt: number | null;
@@ -21,23 +21,17 @@ export class UtteranceAssembler {
   #firstInterimAt: number | null = null;
   #interimCount = 0;
 
-  /** Vrátí hotovou promluvu, pokud tímto výsledkem skončila. */
-  onResult(result: DeepgramResult, at = Date.now()): Utterance | null {
-    const alternative = result.channel.alternatives[0];
-    const words = alternative?.words ?? [];
-    if (!result.is_final) {
-      if (alternative?.transcript) {
-        this.#firstInterimAt ??= at;
-        this.#interimCount++;
-      }
+  /** Vrátí hotovou promluvu, pokud touto událostí skončila. */
+  onTranscript(event: TranscriptEvent, at = Date.now()): Utterance | null {
+    if (event.kind === 'interim') {
+      this.#firstInterimAt ??= at;
+      this.#interimCount++;
       return null;
     }
-    if (alternative?.transcript) {
-      this.#parts.push(alternative.transcript);
-      this.#firstWordStart ??= words[0]?.start ?? result.start;
-      this.#lastWordEnd = words.at(-1)?.end ?? result.start + result.duration;
-    }
-    return result.speech_final ? this.#flush('speech_final', at) : null;
+    this.#parts.push(event.text);
+    this.#firstWordStart ??= event.start;
+    this.#lastWordEnd = event.end;
+    return event.endOfUtterance ? this.#flush('end_of_utterance', at) : null;
   }
 
   onUtteranceEnd(at = Date.now()): Utterance | null {

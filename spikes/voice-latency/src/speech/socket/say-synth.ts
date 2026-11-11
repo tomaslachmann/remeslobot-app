@@ -1,18 +1,16 @@
-// Zástupná syntéza pro variantu B: macOS `say -v Zuzana` přímo do L16 16 kHz.
-// Skutečná varianta B potřebuje cloudové TTS (Azure Speech nebo ElevenLabs); klíč v .env zatím není.
-// Výměna = jiná funkce stejného tvaru (text → PCM L16 16 kHz mono), viz Synthesizer.
+// Lokální syntéza macOS `say -v Zuzana` do L16 16 kHz: vzorky pro testy a srovnávací varianta B bez cloudu.
 import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { parseWav } from '../../audio/wav.ts';
-
-export type Synthesizer = (text: string) => Promise<Buffer>;
+import type { Synthesizer } from './synthesizer.ts';
 
 const run = promisify(execFile);
 
-export const saySynth: Synthesizer = async (text) => {
+/** Celá věta jako PCM (pro vzorky). */
+export async function sayPcm(text: string): Promise<Buffer> {
   const dir = mkdtempSync(join(tmpdir(), 'bara-say-'));
   const file = join(dir, 'out.wav');
   try {
@@ -21,4 +19,10 @@ export const saySynth: Synthesizer = async (text) => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+export const saySynth: Synthesizer = {
+  async *stream(text) {
+    yield await sayPcm(text);
+  },
 };

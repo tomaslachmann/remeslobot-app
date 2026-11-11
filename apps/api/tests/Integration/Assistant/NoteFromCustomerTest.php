@@ -21,7 +21,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * `relay_customer_note(text)` (rozhodnutí manažera G3 k #345, návrh §4.1): z volání v tahu
+ * `relay_customer_note(text, about_money)` (rozhodnutí manažera G3 k #345, návrh §4.1): z volání v tahu
  * zákazníka vznikne otázka řemeslníkovi se slovy zákazníka a původem „od zákazníka“, Zapamatovat /
  * Zahodit, k subjektu tahu. Do paměti se nic nezapíše bez řemeslníka.
  *

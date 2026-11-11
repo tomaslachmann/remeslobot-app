@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
-import type { RecordRow } from '../../../records/recordSource';
-import type { RecordsState } from '../../../records/useRecords';
+import { memoryRecords as records, memoryRow as memory } from '../../../records/memories/memoryFixtures';
 import { OpenChapterCard, type OpenChapterProps } from './PersonChapters';
 import { PersonDetailView } from './PersonDetailScreen';
 import type { Person, PersonState } from './usePerson';
 
 /**
  * Detail člověka (#288, návrh 11b) nad daty v paměti, bez serveru a navigace: hlavička s avatarem,
- * „Do místnosti“, kapitoly (rozdělaná s kroky, hotové sbalené) a „Co si pamatuju“. Zavolat, shrnutí
+ * „Do místnosti“, kapitoly (rozdělaná s kroky, hotové sbalené) a „Co si pamatuju“ s tím, kdo to
+ * Báře řekl, a prošlou pamětí. Zavolat, shrnutí
  * hotové kapitoly s penězi a dotaz na Báru z návrhu přijdou se svými tickety (hlášení k #288).
  */
 const noop = () => undefined;
@@ -42,25 +42,18 @@ const visits = [
 /** Rozdělaná kapitola s návštěvami z paměti místo detailu zakázky ze serveru. */
 const StoryOpenChapter = (props: OpenChapterProps) => <OpenChapterCard {...props} visits={visits} />;
 
-const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin, job: null });
-
 const remembered = [
+  memory(4, 'Do pátku je na chalupě.', 'said', '2026-11-03T09:00:00+01:00', { author: { you: false, name: 'Pavel', gender: 'male' }, valid_until: '2026-11-07T18:00:00+01:00' }),
   memory(3, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00'),
   memory(2, 'Platí vždycky hned, převodem.', 'observed', '2025-06-02T10:00:00+02:00'),
-  memory(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00'),
+  memory(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null, gender: null } }),
 ];
 
-const records = (rows: readonly RecordRow[] | null, extra: Partial<RecordsState> = {}): RecordsState => ({
-  rows,
-  count: rows?.length ?? null,
-  loading: false,
-  failure: null,
-  retry: noop,
-  hasMore: false,
-  moreFailed: false,
-  loadMore: noop,
-  ...extra,
-});
+/** Paměť od kolegyně a vlastní paměť řemeslnice: účty mají ženský rod, proto „řekla“ (#992). */
+const toldByWomen = [
+  memory(2, 'Do pátku je na chalupě.', 'said', '2026-11-03T09:00:00+01:00', { author: { you: false, name: 'Jana', gender: 'female' } }),
+  memory(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null, gender: 'female' } }),
+];
 
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<PersonState>;
 
@@ -86,6 +79,7 @@ type Story = StoryObj<typeof meta>;
 export const Customer: Story = { name: 'Zákaznice s kapitolami a pamětí' };
 export const ManyJobs: Story = { name: 'Víc zakázek, než server poslal', args: { state: { ...settled, data: { ...horakova, jobs_count: 12 } } } };
 export const MoreMemories: Story = { name: 'Paměť na víc stránek', args: { memories: records(remembered, { hasMore: true }) } };
+export const ToldByWomen: Story = { name: 'Paměť od kolegyně a řemeslnice', args: { memories: records(toldByWomen) } };
 export const NoRoom: Story = { name: 'Ještě nenapsal', args: { state: { ...settled, data: { ...horakova, room_id: null } } } };
 export const Nameless: Story = {
   name: 'Bez jména, bez zakázek a bez paměti',

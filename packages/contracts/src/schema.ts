@@ -1007,6 +1007,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountGender
+         * @description Rod účtu: v jakém rodě aplikace o členovi firmy mluví („řekla Jana“, „řekla jsi“). Kód ho ze jména neodvozuje (ADR 0041); účet bez rodu nemá žádný a mluví se o něm jako dosud („řekl“).
+         * @enum {string}
+         */
+        AccountGender: "female" | "male";
+        /**
          * AnswerRequest
          * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
          *     nebo odpověď vlastními slovy v poli `free_text_field`. Co je platná odpověď, rozhodne druh
@@ -1389,6 +1395,25 @@ export interface components {
                 quoted_at: string | null;
                 muted: boolean;
             } | null;
+            /**
+             * @description Jen u paměti, ostatní druhy pole nemají. `author` je, kdo z firmy to Báře řekl
+             *     (zakladatel 11. 11. 2026: „Ano, jménem“): `you` je ten, kdo čte (řekl to sám, nebo je
+             *     to paměť o něm), jinak je v `name` jméno kolegy; `null`, když se neví, kdo to byl.
+             *     `gender` je rod autora (u `you` toho, kdo čte), podle kterého aplikace řekne „řekla“
+             *     (#992); `null`, když ho účet nemá, a mluví se o něm jako dosud.
+             *     U jiného původu než `said` to Báře nikdo neřekl: je to člen, v jehož rozhovoru si toho
+             *     všimla, nebo který poznámku od zákazníka potvrdil.
+             *     `valid_until` je okamžik, kdy paměť přestala nebo přestane platit (`null` bez omezení);
+             *     prošlou Bára dál drží a aplikace u ní řekne, že už neplatí.
+             */
+            memory?: {
+                author: {
+                    you: boolean;
+                    name: string | null;
+                    gender: components["schemas"]["AccountGender"] | null;
+                } | null;
+                valid_until: string | null;
+            };
         };
         /** DrawerResource */
         DrawerResource: {

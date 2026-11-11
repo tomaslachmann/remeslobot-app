@@ -156,7 +156,9 @@ it('filtruje podle toho, o kom nebo o čem paměť je, co je zač a kdy si ji B�
         ->and(memoryTexts(memoriesFound($scene, 'klíče rohožka', ['person_id' => $scene->customerId])))->toBe(['Klíče jsou pod rohožkou.'])
         ->and(memoriesFound($scene, 'klíče rohožka', ['person_id' => $other->customerId])->count)->toBe(0)
         ->and(memoryTexts(memoriesListed($scene, ['person_id' => $scene->customerId, 'subject' => 'person'])))->toBe(['Zvonit dvakrát.'])
-        ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId])))->toBe(['Klíče jsou pod rohožkou.'])
+        // K zakázce patří i to, co Bára ví o jejím zákazníkovi, stejně jako se jí to u zakázky vybaví.
+        ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId])))->toBe(['Klíče jsou pod rohožkou.', 'Zvonit dvakrát.'])
+        ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId, 'subject' => 'job'])))->toBe(['Klíče jsou pod rohožkou.'])
         ->and(memoryTexts(memoriesListed($scene, ['subject' => 'tradesman'])))->toBe(['Kolínko je přechodová lišta.'])
         ->and(memoryTexts(memoriesListed($scene, ['subject' => 'none'])))->toBe(['Materiál bereme u Hornbachu.'])
         ->and(memoriesListed($scene, ['subject' => 'person'])->count)->toBe(2)
@@ -272,10 +274,14 @@ it('paměť firmy B hledaná z firmy A se nenajde a read vrátí null', function
     $b = Appointments::scene(Companies::create('Novák instalace'), '777999888');
     Memories::remember($a->company, 'U Svobodů tekl kotel.');
     $foreign = Memories::id(Memories::remember($b->company, 'U Malých tekl kotel.', 'person', $b->customerId));
+    Memories::remember($b->company, 'Klíče jsou u sousedů.', 'job', $b->jobId);
 
     expect(memoryTexts(memoriesFound($a, 'kotel')))->toBe(['U Svobodů tekl kotel.'])
         ->and(memoriesListed($a)->count)->toBe(1)
         ->and(memoriesListed($a, ['person_id' => $b->customerId])->count)->toBe(0)
+        // Zakázka cizí firmy nepropustí ani ji, ani jejího zákazníka.
+        ->and(memoriesListed($a, ['job_id' => $b->jobId])->count)->toBe(0)
+        ->and(memoryTexts(memoriesListed($b, ['job_id' => $b->jobId])))->toBe(['Klíče jsou u sousedů.', 'U Malých tekl kotel.'])
         ->and(memoryRead($a, $foreign))->toBeNull()
         ->and(memoryRead($b, $foreign)['text'] ?? null)->toBe('U Malých tekl kotel.');
 });

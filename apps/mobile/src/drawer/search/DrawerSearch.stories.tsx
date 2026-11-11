@@ -10,13 +10,30 @@ import type { DrawerSearch, DrawerSearchState } from './result/useDrawerSearch';
 /**
  * Výsledek hledání v šuplíku (#849, návrh 12 a 11i) nad daty v paměti, bez serveru a navigace:
  * Bára hledá, odpověděla větou se záznamy, nic nenašla, nedohledala to, načítání a chyba. Do lišty
- * jde psát; odeslání tu nic nespustí. Řádek zakázky je tlačítko a nese slovo stavu, detail ale
- * otevírá až navigace; člověk, doklad a záznam druhu, který aplikace nezná, se jen čtou (#288, #292).
+ * jde psát; odeslání tu nic nespustí. Zakázka je stejná karta jako v přihrádce Zakázky (#986):
+ * věta stavu, průběh i ztlumení z doby odpovědi; karta je tlačítko, detail ale otevírá až navigace.
+ * Doklad a záznam druhu, který aplikace nezná, se jen čtou (#288, #292).
  * Křížek v liště hledání zruší; zrušené hledání má jen otázku a lištu v klidu, nepovedené zrušení řekne lišta.
  */
 const noop = () => undefined;
 
-const record = (address: string, title: string, subtitle: string | null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status, initial: null, origin: null, job: null });
+/** Dnešek firmy v příbězích: úterý 10. 11. 2026. */
+const TODAY = '2026-11-10';
+
+const record = (address: string, title: string, subtitle: string | null, status: string | null = null, job: RecordRow['job'] = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status, initial: null, origin: null, job });
+
+type Glance = NonNullable<RecordRow['job']>;
+
+/** Zakázka Nováka, jak ji Bára četla při odpovědi; `rest` mění větu stavu, průběh a ztlumení. */
+const novakJob = (rest: Partial<Glance> = {}): Glance => ({
+  customer: { address: 'people/7', name: 'Pavel Novák', short_name: 'Novák', initial: 'N', name_forms: { genitive: 'Nováka', dative: 'Novákovi', accusative: 'Nováka', instrumental: 'Novákem' } },
+  sentence: null,
+  progress: null,
+  quoted_at: null,
+  muted: false,
+  ...rest,
+});
+const terrace = record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress', novakJob({ progress: { day: 2, days: 3, next_at: '2026-11-11T07:30:00+01:00' } }));
 
 const asked: DrawerSearch = { id: 'storybook', question: 'Novák faktury', section: 'documents', state: 'searching', status_text: null, answer: null };
 const answered: DrawerSearch = {
@@ -37,7 +54,7 @@ function Result({ state, failure = null, cancelFailure = null }: { state: Drawer
 
   const cancel: DrawerSearchCancel = { run: noop, disabled: false, failure: cancelFailure };
 
-  return <DrawerSearchView state={state} question={question} cancel={cancel} onBack={noop} onOpenRecord={noop} />;
+  return <DrawerSearchView state={state} today={TODAY} question={question} cancel={cancel} onBack={noop} onOpenRecord={noop} />;
 }
 
 const meta = {
@@ -66,7 +83,29 @@ export const AcrossKinds: Story = {
       state: 'done',
       answer: {
         sentence: 'U Nováka děláš terasu, je rozdělaná. Poslední faktura je po splatnosti.',
-        records: [record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress'), record('people/7', 'Pavel Novák', 'Petřiny'), record('documents/41', '2026-041', '8. 10. 2026'), record('warehouse/2', 'Prkna modřín', '14 m²')],
+        records: [terrace, record('people/7', 'Pavel Novák', 'Petřiny'), record('documents/41', '2026-041', '8. 10. 2026'), record('warehouse/2', 'Prkna modřín', '14 m²')],
+      },
+    }),
+  },
+};
+export const Jobs: Story = {
+  name: 'Zakázky jako karty',
+  args: {
+    state: shown({
+      ...asked,
+      question: 'co mám u Nováka rozdělané',
+      section: 'jobs',
+      state: 'done',
+      answer: {
+        sentence: 'U Nováka máš šest zakázek. Terasu děláš, podlaha v chodbě čeká na tebe a na plot ti pořád neodpověděl.',
+        records: [
+          terrace,
+          record('jobs/4', 'Podlaha v chodbě', 'Novák', 'agreed', novakJob({ sentence: 'waiting_on_you', progress: { day: 0, days: 3, next_at: '2026-11-12T08:00:00+01:00' } })),
+          record('jobs/5', 'Plot', 'Novák', 'quoted', novakJob({ sentence: 'waiting_on_customer', quoted_at: '2026-10-22T09:00:00+02:00', muted: true })),
+          record('jobs/6', 'Kuchyň', 'Novák, Petřiny', 'enquiry', novakJob({ sentence: 'proposed' })),
+          record('jobs/7', 'Koupelna', 'Novák', 'completed', novakJob()),
+          record('jobs/8', 'Schody', 'Novák', 'quoted', null),
+        ],
       },
     }),
   },

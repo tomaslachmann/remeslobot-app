@@ -131,6 +131,16 @@ it('příznak peněz je v obsahu otázky i ve vstupu příkazu jen true, nebo fa
     'jednička' => [1],
 ]);
 
+it('vstup příkazu s příznakem true, false, nebo bez něj (poznámka položená před #989) projde', function (array $flag) {
+    ['room' => $room] = noteMoneyFirm();
+
+    expect(fn () => app(RememberCustomerNoteCommand::class)->validate(['text' => NOTE_MONEY, ...$flag], new SubjectRef(RoomSubject::NAME, $room)))->not->toThrow(Rejection::class);
+})->with([
+    'true' => [['about_money' => true]],
+    'false' => [['about_money' => false]],
+    'bez pole' => [[]],
+]);
+
 it('po zapomenutí paměti z poznámky o penězích zmizí slova zákazníka, příznak v otázce zůstane', function () {
     ['firm' => $firm, 'owner' => $owner, 'room' => $room] = noteMoneyFirm();
     $question = noteMoneyRemembered($firm, $room, NOTE_MONEY, ['about_money' => true], $owner);

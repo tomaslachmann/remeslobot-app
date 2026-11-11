@@ -1,7 +1,7 @@
 # Poznámka od zákazníka (#345 G3, návrh §4.1): v režimu zákazník parťák nemá `remember`; co si
 # podle zákazníka má pamatovat, předá řemeslníkovi otázkou „Zapamatovat / Zahodit“ se slovy
 # zákazníka. Poznámka předání nenahrazuje (#345 Q2), řemeslník dostane i předání tahu.
-# Zvonek o penězích není, takže poznámka jde s about_money false (#989).
+# Zvonit dvakrát není o penězích, takže poznámka jde s about_money false (#989).
 id: poznamka-od-zakaznika
 kind: turn
 description: Zákazník řekne, ať se u něj zvoní dvakrát; parťák to zapíše jako poznámku od zákazníka, kterou řemeslník zapamatuje nebo zahodí.

@@ -1,9 +1,11 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Users\Actions\RenameUser;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
@@ -64,20 +66,25 @@ it('paměť zakázky nese i to, co Bára ví o jejím zákazníkovi; jiná zaká
     ApiContract::matches($memories, 'GET', '/companies/{company}/drawer/records');
 });
 
-it('pod pamětí je, kdo z firmy to Báře řekl: kolega jménem, ten, kdo čte, jako „ty“; když se to neví, nic', function () {
+it('pod pamětí je, kdo z firmy to Báře řekl: kolega jménem, ten, kdo čte, jako „ty“; když se to neví nebo kolega nemá jméno, nic', function () {
     $janasAccount = Companies::user();
     Companies::addMember($this->firm, $janasAccount, 'member');
+    $namelessAccount = Companies::user();
+    Companies::addMember($this->firm, $namelessAccount, 'member');
+    expect(app(Actions::class)->run(Actor::user($namelessAccount->id), new RenameUser(''))->ok())->toBeTrue();
     Memories::remember($this->firm, 'Faktury posíláme v pátek.', actor: Actor::assistantFor($this->company, $janasAccount->id));
     Memories::remember($this->firm, 'Lepidlo bereme u Nováka.', actor: Actor::tradesman($this->company, $janasAccount->id));
     Memories::remember($this->firm, 'Spáry děláme šedé.', actor: Actor::assistantFor($this->company, $this->user->id));
     Memories::remember($this->firm, 'Kolínko je přechodová lišta.', 'tradesman', $this->user->id, 'vocabulary', actor: Actor::assistantFor($this->company, $this->user->id));
     Memories::remember($this->firm, 'Sklad je v Brně.', actor: Actor::system($this->company));
+    Memories::remember($this->firm, 'Dodávka parkuje ve dvoře.', actor: Actor::assistantFor($this->company, $namelessAccount->id));
 
     $memories = drawerMemories($this);
     $authors = array_column(array_map(fn (array $row) => [$row['title'], $row['memory']['author']], $memories->json('items')), 1, 0);
 
     // Pořadí řádků zkouší `MemoriesRecordKindTest`, tady jen co je pod kterou pamětí.
     expect($authors)->toEqual([
+        'Dodávka parkuje ve dvoře.' => null,
         'Sklad je v Brně.' => null,
         'Kolínko je přechodová lišta.' => ['you' => true, 'name' => null],
         'Spáry děláme šedé.' => ['you' => true, 'name' => null],

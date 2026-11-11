@@ -64,6 +64,8 @@ final class DrawerRecordRowResource extends JsonResource
              * Jen u paměti, ostatní druhy pole nemají. `author` je, kdo z firmy to Báře řekl
              * (zakladatel 11. 11. 2026: „Ano, jménem“): `you` je ten, kdo čte (řekl to sám, nebo je
              * to paměť o něm), jinak je v `name` jméno kolegy; `null`, když se neví, kdo to byl.
+             * U jiného původu než `said` to Báře nikdo neřekl: je to člen, v jehož rozhovoru si toho
+             * všimla, nebo který poznámku od zákazníka potvrdil.
              * `valid_until` je okamžik, kdy paměť přestala nebo přestane platit (`null` bez omezení);
              * prošlou Bára dál drží a aplikace u ní řekne, že už neplatí.
              *

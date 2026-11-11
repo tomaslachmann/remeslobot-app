@@ -4564,7 +4564,7 @@
                     },
                     "memory": {
                         "type": "object",
-                        "description": "Jen u pam\u011bti, ostatn\u00ed druhy pole nemaj\u00ed. `author` je, kdo z firmy to B\u00e1\u0159e \u0159ekl\n(zakladatel 11. 11. 2026: \u201eAno, jm\u00e9nem\u201c): `you` je ten, kdo \u010dte (\u0159ekl to s\u00e1m, nebo je\nto pam\u011b\u0165 o n\u011bm), jinak je v `name` jm\u00e9no kolegy; `null`, kdy\u017e se nev\u00ed, kdo to byl.\n`valid_until` je okam\u017eik, kdy pam\u011b\u0165 p\u0159estala nebo p\u0159estane platit (`null` bez omezen\u00ed);\npro\u0161lou B\u00e1ra d\u00e1l dr\u017e\u00ed a aplikace u n\u00ed \u0159ekne, \u017ee u\u017e neplat\u00ed.",
+                        "description": "Jen u pam\u011bti, ostatn\u00ed druhy pole nemaj\u00ed. `author` je, kdo z firmy to B\u00e1\u0159e \u0159ekl\n(zakladatel 11. 11. 2026: \u201eAno, jm\u00e9nem\u201c): `you` je ten, kdo \u010dte (\u0159ekl to s\u00e1m, nebo je\nto pam\u011b\u0165 o n\u011bm), jinak je v `name` jm\u00e9no kolegy; `null`, kdy\u017e se nev\u00ed, kdo to byl.\nU jin\u00e9ho p\u016fvodu ne\u017e `said` to B\u00e1\u0159e nikdo ne\u0159ekl: je to \u010dlen, v jeho\u017e rozhovoru si toho\nv\u0161imla, nebo kter\u00fd pozn\u00e1mku od z\u00e1kazn\u00edka potvrdil.\n`valid_until` je okam\u017eik, kdy pam\u011b\u0165 p\u0159estala nebo p\u0159estane platit (`null` bez omezen\u00ed);\npro\u0161lou B\u00e1ra d\u00e1l dr\u017e\u00ed a aplikace u n\u00ed \u0159ekne, \u017ee u\u017e neplat\u00ed.",
                         "properties": {
                             "author": {
                                 "type": [

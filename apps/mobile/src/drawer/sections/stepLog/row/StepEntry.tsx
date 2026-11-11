@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { clockOf } from '@/conversation/blocks/calendar/calendarDates';
 import { StepLogRow } from '@/ui/drawer/stepLog/StepLogRow';
@@ -29,7 +30,7 @@ type Props = {
 /**
  * Jeden krok deníku firmy `companyId` s vrácením. „Vrátit“ je jen u zprávy, která ještě nedošla
  * k zákazníkovi: server pošle `undo_until` a tlačítko zmizí, jakmile uplyne (hodiny telefonu se
- * můžou lišit, konečné slovo má server). Když vrácení neprojde, řekne to věta přímo pod krokem;
+ * můžou lišit, konečné slovo má server), a deník se jednou načte znovu, ať řádek neříká „čeká na odeslání“. Když vrácení neprojde, řekne to věta přímo pod krokem;
  * zůstane, i když se seznam mezitím obnoví.
  */
 export function StepEntry({ companyId, step, onOpen }: Props) {
@@ -37,7 +38,18 @@ export function StepEntry({ companyId, step, onOpen }: Props) {
   const undo = useUndoStep(companyId);
   const deadline = Date.parse(message?.undo_until ?? '');
   const { remaining } = useCountdown(Number.isNaN(deadline) ? 0 : (deadline - Date.now()) / 1000);
-  const undoable = message !== null && message.undo_until !== null && (remaining > 0 || undo.running);
+  const counting = useRef(false);
+  const stillQueued = message !== null && message.undo_until !== null;
+  // Odpočet doběhl: server už stav možná změnil, deník se načte jednou znovu. Další obnovení
+  // nepřijde, ani když zpráva zůstane stejná (odpočet už neběží).
+  useEffect(() => {
+    if (remaining > 0) counting.current = true;
+    else if (counting.current) {
+      counting.current = false;
+      if (stillQueued) void undo.refresh();
+    }
+  }, [remaining, stillQueued, undo]);
+  const undoable = stillQueued && (remaining > 0 || undo.running);
 
   return <StepEntryView step={step} onOpen={() => onOpen(step)} failure={undo.failure} {...(undoable ? { onUndo: () => undo.run(message) } : {})} />;
 }

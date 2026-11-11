@@ -11,7 +11,7 @@ import type { DrawerStep } from '../useSteps';
 type StepMessage = Pick<NonNullable<DrawerStep['message']>, 'id' | 'room_id'>;
 
 /** Vrácení zprávy jednoho kroku: spustit, běží, a proč neprošlo (věta pro řemeslníka, nebo `null`). */
-export type StepUndo = { readonly run: (message: StepMessage) => void; readonly running: boolean; readonly failure: string | null };
+export type StepUndo = { readonly run: (message: StepMessage) => void; readonly running: boolean; readonly failure: string | null; readonly refresh: () => Promise<void> };
 
 /**
  * Vrácení zprávy, kterou krok nese, tímtéž příkazem jako v místnosti (`POST …/messages/{message}/undo`,
@@ -44,6 +44,7 @@ export function useUndoStep(companyId: string): StepUndo {
         },
       }),
     running: isPending,
+    refresh,
     failure: refused === null ? null : (stepLogTexts.undoRefused[refused.code ?? ''] ?? refused.message),
   };
 }

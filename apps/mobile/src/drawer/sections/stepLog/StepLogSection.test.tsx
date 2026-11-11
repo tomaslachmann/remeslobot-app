@@ -141,14 +141,29 @@ it.each([
   expect(buttonNamed(screen, UNDO) !== undefined).toBe(undoable);
 });
 
-it('„Vrátit“ zmizí, jakmile okno na vrácení uplyne, i když se deník nenačte znovu', async () => {
-  const { screen, read } = await openLog(serving([queuedReply({ undo_until: new Date(Date.now() + 1200).toISOString() })]));
+it('když okno na vrácení uplyne, „Vrátit“ zmizí a deník se jednou načte znovu, ať řádek ukáže, co se se zprávou stalo', async () => {
+  let elapsed = false;
+  const { screen, read } = await openLog(() => ({ status: 200, body: page([elapsed ? queuedReply({ status: 'sent', undo_until: null }) : queuedReply({ undo_until: new Date(Date.now() + 1200).toISOString() })]) }));
   expect(buttonNamed(screen, UNDO)).toBeDefined();
+  elapsed = true;
 
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 2300)));
+  await settle();
+
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+  expect(read()).toHaveLength(2);
+  expect(rows(screen)).toEqual(['15:07, Odpověď Horákové, poslala']);
+});
+
+it('když server po vypršení okna stav ještě nezmění, další obnovení deníku nepřijde', async () => {
+  const { screen, read } = await openLog(serving([queuedReply({ undo_until: new Date(Date.now() + 1200).toISOString() })]));
+
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 2300)));
+  await settle();
   await act(async () => new Promise((resolve) => setTimeout(resolve, 2300)));
 
   expect(buttonNamed(screen, UNDO)).toBeUndefined();
-  expect(read()).toHaveLength(1);
+  expect(read()).toHaveLength(2);
 });
 
 it('„Vrátit“ vrátí zprávu kroku a deník se načte znovu; krok pak řekne, že nic neodešlo', async () => {

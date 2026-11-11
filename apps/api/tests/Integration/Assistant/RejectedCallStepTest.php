@@ -10,6 +10,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
@@ -121,13 +123,28 @@ it('obnovený tah po pádu před zápisem výsledku krok nezdvojí ani nespadne 
     $first = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->sole());
 
     Turns::repairInserts();
+    // Krok najde klíč, ne pojistka `report`: obnova žádnou chybu nehlásí.
+    Exceptions::fake();
     Turns::run($this->firm, $this->room, AssistantMode::Tradesman);
     $steps = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->get()->all());
 
+    Exceptions::assertNothingReported();
     expect($steps)->toHaveCount(1)
         ->and($steps[0]->id)->toBe($first->id)
         ->and($steps[0]->action_invocation_id)->toBe($first->action_invocation_id)
         ->and(Turns::all($this->firm)[0]->state)->toBe('done')
         ->and($model->remaining())->toBe(0)
         ->and(array_column(rejectedCallRows($this, $this->colleagueToken), 'id'))->toBe([$first->id]);
+});
+
+it('selhání zápisu kroku tah nezastaví: chyba se nahlásí a tah doběhne bez kroku', function () {
+    TradesmanTestMode::$actsFor = $this->colleague->id;
+    Turns::breakInserts('assistant_steps', 'discarded');
+    Exceptions::fake();
+
+    rejectedCallTurn($this, WriteNote::REJECTED, AssistantMode::Tradesman);
+
+    Exceptions::assertReported(QueryException::class);
+    expect(Turns::all($this->firm)[0]->state)->toBe('done')
+        ->and(CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->count()))->toBe(0);
 });

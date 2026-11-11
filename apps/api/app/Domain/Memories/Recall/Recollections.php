@@ -2,8 +2,7 @@
 
 namespace App\Domain\Memories\Recall;
 
-use App\Domain\Actions\InvocationAuthors;
-use App\Domain\Company\Profile\TradesmanProfile;
+use App\Domain\Memories\Authors\MemoryAuthors;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
@@ -18,7 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
  * {@see HeldMemories}, takže platí hranice posluchače, a co už neplatí (`valid_until`), vynechá.
  * Co se vybaví u kterého subjektu, říkají moduly {@see RecallSubject}.
  *
- * U paměti společné firmě Bára ví i to, kdo jí to řekl (zakladatel 10. 11. 2026: „Ano, jménem“),
+ * U paměti společné firmě Bára ví i to, kdo jí to řekl ({@see MemoryAuthors}; zakladatel 10. 11. 2026: „Ano, jménem“),
  * aby kolegovi mohla říct „to mi řekl Pavel“; když se to neví, nehádá, kdo z firmy to byl.
  * Paměť o řemeslníkovi slyší jen on sám a ví ji přímo od něj. Stejně tak to, co jí pro celou
  * firmu řekl ten, s kým právě mluví: o člověku naproti si kolegyně nepíše poznámku ve třetí osobě.
@@ -118,19 +117,17 @@ final readonly class Recollections
         // O kom nebo o čem paměť je, říká modul jejího subjektu; jádro člověka ani zakázku nezná.
         $memories->loadMissing(array_merge(...array_map(fn (RecallSubject $subject): array => $subject->namedFrom(), $this->subjects->all())));
         // Jméno zaměstnance do rozhovoru se zákazníkem nepatří; že to ví od firmy, věta o původu řekne.
-        $authors = $audience->namesAuthors() ? self::authors($memories) : [];
-        // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
-        $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
+        $authors = $audience->namesAuthors() ? MemoryAuthors::heardBy($memories, $audience->memberId) : [];
 
-        return array_values($memories->map(function (Memory $memory) use ($audience, $authors, $names): Recalled {
+        return array_values($memories->map(function (Memory $memory) use ($audience, $authors): Recalled {
             $author = $authors[$memory->id] ?? null;
             // Co pro celou firmu řekl sám posluchač, ví Bára přímo od něj, ne „od někoho“ ani jeho jménem.
-            $fromListener = $author !== null && $author === $audience->memberId;
+            $fromListener = $author['you'] ?? false;
 
             return new Recalled(
                 $memory->id,
                 (string) $memory->text,
-                $memory->origin->heardAs($memory->user_id === null && ! $fromListener, $names[$author ?? ''] ?? null),
+                $memory->origin->heardAs($memory->user_id === null && ! $fromListener, $author['name'] ?? null),
                 $memory->created_at,
                 $memory->valid_until,
                 // O zákazníkovi samém Bára před ním nepíše, o kom to je: jméno ví a číslo (člověk bez jména) v jeho kontextu nemá být.
@@ -138,29 +135,5 @@ final readonly class Recollections
                 $this->subjects->subjectOf($memory),
             );
         })->all());
-    }
-
-    /**
-     * Kdo Báře řekl paměti společné firmě: ID paměti => ID uživatele, který ji zapsal sám nebo ji
-     * Báře řekl. Paměť, o které se to neví, v seznamu chybí. Totéž ukazuje aplikace pod pamětí
-     * v Šuplíku (`MemoryAuthors`). Čte ve firmě z `CompanyContext::run()` volajícího.
-     *
-     * @param  Collection<int, Memory>  $memories
-     * @return array<string, string>
-     */
-    public static function authors(Collection $memories): array
-    {
-        $shared = $memories->filter(fn (Memory $memory): bool => $memory->user_id === null && $memory->invocation_id !== null);
-        $authors = InvocationAuthors::users(array_values($shared->map(fn (Memory $memory): string => (string) $memory->invocation_id)->all()));
-
-        $byMemory = [];
-        foreach ($shared as $memory) {
-            $author = $authors[(string) $memory->invocation_id] ?? null;
-            if ($author !== null) {
-                $byMemory[$memory->id] = $author;
-            }
-        }
-
-        return $byMemory;
     }
 }

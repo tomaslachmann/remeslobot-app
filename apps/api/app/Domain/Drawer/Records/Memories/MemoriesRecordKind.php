@@ -15,6 +15,7 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Memories\Authors\MemoryAuthors;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemoryAudience;
@@ -63,8 +64,9 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
     ];
 
     /**
-     * Kdo z firmy Báře paměť řekl, pro toho, za koho se čte ({@see MemoryAuthors}): naráz pro
-     * všechny paměti, které dotaz vrátí, ne pro každý řádek zvlášť.
+     * Kdo z firmy Báře paměť řekl, pro člena firmy, za kterého se čte ({@see MemoryAuthors}): naráz
+     * pro všechny paměti, které dotaz vrátí, ne pro každý řádek zvlášť. Kdo za žádného člena
+     * nejedná, třeba zákazník nebo Hlídač, autora nedostane.
      *
      * @var WeakMap<Memory, array{you: bool, name: string|null}>
      */
@@ -108,10 +110,10 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
     {
         $audience = $actor->actsForUser() && $actor->id !== null ? MemoryAudience::member($actor->id) : MemoryAudience::firm();
 
-        return HeldMemories::for($audience)->with(['person.identifiers', 'job'])->afterQuery(function (Collection $result) use ($actor): void {
+        return HeldMemories::for($audience)->with(['person.identifiers', 'job'])->afterQuery(function (Collection $result) use ($audience): void {
             /** @var Collection<int, Memory> $memories */
             $memories = $result;
-            $authors = MemoryAuthors::shownTo($actor, $memories);
+            $authors = $audience->memberId === null ? [] : MemoryAuthors::heardBy($memories, $audience->memberId);
             foreach ($memories as $memory) {
                 if (isset($authors[$memory->id])) {
                     $this->authors[$memory] = $authors[$memory->id];
@@ -152,7 +154,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             // Původ: odkud to Bára ví a odkdy.
             'origin' => $memory->origin->value,
             'remembered_at' => IsoTimeRange::instantIn($memory->created_at, $timezone),
-            'valid_until' => $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone),
+            'valid_until' => self::validUntil($memory, $timezone),
         ];
     }
 
@@ -248,9 +250,15 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
             origin: $memory->origin->value,
             memory: AppOnly::each([
                 'author' => $this->authors[$memory] ?? null,
-                'valid_until' => $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone),
+                'valid_until' => self::validUntil($memory, $timezone),
             ]),
         );
+    }
+
+    /** Okamžik, kdy paměť přestala nebo přestane platit, v pásmu firmy; `null` u paměti bez omezené platnosti. */
+    private static function validUntil(Memory $memory, Timezone $timezone): ?string
+    {
+        return $memory->valid_until === null ? null : IsoTimeRange::instantIn($memory->valid_until, $timezone);
     }
 
     /**

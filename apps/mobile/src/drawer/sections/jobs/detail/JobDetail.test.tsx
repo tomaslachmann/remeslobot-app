@@ -47,6 +47,10 @@ const floor: Job = {
   job_site_address: 'Na Ořechovce 14',
   created_at: '2026-10-29T15:05:00+01:00',
   customer: { address: 'people/p-1', name: 'Jana Horáková', short_name: null, initial: null, name_forms: null },
+  sentence: null,
+  progress: null,
+  quoted_at: null,
+  muted: false,
   contacts: [],
   visits_count: 2,
   // Server posílá návštěvy od nejnovější.
@@ -78,12 +82,12 @@ const headers = ({ screen }: Shown) =>
     .filter((node) => node.props.accessibilityRole === 'header')
     .flatMap((node) => node.children);
 
-it('čte zakázku ze serveru a ukáže název, zákazníka s místem, stav s datem založení a návštěvy jako kroky od nejstarší', async () => {
+it('čte zakázku ze serveru a ukáže nad názvem odznak stavu s datem založení, pak název, zákazníka s místem a návštěvy jako kroky od nejstarší', async () => {
   const shown = await showing(floor);
 
   expect(shown.server.requests.map(({ method, path }) => ({ method, path }))).toEqual([{ method: 'GET', path: JOB_PATH }]);
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
-  expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Jana Horáková · Na Ořechovce 14', 'Probíhá', 'od 29. 10.', 'Kroky', 'Návštěva', '29. 10.', 'Návštěva', '8. 11. – 9. 11.', ROOM]);
+  expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Probíhá', 'od 29. 10.', 'Podlaha 2026', 'Jana Horáková · Na Ořechovce 14', 'Kroky', 'Návštěva', '29. 10.', 'Návštěva', '8. 11. – 9. 11.', ROOM]);
   expect(spoken(shown)).toEqual(['Probíhá, od 29. 10.', 'Návštěva, hotovo 29. 10.', 'Návštěva, hotovo 8. 11. – 9. 11.']);
 });
 
@@ -164,8 +168,29 @@ it('detail otevřený z výsledku hledání nese pilulku „Hledání“, čteč
 it('zakázka bez zákazníkova jména, místa, data a návštěv ukáže jen název a stav', async () => {
   const shown = await showing({ ...floor, status: 'lost', job_site_address: null, created_at: null, customer: { address: 'people/p-1', name: null, short_name: null, initial: null, name_forms: null }, visits_count: 0, visits: [] });
 
-  expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Podlaha 2026', 'Ztraceno', ROOM]);
+  expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Ztraceno', 'Podlaha 2026', ROOM]);
   expect(spoken(shown)).toEqual(['Ztraceno']);
+});
+
+const forms = { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' };
+
+it.each([
+  ['waiting_on_customer', { short_name: 'Horáková', initial: 'H', name_forms: forms }, 'Čeká na Horákovou'],
+  ['waiting_on_customer', {}, 'Čeká na zákazníka'],
+  ['proposed', {}, 'Navrženo'],
+  ['waiting_on_you', {}, 'Čeká na tebe'],
+] as const)('věta stavu %s je v odznaku nad názvem místo slova stavu: „%s“', async (sentence, names, words) => {
+  const shown = await showing({ ...floor, status: 'quoted', sentence, customer: { ...floor.customer, ...names } });
+
+  expect(textsOf(shown.screen).slice(0, 4)).toEqual(['Zakázky', words, 'od 29. 10.', 'Podlaha 2026']);
+  expect(spoken(shown)[0]).toBe(`${words}, od 29. 10.`);
+  expect(textsOf(shown.screen)).not.toContain('Nabídnuto');
+});
+
+it('věta stavu, kterou aplikace nezná (novější server), ustoupí slovu stavu', async () => {
+  const shown = await showing({ ...floor, status: 'quoted', sentence: 'waiting_on_supplier' as Job['sentence'] });
+
+  expect(spoken(shown)[0]).toBe('Nabídnuto, od 29. 10.');
 });
 
 it('den z jiného roku, než je letošní, nese i rok', async () => {

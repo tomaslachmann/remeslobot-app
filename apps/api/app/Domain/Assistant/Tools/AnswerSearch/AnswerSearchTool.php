@@ -24,7 +24,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Conversation\Blocks\Block;
-use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordTotal;
 use App\Support\Tenancy\CompanyContext;
@@ -148,7 +147,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
                 ...$this->records(self::strings($call->input['refs'] ?? null), $actor),
                 array_map(fn (string $id): RecordTotal => $this->kinds->totalById($id, $actor), self::strings($call->input['totals'] ?? null)),
             ]);
-            $text = new ClaimText($sentence, array_map(self::phrase(...), $totals), self::TOTAL_PLACE, self::TOTAL_WORDING);
+            $text = new ClaimText($sentence, array_map(fn (RecordTotal $total): string => $total->phrase(), $totals), self::TOTAL_PLACE, self::TOTAL_WORDING);
             $violation = $text->violation();
 
             if ($violation !== null) {
@@ -209,7 +208,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         $findings = app(ClaimCheck::class)->findings($turn->companyId, SearchAnswerCheck::NAME, [
             'sentence' => $sentence,
             'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
-            'totals' => array_map(fn (RecordTotal $total): array => ['phrase' => self::phrase($total), 'kind' => $total->kind, 'measure' => $total->measure, 'filters' => $total->filters, 'count' => $total->count], $totals),
+            'totals' => array_map(fn (RecordTotal $total): array => $total->cited(), $totals),
             'records' => $this->cited($run, $records),
         ]);
 
@@ -223,6 +222,8 @@ final readonly class AnswerSearchTool implements Free, TurnTool
 
     /**
      * Celé záznamy pod větou: řádek nemusí nést všechno, co Bára v záznamu četla a smí říct.
+     * Kontrola dostane záznam tak, jak ho četla Bára ({@see RecordKinds::readForModel()}), ne
+     * s tím, co je jen pro aplikaci.
      *
      * @param  array<string, array<string, mixed>>  $records
      * @return list<array<string, mixed>>
@@ -232,7 +233,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
     private function cited(ToolRun $run, array $records): array
     {
         return CompanyContext::run($run->turn->companyId, fn (): array => array_values(array_filter(array_map(
-            fn (string $address): ?array => $this->kinds->read($address, $run->actor()),
+            fn (string $address): ?array => $this->kinds->readForModel($address, $run->actor()),
             array_keys($records),
         ))));
     }
@@ -272,11 +273,6 @@ final readonly class AnswerSearchTool implements Free, TurnTool
     private static function answer(string $sentence, array $records): ToolOutcome
     {
         return new ToolOutcome(self::SAVED, block: new Block(self::ANSWER, ['sentence' => $sentence, 'records' => array_values($records)]), endsTurn: true);
-    }
-
-    private static function phrase(RecordTotal $total): string
-    {
-        return SpokenAmount::of($total->value, $total->currency);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Domain\Memories;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
+use App\Domain\Memories\Learned\LearnedWeekCommand;
 use App\Domain\Memories\Recall\Subjects\Job\JobRecall;
 use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
 use App\Domain\Memories\Recall\Subjects\Person\PersonRecall;
@@ -24,6 +25,7 @@ use Illuminate\Support\ServiceProvider;
  * co se jí vybaví, až přijde řeč na člověka nebo zakázku, skládá tamtéž (#932).
  * Co Bára ví o zákazníkovi, se kterým mluví, nese popis jeho místnosti (#903).
  * Zapomíná nástrojem `forget_memory` (#905).
+ * Co se za týden naučila, připíše členům do rozhovoru `Learned\LearnedWeekCommand` (#286).
  */
 final class MemoriesServiceProvider extends ServiceProvider
 {
@@ -39,5 +41,12 @@ final class MemoriesServiceProvider extends ServiceProvider
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
         $this->app->tag([TradesmanRecall::class, UnboundRecall::class, PersonRecall::class, JobRecall::class], self::RECALL_SUBJECTS);
         RecallSubjects::bind($this->app, self::RECALL_SUBJECTS);
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([LearnedWeekCommand::class]);
+        }
     }
 }

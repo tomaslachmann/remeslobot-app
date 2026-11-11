@@ -41,6 +41,9 @@ Schedule::command('appointments:timers')->everyMinute()->withoutOverlapping(5);
 
 Schedule::command('assistant:cues')->everyMinute()->onOneServer()->withoutOverlapping(5);
 
+// Týdenní shrnutí „Tento týden jsem se naučila“ po konci týdne v pásmu každé firmy (#286).
+Schedule::command('memories:learned-week')->hourly()->onOneServer()->withoutOverlapping(10);
+
 // Obnova výpadků disku a procesu (#146).
 Schedule::command('files:recover')->everyFiveMinutes()->withoutOverlapping(5);
 

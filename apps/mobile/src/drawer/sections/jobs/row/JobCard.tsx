@@ -1,0 +1,90 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
+import { Badge } from '@/ui/status/badge/Badge';
+import { Progress } from '@/ui/status/progress/Progress';
+import { colors, minimumTouchTarget, opacity, radii, shadows, spacing, typography } from '@/ui/theme';
+import { recordId, type RecordRow } from '../../../records/recordSource';
+import { jobBadge } from '../sentence/jobBadge';
+import { mutedNote, progressNote } from './jobNotes';
+
+type Props = {
+  row: RecordRow;
+  /** Dnešek firmy pro „dnes“ a „zítra“ u pokračování; `null`, dokud nepřišel. */
+  today: string | null;
+  /** Ťuknutí na kartu: otevře detail zakázky. */
+  onOpen: (row: RecordRow) => void;
+};
+
+/**
+ * Zakázka v přihrádce Zakázky jako samostatná karta (návrh 11c): vlevo avatar zákazníka v jeho
+ * barvě s iniciálou od modelu, název a podtitul ze serveru, vpravo odznak s větou stavu (nebo
+ * slovem stavu) a pod tím průběh rozdělané práce. Nabídka, na kterou zákazník 14 dní nenapsal,
+ * je ztlumená: bez stínu a odznaku, s řádkem „nabídka 22. 10. · bez odpovědi“.
+ *
+ * Karta je jedno tlačítko do detailu; čtečka ji čte jako celek v pořadí, jak ji vidí oko. Avatar
+ * přeskočí (jméno je v podtitulu) a průběh přečte slovy pod ním. S velkým písmem karta roste,
+ * nic se nezkracuje.
+ *
+ * TODO(#292): výměra v podtitulu („· 31 m²“), až zakázka ponese zaměření.
+ * TODO(#293): cena nabídky v podtitulu („· nabídka 12 546 Kč“), až zakázka ponese peníze.
+ */
+export function JobCard({ row, today, onOpen }: Props) {
+  const { job } = row;
+  const muted = job?.muted === true;
+  const badge = muted ? undefined : jobBadge(row.status, job);
+  const note = muted ? mutedNote(job?.quoted_at ?? null, today) : null;
+  const progress = job?.progress ?? null;
+  const progressWords = progress === null ? null : progressNote(progress, today);
+  const label = [row.title, row.subtitle, note?.join(', '), badge?.text, progressWords?.join(', ')].filter((part) => part != null).join(', ');
+
+  return (
+    <Pressable accessible accessibilityRole="button" accessibilityLabel={label} onPress={() => onOpen(row)} style={[styles.card, muted ? styles.muted : styles.raised]}>
+      <View style={styles.head}>
+        {job === null ? null : (
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Avatar kind="person" personId={recordId(job.customer.address)} name={job.customer.name ?? row.title} initials={job.customer.initial ?? ''} size="small" />
+          </View>
+        )}
+        <View style={styles.texts}>
+          <Text style={styles.title}>{row.title}</Text>
+          {row.subtitle === null ? null : <Text style={styles.subtitle}>{row.subtitle}</Text>}
+          {note === null ? null : <Text style={styles.subtitle}>{note.join(' · ')}</Text>}
+        </View>
+        {badge === undefined ? null : (
+          <View style={styles.badge}>
+            <Badge kind={badge.kind} text={badge.text} />
+          </View>
+        )}
+      </View>
+      {progress === null || progressWords === null ? null : (
+        <>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Progress kind="split" done={progress.day} total={progress.days} label={progressWords.join(', ')} />
+          </View>
+          <Text style={styles.progress}>{progressWords.join(' · ')}</Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    minHeight: minimumTouchTarget,
+    padding: spacing.l,
+    gap: spacing.m,
+    borderWidth: 1,
+    borderColor: colors.line.divider,
+    borderRadius: radii.card,
+    backgroundColor: colors.fill.paper,
+  },
+  raised: { boxShadow: [shadows.card] },
+  muted: { opacity: opacity.muted },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
+  texts: { flex: 1, minWidth: 0 },
+  /** S velkým písmem dostane odznak nejvýš necelou polovinu, název se nezmáčkne. */
+  badge: { flexShrink: 1, maxWidth: '45%', alignItems: 'flex-end' },
+  title: { ...typography.calloutStrong, color: colors.text.ink },
+  subtitle: { ...typography.footnote, color: colors.text.gray },
+  progress: { ...typography.footnote, color: colors.text.inkSoft },
+});

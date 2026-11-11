@@ -401,10 +401,11 @@ export interface paths {
          *     záznamů, které dotazu odpovídají, ne jen na stránce. Další stránku načte `cursor`
          *     z `next_cursor` se stejnými filtry; `null` znamená poslední stránku. Řádek nese adresu
          *     záznamu (`druh/id`) a `status` u druhu, který stav má (stav zakázky), `initial` u člověka
-         *     (iniciála od modelu pro avatar, bez ní `null`) a `origin` u paměti (odkud to Bára ví);
-         *     u ostatních druhů jsou `null`. Neznámý
-         *     druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`), a cizí nebo
-         *     poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
+         *     (iniciála od modelu pro avatar, bez ní `null`), `origin` u paměti (odkud to Bára ví)
+         *     a `job` u zakázky (zákazník pro avatar a větu, věta stavu, průběh a ztlumení); u ostatních
+         *     druhů jsou `null`.
+         *     Neznámý druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`),
+         *     a cizí nebo poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
          */
         get: operations["companies.drawer.records.index"];
         put?: never;
@@ -423,12 +424,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Celá zakázka: stav, zákazník, kontakty, návštěvy a místnost zákazníka
+         * Celá zakázka: stav, věta stavu, průběh, zákazník, kontakty, návštěvy a místnost zákazníka
          * @description Číst ji mohou všichni aktivní členové firmy.
          *
          *     `status` je stav zakázky, `close_reason` a `close_note` důvod u ztracené nebo zrušené.
-         *     `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet nejnovějších
-         *     návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
+         *     `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
+         *     (věta a průběh jsou `null` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
+         *     nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
          *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
@@ -627,6 +629,30 @@ export interface paths {
         get: operations["me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/memories/{memory}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vrátí, co se Bára naučila: paměť zapomene (#286)
+         * @description Je to totéž zapomenutí jako „tohle zapomeň“ v rozhovoru (nástroj `forget_memory`): text paměti
+         *     i jejích starších znění zmizí a Bára ji příště neví. Zapomenout jde jen to, co přihlášený
+         *     řemeslník ve výpisu paměti vidí; zapomenutá paměť, paměť o kolegovi ani paměť jiné firmy
+         *     neexistuje (404). Opakovaný požadavek se stejným klíčem nic znovu neprovede; týž klíč u jiné paměti
+         *     je odmítnutí `idempotency_key_reused`.
+         */
+        post: operations["companies.memories.forget"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1088,7 +1114,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -1243,6 +1269,26 @@ export interface components {
                     instrumental: string;
                 } | null;
             };
+            /**
+             * @description Věta stavu do hlavičky, stejná jako v řádku výpisu; `null` u uzavřené zakázky a tam,
+             *     kde žádná věta neplatí.
+             * @enum {string|null}
+             */
+            sentence: "waiting_on_you" | "proposed" | "waiting_on_customer" | null;
+            /**
+             * @description Průběh ze všech domluvených termínů zakázky, stejný jako v řádku výpisu: `day`
+             *     kolikátý den už začal, `days` z kolika, `next_at` kdy se pokračuje; `null` bez
+             *     domluveného termínu a u uzavřené zakázky.
+             */
+            progress: {
+                day: number;
+                days: number;
+                next_at: string | null;
+            } | null;
+            /** @description Kdy byla zakázka nabídnutá; `null`, když nabídnutá není. */
+            quoted_at: string | null;
+            /** @description Nabídka, na kterou zákazník 14 dní nenapsal. */
+            muted: boolean;
             contacts: {
                 address: string;
                 name: string | null;
@@ -1307,6 +1353,41 @@ export interface components {
             status: string | null;
             initial: string | null;
             origin: components["schemas"]["MemoryOrigin"] | null;
+            /**
+             * @description Jen u zakázky, u ostatních druhů `null`. `customer` je zákazník: `address` je adresa
+             *     člověka (stálá barva avataru), `short_name`, `initial` a `name_forms` (pády krátkého
+             *     jména, „Čeká na Novákovou“ je `accusative`) jsou data od modelu, bez nich `null`.
+             *     `sentence` je věta stavu: na kom nebo na čem rozdělaná zakázka stojí, slova k ní má
+             *     aplikace; `null` u uzavřené zakázky a tam, kde žádná věta neplatí (aplikace ukáže
+             *     slovo stavu). `progress` je průběh ze všech domluvených termínů zakázky ve dnech firmy:
+             *     `day` kolikátý den už začal (0, dokud nezačal žádný), `days` z kolika, `next_at` kdy se
+             *     pokračuje (`null`, když už nic nepřijde); `null` bez domluveného termínu a u uzavřené
+             *     zakázky. `quoted_at` je, kdy byla zakázka nabídnutá (`null`, když nabídnutá není),
+             *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
+             */
+            job: {
+                customer: {
+                    address: string;
+                    name: string | null;
+                    short_name: string | null;
+                    initial: string | null;
+                    name_forms: {
+                        genitive: string;
+                        dative: string;
+                        accusative: string;
+                        instrumental: string;
+                    } | null;
+                };
+                /** @enum {string|null} */
+                sentence: "waiting_on_you" | "proposed" | "waiting_on_customer" | null;
+                progress: {
+                    day: number;
+                    days: number;
+                    next_at: string | null;
+                } | null;
+                quoted_at: string | null;
+                muted: boolean;
+            } | null;
         };
         /** DrawerResource */
         DrawerResource: {
@@ -1453,6 +1534,24 @@ export interface components {
          * @description Hodnota JSON v objektu.
          */
         JsonValue: string | number | boolean | null | components["schemas"]["JsonObject"] | (string | number | boolean | null | components["schemas"]["JsonObject"])[];
+        /** LearnedWeekBlock */
+        LearnedWeekBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "learned_week";
+            slots: {
+                memories: {
+                    address: string;
+                    text: string;
+                    about: string | null;
+                    /** @enum {string} */
+                    origin: "said" | "observed" | "onboarding" | "from_customer";
+                    remembered_at: string;
+                }[];
+            };
+        };
         /** LookupResource */
         LookupResource: {
             /** @enum {string} */
@@ -3002,6 +3101,41 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "companies.memories.forget": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                memory: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "me.identities": {

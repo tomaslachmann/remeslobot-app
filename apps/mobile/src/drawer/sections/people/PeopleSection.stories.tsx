@@ -26,6 +26,7 @@ const person = (id: string, title: string, initial: string | null, subtitle: str
   status: null,
   initial,
   origin: null,
+  job: null,
 });
 
 const customers = [

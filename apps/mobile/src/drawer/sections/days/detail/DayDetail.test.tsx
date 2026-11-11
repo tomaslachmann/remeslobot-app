@@ -22,7 +22,7 @@ afterEach(unmountAll);
 
 const DAY_PATH = `/companies/${COMPANY}/drawer/days/2026-10-29`;
 
-const stop = (id: number, title: string, subtitle: string, date: string | null): Day['stops'][number] => ({ address: `visits/${id}`, kind: 'visits', title, subtitle, date, status: null, initial: null, origin: null });
+const stop = (id: number, title: string, subtitle: string, date: string | null): Day['stops'][number] => ({ address: `visits/${id}`, kind: 'visits', title, subtitle, date, status: null, initial: null, origin: null, job: null });
 
 const svoboda = stop(1, 'Svoboda · pokládka vinylu', 'Bubeneč', '2026-10-29T08:00:00+01:00');
 const horakova = stop(2, 'Horáková · zaměření', 'Dejvice', '2026-10-29T14:00:00+01:00');

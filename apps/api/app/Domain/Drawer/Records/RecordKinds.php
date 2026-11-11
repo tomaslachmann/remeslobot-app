@@ -9,10 +9,10 @@ use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Support\Registry\NamedRegistry;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
-use ReflectionMethod;
 use Throwable;
 
 /**
@@ -40,7 +40,7 @@ final class RecordKinds extends NamedRegistry
         parent::__construct($items);
 
         foreach ($this->all() as $kind) {
-            self::requireExclusion($kind);
+            ExclusionCheck::enforce($kind);
         }
     }
 
@@ -82,7 +82,8 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
-     * Celý záznam podle adresy, jak ji poslal model nebo mobil; `null`, když záznam není.
+     * Celý záznam podle adresy pro aplikaci, i s tím, co druh dal jen ke kreslení ({@see AppOnly});
+     * `null`, když záznam není. Pro model je {@see readForModel()}.
      *
      * @return array<string, mixed>|null
      *
@@ -90,10 +91,19 @@ final class RecordKinds extends NamedRegistry
      */
     public function read(string $address, Actor $actor): ?array
     {
-        $address = RecordAddress::parse($address);
-        $kind = $this->known($address->kind);
+        return $this->readAs($address, $actor, AppOnly::unwrap(...));
+    }
 
-        return $kind->read($this->records($kind, $actor), $address, $actor);
+    /**
+     * Celý záznam podle adresy, jak ji poslal model, bez toho, co druh dal jen aplikaci ke kreslení.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws Rejection jako {@see read()}
+     */
+    public function readForModel(string $address, Actor $actor): ?array
+    {
+        return $this->readAs($address, $actor, AppOnly::strip(...));
     }
 
     /**
@@ -217,6 +227,21 @@ final class RecordKinds extends NamedRegistry
     }
 
     /**
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $view  pohled na hodnoty jen pro aplikaci
+     * @return array<string, mixed>|null
+     *
+     * @throws Rejection adresa nemá tvar `druh/uuid` nebo druh registr nezná
+     */
+    private function readAs(string $address, Actor $actor, Closure $view): ?array
+    {
+        $address = RecordAddress::parse($address);
+        $kind = $this->known($address->kind);
+        $record = $kind->read($this->records($kind, $actor), $address, $actor);
+
+        return $record === null ? null : $view($record);
+    }
+
+    /**
      * Záznamy druhu pro aktéra, už s pevnou hranicí.
      *
      * @param  RecordKind<Model>  $kind
@@ -234,47 +259,6 @@ final class RecordKinds extends NamedRegistry
     {
         if (CompanyContext::active() !== $actor->companyId) {
             throw new LogicException("Záznamy druhu {$kind} jdou číst jen v CompanyContext::run() firmy aktéra.");
-        }
-    }
-
-    /**
-     * Pojistka proti opomenutí, ne důkaz hranice: čte zdroják `excluded()`, protože zvenčí se
-     * prázdná hranice od hranice, která tomuhle aktérovi nic nevyřadila, nepozná. Druh se značkou
-     * musí dotaz jen vrátit; druh bez značky na něm musí aspoň něco zavolat. Jestli vyřazuje to
-     * pravé, hlídají testy druhu a review.
-     *
-     * @param  RecordKind<Model>  $kind
-     */
-    private static function requireExclusion(RecordKind $kind): void
-    {
-        $method = new ReflectionMethod($kind, 'excluded');
-        $lines = is_string($method->getFileName()) ? file($method->getFileName()) : false;
-
-        if ($lines === false || $method->getStartLine() === false || $method->getEndLine() === false) {
-            throw new LogicException(sprintf('Zdroják %s::excluded() nejde přečíst, hranici nejde ověřit.', $kind::class));
-        }
-
-        $code = '';
-        foreach (token_get_all('<?php '.implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1))) as $token) {
-            $code .= is_array($token) ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT, T_WHITESPACE], true) ? '' : $token[1]) : $token;
-        }
-
-        $body = substr($code, (int) strpos($code, '{'));
-        $query = '$'.$method->getParameters()[0]->getName();
-
-        if (! $kind instanceof NothingToExclude) {
-            if (! str_contains($body, "{$query}->")) {
-                throw new LogicException(sprintf('Druh záznamu %s nic nevyřazuje a nemá značku %s s důvodem.', $kind->name(), NothingToExclude::class));
-            }
-
-            return;
-        }
-
-        if ($body !== "{return{$query};}") {
-            throw new LogicException(sprintf('Druh záznamu %s nese značku %s, ale v excluded() dotaz jen nevrací; značku odeber.', $kind->name(), NothingToExclude::class));
-        }
-        if (trim($kind->nothingToExcludeBecause()) === '') {
-            throw new LogicException(sprintf('Druh záznamu %s nese značku %s bez důvodu.', $kind->name(), NothingToExclude::class));
         }
     }
 }

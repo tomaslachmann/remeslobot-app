@@ -43,6 +43,7 @@ const job = (id: number, title: string, status: string | null, subtitle: string 
   status,
   initial: null,
   origin: null,
+  job: null,
 });
 const page = (items: RecordRow[], next_cursor: string | null = null, count = items.length): RecordPage => ({ items, count, next_cursor });
 
@@ -67,7 +68,8 @@ async function show(element: ReactElement, reply: (request: Recorded) => Reply |
 const open = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen companyId={COMPANY} name="jobs" />, reply);
 
 type Shown = Awaited<ReturnType<typeof open>>;
-const asked = ({ server }: Shown) => server.requests.map(({ method, path, query }) => ({ method, path, query }));
+/** Čtení výpisu zakázek v pořadí, jak odešla; vstup do šuplíku (dnešek firmy) mezi nimi není. */
+const asked = ({ server }: Shown) => server.requests.filter(({ path }) => path === RECORDS_PATH).map(({ method, path, query }) => ({ method, path, query }));
 /** Kurzory čtení rozdělaných v pořadí, jak odešla; první stránka kurzor nemá. */
 const openCursors = (shown: Shown) =>
   asked(shown)
@@ -360,4 +362,122 @@ it('bez počtu ze serveru má dlaždice Zakázky jen název; počet u přihrádk
 
   expect(buttonNamed(screen, 'Zakázky')).toBeDefined();
   expect(buttonNamed(screen, 'Doklady')).toBeDefined();
+});
+
+/** Dnešek firmy ve vstupu do šuplíku: úterý 10. 11. 2026. */
+const TODAY = '2026-11-10';
+const DRAWER_PATH = `/companies/${COMPANY}/drawer`;
+const forms = (accusative: string) => ({ genitive: accusative, dative: accusative, accusative, instrumental: accusative });
+type Glance = NonNullable<RecordRow['job']>;
+const glance = (rest: Partial<Glance> = {}): Glance => ({
+  customer: { address: 'people/p-7', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: forms('Horákovou') },
+  sentence: null,
+  progress: null,
+  quoted_at: null,
+  muted: false,
+  ...rest,
+});
+const glanced = (row: RecordRow, rest: Partial<Glance> = {}): RecordRow => ({ ...row, job: glance(rest) });
+
+/** Přihrádka nad rozdělanými `rows`; vstup do šuplíku nese dnešek firmy `today` (bez něj spadne). */
+const cards = (rows: RecordRow[], today: string | null = TODAY) =>
+  open((request) => (request.path === DRAWER_PATH ? (today === null ? 'network' : { status: 200, body: { today, recent_days: [], sections: [] } }) : serving({ open: page(rows) })(request)));
+
+it.each([
+  ['waiting_on_customer', forms('Horákovou'), 'Čeká na Horákovou'],
+  ['waiting_on_customer', null, 'Čeká na zákazníka'],
+  ['proposed', forms('Horákovou'), 'Navrženo'],
+  ['waiting_on_you', forms('Horákovou'), 'Čeká na tebe'],
+] as const)('věta stavu %s je v odznaku karty místo slova stavu: „%s“', async (sentence, name_forms, words) => {
+  const shown = await cards([glanced(floor, { sentence, customer: { ...glance().customer, name_forms } })]);
+
+  expect(rows(shown)).toEqual([`Podlaha 2026, Horáková, ${words}`]);
+  expect(textsOf(shown.screen).slice(-3)).toEqual(['Podlaha 2026', 'Horáková', words]);
+});
+
+it('karta bez věty stavu a uzavřená zakázka nesou v odznaku slovo stavu', async () => {
+  const shown = await open(serving({ open: page([glanced(kitchen)]), closed: page([glanced(job(9, 'Koupelna', 'completed'))]) }));
+
+  expect(rows(shown)).toEqual(['Obhlídka kuchyně, Poptávka']);
+
+  await switchTo(shown, 'Hotové · 1');
+
+  expect(rows(shown)).toEqual(['Koupelna, Dokončeno']);
+});
+
+it('avatar karty nese iniciálu zákazníka od modelu; čtečka ho přeskočí, jméno je v podtitulu', async () => {
+  const { screen } = await cards([glanced(floor, { sentence: 'waiting_on_customer' })]);
+
+  expect(byType(screen, 'View').find((node) => node.props.accessibilityRole === 'image')?.props.accessibilityLabel).toBe('Jana Horáková');
+  expect(textsOf(screen)).toContain('H');
+  expect(readableOf(screen).map((node) => node.props.accessibilityRole)).toEqual(['button']);
+});
+
+it.each([
+  [{ day: 2, days: 3, next_at: '2026-11-11T07:30:00+01:00' }, ['2. den ze 3', 'zítra 7:30']],
+  [{ day: 1, days: 2, next_at: '2026-11-10T13:00:00+01:00' }, ['1. den ze 2', 'dnes 13:00']],
+  [{ day: 0, days: 3, next_at: '2026-11-12T08:00:00+01:00' }, ['3 dny', 'čt 12. 11. 8:00']],
+  [{ day: 1, days: 1, next_at: null }, ['1. den ze 1']],
+])('průběh %o řekne pod kartou „%s“ oku i čtečce; pruh čtečka přeskočí', async (progress, words) => {
+  const shown = await cards([glanced(vinyl, { progress })]);
+
+  expect(textsOf(shown.screen).at(-1)).toBe(words.join(' · '));
+  expect(rows(shown)).toEqual([['Pokládka vinylu, Svoboda, Bubeneč, Probíhá', ...words].join(', ')]);
+  expect(readableOf(shown.screen).some((node) => node.props.accessibilityRole === 'progressbar')).toBe(false);
+});
+
+it('dokud dnešek firmy nepřišel, má pokračování práce den a datum místo „zítra“', async () => {
+  const shown = await cards([glanced(vinyl, { progress: { day: 2, days: 3, next_at: '2026-11-11T07:30:00+01:00' } })], null);
+
+  expect(textsOf(shown.screen).at(-1)).toBe('2. den ze 3 · st 11. 11. 7:30');
+});
+
+it('nabídka, na kterou zákazník 14 dní nenapsal, je ztlumená karta bez odznaku a řekne, kdy odešla', async () => {
+  const shown = await cards([glanced(floor, { sentence: 'waiting_on_customer', quoted_at: '2026-10-22T09:00:00+02:00', muted: true })]);
+
+  expect(textsOf(shown.screen).slice(-3)).toEqual(['Podlaha 2026', 'Horáková', 'nabídka 22. 10. · bez odpovědi']);
+  expect(rows(shown)).toEqual(['Podlaha 2026, Horáková, nabídka 22. 10., bez odpovědi']);
+});
+
+it('ťuknutí na kartu otevře detail té zakázky; jen jednou', async () => {
+  const { screen } = await cards([glanced(floor, { sentence: 'proposed' })]);
+  const card = byLabel(screen, 'Podlaha 2026, Horáková, Navrženo');
+
+  expect(card?.props.accessibilityRole).toBe('button');
+  await tap(card);
+  await tap(card);
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '2' } } }]);
+});
+
+it('věta stavu, kterou aplikace nezná (novější server), je na kartě slovo stavu, ne prázdný odznak', async () => {
+  const shown = await cards([glanced(floor, { sentence: 'waiting_on_nobody' as Glance['sentence'] })]);
+
+  expect(rows(shown)).toEqual(['Podlaha 2026, Horáková, Nabídnuto']);
+});
+
+it('zákazník bez jména, iniciály a pádů od modelu: karta se nakreslí a avatar se čtečce představí názvem zakázky', async () => {
+  const customer = { address: 'people/p-7', name: null, short_name: null, initial: null, name_forms: null };
+  const shown = await cards([glanced(floor, { sentence: 'waiting_on_customer', customer })]);
+
+  expect(rows(shown)).toEqual(['Podlaha 2026, Horáková, Čeká na zákazníka']);
+  expect(byType(shown.screen, 'View').find((node) => node.props.accessibilityRole === 'image')?.props.accessibilityLabel).toBe('Podlaha 2026');
+});
+
+it.each([
+  [{ day: 2, days: 3, next_at: '2026-11-09T07:30:00+01:00' }, ['2. den ze 3', 'po 9. 11. 7:30']],
+  [{ day: 4, days: 3, next_at: null }, ['4. den ze 3']],
+  [{ day: 0, days: 1, next_at: '2027-03-30T08:00:00+02:00' }, ['1 den', 'út 30. 3. 8:00']],
+])('hrana průběhu %o: karta nespadne a řekne „%s“', async (progress, words) => {
+  const shown = await cards([glanced(vinyl, { progress })]);
+
+  expect(textsOf(shown.screen).at(-1)).toBe(words.join(' · '));
+});
+
+it('„zítra“ platí i přes přechod na zimní a letní čas', async () => {
+  const winter = await cards([glanced(vinyl, { progress: { day: 1, days: 2, next_at: '2026-10-26T07:30:00+01:00' } })], '2026-10-25');
+  const summer = await cards([glanced(vinyl, { progress: { day: 1, days: 2, next_at: '2027-03-29T07:30:00+02:00' } })], '2027-03-28');
+
+  expect(textsOf(winter.screen).at(-1)).toBe('1. den ze 2 · zítra 7:30');
+  expect(textsOf(summer.screen).at(-1)).toBe('1. den ze 2 · zítra 7:30');
 });

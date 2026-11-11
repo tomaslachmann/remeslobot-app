@@ -3,6 +3,10 @@
 namespace App\Domain\Drawer;
 
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Jobs\Sentences\JobSentences;
+use App\Domain\Drawer\Records\Jobs\Sentences\Proposed\ProposedSentence;
+use App\Domain\Drawer\Records\Jobs\Sentences\WaitingOnCustomer\WaitingOnCustomerSentence;
+use App\Domain\Drawer\Records\Jobs\Sentences\WaitingOnYou\WaitingOnYouSentence;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
@@ -24,13 +28,16 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul šuplíku (#842): registr druhů záznamů. Druh je modul v podsložce `Records` a registruje
- * se tagem tady, jinde ho nikdo nejmenuje. Stejně tak přihrádky (#287) v podsložce `Sections`.
+ * se tagem tady, jinde ho nikdo nejmenuje. Stejně tak přihrádky (#287) v podsložce `Sections`
+ * a věty stavu zakázky (#949) v `Records/Jobs/Sentences`.
  */
 final class DrawerServiceProvider extends ServiceProvider
 {
     public const string RECORD_KINDS = 'drawer.record_kinds';
 
     public const string SECTIONS = 'drawer.sections';
+
+    public const string JOB_SENTENCES = 'drawer.job_sentences';
 
     public function register(): void
     {
@@ -51,6 +58,10 @@ final class DrawerServiceProvider extends ServiceProvider
         $this->app->tag([PeopleRecordKind::class, JobsRecordKind::class, VisitsRecordKind::class, MemoriesRecordKind::class, PriceListRecordKind::class], self::RECORD_KINDS);
         // Registr má vlastní konstruktor (kontrola hranice druhů), proto vlastní továrna.
         $this->app->singleton(RecordKinds::class, fn (Application $app) => new RecordKinds($app->tagged(self::RECORD_KINDS)));
+
+        // Pořadí je přednost: na tahu je řemeslník, pak zákazník s časem termínu, pak s nabídkou.
+        $this->app->tag([WaitingOnYouSentence::class, ProposedSentence::class, WaitingOnCustomerSentence::class], self::JOB_SENTENCES);
+        JobSentences::bind($this->app, self::JOB_SENTENCES);
     }
 
     /**

@@ -4,8 +4,9 @@ import { JobDetailView } from './JobDetailScreen';
 import type { Job, JobState } from './useJob';
 
 /**
- * Detail zakázky (#914, návrh 25b) nad daty v paměti, bez serveru a navigace: hlavička se stavem,
- * návštěvy jako kroky a „Do místnosti“. Peníze, doklady a fotky z návrhu přijdou se svými tickety
+ * Detail zakázky (#914, #950, návrh 25b) nad daty v paměti, bez serveru a navigace: hlavička
+ * s odznakem (věta stavu, nebo slovo stavu) a datem založení nad názvem, návštěvy jako kroky
+ * a „Do místnosti“. Peníze, doklady a fotky z návrhu přijdou se svými tickety
  * (TODO v `JobDetailScreen.tsx`).
  */
 const noop = () => undefined;
@@ -21,6 +22,10 @@ const floor: Job = {
   job_site_address: 'Na Ořechovce 14',
   created_at: '2026-10-29T15:05:00+01:00',
   customer: { address: 'people/1', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' } },
+  sentence: null,
+  progress: null,
+  quoted_at: null,
+  muted: false,
   contacts: [],
   visits_count: 2,
   visits: [visit(2, '2026-11-08T08:00:00+01:00', '2026-11-09T15:00:00+01:00'), visit(1, '2026-10-29T14:00:00+01:00', '2026-10-29T15:00:00+01:00')],
@@ -43,6 +48,13 @@ type Story = StoryObj<typeof meta>;
 const storyOf = (name: string, state: JobState): Story => ({ name, args: { state } });
 
 export const Open: Story = { name: 'Rozdělaná s návštěvami' };
+export const WaitingOnCustomer = storyOf('Čeká na zákaznici', { ...settled, data: { ...floor, status: 'quoted', sentence: 'waiting_on_customer', quoted_at: '2026-10-29T16:00:00+01:00' } });
+export const WaitingOnCustomerUnnamed = storyOf('Čeká na zákazníka bez tvaru jména', {
+  ...settled,
+  data: { ...floor, status: 'quoted', sentence: 'waiting_on_customer', customer: { ...floor.customer, short_name: null, initial: null, name_forms: null } },
+});
+export const Proposed = storyOf('Navržený termín', { ...settled, data: { ...floor, status: 'enquiry', sentence: 'proposed', visits_count: 0, visits: [] } });
+export const WaitingOnYou = storyOf('Čeká na tebe', { ...settled, data: { ...floor, status: 'agreed', sentence: 'waiting_on_you' } });
 export const ManyVisits = storyOf('Víc návštěv, než server poslal', { ...settled, data: { ...floor, visits_count: 27 } });
 export const NoVisits = storyOf('Bez návštěv', { ...settled, data: { ...floor, status: 'quoted', visits_count: 0, visits: [] } });
 export const NoRoom = storyOf('Zákazník ještě nenapsal', { ...settled, data: { ...floor, status: 'enquiry', visits_count: 0, visits: [], room_id: null } });

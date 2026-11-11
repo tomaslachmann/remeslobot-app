@@ -76,10 +76,12 @@ final class SourcedResult
     }
 
     /**
+     * Řádky v pohledu pro model: bez toho, co druh dal jen aplikaci ke kreslení ({@see RecordRow::forModel()}).
+     *
      * @return array{items: list<array<string, mixed>>, count: int}
      */
     private static function rows(RecordPage $page): array
     {
-        return ['items' => array_map(fn (RecordRow $row) => $row->toArray(), $page->items), 'count' => $page->count];
+        return ['items' => array_map(fn (RecordRow $row) => $row->forModel(), $page->items), 'count' => $page->count];
     }
 }

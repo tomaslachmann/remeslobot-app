@@ -1065,7 +1065,7 @@
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch, nebo `filters[group]=customers` u lid\u00ed: `customers` maj\u00ed roli z\u00e1kazn\u00edka, `others`\nji nemaj\u00ed. \u0158ad\u00ed se podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti; lid\u00e9 i abecedn\u011b podle\np\u0159\u00edjmen\u00ed (`filters[order]=alphabetical`). `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), `initial` u \u010dlov\u011bka\n(inici\u00e1la od modelu pro avatar, bez n\u00ed `null`) a `origin` u pam\u011bti (odkud to B\u00e1ra v\u00ed);\nu ostatn\u00edch druh\u016f jsou `null`. Nezn\u00e1m\u00fd\ndruh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`), a ciz\u00ed nebo\npo\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch, nebo `filters[group]=customers` u lid\u00ed: `customers` maj\u00ed roli z\u00e1kazn\u00edka, `others`\nji nemaj\u00ed. \u0158ad\u00ed se podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti; lid\u00e9 i abecedn\u011b podle\np\u0159\u00edjmen\u00ed (`filters[order]=alphabetical`). `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), `initial` u \u010dlov\u011bka\n(inici\u00e1la od modelu pro avatar, bez n\u00ed `null`), `origin` u pam\u011bti (odkud to B\u00e1ra v\u00ed)\na `job` u zak\u00e1zky (z\u00e1kazn\u00edk pro avatar a v\u011btu, v\u011bta stavu, pr\u016fb\u011bh a ztlumen\u00ed); u ostatn\u00edch\ndruh\u016f jsou `null`.\nNezn\u00e1m\u00fd druh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`),\na ciz\u00ed nebo po\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
                 "summary": "V\u00fdpis z\u00e1znam\u016f jednoho druhu po str\u00e1nk\u00e1ch: od nejnov\u011bj\u0161\u00edho, lid\u00e9 i abecedn\u011b",
                 "tags": [
                     "DrawerRecords"
@@ -1214,8 +1214,8 @@
         "/companies/{company}/drawer/records/jobs/{job}": {
             "get": {
                 "operationId": "companies.drawer.records.jobs.show",
-                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch\nn\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. Zak\u00e1zka jin\u00e9 firmy je 404.",
-                "summary": "Cel\u00e1 zak\u00e1zka: stav, z\u00e1kazn\u00edk, kontakty, n\u00e1v\u0161t\u011bvy a m\u00edstnost z\u00e1kazn\u00edka",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta a pr\u016fb\u011bh jsou `null` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. Zak\u00e1zka jin\u00e9 firmy je 404.",
+                "summary": "Cel\u00e1 zak\u00e1zka: stav, v\u011bta stavu, pr\u016fb\u011bh, z\u00e1kazn\u00edk, kontakty, n\u00e1v\u0161t\u011bvy a m\u00edstnost z\u00e1kazn\u00edka",
                 "tags": [
                     "DrawerRecords"
                 ],
@@ -1690,6 +1690,72 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/memories/{memory}/forget": {
+            "post": {
+                "operationId": "companies.memories.forget",
+                "description": "Je to tot\u00e9\u017e zapomenut\u00ed jako \u201etohle zapome\u0148\u201c v rozhovoru (n\u00e1stroj `forget_memory`): text pam\u011bti\ni jej\u00edch star\u0161\u00edch zn\u011bn\u00ed zmiz\u00ed a B\u00e1ra ji p\u0159\u00ed\u0161t\u011b nev\u00ed. Zapomenout jde jen to, co p\u0159ihl\u00e1\u0161en\u00fd\n\u0159emesln\u00edk ve v\u00fdpisu pam\u011bti vid\u00ed; zapomenut\u00e1 pam\u011b\u0165, pam\u011b\u0165 o kolegovi ani pam\u011b\u0165 jin\u00e9 firmy\nneexistuje (404). Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem nic znovu neprovede; t\u00fd\u017e kl\u00ed\u010d u jin\u00e9 pam\u011bti\nje odm\u00edtnut\u00ed `idempotency_key_reused`.",
+                "summary": "Vr\u00e1t\u00ed, co se B\u00e1ra nau\u010dila: pam\u011b\u0165 zapomene (#286)",
+                "tags": [
+                    "Memory"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "memory",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -3319,6 +3385,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/VisitsBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/LearnedWeekBlock"
                     }
                 ],
                 "discriminator": {
@@ -3328,7 +3397,8 @@
                         "schedule_week": "#/components/schemas/ScheduleWeekBlock",
                         "schedule_month": "#/components/schemas/ScheduleMonthBlock",
                         "free_time": "#/components/schemas/FreeTimeBlock",
-                        "visits": "#/components/schemas/VisitsBlock"
+                        "visits": "#/components/schemas/VisitsBlock",
+                        "learned_week": "#/components/schemas/LearnedWeekBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -3997,6 +4067,56 @@
                             "name_forms"
                         ]
                     },
+                    "sentence": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "V\u011bta stavu do hlavi\u010dky, stejn\u00e1 jako v \u0159\u00e1dku v\u00fdpisu; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam,\nkde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed.",
+                        "enum": [
+                            "waiting_on_you",
+                            "proposed",
+                            "waiting_on_customer",
+                            null
+                        ]
+                    },
+                    "progress": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Pr\u016fb\u011bh ze v\u0161ech domluven\u00fdch term\u00edn\u016f zak\u00e1zky, stejn\u00fd jako v \u0159\u00e1dku v\u00fdpisu: `day`\nkolik\u00e1t\u00fd den u\u017e za\u010dal, `days` z kolika, `next_at` kdy se pokra\u010duje; `null` bez\ndomluven\u00e9ho term\u00ednu a u uzav\u0159en\u00e9 zak\u00e1zky.",
+                        "properties": {
+                            "day": {
+                                "type": "integer"
+                            },
+                            "days": {
+                                "type": "integer"
+                            },
+                            "next_at": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "day",
+                            "days",
+                            "next_at"
+                        ]
+                    },
+                    "quoted_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Kdy byla zak\u00e1zka nab\u00eddnut\u00e1; `null`, kdy\u017e nab\u00eddnut\u00e1 nen\u00ed."
+                    },
+                    "muted": {
+                        "type": "boolean",
+                        "description": "Nab\u00eddka, na kterou z\u00e1kazn\u00edk 14 dn\u00ed nenapsal."
+                    },
                     "contacts": {
                         "type": "array",
                         "items": {
@@ -4066,6 +4186,10 @@
                     "job_site_address",
                     "created_at",
                     "customer",
+                    "sentence",
+                    "progress",
+                    "quoted_at",
+                    "muted",
                     "contacts",
                     "visits_count",
                     "visits",
@@ -4316,6 +4440,127 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "job": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Jen u zak\u00e1zky, u ostatn\u00edch druh\u016f `null`. `customer` je z\u00e1kazn\u00edk: `address` je adresa\n\u010dlov\u011bka (st\u00e1l\u00e1 barva avataru), `short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho\njm\u00e9na, \u201e\u010cek\u00e1 na Nov\u00e1kovou\u201c je `accusative`) jsou data od modelu, bez nich `null`.\n`sentence` je v\u011bta stavu: na kom nebo na \u010dem rozd\u011blan\u00e1 zak\u00e1zka stoj\u00ed, slova k n\u00ed m\u00e1\naplikace; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam, kde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed (aplikace uk\u00e1\u017ee\nslovo stavu). `progress` je pr\u016fb\u011bh ze v\u0161ech domluven\u00fdch term\u00edn\u016f zak\u00e1zky ve dnech firmy:\n`day` kolik\u00e1t\u00fd den u\u017e za\u010dal (0, dokud neza\u010dal \u017e\u00e1dn\u00fd), `days` z kolika, `next_at` kdy se\npokra\u010duje (`null`, kdy\u017e u\u017e nic nep\u0159ijde); `null` bez domluven\u00e9ho term\u00ednu a u uzav\u0159en\u00e9\nzak\u00e1zky. `quoted_at` je, kdy byla zak\u00e1zka nab\u00eddnut\u00e1 (`null`, kdy\u017e nab\u00eddnut\u00e1 nen\u00ed),\n`muted` je nab\u00eddka, na kterou z\u00e1kazn\u00edk 14 dn\u00ed nenapsal: \u0159\u00e1dek je ztlumen\u00fd.",
+                        "properties": {
+                            "customer": {
+                                "type": "object",
+                                "properties": {
+                                    "address": {
+                                        "type": "string"
+                                    },
+                                    "name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "short_name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "initial": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "name_forms": {
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ],
+                                        "properties": {
+                                            "genitive": {
+                                                "type": "string"
+                                            },
+                                            "dative": {
+                                                "type": "string"
+                                            },
+                                            "accusative": {
+                                                "type": "string"
+                                            },
+                                            "instrumental": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "genitive",
+                                            "dative",
+                                            "accusative",
+                                            "instrumental"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "address",
+                                    "name",
+                                    "short_name",
+                                    "initial",
+                                    "name_forms"
+                                ]
+                            },
+                            "sentence": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "enum": [
+                                    "waiting_on_you",
+                                    "proposed",
+                                    "waiting_on_customer",
+                                    null
+                                ]
+                            },
+                            "progress": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "day": {
+                                        "type": "integer"
+                                    },
+                                    "days": {
+                                        "type": "integer"
+                                    },
+                                    "next_at": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "day",
+                                    "days",
+                                    "next_at"
+                                ]
+                            },
+                            "quoted_at": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "muted": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "customer",
+                            "sentence",
+                            "progress",
+                            "quoted_at",
+                            "muted"
+                        ]
                     }
                 },
                 "required": [
@@ -4326,7 +4571,8 @@
                     "date",
                     "status",
                     "initial",
-                    "origin"
+                    "origin",
+                    "job"
                 ],
                 "title": "DrawerRecordRowResource"
             },
@@ -4876,6 +5122,72 @@
                     }
                 ],
                 "title": "JsonValue"
+            },
+            "LearnedWeekBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "learned_week"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "memories": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "address": {
+                                            "type": "string"
+                                        },
+                                        "text": {
+                                            "type": "string"
+                                        },
+                                        "about": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "origin": {
+                                            "type": "string",
+                                            "enum": [
+                                                "said",
+                                                "observed",
+                                                "onboarding",
+                                                "from_customer"
+                                            ]
+                                        },
+                                        "remembered_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "address",
+                                        "text",
+                                        "about",
+                                        "origin",
+                                        "remembered_at"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "memories"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "LearnedWeekBlock"
             },
             "LookupResource": {
                 "type": "object",

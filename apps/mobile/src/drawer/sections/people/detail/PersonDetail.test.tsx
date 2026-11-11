@@ -68,13 +68,17 @@ const floor: Job = {
   job_site_address: 'Na Ořechovce 14',
   created_at: '2026-10-29T15:05:00+01:00',
   customer: { address: `people/${PERSON}`, name: 'Jana Horáková', short_name: null, initial: null, name_forms: null },
+  sentence: 'waiting_on_customer',
+  progress: null,
+  quoted_at: '2026-10-29T15:05:00+01:00',
+  muted: false,
   contacts: [],
   visits_count: 1,
   visits: [{ address: 'visits/1', starts_at: '2026-10-29T14:00:00+01:00', ends_at: '2026-10-29T15:00:00+01:00' }],
   room_id: 'r-5',
 };
 
-const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
+const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin, job: null });
 const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.length, next_cursor: null });
 const dog = memory(2, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00');
 const vinyl = memory(1, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00');
@@ -245,7 +249,7 @@ it('když se člověk nenačte, detail to řekne a „Zkusit znovu“ ho načte'
 });
 
 it('ťuknutí na člověka v přihrádce Lidé otevře jeho detail; jen jednou', async () => {
-  const row: RecordRow = { address: `people/${PERSON}`, kind: 'people', title: 'Jana Horáková', subtitle: null, date: null, status: null, initial: 'H', origin: null };
+  const row: RecordRow = { address: `people/${PERSON}`, kind: 'people', title: 'Jana Horáková', subtitle: null, date: null, status: null, initial: 'H', origin: null, job: null };
   const { services } = fakeServices(() => ({ status: 200, body: { items: [row], count: 1, next_cursor: null } }));
   provideServices(services);
   const screen = await renderNative(

@@ -84,7 +84,7 @@ it('poptávka: kontrola ví, že řemeslník dostal zprávu, odpověď odejde a 
 it('poznámka: kontrola ví, že řemeslník poznámku dostal', function () {
     $a = Companies::create('Hájek instalatérství');
 
-    $model = reachedTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.']);
+    $model = reachedTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false]);
 
     expect(reachedFacts($model))->toBe(reached(NoteFromCustomerTool::REACHED));
 });
@@ -100,7 +100,7 @@ it('slova zákazníka v podkladu nejsou: název poptávky ani text poznámky kon
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain($customerWords);
 })->with([
     'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva 20 % slíbená v úterý'], 'Sleva 20'],
-    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.'], 'Slíbili'],
+    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.', 'about_money' => false], 'Slíbili'],
 ]);
 
 it('podržení čekající na řemeslníka: kontrola ví, že termín čeká na potvrzení', function () {
@@ -158,7 +158,7 @@ it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
     'poznámka bez textu' => [function () {
         $a = Companies::create('Hájek instalatérství');
 
-        return reachedTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => '']);
+        return reachedTurn($a, ReplyTurns::room($a), NoteFromCustomerTool::NAME, ['text' => '', 'about_money' => false]);
     }],
     'odmítnuté podržení: čas je obsazený' => [function () {
         $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -178,8 +178,8 @@ it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
 it('dvě volání téhož nástroje v tahu: podklad jen jednou', function () {
     $a = Companies::create('Hájek instalatérství');
     $model = FakeModel::swap([
-        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.'], id: 'call_first'),
-        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Pes je hodný.'], id: 'call_second'),
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false], id: 'call_first'),
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Pes je hodný.', 'about_money' => false], id: 'call_second'),
         ReplyTurns::call('Předala jsem to řemeslníkovi, ozve se vám.'),
         ReplyTurns::checkPasses(),
     ]);

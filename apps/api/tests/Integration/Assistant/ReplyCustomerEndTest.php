@@ -347,7 +347,7 @@ it('kontrola: poznámka od zákazníka v podkladu není, jeho věta se mezi tvrz
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
-        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.'], id: 'call_note'),
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.', 'about_money' => false], id: 'call_note'),
         ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(),
     ]);
 

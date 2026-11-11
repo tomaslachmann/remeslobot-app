@@ -29,6 +29,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * záznamu a bez paměti by je odtud nikdo nenechal zapomenout (#907).
  * O kom paměť je, se čte až ve chvíli odpovědi: když řemeslník místnost mezitím přiřadil
  * člověku, Bára si poznámku zapamatuje o něm.
+ *
+ * Poznámka o penězích (`about_money`, řekla to Bára u `relay_customer_note`, #989) je paměť
+ * o penězích: slyší ji jen vlastník firmy. Bez pole je to běžná paměť jako dřív.
  */
 final readonly class RememberCustomerNoteCommand implements DeferredCommand
 {
@@ -43,8 +46,11 @@ final readonly class RememberCustomerNoteCommand implements DeferredCommand
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['text'], [], 'invalid_payload');
+        PayloadFields::only($input, ['text'], ['about_money'], 'invalid_payload');
         PayloadFields::text($input, 'text', 'invalid_payload');
+        if (array_key_exists('about_money', $input)) {
+            PayloadFields::flag($input, 'about_money', 'invalid_payload');
+        }
     }
 
     public function requiresSignature(): bool
@@ -59,7 +65,7 @@ final readonly class RememberCustomerNoteCommand implements DeferredCommand
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{text: string} $input */
+        /** @var array{text: string, about_money?: bool} $input */
         $input = $command->input;
         $personId = $this->subjects->get($command->subject->type)->customerId($command->subject->id);
 
@@ -74,6 +80,7 @@ final readonly class RememberCustomerNoteCommand implements DeferredCommand
             $input['text'],
             MemoryOrigin::FromCustomer->value,
             originRef: $command->proposalId,
+            aboutMoney: $input['about_money'] ?? false,
         ), $command->idempotencyKey);
     }
 }

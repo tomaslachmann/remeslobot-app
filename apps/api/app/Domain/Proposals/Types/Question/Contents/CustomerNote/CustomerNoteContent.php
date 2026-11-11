@@ -16,6 +16,10 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  *
  * Předání nenahrazuje (výchozí `false`, #345 Q2): poznámka nenese, co zákazník chce a proč to
  * parťák nedokončil.
+ *
+ * `about_money` (#989): Bára řekla, že je poznámka o penězích; po „Zapamatovat“ z ní vznikne
+ * paměť o penězích, kterou slyší jen vlastník firmy. Pole je nepovinné: poznámka bez něj (položená
+ * před #989) se chová jako dřív. Nástroj `relay_customer_note` ho posílá vždy.
  */
 final readonly class CustomerNoteContent extends QuestionContentModule
 {
@@ -32,13 +36,16 @@ final readonly class CustomerNoteContent extends QuestionContentModule
 
     protected function shape(): array
     {
-        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT]);
+        return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT], ['about_money' => ['type' => 'boolean']]);
     }
 
     public function validate(array $payload, string $code): void
     {
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::text($payload, 'text', $code);
+        if (array_key_exists('about_money', $payload)) {
+            PayloadFields::flag($payload, 'about_money', $code);
+        }
     }
 
     public function options(array $payload): array
@@ -47,11 +54,13 @@ final readonly class CustomerNoteContent extends QuestionContentModule
     }
 
     /**
-     * Po „Zapamatovat“ si Bára slova zákazníka zapamatuje ({@see RememberCustomerNoteCommand}).
-     * „Zahodit“ ani odpověď vlastními slovy kód neprovede.
+     * Po „Zapamatovat“ si Bára slova zákazníka zapamatuje ({@see RememberCustomerNoteCommand}),
+     * s příznakem peněz, když ho poznámka nese. „Zahodit“ ani odpověď vlastními slovy kód neprovede.
      */
     public function command(array $payload, array $answer): ?CommandCall
     {
-        return ($answer['option'] ?? null) === self::REMEMBER ? new CommandCall(RememberCustomerNoteCommand::NAME, ['text' => $payload['text']]) : null;
+        return ($answer['option'] ?? null) === self::REMEMBER
+            ? new CommandCall(RememberCustomerNoteCommand::NAME, array_intersect_key($payload, array_flip(['text', 'about_money'])))
+            : null;
     }
 }

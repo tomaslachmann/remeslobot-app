@@ -1706,6 +1706,7 @@ export interface components {
                 /** @enum {string} */
                 kind: "customer_note";
                 text: string;
+                about_money?: boolean;
             } | {
                 /** @enum {string} */
                 kind: "weekend_reminders";

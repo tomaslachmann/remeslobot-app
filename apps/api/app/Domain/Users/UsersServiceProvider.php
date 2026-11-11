@@ -3,11 +3,13 @@
 namespace App\Domain\Users;
 
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Users\Consents\AiAssistant\AiAssistantConsent;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\Terms\TermsConsent;
 use App\Domain\Users\Console\PruneSignInRecordsCommand;
 use App\Domain\Users\Console\RecordLegalTextsCommand;
+use App\Domain\Users\Gender\AccountGenderTrigger;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\LegalDocuments\PublishedTexts;
@@ -20,7 +22,7 @@ use App\Domain\Users\Methods\SignInMethods;
 use App\Domain\Users\Signatures\DeviceSignatures;
 use Illuminate\Support\ServiceProvider;
 
-/** Modul uživatelů: přihlášení, tokeny, zařízení, souhlasy (#13) a právní dokumenty (#176). */
+/** Modul uživatelů: přihlášení, tokeny, zařízení, souhlasy (#13), právní dokumenty (#176) a rod účtu (#992). */
 final class UsersServiceProvider extends ServiceProvider
 {
     /** Způsoby přihlášení se registrují pod tímto tagem. */
@@ -35,6 +37,7 @@ final class UsersServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(SignatureVerifier::class, DeviceSignatures::class);
+        $this->app->tag([AccountGenderTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([PhoneMethod::class, AppleMethod::class, GoogleMethod::class], self::SIGN_IN_METHODS);
         SignInMethods::bind($this->app, self::SIGN_IN_METHODS);
 

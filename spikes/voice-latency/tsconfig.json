@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Spike běží v Node bez build kroku (type stripping): jen mazatelná syntaxe a importy s příponou .ts.
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "data"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node"],
+    "lib": ["ES2024", "DOM"]
+  }
+}

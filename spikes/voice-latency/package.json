@@ -1,0 +1,22 @@
+{
+  "name": "voice-latency-spike",
+  "private": true,
+  "type": "module",
+  "description": "Spike #18: telefonní hovor s Bárou (Vonage → Deepgram → echo/model → Vonage talk) a měření latence.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/main.ts",
+    "samples": "node --no-warnings tools/make-samples.ts",
+    "client": "node --no-warnings tools/ws-client.ts",
+    "report": "node --no-warnings report.ts"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/ws": "^8.18.0"
+  }
+}

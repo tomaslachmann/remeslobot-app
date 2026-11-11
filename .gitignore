@@ -17,5 +17,6 @@
 !/apps/
 !/packages/
 !/scripts/
+!/spikes/
 .DS_Store
 node_modules/

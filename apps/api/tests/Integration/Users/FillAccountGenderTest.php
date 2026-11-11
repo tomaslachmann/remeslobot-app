@@ -4,10 +4,13 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Users\Gender\AccountGenderAsk;
 use App\Domain\Users\Gender\FillAccountGender;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\CleanDatabase;
@@ -60,7 +63,8 @@ it('job se zeptá modelu na jméno jako data se schématem a zapíše rod', func
         ->and($prompt->thinking)->toBe(Thinking::Off)
         ->and(json_decode($prompt->messages[0]->content[0]->text, true))->toBe(['name' => 'Jana Horáková'])
         ->and($schema['properties']['gender']['enum'])->toBe(['female', 'male', 'unknown'])
-        ->and(accountGender($jana->id))->toBe('female');
+        ->and(accountGender($jana->id))->toBe('female')
+        ->and(CompanyContext::run($a->id, fn () => DB::table('model_calls')->where('purpose', AccountGenderAsk::PURPOSE)->count()))->toBe(1);
 });
 
 it('když model rod ze jména jistě nepozná, účet zůstane bez rodu', function () {
@@ -146,3 +150,14 @@ it('odpověď mimo schéma odmítne port a rod se nezapíše', function (string 
     'rod mimo výčet' => ['{"gender":"other"}'],
     'bez rodu' => ['{}'],
 ]);
+
+it('useknutá nebo odmítnutá odpověď je selhání modelu a rod se nezapíše', function (StopReason $stop) {
+    $a = Companies::create('Hájek instalatérství');
+    $jana = Companies::user(['name' => 'Jana Horáková']);
+    Companies::addMember($a, $jana);
+    FakeModel::swap([new Reply([new Text('{"gender":')], $stop)]);
+
+    expect(fn () => dispatch_sync(new FillAccountGender($a->id, $jana->id)))->toThrow(ModelFailed::class, 'Model rod nedal');
+
+    expect(accountGender($jana->id))->toBeNull();
+})->with([StopReason::MaxTokens, StopReason::Refused]);

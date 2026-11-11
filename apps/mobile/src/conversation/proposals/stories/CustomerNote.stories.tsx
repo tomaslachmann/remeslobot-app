@@ -9,7 +9,7 @@ const note: ProposalOf<'question'> = {
   id: 'p-note',
   type: 'question',
   status: 'pending',
-  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa. Klíče jsou u sousedky v přízemí, kdybychom nebyli doma.' },
+  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa. Klíče jsou u sousedky v přízemí, kdybychom nebyli doma.', about_money: false },
   appointments: [],
   answer_options: [{ option: 'remember' }, { option: 'discard' }],
   free_text_field: 'text',
@@ -41,13 +41,25 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Kdo to řekl (20a): jméno stojí samo, nic se neskloňuje; bez místnosti obecný popisek. Místo realizace (#867): u poptávek zákazníka i u zakázky termínu, i bez místnosti. */
+/** Poznámka o penězích (#989): věta navíc říká, že si to Bára zapamatuje jen pro majitele. */
+const money: ProposalOf<'question'> = { ...note, id: 'p-money', payload: { kind: 'customer_note', text: 'Doplatek za koupelnu pošlu až v pondělí.', about_money: true } };
+
+/** Poznámka položená před #989 příznak nemá; jako na serveru je o penězích. */
+const unflagged: ProposalOf<'question'> = { ...note, id: 'p-unflagged', payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa.' } };
+
+/** Kdo to řekl (20a): jméno stojí samo, nic se neskloňuje; bez místnosti obecný popisek. Místo realizace (#867): u poptávek zákazníka i u zakázky termínu, i bez místnosti. Poznámka o penězích jen pro majitele (#989), i bez příznaku. */
 export const Cards: Story = {
   name: 'Karty',
   render: () => (
     <StoryPage>
       <StorySection title="Známý zákazník" layout="column">
         <Shown proposal={{ ...note, customer: horakova }} />
+      </StorySection>
+      <StorySection title="O penězích: jen pro majitele" layout="column">
+        <Shown proposal={{ ...money, customer: horakova }} />
+      </StorySection>
+      <StorySection title="Bez příznaku peněz (položená před #989): jako o penězích" layout="column">
+        <Shown proposal={{ ...unflagged, customer: horakova }} />
       </StorySection>
       <StorySection title="S místem realizace poptávek" layout="column">
         <Shown

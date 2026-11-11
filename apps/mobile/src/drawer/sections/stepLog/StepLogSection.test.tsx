@@ -1,0 +1,261 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { networkFailure } from '@/api/rejection';
+import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
+import { createQueryClient } from '@/query/createQueryClient';
+import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import type { Recorded } from '@/testSupport/fakeServer';
+import { fakeServices } from '@/testSupport/fakeServices';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { provideServices } from '@/testSupport/servicesMock';
+import { DrawerSectionScreen } from '../../section/DrawerSectionScreen';
+import { WholeDrawerScreen } from '../../whole/WholeDrawerScreen';
+import type { DrawerStep } from './useSteps';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => resetNativeSystem());
+afterEach(unmountAll);
+
+const STEPS_PATH = `/companies/${COMPANY}/drawer/steps`;
+const UNDO_PATH = `/companies/${COMPANY}/rooms/room-1/messages/m-1/undo`;
+const UNDO = 'Vrátit';
+const LATER = '2099-01-01T00:00:00.000000Z';
+const PAST = '2000-01-01T00:00:00.000000Z';
+
+type Message = NonNullable<DrawerStep['message']>;
+type Customer = NonNullable<DrawerStep['customer']>;
+
+const forms = { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' };
+const horakova: Customer = { id: 'p-1', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: forms, identifier: null, unverified_contacts: [] };
+const message = (overrides: Partial<Message> = {}): Message => ({ id: 'm-1', room_id: 'room-1', channel: 'email', template: null, status: 'queued', status_reason: null, undo_until: null, ...overrides });
+const step = (overrides: Partial<DrawerStep> = {}): DrawerStep => ({ id: 's-1', kind: 'did', at: '2026-11-09T15:07:00+01:00', command: null, command_outcome: null, proposal: null, room_id: null, message: null, ...overrides });
+const page = (items: DrawerStep[], next_cursor: string | null = null) => ({ items, count: items.length, next_cursor });
+
+/** Odpověď ze serveru se schválenou odpovědí Horákové, která čeká na odeslání a jde ji vrátit. */
+const queuedReply = (overrides: Partial<Message> = {}) =>
+  step({ command: 'customer_reply', proposal: { id: 'n-1', type: 'approval', outcome: 'approved' }, room_id: 'room-1', customer: horakova, message: message({ undo_until: LATER, ...overrides }) });
+
+type Reply = { status: number; body?: unknown } | 'network';
+
+/** Přihrádka Co udělala Bára nad falešným serverem; deník odpovídá podle `steps`, zpět vrácení podle `undo`. */
+async function openLog(steps: (request: Recorded) => Reply, undo: (request: Recorded) => Reply = () => ({ status: 200, body: {} })) {
+  const { server, services } = fakeServices((request) =>
+    request.path === STEPS_PATH ? steps(request) : request.path === UNDO_PATH ? undo(request) : { status: 200, body: { today: '2026-11-09', recent_days: [], sections: [] } },
+  );
+  provideServices(services);
+  const screen = await renderNative(
+    <QueryClientProvider client={createQueryClient()}>
+      <DrawerSectionScreen companyId={COMPANY} name="step_log" />
+    </QueryClientProvider>,
+  );
+  await settle();
+
+  return { screen, read: () => server.requests.filter(({ path }) => path === STEPS_PATH).map(({ query }) => query), undone: () => server.requests.filter(({ path }) => path === UNDO_PATH) };
+}
+
+const serving = (items: DrawerStep[]) => () => ({ status: 200, body: page(items) });
+const rows = (screen: Awaited<ReturnType<typeof openLog>>['screen']) => readableOf(screen).map((node) => node.props.accessibilityLabel);
+
+it('čte všechny kroky od nejnovějšího po dnech; krok řekne čas, co Bára udělala, komu a jak to dopadlo', async () => {
+  const { screen, read } = await openLog(
+    serving([
+      step({ id: 's-4', command: 'customer_reply', proposal: { id: 'n-1', type: 'approval', outcome: 'approved' }, room_id: 'room-1', customer: horakova, message: message({ status: 'delivered' }) }),
+      step({ id: 's-3', kind: 'proposed', at: '2026-11-09T07:15:00+01:00', proposal: { id: 'n-2', type: 'approval', outcome: null }, room_id: 'room-1', customer: horakova }),
+      step({ id: 's-2', kind: 'discarded', at: '2026-11-05T07:20:00+01:00', proposal: { id: 'n-3', type: 'approval', outcome: 'declined' }, room_id: 'room-1', customer: horakova }),
+      step({ id: 's-1', kind: 'discarded', at: '2026-11-05T07:14:00+01:00', command_outcome: 'rejected_hard_limit' }),
+    ]),
+  );
+
+  expect(read()).toEqual([{}]);
+  expect(textsOf(screen)).toEqual([
+    'Šuplík',
+    'Co udělala Bára',
+    'Vše',
+    'Udělala',
+    'Navrhla',
+    'Zahodila',
+    'Dnes',
+    '15:07',
+    'Odpověď Horákové',
+    'poslala, doručeno',
+    '7:15',
+    'Návrh pro Horákovou',
+    'navrhla, čeká na tebe',
+    'čtvrtek 5. listopadu',
+    '7:20',
+    'Návrh pro Horákovou',
+    'zahodila, zamítl jsi',
+    '7:14',
+    'Krok',
+    'zahodila, narazila na pevnou hranici',
+  ]);
+});
+
+it('stažená zpráva je jeden krok se stavem: řekne proč neodešla a nepíše „zahodila“', async () => {
+  const withdrawn = (id: string, kind: DrawerStep['kind'], reason: string | null) =>
+    step({ id, kind, room_id: 'room-1', customer: horakova, message: message({ id, status: 'withdrawn', status_reason: reason }) });
+  const { screen } = await openLog(serving([withdrawn('m-a', 'did', 'customer_wrote'), withdrawn('m-b', 'discarded', 'initiated_limit'), withdrawn('m-c', 'did', 'něco_nového')]));
+
+  expect(rows(screen)).toEqual([
+    '15:07, Zpráva Horákové, nakonec neposlala, protože zákazník mezitím napsal',
+    '15:07, Zpráva Horákové, nakonec neposlala, protože by překročila denní strop zpráv',
+    '15:07, Zpráva Horákové, nakonec neposlala',
+  ]);
+});
+
+it('neznámý druh, příkaz i stav zprávy nespadne; zákazník bez tvarů jména stojí za názvem, jak je', async () => {
+  const unknown = { kind: 'thought', command: 'brand_new_command', message: { ...message(), status: 'teleported' } } as unknown as Partial<DrawerStep>;
+  const { screen } = await openLog(serving([step({ ...unknown, room_id: 'room-1', customer: { ...horakova, name_forms: null } })]));
+
+  expect(rows(screen)).toEqual(['15:07, Zpráva · Jana Horáková, udělala']);
+});
+
+it('přepínač vybere druh kroku a deník čte jen ten', async () => {
+  const { screen, read } = await openLog(serving([]));
+
+  expect(byLabel(screen, 'Které kroky chceš vidět')?.props.accessibilityRole).toBe('radiogroup');
+  await tap(byLabel(screen, 'Zahodila'));
+  await settle();
+
+  expect(read()).toEqual([{}, { step_kind: 'discarded' }]);
+  expect(textsOf(screen)).toContain('Zatím tu ode mě nic není');
+});
+
+it.each([
+  ['jde vrátit', queuedReply(), true],
+  ['okno na vrácení uplynulo', queuedReply({ undo_until: PAST }), false],
+  ['server vrátit nedovolí (už odešla, nebo kanál bez okna)', queuedReply({ status: 'sent', undo_until: null }), false],
+  ['krok bez zprávy', step({ kind: 'proposed', proposal: { id: 'n-1', type: 'approval', outcome: null } }), false],
+])('„Vrátit“ je jen u kroku, který ještě nedošel k zákazníkovi: %s', async (_, shown, undoable) => {
+  const { screen } = await openLog(serving([shown]));
+
+  expect(buttonNamed(screen, UNDO) !== undefined).toBe(undoable);
+});
+
+it('„Vrátit“ vrátí zprávu kroku a deník se načte znovu; krok pak řekne, že nic neodešlo', async () => {
+  let undone = false;
+  const { screen, read, undone: undos } = await openLog(
+    () => ({ status: 200, body: page([undone ? queuedReply({ status: 'undone', undo_until: null }) : queuedReply()]) }),
+    () => {
+      undone = true;
+
+      return { status: 200, body: {} };
+    },
+  );
+
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+
+  expect(undos().map(({ method, headers }) => [method, headers.has(IDEMPOTENCY_HEADER)])).toEqual([['POST', true]]);
+  expect(read()).toHaveLength(2);
+  expect(nativeSystem.announcements).toContain('Vráceno, nic neodešlo.');
+  expect(rows(screen)).toEqual(['15:07, Odpověď Horákové, vrátil jsi, nic neodešlo']);
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+});
+
+it('zpráva, která už odchází, skončí lidskou větou pod krokem; věta po obnovení deníku zůstane', async () => {
+  let dispatched = false;
+  const { screen, read } = await openLog(
+    () => ({ status: 200, body: page([dispatched ? queuedReply({ status: 'dispatching', undo_until: null }) : queuedReply()]) }),
+    () => {
+      dispatched = true;
+
+      return { status: 422, body: { code: 'already_dispatched', message: 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.' } };
+    },
+  );
+
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+
+  expect(read()).toHaveLength(2);
+  expect(textsOf(screen)).toContain('Už je na cestě k zákazníkovi, vrátit ji nejde.');
+  expect(nativeSystem.announcements).toContain('Už je na cestě k zákazníkovi, vrátit ji nejde.');
+  expect(rows(screen)).toEqual(['15:07, Odpověď Horákové, právě odchází']);
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+});
+
+it('zpráva, která už nečeká, řekne to větou; jiné odmítnutí větou ze serveru', async () => {
+  const refusing = (code: string) => openLog(serving([queuedReply()]), () => ({ status: 422, body: { code, message: 'Text ze serveru.' } }));
+
+  const notQueued = await refusing('not_queued');
+  await tap(buttonNamed(notQueued.screen, UNDO));
+  await settle();
+  expect(textsOf(notQueued.screen)).toContain('Tahle zpráva už nečeká na odeslání, vrátit ji nejde.');
+
+  await unmountAll();
+  const other = await refusing('something_else');
+  await tap(buttonNamed(other.screen, UNDO));
+  await settle();
+  expect(textsOf(other.screen)).toContain('Text ze serveru.');
+});
+
+it('bez sítě vrácení řekne proč a další ťuknutí pošle stejný klíč, deník nečte znovu', async () => {
+  const { screen, read, undone } = await openLog(serving([queuedReply()]), () => 'network');
+
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+  expect(textsOf(screen)).toContain(networkFailure.message);
+
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+
+  const [first, again] = undone().map(({ headers }) => headers.get(IDEMPOTENCY_HEADER));
+  expect(again).toBe(first);
+  expect(read()).toHaveLength(1);
+});
+
+it('čtečka čte nadpis dne, krok jako odkaz a „Vrátit“ jako samostatné tlačítko, v pořadí jako oko', async () => {
+  const { screen } = await openLog(serving([queuedReply()]));
+  const reader = visibleToReaderOf(screen).filter((node) => node.props.accessibilityRole === 'header' || node.props.accessibilityLabel);
+  const day = reader.findIndex((node) => node.props.accessibilityRole === 'header' && node.children.join('') === 'Dnes');
+
+  expect(reader.slice(day, day + 3).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel ?? node.children.join('')])).toEqual([
+    ['header', 'Dnes'],
+    ['link', '15:07, Odpověď Horákové, čeká na odeslání'],
+    ['button', UNDO],
+  ]);
+});
+
+it('velké písmo nic nezkracuje: žádný text kroku nemá omezený počet řádků', async () => {
+  const { screen } = await openLog(serving([queuedReply()]));
+
+  expect(byType(screen, 'Text').filter((node) => node.props.numberOfLines !== undefined)).toEqual([]);
+});
+
+it('ťuknutí na krok otevře místnost zákazníka; krok bez zákazníka vede zpátky do rozhovoru', async () => {
+  const { screen } = await openLog(serving([queuedReply(), step({ id: 's-2', at: '2026-11-09T09:00:00+01:00', command: 'set_weekend_reminders' })]));
+
+  await tap(byLabel(screen, '15:07, Odpověď Horákové, čeká na odeslání'));
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'room-1' } } }]);
+
+  await unmountAll();
+  const plain = await openLog(serving([step({ command: 'set_weekend_reminders' })]));
+  await tap(byLabel(plain.screen, '15:07, Připomínky termínů o víkendu, udělala sama'));
+
+  expect(nativeSystem.navigations.slice(-1)).toEqual([{ method: 'dismissTo', href: '/' }]);
+});
+
+it.each([
+  [0, 'zatím žádný'],
+  [1, '1 krok'],
+  [3, '3 kroky'],
+  [12, '12 kroků'],
+])('dlaždice v celém šuplíku řekne počet kroků ze serveru (%i) slovy „%s“, i čtečce', async (count, words) => {
+  const { services } = fakeServices(() => ({ status: 200, body: { today: '2026-11-09', recent_days: [], sections: [{ name: 'step_log', count }] } }));
+  provideServices(services);
+  const screen = await renderNative(
+    <QueryClientProvider client={createQueryClient()}>
+      <WholeDrawerScreen companyId={COMPANY} />
+    </QueryClientProvider>,
+  );
+  await settle();
+
+  expect(buttonNamed(screen, `Co udělala Bára, ${words}`)).toBeDefined();
+});

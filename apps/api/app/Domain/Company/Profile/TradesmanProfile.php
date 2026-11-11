@@ -4,8 +4,6 @@ namespace App\Domain\Company\Profile;
 
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
-use App\Domain\Company\MembershipRole;
-use App\Domain\Company\MembershipState;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -59,21 +57,12 @@ final readonly class TradesmanProfile
         return $names;
     }
 
-    /**
-     * Jméno vlastníka firmy; víc vlastníků: nejstarší členství. Čte ve firmě z `CompanyContext::run()`.
-     *
-     * TODO(#596): až budou členové a přiřazení k zakázkám, tah pro zákazníka zná přiřazeného člověka.
-     */
+    /** Jméno vlastníka firmy ({@see Membership::eldestOwner()}). Čte ve firmě z `CompanyContext::run()`. */
     public static function ownerName(string $companyId): ?string
     {
-        $owner = Membership::query()
-            ->where('company_id', $companyId)
-            ->where('role', MembershipRole::Owner->value)
-            ->where('state', MembershipState::Active->value)
-            ->orderBy('created_at')->orderBy('id')
-            ->first();
+        $owner = Membership::eldestOwner($companyId);
 
-        return $owner === null ? null : self::accountName($owner->user_id);
+        return $owner === null ? null : self::accountName($owner);
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -30,7 +31,7 @@ final readonly class EntryDigest
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
-     * Bára napsala před nástrojem; návrh a krok jen odkazem. Řemeslníkova odpověď na otázku nese její
+     * Bára napsala před nástrojem; návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
      * ({@see CardOutcomes}, #805).
      *
@@ -42,8 +43,9 @@ final readonly class EntryDigest
         $proposals = $this->referenced($entries);
         $answers = $this->answersOf($entries, $proposals);
         $outcomes = $this->outcomes->of($proposals);
+        $facts = $this->facts($entries);
 
-        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $timezone): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
             $answer = $answers[$entry->id] ?? null;
             $question = $answer['in_reply_to'] ?? null;
@@ -57,13 +59,14 @@ final readonly class EntryDigest
                 'from' => $answer['from'] ?? null,
                 'proposal_id' => $proposalId,
                 'outcome' => $outcomes[$proposalId ?? ''] ?? null,
+                ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
     }
 
     /**
      * Záznamy se vším, co z nich řemeslník vidí: blok se sloty a návrh, na který záznam odkazuje,
-     * s druhem, stavem a obsahem.
+     * s druhem, stavem a obsahem, a co z něj ví jen model ({@see EntryFacts}).
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
@@ -71,8 +74,9 @@ final readonly class EntryDigest
     public function fulls(array $entries, string $timezone): array
     {
         $proposals = $this->referenced($entries);
+        $facts = $this->facts($entries);
 
-        return array_map(function (ConversationEntry $entry) use ($proposals, $timezone): array {
+        return array_map(function (ConversationEntry $entry) use ($proposals, $facts, $timezone): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
 
@@ -80,6 +84,7 @@ final readonly class EntryDigest
                 'text' => $view->text,
                 'block' => $view->block?->body(),
                 'proposal' => $proposal === null ? null : $this->proposal($proposal, $timezone),
+                ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
     }
@@ -183,6 +188,29 @@ final readonly class EntryDigest
         }
 
         return $proposals;
+    }
+
+    /**
+     * Data pro model od modulů druhů, které je mají ({@see EntryFacts}), po druzích najednou.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array<string, array<string, mixed>> podle ID záznamu
+     */
+    private function facts(array $entries): array
+    {
+        $byKind = [];
+        foreach ($entries as $entry) {
+            $byKind[$entry->kind][] = $entry;
+        }
+        $facts = [];
+        foreach ($byKind as $name => $group) {
+            $kind = $this->kinds->stored($name);
+            if ($kind instanceof EntryFacts) {
+                $facts += $kind->facts($group);
+            }
+        }
+
+        return $facts;
     }
 
     /**

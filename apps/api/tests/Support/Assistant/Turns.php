@@ -177,11 +177,11 @@ final class Turns
     }
 
     /** Tabulky, jejichž zápis test umí rozbít. */
-    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps', 'appointments'];
+    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps', 'assistant_steps', 'appointments'];
 
     /**
      * Rozbije zápis do `$table` (předání nebo tah nejde založit, dokud se neopraví); s `$kind`
-     * jen řádky kroku toho druhu (`assistant_turn_steps.kind`), třeba pád před `tool_result`.
+     * jen řádky toho druhu (`kind`): krok tahu, třeba pád před `tool_result`, nebo krok deníku.
      */
     public static function breakInserts(string $table, ?string $kind = null): void
     {

@@ -1,0 +1,310 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Modes\Tradesman\Summaries\ComposeConversationSummary;
+use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\CustomerMessages\CustomerMessages;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Conversation\ConversationSummaries;
+use Tests\Support\Conversations;
+use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Proposals;
+
+/*
+ * Co Bára sama poslala zákazníkovi, ví i v rozhovoru s řemeslníkem (#291, manažer v 1. kole recenze
+ * #982): krok zprávy má v rozhovoru vlastníka záznam `step_ref` a model z něj dostane komu, čím, co
+ * a s jakým stavem. Záznam je stranou řeči: dávka kroků řeč řemeslníka z okna historie nevytlačí
+ * ani nespustí shrnutí. Kroky zapisuje konzument logu, tah vlastním spojením, proto čistá databáze.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    Outbound::registerTestModules();
+    TradesmanTurns::install();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    Outbound::at('2026-11-09 10:00');
+});
+
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
+
+/** Část o rozhovoru z prvního promptu tahu nad rozhovorem. */
+function stepConversation(FakeModel $model): array
+{
+    $system = $model->prompts()[0]->system;
+
+    return json_decode(substr($system, (int) strpos($system, '{')), true, flags: JSON_THROW_ON_ERROR)['conversation'];
+}
+
+/** Historie z prvního promptu tahu nad rozhovorem. */
+function stepHistory(FakeModel $model): array
+{
+    return stepConversation($model)['history'];
+}
+
+/** Bára sama zařadí `$count` připomínek do místnosti `$room`; konzument logu zapíše jejich kroky. */
+function sendReminders(Appointments $scene, string $room, int $count): void
+{
+    foreach (range(1, $count) as $ignored) {
+        Outbound::queued($scene->company, Outbound::send($scene->company, $room, new ReminderTemplate, InitiatedBy::Assistant));
+    }
+    app(EventConsumers::class)->run();
+}
+
+it('odpověď zákazníkovi z reply_customer zná Bára v tahu s vlastníkem: komu, čím, co a s jakým stavem', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    $text = 'Dobrý den, kde se oprava bude dělat?';
+    FakeModel::swap([ReplyTurns::call($text), ReplyTurns::checkPasses()]);
+    Turns::run($scene->company, $customer['room']);
+    app(EventConsumers::class)->run();
+
+    $history = stepHistory(TradesmanTurns::ask($scene, 'Co jsi psala Novákovi?', [Reply::withText('Ptala jsem se, kde se to bude dělat.')]));
+
+    expect($history)->toHaveCount(1)
+        ->and($history[0])->toHaveKey('author', 'assistant')->not->toHaveKey('text')
+        // Výsledek kroku je jsonb: pořadí klíčů nehraje roli.
+        ->and($history[0]['step'])->toEqual([
+            'kind' => 'did',
+            'initiated_by' => 'reply',
+            'status' => 'queued',
+            'message' => ['to' => 'Jan Novák', 'channel' => 'sms', 'text' => $text],
+        ]);
+});
+
+it('dlouhou zprávu dostane model zkrácenou jako schválenou odpověď, s příznakem zkrácení', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    $text = str_repeat('Kde se oprava bude dělat a o jakou baterii jde? ', 10);
+    FakeModel::swap([ReplyTurns::call($text), ReplyTurns::checkPasses()]);
+    Turns::run($scene->company, $customer['room']);
+    app(EventConsumers::class)->run();
+
+    $history = stepHistory(TradesmanTurns::ask($scene, 'Co jsi psala Novákovi?', [Reply::withText('Ptala jsem se.')]));
+
+    expect(mb_strlen($text))->toBeGreaterThan(ApprovedMessages::MAX_LENGTH)
+        ->and($history[0]['step']['message'])->toEqual([
+            'to' => 'Jan Novák', 'channel' => 'sms', 'text' => CustomerMessages::shortened($text, ApprovedMessages::MAX_LENGTH), 'truncated' => true,
+        ]);
+});
+
+it('dávka připomínek řeč řemeslníka z okna historie nevytlačí: okno má dál dvacet záznamů řeči a kroky mezi nimi', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    Conversations::assistantTexts($scene->company, $scene->workerId, 25);
+    sendReminders($scene, $customer['room'], 3);
+
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+    $history = $conversation['history'];
+    $said = array_values(array_filter(array_column($history, 'text')));
+
+    // Všechny kroky se vešly: počet vynechaných model nedostane.
+    expect($conversation)->not->toHaveKey('omitted_steps')
+        ->and($said)->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(6, 25)))
+        ->and(array_column(array_column(array_slice($history, -3), 'step'), 'status'))->toBe(['queued', 'queued', 'queued'])
+        ->and($history)->toHaveCount(23);
+});
+
+it('samé kroky bez řeči: model vidí nejvýš dvacet kroků a ví, kolik starších nevidí', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    sendReminders($scene, $customer['room'], 22);
+
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+    $history = $conversation['history'];
+
+    expect($conversation['omitted_steps'] ?? null)->toBe(2)
+        ->and($history)->toHaveCount(20)
+        ->and(array_filter(array_column($history, 'text')))->toBe([])
+        ->and(array_column($history, 'step'))->toHaveCount(20);
+});
+
+it('shrnutí uprostřed: kroky pod shrnutím model znovu nedostane, řeč a kroky po něm ano', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    // Záznamy 1–2 kroky, 3–27 řeč, 28 krok; shrnutí pokrývá 1–4.
+    sendReminders($scene, $customer['room'], 2);
+    Conversations::assistantTexts($scene->company, $scene->workerId, 25);
+    sendReminders($scene, $customer['room'], 1);
+    ConversationSummaries::keep($scene->company->id, $scene->workerId, 1, 4);
+
+    $history = stepHistory(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    expect(array_values(array_filter(array_column($history, 'text'))))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(3, 25)))
+        ->and($history)->toHaveCount(24)
+        ->and($history[23])->toHaveKey('step');
+});
+
+it('kroky stranou se do prahu shrnutí nepočítají: připomínky shrnutí nespustí, třicátý záznam řeči ano', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $company = Companies::create('Hájek podlahy');
+    $owner = Proposals::tradesman($company);
+    $customer = Outbound::customer($company, 'sms');
+    app(EventConsumers::class)->run();
+
+    Conversations::assistantTexts($company, $owner, ConversationSummaryComposer::THRESHOLD - 1);
+    foreach (range(1, 3) as $ignored) {
+        Outbound::queued($company, Outbound::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    }
+    // Druhý průchod zpracuje i záznamy kroků, které zapsal první.
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+    Queue::assertNotPushed(ComposeConversationSummary::class);
+
+    Conversations::assistantText($company, $owner);
+    app(EventConsumers::class)->run();
+
+    Queue::assertPushed(ComposeConversationSummary::class, 1);
+});
+
+it('dávka kroků mezi dvěma shrnutími: shrnutí dostane všechnu novou řeč, nejnovější kroky do stropu a počet vynechaných, další tah zbytek řeči; řeč se neztratí', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    $say = fn (int $from, int $to) => array_map(fn (int $i) => Conversations::assistantText($scene->company, $scene->workerId, "Řeč {$i}."), range($from, $to));
+    $said = fn (array $entries) => array_values(array_filter(array_column($entries, 'text')));
+    // Řeč 1–10 (záznamy 1–10) pod prvním shrnutím, řeč 11–25, 40 kroků (26–65), řeč 26–40 (66–80).
+    $say(1, 10);
+    ConversationSummaries::keep($scene->company->id, $scene->workerId, 1, 10);
+    $say(11, 25);
+    sendReminders($scene, $customer['room'], 40);
+    $say(26, 40);
+    $model = FakeModel::swap([ConversationSummaries::reply('Řešili jste dlažbu.')]);
+
+    ConversationSummaries::compose($scene->company->id, $scene->workerId);
+    $data = ConversationSummaries::data(ConversationSummaries::prompts($model)[0]);
+    $entries = $data['entries'];
+    $kept = ConversationSummaries::kept($scene->company->id, $scene->workerId);
+    $history = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    // Shrnutí: řeč 11–30 (doslova zůstává posledních deset), z kroků jen nejnovější do stropu, konec na poslední řeči.
+    expect($said($entries))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(11, 30)))
+        ->and(array_column(array_filter($entries, fn (array $entry) => isset($entry['step'])), 'seq'))
+        ->toBe(range(66 - ConversationSummaryComposer::MAX_STEPS, 65))
+        ->and($data['omitted_steps'] ?? null)->toBe(40 - ConversationSummaryComposer::MAX_STEPS)
+        ->and([$kept?->from_seq, $kept?->to_seq])->toBe([1, 70])
+        // Tah: shrnutí a po něm aspoň dvacet záznamů řeči doslova, takže řeč 1–40 je celá ve shrnutích nebo v okně.
+        ->and($history['history_summary']['to_seq'])->toBe(70)
+        ->and($history)->not->toHaveKey('omitted_steps')
+        ->and($said($history['history']))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(21, 40)));
+});
+
+it('první shrnutí po dávce kroků: vezme řeč od začátku, ne kroky místo ní (sonda recenze #982)', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    // Řeč 1–25, 90 kroků, řeč 26–30.
+    foreach (range(1, 25) as $i) {
+        Conversations::assistantText($scene->company, $scene->workerId, "Řeč {$i}.");
+    }
+    sendReminders($scene, $customer['room'], 90);
+    foreach (range(26, 30) as $i) {
+        Conversations::assistantText($scene->company, $scene->workerId, "Řeč {$i}.");
+    }
+    $model = FakeModel::swap([ConversationSummaries::reply('Řešili jste dlažbu.')]);
+
+    ConversationSummaries::compose($scene->company->id, $scene->workerId);
+    $data = ConversationSummaries::data(ConversationSummaries::prompts($model)[0]);
+    $entries = $data['entries'];
+
+    // Kroky jsou až za vybranou řečí: nevynechaly se, zůstanou doslova pro tah.
+    expect($data)->not->toHaveKey('omitted_steps')
+        ->and(array_values(array_filter(array_column($entries, 'text'))))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(1, 20)))
+        ->and(array_column($entries, 'step'))->toBe([])
+        ->and(ConversationSummaries::kept($scene->company->id, $scene->workerId)?->to_seq)->toBe(20);
+});
+
+/** Řemeslník a Bára spolu mluví: odpovědi „Řeč {$from}.“ až „Řeč {$to}.“ v rozhovoru řemeslníka scény. */
+function stepSay(Appointments $scene, int $from, int $to): void
+{
+    foreach (range($from, $to) as $i) {
+        Conversations::assistantText($scene->company, $scene->workerId, "Řeč {$i}.");
+    }
+}
+
+it('kroky mezi poslední shrnutou řečí a doslovným oknem do shrnutí nepatří, zůstanou v historii tahu', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    // Řeč 1–20 (záznamy 1–20), 3 kroky (21–23), řeč 21–30 (24–33); doslova zůstává řeč 21–30.
+    stepSay($scene, 1, 20);
+    sendReminders($scene, $customer['room'], 3);
+    stepSay($scene, 21, 30);
+    $model = FakeModel::swap([ConversationSummaries::reply('Řešili jste dlažbu.')]);
+
+    ConversationSummaries::compose($scene->company->id, $scene->workerId);
+    $data = ConversationSummaries::data(ConversationSummaries::prompts($model)[0]);
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    expect(array_values(array_filter(array_column($data['entries'], 'text'))))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(1, 20)))
+        ->and(array_column($data['entries'], 'step'))->toBe([])
+        ->and($data)->not->toHaveKey('omitted_steps')
+        ->and(ConversationSummaries::kept($scene->company->id, $scene->workerId)?->to_seq)->toBe(20)
+        ->and($conversation['history_summary']['to_seq'])->toBe(20)
+        ->and(array_column($conversation['history'], 'step'))->toHaveCount(3);
+});
+
+it('přesně tolik řeči, kolik se vejde do okna: model dostane všechnu i s kroky před ní', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    sendReminders($scene, $customer['room'], 2);
+    stepSay($scene, 1, 20);
+
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    expect(array_values(array_filter(array_column($conversation['history'], 'text'))))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(1, 20)))
+        ->and(array_column($conversation['history'], 'step'))->toHaveCount(2)
+        ->and($conversation)->not->toHaveKey('omitted_steps');
+});
+
+it('víc řeči, než se vejde do okna: kroky pod nejstarší řečí v okně model nedostane', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    sendReminders($scene, $customer['room'], 2);
+    stepSay($scene, 1, 21);
+
+    $conversation = stepConversation(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    expect(array_values(array_filter(array_column($conversation['history'], 'text'))))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(2, 21)))
+        ->and(array_column($conversation['history'], 'step'))->toBe([])
+        ->and($conversation)->not->toHaveKey('omitted_steps');
+});
+
+it('krok stranou při dosaženém prahu shrnutí job nezařadí: shrnutí spouští jen řeč', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $company = Companies::create('Hájek podlahy');
+    $owner = Proposals::tradesman($company);
+    $customer = Outbound::customer($company, 'sms');
+    app(EventConsumers::class)->run();
+    Conversations::assistantTexts($company, $owner, ConversationSummaryComposer::THRESHOLD);
+    app(EventConsumers::class)->run();
+    Queue::assertPushed(ComposeConversationSummary::class, 1);
+
+    // Práh platí dál (shrnutí ještě nevzniklo); krok, který pak přibude, o nové nežádá.
+    Queue::fake();
+    Outbound::queued($company, Outbound::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    Queue::assertNotPushed(ComposeConversationSummary::class);
+});

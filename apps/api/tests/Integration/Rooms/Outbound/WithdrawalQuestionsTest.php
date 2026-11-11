@@ -60,7 +60,7 @@ it('dispečer spadne hned po stažení: otázku „Poslat i tak?“ založí kon
         ->and($proposals[0]->payload['command']['input'])->toMatchArray(['message_id' => $message->id, 'reason' => 'expired']);
 });
 
-it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení téže zprávy má vlastní krok a firmu neodloží', function () {
+it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení téže zprávy změní stav téhož kroku bez konfliktu klíče a firmu neodloží', function () {
     // Hodiny testu daleko od skutečného data: den otázky musí být den převzetí, ne den, kdy událost zapsala databáze.
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2030-11-05 10:00');
@@ -78,12 +78,14 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
     settleWithdrawals();
     Outbound::dispatch('2030-11-06 10:06');
     settleWithdrawals();
-    $discarded = array_values(array_filter(Outbound::steps($a), fn ($step) => $step->kind === StepKind::Discarded && ($step->result['message_id'] ?? null) === $old->id));
+    $steps = array_values(array_filter(Outbound::steps($a), fn ($step) => ($step->result['message_id'] ?? null) === $old->id));
 
     $limit = array_values(array_filter(Outbound::proposals($a), fn ($proposal) => ($proposal->payload['kind'] ?? null) === 'initiated_limit'));
 
     expect(Outbound::message($a, $old->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(2)
-        ->and(array_map(fn ($step) => $step->result['reason'], $discarded))->toBe(['expired', 'initiated_limit'])
+        ->and(array_map(fn ($step) => [$step->kind, $step->result['status'], $step->result['status_reason']], $steps))->toBe([[StepKind::Did, 'withdrawn', 'initiated_limit']])
+        ->and(DB::connection(Connections::OWNER)->table('action_invocations')->where('company_id', $a->id)
+            ->whereIn('idempotency_key', ["outbound:{$old->id}:1:withdrawn:step_status", "outbound:{$old->id}:2:withdrawn:step_status"])->where('outcome', 'ok')->count())->toBe(2)
         ->and($limit)->toHaveCount(1)
         ->and($limit[0])->type->toBe('question')->subject_id->toBe($customer['room'])
         ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3, 'withdrawal' => ['message_id' => $old->id, 'attempt' => 2, 'text' => $old->body, 'channel' => $old->channel]])
@@ -118,17 +120,20 @@ it('konzumenti čtou stav, pokus a důvod z události: krok i otázka po zaostal
     $asked = Outbound::proposals($a)[0];
     Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve']);
 
-    // Zpráva je mezi tím zase ve frontě (pokus 2, bez důvodu); konzument kroků zaostal.
+    // Zpráva je mezi tím zase ve frontě (pokus 2, bez důvodu); konzument kroků zaostal a zpracuje
+    // v pořadí logu zařazení a pak stažení.
     expect(CompanyActions::run($a, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
-    CompanyContext::run($a->id, fn () => app(RecordMessageSteps::class)->handle($withdrawal));
+    foreach ([queuedEvent($a, $message->id), $withdrawal] as $event) {
+        CompanyContext::run($a->id, fn () => app(RecordMessageSteps::class)->handle($event));
+    }
     $steps = Outbound::steps($a);
 
     expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Queued)->attempt->toBe(2)->status_reason->toBeNull()
         ->and($steps)->toHaveCount(1)
-        ->and($steps[0]->kind)->toBe(StepKind::Discarded)
-        ->and($steps[0]->result['reason'])->toBe('expired')
+        ->and($steps[0]->kind)->toBe(StepKind::Did)
+        ->and($steps[0]->result)->toMatchArray(['status' => 'withdrawn', 'status_reason' => 'expired'])
         ->and(DB::connection(Connections::OWNER)->table('action_invocations')->where('company_id', $a->id)
-            ->where('idempotency_key', "outbound:{$message->id}:1:withdrawn:step")->exists())->toBeTrue();
+            ->where('idempotency_key', "outbound:{$message->id}:1:withdrawn:step_status")->exists())->toBeTrue();
 });
 
 /**
@@ -143,4 +148,14 @@ function withdrawalEvents(Company $company, string $messageId): array
         DB::connection(Connections::OWNER)->table('domain_events')->where('company_id', $company->id)->where('aggregate_id', $messageId)
             ->where('type', 'room.message_status_changed')->orderBy('seq')->get()->all(),
     ));
+}
+
+/** Událost zařazení zprávy z logu. */
+function queuedEvent(Company $company, string $messageId): StoredEvent
+{
+    return StoredEvent::fromRow(
+        DB::connection(Connections::OWNER)->table('domain_events')->where('company_id', $company->id)->where('aggregate_id', $messageId)
+            ->where('type', 'room.message_queued')->sole(),
+        app(EventTypes::class),
+    );
 }

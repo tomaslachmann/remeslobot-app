@@ -1,6 +1,7 @@
 import type { components } from '@remeslobot/contracts';
 import { roomTexts } from '@/room/roomTexts';
 import { countForm } from '@/text/countForm';
+import { stepLogTexts } from './sections/stepLog/stepLogTexts';
 
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
@@ -50,9 +51,11 @@ import { countForm } from '@/text/countForm';
  * řádek „11 věcí · 2 zastávky“ jsou z návrhu; „Zpět na dny“, popisek načítání, prázdný den a slova kroků
  * („Bára udělala“) jsou volby agenta k #290, věty kroků z návrhu („Faktura vystavena“) v datech nejsou.
  *
+ * Co udělala Bára (`stepLog`, #291) má texty ve vlastním souboru přihrádky (`stepLogTexts`).
+ *
  * TODO(#457): tvary jména parťáka („k Báře“, „Co udělala Bára“) z API; zatím výchozí „Bára“.
  * Se jménem jde i rod: „udělala“ v názvu přihrádky `stepLog` je v ženském rodě jen kvůli
- * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky.
+ * výchozímu jménu, stejně jako „udělala“ ve větě hledání téže přihrádky a slova kroků v `stepLog`.
  */
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
 
@@ -195,6 +198,7 @@ export const drawerTexts = {
       },
     },
   },
+  stepLog: stepLogTexts,
   sections: {
     people: {
       title: 'Lidé',

@@ -13,6 +13,7 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Memories\Events\MemoryRemembered;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\Memory;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Memories\MemorySubject;
@@ -36,6 +37,11 @@ use Illuminate\Support\Str;
  * Text paměti je ve vstupu příkazu, proto akce nese {@see ForgettableInput}: zapomenutí ho
  * odtud vyprázdní podle `invocation_id`. Výsledek ani událost text nenesou.
  *
+ * Že se paměť týká peněz (`$aboutMoney`), řekne model, když ji zapisuje; slyší ji pak jen vlastník
+ * firmy ({@see MemoryAudience}, #975). Oprava paměti o penězích zůstane pamětí o penězích, i když
+ * u opravy příznak chybí: nové znění téže věci nesmí zaznít před kolegou, před kterým nezaznělo
+ * staré.
+ *
  * Volá ji nástroj `remember` v režimu `tradesman` (#872) a s původem `from_customer` odložený
  * příkaz po odpovědi „Zapamatovat“ na poznámku od zákazníka (#873).
  */
@@ -48,6 +54,7 @@ final readonly class RememberMemory implements Action, CustomerNever, Forgettabl
      * @param  string|null  $subjectId  ID člověka, zakázky, nebo uživatele (člena firmy), o kterém paměť je; u paměti bez vazby `null`
      * @param  string|null  $validUntil  okamžik ISO 8601, do kdy paměť platí („do pátku je na dovolené“)
      * @param  string|null  $supersedes  ID paměti, kterou tahle opravuje
+     * @param  bool  $aboutMoney  paměť se týká peněz a slyší ji jen vlastník firmy
      */
     public function __construct(
         public string $subjectType,
@@ -58,6 +65,7 @@ final readonly class RememberMemory implements Action, CustomerNever, Forgettabl
         public ?string $originRef = null,
         public ?string $validUntil = null,
         public ?string $supersedes = null,
+        public bool $aboutMoney = false,
     ) {}
 
     /** @throws Rejection */
@@ -94,6 +102,7 @@ final readonly class RememberMemory implements Action, CustomerNever, Forgettabl
             'valid_until' => $validUntil,
             'supersedes_id' => $superseded?->id,
             'invocation_id' => $context->invocationId,
+            'about_money' => $this->aboutMoney || $superseded?->about_money === true,
         ]);
         $superseded?->update(['forgotten_at' => $now]);
 

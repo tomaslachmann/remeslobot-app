@@ -2,6 +2,7 @@
 
 namespace App\Domain\Memories;
 
+use App\Domain\Company\CompanyRoles;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -12,6 +13,12 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Paměť o řemeslníkovi patří jednomu členovi firmy a slyší ji jen on (zakladatel 10. 11. 2026:
  * „Ano, jen on sám“): vlastník ani kolega ne, zákazník nikdy.
+ *
+ * Paměť o penězích (`about_money`, označí ji model při zápisu) slyší jen vlastník firmy (zakladatel
+ * 10. 11. 2026, #975: „Peníze v paměti jen majiteli (Recommended)“), stejně jako finance jinde
+ * ({@see CompanyRoles::ownerActs()}). Hlídá to {@see hears()} pro každého posluchače: kdo
+ * vlastníkem není nebo za žádného člena nejde (firma, zákazník, nikdo), paměť o penězích
+ * nedostane. Roli čte až při čtení paměti, takže platí dnešní role, ne ta z doby zápisu.
  */
 final readonly class MemoryAudience
 {
@@ -20,6 +27,7 @@ final readonly class MemoryAudience
 
     /**
      * @param  Closure(Builder<Memory>): Builder<Memory>  $boundary
+     * @param  (Closure(): bool)|null  $hearsMoney
      */
     private function __construct(
         private Closure $boundary,
@@ -27,17 +35,22 @@ final readonly class MemoryAudience
         public ?string $memberId = null,
         /** Zákazník, před kterým Bára mluví; `null`, když posluchač známým zákazníkem není. */
         private ?string $customerId = null,
+        /** Slyší posluchač paměť o penězích? `null`: nikdy. */
+        private ?Closure $hearsMoney = null,
     ) {}
 
-    /** Člen firmy `$userId`: paměť firmy a z pamětí o řemeslníkovi jen ta o něm. */
+    /**
+     * Člen firmy `$userId`: paměť firmy a z pamětí o řemeslníkovi jen ta o něm; paměť o penězích
+     * jen jako vlastník firmy.
+     */
     public static function member(string $userId): self
     {
         return new self(static fn (Builder $memories): Builder => $memories->where(
             static fn (Builder $heard) => $heard->where('subject_type', '!=', MemorySubject::Tradesman->value)->orWhere('user_id', $userId),
-        ), $userId);
+        ), $userId, hearsMoney: static fn (): bool => CompanyRoles::isOwner($userId));
     }
 
-    /** Firma bez konkrétního člena: paměť firmy, o žádném řemeslníkovi nic. */
+    /** Firma bez konkrétního člena: paměť firmy, o žádném řemeslníkovi nic a o penězích nic. */
     public static function firm(): self
     {
         return new self(static fn (Builder $memories): Builder => $memories->where('subject_type', '!=', MemorySubject::Tradesman->value));
@@ -91,13 +104,16 @@ final readonly class MemoryAudience
     }
 
     /**
-     * Zúží paměti na ty, které posluchač smí slyšet. Volá jen {@see HeldMemories}.
+     * Zúží paměti na ty, které posluchač smí slyšet. Volá jen {@see HeldMemories}, ve firmě
+     * z `CompanyContext::run()`, takže i role vlastníka se čte v ní.
      *
      * @param  Builder<Memory>  $memories
      * @return Builder<Memory>
      */
     public function hears(Builder $memories): Builder
     {
-        return ($this->boundary)($memories);
+        $heard = ($this->boundary)($memories);
+
+        return $this->hearsMoney !== null && ($this->hearsMoney)() ? $heard : $heard->where('about_money', false);
     }
 }

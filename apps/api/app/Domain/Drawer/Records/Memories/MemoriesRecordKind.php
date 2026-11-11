@@ -36,9 +36,10 @@ use WeakMap;
  * toho, o kom nebo o čem paměť je, co je zač a kdy si ji Bára zapamatovala.
  *
  * Co Bára už nedrží (`forgotten_at`: zapomenuté i nahrazené opravou), se neukáže nikdy, ani jako
- * prázdný řádek, a paměť o řemeslníkovi dostane jen on sám (zakladatel 10. 11. 2026: „Ano, jen
- * on sám“). Obojí je hranice paměti, ne filtr druhu: drží ji {@see HeldMemories}, jediné místo,
- * kde se paměť čte, takže ji zdroj nese už od začátku.
+ * prázdný řádek, paměť o řemeslníkovi dostane jen on sám (zakladatel 10. 11. 2026: „Ano, jen
+ * on sám“) a paměť o penězích jen vlastník firmy (#975). To vše je hranice paměti, ne filtr
+ * druhu: drží ji {@see HeldMemories}, jediné místo, kde se paměť čte, takže ji zdroj nese už od
+ * začátku.
  * Hlídač za žádného uživatele nejedná, dostane jen paměť firmy; paměť člena až podle
  * TODO(#192) ve `WatcherMode`, až bude vědět, do čího rozhovoru píše.
  *
@@ -175,7 +176,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
 
     public function nothingToExcludeBecause(): string
     {
-        return 'Hranici paměti (zapomenuté, nahrazené, cizí paměť o řemeslníkovi) drží HeldMemories už ve zdroji; druhá kopie tady by byla druhé místo, kde se o viditelnosti paměti rozhoduje.';
+        return 'Hranici paměti (zapomenuté, nahrazené, cizí paměť o řemeslníkovi, peníze jen vlastníkovi) drží HeldMemories už ve zdroji; druhá kopie tady by byla druhé místo, kde se o viditelnosti paměti rozhoduje.';
     }
 
     /**

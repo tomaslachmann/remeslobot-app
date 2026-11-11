@@ -6,6 +6,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
@@ -167,4 +168,18 @@ it('zprávu bez návrhu Bára posílá za vlastníka firmy: krok má jedno míst
         ->and(array_map(fn (AssistantStep $step) => [$step->id, $step->result['status']], $steps))->toBe([[$queued[0]->id, 'withdrawn']])
         ->and(messageStepEntries($a, $owner))->toBe([['kind' => 'step_ref', 'step_id' => $queued[0]->id]])
         ->and(messageStepEntries($a, $member->id))->toBe([]);
+});
+
+it('převzetí k odeslání stav kroku zprávy nemění: dokud neodešla, je krok zařazený', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a);
+    recordMessageSteps();
+    Outbound::at('2026-11-03 10:01');
+
+    expect(CompanyActions::run($a, new ClaimMessage($message->id))->ok())->toBeTrue();
+    recordMessageSteps();
+
+    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Dispatching)
+        ->and(array_map(fn (AssistantStep $step) => [$step->kind, $step->result['status'] ?? null], Outbound::steps($a)))->toBe([[StepKind::Did, 'queued']]);
 });

@@ -15,6 +15,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversation\ConversationSummaries;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -94,6 +95,35 @@ it('dávka připomínek řeč řemeslníka z okna historie nevytlačí: okno má
     expect($said)->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(6, 25)))
         ->and(array_column(array_column(array_slice($history, -3), 'step'), 'status'))->toBe(['queued', 'queued', 'queued'])
         ->and($history)->toHaveCount(23);
+});
+
+it('samé kroky bez řeči: model vidí nejvýš dvacet kroků', function () {
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    sendReminders($scene, $customer['room'], 22);
+
+    $history = stepHistory(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    expect($history)->toHaveCount(20)
+        ->and(array_filter(array_column($history, 'text')))->toBe([])
+        ->and(array_column($history, 'step'))->toHaveCount(20);
+});
+
+it('shrnutí uprostřed: kroky pod shrnutím model znovu nedostane, řeč a kroky po něm ano', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    $scene = Appointments::scene();
+    $customer = Outbound::customer($scene->company, 'sms');
+    // Záznamy 1–2 kroky, 3–27 řeč, 28 krok; shrnutí pokrývá 1–4.
+    sendReminders($scene, $customer['room'], 2);
+    Conversations::assistantTexts($scene->company, $scene->workerId, 25);
+    sendReminders($scene, $customer['room'], 1);
+    ConversationSummaries::keep($scene->company->id, $scene->workerId, 1, 4);
+
+    $history = stepHistory(TradesmanTurns::ask($scene, 'Co je nového?', [Reply::withText('Nic.')]));
+
+    expect(array_values(array_filter(array_column($history, 'text'))))->toBe(array_map(fn (int $i) => "Hotovo {$i}.", range(3, 25)))
+        ->and($history)->toHaveCount(24)
+        ->and($history[23])->toHaveKey('step');
 });
 
 it('kroky stranou se do prahu shrnutí nepočítají: připomínky shrnutí nespustí, třicátý záznam řeči ano', function () {

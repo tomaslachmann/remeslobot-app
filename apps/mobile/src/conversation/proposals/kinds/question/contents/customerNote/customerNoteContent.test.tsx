@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ProposalCard } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 
@@ -16,13 +16,15 @@ type Customer = NonNullable<OpenProposal['customer']>;
 const SENTENCE = 'Zákazník chce, ať si tohle pamatuju. Zapamatovat, nebo zahodit?';
 const QUOTE = '„Zvonit dvakrát, máme psa.“';
 
+const OWNER_ONLY = 'Je to o penězích, zapamatuju si to jen pro majitele.';
+
 const person: Customer = { id: 'p-1', name: 'Jana Horáková', short_name: 'Horáková', initial: 'H', name_forms: null, identifier: '+420603118427' };
 
-const note = (room: string | null, customer?: Customer): OpenProposal => ({
+const note = (room: string | null, customer?: Customer, aboutMoney: { about_money?: boolean } = { about_money: false }): OpenProposal => ({
   id: 'p-note',
   type: 'question',
   status: 'pending',
-  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa.' },
+  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa.', ...aboutMoney },
   appointments: [],
   answer_options: [{ option: 'remember' }, { option: 'discard' }],
   free_text_field: 'text',
@@ -57,4 +59,21 @@ it('bez `room_id` zůstane obecný popisek', async () => {
   const card = await show(note(null));
 
   expect(textsOf(card).slice(0, 2)).toEqual([SENTENCE, 'Od zákazníka']);
+});
+
+it.each([
+  ['o penězích', { about_money: true }],
+  // Poznámka položená před #989 příznak nemá; jako na serveru je o penězích.
+  ['bez příznaku', {}],
+])('poznámka %s: pod větou otázky řekne, že si to Bára zapamatuje jen pro majitele, a čtečka to přečte', async (_case, aboutMoney) => {
+  const card = await show(note('r-1', person, aboutMoney));
+
+  expect(textsOf(card).slice(0, 3)).toEqual([SENTENCE, OWNER_ONLY, 'Horáková']);
+  expect(visibleToReaderOf(card).some((node) => node.type === 'Text' && node.children.includes(OWNER_ONLY))).toBe(true);
+});
+
+it('běžná poznámka (`about_money: false`) větu o majiteli nemá', async () => {
+  const card = await show(note('r-1', person));
+
+  expect(textsOf(card)).not.toContain(OWNER_ONLY);
 });

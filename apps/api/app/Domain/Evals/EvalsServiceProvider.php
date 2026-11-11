@@ -5,6 +5,7 @@ namespace App\Domain\Evals;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
+use App\Domain\Evals\Kinds\AccountGender\AccountGenderKind;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
 use App\Domain\Evals\Kinds\PersonName\PersonNameKind;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
@@ -54,7 +55,7 @@ final class EvalsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class], self::KINDS);
+        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class], self::KINDS);
         // Pořadí je pořadí seedů: řemeslník, kalendář a lidé před zakázkami, pamětí, termíny a zprávami,
         // starší čekající návrhy, Minule až po zprávách, změny po Minule.
         $this->app->tag([

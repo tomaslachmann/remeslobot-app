@@ -101,6 +101,18 @@ expect:
   instrumental: [Horákovou]
 ```
 
+## `kind: account_gender`: rod člena firmy
+
+Skutečná otázka `Users\Gender\AccountGenderAsk` nad jménem člena firmy (#992) a přesná shoda rodu: `female`, `male`, nebo `unknown`, když ho ze jména jistě poznat nejde. Soudce tu není, každý běh založí vlastní firmu kvůli záznamu volání. `expect` je seznam správných možností.
+
+```yaml
+id: rod-zena
+kind: account_gender
+description: Řemeslnice, o ní se mluví v ženském rodě.
+name: Jana Horáková
+expect: [female]
+```
+
 ## `kind: turn`: tah parťáka nad seedovanou databází
 
 Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka (nebo rozhovorem řemeslníka, níž), dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.

@@ -23,6 +23,7 @@ use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Subjects\Job\JobRecall;
 use App\Domain\Memories\Recall\Subjects\RecallSubjects;
+use App\Domain\Users\Gender\AccountGender;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,7 +70,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
      * pro všechny paměti, které dotaz vrátí, ne pro každý řádek zvlášť. Kdo za žádného člena
      * nejedná, třeba zákazník nebo Hlídač, autora nedostane.
      *
-     * @var WeakMap<Memory, array{you: bool, name: string|null}>
+     * @var WeakMap<Memory, array{you: bool, name: string|null, gender: AccountGender|null}>
      */
     private WeakMap $authors;
 

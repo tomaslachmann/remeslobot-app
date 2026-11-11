@@ -39,7 +39,8 @@ import { stepLogTexts } from './sections/stepLog/stepLogTexts';
  * Paměť (`memories`, #285): „Co si pamatuju“ s větou a původem pod ní je z návrhu (11b) a platí
  * v detailu člověka i zakázky. „řekl jsi“ a „řekl Pavel“ u věty, kterou Báře někdo z firmy řekl,
  * a „už neplatí“ u prošlé paměti jsou rozhodnutí zakladatele 11. 11. 2026; „platí do 15. 11.“ je
- * volba agenta k #285 podle řádku paměti ve výpisu Šuplíku.
+ * volba agenta k #285 podle řádku paměti ve výpisu Šuplíku. „řekla jsi“ a „řekla Jana“ podle rodu
+ * účtu, bez něj dosavadní „řekl“, jsou rozhodnutí zakladatele 11. 11. 2026 (#992).
  *
  * Detail zakázky (`jobs.detail`, #914): „Kroky“ a „Do místnosti“ jsou z návrhu (25b), „od 29. 10.“
  * také. Popisek pilulky zpět pro čtečku, popisek načítání, slovo kroku „Návštěva“ a řádek
@@ -62,6 +63,9 @@ const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu 
 /** Řádek o starších záznamech, které server neposlal („+ 3 starší“). */
 const older = (count: number) => `+ ${count} ${count >= 5 ? 'starších' : 'starší'}`;
 
+/** Kdo z firmy to Báře řekl, v mužském rodě; stejně se mluví o účtu, který rod nemá. */
+const saidByHim = { you: 'řekl jsi', colleague: (name: string) => `řekl ${name}` };
+
 /** Paměť Báry pod větou, stejná v detailu člověka i zakázky (`MemorySection`). */
 const memories = {
   title: 'Co si pamatuju',
@@ -69,8 +73,13 @@ const memories = {
   moreFailed: 'Další věci, které si pamatuju, se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
   /** Odkud to Bára ví (`origin` řádku paměti); původ, který aplikace nezná, slovo nemá. */
   origin: { said: 'z hovoru', observed: 'můj postřeh', onboarding: 'ze seznámení', from_customer: 'od zákazníka' } satisfies Record<components['schemas']['MemoryOrigin'], string>,
-  /** Kdo to Báře řekl, u původu, kde na tom záleží, místo slova původu („řekl Pavel“); jméno je z účtu, neskloňuje se. */
-  toldBy: { said: { you: 'řekl jsi', colleague: (name: string) => `řekl ${name}` } } satisfies Partial<Record<components['schemas']['MemoryOrigin'], unknown>>,
+  /**
+   * Kdo to Báře řekl, u původu, kde na tom záleží, místo slova původu („řekl Pavel“), v rodě účtu
+   * autora (`unknown`, když ho účet nemá); jméno je z účtu, neskloňuje se.
+   */
+  toldBy: {
+    said: { female: { you: 'řekla jsi', colleague: (name: string) => `řekla ${name}` }, male: saidByHim, unknown: saidByHim },
+  } satisfies Partial<Record<components['schemas']['MemoryOrigin'], Record<components['schemas']['AccountGender'] | 'unknown', unknown>>>,
   /** Dokdy paměť platí („platí do 15. 11.“), nebo že už neplatí. */
   validUntil: (day: string) => `platí do ${day}`,
   lapsed: 'už neplatí',

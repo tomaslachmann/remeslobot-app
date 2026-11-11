@@ -266,8 +266,8 @@ it('ťuknutí na člověka v přihrádce Lidé otevře jeho detail; jen jednou',
 });
 
 it('u paměti, kterou Báře někdo z firmy řekl, je jméno kolegy, u vlastní „řekl jsi“; prošlá paměť říká, že už neplatí', async () => {
-  const fromPavel = { ...dog, memory: { author: { you: false, name: 'Pavel' }, valid_until: null } };
-  const mine = memory(3, 'Tyká si s tebou.', 'said', '2026-11-03T10:00:00+01:00', { author: { you: true, name: null }, valid_until: '2026-11-07T18:00:00+01:00' });
+  const fromPavel = { ...dog, memory: { author: { you: false, name: 'Pavel', gender: null }, valid_until: null } };
+  const mine = memory(3, 'Tyká si s tebou.', 'said', '2026-11-03T10:00:00+01:00', { author: { you: true, name: null, gender: null }, valid_until: '2026-11-07T18:00:00+01:00' });
   const shown = await open(serving(horakova, memories([mine, fromPavel])));
 
   expect(spoken(shown).slice(-2)).toEqual(['Tyká si s tebou. řekl jsi 3. 11. · už neplatí', 'Zvonit dvakrát, mají psa. řekl Pavel 12. 3. 2024']);

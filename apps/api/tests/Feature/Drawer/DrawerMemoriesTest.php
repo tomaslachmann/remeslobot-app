@@ -6,6 +6,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Users\Actions\RenameUser;
+use App\Domain\Users\Gender\AccountGender;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
@@ -86,11 +87,28 @@ it('pod pamětí je, kdo z firmy to Báře řekl: kolega jménem, ten, kdo čte,
     expect($authors)->toEqual([
         'Dodávka parkuje ve dvoře.' => null,
         'Sklad je v Brně.' => null,
-        'Kolínko je přechodová lišta.' => ['you' => true, 'name' => null],
-        'Spáry děláme šedé.' => ['you' => true, 'name' => null],
-        'Lepidlo bereme u Nováka.' => ['you' => false, 'name' => $janasAccount->name],
-        'Faktury posíláme v pátek.' => ['you' => false, 'name' => $janasAccount->name],
+        'Kolínko je přechodová lišta.' => ['you' => true, 'name' => null, 'gender' => null],
+        'Spáry děláme šedé.' => ['you' => true, 'name' => null, 'gender' => null],
+        'Lepidlo bereme u Nováka.' => ['you' => false, 'name' => $janasAccount->name, 'gender' => null],
+        'Faktury posíláme v pátek.' => ['you' => false, 'name' => $janasAccount->name, 'gender' => null],
     ]);
+    ApiContract::matches($memories, 'GET', '/companies/{company}/drawer/records');
+});
+
+it('s autorem jde jeho rod: kolegyně je „female“ tomu, kdo čte, i sama sobě; účet bez rodu má `null`', function () {
+    $janasAccount = Companies::user(['gender' => AccountGender::Female]);
+    Companies::addMember($this->firm, $janasAccount, 'member');
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.', actor: Actor::tradesman($this->company, $janasAccount->id));
+    Memories::remember($this->firm, 'Spáry děláme šedé.', actor: Actor::assistantFor($this->company, $this->user->id));
+
+    $memories = drawerMemories($this);
+    $authors = array_column(array_map(fn (array $row) => [$row['title'], $row['memory']['author']], $memories->json('items')), 1, 0);
+    $forJana = array_column(array_map(fn (RecordRow $row) => [$row->title, $row->toArray()['memory']['author'] ?? null], memoryRowsFor($this, Actor::assistantFor($this->company, $janasAccount->id))), 1, 0);
+
+    expect($authors)->toEqual([
+        'Spáry děláme šedé.' => ['you' => true, 'name' => null, 'gender' => null],
+        'Lepidlo bereme u Nováka.' => ['you' => false, 'name' => $janasAccount->name, 'gender' => 'female'],
+    ])->and($forJana['Lepidlo bereme u Nováka.'])->toBe(['you' => true, 'name' => null, 'gender' => AccountGender::Female]);
     ApiContract::matches($memories, 'GET', '/companies/{company}/drawer/records');
 });
 
@@ -115,7 +133,7 @@ it('model dostane řádek paměti bez autora a platnosti; kdo za žádného čle
 
     $forBara = memoryRowsFor($this, Actor::assistantFor($this->company, $this->user->id))[0];
 
-    expect($forBara->toArray()['memory'] ?? null)->toBe(['author' => ['you' => false, 'name' => $janasAccount->name], 'valid_until' => null])
+    expect($forBara->toArray()['memory'] ?? null)->toBe(['author' => ['you' => false, 'name' => $janasAccount->name, 'gender' => null], 'valid_until' => null])
         ->and($forBara->forModel())->not->toHaveKey('memory')
         ->and(json_encode($forBara->forModel()))->not->toContain($janasAccount->name)
         // Hlídač ani strana zákazníka za člena nečtou: jméno kolegy nedostanou ani v pohledu pro aplikaci.

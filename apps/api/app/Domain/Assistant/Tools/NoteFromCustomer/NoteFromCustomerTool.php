@@ -52,7 +52,7 @@ final readonly class NoteFromCustomerTool implements TurnTool
     private const string TEXT_DESCRIPTION = 'Co zákazník řekl, jeho slovy. Nic nepřidávej ani neměň.';
 
     private const string ABOUT_MONEY_DESCRIPTION = 'true, když jde o peníze: kdy nebo kolik zákazník zaplatí, co už zaplatil, kolik co stálo. '
-        .'Když si to řemeslník nechá zapamatovat, budeš to vědět jen pro vlastníka firmy; kolegům ani zákazníkovi to neřekneš. Když váháš, pošli true.';
+        .'Když si to řemeslník nechá zapamatovat, řekneš to pak jen vlastníkovi firmy, kolegům ani zákazníkovi ne. Když váháš, pošli true.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"text":{"type":"string","maxLength":'.self::MAX_TEXT_LENGTH.',"description":"'.self::TEXT_DESCRIPTION.'"},'

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
+import { useReaderGender } from '@/session/useReaderGender';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
 import { Button } from '@/ui/controls/button/Button';
@@ -70,6 +71,7 @@ function Conversation({ userId, companyId }: Props) {
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
   const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();
+  const reader = useReaderGender();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
   const openSection = (section: DrawerSectionName) =>
@@ -121,7 +123,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, anchorCard: pinned.anchorCard })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, anchorCard: pinned.anchorCard, reader })}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

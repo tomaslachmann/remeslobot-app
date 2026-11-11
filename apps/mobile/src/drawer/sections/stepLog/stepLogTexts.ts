@@ -1,5 +1,5 @@
 import type { components } from '@remeslobot/contracts';
-import type { ByGender } from '@/text/byGender';
+import { gendered as yours, ungendered as anyone, type ByGender } from '@/text/byGender';
 import { countForm } from '@/text/countForm';
 
 /** Tvary jména zákazníka kroku, jak je dodal model; aplikace je ze jména neodvozuje (ADR 0041). */
@@ -10,11 +10,6 @@ const steps = (count: number) => countForm(count, { zero: 'zatím žádný', one
 
 /** Název kroku bez jména a se jménem v pádě, který věta chce. */
 const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain, named });
-
-/** Slova v rodě toho, kdo čte (#992); bez rodu se mluví jako dosud, v mužském. */
-const yours = (female: string, male: string): ByGender<string> => ({ female, male, unknown: male });
-/** Slova, která na rodu toho, kdo čte, nezávisí. */
-const anyone = (text: string): ByGender<string> => ({ unknown: text });
 
 /**
  * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“,

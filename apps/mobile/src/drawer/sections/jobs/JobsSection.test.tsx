@@ -449,3 +449,35 @@ it('ťuknutí na kartu otevře detail té zakázky; jen jednou', async () => {
 
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '2' } } }]);
 });
+
+it('věta stavu, kterou aplikace nezná (novější server), je na kartě slovo stavu, ne prázdný odznak', async () => {
+  const shown = await cards([glanced(floor, { sentence: 'waiting_on_nobody' as Glance['sentence'] })]);
+
+  expect(rows(shown)).toEqual(['Podlaha 2026, Horáková, Nabídnuto']);
+});
+
+it('zákazník bez jména, iniciály a pádů od modelu: karta se nakreslí a avatar se čtečce představí názvem zakázky', async () => {
+  const customer = { address: 'people/p-7', name: null, short_name: null, initial: null, name_forms: null };
+  const shown = await cards([glanced(floor, { sentence: 'waiting_on_customer', customer })]);
+
+  expect(rows(shown)).toEqual(['Podlaha 2026, Horáková, Čeká na zákazníka']);
+  expect(byType(shown.screen, 'View').find((node) => node.props.accessibilityRole === 'image')?.props.accessibilityLabel).toBe('Podlaha 2026');
+});
+
+it.each([
+  [{ day: 2, days: 3, next_at: '2026-11-09T07:30:00+01:00' }, ['2. den ze 3', 'po 9. 11. 7:30']],
+  [{ day: 4, days: 3, next_at: null }, ['4. den ze 3']],
+  [{ day: 0, days: 1, next_at: '2027-03-30T08:00:00+02:00' }, ['1 den', 'út 30. 3. 8:00']],
+])('hrana průběhu %o: karta nespadne a řekne „%s“', async (progress, words) => {
+  const shown = await cards([glanced(vinyl, { progress })]);
+
+  expect(textsOf(shown.screen).at(-1)).toBe(words.join(' · '));
+});
+
+it('„zítra“ platí i přes přechod na zimní a letní čas', async () => {
+  const winter = await cards([glanced(vinyl, { progress: { day: 1, days: 2, next_at: '2026-10-26T07:30:00+01:00' } })], '2026-10-25');
+  const summer = await cards([glanced(vinyl, { progress: { day: 1, days: 2, next_at: '2027-03-29T07:30:00+02:00' } })], '2027-03-28');
+
+  expect(textsOf(winter.screen).at(-1)).toBe('1. den ze 2 · zítra 7:30');
+  expect(textsOf(summer.screen).at(-1)).toBe('1. den ze 2 · zítra 7:30');
+});

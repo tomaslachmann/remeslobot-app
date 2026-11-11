@@ -156,7 +156,9 @@ it('filtruje podle toho, o kom nebo o čem paměť je, co je zač a kdy si ji B�
         ->and(memoryTexts(memoriesFound($scene, 'klíče rohožka', ['person_id' => $scene->customerId])))->toBe(['Klíče jsou pod rohožkou.'])
         ->and(memoriesFound($scene, 'klíče rohožka', ['person_id' => $other->customerId])->count)->toBe(0)
         ->and(memoryTexts(memoriesListed($scene, ['person_id' => $scene->customerId, 'subject' => 'person'])))->toBe(['Zvonit dvakrát.'])
-        ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId])))->toBe(['Klíče jsou pod rohožkou.'])
+        // K zakázce patří i to, co Bára ví o jejím zákazníkovi, stejně jako se jí to u zakázky vybaví.
+        ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId])))->toBe(['Klíče jsou pod rohožkou.', 'Zvonit dvakrát.'])
+        ->and(memoryTexts(memoriesListed($scene, ['job_id' => $scene->jobId, 'subject' => 'job'])))->toBe(['Klíče jsou pod rohožkou.'])
         ->and(memoryTexts(memoriesListed($scene, ['subject' => 'tradesman'])))->toBe(['Kolínko je přechodová lišta.'])
         ->and(memoryTexts(memoriesListed($scene, ['subject' => 'none'])))->toBe(['Materiál bereme u Hornbachu.'])
         ->and(memoriesListed($scene, ['subject' => 'person'])->count)->toBe(2)

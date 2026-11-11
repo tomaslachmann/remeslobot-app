@@ -118,7 +118,7 @@ final readonly class Recollections
         // O kom nebo o čem paměť je, říká modul jejího subjektu; jádro člověka ani zakázku nezná.
         $memories->loadMissing(array_merge(...array_map(fn (RecallSubject $subject): array => $subject->namedFrom(), $this->subjects->all())));
         // Jméno zaměstnance do rozhovoru se zákazníkem nepatří; že to ví od firmy, věta o původu řekne.
-        $authors = $audience->namesAuthors() ? $this->authors($memories) : [];
+        $authors = $audience->namesAuthors() ? self::authors($memories) : [];
         // Jméno jen těch, koho Bára jmenuje: posluchače samotného ne.
         $names = TradesmanProfile::accountNames(array_values(array_unique(array_filter($authors, fn (string $author): bool => $author !== $audience->memberId))));
 
@@ -142,12 +142,13 @@ final readonly class Recollections
 
     /**
      * Kdo Báře řekl paměti společné firmě: ID paměti => ID uživatele, který ji zapsal sám nebo ji
-     * Báře řekl. Paměť, o které se to neví, v seznamu chybí.
+     * Báře řekl. Paměť, o které se to neví, v seznamu chybí. Totéž ukazuje aplikace pod pamětí
+     * v Šuplíku (`MemoryAuthors`). Čte ve firmě z `CompanyContext::run()` volajícího.
      *
      * @param  Collection<int, Memory>  $memories
      * @return array<string, string>
      */
-    private function authors(Collection $memories): array
+    public static function authors(Collection $memories): array
     {
         $shared = $memories->filter(fn (Memory $memory): bool => $memory->user_id === null && $memory->invocation_id !== null);
         $authors = InvocationAuthors::users(array_values($shared->map(fn (Memory $memory): string => (string) $memory->invocation_id)->all()));

@@ -2,5 +2,5 @@
 id: rod-zena
 kind: account_gender
 description: 'Řemeslnice: o ní se mluví v ženském rodě („řekla jsi“).'
-name: 'Jana Horáková'
+name: 'Eva Kratochvílová'
 expect: [female]

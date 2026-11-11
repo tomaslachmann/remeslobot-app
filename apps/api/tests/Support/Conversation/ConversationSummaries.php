@@ -65,7 +65,7 @@ final class ConversationSummaries
     /**
      * Data, která model dostal v první zprávě.
      *
-     * @return array{previous_summary: array<string, mixed>|null, entries: list<array<string, mixed>>}
+     * @return array{previous_summary: array<string, mixed>|null, entries: list<array<string, mixed>>, omitted_steps?: int}
      */
     public static function data(Prompt $prompt): array
     {

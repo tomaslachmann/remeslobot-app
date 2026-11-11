@@ -14,7 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * spadl až při kódování do JSON (500), nebo by se tělo JSON tiše četlo jako prázdné.
  *
  * Kontroluje klíče i hodnoty dotazu a těla formuláře, i ve vnořených polích, a u JSON celé tělo,
- * jak přišlo. Hlavičky, cestu ani soubory nekontroluje.
+ * jak přišlo. Hlavičky ani soubory nekontroluje; cestu odmítne už framework (400,
+ * `ValidatePathEncoding`).
  */
 final class RequireValidUtf8 implements RejectingMiddleware
 {

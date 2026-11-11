@@ -3227,7 +3227,21 @@
                         "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "422": {
-                        "$ref": "#/components/responses/ValidationException"
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
@@ -7567,16 +7581,6 @@
             }
         },
         "responses": {
-            "ValidationException": {
-                "description": "Validation error",
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "$ref": "#/components/schemas/ValidationError"
-                        }
-                    }
-                }
-            },
             "TooManyRequests": {
                 "description": "P\u0159\u00edli\u0161 mnoho po\u017eadavk\u016f nebo pokus\u016f; znovu a\u017e za `Retry-After` sekund (v t\u011ble `retry_after`).",
                 "content": {

@@ -10,7 +10,8 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 
 /*
  * Hranice vstupu API (#920): neplatné UTF-8 v dotazu nebo v těle je chyba klienta, 422 s kódem
- * podle kontraktu, nikdy 500 ani tiše prázdné tělo. Platná čeština hranicí projde.
+ * podle kontraktu, nikdy 500 ani tiše prázdné tělo. Platná čeština hranicí projde. Cestu hlídá
+ * framework (400, GenericErrorMessagesTest).
  */
 
 const INVALID_UTF8_BODY = ['code' => RequireValidUtf8::CODE, 'message' => RequireValidUtf8::MESSAGE];
@@ -67,11 +68,17 @@ it('platná čeština v těle JSON i formuláře hranicí projde až k ověřen�
     'formulář' => [fn () => invalidUtf8PhoneCodeForm($this, 'zavolej mi příští týden')],
 ]);
 
+it('stav výlohy pro gateway má stejnou hranici a odmítne podle kontraktu', function () {
+    $response = $this->getJson('/api/storefront/podlahy-hajek/live?after=%FF')->assertStatus(422)->assertExactJson(INVALID_UTF8_BODY);
+
+    ApiContract::matches($response, 'GET', '/storefront/{slug}/live');
+});
+
 it('každá routa API má v kontraktu 422 s odmítnutím s kódem', function () {
     $document = app(Generator::class)();
 
     $missing = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn (RoutingRoute $route) => in_array('api', $route->gatherMiddleware(), true))
+        ->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'api/'))
         ->flatMap(fn (RoutingRoute $route) => collect($route->methods())->reject(fn (string $method) => $method === 'HEAD')
             ->map(fn (string $method) => [$method, substr($route->uri(), 3)]))
         ->reject(fn (array $operation) => str_contains(

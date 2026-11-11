@@ -57,7 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
-        // 401, 404, 405, 500 a 503 z frameworku s obecným českým textem, detail jen v logu (#365, #371).
+        // 400, 401, 404, 405, 500 a 503 z frameworku s obecným českým textem, detail jen v logu (#365, #371, #920).
         GenericErrorMessages::register($exceptions);
     })
     ->withSingletons([TrackHttpRequest::class])

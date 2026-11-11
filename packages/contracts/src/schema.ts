@@ -2195,15 +2195,6 @@ export interface components {
         };
     };
     responses: {
-        /** @description Validation error */
-        ValidationException: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ValidationError"];
-            };
-        };
         /** @description Příliš mnoho požadavků nebo pokusů; znovu až za `Retry-After` sekund (v těle `retry_after`). */
         TooManyRequests: {
             headers: {
@@ -3967,7 +3958,15 @@ export interface operations {
                 };
             };
             404: components["responses"]["ModelNotFoundException"];
-            422: components["responses"]["ValidationException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };

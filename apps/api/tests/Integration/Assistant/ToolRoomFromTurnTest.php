@@ -66,7 +66,7 @@ const TOOL_ARGUMENTS = [
     'list_visits' => ['name', 'person_id'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
-    'relay_customer_note' => ['text'],
+    'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).

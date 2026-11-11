@@ -5786,6 +5786,9 @@
                                             },
                                             "text": {
                                                 "type": "string"
+                                            },
+                                            "about_money": {
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [

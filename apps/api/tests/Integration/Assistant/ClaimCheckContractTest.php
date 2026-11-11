@@ -189,7 +189,7 @@ it('otázka řemeslníkovi a poznámka z tahu jsou ve facts, ne mezi tvrzeními:
     $question = 'Kolik bude stát výměna baterie?';
     $model = FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question], id: 'call_ask'),
-        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.'], id: 'call_note'),
+        Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false], id: 'call_note'),
         ReplyTurns::call('Zeptám se na to řemeslníka a ozvu se vám.'), ReplyTurns::checkPasses(),
     ]);
 

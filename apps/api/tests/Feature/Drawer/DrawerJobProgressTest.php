@@ -3,6 +3,7 @@
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Rooms\ReceivedMessage;
 use Carbon\CarbonImmutable;
@@ -132,9 +133,9 @@ it('nabídka bez odpovědi je ztlumená až po 14 dnech; zpráva zákazníka po 
     $quotedAt = CarbonImmutable::parse($fresh['quoted_at'])->setTimezone($this->firm->timezone->name);
     $this->travelTo($quotedAt->addDays(13));
     [$thirteen] = drawerProgressJob($this, $silent);
-    $this->travelTo($quotedAt->addDays(14)->addSecond());
+    // Přesně 14 dní po nabídce už ztlumená je.
+    $this->travelTo($quotedAt->addDays(14));
     [$fourteen, $read] = drawerProgressJob($this, $silent);
-    // Všechny tři nabídky jsou teď starší než 14 dní, i když je databáze zapsala o sekundu později.
     $this->travelTo($quotedAt->addDays(15));
 
     expect($fresh)->toMatchArray(['muted' => false, 'sentence' => 'waiting_on_customer'])
@@ -143,6 +144,58 @@ it('nabídka bez odpovědi je ztlumená až po 14 dnech; zpráva zákazníka po 
         ->and($read->json('muted'))->toBeTrue()
         ->and(drawerProgressJob($this, $answered)[0])->toMatchArray(['muted' => false])
         ->and(drawerProgressJob($this, $early)[0])->toMatchArray(['muted' => true]);
+});
+
+it('rozhoduje poslední zpráva zákazníka: starší před nabídkou ztlumení nevrátí, ať přišla dřív, nebo se zapsala později', function () {
+    $job = fn (string $name, string $phone): string => Jobs::create($this->firm, People::create($this->firm, $name, $phone), 'Terasa');
+    $jobs = ['in_order' => $job('Petr Svoboda', '+420777000122'), 'reversed' => $job('Eva Malá', '+420777000123')];
+    foreach ($jobs as $quoted) {
+        expect(Jobs::run($this->firm, new AdvanceJobStatus($quoted, JobStatus::Quoted))->ok())->toBeTrue();
+    }
+    $quotedAt = CarbonImmutable::parse(drawerProgressJob($this, $jobs['in_order'])[0]['quoted_at']);
+    $at = fn (int $minutes): string => $quotedAt->addMinutes($minutes)->toIso8601String();
+    // Petr napsal před nabídkou a znovu po ní; Evina zpráva po nabídce se zapsala dřív než ta před ní.
+    foreach (['+420777000122' => [-1, 1], '+420777000123' => [1, -1]] as $phone => $minutes) {
+        foreach ($minutes as $minute) {
+            drawerProgressWrittenAt($this, Rooms::sms($this->firm, $phone, 'Ještě se ozvu.'), $at($minute));
+        }
+    }
+    $this->travelTo($quotedAt->addDays(15));
+
+    expect(array_map(fn (string $quoted) => drawerProgressJob($this, $quoted)[0]['muted'], $jobs))->toBe(['in_order' => false, 'reversed' => false]);
+});
+
+it('zakázka založená a nabídnutá až po týdnu: 14 dní běží od nabídky, ne od vzniku', function () {
+    // Čas nabídky dávají hodiny databáze (v testu začátek transakce), vznik zakázky hodiny aplikace.
+    $now = CarbonImmutable::parse((string) DB::scalar('select now()'));
+    $this->travelTo($now->subDays(7));
+    $job = Jobs::create($this->firm, $this->customer, 'Podlaha 2026');
+    $this->travelTo($now);
+    expect(Jobs::run($this->firm, new AdvanceJobStatus($job, JobStatus::Quoted))->ok())->toBeTrue();
+
+    [$row, $read] = drawerProgressJob($this, $job);
+    $quotedAt = CarbonImmutable::parse($row['quoted_at']);
+    $this->travelTo($quotedAt->addDays(8));
+    [$week] = drawerProgressJob($this, $job);
+    $this->travelTo($quotedAt->addDays(14));
+    [$fortnight] = drawerProgressJob($this, $job);
+
+    expect(CarbonImmutable::parse($read->json('created_at'))->diffInDays($quotedAt))->toBeGreaterThanOrEqual(6.9)
+        ->and($week['muted'])->toBeFalse()
+        ->and($fortnight['muted'])->toBeTrue();
+});
+
+it('zakázka založená rovnou jako nabídnutá: 14 dní od vzniku jsou dny firmy, přes změnu času o hodinu víc', function () {
+    // 20. 10. je v Praze letní čas (+02:00), 3. 11. zimní (+01:00): 14 dní firmy je 337 hodin.
+    $this->travelTo(Appointments::at('2026-10-20 10:00'));
+    $job = CompanyActions::string(Jobs::asTradesman($this->firm, new CreateJob($this->customer, 'Plot', status: JobStatus::Quoted))->data['job_id'] ?? null, 'Akce nevrátila ID zakázky.');
+    $this->travelTo(Appointments::at('2026-11-03 09:30'));
+    [$hourBefore] = drawerProgressJob($this, $job);
+    $this->travelTo(Appointments::at('2026-11-03 10:00'));
+    [$fortnight] = drawerProgressJob($this, $job);
+
+    expect($hourBefore)->toMatchArray(['quoted_at' => '2026-10-20T10:00:00+02:00', 'muted' => false])
+        ->and($fortnight['muted'])->toBeTrue();
 });
 
 it('počet dotazů výpisu nezávisí na tom, kolik nabídnutých zakázek na stránce je a kolik zákazníků odpovědělo', function () {

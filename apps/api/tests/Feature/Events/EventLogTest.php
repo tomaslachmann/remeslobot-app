@@ -9,6 +9,8 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Roles;
 use Illuminate\Database\QueryException;
@@ -16,8 +18,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
+use Tests\Support\Events\LinkedTestEvent;
+use Tests\Support\Events\RecordEvent;
 use Tests\Support\Events\RecordTestEvent;
+use Tests\Support\Events\TestEvent;
 use Tests\Support\Events\TestEvents;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 
 beforeEach(fn () => TestEvents::register());
 
@@ -164,4 +171,31 @@ it('aplikace smí do logu jen číst a přidávat', function () {
         SQL, array_fill(0, 5, Roles::APP));
 
     expect(array_keys(array_filter($privileges)))->toBe(['select', 'insert']);
+});
+
+it('poslední událost typu nad agregátem: i hromadně je to nejnovější z toho typu, novější jiný typ ji nepřebije', function () {
+    [$a] = Companies::two();
+    $job = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
+    [$first, $second, $silent] = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+    foreach ([[$first, 1], [$second, 2], [$first, 3], [$second, 4]] as [$aggregate, $value]) {
+        Jobs::run($a, new RecordEvent(TestEvent::class, $aggregate, ['value' => $value]));
+    }
+    // Nad prvním agregátem přijde ještě novější událost jiného typu.
+    Jobs::run($a, new RecordEvent(LinkedTestEvent::class, $first, ['job_id' => $job]));
+    $log = app(EventLog::class);
+
+    [$many, $one, $none, $nothing] = CompanyContext::run($a->id, fn () => [
+        $log->latestOf(TestEvent::class, [$first, $second, $silent]),
+        $log->latest(TestEvent::class, $first),
+        $log->latest(TestEvent::class, $silent),
+        $log->latestOf(TestEvent::class, []),
+    ]);
+
+    expect(array_map(fn (StoredEvent $event) => [$event->type, $event->payload], $many))->toEqual([
+        $first => ['test.happened', ['value' => 3]],
+        $second => ['test.happened', ['value' => 4]],
+    ])
+        ->and($one?->payload)->toBe(['value' => 3])
+        ->and($none)->toBeNull()
+        ->and($nothing)->toBe([]);
 });

@@ -58,10 +58,14 @@ final class Companies
         return CompanyContext::run($company->id, fn () => Membership::activeFor($user->id)?->id ?? throw new \LogicException('Chybí aktivní členství.'));
     }
 
-    /** Vytvoří uživatele stejnou akcí a kontextem jako ostatní zápisy. */
-    public static function user(): User
+    /**
+     * Vytvoří uživatele stejnou akcí a kontextem jako ostatní zápisy.
+     *
+     * @param  array<string, mixed>  $attributes  sloupce navíc k továrně (třeba `gender`)
+     */
+    public static function user(array $attributes = []): User
     {
-        $user = User::factory()->make();
+        $user = User::factory()->make($attributes);
         $user->id = (string) Str::uuid7();
         app(Actions::class)->run(Actor::user($user->id), new CreateUser(['id' => $user->id, ...$user->getAttributes()]));
 

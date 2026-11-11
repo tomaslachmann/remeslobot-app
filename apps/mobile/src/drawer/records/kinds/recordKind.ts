@@ -1,7 +1,14 @@
 import type { Href } from 'expo-router';
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { RowTrailing } from '@/ui/drawer/listRow/trailing/trailingKinds';
 import type { RecordRow } from '../recordSource';
+
+/** Co dostane karta záznamu: řádek, dnešek firmy (`null`, dokud nepřišel) a ťuknutí, které otevře detail. */
+export type RecordCardProps = {
+  readonly row: RecordRow;
+  readonly today: string | null;
+  readonly onOpen: (row: RecordRow) => void;
+};
 
 /**
  * Jeden druh záznamu ze šuplíku (`DrawerRecordRowResource.kind`, první část adresy `druh/id`):
@@ -17,4 +24,9 @@ export type RecordKindModule = {
   readonly leading?: (row: RecordRow) => ReactNode;
   /** Co řádek nese vpravo (slovo stavu); `undefined`, když u tohohle záznamu nic. */
   readonly trailing?: (row: RecordRow) => RowTrailing | undefined;
+  /**
+   * Samostatná karta místo řádku ve skupině (zakázka, návrh 11c), stejná všude, kde se záznam
+   * ukáže; druh s kartou řádek nekreslí. Má být `memo`, ať se při překreslení seznamu nekreslí znovu.
+   */
+  readonly card?: ComponentType<RecordCardProps>;
 };

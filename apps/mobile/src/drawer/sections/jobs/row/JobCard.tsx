@@ -1,34 +1,32 @@
+import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { Badge } from '@/ui/status/badge/Badge';
 import { Progress } from '@/ui/status/progress/Progress';
 import { colors, minimumTouchTarget, opacity, radii, shadows, spacing, typography } from '@/ui/theme';
-import { recordId, type RecordRow } from '../../../records/recordSource';
+import type { RecordCardProps } from '../../../records/kinds/recordKind';
+import { recordId } from '../../../records/recordSource';
 import { jobBadge } from '../sentence/jobBadge';
 import { mutedNote, progressNote } from './jobNotes';
 
-type Props = {
-  row: RecordRow;
-  /** Dnešek firmy pro „dnes“ a „zítra“ u pokračování; `null`, dokud nepřišel. */
-  today: string | null;
-  /** Ťuknutí na kartu: otevře detail zakázky. */
-  onOpen: (row: RecordRow) => void;
-};
-
 /**
- * Zakázka v přihrádce Zakázky jako samostatná karta (návrh 11c): vlevo avatar zákazníka v jeho
- * barvě s iniciálou od modelu, název a podtitul ze serveru, vpravo odznak s větou stavu (nebo
+ * Zakázka jako samostatná karta (návrh 11c), v přihrádce Zakázky i ve výsledku hledání (#986):
+ * vlevo avatar zákazníka v jeho barvě s iniciálou od modelu, název a podtitul ze serveru, vpravo odznak s větou stavu (nebo
  * slovem stavu) a pod tím průběh rozdělané práce. Nabídka, na kterou zákazník 14 dní nenapsal,
  * je ztlumená: bez stínu a odznaku, s řádkem „nabídka 22. 10. · bez odpovědi“.
  *
  * Karta je jedno tlačítko do detailu; čtečka ji čte jako celek v pořadí, jak ji vidí oko. Avatar
  * přeskočí (jméno je v podtitulu) a průběh přečte slovy pod ním. S velkým písmem karta roste,
- * nic se nezkracuje.
+ * nic se nezkracuje. `today` je dnešek firmy pro „dnes“ a „zítra“ u pokračování (`null`, dokud
+ * nepřišel), `onOpen` otevře detail zakázky.
+ *
+ * Karta je `memo`: když se seznam překreslí (další stránka, čtení hledání), karta se stejným
+ * řádkem a dneškem se nekreslí znovu; `onOpen` proto musí být stálé (`useOpenRecord`).
  *
  * TODO(#292): výměra v podtitulu („· 31 m²“), až zakázka ponese zaměření.
  * TODO(#293): cena nabídky v podtitulu („· nabídka 12 546 Kč“), až zakázka ponese peníze.
  */
-export function JobCard({ row, today, onOpen }: Props) {
+export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardProps) {
   const { job } = row;
   const muted = job?.muted === true;
   const badge = muted ? undefined : jobBadge(row.status, job);
@@ -66,7 +64,7 @@ export function JobCard({ row, today, onOpen }: Props) {
       )}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

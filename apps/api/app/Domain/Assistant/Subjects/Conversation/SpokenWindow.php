@@ -37,11 +37,9 @@ final readonly class SpokenWindow
      * Nejnovější řeč v rozsahu (`$after`, `$before`), nejvýš `$spoken` záznamů, a mezi ní nejvýš `$steps`
      * nejnovějších kroků, vše od nejstaršího. Kroky sahají dolů k nejstarší vybrané řeči, a když se vešla
      * všechna řeč rozsahu (`complete`), až k `$after`. Nahoru sahají k `$before`, s `$trailing = false`
-     * jen k poslední vybrané řeči (`lastSpoken`).
-     *
-     * @return array{entries: list<ConversationEntry>, complete: bool, lastSpoken: int|null}
+     * jen k poslední vybrané řeči (`lastSpoken`). Kroky nad strop se jen spočítají (`omittedSteps`).
      */
-    public function between(?int $after, int $before, int $spoken, int $steps, bool $trailing = true): array
+    public function between(?int $after, int $before, int $spoken, int $steps, bool $trailing = true): SpokenSlice
     {
         $found = $this->spoken()->where('seq', '<', $before)->when($after !== null, fn (Builder $query) => $query->where('seq', '>', $after))
             ->orderByDesc('seq')->limit($spoken + 1)->get();
@@ -50,11 +48,12 @@ final readonly class SpokenWindow
         $lastSpoken = $said->first()?->seq;
         $from = $complete ? $after : $said->last()?->seq;
         $upper = $trailing ? $before : $lastSpoken;
-        $asides = $upper === null ? [] : $this->entries()->whereIn('kind', $this->kinds->asides())
-            ->where('seq', '<', $upper)->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from))
-            ->orderByDesc('seq')->limit($steps)->get()->all();
+        $range = $upper === null ? null : $this->entries()->whereIn('kind', $this->kinds->asides())
+            ->where('seq', '<', $upper)->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from));
+        $asides = $range === null ? [] : (clone $range)->orderByDesc('seq')->limit($steps)->get()->all();
+        $omitted = count($asides) < $steps || $range === null ? 0 : $range->count() - count($asides);
 
-        return ['entries' => array_values($said->concat($asides)->sortBy('seq')->values()->all()), 'complete' => $complete, 'lastSpoken' => $lastSpoken];
+        return new SpokenSlice(array_values($said->concat($asides)->sortBy('seq')->values()->all()), $complete, $lastSpoken, $omitted);
     }
 
     /** @return Builder<ConversationEntry> */

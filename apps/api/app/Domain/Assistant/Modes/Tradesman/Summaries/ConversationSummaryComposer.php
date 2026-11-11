@@ -131,17 +131,22 @@ final readonly class ConversationSummaryComposer
             return null;
         }
         // Meze i strop počítá řeč, kroky mezi ní mají vlastní strop a shrnutí končí poslední vybranou řečí.
-        $window = $this->window->between($current->to_seq ?? 0, $kept, self::MAX_ENTRIES, self::MAX_STEPS, trailing: false);
-        $picked = $window['entries'];
+        $slice = $this->window->between($current->to_seq ?? 0, $kept, self::MAX_ENTRIES, self::MAX_STEPS, trailing: false);
+        $picked = $slice->entries;
         $previous = $current === null ? null : ['from_seq' => $current->from_seq, 'to_seq' => $current->to_seq, 'text' => $current->text];
         $briefs = $this->digest->briefs($picked, Company::current()->timezone->name);
-        $data = ['previous_summary' => $previous, 'entries' => array_map(fn (ConversationEntry $entry, array $brief): array => ['seq' => $entry->seq, ...$brief], $picked, $briefs)];
+        $data = [
+            'previous_summary' => $previous,
+            'entries' => array_map(fn (ConversationEntry $entry, array $brief): array => ['seq' => $entry->seq, ...$brief], $picked, $briefs),
+            // Kolik kroků Báry mezi řečí se nad strop nevešlo (#291); bez vynechaných klíč chybí.
+            ...$slice->omitted(),
+        ];
 
         return [
             'prompt' => $this->prompt($data),
             // Přeskočená řeč (mezera nad MAX_ENTRIES): začátek se posune, rozsah řeči je souvislý.
-            'fromSeq' => $current !== null && $window['complete'] ? $current->from_seq : $picked[0]->seq,
-            'toSeq' => $window['lastSpoken'] ?? $picked[count($picked) - 1]->seq,
+            'fromSeq' => $current !== null && $slice->complete ? $current->from_seq : $picked[0]->seq,
+            'toSeq' => $slice->lastSpoken ?? $picked[count($picked) - 1]->seq,
             'previousToSeq' => $current?->to_seq,
         ];
     }

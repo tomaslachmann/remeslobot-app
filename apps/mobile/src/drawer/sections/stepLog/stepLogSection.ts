@@ -5,8 +5,8 @@ import { StepLogContent } from './StepLogContent';
 
 /**
  * Přihrádka Co udělala Bára (#291, návrh 11h): deník kroků od nejnovějšího po dnech, přepínač
- * „Vše“ a druhy kroků, „Vrátit“ u zprávy, která ještě nedošla k zákazníkovi. Na dlaždici počet
- * kroků, které čtenář v deníku vidí (stejné pravidlo viditelnosti jako Dny).
+ * „Vše / Odeslala / Zahodila“, „Vrátit“ u zprávy, která ještě nedošla k zákazníkovi. Na dlaždici
+ * počet kroků, které čtenář v deníku vidí (stejné pravidlo viditelnosti jako Dny).
  */
 export const stepLogSection: DrawerSectionModule = {
   name: 'step_log',

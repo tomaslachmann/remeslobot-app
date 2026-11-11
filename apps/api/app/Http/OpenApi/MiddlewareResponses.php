@@ -2,6 +2,7 @@
 
 namespace App\Http\OpenApi;
 
+use App\Domain\Actions\Rejection;
 use App\Http\Middleware\Rejections\MiddlewareRejections;
 use App\Http\Middleware\Rejections\RejectingMiddleware;
 use App\Http\OpenApi\Rejections\RejectionSchemas;
@@ -27,6 +28,10 @@ final class MiddlewareResponses extends OperationExtension
     {
         $schemas = new RejectionSchemas($this->openApiTransformer->getComponents());
         foreach (MiddlewareRejections::ofRoute($routeInfo->route) as $exception) {
+            // Odmítnutí s kódem (422) popíše RejectionResponses, Scramble z něj odpověď neudělá (#920).
+            if (is_a($exception, Rejection::class, true)) {
+                continue;
+            }
             $response = $this->openApiTransformer->toResponse(new ObjectType($exception))
                 ?? throw new LogicException("Scramble nezná odpověď na {$exception}.");
             self::add($operation, $routeInfo, $response, $schemas);

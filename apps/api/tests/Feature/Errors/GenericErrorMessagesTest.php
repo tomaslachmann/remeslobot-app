@@ -13,8 +13,8 @@ use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 
 /*
- * Chyby, které vykreslí framework (#365, #371): 404 z nenalezeného modelu, 500, 401, 405 a 503
- * z údržby mají obecný český `message` bez názvů tříd, ID a cest rout; tvar těla i hlavičky
+ * Chyby, které vykreslí framework (#365, #371, #920): 404 z nenalezeného modelu, 500, 400, 401, 405
+ * a 503 z údržby mají obecný český `message` bez názvů tříd, ID a cest rout; tvar těla i hlavičky
  * zůstávají podle kontraktu (#354). Technický detail je jen v logu.
  */
 
@@ -96,6 +96,13 @@ it('405 vrátí obecný český text bez cesty routy a nechá hlavičku Allow', 
     $response->assertStatus(405)->assertExactJson(['message' => 'Tuhle akci server nezná. Aktualizuj aplikaci a zkus to znovu.']);
     expect($response->getContent())->not->toContain('api/me')->not->toContain('not supported')
         ->and($response->headers->get('Allow'))->toBe('GET, HEAD');
+});
+
+it('400 z cesty s neplatným UTF-8 vrátí obecný český text místo anglického', function () {
+    $response = $this->getJson('/api/companies/%FF');
+
+    $response->assertStatus(400)->assertExactJson(['message' => 'Adresa požadavku je poškozená. Aktualizuj aplikaci a zkus to znovu.']);
+    expect($response->getContent())->not->toContain('Malformed');
 });
 
 it('503 při údržbě (artisan down) vrátí obecný český text a nechá Retry-After', function () {

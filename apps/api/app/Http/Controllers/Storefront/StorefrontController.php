@@ -51,11 +51,16 @@ final readonly class StorefrontController
             ->header('Retry-After', (string) $retryAfter);
     }
 
-    /** @phpstan-assert-if-true string $text */
+    /**
+     * Neplatné UTF-8 by spadlo až v databázi (500), proto je to neplatná zpráva jako znak NUL (#920).
+     *
+     * @phpstan-assert-if-true string $text
+     */
     private static function isMessage(mixed $text): bool
     {
         return is_string($text)
             && ! str_contains($text, "\0")
+            && mb_check_encoding($text, 'UTF-8')
             && Validator::make(['text' => $text], ['text' => ['required', 'max:'.WriteRoomMessageRequest::MAX_TEXT]])->passes();
     }
 

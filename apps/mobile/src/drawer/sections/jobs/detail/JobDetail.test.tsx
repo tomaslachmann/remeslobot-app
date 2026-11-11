@@ -247,9 +247,9 @@ it('neúspěch čtení řekne větou a „Zkusit znovu“ zakázku načte', asyn
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
 });
 
-const vinyl = memoryRow(3, 'Chce šedý vinyl, i do chodby.', 'said', '2026-10-29T15:00:00+01:00', { author: { you: false, name: 'Pavel' } });
+const vinyl = memoryRow(3, 'Chce šedý vinyl, i do chodby.', 'said', '2026-10-29T15:00:00+01:00', { author: { you: false, name: 'Pavel', gender: 'male' } });
 const keys = memoryRow(2, 'Klíče jsou do pátku u sousedky.', 'from_customer', '2026-11-03T10:00:00+01:00', { valid_until: '2026-11-07T18:00:00+01:00' });
-const dog = memoryRow(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null } });
+const dog = memoryRow(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null, gender: null } });
 
 it('pod kroky je, co si Bára pamatuje o zakázce i zákaznici: kdo to řekl a kdy, prošlá paměť s „už neplatí“', async () => {
   const shown = await showing(floor, memories([vinyl, keys, dog]));
@@ -270,6 +270,18 @@ it('pod kroky je, co si Bára pamatuje o zakázce i zákaznici: kdo to řekl a k
     'Chce šedý vinyl, i do chodby. řekl Pavel 29. 10.',
     'Klíče jsou do pátku u sousedky. od zákazníka 3. 11. · už neplatí',
     'Zvonit dvakrát, mají psa. řekl jsi 12. 3. 2024',
+  ]);
+});
+
+it('u kolegyně a u řemeslnice, jejichž účet má ženský rod, je „řekla“; bez rodu zůstává „řekl“', async () => {
+  const fromJana = { ...vinyl, memory: { author: { you: false, name: 'Jana', gender: 'female' as const }, valid_until: null } };
+  const mine = { ...dog, memory: { author: { you: true, name: null, gender: 'female' as const }, valid_until: null } };
+  const shown = await showing(floor, memories([fromJana, keys, mine]));
+
+  expect(spoken(shown).slice(-3)).toEqual([
+    'Chce šedý vinyl, i do chodby. řekla Jana 29. 10.',
+    'Klíče jsou do pátku u sousedky. od zákazníka 3. 11. · už neplatí',
+    'Zvonit dvakrát, mají psa. řekla jsi 12. 3. 2024',
   ]);
 });
 

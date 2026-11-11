@@ -5,7 +5,9 @@ import type { RecordRow } from '../recordSource';
 const texts = drawerTexts.memories;
 
 type Author = NonNullable<NonNullable<RecordRow['memory']>['author']>;
-type ToldBy = { readonly you: string; readonly colleague: (name: string) => string };
+type Words = { readonly you: string; readonly colleague: (name: string) => string };
+/** Slova v rodě účtu autora; `unknown` pro účet, který rod nemá, i pro rod, který aplikace nezná (novější server). */
+type ToldBy = Readonly<Partial<Record<string, Words>>> & { readonly unknown: Words };
 
 /** Slova původu, u kterého záleží na tom, kdo to Báře řekl; ostatní původy mají jen své slovo. */
 const toldBy: Readonly<Record<string, ToldBy>> = texts.toldBy;
@@ -13,8 +15,9 @@ const toldBy: Readonly<Record<string, ToldBy>> = texts.toldBy;
 /**
  * Řádek pod pamětí (návrh 11b): odkud to Bára ví a kdy si to zapamatovala, a dokdy paměť platí
  * („řekl Pavel 12. 3. · už neplatí“). Kdo z firmy to řekl, říká původ jménem nebo „řekl jsi“
- * (zakladatel 11. 11. 2026); když se neví, zůstane slovo původu. Původ, který aplikace nezná
- * (novější server), slovo nemá a zbude jen den. Den z jiného roku, než je `now`, nese i rok.
+ * (zakladatel 11. 11. 2026), v rodě jeho účtu („řekla Jana“, #992); když se neví, zůstane slovo
+ * původu. Původ, který aplikace nezná (novější server), slovo nemá a zbude jen den. Den z jiného
+ * roku, než je `now`, nese i rok.
  */
 export function memoryOrigin({ origin, date, memory }: RecordRow, now: Date): string {
   const year = now.getFullYear();
@@ -26,9 +29,10 @@ export function memoryOrigin({ origin, date, memory }: RecordRow, now: Date): st
   return [told, validity].filter((part) => part !== undefined && part !== '').join(' · ');
 }
 
-/** „řekl jsi“, nebo „řekl Pavel“; `undefined`, když na autorovi u původu nezáleží nebo se neví. */
-function spokenAuthor(words: ToldBy | undefined, author: Author | null): string | undefined {
-  if (words === undefined || author === null) return undefined;
+/** „řekl jsi“, nebo „řekla Jana“; `undefined`, když na autorovi u původu nezáleží nebo se neví. */
+function spokenAuthor(byGender: ToldBy | undefined, author: Author | null): string | undefined {
+  if (byGender === undefined || author === null) return undefined;
+  const words = byGender[author.gender ?? 'unknown'] ?? byGender.unknown;
   if (author.you) return words.you;
 
   return author.name === null ? undefined : words.colleague(author.name);

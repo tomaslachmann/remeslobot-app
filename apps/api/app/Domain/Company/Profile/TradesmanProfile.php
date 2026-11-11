@@ -4,6 +4,7 @@ namespace App\Domain\Company\Profile;
 
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
+use App\Domain\Users\Gender\AccountGender;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -55,6 +56,18 @@ final readonly class TradesmanProfile
         }
 
         return $names;
+    }
+
+    /**
+     * Rody účtů naráz: ID uživatele => rod. Kdo rod nemá nebo ho politika nepustí (viz
+     * {@see self::accountName()}), v seznamu chybí; mluví se o něm jako dosud.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, AccountGender>
+     */
+    public static function accountGenders(array $userIds): array
+    {
+        return array_filter(User::query()->whereKey($userIds)->get(['id', 'gender'])->mapWithKeys(fn (User $user): array => [$user->id => $user->gender])->all());
     }
 
     /** Jméno vlastníka firmy ({@see Membership::eldestOwner()}). Čte ve firmě z `CompanyContext::run()`. */

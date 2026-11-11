@@ -37,9 +37,9 @@ const settled = { loading: false, failure: null, retry: noop } satisfies Partial
 
 /** Paměť k zakázce i k zákaznici, od nejnovější: od kolegy, prošlá a vlastní. */
 const remembered = [
-  memoryRow(3, 'Chce šedý vinyl, i do chodby.', 'said', '2026-10-29T15:00:00+01:00', { author: { you: false, name: 'Pavel' } }),
+  memoryRow(3, 'Chce šedý vinyl, i do chodby.', 'said', '2026-10-29T15:00:00+01:00', { author: { you: false, name: 'Pavel', gender: 'male' } }),
   memoryRow(2, 'Klíče jsou do pátku u sousedky.', 'from_customer', '2026-10-28T10:00:00+01:00', { valid_until: '2026-10-31T18:00:00+01:00' }),
-  memoryRow(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null } }),
+  memoryRow(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null, gender: null } }),
 ];
 
 const meta = {

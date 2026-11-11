@@ -7,6 +7,7 @@ use App\Domain\Ai\Stream\Done;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\TextDelta;
+use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Conversation\Stream\StreamMessage;
 
@@ -18,6 +19,12 @@ use App\Domain\Conversation\Stream\StreamMessage;
  * Při `error` se text zahodí, nedomyšlenou větu aplikace neuvidí. Volání nástrojů aplikace nevidí,
  * jejich výsledek přijde jako záznam rozhovoru.
  *
+ * Tah, který sečetl peníze (`$withheld`, #923), text volání nepošle vůbec, ani jako přemýšlení: odpověď
+ * přijde až po kontrole částek jako záznam rozhovoru a částka bez kontroly do aplikace nesmí. Stejně
+ * zadrží text volání, které teprve volá nástroj ze seznamu režimu (`$withholding`, `get_total`): text
+ * před součtem by mohl nést odhad částky. Pozná to podle `tool_call_start`, který přijde před `done`.
+ * Konec volání (`done`, `error`) jde dál jako dosud.
+ *
  * Předání je synchronní, ale nesmí brzdit čtení odpovědi modelu: jedno předání čeká nejvýš timeout
  * gateway (0,2 s) a relé je jedno na volání modelu, které předá nejvýš text a konec. Když je gateway
  * nepřevezme, aplikace dočte rozhovor po kurzoru `seq`.
@@ -26,11 +33,17 @@ final class TurnRelay
 {
     private string $pending = '';
 
+    /**
+     * @param  bool  $withheld  tah už sečetl peníze: text žádného volání nejde proudem
+     * @param  list<string>  $withholding  nástroje, jejichž volání zadrží text své odpovědi
+     */
     public function __construct(
         private readonly ConversationStream $stream,
         private readonly string $companyId,
         private readonly string $userId,
         private readonly string $turnId,
+        private bool $withheld,
+        private readonly array $withholding,
     ) {}
 
     public function __invoke(Event $event): void
@@ -39,6 +52,10 @@ final class TurnRelay
             $this->pending .= $event->text;
 
             return;
+        }
+
+        if ($event instanceof ToolCallStart && in_array($event->name, $this->withholding, true)) {
+            $this->withheld = true;
         }
 
         if ($event instanceof Done) {
@@ -55,7 +72,7 @@ final class TurnRelay
     {
         $message = $stopReason === StopReason::ToolCall ? $this->thinking() : $this->answer();
 
-        if ($message !== null) {
+        if ($message !== null && ! $this->withheld) {
             $this->publish($message);
         }
     }

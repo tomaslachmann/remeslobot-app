@@ -70,4 +70,14 @@ export const blockSamples = {
       ],
     },
   },
+  learnedWeek: {
+    type: 'learned_week',
+    slots: {
+      memories: [
+        { address: 'memories/0192f0c1-7a3e-7000-8000-000000000001', text: 'Zvonit dvakrát, mají psa.', about: 'Jana Horáková', origin: 'from_customer', remembered_at: '2026-10-26T09:12:00+01:00' },
+        { address: 'memories/0192f0c1-7a3e-7000-8000-000000000002', text: 'Kolínko je přechodová lišta.', about: null, origin: 'said', remembered_at: '2026-10-27T17:40:00+01:00' },
+        { address: 'memories/0192f0c1-7a3e-7000-8000-000000000003', text: 'Klíče od Pokládky vinylu jsou u sousedky.', about: 'Pokládka vinylu', origin: 'observed', remembered_at: '2026-10-29T08:05:00+01:00' },
+      ],
+    },
+  },
 } as const satisfies Record<string, ConversationBlock>;

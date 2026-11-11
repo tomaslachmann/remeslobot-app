@@ -1694,6 +1694,72 @@
                 }
             }
         },
+        "/companies/{company}/memories/{memory}/forget": {
+            "post": {
+                "operationId": "companies.memories.forget",
+                "description": "Je to tot\u00e9\u017e zapomenut\u00ed jako \u201etohle zapome\u0148\u201c v rozhovoru (n\u00e1stroj `forget_memory`): text pam\u011bti\ni jej\u00edch star\u0161\u00edch zn\u011bn\u00ed zmiz\u00ed a B\u00e1ra ji p\u0159\u00ed\u0161t\u011b nev\u00ed. Zapomenout jde jen to, co p\u0159ihl\u00e1\u0161en\u00fd\n\u0159emesln\u00edk ve v\u00fdpisu pam\u011bti vid\u00ed; zapomenut\u00e1 pam\u011b\u0165, pam\u011b\u0165 o kolegovi ani pam\u011b\u0165 jin\u00e9 firmy\nneexistuje (404). Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem nic znovu neprovede; t\u00fd\u017e kl\u00ed\u010d u jin\u00e9 pam\u011bti\nje odm\u00edtnut\u00ed `idempotency_key_reused`.",
+                "summary": "Vr\u00e1t\u00ed, co se B\u00e1ra nau\u010dila: pam\u011b\u0165 zapomene (#286)",
+                "tags": [
+                    "Memory"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "memory",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/me/identities/{method}": {
             "post": {
                 "operationId": "me.identities",
@@ -3319,6 +3385,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/VisitsBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/LearnedWeekBlock"
                     }
                 ],
                 "discriminator": {
@@ -3328,7 +3397,8 @@
                         "schedule_week": "#/components/schemas/ScheduleWeekBlock",
                         "schedule_month": "#/components/schemas/ScheduleMonthBlock",
                         "free_time": "#/components/schemas/FreeTimeBlock",
-                        "visits": "#/components/schemas/VisitsBlock"
+                        "visits": "#/components/schemas/VisitsBlock",
+                        "learned_week": "#/components/schemas/LearnedWeekBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -4975,6 +5045,72 @@
                     }
                 ],
                 "title": "JsonValue"
+            },
+            "LearnedWeekBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "learned_week"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "memories": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "address": {
+                                            "type": "string"
+                                        },
+                                        "text": {
+                                            "type": "string"
+                                        },
+                                        "about": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "origin": {
+                                            "type": "string",
+                                            "enum": [
+                                                "said",
+                                                "observed",
+                                                "onboarding",
+                                                "from_customer"
+                                            ]
+                                        },
+                                        "remembered_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "address",
+                                        "text",
+                                        "about",
+                                        "origin",
+                                        "remembered_at"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "memories"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "LearnedWeekBlock"
             },
             "LookupResource": {
                 "type": "object",

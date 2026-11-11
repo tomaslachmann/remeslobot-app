@@ -3,6 +3,7 @@
 namespace App\Domain\Drawer\Records;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\SpokenAmount;
 use JsonException;
 
 /**
@@ -83,5 +84,22 @@ final readonly class RecordTotal
     public function toArray(): array
     {
         return ['total_id' => $this->id(), 'value' => $this->value, 'currency' => $this->currency, 'count' => $this->count];
+    }
+
+    /** Částka tak, jak ji čte člověk ({@see SpokenAmount}): „8 470 Kč“. */
+    public function phrase(): string
+    {
+        return SpokenAmount::of($this->value, $this->currency);
+    }
+
+    /**
+     * Součet tak, jak ho dostane kontrola věty: částka, jak ji řekne kód, a dotaz, ze kterého vznikl,
+     * aby kontrola poznala, jestli slova u částky sedí.
+     *
+     * @return array{phrase: string, kind: string, measure: string, filters: array<string, mixed>, count: int}
+     */
+    public function cited(): array
+    {
+        return ['phrase' => $this->phrase(), 'kind' => $this->kind, 'measure' => $this->measure, 'filters' => $this->filters, 'count' => $this->count];
     }
 }

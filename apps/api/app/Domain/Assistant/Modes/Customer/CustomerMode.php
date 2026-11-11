@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
@@ -244,9 +245,9 @@ final readonly class CustomerMode implements ScriptedMode
         return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $outcome->proposalId, endsTurn: true);
     }
 
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
-        return $this->answered($end->turn) ? null : FallbackReason::NoCustomerReply;
+        return $this->answered($end->turn) ? TurnFinish::done() : TurnFinish::fallBack(FallbackReason::NoCustomerReply);
     }
 
     /**

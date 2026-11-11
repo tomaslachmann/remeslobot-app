@@ -8,6 +8,7 @@ import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
 import { isKnownProposal, ProposalCard, type CardAnchor } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
@@ -71,6 +72,8 @@ export type RowActions = {
   readonly onSpoken: (key: string, text: string) => void;
   readonly proposals: ProposalCards;
   readonly openRoom: (roomId: string) => void;
+  /** Přihrádka šuplíku, kam vede blok (shrnutí toho, co se Bára naučila → Dohody). */
+  readonly openSection: (name: DrawerSectionName) => void;
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
 };
 
@@ -90,7 +93,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   thinkingTrace: ({ thought, fresh }) => (
     <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
-  block: ({ block, today }) => <BlockView block={block} today={today} />,
+  block: ({ block, today }, _speaking, { openSection }) => <BlockView block={block} today={today} openSection={openSection} />,
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard }) => (
     <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} />
   ),

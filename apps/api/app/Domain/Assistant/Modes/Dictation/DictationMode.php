@@ -7,13 +7,13 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\StructuredTurns;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Dictation\Dictation;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
@@ -134,9 +134,9 @@ final readonly class DictationMode implements TurnMode
     }
 
     /** Odpověď okna uložil průchod diktátu, režim dál nic nepředává. */
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
-        return null;
+        return TurnFinish::done();
     }
 
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool

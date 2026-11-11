@@ -7,12 +7,12 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use Closure;
@@ -128,9 +128,9 @@ final readonly class WatcherMode implements TurnMode
     }
 
     /** `stay_silent`: nikomu nic. Záznam rozhodnutí přinese TODO(#224). */
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
-        return null;
+        return TurnFinish::done();
     }
 
     /** Zákazník z myšlení nikdy nedostane šablonu předání (ADR 0044). */

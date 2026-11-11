@@ -14,7 +14,6 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -24,6 +23,7 @@ use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Assistant\TurnFinish;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Memories\MemoryAudience;
@@ -209,13 +209,13 @@ final readonly class DrawerSearchMode implements TurnMode
      * když jí pokusy na odpověď došly, nebo tah text nesmí uložit ({@see unchecked()}), dostane
      * řemeslník větu, ať to zkusí jinak.
      */
-    public function finish(TurnEnd $end): ?FallbackReason
+    public function finish(TurnEnd $end): TurnFinish
     {
         $turn = $end->turn;
         $sentence = $end->reply->toolCalls() === [] && ! $this->unchecked($turn) ? trim($end->reply->text()) : '';
         $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
 
-        return null;
+        return TurnFinish::done();
     }
 
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool

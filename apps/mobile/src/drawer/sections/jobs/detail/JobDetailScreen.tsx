@@ -9,6 +9,8 @@ import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
+import { MemorySection, useMemories } from '../../../records/memories/MemorySection';
+import type { RecordsState } from '../../../records/useRecords';
 import { DrawerPage } from '../../../page/DrawerPage';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { jobsSection } from '../jobsSection';
@@ -28,14 +30,18 @@ const texts = drawerTexts.jobs.detail;
  */
 export function JobDetailScreen({ companyId, jobId, origin }: { companyId: string; jobId: string; origin?: RecordOrigin | undefined }) {
   const state = useJob(companyId, jobId);
+  // K zakázce patří i to, co Bára ví o jejím zákazníkovi (filtr zakázky v `memories`), jedním čtením.
+  const memories = useMemories(companyId, { 'filters[job_id]': jobId });
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return <JobDetailView state={state} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
+  return <JobDetailView state={state} memories={memories} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
   state: JobState;
+  /** Co si Bára pamatuje o zakázce a jejím zákazníkovi. */
+  memories: RecordsState;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
   now: Date;
   /** Pilulka zpět; kam vede, určuje obrazovka. */
@@ -47,7 +53,9 @@ type ViewProps = {
 /**
  * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět do Zakázek, nad názvem
  * odznak s datem založení, název, zákazník s místem, kroky (starší návštěvy, které server neposlal,
- * řekne řádek nad nimi) a dole „Do místnosti“. Detail se jen čte, krok je tlačítko do rozhovoru.
+ * řekne řádek nad nimi), „Co si pamatuju“, když si Bára o zakázce nebo jejím zákazníkovi něco
+ * pamatuje (zakladatel 11. 11. 2026: „Zakázka i její zákazník“), a dole „Do místnosti“. Detail se
+ * jen čte, krok je tlačítko do rozhovoru.
  * Dokud zakázka nepřišla, je vidět jen pilulka zpět a stav čtení. „Do místnosti“ je dole na palec
  * a jen u zakázky, jejíž zákazník místnost má (`room_id`); dokud zákazník nenapsal, není kam jít.
  *
@@ -55,9 +63,8 @@ type ViewProps = {
  * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
  * TODO(#293): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
  * TODO(#292): „Doklady a fotky“ pod kroky (návrh 25b), až detail ponese doklady zakázky; TODO(#940): fotky v tomtéž oddílu.
- * TODO(#285): co si Bára k zakázce pamatuje.
  */
-export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
+export function JobDetailView({ state, memories, now, back, onOpenRoom }: ViewProps) {
   const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
 
@@ -71,7 +78,12 @@ export function JobDetailView({ state, now, back, onOpenRoom }: ViewProps) {
         <PageHeader above={<StatusLine job={job} year={now.getFullYear()} />} title={job.title} {...leadOf(job)} back={back} />
       )}
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
-      {job === null ? null : <JobBody job={job} year={now.getFullYear()} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />}
+      {job === null ? null : (
+        <>
+          <JobBody job={job} year={now.getFullYear()} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
+          <MemorySection records={memories} now={now} />
+        </>
+      )}
     </DrawerPage>
   );
 }

@@ -9,6 +9,8 @@ import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
+import { memoryRow } from '../../../records/memories/memoryFixtures';
+import type { RecordPage, RecordRow } from '../../../records/recordSource';
 import { JobDetailScreen } from './JobDetailScreen';
 import type { Job } from './useJob';
 
@@ -32,6 +34,7 @@ afterEach(async () => {
 
 const JOB = '0192f0c1-7a3e-7000-8000-00000000000a';
 const JOB_PATH = `/companies/${COMPANY}/drawer/records/jobs/${JOB}`;
+const RECORDS_PATH = `/companies/${COMPANY}/drawer/records`;
 const BACK = 'Zpět na zakázky';
 const ROOM = 'Do místnosti';
 const RETRY = 'Zkusit znovu';
@@ -60,6 +63,14 @@ const floor: Job = {
 
 type Reply = { status: number; body?: unknown } | 'network';
 
+const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.length, next_cursor: null });
+
+/** Server se zakázkou podle `job` a pamětí `notes` (výchozí: Bára si nic nepamatuje). */
+const serving =
+  (job: () => Reply | Promise<Reply>, notes: RecordPage = memories([])) =>
+  (request: Recorded): Reply | Promise<Reply> =>
+    request.path === RECORDS_PATH ? { status: 200, body: notes } : job();
+
 /** Otevře detail zakázky nad falešným serverem, který odpovídá podle `reply`. */
 async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin?: 'search') {
   const { server, services } = fakeServices(reply);
@@ -74,7 +85,7 @@ async function open(reply: (request: Recorded) => Reply | Promise<Reply>, origin
   return { screen, server };
 }
 
-const showing = (job: Job) => open(() => ({ status: 200, body: job }));
+const showing = (job: Job, notes?: RecordPage) => open(serving(() => ({ status: 200, body: job }), notes));
 type Shown = Awaited<ReturnType<typeof open>>;
 const spoken = ({ screen }: Shown) => readableOf(screen).map((node) => node.props.accessibilityLabel);
 const headers = ({ screen }: Shown) =>
@@ -85,7 +96,11 @@ const headers = ({ screen }: Shown) =>
 it('čte zakázku ze serveru a ukáže nad názvem odznak stavu s datem založení, pak název, zákazníka s místem a návštěvy jako kroky od nejstarší', async () => {
   const shown = await showing(floor);
 
-  expect(shown.server.requests.map(({ method, path }) => ({ method, path }))).toEqual([{ method: 'GET', path: JOB_PATH }]);
+  expect(shown.server.requests.map(({ method, path, query }) => ({ method, path, query }))).toEqual([
+    { method: 'GET', path: JOB_PATH, query: {} },
+    // Paměť k zakázce i k jejímu zákazníkovi jedním výpisem: filtr zakázky bere i zákazníka.
+    { method: 'GET', path: RECORDS_PATH, query: { kind: 'memories', 'filters[job_id]': JOB } },
+  ]);
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
   expect(textsOf(shown.screen)).toEqual(['Zakázky', 'Probíhá', 'od 29. 10.', 'Podlaha 2026', 'Jana Horáková · Na Ořechovce 14', 'Kroky', 'Návštěva', '29. 10.', 'Návštěva', '8. 11. – 9. 11.', ROOM]);
   expect(spoken(shown)).toEqual(['Probíhá, od 29. 10.', 'Návštěva, hotovo 29. 10.', 'Návštěva, hotovo 8. 11. – 9. 11.']);
@@ -154,7 +169,7 @@ it('pilulka zpět řekne čtečce, kam vede, a vede do přihrádky Zakázky té�
 });
 
 it('detail otevřený z výsledku hledání nese pilulku „Hledání“, čtečce řekne, že vede zpět na hledání, a vrátí se o krok zpět; jen jednou', async () => {
-  const { screen } = await open(() => ({ status: 200, body: floor }), 'search');
+  const { screen } = await open(serving(() => ({ status: 200, body: floor })), 'search');
 
   expect(textsOf(screen)).toContain('Hledání');
   expect(buttonNamed(screen, BACK)).toBeUndefined();
@@ -213,7 +228,7 @@ it('když server poslal jen část návštěv, řekne, kolik starších zbývá'
 });
 
 it('dokud zakázka nepřišla, ohlásí načítání a zpět jde hned', async () => {
-  const { screen } = await open(() => new Promise<Reply>(() => undefined));
+  const { screen } = await open(serving(() => new Promise<Reply>(() => undefined)));
 
   expect(byType(screen, 'ActivityIndicator').map((node) => node.props.accessibilityLabel)).toEqual(['Načítám zakázku']);
   expect(textsOf(screen)).toEqual(['Zakázky']);
@@ -222,7 +237,7 @@ it('dokud zakázka nepřišla, ohlásí načítání a zpět jde hned', async ()
 
 it('neúspěch čtení řekne větou a „Zkusit znovu“ zakázku načte', async () => {
   let fail = true;
-  const shown = await open(() => (fail ? 'network' : { status: 200, body: floor }));
+  const shown = await open(serving(() => (fail ? 'network' : { status: 200, body: floor })));
 
   expect(textsOf(shown.screen)).toEqual(['Zakázky', networkFailure.message, RETRY]);
   fail = false;
@@ -230,4 +245,47 @@ it('neúspěch čtení řekne větou a „Zkusit znovu“ zakázku načte', asyn
   await settle();
 
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
+});
+
+const vinyl = memoryRow(3, 'Chce šedý vinyl, i do chodby.', 'said', '2026-10-29T15:00:00+01:00', { author: { you: false, name: 'Pavel' } });
+const keys = memoryRow(2, 'Klíče jsou do pátku u sousedky.', 'from_customer', '2026-11-03T10:00:00+01:00', { valid_until: '2026-11-07T18:00:00+01:00' });
+const dog = memoryRow(1, 'Zvonit dvakrát, mají psa.', 'said', '2024-03-12T10:00:00+01:00', { author: { you: true, name: null } });
+
+it('pod kroky je, co si Bára pamatuje o zakázce i zákaznici: kdo to řekl a kdy, prošlá paměť s „už neplatí“', async () => {
+  const shown = await showing(floor, memories([vinyl, keys, dog]));
+
+  expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky', 'Co si pamatuju']);
+  expect(textsOf(shown.screen).slice(-8)).toEqual([
+    'Co si pamatuju',
+    'Chce šedý vinyl, i do chodby.',
+    'řekl Pavel 29. 10.',
+    'Klíče jsou do pátku u sousedky.',
+    'od zákazníka 3. 11. · už neplatí',
+    'Zvonit dvakrát, mají psa.',
+    'řekl jsi 12. 3. 2024',
+    ROOM,
+  ]);
+  // Čtečka přečte větu s původem jako jeden celek.
+  expect(spoken(shown).slice(-3)).toEqual([
+    'Chce šedý vinyl, i do chodby. řekl Pavel 29. 10.',
+    'Klíče jsou do pátku u sousedky. od zákazníka 3. 11. · už neplatí',
+    'Zvonit dvakrát, mají psa. řekl jsi 12. 3. 2024',
+  ]);
+});
+
+it('paměť, která ještě platí, řekne dokdy; kdo to řekl, když se neví, zůstane slovo původu', async () => {
+  const shown = await showing(floor, memories([{ ...keys, memory: { author: null, valid_until: '2026-11-14T18:00:00+01:00' } }, { ...vinyl, memory: { author: null, valid_until: null } }]));
+
+  expect(spoken(shown).slice(-2)).toEqual(['Klíče jsou do pátku u sousedky. od zákazníka 3. 11. · platí do 14. 11.', 'Chce šedý vinyl, i do chodby. z hovoru 29. 10.']);
+});
+
+it('když si Bára o zakázce ani zákaznici nic nepamatuje, oddíl tam není, ani když se paměť nenačte', async () => {
+  const empty = await showing(floor);
+  const failed = await open((request) => (request.path === RECORDS_PATH ? 'network' : { status: 200, body: floor }));
+
+  for (const shown of [empty, failed]) {
+    expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
+    expect(textsOf(shown.screen)).not.toContain('Co si pamatuju');
+    expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+  }
 });

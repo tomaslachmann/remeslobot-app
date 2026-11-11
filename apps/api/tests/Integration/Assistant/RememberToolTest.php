@@ -58,7 +58,7 @@ const KEYS = 'Klíče jsou pod rohožkou.';
 /** Tah, ve kterém model zavolá `remember`; vrátí výsledek pro model. */
 function rememberCall(Appointments $scene, array $input, array $without = []): array
 {
-    $input = array_diff_key($input + ['kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false], array_flip($without));
+    $input = array_diff_key($input + ['kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false, 'about_money' => false], array_flip($without));
     $model = TradesmanTurns::ask($scene, 'U Svobody jsou klíče pod rohožkou.', [Reply::withToolCall(RememberTool::NAME, $input, id: 'call_remember'), Reply::withText('Dobře.')]);
     $result = array_last($model->prompts()[1]->messages)->content[0];
 
@@ -431,7 +431,7 @@ it('riziko nese zápis paměti: za řemeslníka bez potvrzení, zákazník nikdy
 it('obnovený tah po zapomenutí vrátí původní výsledek a nic nezapíše znovu', function () {
     $scene = Appointments::scene();
     svoboda($scene);
-    $model = FakeModel::swap([Reply::withToolCall(RememberTool::NAME, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false], id: 'call_remember'), Reply::withText('Dobře.')]);
+    $model = FakeModel::swap([Reply::withToolCall(RememberTool::NAME, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false, 'about_money' => false], id: 'call_remember'), Reply::withText('Dobře.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
     Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'U Svobody jsou klíče pod rohožkou.']);
 
@@ -455,7 +455,7 @@ it('obnovený tah po zapomenutí vrátí původní výsledek a nic nezapíše zn
 it('obnovený tah vrátí stejný výsledek jako první volání, i když má zákazník mezitím zakázek víc', function () {
     $scene = Appointments::scene();
     [$person] = svoboda($scene);
-    $model = FakeModel::swap([Reply::withToolCall(RememberTool::NAME, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false], id: 'call_remember'), Reply::withText('Dobře.')]);
+    $model = FakeModel::swap([Reply::withToolCall(RememberTool::NAME, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false, 'about_money' => false], id: 'call_remember'), Reply::withText('Dobře.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
     Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'U Svobody jsou klíče pod rohožkou.']);
 
@@ -472,7 +472,7 @@ it('obnovený tah s replaces vrátí původní výsledek a nezapíše nic dalš�
     $scene = Appointments::scene();
     [, $job] = svoboda($scene);
     $old = Memories::id(Memories::remember($scene->company, 'Klíče jsou pod rohožkou.', 'job', $job, actor: $scene->tradesman()));
-    $model = FakeModel::swap([Reply::withToolCall(RememberTool::NAME, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false, 'replaces' => "memories/{$old}"], id: 'call_remember'), Reply::withText('Dobře.')]);
+    $model = FakeModel::swap([Reply::withToolCall(RememberTool::NAME, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false, 'about_money' => false, 'replaces' => "memories/{$old}"], id: 'call_remember'), Reply::withText('Dobře.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
     Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'U Svobody jsou klíče pod rohožkou, ne u sousedky.']);
 

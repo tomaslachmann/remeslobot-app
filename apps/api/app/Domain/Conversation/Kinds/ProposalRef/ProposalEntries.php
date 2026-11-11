@@ -3,7 +3,6 @@
 namespace App\Domain\Conversation\Kinds\ProposalRef;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Rejection;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
@@ -23,8 +22,6 @@ use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\WithdrawnBy;
-use App\Support\Tenancy\UserContext;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Návrhy v rozhovoru řemeslníka. Nový návrh (otázka z tahu v režimu `tradesman`, jeho předání, karta
@@ -98,7 +95,7 @@ final readonly class ProposalEntries implements Consumer
 
     private function reference(StoredEvent $event, Proposal $proposal, string $userId): void
     {
-        $this->append($proposal, $userId, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_ref:{$proposal->id}"), $userId, ProposalRefKind::NAME, [], proposalId: $proposal->id, turnId: $proposal->turn_id));
+        $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_ref:{$proposal->id}"), $userId, ProposalRefKind::NAME, [], proposalId: $proposal->id, turnId: $proposal->turn_id));
     }
 
     private function answer(StoredEvent $event, Proposal $proposal, string $userId): void
@@ -119,7 +116,7 @@ final readonly class ProposalEntries implements Consumer
         $said = $type->spokenAnswer($proposal);
 
         if ($said !== null) {
-            $this->append($proposal, $userId, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
+            $this->append($proposal, Actor::tradesman($event->companyId, $userId), new AppendEntry(EntryIds::derived("proposal_answer:{$proposal->id}"), $userId, TextUserKind::NAME, ['text' => $said], proposalId: $proposal->id));
         }
     }
 
@@ -128,7 +125,7 @@ final readonly class ProposalEntries implements Consumer
         $text = $type->colleagueNotice($proposal, TradesmanProfile::accountName($decider) ?? self::UNNAMED_COLLEAGUE);
 
         if ($text !== null) {
-            $this->append($proposal, $userId, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_colleague_notice:{$proposal->id}"), $userId, TextAssistantKind::NAME, ['text' => $text]));
+            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_colleague_notice:{$proposal->id}"), $userId, TextAssistantKind::NAME, ['text' => $text]));
         }
     }
 
@@ -138,7 +135,7 @@ final readonly class ProposalEntries implements Consumer
         $decider = $proposal->turn_id !== null && $this->origins->outcomeGoesToDecider($proposal->turn_id) ? $this->decider($proposal) : null;
 
         if ($decider !== null) {
-            $this->append($proposal, $decider, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, [], proposalId: $proposal->id));
+            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, [], proposalId: $proposal->id));
 
             if ($proposal->outcome === SettlementOutcome::Failed) {
                 $this->answer($event, $proposal, $decider);
@@ -154,21 +151,9 @@ final readonly class ProposalEntries implements Consumer
         return $person === null ? null : strtolower($person);
     }
 
-    /**
-     * Odmítnutí (uživatel mezitím přestal být členem) nesmí zastavit události firmy: návrh zůstává
-     * v seznamu návrhů, jen nemá místo v rozhovoru.
-     */
-    private function append(Proposal $proposal, string $userId, Actor $actor, AppendEntry $entry): void
+    /** Návrh, který nejde připsat (uživatel mezitím přestal být členem), zůstává v seznamu návrhů, jen nemá místo v rozhovoru. */
+    private function append(Proposal $proposal, Actor $actor, AppendEntry $entry): void
     {
-        try {
-            $result = UserContext::run($userId, fn () => $this->conversation->append($actor, $entry));
-            $reason = $result->ok() ? null : $result->reason;
-        } catch (Rejection $e) {
-            $reason = $e->getMessage();
-        }
-
-        if ($reason !== null) {
-            Log::warning('Návrh nejde připsat do rozhovoru.', ['proposal_id' => $proposal->id, 'reason' => $reason]);
-        }
+        $this->conversation->appendFromEvent($actor, $entry, ['proposal_id' => $proposal->id]);
     }
 }

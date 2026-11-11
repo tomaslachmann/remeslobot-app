@@ -33,6 +33,18 @@ final readonly class Steps
     }
 
     /**
+     * Krok, který aktér zapsal pod klíčem `$idempotencyKey`, nebo `null`. Volá ho jen ten, komu klíč
+     * patří ({@see Actions::completed()}): deník zpráv u kroku zprávy bez návrhu, obnovený tah u kroku
+     * odmítnutého volání.
+     */
+    public function recordedUnder(Actor $actor, string $idempotencyKey): ?string
+    {
+        $id = $this->actions->completed($actor, RecordStep::class, $idempotencyKey)?->data['step_id'] ?? null;
+
+        return is_string($id) ? $id : null;
+    }
+
+    /**
      * Výsledek kroku „zahodil“ k vyřízenému návrhu (`outcome` a `reason` neprovedeného příkazu), nebo `null`.
      *
      * @return array<string, mixed>|null

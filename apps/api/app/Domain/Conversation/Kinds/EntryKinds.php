@@ -41,6 +41,19 @@ final class EntryKinds extends NamedRegistry
         ));
     }
 
+    /**
+     * Jména druhů stranou řeči ({@see Aside}): do okna historie ani do prahu shrnutí se nepočítají.
+     *
+     * @return list<string>
+     */
+    public function asides(): array
+    {
+        return array_values(array_map(
+            fn (EntryKind $kind) => $kind->name(),
+            array_filter($this->all(), fn (EntryKind $kind) => $kind instanceof Aside),
+        ));
+    }
+
     /** Modul druhu uloženého záznamu; chybějící modul je `LogicException`, ne odmítnutí čtenáře. */
     public function stored(string $name): EntryKind
     {

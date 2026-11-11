@@ -13,9 +13,11 @@ use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Steps\StepKind;
+use App\Domain\Users\Gender\FillAccountGender;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -33,7 +35,12 @@ use Tests\Support\Proposals;
 
 uses(CleanDatabase::class);
 
-beforeEach(fn () => Outbound::registerTestModules());
+beforeEach(function () {
+    Outbound::registerTestModules();
+    // Člen přidaný po startu konzumentů pošle job na rod účtu (#992); synchronní fronta testů by ho
+    // pustila v konzumentovi a modelu bez připravené odpovědi. Rod tu předmětem není.
+    Queue::fake([FillAccountGender::class]);
+});
 afterEach(fn () => Outbound::resetClock());
 
 function settleWithdrawals(): void

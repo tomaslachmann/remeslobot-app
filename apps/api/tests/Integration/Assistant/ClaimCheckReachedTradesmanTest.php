@@ -100,7 +100,7 @@ it('slova zákazníka v podkladu nejsou: název poptávky ani text poznámky kon
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain($customerWords);
 })->with([
     'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva 20 % slíbená v úterý'], 'Sleva 20'],
-    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.', 'about_money' => false], 'Slíbili'],
+    'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.', 'about_money' => true], 'Slíbili'],
 ]);
 
 it('podržení čekající na řemeslníka: kontrola ví, že termín čeká na potvrzení', function () {

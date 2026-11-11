@@ -17,7 +17,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
 
 /**
- * Poznámka od zákazníka `relay_customer_note(text)` (rozhodnutí manažera G3 k #345, návrh §4.1,
+ * Poznámka od zákazníka `relay_customer_note(text, about_money)` (rozhodnutí manažera G3 k #345, návrh §4.1,
  * K5): v režimech zákazníka parťák nemá `remember`. Z volání vznikne otázka řemeslníkovi se
  * slovy zákazníka a původem „od zákazníka“ ({@see CustomerNoteContent}: Zapamatovat / Zahodit)
  * přes {@see TurnQuestion}, stejný modul otázky jako `ask_tradesman`. Subjekt dává tah, nikdy

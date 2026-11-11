@@ -71,6 +71,8 @@ const memories = {
   /** Dokdy paměť platí („platí do 15. 11.“), nebo že už neplatí. */
   validUntil: (day: string) => `platí do ${day}`,
   lapsed: 'už neplatí',
+  /** Prázdný stav, když detail nemá vlastní (člověk má); zakázka s prázdnou pamětí oddíl neukáže vůbec. */
+  empty: { title: 'Zatím si nic nepamatuju', message: 'Zatím mi k tomu nikdo nic neřekl.' },
 };
 
 /** Volba přepínače s počtem záznamů v pohledu („Rozdělané · 3“, „Zákazníci · 24“); bez počtu jen název. */

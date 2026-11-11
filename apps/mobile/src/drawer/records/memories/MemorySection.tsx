@@ -32,7 +32,7 @@ export function MemorySection({ records, now, empty }: Props) {
       <Text accessibilityRole="header" style={styles.heading}>
         {texts.title}
       </Text>
-      <RecordList records={records} empty={empty} texts={texts}>
+      <RecordList records={records} empty={empty ?? texts.empty} texts={texts}>
         {(rows) => (
           <View style={styles.notes}>
             {rows.map((row) => (

@@ -28,7 +28,7 @@ it('modul registrovaný jen v testu složí kartu a jádro se kvůli němu nemě
   const poll = { ...base, id: 'p-poll', type: 'poll', payload: {}, answer_options: [{ vote: 'yes' }] } as unknown as OpenProposal;
   const pollModule = (proposal: OpenProposal): ProposalFace => ({ sentence: `Anketa ${proposal.id}`, replies: choicesFrom(proposal.answer_options, () => 'Ano').replies });
 
-  const face = faceOf(poll, null, { ...conversationProposals, poll: pollModule });
+  const face = faceOf(poll, { ...conversationProposals, poll: pollModule });
 
   expect(face?.sentence).toBe('Anketa p-poll');
   expect(labels(face).replies).toEqual(['Ano']);
@@ -164,21 +164,6 @@ it.each([
   expect(buttonNamed(card, 'Rozhodnu sám.')).toBeDefined();
   await tap(buttonNamed(card, 'Souhlasím'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Souhlasím');
-});
-
-it.each([
-  ['řemeslnice', 'female', 'jsi už nabídla', 'Rozhodnu sama.'],
-  ['řemeslník', 'male', 'jsi už nabídl', 'Rozhodnu sám.'],
-  ['účet bez rodu', null, 'jsi už nabídl', 'Rozhodnu sám.'],
-] as const)('srážka mluví o tom, kdo čte, v rodě jeho účtu (#992): %s', async (_, reader, offered, decline) => {
-  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
-  const proposal = collision('appointment_offer_collision', [appointment('later', 'Petr Dvořák', 'Dvořák'), appointment('kept', 'Jana Horáková', 'Horáková')]);
-
-  const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} reader={reader} />);
-
-  expect(textsOf(card)).toContain(`Zákazník chce čas, který ${offered} někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.`);
-  await tap(buttonNamed(card, decline));
-  expect(onChoose.mock.calls[0]?.[1].label).toBe(decline);
 });
 
 it('popisek patří k ID: když jeden termín chybí, ten druhý si nechá svou roli', async () => {

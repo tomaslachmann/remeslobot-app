@@ -1,4 +1,3 @@
-import { gendered, ungendered, type ByGender } from '@/text/byGender';
 import type { ProposalType } from './proposalModule';
 
 const forCustomer = 'Pro zákazníka';
@@ -11,8 +10,6 @@ const forCustomer = 'Pro zákazníka';
  * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). „Poslat i tak“ a „Neposílat“
  * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
  * `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
- * Co věty a volby říkají o tom, kdo čte, je v rodě jeho účtu („nabídla“, „Rozhodnu sama.“; bez rodu
- * dosavadní tvar), rozhodnutí zakladatele 11. 11. 2026 (#992).
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -52,19 +49,16 @@ export const proposalTexts = {
   },
   appointmentCollision: {
     sentence: {
-      appointment_collision: ungendered('Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'),
-      appointment_offer_collision: gendered(
-        'Zákazník chce čas, který jsi už nabídla někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
-        'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
-      ),
-    } satisfies Record<'appointment_collision' | 'appointment_offer_collision', ByGender<string>>,
+      appointment_collision: 'Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.',
+      appointment_offer_collision: 'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
+    },
     title: 'Stejný čas',
     kept: 'Čas zůstane',
     offered: 'Nabídnu jiný čas',
     released: 'Uvolním termín',
     alternatives: 'Jiné časy',
     accept: 'Souhlasím',
-    decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
+    decline: 'Rozhodnu sám.',
   },
   /**
    * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:

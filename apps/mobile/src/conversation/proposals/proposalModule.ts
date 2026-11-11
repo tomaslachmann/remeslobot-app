@@ -1,6 +1,5 @@
 import type { components } from '@remeslobot/contracts';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
-import type { ReaderGender } from '@/session/useReaderGender';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import type { QuietContent } from '@/ui/conversation/widget/kinds/quiet/quietKind';
 
@@ -51,11 +50,11 @@ export type ProposalFace = {
 } & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval } | { readonly widget?: undefined; readonly approval?: undefined });
 
 /**
- * Modul druhu návrhu: z návrhu složí, jak vypadá; co říká o tom, kdo čte, je v jeho rodě `reader`
- * (#992). `null`: obsah, který tahle verze aplikace nezná (novější server), karta se přeskočí.
- * Nový druh = nový modul a záznam v `conversationProposals`, rozhovor se podle druhu nevětví.
+ * Modul druhu návrhu: z návrhu složí, jak vypadá. `null`: obsah, který tahle verze aplikace nezná
+ * (novější server), karta se přeskočí. Nový druh = nový modul a záznam v `conversationProposals`,
+ * rozhovor se podle druhu nevětví.
  */
-export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>, reader: ReaderGender) => ProposalFace | null;
+export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>) => ProposalFace | null;
 
 /**
  * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`

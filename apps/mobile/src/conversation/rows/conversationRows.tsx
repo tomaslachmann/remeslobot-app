@@ -17,7 +17,6 @@ import { supersededTraces, type SupersededTraceRow } from '@/conversation/propos
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
 import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
-import type { ReaderGender } from '@/session/useReaderGender';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 
@@ -76,8 +75,6 @@ export type RowActions = {
   /** Přihrádka šuplíku, kam vede blok (shrnutí toho, co se Bára naučila → Dohody). */
   readonly openSection: (name: DrawerSectionName) => void;
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
-  /** Rod toho, kdo rozhovor čte: karty návrhů mluví o něm v jeho rodě (#992). */
-  readonly reader: ReaderGender;
 };
 
 type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
@@ -97,8 +94,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
     <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
   block: ({ block, today }, _speaking, { openSection }) => <BlockView block={block} today={today} openSection={openSection} />,
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} reader={reader} />
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} />
   ),
   supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,
 };

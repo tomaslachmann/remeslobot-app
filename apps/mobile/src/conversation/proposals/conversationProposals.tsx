@@ -11,7 +11,6 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import { roomTexts } from '@/room/roomTexts';
-import type { ReaderGender } from '@/session/useReaderGender';
 import { approvalProposal } from './kinds/approval/approvalProposal';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
@@ -30,7 +29,7 @@ export const conversationProposals: { readonly [Type in ProposalType]: ProposalM
 };
 
 /** Registr pod obecným klíčem: server může poslat druh, o kterém typy nevědí. */
-type ProposalRegistry = Readonly<Record<string, (proposal: never, reader: ReaderGender) => ProposalFace | null>>;
+type ProposalRegistry = Readonly<Record<string, (proposal: never) => ProposalFace | null>>;
 
 const cancelChoice: ProposalChoice = { label: proposalTexts.cancelOffer.confirm, send: (target, key) => target.confirmCancel(key) };
 
@@ -86,14 +85,11 @@ function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites
   ));
 }
 
-/**
- * Jak návrh vypadá podle modulu svého druhu, v rodě toho, kdo čte (`reader`, bez něj jako dosud);
- * `null`: tahle verze aplikace ho ukázat neumí.
- */
-export function faceOf(proposal: OpenProposal, reader: ReaderGender = null, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
+/** Jak návrh vypadá podle modulu svého druhu; `null`: tahle verze aplikace ho ukázat neumí. */
+export function faceOf(proposal: OpenProposal, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
   if (!Object.hasOwn(registry, proposal.type)) return null;
-  const module = registry[proposal.type] as (proposal: OpenProposal, reader: ReaderGender) => ProposalFace | null;
-  const face = module(proposal, reader);
+  const module = registry[proposal.type] as (proposal: OpenProposal) => ProposalFace | null;
+  const face = module(proposal);
 
   return face && (statusFaces.get(proposal.status)?.(face) ?? face);
 }
@@ -123,8 +119,6 @@ type Props = {
   readonly onOpenRoom: (roomId: string) => void;
   /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
   readonly anchor?: Ref<CardAnchor>;
-  /** Rod toho, kdo čte (#992): „jsi už nabídla“, „Rozhodnu sama.“; bez něj se mluví jako dosud. */
-  readonly reader?: ReaderGender;
 };
 
 /**
@@ -139,8 +133,8 @@ type Props = {
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor, reader = null }: Props) {
-  const face = faceOf(proposal, reader);
+export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor }: Props) {
+  const face = faceOf(proposal);
   const online = useOnline();
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
   if (face === null) return null;

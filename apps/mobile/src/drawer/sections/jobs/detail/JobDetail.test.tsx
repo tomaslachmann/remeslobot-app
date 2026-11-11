@@ -273,6 +273,13 @@ it('pod kroky je, co si Bára pamatuje o zakázce i zákaznici: kdo to řekl a k
   ]);
 });
 
+it('rod, který aplikace nezná (novější server), nespadne a mluví se jako bez rodu', async () => {
+  const unknown = { ...vinyl, memory: { author: { you: false, name: 'Alex', gender: 'other' as never }, valid_until: null } };
+  const shown = await showing(floor, memories([unknown]));
+
+  expect(spoken(shown).slice(-1)).toEqual(['Chce šedý vinyl, i do chodby. řekl Alex 29. 10.']);
+});
+
 it('u kolegyně a u řemeslnice, jejichž účet má ženský rod, je „řekla“; bez rodu zůstává „řekl“', async () => {
   const fromJana = { ...vinyl, memory: { author: { you: false, name: 'Jana', gender: 'female' as const }, valid_until: null } };
   const mine = { ...dog, memory: { author: { you: true, name: null, gender: 'female' as const }, valid_until: null } };

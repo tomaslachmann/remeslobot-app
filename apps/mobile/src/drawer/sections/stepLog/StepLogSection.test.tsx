@@ -79,8 +79,7 @@ it('čte všechny kroky od nejnovějšího po dnech; krok řekne čas, co Bára 
     'Šuplík',
     'Co udělala Bára',
     'Vše',
-    'Udělala',
-    'Navrhla',
+    'Odeslala',
     'Zahodila',
     'Dnes',
     '15:07',
@@ -118,14 +117,16 @@ it('neznámý druh, příkaz i stav zprávy nespadne; zákazník bez tvarů jmé
   expect(rows(screen)).toEqual(['15:07, Zpráva · Jana Horáková, udělala']);
 });
 
-it('přepínač vybere druh kroku a deník čte jen ten', async () => {
+it('přepínač vybere druh kroku a deník čte jen ten; „Odeslala“ čte provedené kroky, i ty ze schválených návrhů', async () => {
   const { screen, read } = await openLog(serving([]));
 
   expect(byLabel(screen, 'Které kroky chceš vidět')?.props.accessibilityRole).toBe('radiogroup');
+  await tap(byLabel(screen, 'Odeslala'));
+  await settle();
   await tap(byLabel(screen, 'Zahodila'));
   await settle();
 
-  expect(read()).toEqual([{}, { step_kind: 'discarded' }]);
+  expect(read()).toEqual([{}, { step_kind: 'did' }, { step_kind: 'discarded' }]);
   expect(textsOf(screen)).toContain('Zatím tu ode mě nic není');
 });
 

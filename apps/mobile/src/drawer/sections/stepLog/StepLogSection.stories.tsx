@@ -88,7 +88,7 @@ const storyOf = (name: string, rows: DrawerStep[] | null, overrides: Partial<Rec
 
 export const Design: Story = { name: 'Jako v návrhu' };
 export const MessageStatuses = storyOf(
-  'Udělala: každý stav zprávy',
+  'Odeslala: každý stav zprávy',
   statuses.map((status) => reply('12:00', { status, undo_until: status === 'queued' ? LATER : null, status_reason: status === 'withdrawn' ? 'customer_wrote' : null })),
 );
 export const Withdrawn = storyOf(

@@ -8,10 +8,9 @@ type NameForms = NonNullable<NonNullable<components['schemas']['DrawerStepResour
 const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain, named });
 
 /**
- * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Zahodila“, „Dnes“, „schválil jsi ty“,
- * „zahodila, …“ a „vrátil jsi, nic neodešlo“ jsou z návrhu. Volby „Udělala“ a „Navrhla“ (návrh má
- * „Odeslala“, API zná tři druhy), názvy kroků, slova stavů a důvodů a věty o nevráceném kroku
- * jsou volby agenta k #291.
+ * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“, „Dnes“,
+ * „schválil jsi ty“, „zahodila, …“ a „vrátil jsi, nic neodešlo“ jsou z návrhu. Názvy kroků, slova
+ * stavů a důvodů a věty o nevráceném kroku jsou volby agenta k #291.
  *
  * Slova kroků jsou v ženském rodě kvůli výchozímu jménu parťáka (TODO(#457) v `drawerTexts`).
  */
@@ -22,10 +21,14 @@ export const stepLogTexts = {
   loading: 'Načítám kroky',
   moreFailed: 'Další kroky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
   tile: (count: number) => countForm(count, { zero: 'zatím žádný', one: 'krok', few: 'kroky', many: 'kroků' }),
-  /** Druh kroku: volba přepínače a druhý řádek z toho, jak krok dopadl (`detail`). Zahozený řádek sám přidá „zahodila,“. */
+  /**
+   * Druh kroku: volba přepínače a druhý řádek z toho, jak krok dopadl (`detail`). Zahozený řádek sám
+   * přidá „zahodila,“. Návrhy mají vlastní volbu jen ve „Vše“; schválený návrh je v „Odeslala“ krokem,
+   * který ho provedl (rozhodnutí zakladatele 11. 11. 2026).
+   */
   kinds: {
-    did: { label: 'Udělala', origin: (detail: string | null) => detail ?? 'udělala sama' },
-    proposed: { label: 'Navrhla', origin: (detail: string | null) => (detail === null ? 'navrhla' : `navrhla, ${detail}`) },
+    did: { label: 'Odeslala', origin: (detail: string | null) => detail ?? 'udělala sama' },
+    proposed: { origin: (detail: string | null) => (detail === null ? 'navrhla' : `navrhla, ${detail}`) },
     discarded: { label: 'Zahodila', origin: (detail: string | null) => detail ?? 'důvod si nezapsala' },
   },
   /** Druh, který aplikace ještě nezná (novější server). */

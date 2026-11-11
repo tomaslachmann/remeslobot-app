@@ -38,6 +38,9 @@ afterEach(async () => {
 });
 
 const SEARCHES_PATH = `/companies/${COMPANY}/drawer/searches`;
+const DRAWER_PATH = `/companies/${COMPANY}/drawer`;
+/** Dnešek firmy ve vstupu do šuplíku: úterý 10. 11. 2026. */
+const TODAY = '2026-11-10';
 const QUESTION = 'Novák faktury';
 const SENTENCE = 'Pavel Novák má tři faktury, jedna je po splatnosti.';
 const NOT_FOUND = 'V šuplíku nic takového není.';
@@ -47,7 +50,17 @@ const RESULT = (id: string) => ({ pathname: '/(app)/companies/[company]/drawer/s
 const record = (address: string, title: string, subtitle: string | null = null, status: string | null = null): RecordRow => ({ address, kind: address.split('/')[0] ?? '', title, subtitle, date: null, status, initial: null, origin: null, job: null });
 const novak = record('people/7', 'Pavel Novák', 'Petřiny');
 const invoice = record('documents/41', '2026-041', '8. 10. 2026');
-const terrace = record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress');
+/** Zakázka, jak ji Bára četla při odpovědi (#949): zákazník, průběh a bez věty stavu. */
+const glance = (rest: Partial<NonNullable<RecordRow['job']>> = {}): RecordRow['job'] => ({
+  customer: { address: 'people/7', name: 'Pavel Novák', short_name: 'Novák', initial: 'N', name_forms: null },
+  sentence: null,
+  progress: { day: 2, days: 3, next_at: '2026-11-11T07:30:00+01:00' },
+  quoted_at: null,
+  muted: false,
+  ...rest,
+});
+const terrace = { ...record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress'), job: glance() };
+const TERRACE_CARD = 'Terasa, Novák, Řevnice, Probíhá, 2. den ze 3, zítra 7:30';
 /** Detail zakázky z výsledku hledání nese, odkud přišel, ať ho „Hledání“ vrátí na odpověď. */
 const JOB = { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: '3', from: 'search' } };
 
@@ -73,7 +86,10 @@ const section = (reply: Parameters<typeof show>[1]) => show(<DrawerSectionScreen
 /** Výsledek hledání `search-1`; server vrací, co je zrovna v `current.search`. */
 async function result(first: DrawerSearch) {
   const current = { search: first };
-  const shown = await show(<DrawerSearchScreen companyId={COMPANY} searchId="search-1" />, (request) => ({ status: 200, body: request.method === 'POST' ? searching({ id: 'search-2', section: current.search.section }) : current.search }));
+  const shown = await show(<DrawerSearchScreen companyId={COMPANY} searchId="search-1" />, (request) => ({
+    status: 200,
+    body: request.path === DRAWER_PATH ? { today: TODAY, recent_days: [], sections: [] } : request.method === 'POST' ? searching({ id: 'search-2', section: current.search.section }) : current.search,
+  }));
 
   return { ...shown, current };
 }
@@ -88,7 +104,8 @@ const ask = async (shown: Shown, text: string) => {
   await settle();
 };
 const posts = ({ server }: Shown) => server.requests.filter((request) => request.method === 'POST').map(({ path, body, headers }) => ({ path, body, key: headers.get(IDEMPOTENCY_HEADER) }));
-const reads = ({ server }: Shown) => server.requests.filter((request) => request.method === 'GET').map((request) => request.path);
+/** Čtení hledání v pořadí, jak odešla; vstup do šuplíku (dnešek firmy) mezi nimi není. */
+const reads = ({ server }: Shown) => server.requests.filter((request) => request.method === 'GET' && request.path.startsWith(SEARCHES_PATH)).map((request) => request.path);
 /** Uplyne čas, po kterém se aplikace zeptá na průběh znovu. */
 const elapse = async () => {
   await act(async () => vi.advanceTimersByTime(1000));
@@ -359,14 +376,36 @@ it('odmítnuté zrušení řekne lišta větou ze serveru a další pokus je nov
   expect(second).not.toBe(first);
 });
 
-it('nalezená zakázka nese slovo stavu a ťuknutí otevře její detail, jen jednou; ani „Šuplík“ hned po něm už nic nepošle', async () => {
+it('nalezená zakázka je karta jako v přihrádce; čtečka ji čte jako oko, v pořadí, jak ji Bára dala, a nic se nezkracuje', async () => {
+  const shown = await result(done([novak, terrace, invoice]));
+
+  expect(heard(shown)).toEqual([`Ty: ${QUESTION}`, `Bára: ${SENTENCE}`, 'Pavel Novák, Petřiny', TERRACE_CARD, '2026-041, 8. 10. 2026']);
+  const words = ['Terasa', 'Novák, Řevnice', 'Probíhá', '2. den ze 3 · zítra 7:30'];
+  const cardTexts = byType(shown.screen, 'Text').filter((text) => words.includes(text.props.children));
+  expect(cardTexts.map((text) => [text.props.children, text.props.numberOfLines])).toEqual(words.map((word) => [word, undefined]));
+});
+
+it('ťuknutí na kartu zakázky otevře její detail s cestou zpátky na hledání, jen jednou; ani „Šuplík“ hned po něm už nic nepošle', async () => {
   const shown = await result(done([terrace, novak]));
 
-  expect(heard(shown)).toContain('Terasa, Novák, Řevnice, Probíhá');
+  await tap(buttonNamed(shown.screen, TERRACE_CARD));
+  await tap(buttonNamed(shown.screen, TERRACE_CARD));
+  await tap(buttonNamed(shown.screen, 'Zpět do šuplíku'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: JOB }]);
+});
+
+it('karta ukazuje zakázku, jak byla při odpovědi: ztlumená nabídka je bez odznaku a řekne, kdy odešla', async () => {
+  const quote = { ...record('jobs/3', 'Plot', 'Novák', 'quoted'), job: glance({ sentence: 'waiting_on_customer', progress: null, quoted_at: '2026-10-22T09:00:00+02:00', muted: true }) };
+  const shown = await result(done([quote]));
+
+  expect(heard(shown)).toContain('Plot, Novák, nabídka 22. 10., bez odpovědi');
+});
+
+it('zakázka z odpovědi uložené před #949 (bez `job`) je karta se slovem stavu a otevře detail', async () => {
+  const shown = await result(done([record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress')]));
 
   await tap(buttonNamed(shown.screen, 'Terasa, Novák, Řevnice, Probíhá'));
-  await tap(buttonNamed(shown.screen, 'Terasa, Novák, Řevnice, Probíhá'));
-  await tap(buttonNamed(shown.screen, 'Zpět do šuplíku'));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: JOB }]);
 });

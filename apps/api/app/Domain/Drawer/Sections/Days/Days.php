@@ -61,9 +61,8 @@ final readonly class Days
      * a kroky návrhů, na které rozhovor ukazuje (odkaz na návrh nebo výsledek karty); obojí z kteréhokoli
      * dne, ne jen z toho. Kroky ostatních členů firmy ani kroky bez místa v rozhovoru se nevrací.
      *
-     * Pravidlo je jedno pro Dny i deník ({@see Conversation::ownSteps()}). Odchozí zprávy bez návrhu
-     * (`MessageSteps`) odkaz do rozhovoru nemají, v detailu dne ani v deníku tedy zatím nejsou (otázka
-     * pro zakladatele v PR #966 a #971).
+     * Pravidlo je jedno pro Dny i deník ({@see Conversation::ownSteps()}). Odchozí zpráva bez návrhu má
+     * odkaz v rozhovoru řemeslníka, za kterého ji Bára poslala (`MessageSteps`, zakladatel 10. 11. 2026 v #291).
      *
      * @return list<AssistantStep>
      */

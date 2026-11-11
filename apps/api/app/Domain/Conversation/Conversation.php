@@ -20,6 +20,7 @@ use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Log;
 use UnexpectedValueException;
 
 /**
@@ -51,6 +52,27 @@ final readonly class Conversation
             return $this->actions->run($actor, $entry, 'conversation_entry:'.strtolower($entry->entryId));
         } catch (IdempotencyKeyConflict) {
             throw new Rejection('entry_id_taken', 'Záznam s tímto ID už existuje.');
+        }
+    }
+
+    /**
+     * Připíše záznam, který do rozhovoru `$entry->userId` dává konzument události (návrh, krok), v kontextu
+     * toho uživatele. Odmítnutí (uživatel mezitím přestal být členem) nesmí zastavit události firmy: záznam
+     * jen chybí a odmítnutí se zapíše do logu s `$context`.
+     *
+     * @param  array<string, string>  $context  co záznam nese (ID návrhu, kroku), pro log
+     */
+    public function appendFromEvent(Actor $actor, AppendEntry $entry, array $context): void
+    {
+        try {
+            $result = UserContext::run($entry->userId, fn () => $this->append($actor, $entry));
+            $reason = $result->ok() ? null : $result->reason;
+        } catch (Rejection $e) {
+            $reason = $e->getMessage();
+        }
+
+        if ($reason !== null) {
+            Log::warning('Záznam nejde připsat do rozhovoru.', [...$context, 'reason' => $reason]);
         }
     }
 
@@ -138,9 +160,9 @@ final readonly class Conversation
 
     /**
      * Zúží kroky deníku `$steps` na ty z rozhovoru uživatele z kontextu: kroky, na které ukazuje nějaký
-     * jeho záznam (druh `step_ref`), a kroky návrhů, na které ukazuje (odkaz na návrh nebo výsledek
-     * karty), obojí z kteréhokoli dne. Jediné pravidlo, kdo jaký krok vidí (přihrádky Dny i Co udělala
-     * Bára); kroky ostatních členů firmy ani kroky bez místa v rozhovoru (zprávy bez návrhu) neprojdou.
+     * jeho záznam (druh `step_ref`, třeba krok zprávy, kterou Bára poslala sama), a kroky návrhů, na které
+     * ukazuje (odkaz na návrh nebo výsledek karty), obojí z kteréhokoli dne. Jediné pravidlo, kdo jaký krok
+     * vidí (přihrádky Dny i Co udělala Bára); kroky ostatních členů firmy ani kroky bez místa v rozhovoru neprojdou.
      *
      * Firemní pohled pro majitele zatím není (rozhodnutí manažera v #291); kroky z cizího rozhovoru
      * neuvidí ani majitel.

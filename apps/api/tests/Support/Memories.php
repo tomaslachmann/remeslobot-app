@@ -30,8 +30,9 @@ final class Memories
         ?string $supersedes = null,
         ?Actor $actor = null,
         ?string $key = null,
+        bool $aboutMoney = false,
     ): Result {
-        return CompanyActions::run($company, new RememberMemory($subjectType, $subjectId, $kind, $text, $origin, supersedes: $supersedes), $key, $actor ?? self::tradesman($company));
+        return CompanyActions::run($company, new RememberMemory($subjectType, $subjectId, $kind, $text, $origin, supersedes: $supersedes, aboutMoney: $aboutMoney), $key, $actor ?? self::tradesman($company));
     }
 
     public static function forget(Company $company, string $memoryId, ?Actor $actor = null): Result

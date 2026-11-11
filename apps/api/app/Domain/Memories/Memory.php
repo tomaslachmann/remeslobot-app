@@ -16,7 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Paměť (CONTEXT: Paměť): co Bára ví, s původem. Zapisuje ji a opravuje jen
  * {@see RememberMemory}, zapomíná {@see ForgetMemory}. Paměť s `forgotten_at` už Bára nedrží:
  * buď ji nahradila oprava (text zůstal jako historie), nebo ji řemeslník nechal zapomenout
- * (`text` je `null` a zbyla jen kostra).
+ * (`text` je `null` a zbyla jen kostra). Paměť s `about_money` se týká peněz a slyší ji jen
+ * vlastník firmy ({@see MemoryAudience}).
  *
  * @property string $id
  * @property string $company_id
@@ -32,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $supersedes_id
  * @property CarbonImmutable|null $forgotten_at
  * @property string|null $invocation_id
+ * @property bool $about_money
  * @property CarbonImmutable $created_at
  * @property-read Person|null $person
  * @property-read Job|null $job
@@ -53,6 +55,7 @@ final class Memory extends Model
             'subject_type' => MemorySubject::class,
             'kind' => MemoryKind::class,
             'origin' => MemoryOrigin::class,
+            'about_money' => 'boolean',
             'valid_until' => 'immutable_datetime',
             'forgotten_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',

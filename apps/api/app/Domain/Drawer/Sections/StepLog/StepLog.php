@@ -63,6 +63,9 @@ final readonly class StepLog
     private function days(?StepKind $kind, array $steps): array
     {
         $dates = array_values(array_unique(array_map(fn (AssistantStep $step) => $step->local_date, $steps)));
+        if ($dates === []) {
+            return [];
+        }
         $days = [];
         foreach ($this->visible($kind)->whereIn('local_date', $dates)->selectRaw('local_date, count(*) as steps')->groupBy('local_date')->orderByDesc('local_date')->get() as $day) {
             $count = $day->getAttribute('steps');

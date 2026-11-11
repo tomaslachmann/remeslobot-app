@@ -8,8 +8,9 @@ import { useServices } from '@/services/ServicesContext';
  * ho účet nemá, aplikace po návratu do popředí znovu načte `/me`, aby nová řemeslnice nečetla
  * mužské tvary celé první sezení; jakmile rod je, nevolá nic. Rozhodnutí manažera k #992.
  * Návrat do popředí hlásí `focusManager`, kterému ho předává `AppQueryProvider` z `AppState`;
- * ozve se jen při změně, ne při každé události. Bez signálu se nevolá: nepovedené `/me` by
- * přihlášeného uživatele poslalo na obrazovku „nepodařilo se spojit“.
+ * ozve se jen při změně, ne při každé události. Rod může chybět natrvalo (model odpoví `unknown`),
+ * proto je načtení tiché: výpadek `/me` přihlášeného uživatele nevyhodí na obrazovku „nepodařilo
+ * se spojit“. Bez signálu se nevolá vůbec.
  */
 export function useMissingGenderRefresh(): void {
   const { session } = useServices();
@@ -18,7 +19,7 @@ export function useMissingGenderRefresh(): void {
     () =>
       focusManager.subscribe((focused) => {
         const state = session.getState();
-        if (focused && isOnline() && state.status === 'signedIn' && state.me.gender === null) void session.refresh();
+        if (focused && isOnline() && state.status === 'signedIn' && state.me.gender === null) void session.refresh({ quiet: true });
       }),
     [session],
   );

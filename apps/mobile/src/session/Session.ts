@@ -52,16 +52,19 @@ export class Session {
     await this.refresh();
   }
 
-  /** Znovu načte `/me` (po restartu, po doplnění telefonu, po návratu signálu). */
-  async refresh(): Promise<void> {
+  /**
+   * Znovu načte `/me` (po restartu, po doplnění telefonu, po návratu signálu). S `quiet` je načtení
+   * jen kosmetické doplnění: při výpadku nebo chybě serveru stav zůstane, jak je (401 odhlásí dál).
+   */
+  async refresh({ quiet = false }: { quiet?: boolean } = {}): Promise<void> {
     if (this.currentToken === null) return;
     try {
       const { data, response } = await this.api.GET('/me');
       // 401 vyřídí middleware přes expire().
       if (data !== undefined) this.set({ status: 'signedIn', me: data });
-      else if (response.status !== 401) this.set({ status: 'unreachable' });
+      else if (response.status !== 401 && !quiet) this.set({ status: 'unreachable' });
     } catch {
-      this.set({ status: 'unreachable' });
+      if (!quiet) this.set({ status: 'unreachable' });
     }
   }
 

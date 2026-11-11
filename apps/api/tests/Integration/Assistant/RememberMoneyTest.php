@@ -12,8 +12,11 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Memories\HeldMemories;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -159,3 +162,20 @@ it('čtení záznamů (list_records, search_records, get_record) dá paměť o p
         // Kdo za žádného člena nejedná (Hlídač, zákazník), dostane paměť firmy bez peněz.
         ->and($reads(Actor::assistant($owner->company->id)))->toBe(['list' => [TOOL_PLAIN], 'search' => [TOOL_PLAIN], 'get' => null]);
 });
+
+it('role se čte až při čtení: kdo přestal být vlastníkem nebo není aktivní, paměť o penězích už neslyší', function (array $change) {
+    $scene = Appointments::scene();
+    Memories::remember($scene->company, TOOL_MONEY, aboutMoney: true);
+    Memories::remember($scene->company, TOOL_PLAIN, kind: 'preference');
+    $audience = MemoryAudience::member($scene->workerId);
+    $heard = fn (): array => CompanyContext::run($scene->company->id, fn () => HeldMemories::for($audience)->pluck('text')->sort()->values()->all());
+
+    expect($heard())->toBe([TOOL_PLAIN, TOOL_MONEY]);
+
+    DB::connection(Connections::OWNER)->table('memberships')->where('company_id', $scene->company->id)->where('user_id', $scene->workerId)->update($change);
+
+    expect($heard())->toBe([TOOL_PLAIN]);
+})->with([
+    'už jen člen' => [['role' => 'member']],
+    'neaktivní' => [['state' => 'pending']],
+]);

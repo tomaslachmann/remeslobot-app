@@ -32,11 +32,11 @@ use App\Support\Tenancy\CompanyContext;
  * k čemu patří ({@see RememberSubjects}). Jen v rozhovoru s řemeslníkem: zákazník Báře nic
  * nenasadí, jeho slova jdou přes `relay_customer_note`.
  *
- * Co je drobnost a co se týká zákazníka nebo peněz, posoudí Bára a řekne to polem
- * `affects_customer_or_money`; kód směruje jen podle něj a text nečte (ADR 0041). Bez potvrzení
- * se pamatují jen drobnosti (K5). Co se týká zákazníka nebo peněz, se neuloží a Bára řemeslníkovi
- * po pravdě řekne, že si to zatím zapsat neumí (zakladatel 9. 11. 2026: „remember hned, dohody
- * s #261“).
+ * Co je drobnost a co mění, jak Bára jedná se zákazníkem nebo jaké dává ceny a slevy, posoudí
+ * Bára a řekne to polem `affects_customer_or_money`; kód směruje jen podle něj a text nečte
+ * (ADR 0041). Bez potvrzení se pamatují jen drobnosti (K5). Co mění jednání se zákazníkem, ceny
+ * nebo slevy, se neuloží a Bára řemeslníkovi po pravdě řekne, že si to zatím zapsat neumí
+ * (zakladatel 9. 11. 2026: „remember hned, dohody s #261“). Fakt s částkou drobnost je.
  *
  * Že je drobnost o penězích („Novák dluží 12 400 Kč“), řekne Bára polem `about_money` (#975); kód
  * text nečte. Takovou paměť pak slyší jen vlastník firmy ({@see MemoryAudience}). Paměť vznikne
@@ -55,8 +55,8 @@ final readonly class RememberTool implements TurnTool
 {
     public const string NAME = 'remember';
 
-    /** TODO(#261): co se týká zákazníka nebo peněz, půjde jako návrh dohody (`propose_rule`). */
-    public const string NOT_YET = 'Nic se neuložilo. Tohle se týká zákazníka nebo peněz a to si zatím zapsat neumíš. Řekni to řemeslníkovi po pravdě a neslibuj, že se tím budeš řídit.';
+    /** TODO(#261): co mění jednání se zákazníkem, ceny nebo slevy, půjde jako návrh dohody (`propose_rule`). */
+    public const string NOT_YET = 'Nic se neuložilo. Tohle mění, jak jednáš se zákazníkem, nebo jaké dáváš ceny a slevy, a to si zatím zapsat neumíš. Řekni to řemeslníkovi po pravdě a neslibuj, že se tím budeš řídit.';
 
     public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
 

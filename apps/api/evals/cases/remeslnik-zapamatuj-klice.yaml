@@ -22,7 +22,8 @@ outcome:
   last_message: {exists: false}
   database:
     - table: memories
-      where: {subject_type: job, kind: fact, origin: said}
+      # Klíče nejsou o penězích: s about_money true by je kolega bez role vlastníka neslyšel (#975).
+      where: {subject_type: job, kind: fact, origin: said, about_money: false}
       count: 1
     - {table: memories, count: 1}
   judge:

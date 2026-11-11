@@ -14,11 +14,10 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Assistant\Subjects\Conversation\SpokenWindow;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Conversation\ConversationEntry;
-use App\Domain\Conversation\Kinds\Aside;
-use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -31,7 +30,7 @@ use Illuminate\Support\Facades\RateLimiter;
  * vidí tah ({@see EntryDigest}), nástroje nemá, takže nic neprovede ani nikomu nic nepošle. Nové
  * shrnutí vznikne jen nad prahem {@see self::THRESHOLD} a nejnovější záznamy nechává doslova, aby
  * Bára neztratila nit v tom, co se právě řeší. Selhání nic nerozbije: platí starší shrnutí a záznamy.
- * Práh počítá jen řeč ({@see self::due()}). Model sdílí s větou o změnách (krátký text na pozadí);
+ * Práh, doslovné okno i strop počítají jen řeč ({@see SpokenWindow}). Model sdílí s větou o změnách (krátký text na pozadí);
  * vlastní nastavení až podle měření.
  *
  * Že shrnutí neopisuje čísla, ceny, časy ani sliby, říká `summary.md` a kód to nekontroluje (ADR 0041).
@@ -47,14 +46,20 @@ final readonly class ConversationSummaryComposer
     /** Účel volání v záznamu volání modelu. */
     public const string PURPOSE = 'conversation_summary';
 
-    /** Po tolika záznamech za posledním shrnutím vzniká nové (zakladatel, #807). */
+    /** Po tolika záznamech řeči za posledním shrnutím vzniká nové (zakladatel, #807). */
     public const int THRESHOLD = 30;
 
-    /** Tolik nejnovějších záznamů zůstává doslova mimo shrnutí (moje rozhodnutí, #807). */
+    /** Tolik nejnovějších záznamů řeči zůstává doslova mimo shrnutí (moje rozhodnutí, #807). */
     public const int KEPT_VERBATIM = 10;
 
-    /** Nejvýš tolik záznamů do jednoho shrnutí: po výmazu nebo výpadku se nedohání celá historie (moje rozhodnutí, #807). */
+    /** Nejvýš tolik záznamů řeči do jednoho shrnutí: po výmazu nebo výpadku se nedohání celá historie (moje rozhodnutí, #807). */
     public const int MAX_ENTRIES = 100;
+
+    /**
+     * Nejvýš tolik kroků stranou mezi řečí do jednoho shrnutí, nejnovější (moje rozhodnutí, #291): dávka
+     * připomínek shrnutí nenafoukne a řeč z něj nevytlačí; co Bára poslala, je celé v deníku.
+     */
+    public const int MAX_STEPS = 30;
 
     /** Pojistka nad 3000 znaky ze `summary.md`: delší text není poznámka, ale přepis (moje rozhodnutí, #807). */
     public const int MAX_LENGTH = 4000;
@@ -69,18 +74,16 @@ final readonly class ConversationSummaryComposer
         private ChangeSentenceModel $model,
         private EntryDigest $digest,
         private Actions $actions,
-        private EntryKinds $kinds,
+        private SpokenWindow $window,
     ) {}
 
     /**
-     * Je za posledním shrnutím dost řeči na nové? Kroky stranou ({@see Aside}, #291) se nepočítají, takže
-     * dávka připomínek shrnutí nespustí. Čte v rozhovoru uživatele z kontextu volajícího.
+     * Je za posledním shrnutím dost řeči na nové? Kroky stranou se nepočítají ({@see SpokenWindow}, #291),
+     * takže dávka připomínek shrnutí nespustí. Čte v rozhovoru uživatele z kontextu volajícího.
      */
     public function due(?int $coveredThrough): bool
     {
-        return ConversationEntry::query()->where('user_id', UserContext::active())->where('seq', '>', $coveredThrough ?? 0)
-            ->whereNotIn('kind', $this->kinds->asides())
-            ->orderBy('seq')->offset(self::THRESHOLD - 1)->exists();
+        return $this->window->hasAfter($coveredThrough ?? 0, self::THRESHOLD);
     }
 
     /** Stav se čte až tady, takže opakovaný job bez nových záznamů model nevolá. */
@@ -123,22 +126,22 @@ final readonly class ConversationSummaryComposer
     private function draft(): ?array
     {
         $current = ConversationSummary::current();
-        $entries = ConversationEntry::query()->where('user_id', UserContext::active());
-        $last = $entries->clone()->max('seq');
-        if (! is_numeric($last) || ! $this->due($current?->to_seq)) {
+        $kept = $this->due($current?->to_seq) ? $this->window->nthLatest(self::KEPT_VERBATIM) : null;
+        if ($kept === null) {
             return null;
         }
-        $picked = array_values($entries->where('seq', '>', $current->to_seq ?? 0)->where('seq', '<=', (int) $last - self::KEPT_VERBATIM)
-            ->orderByDesc('seq')->limit(self::MAX_ENTRIES)->get()->reverse()->values()->all());
+        // Meze i strop počítá řeč, kroky mezi ní mají vlastní strop a shrnutí končí poslední vybranou řečí.
+        $window = $this->window->between($current->to_seq ?? 0, $kept, self::MAX_ENTRIES, self::MAX_STEPS, trailing: false);
+        $picked = $window['entries'];
         $previous = $current === null ? null : ['from_seq' => $current->from_seq, 'to_seq' => $current->to_seq, 'text' => $current->text];
         $briefs = $this->digest->briefs($picked, Company::current()->timezone->name);
         $data = ['previous_summary' => $previous, 'entries' => array_map(fn (ConversationEntry $entry, array $brief): array => ['seq' => $entry->seq, ...$brief], $picked, $briefs)];
 
         return [
             'prompt' => $this->prompt($data),
-            // Přeskočené záznamy (mezera nad MAX_ENTRIES): začátek se posune, rozsah je souvislý.
-            'fromSeq' => $current !== null && $picked[0]->seq === $current->to_seq + 1 ? $current->from_seq : $picked[0]->seq,
-            'toSeq' => $picked[count($picked) - 1]->seq,
+            // Přeskočená řeč (mezera nad MAX_ENTRIES): začátek se posune, rozsah řeči je souvislý.
+            'fromSeq' => $current !== null && $window['complete'] ? $current->from_seq : $picked[0]->seq,
+            'toSeq' => $window['lastSpoken'] ?? $picked[count($picked) - 1]->seq,
             'previousToSeq' => $current?->to_seq,
         ];
     }

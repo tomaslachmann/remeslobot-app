@@ -8,7 +8,7 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Co po schválení karty zákazníkovi odešlo (#805): odchozí zpráva, kterou řemeslník schválil návrhem
- * (`proposal_id`), jedním dotazem pro celý výtah. Text je zkrácený na {@see self::MAX_LENGTH} znaků,
+ * (`proposal_id`), jedním dotazem pro celý výtah ({@see self::brief()}). Text je zkrácený na {@see self::MAX_LENGTH} znaků,
  * celá zpráva je v historii místnosti. Stav říká, jestli opravdu odešla, nebo teprve čeká (okno na
  * vrácení, tiché hodiny). Čte ve firmě z `CompanyContext::run()` (RLS): zpráva jiné firmy tu není.
  */
@@ -31,15 +31,23 @@ final readonly class ApprovedMessages
         $messages = [];
         $query = RoomMessage::query()->whereIn('proposal_id', $proposalIds)->where('direction', MessageDirection::Outbound->value)->orderBy('created_at')->orderBy('id');
         foreach ($query->get() as $message) {
-            $text = CustomerMessages::shortened($message->body, self::MAX_LENGTH);
-            $messages[(string) $message->proposal_id] = [
-                'channel' => $message->channel,
-                'text' => $text,
-                'truncated' => $text !== $message->body,
-                'status' => $message->status?->value,
-            ];
+            $messages[(string) $message->proposal_id] = [...self::brief($message), 'status' => $message->status?->value];
         }
 
         return $messages;
+    }
+
+    /**
+     * Odchozí zpráva, jak ji nese kontext rozhovoru s řemeslníkem: kanál a text zkrácený na
+     * {@see self::MAX_LENGTH} znaků s příznakem zkrácení. Jediné místo toho pravidla pro schválenou
+     * odpověď i zprávu, kterou Bára poslala sama (krok v rozhovoru, #291).
+     *
+     * @return array{channel: string, text: string, truncated: bool}
+     */
+    public static function brief(RoomMessage $message): array
+    {
+        $text = CustomerMessages::shortened($message->body, self::MAX_LENGTH);
+
+        return ['channel' => $message->channel, 'text' => $text, 'truncated' => $text !== $message->body];
     }
 }

@@ -1,0 +1,84 @@
+<?php
+
+use App\Http\Middleware\Input\RequireValidUtf8;
+use Dedoc\Scramble\Generator;
+use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\ApiContract;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
+
+/*
+ * Hranice vstupu API (#920): neplatné UTF-8 v dotazu nebo v těle je chyba klienta, 422 s kódem
+ * podle kontraktu, nikdy 500 ani tiše prázdné tělo. Platná čeština hranicí projde.
+ */
+
+const INVALID_UTF8_BODY = ['code' => RequireValidUtf8::CODE, 'message' => RequireValidUtf8::MESSAGE];
+
+/** Výpis záznamů přihrádky s dotazem tak, jak přišel, bez kódování v testu. */
+function invalidUtf8Records(mixed $test, string $query): TestResponse
+{
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($test);
+
+    return $test->withToken($token)->getJson("/api/companies/{$company}/drawer/records?{$query}");
+}
+
+/** Žádost o kód s tělem JSON tak, jak přišlo, bez kódování v testu. */
+function invalidUtf8PhoneCodeJson(mixed $test, string $json): TestResponse
+{
+    return $test->call('POST', '/api/auth/phone/code', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: $json);
+}
+
+/** Žádost o kód s tělem formuláře. */
+function invalidUtf8PhoneCodeForm(mixed $test, string $phone): TestResponse
+{
+    return $test->post('/api/auth/phone/code', ['phone' => $phone], ['Accept' => 'application/json']);
+}
+
+it('neplatné UTF-8 v dotazu odmítne jako 422 podle kontraktu, i v klíči a ve vnořeném poli', function (string $query) {
+    $response = invalidUtf8Records($this, $query)->assertStatus(422)->assertExactJson(INVALID_UTF8_BODY);
+
+    ApiContract::matches($response, 'GET', '/companies/{company}/drawer/records');
+})->with([
+    'hodnota filtru' => ['kind=jobs&filters[state]=%FF'],
+    'druh' => ['kind=%FF'],
+    'klíč' => ['kind=jobs&%C3%28=1'],
+]);
+
+it('platná čeština v dotazu hranicí projde až k ověření filtru', function () {
+    invalidUtf8Records($this, 'kind=jobs&filters[state]='.rawurlencode('rozdělané'))
+        ->assertStatus(422)->assertJsonPath('code', 'invalid_record_filter');
+});
+
+it('neplatné UTF-8 v těle JSON i formuláře odmítne jako 422 podle kontraktu', function (TestResponse $response) {
+    $response->assertStatus(422)->assertExactJson(INVALID_UTF8_BODY);
+
+    ApiContract::matches($response, 'POST', '/auth/phone/code');
+})->with([
+    'JSON' => [fn () => invalidUtf8PhoneCodeJson($this, "{\"phone\":\"zavolej mi \xFF\"}")],
+    'klíč v JSON' => [fn () => invalidUtf8PhoneCodeJson($this, "{\"ph\xC3\x28ne\":\"+420777000111\"}")],
+    'formulář' => [fn () => invalidUtf8PhoneCodeForm($this, "zavolej mi \xFF")],
+]);
+
+it('platná čeština v těle JSON i formuláře hranicí projde až k ověření čísla', function (TestResponse $response) {
+    $response->assertStatus(422)->assertJsonPath('code', 'invalid_phone');
+})->with([
+    'JSON' => [fn () => invalidUtf8PhoneCodeJson($this, '{"phone":"zavolej mi příští týden"}')],
+    'formulář' => [fn () => invalidUtf8PhoneCodeForm($this, 'zavolej mi příští týden')],
+]);
+
+it('každá routa API má v kontraktu 422 s odmítnutím s kódem', function () {
+    $document = app(Generator::class)();
+
+    $missing = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (RoutingRoute $route) => in_array('api', $route->gatherMiddleware(), true))
+        ->flatMap(fn (RoutingRoute $route) => collect($route->methods())->reject(fn (string $method) => $method === 'HEAD')
+            ->map(fn (string $method) => [$method, substr($route->uri(), 3)]))
+        ->reject(fn (array $operation) => str_contains(
+            json_encode($document['paths'][$operation[1]][strtolower($operation[0])]['responses']['422'] ?? null, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            '#/components/schemas/Rejection',
+        ))
+        ->map(fn (array $operation) => implode(' ', $operation));
+
+    expect($missing->all())->toBe([]);
+});

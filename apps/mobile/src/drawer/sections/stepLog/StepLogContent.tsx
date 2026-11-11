@@ -13,7 +13,7 @@ import type { DrawerSectionContentProps } from '../drawerSection';
 import { stepFilterOf } from './kinds/stepKinds';
 import { StepEntry } from './row/StepEntry';
 import { stepLogTexts } from './stepLogTexts';
-import { useSteps, type DrawerStep } from './useSteps';
+import { useSteps, type DrawerStep, type LoggedStep } from './useSteps';
 
 /**
  * Obsah přihrádky Co udělala Bára (#291, návrh 11h): kroky od nejnovějšího podle zvoleného druhu.
@@ -32,41 +32,44 @@ export function StepLogContent({ companyId, view }: DrawerSectionContentProps) {
 }
 
 type ListProps = {
-  records: RecordsState<DrawerStep>;
+  records: RecordsState<LoggedStep>;
   /** Dnešek firmy; `null`, dokud nepřišel, pak má každý den datum. */
   today: string | null;
   /** Řádek kroku s klíčem (`StepEntry`, ve Storybooku `StepEntryView`). */
   entry: (step: DrawerStep) => ReactNode;
 };
 
-type Day = { readonly date: string; readonly steps: DrawerStep[] };
+type Day = { readonly date: string; readonly count: number | null; readonly steps: DrawerStep[] };
 
-/** Kroky v pořadí ze serveru po dnech firmy, ve kterých se staly; aplikace je nepřeskládá. */
-function byDay(steps: readonly DrawerStep[]): readonly Day[] {
+/**
+ * Kroky v pořadí ze serveru po dnech firmy, ve kterých se staly; aplikace je nepřeskládá. Počet dne
+ * je ze serveru za celý den, ne počet načtených kroků.
+ */
+function byDay(steps: readonly LoggedStep[]): readonly Day[] {
   const days: Day[] = [];
   for (const step of steps) {
     const date = dateOf(step.at);
     const last = days.length === 0 ? undefined : days[days.length - 1];
     if (last?.date === date) last.steps.push(step);
-    else days.push({ date, steps: [step] });
+    else days.push({ date, count: step.dayCount, steps: [step] });
   }
 
   return days;
 }
 
 /**
- * Deník nad daty odkudkoli (přihrádka, Storybook): nad kroky každého dne jeho nadpis („Dnes“,
- * „čtvrtek 5. listopadu“), pod ním skupina řádků. Počet kroků dne (návrh „Dnes · 11 kroků“) server
- * po dnech neposílá, proto tu není. Stránky a stav čtení drží `RecordList`.
+ * Deník nad daty odkudkoli (přihrádka, Storybook): nad kroky každého dne jeho nadpis s počtem kroků
+ * dne („Dnes · 11 kroků“, „čtvrtek 5. listopadu · 3 kroky“), pod ním skupina řádků. Stránky a stav
+ * čtení drží `RecordList`.
  */
 export function StepLogList({ records, today, entry }: ListProps) {
   return (
     <RecordList records={records} empty={drawerTexts.sections.stepLog.empty} texts={stepLogTexts}>
       {(steps) =>
-        byDay(steps).map(({ date, steps: ofDay }) => (
+        byDay(steps).map(({ date, count, steps: ofDay }) => (
           <View key={date} style={styles.day}>
             <Text accessibilityRole="header" style={styles.heading}>
-              {date === today ? stepLogTexts.today : spokenDate(calendarDay(date))}
+              {stepLogTexts.day(date === today ? stepLogTexts.today : spokenDate(calendarDay(date)), count)}
             </Text>
             <RowGroup>{ofDay.map(entry)}</RowGroup>
           </View>

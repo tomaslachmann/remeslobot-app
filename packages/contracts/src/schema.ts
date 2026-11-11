@@ -557,7 +557,8 @@ export interface paths {
          *     Deník ukazuje, co parťák udělal, navrhl a zahodil, a stejně jako přihrádka Dny jen kroky z rozhovoru
          *     řemeslníka: kroky a kroky návrhů, na které jeho rozhovor ukazuje. Kroky z rozhovoru kolegy tu nejsou,
          *     stejně jako odchozí zprávy bez návrhu. `step_kind`
-         *     vybere jen jeden druh kroků. `count` je počet všech kroků výběru, ne jen na stránce. Další
+         *     vybere jen jeden druh kroků. `count` je počet všech kroků výběru, ne jen na stránce, a `days`
+         *     počet kroků výběru za celý den firmy u každého dne na stránce. Další
          *     stránku načte `cursor` z `next_cursor` (krok, před kterým se pokračuje); `null` znamená poslední
          *     stránku. Vrátit jde jen zprávu, která ještě neodešla: má `message.undo_until` a vrací se
          *     stejně jako v místnosti.
@@ -1429,6 +1430,14 @@ export interface components {
             items: components["schemas"]["DrawerStepResource"][];
             count: number;
             next_cursor: string | null;
+            /**
+             * @description Každý den firmy, ve kterém je krok na stránce, od nejnovějšího (`date` jako `today` šuplíku):
+             *     kolik kroků výběru má za celý den, i na jiných stránkách („Dnes · 11 kroků“).
+             */
+            days: {
+                date: string;
+                count: number;
+            }[];
         };
         /** DrawerStepResource */
         DrawerStepResource: {

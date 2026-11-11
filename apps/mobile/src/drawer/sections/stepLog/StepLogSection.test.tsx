@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
@@ -137,6 +138,16 @@ it.each([
   const { screen } = await openLog(serving([shown]));
 
   expect(buttonNamed(screen, UNDO) !== undefined).toBe(undoable);
+});
+
+it('„Vrátit“ zmizí, jakmile okno na vrácení uplyne, i když se deník nenačte znovu', async () => {
+  const { screen, read } = await openLog(serving([queuedReply({ undo_until: new Date(Date.now() + 1200).toISOString() })]));
+  expect(buttonNamed(screen, UNDO)).toBeDefined();
+
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 2300)));
+
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+  expect(read()).toHaveLength(1);
 });
 
 it('„Vrátit“ vrátí zprávu kroku a deník se načte znovu; krok pak řekne, že nic neodešlo', async () => {

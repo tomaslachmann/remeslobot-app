@@ -3,13 +3,15 @@
 namespace App\Domain\Conversation\Kinds\StepRef;
 
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\People\Person;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\AssistantStep;
 
 /**
  * Krok parťáka jako data pro model (#291): druh kroku, jeho výsledek (stav, důvod, nástroj) a u zprávy
- * zákazníkovi, komu a čím odešla a co v ní stálo. Bára tak ví, co sama poslala nebo zahodila. ID zprávy
+ * zákazníkovi, komu a čím odešla a co v ní stálo (text zkrácený jako u schválené odpovědi). Bára tak ví, co sama poslala nebo zahodila. ID zprávy
  * a místnosti model nepotřebuje. Kroky, zprávy i zákazníci se čtou najednou; čte ve firmě z kontextu
  * volajícího.
  */
@@ -40,16 +42,29 @@ final readonly class StepFacts
                 $facts[$entry->id] = ['step' => self::present([
                     'kind' => $step->kind->value,
                     ...array_diff_key($result, self::HIDDEN),
-                    'message' => $message === null ? null : self::present([
-                        'to' => $rooms[$message->room_id]['customer']->display_name ?? null,
-                        'channel' => $message->channel,
-                        'text' => $message->body,
-                    ]),
+                    'message' => $message === null ? null : self::message($message, $rooms[$message->room_id]['customer'] ?? null),
                 ])];
             }
         }
 
         return $facts;
+    }
+
+    /**
+     * Komu zpráva šla a co v ní stálo, se stejným zkrácením jako schválená odpověď ({@see ApprovedMessages::brief()}).
+     *
+     * @return array<string, mixed>
+     */
+    private static function message(RoomMessage $message, ?Person $customer): array
+    {
+        $brief = ApprovedMessages::brief($message);
+
+        return self::present([
+            'to' => $customer?->shownName(),
+            'channel' => $brief['channel'],
+            'text' => $brief['text'],
+            'truncated' => $brief['truncated'] ? true : null,
+        ]);
     }
 
     /**

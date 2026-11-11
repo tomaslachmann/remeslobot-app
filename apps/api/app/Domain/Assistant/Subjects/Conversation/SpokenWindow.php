@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Domain\Assistant\Subjects\Conversation;
+
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\Aside;
+use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Výběr z rozhovoru pro model: řeč a kroky stranou mezi ní ({@see Aside}, #291). Jediné místo, kde se
+ * meze počítají: okno historie tahu i shrnutí rozhovoru je počítají jen z řeči a kroky mají vlastní
+ * strop, takže dávka kroků řeč nevytlačí ani z okna, ani ze shrnutí. Čte v rozhovoru uživatele
+ * z kontextu volajícího.
+ */
+final readonly class SpokenWindow
+{
+    public function __construct(private EntryKinds $kinds) {}
+
+    /** Pořadí `$nth`-tého nejnovějšího záznamu řeči před `$before` (bez meze v celém rozhovoru), nebo `null`, když tolik řeči není. */
+    public function nthLatest(int $nth, ?int $before = null): ?int
+    {
+        $seq = $this->spoken()->when($before !== null, fn (Builder $query) => $query->where('seq', '<', $before))
+            ->orderByDesc('seq')->offset($nth - 1)->value('seq');
+
+        return is_int($seq) ? $seq : null;
+    }
+
+    /** Je po `$after` aspoň `$count` záznamů řeči? */
+    public function hasAfter(int $after, int $count): bool
+    {
+        return $this->spoken()->where('seq', '>', $after)->orderBy('seq')->offset($count - 1)->exists();
+    }
+
+    /**
+     * Nejnovější řeč v rozsahu (`$after`, `$before`), nejvýš `$spoken` záznamů, a mezi ní nejvýš `$steps`
+     * nejnovějších kroků, vše od nejstaršího. Kroky sahají dolů k nejstarší vybrané řeči, a když se vešla
+     * všechna řeč rozsahu (`complete`), až k `$after`. Nahoru sahají k `$before`, s `$trailing = false`
+     * jen k poslední vybrané řeči (`lastSpoken`).
+     *
+     * @return array{entries: list<ConversationEntry>, complete: bool, lastSpoken: int|null}
+     */
+    public function between(?int $after, int $before, int $spoken, int $steps, bool $trailing = true): array
+    {
+        $found = $this->spoken()->where('seq', '<', $before)->when($after !== null, fn (Builder $query) => $query->where('seq', '>', $after))
+            ->orderByDesc('seq')->limit($spoken + 1)->get();
+        $complete = $found->count() <= $spoken;
+        $said = $found->take($spoken);
+        $lastSpoken = $said->first()?->seq;
+        $from = $complete ? $after : $said->last()?->seq;
+        $upper = $trailing ? $before : $lastSpoken;
+        $asides = $upper === null ? [] : ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('kind', $this->kinds->asides())
+            ->where('seq', '<', $upper)->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from))
+            ->orderByDesc('seq')->limit($steps)->get()->all();
+
+        return ['entries' => array_values($said->concat($asides)->sortBy('seq')->values()->all()), 'complete' => $complete, 'lastSpoken' => $lastSpoken];
+    }
+
+    /** @return Builder<ConversationEntry> */
+    private function spoken(): Builder
+    {
+        return ConversationEntry::query()->where('user_id', UserContext::active())->whereNotIn('kind', $this->kinds->asides());
+    }
+}

@@ -223,7 +223,7 @@ it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předá
     // #345 Q2: rozhoduje modul obsahu (výchozí `false`), ne jádro podle druhu.
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Řekněte mu, ať zvoní dvakrát.')->roomId;
-    $inputs = [NoteFromCustomerTool::NAME => ['text' => 'Zvonit dvakrát.'], AskTradesmanTool::NAME => ['question' => 'Můžu nabídnout čtvrtek?']];
+    $inputs = [NoteFromCustomerTool::NAME => ['text' => 'Zvonit dvakrát.', 'about_money' => false], AskTradesmanTool::NAME => ['question' => 'Můžu nabídnout čtvrtek?']];
     FakeModel::swap([
         ...array_map(fn (string $tool, int $i) => Reply::withToolCall($tool, $inputs[$tool], id: "call_{$i}"), $tools, array_keys($tools)),
         Reply::withText('Napíšu mu to.'),

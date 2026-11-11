@@ -1,4 +1,4 @@
-import { calendarDay, longDate } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, longDate } from '@/time/calendar/calendarDates';
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent } from '@/conversation/proposals/kinds/question/questionProposal';

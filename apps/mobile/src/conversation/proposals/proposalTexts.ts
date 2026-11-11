@@ -92,6 +92,8 @@ export const proposalTexts = {
   },
   customerNote: {
     sentence: 'Zákazník chce, ať si tohle pamatuju. Zapamatovat, nebo zahodit?',
+    /** Poznámka o penězích (#989, zakladatel 11. 11. 2026: „Ano, říct to na kartě“); znění je volba agenta. */
+    ownerOnly: 'Je to o penězích, zapamatuju si to jen pro majitele.',
     title: 'Od zákazníka',
     remember: 'Zapamatovat',
     discard: 'Zahodit',

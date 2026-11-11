@@ -71,7 +71,7 @@ const customerNote: ProposalOf<'question'> = {
   ...base,
   id: 'p-note',
   type: 'question',
-  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa. Klíče jsou u sousedky v přízemí, kdybychom nebyli doma.' },
+  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa. Klíče jsou u sousedky v přízemí, kdybychom nebyli doma.', about_money: false },
   answer_options: [{ option: 'remember' }, { option: 'discard' }],
   free_text_field: 'text',
 };

@@ -8,12 +8,15 @@ export type SentPhoneCode = { resendAfter: number; codeLength: number };
 export type PhoneCodeSent = { status: 'sent' } & SentPhoneCode;
 
 /**
- * Server odmítl číslo samo (422: neplatný vstup `phone`, `invalid_phone`, `unsupported_phone`).
+ * Server odmítl číslo samo (422: neplatný vstup `phone`, `invalid_phone`, `unsupported_phone`, `invalid_utf8`).
  * Jiné odmítnutí (429 moc pokusů, 409, porucha serveru) se čísla netýká.
  */
 export type InvalidPhone = { status: 'invalidPhone'; rejection: Rejection };
 
-/** U tohohle požadavku vrací 422 jen chyba čísla: jiné pole požadavek nemá (`PhoneRequest`). */
+/**
+ * U tohohle požadavku znamená 422 chybu čísla: jiné pole požadavek nemá (`PhoneRequest`). Výjimkou je
+ * `invalid_utf8` (poškozený text, hranice vstupu API, #920); i ten se ukáže pod polem s textem ze serveru.
+ */
 const invalidPhoneStatus = 422;
 
 /**

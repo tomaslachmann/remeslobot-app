@@ -1,8 +1,7 @@
 import { useState, type ComponentType } from 'react';
 import { StyleSheet, View } from 'react-native';
-// TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
-import { calendarDay, dateOf } from '@/conversation/blocks/calendar/calendarDates';
 import { fullName } from '@/people/names/personNames';
+import { calendarDay, dateOf } from '@/time/calendar/calendarDates';
 import { DetailHeader, type DetailAction } from '@/ui/headers/detail/DetailHeader';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
 import { drawerTexts } from '../../../drawerTexts';

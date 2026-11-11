@@ -1,4 +1,4 @@
-import { clockOf, dateOf } from '@/conversation/blocks/calendar/calendarDates';
+import { clockOf, dateOf } from '@/time/calendar/calendarDates';
 import type { TimelineTone } from '@/ui/drawer/timeline/TimelineRow';
 import { drawerTexts } from '../../../drawerTexts';
 import type { Day } from './useDay';

@@ -160,6 +160,7 @@ it('neplatnou zprávu odmítne s hláškou a nezapíše zprávu ani člověka', 
     'delší než limit' => [str_repeat('a', WriteRoomMessageRequest::MAX_TEXT + 1)],
     'pole místo textu' => [['Dobrý den.']],
     'znak NUL' => ["Dobrý\0den."],
+    'neplatné UTF-8' => ["Dobrý den \xFF"],
 ]);
 
 it('neexistující výloha vrátí obecnou 404 bez jména jiné firmy', function () {

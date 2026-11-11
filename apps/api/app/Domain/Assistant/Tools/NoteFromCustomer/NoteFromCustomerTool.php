@@ -12,11 +12,12 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
 
 /**
- * Poznámka od zákazníka `relay_customer_note(text)` (rozhodnutí manažera G3 k #345, návrh §4.1,
+ * Poznámka od zákazníka `relay_customer_note(text, about_money)` (rozhodnutí manažera G3 k #345, návrh §4.1,
  * K5): v režimech zákazníka parťák nemá `remember`. Z volání vznikne otázka řemeslníkovi se
  * slovy zákazníka a původem „od zákazníka“ ({@see CustomerNoteContent}: Zapamatovat / Zahodit)
  * přes {@see TurnQuestion}, stejný modul otázky jako `ask_tradesman`. Subjekt dává tah, nikdy
@@ -30,6 +31,10 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteConten
  * `ask_tradesman` (≤ 500 znaků, jedna věta na displeji telefonu). Schéma není strict, mez ověří
  * brána (krok `tool_input`). Mez je mez paměti: co řemeslník potvrdí, si Bára zapamatuje celé
  * ({@see CustomerNoteContent::command()}).
+ *
+ * Že je poznámka o penězích („zaplatím až v pondělí“), řekne Bára polem `about_money` (#989); kód
+ * text nečte (ADR 0041). Příznak jde otázkou až do paměti, kterou pak slyší jen vlastník firmy
+ * ({@see MemoryAudience}). Stejně jako u `remember` je poznámka běžná jen s výslovným `false`.
  */
 final readonly class NoteFromCustomerTool implements TurnTool
 {
@@ -46,9 +51,13 @@ final readonly class NoteFromCustomerTool implements TurnTool
 
     private const string TEXT_DESCRIPTION = 'Co zákazník řekl, jeho slovy. Nic nepřidávej ani neměň.';
 
+    private const string ABOUT_MONEY_DESCRIPTION = 'true, když jde o peníze: kdy nebo kolik zákazník zaplatí, co už zaplatil, kolik co stálo. '
+        .'Když si to řemeslník nechá zapamatovat, řekneš to pak jen vlastníkovi firmy, kolegům ani zákazníkovi ne. Když váháš, pošli true.';
+
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"text":{"type":"string","maxLength":'.self::MAX_TEXT_LENGTH.',"description":"'.self::TEXT_DESCRIPTION.'"}'
-        .'},"required":["text"]}';
+        .'"text":{"type":"string","maxLength":'.self::MAX_TEXT_LENGTH.',"description":"'.self::TEXT_DESCRIPTION.'"},'
+        .'"about_money":{"type":"boolean","description":"'.self::ABOUT_MONEY_DESCRIPTION.'"}'
+        .'},"required":["text","about_money"]}';
 
     /** Instruktivní výsledek pro model (návrh §1.3): paměť zatím nevznikla, nic na ní neslibuj. */
     public const string NOTED = 'Poznámka čeká na řemeslníka. Zapamatuješ si ji, jen když ji potvrdí; '
@@ -88,6 +97,11 @@ final readonly class NoteFromCustomerTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return $this->question->ask($call, $run, ['kind' => CustomerNoteContent::NAME, 'text' => $call->input['text'] ?? null], self::NOTED)->reached(self::REACHED);
+        return $this->question->ask($call, $run, [
+            'kind' => CustomerNoteContent::NAME,
+            'text' => $call->input['text'] ?? null,
+            // Běžná poznámka jen s výslovným `false`; cokoli jiného je o penězích.
+            'about_money' => ($call->input['about_money'] ?? null) !== false,
+        ], self::NOTED)->reached(self::REACHED);
     }
 }

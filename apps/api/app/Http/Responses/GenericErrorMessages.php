@@ -25,6 +25,9 @@ use Throwable;
  * text 404 patří do odpovědi kontroleru nebo do `Rejection`, ne do `abort` (moje rozhodnutí,
  * implementace).
  *
+ * 400 dnes vrací jen framework pro cestu s neplatným UTF-8 (`ValidatePathEncoding`, „Malformed
+ * URL.“); dotaz a tělo hlídá hranice vstupu API (`RequireValidUtf8`, #920).
+ *
  * Stejně 503: text platí pro každou 503 z výjimky, nejen z údržby (`artisan down`), protože
  * jinou 503 dnes server nevrací a vlastní text patří do `Rejection` (moje rozhodnutí, #371).
  * Údržba s `--render` nebo `--redirect` výjimku nevyhodí a pošle HTML nebo přesměrování každému
@@ -41,6 +44,7 @@ final class GenericErrorMessages
      * (500 bez těla, 502 z proxy): kdo mění jeden, mění oba.
      */
     public const array MESSAGES = [
+        400 => 'Adresa požadavku je poškozená. Aktualizuj aplikaci a zkus to znovu.',
         401 => 'Přihlášení už neplatí. Přihlas se znovu.',
         404 => 'Hledaná věc neexistuje, nebo k ní nemáš přístup.',
         405 => 'Tuhle akci server nezná. Aktualizuj aplikaci a zkus to znovu.',

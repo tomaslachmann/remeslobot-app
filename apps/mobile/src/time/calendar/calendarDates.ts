@@ -1,5 +1,5 @@
 /**
- * Data a časy z bloků kalendáře česky. Server posílá dny `YYYY-MM-DD` a časy ISO 8601 s posunem
+ * Data a časy kalendáře česky, pro bloky rozhovoru i šuplík. Server posílá dny `YYYY-MM-DD` a časy ISO 8601 s posunem
  * pásma firmy (`2026-11-09T13:00:00+01:00`): hodina a den se čtou přímo ze zápisu, takže blok
  * ukáže čas firmy, ne telefonu. Jde o strukturovaný zápis, ne o přirozený jazyk.
  */
@@ -25,14 +25,21 @@ export function calendarDay(date: string): CalendarDay {
   return { date, year, month, day, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay() };
 }
 
+/** Půlnoc dne v UTC, ať rozdíl dnů neposune pásmo telefonu ani změna času. */
+function utcMidnight(date: string): number {
+  const { year, month, day } = calendarDay(date);
+
+  return Date.UTC(year, month - 1, day);
+}
+
+/** Kolik dní je `to` po `from` (zítra 1, včera −1), bez vyrábění dnů mezi nimi. */
+export const daysApart = (from: string, to: string) => Math.round((utcMidnight(to) - utcMidnight(from)) / DAY);
+
 /** Dny od `from` do `to` včetně. */
 export function daysBetween(from: string, to: string): readonly CalendarDay[] {
-  const start = calendarDay(from);
-  const end = calendarDay(to);
-  const first = Date.UTC(start.year, start.month - 1, start.day);
-  const count = Math.round((Date.UTC(end.year, end.month - 1, end.day) - first) / DAY) + 1;
+  const first = utcMidnight(from);
 
-  return Array.from({ length: Math.max(count, 0) }, (_, index) => calendarDay(new Date(first + index * DAY).toISOString().slice(0, 10)));
+  return Array.from({ length: Math.max(daysApart(from, to) + 1, 0) }, (_, index) => calendarDay(new Date(first + index * DAY).toISOString().slice(0, 10)));
 }
 
 /** Den a měsíc slovem („6. listopadu“), stejně pro oko i čtečku. */

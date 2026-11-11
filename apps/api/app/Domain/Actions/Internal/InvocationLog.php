@@ -137,6 +137,15 @@ final class InvocationLog
         return new Result($outcome, $id, $data, $reason);
     }
 
+    /** Konečný výsledek příkazu `$id` vlastníka aktéra, nebo `null`, když takový není nebo se ještě provádí. */
+    public static function find(Actor $actor, string $id): ?Result
+    {
+        $owner = Owner::of($actor);
+        $row = DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $id)->where('outcome', '!=', Outcome::Pending->value)->first();
+
+        return $row instanceof stdClass ? self::resume($row) : null;
+    }
+
     /**
      * Úspěšný pokus příkazu typu `$type` od aktéra s tímto klíčem, nebo `null`; vstup neporovná
      * a zámek klíče nebere (proč a kdy smí, viz `Actions::completed`).

@@ -166,7 +166,7 @@ it('kroky stranou se do prahu shrnutí nepočítají: připomínky shrnutí nesp
     Queue::assertPushed(ComposeConversationSummary::class, 1);
 });
 
-it('dávka kroků mezi dvěma shrnutími: shrnutí dostane všechnu novou řeč a kroky jen do stropu, další tah zbytek řeči; nic se neztratí', function () {
+it('dávka kroků mezi dvěma shrnutími: shrnutí dostane všechnu novou řeč a nejnovější kroky do stropu, další tah zbytek řeči; řeč se neztratí', function () {
     config(['ai.conversation_summary.enabled' => true]);
     $scene = Appointments::scene();
     $customer = Outbound::customer($scene->company, 'sms');
@@ -188,7 +188,8 @@ it('dávka kroků mezi dvěma shrnutími: shrnutí dostane všechnu novou řeč 
 
     // Shrnutí: řeč 11–30 (doslova zůstává posledních deset), z kroků jen nejnovější do stropu, konec na poslední řeči.
     expect($said($entries))->toBe(array_map(fn (int $i) => "Řeč {$i}.", range(11, 30)))
-        ->and(array_column($entries, 'step'))->toHaveCount(ConversationSummaryComposer::MAX_STEPS)
+        ->and(array_column(array_filter($entries, fn (array $entry) => isset($entry['step'])), 'seq'))
+        ->toBe(range(66 - ConversationSummaryComposer::MAX_STEPS, 65))
         ->and([$kept?->from_seq, $kept?->to_seq])->toBe([1, 70])
         // Tah: shrnutí a po něm aspoň dvacet záznamů řeči doslova, takže řeč 1–40 je celá ve shrnutích nebo v okně.
         ->and($history['history_summary']['to_seq'])->toBe(70)

@@ -50,7 +50,7 @@ final readonly class SpokenWindow
         $lastSpoken = $said->first()?->seq;
         $from = $complete ? $after : $said->last()?->seq;
         $upper = $trailing ? $before : $lastSpoken;
-        $asides = $upper === null ? [] : ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('kind', $this->kinds->asides())
+        $asides = $upper === null ? [] : $this->entries()->whereIn('kind', $this->kinds->asides())
             ->where('seq', '<', $upper)->when($from !== null, fn (Builder $query) => $query->where('seq', '>', $from))
             ->orderByDesc('seq')->limit($steps)->get()->all();
 
@@ -60,6 +60,12 @@ final readonly class SpokenWindow
     /** @return Builder<ConversationEntry> */
     private function spoken(): Builder
     {
-        return ConversationEntry::query()->where('user_id', UserContext::active())->whereNotIn('kind', $this->kinds->asides());
+        return $this->entries()->whereNotIn('kind', $this->kinds->asides());
+    }
+
+    /** @return Builder<ConversationEntry> */
+    private function entries(): Builder
+    {
+        return ConversationEntry::query()->where('user_id', UserContext::active());
     }
 }

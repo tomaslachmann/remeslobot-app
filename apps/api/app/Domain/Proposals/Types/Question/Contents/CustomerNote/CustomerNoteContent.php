@@ -18,8 +18,9 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  * parťák nedokončil.
  *
  * `about_money` (#989): Bára řekla, že je poznámka o penězích; po „Zapamatovat“ z ní vznikne
- * paměť o penězích, kterou slyší jen vlastník firmy. Pole je nepovinné: poznámka bez něj (položená
- * před #989) se chová jako dřív. Nástroj `relay_customer_note` ho posílá vždy.
+ * paměť o penězích, kterou slyší jen vlastník firmy. Nástroj `relay_customer_note` pole posílá
+ * vždy. V kontraktu je nepovinné kvůli poznámkám položeným před #989; ty jsou fail-closed jako
+ * `remember` (manažer 11. 11. 2026): běžná paměť vznikne jen s výslovným `false`.
  */
 final readonly class CustomerNoteContent extends QuestionContentModule
 {
@@ -55,7 +56,8 @@ final readonly class CustomerNoteContent extends QuestionContentModule
 
     /**
      * Po „Zapamatovat“ si Bára slova zákazníka zapamatuje ({@see RememberCustomerNoteCommand}),
-     * s příznakem peněz, když ho poznámka nese. „Zahodit“ ani odpověď vlastními slovy kód neprovede.
+     * s příznakem peněz, když ho poznámka nese; bez něj rozhodne příkaz. „Zahodit“ ani odpověď
+     * vlastními slovy kód neprovede.
      */
     public function command(array $payload, array $answer): ?CommandCall
     {

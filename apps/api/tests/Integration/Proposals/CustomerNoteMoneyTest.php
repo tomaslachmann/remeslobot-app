@@ -24,7 +24,8 @@ use Tests\Support\Rooms;
  * (Recommended)“ k „Peníze v paměti jen majiteli (Recommended)“). Že je poznámka o penězích, řekla
  * Bára u `relay_customer_note`; příznak jde obsahem otázky „Zapamatovat / Zahodit“ až do paměti
  * s původem od zákazníka. Hranice je jediná, u posluchače paměti: takovou paměť slyší jen vlastník
- * firmy, kolega ani zákazník ne. Poznámka bez peněz se chová jako dřív. Odpověď vyřizuje exekutor
+ * firmy, kolega ani zákazník ne. Poznámka s výslovným `false` se chová jako dřív; bez pole je
+ * o penězích (fail-closed jako `remember`, manažer 11. 11. 2026). Odpověď vyřizuje exekutor
  * z logu událostí, proto bez obalující transakce.
  */
 
@@ -93,11 +94,11 @@ function noteMoneyFlags(Company $firm): array
     return CompanyContext::run($firm->id, fn () => DB::table('memories')->whereNull('forgotten_at')->pluck('about_money', 'text')->all());
 }
 
-it('potvrzenou poznámku o penězích slyší jen vlastník; kolega, i když ji potvrdil, ani zákazník ne', function (array $plain) {
+it('potvrzenou poznámku o penězích slyší jen vlastník; kolega, i když ji potvrdil, ani zákazník ne; běžnou slyší jako dřív', function (array $money) {
     ['firm' => $firm, 'owner' => $owner, 'colleague' => $colleague, 'room' => $room, 'person' => $person] = noteMoneyFirm();
 
-    noteMoneyRemembered($firm, $room, NOTE_MONEY, ['about_money' => true], $colleague);
-    noteMoneyRemembered($firm, $room, NOTE_PLAIN, $plain, $owner);
+    noteMoneyRemembered($firm, $room, NOTE_MONEY, $money, $colleague);
+    noteMoneyRemembered($firm, $room, NOTE_PLAIN, ['about_money' => false], $owner);
 
     expect(noteMoneyFlags($firm))->toBe([NOTE_MONEY => true, NOTE_PLAIN => false])
         // Rozhovor: posluchač paměti člena a zákazníka.
@@ -111,8 +112,8 @@ it('potvrzenou poznámku o penězích slyší jen vlastník; kolega, i když ji 
         ->and(noteMoneyListed($firm, Actor::assistantFor($firm->id, $colleague)))->toBe([NOTE_PLAIN])
         ->and(noteMoneyListed($firm, Actor::assistant($firm->id)))->toBe([NOTE_PLAIN]);
 })->with([
-    'poznámka bez peněz' => [['about_money' => false]],
-    // Poznámka položená před #989 pole nemá a chová se jako dřív.
+    'poznámka o penězích' => [['about_money' => true]],
+    // Poznámka položená před #989 pole nemá a je fail-closed jako `remember` (manažer 11. 11. 2026).
     'poznámka bez pole' => [[]],
 ]);
 

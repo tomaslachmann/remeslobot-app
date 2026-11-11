@@ -31,7 +31,9 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * člověku, Bára si poznámku zapamatuje o něm.
  *
  * Poznámka o penězích (`about_money`, řekla to Bára u `relay_customer_note`, #989) je paměť
- * o penězích: slyší ji jen vlastník firmy. Bez pole je to běžná paměť jako dřív.
+ * o penězích: slyší ji jen vlastník firmy. Běžná paměť vznikne jen s výslovným `false`; vstup bez
+ * pole (poznámka položená před #989) je paměť o penězích, stejně jako u `remember` (manažer
+ * 11. 11. 2026).
  */
 final readonly class RememberCustomerNoteCommand implements DeferredCommand
 {
@@ -80,7 +82,8 @@ final readonly class RememberCustomerNoteCommand implements DeferredCommand
             $input['text'],
             MemoryOrigin::FromCustomer->value,
             originRef: $command->proposalId,
-            aboutMoney: $input['about_money'] ?? false,
+            // Běžná paměť jen s výslovným `false`; bez pole slyší jen vlastník.
+            aboutMoney: ($input['about_money'] ?? true) !== false,
         ), $command->idempotencyKey);
     }
 }

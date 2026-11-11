@@ -1,5 +1,6 @@
 import type { components } from '@remeslobot/contracts';
 import type { Meta, StoryObj } from '@storybook/react-native';
+import type { ReaderGender } from '@/session/useReaderGender';
 import type { RecordsState } from '../../records/useRecords';
 import { idleQuestion } from '../../search/ask/idleQuestion';
 import { DrawerSectionView } from '../../section/DrawerSectionScreen';
@@ -12,7 +13,8 @@ import type { DrawerStep, LoggedStep } from './useSteps';
 /**
  * Přihrádka Co udělala Bára (#291, návrh 11h) v kostře přihrádky nad daty v paměti, bez serveru:
  * deník jako v návrhu, všechny druhy kroků, stavy zprávy, důvody stažení i zahození, výsledky
- * návrhu, neprošlé vrácení, neznámý druh, další stránka, prázdný stav a načítání.
+ * návrhu, neprošlé vrácení, neznámý druh, další stránka, prázdný stav a načítání. Deník čte
+ * řemeslník bez rodu účtu („schválil jsi ty“), příběh řemeslnice v ženském rodě (#992).
  */
 const noop = () => undefined;
 const LATER = '2099-01-01T00:00:00.000000Z';
@@ -69,10 +71,16 @@ const settlements: (components['schemas']['SettlementOutcome'] | null)[] = [null
 
 const settled = { count: null, loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState<LoggedStep>>;
 
-const sectionOf = (records: RecordsState<LoggedStep>, failure: string | null = null): DrawerSectionModule => ({
+const sectionOf = (records: RecordsState<LoggedStep>, failure: string | null = null, reader: ReaderGender = null): DrawerSectionModule => ({
   ...stepLogSection,
   Content: function StoryContent() {
-    return <StepLogList records={records} today="2026-11-09" entry={(shown) => <StepEntryView key={shown.id} step={shown} onOpen={noop} failure={failure} {...(shown.message?.undo_until ? { onUndo: noop } : {})} />} />;
+    return (
+      <StepLogList
+        records={records}
+        today="2026-11-09"
+        entry={(shown) => <StepEntryView key={shown.id} step={shown} reader={reader} onOpen={noop} failure={failure} {...(shown.message?.undo_until ? { onUndo: noop } : {})} />}
+      />
+    );
   },
 });
 
@@ -110,6 +118,24 @@ export const Discarded = storyOf('Zahodila: každý důvod', [
   step('06:50', { kind: 'discarded', proposal: { id: 'n-5', type: 'notice', outcome: 'withdrawn' } }),
   step('06:40', { kind: 'discarded', customer: undefined, room_id: null }),
 ]);
+/** Co řádek říká o tom, kdo čte, v ženském rodě: schválila, zamítla, odpověděla, vrátila, vypnula. */
+export const ReadByHer: Story = {
+  name: 'Čte řemeslnice',
+  args: {
+    section: sectionOf(
+      {
+        ...settled,
+        rows: [
+          ...design,
+          ...settlements.map((outcome) => step('08:00', { kind: 'proposed', proposal: { id: 'n-4', type: 'approval', outcome } })),
+          step('09:00', { message: message({ status: 'withdrawn', status_reason: 'initiation_closed' }) }),
+        ],
+      },
+      null,
+      'female',
+    ),
+  },
+};
 export const UndoRefused = storyOf('Vrácení neprošlo', [reply('14:40', { status: 'dispatching' })], {}, 'Už je na cestě k zákazníkovi, vrátit ji nejde.');
 export const Unknown = storyOf('Neznámý druh a příkaz', [{ ...step('10:00', { command: 'brand_new_command', customer: { ...horakova, name_forms: null } }), kind: 'thought' } as unknown as LoggedStep]);
 export const More = storyOf('S další stránkou', design.slice(0, 2), { hasMore: true });

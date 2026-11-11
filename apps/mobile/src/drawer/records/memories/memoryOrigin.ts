@@ -1,3 +1,4 @@
+import { inGender, type ByGender } from '@/text/byGender';
 import { drawerTexts } from '../../drawerTexts';
 import { dayOf } from '../../sections/jobs/detail/jobDates';
 import type { RecordRow } from '../recordSource';
@@ -6,8 +7,8 @@ const texts = drawerTexts.memories;
 
 type Author = NonNullable<NonNullable<RecordRow['memory']>['author']>;
 type Words = { readonly you: string; readonly colleague: (name: string) => string };
-/** Slova v rodě účtu autora; `unknown` pro účet, který rod nemá, i pro rod, který aplikace nezná (novější server). */
-type ToldBy = Readonly<Partial<Record<string, Words>>> & { readonly unknown: Words };
+/** Slova v rodě účtu autora. */
+type ToldBy = ByGender<Words>;
 
 /** Slova původu, u kterého záleží na tom, kdo to Báře řekl; ostatní původy mají jen své slovo. */
 const toldBy: Readonly<Record<string, ToldBy>> = texts.toldBy;
@@ -32,7 +33,7 @@ export function memoryOrigin({ origin, date, memory }: RecordRow, now: Date): st
 /** „řekl jsi“, nebo „řekla Jana“; `undefined`, když na autorovi u původu nezáleží nebo se neví. */
 function spokenAuthor(byGender: ToldBy | undefined, author: Author | null): string | undefined {
   if (byGender === undefined || author === null) return undefined;
-  const words = byGender[author.gender ?? 'unknown'] ?? byGender.unknown;
+  const words = inGender(byGender, author.gender);
   if (author.you) return words.you;
 
   return author.name === null ? undefined : words.colleague(author.name);

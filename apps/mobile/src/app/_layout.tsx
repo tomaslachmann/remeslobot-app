@@ -7,6 +7,7 @@ import { OfflineBar } from '@/connectivity/offlineBar/OfflineBar';
 import { AppQueryProvider } from '@/query/AppQueryProvider';
 import { ServicesProvider, useServices } from '@/services/ServicesContext';
 import { navigationGuards } from '@/session/navigationGuards';
+import { useMissingGenderRefresh } from '@/session/useMissingGenderRefresh';
 import { useSessionState } from '@/session/useSession';
 
 void SplashScreen.preventAutoHideAsync();
@@ -37,6 +38,7 @@ function RootNavigator() {
   const state = useSessionState();
   const gate = useSyncExternalStore(biometricLock.subscribe, biometricLock.getGate);
   const guards = biometricRoutes(navigationGuards(state), gate);
+  useMissingGenderRefresh();
 
   useEffect(() => {
     void session.restore();

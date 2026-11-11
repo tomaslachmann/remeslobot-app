@@ -14,7 +14,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má (stav zakázky, potvrzení položky ceníku); slovo ke
  * stavu má aplikace. U člověka je `initial`, iniciála od modelu pro avatar (#458), u paměti `origin`,
  * odkud to Bára ví; slovo k němu má aplikace. U zakázky je `job` (#949): zákazník pro avatar
- * a větu stavu a věta stavu.
+ * a větu stavu, věta stavu, průběh a ztlumení.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky tam nese jen řádek druhu, který je má; aplikace dostane
@@ -49,9 +49,13 @@ final class DrawerRecordRowResource extends JsonResource
              * jména, „Čeká na Novákovou“ je `accusative`) jsou data od modelu, bez nich `null`.
              * `sentence` je věta stavu: na kom nebo na čem rozdělaná zakázka stojí, slova k ní má
              * aplikace; `null` u uzavřené zakázky a tam, kde žádná věta neplatí (aplikace ukáže
-             * slovo stavu).
+             * slovo stavu). `progress` je průběh ze všech domluvených termínů zakázky ve dnech firmy:
+             * `day` kolikátý den už začal (0, dokud nezačal žádný), `days` z kolika, `next_at` kdy se
+             * pokračuje (`null`, když už nic nepřijde); `null` bez domluveného termínu a u uzavřené
+             * zakázky. `quoted_at` je, kdy byla zakázka nabídnutá (`null`, když nabídnutá není),
+             * `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
              *
-             * @var array{customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: JobSentenceName|null}|null
+             * @var array{customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: JobSentenceName|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool}|null
              */
             'job' => $row['job'] ?? null,
         ];

@@ -18,13 +18,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Co si Bára k zakázce pamatuje, detail nenese: aplikace to čte výpisem druhu `memories`
  * s `filters[job_id]`, stejnou cestou a se stejnou hranicí paměti jako Šuplík i Bára.
  *
- * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} $resource
+ * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} $resource
  */
 final class DrawerJobResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} */
+    /** @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null} */
     public function toArray(Request $request): array
     {
         $job = $this->resource;
@@ -54,6 +54,26 @@ final class DrawerJobResource extends JsonResource
              * @var JobSentenceName|null
              */
             'sentence' => $job['sentence'],
+            /**
+             * Průběh ze všech domluvených termínů zakázky, stejný jako v řádku výpisu: `day`
+             * kolikátý den už začal, `days` z kolika, `next_at` kdy se pokračuje; `null` bez
+             * domluveného termínu a u uzavřené zakázky.
+             *
+             * @var array{day: int, days: int, next_at: string|null}|null
+             */
+            'progress' => $job['progress'],
+            /**
+             * Kdy byla zakázka nabídnutá; `null`, když nabídnutá není.
+             *
+             * @var string|null
+             */
+            'quoted_at' => $job['quoted_at'],
+            /**
+             * Nabídka, na kterou zákazník 14 dní nenapsal.
+             *
+             * @var bool
+             */
+            'muted' => $job['muted'],
             /** @var list<array{address: string, name: string|null, note: string|null}> */
             'contacts' => $job['contacts'],
             /** @var int */

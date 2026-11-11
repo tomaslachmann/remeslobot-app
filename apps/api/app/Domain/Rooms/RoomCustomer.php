@@ -6,6 +6,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -73,6 +74,32 @@ final class RoomCustomer
     {
         /** @var array<string, string> */
         return Room::query()->whereIn('person_id', $personIds)->pluck('id', 'person_id')->all();
+    }
+
+    /**
+     * Kdy lidem `$personIds` naposledy přišla zpráva do jejich místnosti, od kohokoli z nich (i od
+     * kontaktní osoby), jedním dotazem pro všechny; člověk bez místnosti nebo bez příchozí zprávy chybí.
+     *
+     * @param  list<string>  $personIds
+     * @return array<string, CarbonImmutable> podle ID člověka
+     */
+    public static function lastInboundOfPeople(array $personIds): array
+    {
+        if ($personIds === []) {
+            return [];
+        }
+        $rows = RoomMessage::query()->toBase()->join('rooms', 'rooms.id', '=', 'room_messages.room_id')
+            ->whereIn('rooms.person_id', $personIds)->where('room_messages.direction', MessageDirection::Inbound->value)
+            ->groupBy('rooms.person_id')->selectRaw('rooms.person_id, max(room_messages.created_at) as written_at')->get();
+        $last = [];
+
+        foreach ($rows as $row) {
+            if (is_string($row->person_id) && is_string($row->written_at)) {
+                $last[$row->person_id] = CarbonImmutable::parse($row->written_at);
+            }
+        }
+
+        return $last;
     }
 
     /** @throws ModelNotFoundException */

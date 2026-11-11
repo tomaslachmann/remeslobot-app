@@ -9,6 +9,7 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Thinking;
 use App\Domain\People\Names\PersonNameAsk;
 use Illuminate\Contracts\Container\Container;
@@ -47,8 +48,8 @@ final readonly class AccountGenderAsk
     }
 
     /**
-     * Rod účtu, nebo `null`, když ho model ze jména jistě nepozná. Odpověď mimo schéma odmítne
-     * už port ({@see ModelFailed}).
+     * Rod účtu, nebo `null`, když ho model ze jména jistě nepozná. Hotovou odpověď mimo schéma
+     * odmítne už port ({@see ModelFailed}); useknutou nebo odmítnutou port propustí, tu odmítne tady.
      *
      * @throws ModelFailed
      */
@@ -66,8 +67,12 @@ final readonly class AccountGenderAsk
             thinking: self::THINKING,
         );
         // Port se sestaví až teď: model je z konfigurace (`--model` eval sady) v tu chvíli.
+        $reply = $this->container->make(Model::class)->reply($prompt);
+        if ($reply->stopReason !== StopReason::EndTurn) {
+            throw ModelFailed::because("Model rod nedal (stop_reason {$reply->stopReason->value}).");
+        }
         /** @var array{gender: string} $answer */
-        $answer = json_decode($this->container->make(Model::class)->reply($prompt)->text(), true, flags: JSON_THROW_ON_ERROR);
+        $answer = json_decode($reply->text(), true, flags: JSON_THROW_ON_ERROR);
 
         return AccountGender::tryFrom($answer['gender']);
     }

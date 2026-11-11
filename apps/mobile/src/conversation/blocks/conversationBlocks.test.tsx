@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { act } from 'react';
+import { buttonNamed, byLabel, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationBlock } from './blockModule';
 import { BlockView } from './conversationBlocks';
 import { dayLook } from './kinds/scheduleMonth/scheduleMonthBlock';
@@ -10,7 +11,7 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 
 afterEach(unmountAll);
 
-const show = (block: ConversationBlock) => renderNative(<BlockView block={block} today={sampleToday} />);
+const show = (block: ConversationBlock, openSection = vi.fn()) => renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} />);
 const spoken = async (block: ConversationBlock) => readableOf(await show(block)).map((node) => node.props.accessibilityLabel);
 
 it('den ukáže nadpis dne a termíny s časem, kdo a co; návrh se slovem', async () => {
@@ -160,4 +161,32 @@ it('prázdný den a prázdný týden to řeknou větou', async () => {
   expect(textsOf(await show({ type: 'schedule_week', slots: { from: '2026-11-02', to: '2026-11-04', appointments: [] } }))).toEqual(
     expect.arrayContaining(['Celý týden nic v kalendáři']),
   );
+});
+
+it('co se Bára naučila: nadpis ze šablony, věty beze změny od nejstarší, o kom, původ a den; nic se neskloňuje', async () => {
+  const learned = await show(blockSamples.learnedWeek);
+
+  expect(textsOf(learned)).toEqual([
+    'Tento týden jsem se naučila',
+    'Zvonit dvakrát, mají psa.',
+    'Jana Horáková · od zákazníka · 26. 10.',
+    'Kolínko je přechodová lišta.',
+    'z hovoru · 27. 10.',
+    'Klíče od Pokládky vinylu jsou u sousedky.',
+    'Pokládka vinylu · můj postřeh · 29. 10.',
+    'Všechno, co jsem se naučila, je v Dohodách',
+  ]);
+  expect(readableOf(learned).map((node) => node.props.accessibilityLabel)).toContain('Zvonit dvakrát, mají psa., Jana Horáková · od zákazníka · 26. 10.');
+});
+
+it('co se Bára naučila: odkaz je tlačítko, které otevře Dohody; původ, který aplikace nezná, slovo nemá', async () => {
+  const openSection = vi.fn();
+  const memory = { ...blockSamples.learnedWeek.slots.memories[1], origin: 'heard_somewhere' };
+  const learned = await show({ type: 'learned_week', slots: { memories: [memory] } } as ConversationBlock, openSection);
+
+  expect(textsOf(learned)).toContain('27. 10.');
+  const link = buttonNamed(learned, 'Všechno, co jsem se naučila, je v Dohodách');
+  expect(link).toBeDefined();
+  await act(async () => link?.props.onPress());
+  expect(openSection).toHaveBeenCalledExactlyOnceWith('agreements');
 });

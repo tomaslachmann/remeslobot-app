@@ -1,0 +1,22 @@
+// Prompty Báry pro spike s2s. Základ (role, styl, „termín ani cenu neslibuj“) je převzatý beze změny
+// ze spikes/voice-latency; tady se jen přidávají pravidla nástrojů a vstupu z přepisu.
+import { systemPrompt } from '../../../voice-latency/src/reply/model/prompt.ts';
+
+const toolRules = `
+Nástroje (mock, ale ber je vážně):
+- record_inquiry: zapiš poptávku, jakmile víš, co volající potřebuje; s každým novým údajem (kde, jméno, telefon, kdy se hodí) ji zapiš znovu se všemi údaji.
+- check_availability: volná okna řemeslníka. Jiné termíny než z nástroje neříkej a i ty jen jako návrh, potvrdí je řemeslník.
+- end_call: když se volající loučí nebo už nic nepotřebuje; rozluč se ve stejné odpovědi.
+Cenu nástroje neznají: nikdy žádnou neříkej ani neodhaduj, řekni, že ji řekne řemeslník.`;
+
+/** Systémový prompt pro Claude Haiku jako mozek (režimy live a voice). */
+export const backendPrompt = `${systemPrompt}
+${toolRules}
+
+Dostaneš přepis dosavadního hovoru. Napiš jen to, co má Bára volajícímu říct teď: česky, jednou až dvěma krátkými větami, bez uvozovek a poznámek.`;
+
+/** Instrukce pro gpt-realtime jako mozek (režim brain): stejná role a pravidla, mluví sám. */
+export const realtimeBrainInstructions = `${systemPrompt}
+${toolRules}
+
+Mluv česky s přirozenou českou výslovností, klidně a přátelsky. Pozdrav už zazněl, neopakuj ho.`;

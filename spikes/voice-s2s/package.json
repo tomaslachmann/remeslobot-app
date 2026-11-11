@@ -1,0 +1,24 @@
+{
+  "name": "voice-s2s-spike",
+  "private": true,
+  "type": "module",
+  "description": "Spike #18: hovor s Bárou přes speech-to-speech OpenAI (GPT-Live s delegací na Haiku, gpt-realtime jako mozek nebo jen ucho a hlas) a měření latence.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/main.ts",
+    "samples": "node --no-warnings tools/make-samples.ts",
+    "client": "node --no-warnings tools/ws-client.ts",
+    "report": "node --no-warnings report.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/ws": "^8.18.0",
+    "typescript": "^5.9.3"
+  }
+}

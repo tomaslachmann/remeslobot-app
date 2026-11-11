@@ -2,6 +2,8 @@
 
 use App\Http\Middleware\Input\RequireValidUtf8;
 use Dedoc\Scramble\Generator;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
@@ -67,6 +69,20 @@ it('platná čeština v těle JSON i formuláře hranicí projde až k ověřen�
     'JSON' => [fn () => invalidUtf8PhoneCodeJson($this, '{"phone":"zavolej mi příští týden"}')],
     'formulář' => [fn () => invalidUtf8PhoneCodeForm($this, 'zavolej mi příští týden')],
 ]);
+
+it('binární soubor ve formuláři ani tělo, které není JSON, hranice neodmítne', function () {
+    // Testovací routa ve skupině `api`: vrátí, kolik bajtů souboru a těla dostala.
+    Route::post('/api/test-binary', fn (Request $request) => response()->json([
+        'file' => $request->file('photo')?->getSize(),
+        'body' => strlen($request->getContent()),
+    ]))->middleware('api');
+    $binary = "\xFF\xD8\xFF\xC3\x28\x00";
+
+    $this->post('/api/test-binary', ['note' => 'fotka z koupelny', 'photo' => UploadedFile::fake()->createWithContent('koupelna.jpg', $binary)], ['Accept' => 'application/json'])
+        ->assertOk()->assertJsonPath('file', strlen($binary));
+    $this->call('POST', '/api/test-binary', server: ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json'], content: $binary)
+        ->assertOk()->assertJsonPath('body', strlen($binary));
+});
 
 it('stav výlohy pro gateway má stejnou hranici a odmítne podle kontraktu', function () {
     $response = $this->getJson('/api/storefront/podlahy-hajek/live?after=%FF')->assertStatus(422)->assertExactJson(INVALID_UTF8_BODY);

@@ -1,8 +1,11 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '@/ui/theme';
 import { HeaderPill, type HeaderPillAction } from '@/ui/headers/pill/HeaderPill';
 
 type Props = {
+  /** Co stojí nad nadpisem (odznak stavu s datem v detailu zakázky, návrh 25b); čtečka to přečte před nadpisem. */
+  above?: ReactNode;
   title: string;
   /** Jedna věta, co tu najdeš („62 faktur a nabídek od března.“); přihrádka (návrh 11) ji nemá. */
   lead?: string;
@@ -11,14 +14,16 @@ type Props = {
 };
 
 /**
- * Hlavička stránky Šuplíku (návrh „Hlavička stránky“): pilulka Zpět, nadpis 34 a nejvýš jedna věta.
+ * Hlavička stránky Šuplíku (návrh „Hlavička stránky“): pilulka Zpět, nadpis 34 a nejvýš jedna věta;
+ * nad nadpisem může stát stav záznamu (návrh 25b).
  * Nadpis čtečka ohlásí jako nadpis.
  */
-export function PageHeader({ title, lead, back }: Props) {
+export function PageHeader({ above, title, lead, back }: Props) {
   return (
     <View style={styles.header}>
       <HeaderPill kind="back" {...back} />
       <View style={styles.titles}>
+        {above}
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>

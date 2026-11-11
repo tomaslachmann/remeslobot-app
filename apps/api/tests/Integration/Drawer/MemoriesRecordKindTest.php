@@ -274,10 +274,14 @@ it('paměť firmy B hledaná z firmy A se nenajde a read vrátí null', function
     $b = Appointments::scene(Companies::create('Novák instalace'), '777999888');
     Memories::remember($a->company, 'U Svobodů tekl kotel.');
     $foreign = Memories::id(Memories::remember($b->company, 'U Malých tekl kotel.', 'person', $b->customerId));
+    Memories::remember($b->company, 'Klíče jsou u sousedů.', 'job', $b->jobId);
 
     expect(memoryTexts(memoriesFound($a, 'kotel')))->toBe(['U Svobodů tekl kotel.'])
         ->and(memoriesListed($a)->count)->toBe(1)
         ->and(memoriesListed($a, ['person_id' => $b->customerId])->count)->toBe(0)
+        // Zakázka cizí firmy nepropustí ani ji, ani jejího zákazníka.
+        ->and(memoriesListed($a, ['job_id' => $b->jobId])->count)->toBe(0)
+        ->and(memoryTexts(memoriesListed($b, ['job_id' => $b->jobId])))->toBe(['Klíče jsou u sousedů.', 'U Malých tekl kotel.'])
         ->and(memoryRead($a, $foreign))->toBeNull()
         ->and(memoryRead($b, $foreign)['text'] ?? null)->toBe('U Malých tekl kotel.');
 });

@@ -1,0 +1,161 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
+use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Records\RecordRow;
+use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\Proposals\TurnKey;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Memories;
+
+/*
+ * Nástroj `remember` a paměť o penězích (#975; zakladatel 10. 11. 2026: „Peníze v paměti jen
+ * majiteli (Recommended)“): že je to o penězích, řekne model polem `about_money`, kód text nečte.
+ * Takovou paměť pak Bára vybaví, ukáže a dá opravit nebo zapomenout jen vlastníkovi firmy. Model
+ * je fake: že pole posílá správně, měří eval.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(fn () => TradesmanTurns::install());
+
+const TOOL_MONEY = 'Lepidlo nás stojí 380 Kč za pytel.';
+
+const TOOL_PLAIN = 'Lepidlo bereme u Dvořáka.';
+
+/** Člen firmy scény bez role vlastníka, se svým rozhovorem. */
+function moneyMemberScene(Appointments $scene): Appointments
+{
+    $member = Companies::user();
+    Companies::addMember($scene->company, $member, 'member');
+
+    return new Appointments($scene->company, $member->id, $scene->customerId, $scene->jobId);
+}
+
+/** Tah, ve kterém si Bára zapamatuje paměť bez vazby; vrátí výsledek nástroje pro model. */
+function moneyRemember(Appointments $scene, array $input = []): array
+{
+    $input += ['subject' => 'none', 'kind' => 'fact', 'text' => TOOL_MONEY, 'affects_customer_or_money' => false, 'about_money' => true];
+    $model = TradesmanTurns::ask($scene, 'Lepidlo nás stojí 380 Kč za pytel.', [Reply::withToolCall(RememberTool::NAME, $input, id: 'call_remember'), Reply::withText('Dobře.')]);
+    $result = array_last($model->prompts()[1]->messages)->content[0];
+
+    return ['text' => $result->content, 'error' => $result->isError];
+}
+
+/** Co má Bára v dalším tahu rozhovoru člena scény v hlavě, jako text. */
+function moneyNextPrefix(Appointments $scene): string
+{
+    return (string) json_encode(TradesmanTurns::ask($scene, 'Co mám zítra?', [Reply::withText('Nic.')])->prompts()[0]->stablePrefix, JSON_UNESCAPED_UNICODE);
+}
+
+/** @return array<string, bool> text paměti => příznak peněz */
+function moneyFlags(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => DB::table('memories')->whereNull('forgotten_at')->pluck('about_money', 'text')->all());
+}
+
+it('vlastník: paměť o penězích se uloží s příznakem a Bára ji příště ví', function () {
+    $scene = Appointments::scene();
+
+    $result = moneyRemember($scene);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toContain(RememberTool::REMEMBERED)->not->toContain(RememberTool::OWNER_ONLY)
+        ->and(moneyFlags($scene))->toBe([TOOL_MONEY => true])
+        ->and(moneyNextPrefix($scene))->toContain(TOOL_MONEY);
+});
+
+it('člen bez role vlastníka: paměť se uloží, Bára mu po pravdě řekne, že ji příště nevybaví, a opravdu ji neví', function () {
+    $owner = Appointments::scene();
+    $member = moneyMemberScene($owner);
+
+    $result = moneyRemember($member);
+    moneyRemember($member, ['text' => TOOL_PLAIN, 'about_money' => false]);
+
+    expect($result['text'])->toContain(RememberTool::REMEMBERED)->toContain(RememberTool::OWNER_ONLY)
+        ->and(moneyFlags($owner))->toBe([TOOL_MONEY => true, TOOL_PLAIN => false])
+        ->and(moneyNextPrefix($member))->toContain(TOOL_PLAIN)->not->toContain(TOOL_MONEY)
+        ->and(moneyNextPrefix($owner))->toContain(TOOL_PLAIN)->toContain(TOOL_MONEY);
+});
+
+it('bez výslovného false je to paměť o penězích', function (array $flag) {
+    $scene = Appointments::scene();
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $input = ['subject' => 'none', 'kind' => 'fact', 'text' => TOOL_MONEY, 'affects_customer_or_money' => false, ...$flag];
+
+    app(RememberTool::class)->run(new ToolCall('call_remember', RememberTool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId)));
+
+    expect(moneyFlags($scene))->toBe([TOOL_MONEY => true]);
+})->with([
+    'pole chybí' => [[]],
+    'null' => [['about_money' => null]],
+    'text "false"' => [['about_money' => 'false']],
+    'nula' => [['about_money' => 0]],
+]);
+
+it('schéma pole about_money vyžaduje jako boolean', function () {
+    $schema = json_decode(app(RememberTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($schema['required'])->toContain('about_money')
+        ->and($schema['properties']['about_money']['type'])->toBe('boolean');
+});
+
+it('opravit nebo zapomenout paměť o penězích může jen vlastník; jeho oprava zůstane pamětí o penězích', function () {
+    $owner = Appointments::scene();
+    $member = moneyMemberScene($owner);
+    $money = Memories::id(Memories::remember($owner->company, TOOL_MONEY, aboutMoney: true));
+    $address = "memories/{$money}";
+    $held = fn (Appointments $scene): ?string => CompanyContext::run($scene->company->id, fn () => app(HeldMemoryAddress::class)->id($address, Actor::assistantFor($scene->company->id, $scene->workerId)));
+
+    $byMember = moneyRemember($member, ['text' => 'Lepidlo nás stojí 400 Kč za pytel.', 'replaces' => $address, 'about_money' => false]);
+
+    expect($held($member))->toBeNull()
+        ->and($byMember['error'])->toBeTrue()
+        ->and($byMember['text'])->toStartWith(RememberTool::NOTHING_REPLACED)
+        ->and(moneyFlags($owner))->toBe([TOOL_MONEY => true])
+        ->and($held($owner))->toBe($money);
+
+    // Model u opravy příznak nepošle: nové znění téže věci před kolegou nezazní.
+    moneyRemember($owner, ['text' => 'Lepidlo nás stojí 400 Kč za pytel.', 'replaces' => $address, 'about_money' => false]);
+
+    expect(moneyFlags($owner))->toBe(['Lepidlo nás stojí 400 Kč za pytel.' => true])
+        ->and(moneyNextPrefix($member))->not->toContain('400 Kč');
+});
+
+it('čtení záznamů (list_records, search_records, get_record) dá paměť o penězích jen vlastníkovi', function () {
+    $owner = Appointments::scene();
+    $member = moneyMemberScene($owner);
+    $money = Memories::id(Memories::remember($owner->company, TOOL_MONEY, aboutMoney: true));
+    Memories::remember($owner->company, TOOL_PLAIN, kind: 'preference');
+    $reads = fn (Actor $actor): array => CompanyContext::run($owner->company->id, function () use ($actor, $money): array {
+        $kinds = app(RecordKinds::class);
+        $titles = fn (array $rows): array => array_map(fn (RecordRow $row) => $row->title, $rows);
+
+        return [
+            'list' => $titles($kinds->list($kinds->query('memories'), $actor)->items),
+            'search' => $titles($kinds->search(new TextQuery('lepidlo'), $kinds->query('memories'), $actor)->items),
+            'get' => $kinds->readForModel("memories/{$money}", $actor)['text'] ?? null,
+        ];
+    });
+
+    expect($reads(Actor::assistantFor($owner->company->id, $owner->workerId)))->toEqualCanonicalizing(['list' => [TOOL_PLAIN, TOOL_MONEY], 'search' => [TOOL_PLAIN, TOOL_MONEY], 'get' => TOOL_MONEY])
+        ->and($reads(Actor::assistantFor($owner->company->id, $member->workerId)))->toBe(['list' => [TOOL_PLAIN], 'search' => [TOOL_PLAIN], 'get' => null])
+        ->and($reads(Actor::tradesman($owner->company->id, $member->workerId)))->toBe(['list' => [TOOL_PLAIN], 'search' => [TOOL_PLAIN], 'get' => null])
+        // Kdo za žádného člena nejedná (Hlídač, zákazník), dostane paměť firmy bez peněz.
+        ->and($reads(Actor::assistant($owner->company->id)))->toBe(['list' => [TOOL_PLAIN], 'search' => [TOOL_PLAIN], 'get' => null]);
+});

@@ -16,16 +16,18 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Zápisový nástroj `remember(subject, kind, text, affects_customer_or_money)` (#872, návrh §4.1):
+ * Zápisový nástroj `remember(subject, kind, text, affects_customer_or_money, about_money)` (#872, návrh §4.1):
  * Bára si zapamatuje drobnost, kterou jí řemeslník řekl, s původem `said` a k tomu, ke komu nebo
  * k čemu patří ({@see RememberSubjects}). Jen v rozhovoru s řemeslníkem: zákazník Báře nic
  * nenasadí, jeho slova jdou přes `relay_customer_note`.
@@ -35,6 +37,11 @@ use App\Support\Tenancy\CompanyContext;
  * se pamatují jen drobnosti (K5). Co se týká zákazníka nebo peněz, se neuloží a Bára řemeslníkovi
  * po pravdě řekne, že si to zatím zapsat neumí (zakladatel 9. 11. 2026: „remember hned, dohody
  * s #261“).
+ *
+ * Že je drobnost o penězích („Novák dluží 12 400 Kč“), řekne Bára polem `about_money` (#975); kód
+ * text nečte. Takovou paměť pak slyší jen vlastník firmy ({@see MemoryAudience}). Paměť vznikne
+ * jako běžná jen s výslovným `false`; cokoli jiného je paměť o penězích. Když ji Bára zapíše
+ * v rozhovoru s členem, který vlastníkem není, výsledek jí řekne, že ji před ním příště nevybaví.
  *
  * Oprava („ne, klíče jsou u sousedky“) je totéž volání s polem `replaces` (#905): adresa paměti,
  * kterou nová věta nahrazuje. Bára pak drží jen novou; opravit jde jen to, co před řemeslníkem
@@ -53,8 +60,12 @@ final readonly class RememberTool implements TurnTool
 
     public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
 
+    /** Pro Báru, když paměť o penězích zapsala členovi, který vlastníkem firmy není. */
+    public const string OWNER_ONLY = 'Je to o penězích, takže to víš jen pro vlastníka firmy. Ten, s kým mluvíš, vlastníkem není: '
+        .'příště mu to neřekneš a opravit ani zapomenout to s ním nepůjde. Řekni mu to.';
+
     private const string DESCRIPTION = 'Zapamatuješ si drobnost, kterou ti řemeslník řekl: fakt, jeho zvyk, nebo jeho slovo. '
-        .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, nebo jde o peníze, drobnost není: '
+        .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, nebo jaké dáváš ceny a slevy, drobnost není: '
         .'pošli to s affects_customer_or_money true a podle výsledku to řemeslníkovi řekni.';
 
     public const string NOTHING_REPLACED = HeldMemoryAddress::NOT_HELD.' Nic se neuložilo.';
@@ -81,9 +92,10 @@ final readonly class RememberTool implements TurnTool
                 'kind' => ['type' => 'string', 'enum' => array_column(MemoryKind::cases(), 'value'), 'description' => 'fact je fakt, preference je zvyk nebo přání, vocabulary je slovo, kterému řemeslník říká po svém (kolínko = přechodová lišta).'],
                 'text' => ['type' => 'string', 'maxLength' => RememberMemory::MAX_TEXT_LENGTH, 'description' => 'Co si zapamatovat, jednou větou, aby dávala smysl i bez rozhovoru.'],
                 'replaces' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen když tím opravuješ věc, kterou si už pamatuješ: její adresa (memories/id). Starou pak nahradí tahle.'],
-                'affects_customer_or_money' => ['type' => 'boolean', 'description' => 'true, když to mění, jak jednáš se zákazníkem, nebo jde o peníze (ceny, slevy, co komu slíbit nebo napsat). Fakt o člověku nebo zakázce je false. Když váháš, pošli true.'],
+                'affects_customer_or_money' => ['type' => 'boolean', 'description' => 'true, když to mění, jak jednáš se zákazníkem, nebo jaké dáváš ceny a slevy (co komu slíbit nebo napsat). Fakt o člověku nebo zakázce je false, i když je v něm částka. Když váháš, pošli true.'],
+                'about_money' => ['type' => 'boolean', 'description' => 'true, když jde o peníze: kdo kolik dluží nebo zaplatil, kolik co stálo. Takovou věc řekneš jen vlastníkovi firmy, kolegům ani zákazníkům ne. Když váháš, pošli true.'],
             ],
-            'required' => ['subject', 'kind', 'text', 'affects_customer_or_money'],
+            'required' => ['subject', 'kind', 'text', 'affects_customer_or_money', 'about_money'],
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -133,7 +145,12 @@ final readonly class RememberTool implements TurnTool
 
         return $this->outcome($actions->run(
             $run->actor(),
-            new RememberMemory($subject->name(), $subjectId, self::text($call->input['kind'] ?? null), self::text($call->input['text'] ?? null), MemoryOrigin::Said->value, supersedes: $supersedes),
+            new RememberMemory(
+                $subject->name(), $subjectId, self::text($call->input['kind'] ?? null), self::text($call->input['text'] ?? null), MemoryOrigin::Said->value,
+                supersedes: $supersedes,
+                // Běžná paměť jen s výslovným `false`; cokoli jiného slyší jen vlastník.
+                aboutMoney: ($call->input['about_money'] ?? null) !== false,
+            ),
             $run->idempotencyKey,
         ), $run);
     }
@@ -141,23 +158,24 @@ final readonly class RememberTool implements TurnTool
     /**
      * Výsledek říká, k čemu se paměť uložila, a dává adresu právě zapsané paměti, aby ji Bára mohla
      * hned zapomenout nebo opravit. Subjekt se bere podle jejího řádku: po obnově i po zapomenutí je
-     * stejný, protože kostra paměti subjekt drží dál. Řádek paměti se nikdy nemaže.
+     * stejný, protože kostra paměti subjekt drží dál. Řádek paměti se nikdy nemaže. Paměť
+     * o penězích zapsaná členovi, který vlastníkem není, k tomu dostane {@see self::OWNER_ONLY}.
      */
     private function outcome(Result $result, ToolRun $run): ToolOutcome
     {
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
         }
-        $saved = CompanyContext::run($run->turn->companyId, function () use ($result): array {
+        [$saved, $ownerOnly] = CompanyContext::run($run->turn->companyId, function () use ($result, $run): array {
             $memory = RememberMemory::written($result);
 
-            return [
+            return [[
                 'saved_to' => $this->subjects->get($memory->subject_type->value)->savedTo($memory),
                 'address' => (new RecordAddress(MemoriesRecordKind::NAME, $memory->id))->toString(),
-            ];
+            ], $memory->about_money && ! CompanyRoles::ownerActs($run->actor())];
         });
 
-        return ToolOutcome::fromAction($result, SourcedResult::of(self::NAME, $saved)->text."\n\n".self::REMEMBERED);
+        return ToolOutcome::fromAction($result, implode("\n\n", [SourcedResult::of(self::NAME, $saved)->text, self::REMEMBERED, ...($ownerOnly ? [self::OWNER_ONLY] : [])]));
     }
 
     private static function text(mixed $value): string

@@ -29,7 +29,13 @@ final class CompanyRoles
      */
     public static function ownerActs(Actor $actor): bool
     {
-        return $actor->actsForUser() && $actor->id !== null && Membership::activeFor($actor->id)?->role === MembershipRole::Owner;
+        return $actor->actsForUser() && $actor->id !== null && self::isOwner($actor->id);
+    }
+
+    /** Je uživatel `$userId` aktivním vlastníkem firmy z kontextu? Člen, bývalý člen ani cizí ID ne. */
+    public static function isOwner(string $userId): bool
+    {
+        return Membership::activeFor($userId)?->role === MembershipRole::Owner;
     }
 
     /**

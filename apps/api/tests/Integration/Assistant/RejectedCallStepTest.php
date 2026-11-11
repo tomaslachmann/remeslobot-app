@@ -10,7 +10,9 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
@@ -60,6 +62,17 @@ function refuseNoteWrites(): void
     app()->tag('test.note_limit', ActionsServiceProvider::HARD_LIMITS);
 }
 
+/**
+ * Místa kroků v rozhovorech firmy (čte vlastník schématu, mimo RLS): čí rozhovor a tah, který záznam zapsal.
+ *
+ * @return list<array{string, string|null}>
+ */
+function rejectedCallEntries(mixed $test): array
+{
+    return DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', $test->firm->id)->where('kind', 'step_ref')
+        ->get()->map(fn (object $entry) => [$entry->user_id, $entry->turn_id])->all();
+}
+
 /** Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. */
 function rejectedCallTurn(mixed $test, string $note, AssistantMode $mode): void
 {
@@ -78,6 +91,8 @@ it('odmítnutý příkaz z tahu kolegy je „zahodila“ s výsledkem příkazu 
         ->and($rows[0])->toMatchArray(['kind' => 'discarded', 'command' => null, 'command_outcome' => 'rejected', 'proposal' => null, 'message' => null])
         ->and($step->result)->toEqual(['outcome' => 'rejected', 'reason' => 'Poznámku teď nejde zapsat.', 'tool' => 'write_note'])
         ->and($step->turn_id)->toBe(Turns::all($this->firm)[0]->id)
+        // Místo v rozhovoru kolegy nese jeho tah: záznam v aplikaci nahradí průběžný text toho tahu.
+        ->and(rejectedCallEntries($this))->toBe([[$this->colleague->id, Turns::all($this->firm)[0]->id]])
         ->and(rejectedCallRows($this))->toBe([]);
 });
 
@@ -88,7 +103,13 @@ it('odmítnutý příkaz z rozhovoru se zákazníkem vidí vlastník, za kteréh
 
     rejectedCallTurn($this, WriteNote::REJECTED, AssistantMode::Customer);
 
+    $entries = rejectedCallEntries($this);
+
+    // Vlastník v tom tahu nemluvil: místo kroku v jeho rozhovoru tah nemá.
     expect(array_column(rejectedCallRows($this), 'command_outcome'))->toBe(['rejected'])
+        ->and($entries)->toHaveCount(1)
+        ->and($entries[0][1])->toBeNull()
+        ->and($entries[0][0])->not->toBe($this->colleague->id)
         ->and(rejectedCallRows($this, $this->colleagueToken))->toBe([])
         ->and(rejectedCallRows($this, $otherToken, $other))->toBe([]);
 });

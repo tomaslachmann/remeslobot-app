@@ -4067,6 +4067,19 @@
                             "name_forms"
                         ]
                     },
+                    "sentence": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "V\u011bta stavu do hlavi\u010dky, stejn\u00e1 jako v \u0159\u00e1dku v\u00fdpisu; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam,\nkde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed.",
+                        "enum": [
+                            "waiting_on_you",
+                            "proposed",
+                            "waiting_on_customer",
+                            null
+                        ]
+                    },
                     "contacts": {
                         "type": "array",
                         "items": {
@@ -4136,6 +4149,7 @@
                     "job_site_address",
                     "created_at",
                     "customer",
+                    "sentence",
                     "contacts",
                     "visits_count",
                     "visits",
@@ -4386,6 +4400,90 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "job": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Jen u zak\u00e1zky, u ostatn\u00edch druh\u016f `null`. `customer` je z\u00e1kazn\u00edk: `address` je adresa\n\u010dlov\u011bka (st\u00e1l\u00e1 barva avataru), `short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho\njm\u00e9na, \u201e\u010cek\u00e1 na Nov\u00e1kovou\u201c je `accusative`) jsou data od modelu, bez nich `null`.\n`sentence` je v\u011bta stavu: na kom nebo na \u010dem rozd\u011blan\u00e1 zak\u00e1zka stoj\u00ed, slova k n\u00ed m\u00e1\naplikace; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam, kde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed (aplikace uk\u00e1\u017ee\nslovo stavu).",
+                        "properties": {
+                            "customer": {
+                                "type": "object",
+                                "properties": {
+                                    "address": {
+                                        "type": "string"
+                                    },
+                                    "name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "short_name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "initial": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "name_forms": {
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ],
+                                        "properties": {
+                                            "genitive": {
+                                                "type": "string"
+                                            },
+                                            "dative": {
+                                                "type": "string"
+                                            },
+                                            "accusative": {
+                                                "type": "string"
+                                            },
+                                            "instrumental": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "genitive",
+                                            "dative",
+                                            "accusative",
+                                            "instrumental"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "address",
+                                    "name",
+                                    "short_name",
+                                    "initial",
+                                    "name_forms"
+                                ]
+                            },
+                            "sentence": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "enum": [
+                                    "waiting_on_you",
+                                    "proposed",
+                                    "waiting_on_customer",
+                                    null
+                                ]
+                            }
+                        },
+                        "required": [
+                            "customer",
+                            "sentence"
+                        ]
                     }
                 },
                 "required": [
@@ -4396,7 +4494,8 @@
                     "date",
                     "status",
                     "initial",
-                    "origin"
+                    "origin",
+                    "job"
                 ],
                 "title": "DrawerRecordRowResource"
             },

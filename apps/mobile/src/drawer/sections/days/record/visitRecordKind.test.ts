@@ -6,7 +6,7 @@ vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).r
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
-const visit = (date: string | null): RecordRow => ({ address: 'visits/1', kind: 'visits', title: 'Podlaha', subtitle: null, date, status: null, initial: null, origin: null });
+const visit = (date: string | null): RecordRow => ({ address: 'visits/1', kind: 'visits', title: 'Podlaha', subtitle: null, date, status: null, initial: null, origin: null, job: null });
 const hrefOf = (row: RecordRow) => recordKind('visits')?.detailHref?.('firma-1', row);
 
 it('návštěva vede na den, kdy začala, podle data v pásmu firmy, ne podle UTC', () => {

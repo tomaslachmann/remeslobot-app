@@ -37,6 +37,7 @@ const person = (id: number, title: string, initial: string | null, subtitle: str
   status: null,
   initial,
   origin: null,
+  job: null,
 });
 const page = (items: RecordRow[], next_cursor: string | null = null, count = items.length): RecordPage => ({ items, count, next_cursor });
 

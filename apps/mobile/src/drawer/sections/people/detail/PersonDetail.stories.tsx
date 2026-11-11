@@ -42,7 +42,7 @@ const visits = [
 /** Rozdělaná kapitola s návštěvami z paměti místo detailu zakázky ze serveru. */
 const StoryOpenChapter = (props: OpenChapterProps) => <OpenChapterCard {...props} visits={visits} />;
 
-const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin });
+const memory = (id: number, title: string, origin: RecordRow['origin'], date: string): RecordRow => ({ address: `memories/${id}`, kind: 'memories', title, subtitle: null, date, status: null, initial: null, origin, job: null });
 
 const remembered = [
   memory(3, 'Chce šedý vinyl, i do chodby.', 'from_customer', '2026-10-29T15:00:00+01:00'),

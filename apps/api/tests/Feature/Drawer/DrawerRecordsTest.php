@@ -52,6 +52,15 @@ function drawerRecordsJob(mixed $test, string $title, ?JobStatus $status = null,
     return $job;
 }
 
+/** Kalendář firmy Po–Pá 8–16, aby šly termíny nabízet a podržet; termíny zakázky `$job` zákaznice ze scény. */
+function drawerRecordsCalendar(mixed $test, string $job): Appointments
+{
+    $hours = [['08:00', '16:00']];
+    CompanyActions::run($test->firm, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
+
+    return new Appointments($test->firm, $test->user->id, $test->customer, $job);
+}
+
 /**
  * Pět zakázek od nejstarší: poptávka, probíhající, dokončená, ztracená a zrušená.
  *
@@ -94,6 +103,10 @@ it('rozdělané jsou zakázky, které ještě běží, hotové všechny ostatní
             'status' => 'in_progress',
             'initial' => null,
             'origin' => null,
+            'job' => [
+                'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null],
+                'sentence' => null,
+            ],
         ])
         ->and($open->json('next_cursor'))->toBeNull();
     ApiContract::matches($open, 'GET', '/companies/{company}/drawer/records');
@@ -155,9 +168,7 @@ it('celá zakázka nese stav, zákazníka, kontakty, návštěvy toho, kdo čte,
     $path = "/api/companies/{$this->company}/drawer/records/jobs/{$job}";
     $husband = People::create($this->firm, 'Karel Horák', '+420777000444');
     expect(Jobs::run($this->firm, new AddJobContact($job, $husband, 'Manžel, je doma dopoledne.'))->ok())->toBeTrue();
-    $hours = [['08:00', '16:00']];
-    CompanyActions::run($this->firm, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
-    $visit = (new Appointments($this->firm, $this->user->id, $this->customer, $job))->agreed(Appointments::slot('2026-11-04 08:00'));
+    $visit = drawerRecordsCalendar($this, $job)->agreed(Appointments::slot('2026-11-04 08:00'));
     $this->travelTo(Appointments::at('2026-11-05 10:00'));
 
     $silent = $this->withToken($this->token)->getJson($path)->assertOk();
@@ -174,6 +185,7 @@ it('celá zakázka nese stav, zákazníka, kontakty, návštěvy toho, kdo čte,
             'job_site_address' => 'Na Ořechovce 14, Praha',
             'created_at' => '2026-11-03T10:00:00+01:00',
             'customer' => ['address' => "people/{$this->customer}", 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null],
+            'sentence' => null,
             'contacts' => [['address' => "people/{$husband}", 'name' => 'Karel Horák', 'note' => 'Manžel, je doma dopoledne.']],
             'visits_count' => 1,
             'visits' => [['address' => "visits/{$visit}", 'starts_at' => '2026-11-04T08:00:00+01:00', 'ends_at' => '2026-11-04T09:00:00+01:00']],
@@ -199,6 +211,65 @@ it('zákazník v detailu zakázky nese tvary jména od modelu stejně jako míst
         ->and($read->json('customer.name_forms'))->toEqual($room->json('person.name_forms'))
         ->and($without->json('customer'))->toMatchArray(['short_name' => null, 'initial' => null, 'name_forms' => null]);
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+});
+
+it('věta stavu: na tahu je řemeslník, pak zákazník s časem termínu, pak s nabídkou; jinde a u uzavřené zakázky žádná, výpis i detail stejně', function () {
+    $jobs = [
+        'enquiry' => drawerRecordsJob($this, 'Podlaha 2026'),
+        'quoted' => drawerRecordsJob($this, 'Koupelna 2026', JobStatus::Quoted),
+        'proposed' => drawerRecordsJob($this, 'Obhlídka kuchyně', JobStatus::Quoted),
+        'held' => drawerRecordsJob($this, 'Terasa', JobStatus::Quoted),
+        'lost' => drawerRecordsJob($this, 'Plot', JobStatus::Quoted),
+        'completed' => drawerRecordsJob($this, 'Koupelna 2024', JobStatus::Completed),
+    ];
+    // Řemeslník nabídl čas, zákazník ho ještě nepotvrdil; zákazník si čas podržel a čeká se na řemeslníka.
+    $proposed = drawerRecordsCalendar($this, $jobs['proposed']);
+    $proposed->held($proposed->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $held = drawerRecordsCalendar($this, $jobs['held']);
+    // Nabídnutá zakázka s časem u zákazníka je „Navrženo“; když zároveň něco čeká na řemeslníka, má přednost on.
+    $held->held($held->customer(), Appointments::slot('2026-11-12 09:00'));
+    $held->held($held->tradesman(), Appointments::slot('2026-11-16 09:00'));
+    $lost = drawerRecordsCalendar($this, $jobs['lost']);
+    $lost->held($lost->customer(), Appointments::slot('2026-11-13 09:00'));
+    expect(Jobs::run($this->firm, new AdvanceJobStatus($jobs['lost'], JobStatus::Lost, CloseReason::CustomerUnresponsive))->ok())->toBeTrue();
+
+    $list = drawerRecords($this, ['kind' => 'jobs'])->assertOk();
+    $rows = array_column($list->json('items'), 'job', 'address');
+    $details = array_map(fn (string $job) => $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$job}")->assertOk()->json('sentence'), $jobs);
+
+    expect(array_map(fn (string $job) => $rows["jobs/{$job}"]['sentence'], $jobs))->toBe([
+        'enquiry' => null,
+        'quoted' => 'waiting_on_customer',
+        'proposed' => 'proposed',
+        'held' => 'waiting_on_you',
+        'lost' => null,
+        'completed' => null,
+    ])
+        ->and($details)->toBe(array_map(fn (string $job) => $rows["jobs/{$job}"]['sentence'], $jobs));
+    ApiContract::matches($list, 'GET', '/companies/{company}/drawer/records');
+});
+
+it('řádek zakázky nese zákazníka pro avatar a větu: adresu, iniciálu, krátké jméno a pády od modelu, bez nich prázdné; detail stejně', function () {
+    $named = People::create($this->firm, 'Jana Nováková', '+420777000611');
+    People::run($this->firm, new NamePerson($named, null, ['short_name' => 'Nováková', 'initial' => 'N', 'genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou']));
+    $job = Jobs::create($this->firm, $named, 'Podlaha 2026');
+    $unnamed = drawerRecordsJob($this, 'Koupelna 2026');
+
+    $list = drawerRecords($this, ['kind' => 'jobs'])->assertOk();
+    $rows = array_column($list->json('items'), 'job', 'address');
+    $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$job}")->assertOk();
+
+    // Tvary jména jsou v databázi jako JSON bez pořadí klíčů, proto `toEqual`.
+    expect($rows["jobs/{$job}"]['customer'])->toEqual([
+        'address' => "people/{$named}",
+        'name' => 'Jana Nováková',
+        'short_name' => 'Nováková',
+        'initial' => 'N',
+        'name_forms' => ['genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou'],
+    ])
+        ->and($rows["jobs/{$unnamed}"]['customer'])->toBe(['address' => "people/{$this->customer}", 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null])
+        ->and($read->json('customer'))->toEqual($rows["jobs/{$job}"]['customer']);
+    ApiContract::matches($list, 'GET', '/companies/{company}/drawer/records');
 });
 
 it('firma A nedostane nic z firmy B: ani výpisem, ani čtením, ani přes ID firmy B', function () {

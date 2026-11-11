@@ -47,6 +47,7 @@ const floor: Job = {
   job_site_address: 'Na Ořechovce 14',
   created_at: '2026-10-29T15:05:00+01:00',
   customer: { address: 'people/p-1', name: 'Jana Horáková', short_name: null, initial: null, name_forms: null },
+  sentence: null,
   contacts: [],
   visits_count: 2,
   // Server posílá návštěvy od nejnovější.

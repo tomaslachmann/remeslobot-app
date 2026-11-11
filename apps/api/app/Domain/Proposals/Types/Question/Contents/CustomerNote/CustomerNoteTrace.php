@@ -14,8 +14,9 @@ use Illuminate\Support\Str;
 
 /**
  * Stopa paměti z poznámky od zákazníka (#907): slova zákazníka leží i v otázce, ze které paměť
- * vznikla. Když řemeslník nechá paměť zapomenout, zmizí i z obsahu otázky (zůstane
- * `{"kind": "customer_note", "text": ""}`, tvar kontraktu se nemění) a ze vstupu příkazu, který
+ * vznikla. Když řemeslník nechá paměť zapomenout, zmizí i z obsahu otázky (zůstane třeba
+ * `{"kind": "customer_note", "text": "", "about_money": true}`, tvar kontraktu se nemění; příznak
+ * peněz zůstává, poznámka položená před #989 ho nemá) a ze vstupu příkazu, který
  * otázku založil. Otisk obsahu se přepočítá z vyprázdněného obsahu, v otázce i ve výsledku
  * příkazu, který ji založil: otisk krátké věty by dál potvrzoval, co v ní stálo, a poznámka se
  * nepodepisuje, takže se na něj nic neváže. Otázka sama a odpověď zůstávají.

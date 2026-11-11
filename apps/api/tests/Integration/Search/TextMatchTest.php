@@ -10,6 +10,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Database\OwnerMigration;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -137,17 +138,24 @@ it('indexy existují a f_unaccent je IMMUTABLE', function () {
 it('migrace jde pustit znovu nad naplněnou databází', function () {
     $company = Companies::create('Hájek podlahy');
     People::create($company, 'Jan Dvořák', '+420777000001');
+    $owner = DB::connection(Connections::OWNER);
+    $schema = fn () => [
+        $owner->select("select table_name, column_name, data_type from information_schema.columns where table_schema = 'public' order by 1, 2"),
+        $owner->select("select indexname from pg_indexes where schemaname = 'public' order by 1"),
+    ];
+    $before = $schema();
 
-    DB::usingConnection(Connections::OWNER, function () {
-        // Paměť závisí na `f_unaccent`, takže se musí odebrat před ním a vrátit až po něm.
-        $memories = require base_path('database/migrations/2026_12_05_000000_create_memories.php');
-        $migration = require base_path('database/migrations/2026_12_02_000000_add_text_search.php');
-        $memories->down();
-        $migration->down();
-        $migration->up();
-        $memories->up();
-    });
+    // Paměť závisí na `f_unaccent`, takže se musí odebrat před ním a vrátit až po něm, i s pozdějšími
+    // migracemi, které na ní staví; jinak by další testy dostaly paměť bez jejich sloupců.
+    OwnerMigration::rollbackFrom('2026_12_05_000000_create_memories');
 
-    $count = DB::connection(Connections::OWNER)->selectOne("select count(*) c from pg_indexes where indexname like '%\\_trgm\\_idx'")->c;
-    expect($count)->toBe(5);
+    try {
+        OwnerMigration::down('2026_12_02_000000_add_text_search');
+        OwnerMigration::up('2026_12_02_000000_add_text_search');
+    } finally {
+        OwnerMigration::restore();
+    }
+
+    $count = $owner->selectOne("select count(*) c from pg_indexes where indexname like '%\\_trgm\\_idx'")->c;
+    expect($count)->toBe(5)->and($schema())->toEqual($before);
 });

@@ -2,9 +2,8 @@ import { useRouter } from 'expo-router';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
-// TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
-import { calendarDay, spokenDate } from '@/conversation/blocks/calendar/calendarDates';
-import { dayTileOf } from '@/conversation/blocks/calendar/dayTile';
+import { calendarDay, spokenDate } from '@/time/calendar/calendarDates';
+import { dayTileOf } from '@/time/calendar/dayTile';
 import { Button } from '@/ui/controls/button/Button';
 import { DayRow } from '@/ui/drawer/dayRow/DayRow';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';

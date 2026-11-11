@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarDay, dateOf, spokenDate } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, dateOf, spokenDate } from '@/time/calendar/calendarDates';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing, typography } from '@/ui/theme';

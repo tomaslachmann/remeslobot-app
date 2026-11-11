@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { calendarDay, spokenDate } from '@/conversation/blocks/calendar/calendarDates';
-import { dayTileOf } from '@/conversation/blocks/calendar/dayTile';
+import { calendarDay, spokenDate } from '@/time/calendar/calendarDates';
+import { dayTileOf } from '@/time/calendar/dayTile';
 import { DayRow } from '@/ui/drawer/dayRow/DayRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';

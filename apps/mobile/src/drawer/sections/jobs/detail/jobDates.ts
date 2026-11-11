@@ -1,5 +1,4 @@
-// TODO(#889): kalendářní pomůcky do sdíleného modulu mimo rozhovor.
-import { calendarDay, dateOf, shortDate } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, dateOf, shortDate } from '@/time/calendar/calendarDates';
 
 /**
  * Den okamžiku v čase firmy číslem („29. 10.“); z jiného roku, než je `year`, i s rokem

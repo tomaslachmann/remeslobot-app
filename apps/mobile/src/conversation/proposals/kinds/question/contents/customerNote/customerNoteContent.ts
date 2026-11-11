@@ -15,9 +15,13 @@ const labelOf = labelsFrom({ remember: texts.remember, discard: texts.discard })
  * Do paměti se nedostane bez „Zapamatovat“.
  * V hlavičce kdo to řekl jako na kartě předání (20a): jméno stojí samo, nic se neskloňuje; bez místnosti
  * obecný popisek.
+ * Poznámka o penězích (#989): věta navíc pod větou otázky řekne, že si to Bára zapamatuje jen pro
+ * majitele, ať to ví i kolega, který ťukne „Zapamatovat“. Jako na serveru je běžná jen s výslovným
+ * `false`; poznámka bez příznaku je o penězích.
  */
-export const customerNoteContent: QuestionContent<'customer_note'> = ({ text }, references) => ({
+export const customerNoteContent: QuestionContent<'customer_note'> = ({ text, about_money: aboutMoney }, references) => ({
   sentence: texts.sentence,
+  ...(aboutMoney !== false ? { note: texts.ownerOnly } : {}),
   widget: { kind: 'card', content: { header: { icon: 'chatText', title: proposalPerson(references)?.shown ?? texts.title, badge: 'waitingForYou' }, text: { body: customerQuote(text) } } },
   labelOf,
 });

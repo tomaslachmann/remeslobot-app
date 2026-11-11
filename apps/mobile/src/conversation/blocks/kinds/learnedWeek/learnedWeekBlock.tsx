@@ -1,7 +1,7 @@
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import type { BlockModule, BlockSlots } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
-import { calendarDay, dateOf, shortDate } from '@/conversation/blocks/calendar/calendarDates';
+import { calendarDay, dateOf, shortDate } from '@/time/calendar/calendarDates';
 import { drawerTexts } from '@/drawer/drawerTexts';
 
 type LearnedMemory = BlockSlots<'learned_week'>['memories'][number];

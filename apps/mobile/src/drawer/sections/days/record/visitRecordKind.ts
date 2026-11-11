@@ -1,4 +1,4 @@
-import { dateOf } from '@/conversation/blocks/calendar/calendarDates';
+import { dateOf } from '@/time/calendar/calendarDates';
 import type { RecordKindModule } from '../../../records/kinds/recordKind';
 import { dayHref } from '../dayHref';
 

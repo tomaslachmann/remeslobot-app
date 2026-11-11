@@ -40,13 +40,14 @@ for (const [group, items] of groups) {
     console.log(`${pad(segment.label, 52)} ${pad(String(summary.n), 4)} ${pad(fmt(summary.median), 9)} ${fmt(summary.p90)}`);
   }
   const totals = items.map((e) => segments.find((s) => s.key === 'server_total')!.of(e, extra(e))).filter((v): v is number => v !== null);
-  console.log(`podíl výměn s „konec řeči → talk přijat“ nad 0,5 s: ${share(totals, (v) => v > 500)}, nad 1,5 s: ${share(totals, (v) => v > 1500)}\n`);
+  console.log(`podíl výměn s „konec řeči → první zvuk“ nad 0,5 s: ${share(totals, (v) => v > 500)}, nad 1,5 s: ${share(totals, (v) => v > 1500)}\n`);
 }
 
-const interims = rows.filter((row) => row.type === 'stt' && row.primary !== false && row.kind === 'interim' && typeof row.audio_end_wall === 'number');
-const interimLag = summarize(interims.map((row) => row.at - row.audio_end_wall));
-console.log("* první hlasitý rámec po odeslání odpovědi: Bára, pokud ji WebSocket slyší, jinak volající nebo šum.\n");
-console.log(`Interim: ${interimLag.n} výsledků, zpoždění za zvukem medián ${fmt(interimLag.median)}, p90 ${fmt(interimLag.p90)}`);
+const interims = rows.filter((row) => row.type === 'stt' && row.kind === 'interim' && typeof row.audio_end_wall === 'number');
+for (const [provider, items] of Map.groupBy(interims, (row) => String(row.provider ?? 'deepgram'))) {
+  const lag = summarize(items.map((row) => row.at - row.audio_end_wall));
+  console.log(`Interim ${provider}: ${lag.n} výsledků, zpoždění za zvukem medián ${fmt(lag.median)}, p90 ${fmt(lag.p90)}`);
+}
 const firstInterim = summarize(exchanges.map((e) => (e.first_interim_at && e.speech_start_at ? e.first_interim_at - e.speech_start_at : null)));
 console.log(`Začátek řeči → první interim: medián ${fmt(firstInterim.median)}, p90 ${fmt(firstInterim.p90)}\n`);
 

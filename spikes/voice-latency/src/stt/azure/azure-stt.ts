@@ -16,6 +16,8 @@ export type AzureSttVariant = {
   readonly region: SecretName;
   /** Bez modelu jede výchozí model Azure Speech pro cs-CZ. */
   readonly model?: string;
+  /** `PostRefinement` = post-stream refinement: druhý průchod nahradí jen final (dokumentace how-to-post-processing). */
+  readonly postProcessing?: string;
 };
 
 export const azureStt = (variant: AzureSttVariant): TranscriberFactory => ({
@@ -24,6 +26,7 @@ export const azureStt = (variant: AzureSttVariant): TranscriberFactory => ({
     const config = sdk.SpeechConfig.fromSubscription(secret(variant.key), secret(variant.region));
     config.speechRecognitionLanguage = 'cs-CZ';
     if (variant.model !== undefined) config.setModel(variant.model);
+    if (variant.postProcessing !== undefined) config.setProperty(sdk.PropertyId.SpeechServiceResponse_PostProcessingOption, variant.postProcessing);
     config.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, String(Math.max(100, options.endpointingMs)));
     const stream = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(16_000, 16, 1));
     const recognizer = new sdk.SpeechRecognizer(config, sdk.AudioConfig.fromStreamInput(stream));

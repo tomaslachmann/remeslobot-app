@@ -1,0 +1,3 @@
+node_modules
+# Nahrávky a odpovědi modelu: velké soubory, do gitu nepatří (stejně jako data/ ve voice-s2s).
+data/

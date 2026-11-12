@@ -1,0 +1,23 @@
+{
+  "name": "voice-prompt-spike",
+  "private": true,
+  "type": "module",
+  "description": "Spike #18: prompt pro textový výstup čtený Azure TTS (Vlasta) a nápověda pro přepis; ověření před a po.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "probe": "node --no-warnings src/run/probe.ts",
+    "turns": "node --no-warnings src/run/turns.ts",
+    "listen": "node --no-warnings src/run/listen.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/ws": "^8.18.0",
+    "typescript": "^5.9.3"
+  }
+}

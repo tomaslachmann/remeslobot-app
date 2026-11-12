@@ -1,11 +1,11 @@
 // Hybrid: Realtime odpovídá textem (`output_modalities: ["text"]`) a text čte hlas z kanálu SpeechChannel
 // (Azure Vlasta v azure-text.ts, Gemini TTS v gemini-text.ts), rovnou do Vonage. Skákání do řeči: zahodit
 // frontu + `clear`, zrušit syntézu a `response.cancel`. Textová položka v historii zůstane celá (truncate je jen pro zvuk).
-import { textOutputPreamble } from '../../../backend/prompt.ts';
+import { textOutputSection } from '../../../backend/output-prompt.ts';
 import type { SpeechChannel, SpeechWriter } from '../../../speech/azure/speech-writer.ts';
 import type { OutputDeps, VoiceOutput } from './output.ts';
 
-export function textSpeechOutput({ outbound, send, log, spoken }: OutputDeps, channel: SpeechChannel): VoiceOutput {
+export function textSpeechOutput({ outbound, send, log, spoken, option }: OutputDeps, channel: SpeechChannel): VoiceOutput {
   const writers = new Map<string, SpeechWriter>();
   let activeResponse: string | null = null;
 
@@ -17,7 +17,7 @@ export function textSpeechOutput({ outbound, send, log, spoken }: OutputDeps, ch
 
   return {
     session: { output_modalities: ['text'] },
-    instructions: textOutputPreamble,
+    instructions: textOutputSection(option('prompt')),
     handle(event, at) {
       switch (event.type) {
         case 'response.created':

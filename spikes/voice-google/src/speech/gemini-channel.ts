@@ -54,7 +54,10 @@ export function geminiChannel({ model, voice, api }: GeminiVoice, { enqueue, log
       }
       pending--;
       const cost = ttsCostUsd(model, usage);
-      log('tts', { provider: 'gemini', model, voice, api, response: responseId, chars: text.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, waited_ms: turnAt - startedAt, audio_tokens: usage.audioTokens, aborted: signal.aborted, cost_usd: cost });
+      const perChar = text.length === 0 ? null : Math.round((usage.audioTokens / text.length) * 100) / 100;
+      log('tts', { provider: 'gemini', model, voice, api, response: responseId, chars: text.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, waited_ms: turnAt - startedAt, audio_tokens: usage.audioTokens, tokens_per_char: perChar, aborted: signal.aborted, cost_usd: cost });
+      // Zvuku výrazně víc, než odpovídá textu: model nejspíš přidal slova (12. 11.: „listopadu“ navíc za „pátek 20.“).
+      if (!signal.aborted && usage.audioTokens > gemini.ttsAnomaly.factor * gemini.ttsAnomaly.tokensPerChar * text.length + gemini.ttsAnomaly.slackTokens) log('tts_anomaly', { provider: 'gemini', model, response: responseId, text, chars: text.length, audio_tokens: usage.audioTokens, tokens_per_char: perChar });
     });
   }
 

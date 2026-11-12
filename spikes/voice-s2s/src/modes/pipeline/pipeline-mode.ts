@@ -2,7 +2,7 @@
 // Vlasta po větách nebo streamem (`?azure=`). Stejný prompt Báry jako režim brain (včetně jazyka
 // a výslovnosti), profil podle čísla a mock nástroje (`?tools=`). Skákání do řeči: zrušit mozek
 // i syntézu a zahodit frontu.
-import { realtimeBrainInstructions, textOutputPreamble } from '../../backend/prompt.ts';
+import { textBrainInstructions } from '../../backend/output-prompt.ts';
 import { brainNamed } from '../../brains/brain.ts';
 import { profileInstructions } from '../../callers/profile-prompt.ts';
 import { speechRate } from '../../speech/azure/rate.ts';
@@ -20,7 +20,7 @@ function openPipeline(context: CallContext): ModeSession {
   const channel = speechChannel(context.option('azure'), { enqueue: (pcm) => outbound.enqueue(pcm, LABEL), log, rate: speechRate(context.option('rate')) });
   const brainName = context.option('brain') ?? 'haiku';
   const brain = brainNamed(brainName, {
-    system: `${realtimeBrainInstructions}${textOutputPreamble}${profileInstructions(context.profile)}`,
+    system: `${textBrainInstructions(context.option('prompt'))}${profileInstructions(context.profile)}`,
     tools: toolsFor(context.option('tools')),
     effort: context.option('effort'),
     context: { call, journal, mode: NAME, hangUp: (reason) => context.hangUp(reason) },

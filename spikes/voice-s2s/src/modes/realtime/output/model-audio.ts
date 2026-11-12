@@ -1,6 +1,7 @@
 // Výstup zvukem přímo z Realtime (24 kHz → 16 kHz do Vonage). Skákání do řeči podle dokumentace
 // („Interruption and Truncation“): zahodit frontu a `conversation.item.truncate` na přehranou délku.
 import { Resampler } from '../../../../../voice-latency/src/audio/resample.ts';
+import { audioOutputSection } from '../../../backend/output-prompt.ts';
 import { settings } from '../../../config/settings.ts';
 import type { OutputDeps, VoiceOutput } from './output.ts';
 
@@ -9,6 +10,7 @@ export function modelAudioOutput({ outbound, label, send, log, spoken }: OutputD
   const itemAudioMs = new Map<string, number>();
   let currentItem: string | null = null;
   return {
+    instructions: audioOutputSection,
     session: { output_modalities: ['audio'], audio: { output: { format: { type: 'audio/pcm', rate: settings.realtime.rate }, voice: settings.realtime.voice } } },
     handle(event, at) {
       if (event.type === 'response.output_audio.delta') {

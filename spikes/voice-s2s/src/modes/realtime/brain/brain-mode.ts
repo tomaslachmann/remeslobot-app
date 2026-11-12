@@ -1,7 +1,7 @@
 // Režim B1 (`brain`): gpt-realtime odpovídá sám s promptem Báry a mock nástroji (function calling).
 // Porušuje ADR 0041 (s modelem jen přes náš port): slouží ke srovnání a jako kandidát na samostatného
 // hlasového agenta, ne jako cesta do aplikace.
-import { realtimeBrainInstructions } from '../../../backend/prompt.ts';
+import { realtimeBrainCore } from '../../../backend/prompt.ts';
 import { Transcript } from '../../../backend/transcript.ts';
 import { settings } from '../../../config/settings.ts';
 import { realtimeTools } from '../../../tools/openai-format.ts';
@@ -18,7 +18,8 @@ function open(context: CallContext): ModeSession {
     label: 'model',
     createResponse: true,
     session: () => ({
-      instructions: realtimeBrainInstructions,
+      // Oddíl o výstupu (jazyk, nebo `&prompt=` u textu) přidá výstup z registru output/.
+      instructions: realtimeBrainCore,
       tools: realtimeTools(toolsFor(context.option('tools'))),
       tool_choice: 'auto',
       reasoning: { effort: settings.realtime.reasoningEffort },

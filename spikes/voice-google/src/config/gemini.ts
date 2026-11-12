@@ -43,6 +43,8 @@ export const gemini = {
     'gemini-3.8-flash-tts': { textIn: 0.5, audioOut: 9.0 },
     'gemini-3.8-flash-lite-tts': { textIn: 0.5, audioOut: 6.0 },
   } as Record<string, { textIn: number; audioOut: number }>,
+  /** Anomálie TTS (log `tts_anomaly`): česky ~1,9 zvukového tokenu na znak (medián 54 vět 12. 11., rozptyl 1,5–2,5; 25 tokenů = 1 s); hlásí se nad 2× + 1 s. */
+  ttsAnomaly: { tokensPerChar: 1.9, factor: 2, slackTokens: 25 },
   /** Výstup TTS: L16 24 kHz mono. */
   ttsRate: 24_000,
   /** Hlas Báry přes Gemini TTS (`&gvoice=`, `&gmodel=`, `&gapi=`). Výchozí Lite a `generate`: první zvuk 0,53 s proti 0,62 s (Flash) a ~2 s (Interactions), 12. 11. */

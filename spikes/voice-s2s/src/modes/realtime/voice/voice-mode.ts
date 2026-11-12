@@ -4,7 +4,7 @@
 // no context“). Realtime smí mít jen jednu aktivní odpověď, proto věty jdou frontou v pořadí. Stejný prompt,
 // profil a nástroje jako pipeline. Doslovnost měříme porovnáním věty s přepisem toho, co Realtime řekl.
 import { SentenceChunker } from '../../../../../voice-latency/src/reply/model/sentences.ts';
-import { realtimeBrainInstructions, textOutputPreamble } from '../../../backend/prompt.ts';
+import { textBrainInstructions } from '../../../backend/output-prompt.ts';
 import { brainNamed } from '../../../brains/brain.ts';
 import { profileInstructions } from '../../../callers/profile-prompt.ts';
 import { compareVerbatim } from '../../../metrics/verbatim.ts';
@@ -13,8 +13,8 @@ import { toolsFor } from '../../../tools/registry.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
 import { openRealtime, type RealtimeSession, type RealtimeVariant } from '../realtime-session.ts';
 
-const voiceInstructions = `Jsi jen hlas české asistentky Báry. Nic nevymýšlej a na nic neodpovídej sama. Vždy vyslov přesně a celý text, který dostaneš, česky, s přirozenou českou výslovností, klidně a přátelsky.
-${languageSection}`;
+// Oddíl o jazyce a výslovnosti přidá výstup (output/model-audio.ts).
+const voiceInstructions = `Jsi jen hlas české asistentky Báry. Nic nevymýšlej a na nic neodpovídej sama. Vždy vyslov přesně a celý text, který dostaneš, česky, s přirozenou českou výslovností, klidně a přátelsky.`;
 
 const sayExactly = (text: string) =>
   `Vyslov česky přesně tento text, slovo od slova. Nic nepřidávej, nevynechávej ani neměň:\n${text}\n${languageSection}`;
@@ -23,7 +23,7 @@ function open(context: CallContext): ModeSession {
   const { call, journal } = context;
   const brainName = context.option('backend') ?? 'haiku';
   const brain = brainNamed(brainName, {
-    system: `${realtimeBrainInstructions}${textOutputPreamble}${profileInstructions(context.profile)}`,
+    system: `${textBrainInstructions(context.option('prompt'))}${profileInstructions(context.profile)}`,
     tools: toolsFor(context.option('tools')),
     effort: context.option('effort'),
     context: { call, journal, mode: 'voice', hangUp: context.hangUp },

@@ -1,13 +1,17 @@
-// Režim B2 (`voice`): gpt-realtime jen jako ucho a hlas. VAD a přepis z Realtime (create_response vypnuté),
-// odpověď od Claude Haiku (stejné nástroje jako režim live), Realtime ji jen vysloví: response.create
-// s prázdným kontextem a instrukcí „řekni přesně“ (vzor „Create responses with no context“ v dokumentaci).
-// Doslovnost měříme porovnáním textu Haiku s přepisem toho, co Realtime řekl.
-import { askHaiku, haikuCostUsd } from '../../../backend/haiku.ts';
-import { Transcript } from '../../../backend/transcript.ts';
+// Režim B2 (`voice`, W8): gpt-realtime jen jako ucho a hlas. VAD a přepis z Realtime (create_response vypnuté),
+// odpověď od mozku z registru src/brains (výchozí Haiku, `?backend=`) se streamem: každou hotovou větu hned
+// vyslovit přes response.create s prázdným kontextem a instrukcí „řekni přesně“ (vzor „Create responses with
+// no context“). Realtime smí mít jen jednu aktivní odpověď, proto věty jdou frontou v pořadí. Stejný prompt,
+// profil a nástroje jako pipeline. Doslovnost měříme porovnáním věty s přepisem toho, co Realtime řekl.
+import { SentenceChunker } from '../../../../../voice-latency/src/reply/model/sentences.ts';
+import { realtimeBrainInstructions, textOutputPreamble } from '../../../backend/prompt.ts';
+import { brainNamed } from '../../../brains/brain.ts';
+import { profileInstructions } from '../../../callers/profile-prompt.ts';
 import { compareVerbatim } from '../../../metrics/verbatim.ts';
-import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
 import { languageSection } from '../../../speech/language.ts';
-import { openRealtime, type RealtimeVariant } from '../realtime-session.ts';
+import { toolsFor } from '../../../tools/registry.ts';
+import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
+import { openRealtime, type RealtimeSession, type RealtimeVariant } from '../realtime-session.ts';
 
 const voiceInstructions = `Jsi jen hlas české asistentky Báry. Nic nevymýšlej a na nic neodpovídej sama. Vždy vyslov přesně a celý text, který dostaneš, česky, s přirozenou českou výslovností, klidně a přátelsky.
 ${languageSection}`;
@@ -17,9 +21,60 @@ const sayExactly = (text: string) =>
 
 function open(context: CallContext): ModeSession {
   const { call, journal } = context;
-  const transcript = new Transcript();
-  const intended: { n: number; text: string; requestedAt: number }[] = [];
+  const brainName = context.option('backend') ?? 'haiku';
+  const brain = brainNamed(brainName, {
+    system: `${realtimeBrainInstructions}${textOutputPreamble}${profileInstructions(context.profile)}`,
+    tools: toolsFor(context.option('tools')),
+    effort: context.option('effort'),
+    context: { call, journal, mode: 'voice', hangUp: context.hangUp },
+  });
+  const queue: { n: number; text: string }[] = [];
+  const intended: { n: number; text: string }[] = [];
+  let speaking = false;
+  let running: AbortController | null = null;
   let turn = 0;
+
+  function next(session: RealtimeSession): void {
+    if (speaking || queue.length === 0) return;
+    const sentence = queue.shift()!;
+    speaking = true;
+    intended.push(sentence);
+    session.send({ type: 'response.create', response: { input: [], instructions: sayExactly(sentence.text), tools: [], metadata: { turn: String(sentence.n) } } });
+  }
+
+  async function answer(text: string, itemId: string, heardAt: number, session: RealtimeSession): Promise<void> {
+    running?.abort();
+    const abort = (running = new AbortController());
+    const n = ++turn;
+    const chunkers = new Map<number, SentenceChunker>();
+    const chunker = (round: number) => chunkers.get(round) ?? chunkers.set(round, new SentenceChunker()).get(round)!;
+    let firstTextAt: number | null = null;
+    const say = (sentence: string) => {
+      if (abort.signal.aborted || n !== turn) return;
+      queue.push({ n, text: sentence });
+      next(session);
+    };
+    try {
+      await brain.turn(
+        text,
+        {
+          text(delta, round) {
+            firstTextAt ??= Date.now();
+            chunker(round).push(delta).forEach(say);
+          },
+          roundDone(round) {
+            const rest = chunker(round).flush();
+            if (rest !== null) say(rest);
+          },
+        },
+        abort.signal,
+      );
+    } catch (error) {
+      if (!abort.signal.aborted) session.log('backend_error', { turn: n, reason: (error as Error).message });
+    } finally {
+      session.log('brain_turn', { brain: brainName, model: brain.model, turn: n, item: itemId, first_text_ms: firstTextAt && firstTextAt - heardAt, aborted: abort.signal.aborted });
+    }
+  }
 
   const variant: RealtimeVariant = {
     name: 'voice',
@@ -27,44 +82,21 @@ function open(context: CallContext): ModeSession {
     createResponse: false,
     session: () => ({ instructions: voiceInstructions, tools: [] }),
     transcribed(text, itemId, at, session) {
-      if (text.trim() === '') return;
-      transcript.addTurn('caller', text);
-      const n = ++turn;
-      const snapshot = transcript.render();
-      void askHaiku(snapshot, { call, journal, mode: 'voice', hangUp: context.hangUp }).then(
-        (reply) => {
-          const doneAt = Date.now();
-          const current = n === turn;
-          if (current && reply.text !== '') {
-            intended.push({ n, text: reply.text, requestedAt: Date.now() });
-            session.send({
-              type: 'response.create',
-              response: { input: [], instructions: sayExactly(reply.text), tools: [], metadata: { turn: String(n) } },
-            });
-          }
-          session.log('backend', {
-            turn: n,
-            item: itemId,
-            transcript_at: at,
-            done_at: doneAt,
-            sent_at: current ? Date.now() : null,
-            superseded: !current,
-            transcript: snapshot,
-            text: reply.text,
-            tools: reply.toolCalls,
-            rounds: reply.rounds,
-            stop_reasons: reply.stopReasons,
-            input_tokens: reply.inputTokens,
-            output_tokens: reply.outputTokens,
-            cost_usd: haikuCostUsd(reply),
-          });
-        },
-        (error: Error) => session.log('backend_error', { turn: n, reason: error.message }),
-      );
+      if (text.trim() !== '') void answer(text, itemId, at, session);
+    },
+    observe(event, session) {
+      // Volající mluví: zahodit nevyslovené věty a zrušit mozek (zvuk zastaví výstup sám).
+      if (event.type === 'input_audio_buffer.speech_started') {
+        queue.length = 0;
+        running?.abort();
+      }
+      if (event.type === 'response.done') {
+        speaking = false;
+        next(session);
+      }
     },
     spoken(text, responseId, _at, session) {
       const expected = intended.shift();
-      transcript.addTurn('bara', text);
       if (expected === undefined) return;
       session.log('verbatim', { turn: expected.n, response: responseId, intended: expected.text, spoken: text, ...compareVerbatim(expected.text, text) });
     },

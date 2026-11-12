@@ -1,24 +1,21 @@
-// Detaily režimu voice: VAD konec řeči → přepis → Haiku → response.create → první zvuk a doslovnost
-// (WER slov mezi textem Haiku a přepisem toho, co Realtime opravdu řekl).
+// Detaily režimu voice (W8): VAD konec řeči → přepis → mozek do prvního textu → věty „řekni přesně“
+// a doslovnost (WER slov mezi větou mozku a přepisem toho, co Realtime opravdu řekl).
 import type { Row } from '../../../../../voice-latency/src/report/load.ts';
 import { summarize } from '../../../../../voice-latency/src/report/stats.ts';
 import { errorLines, toolLines } from '../common.ts';
 
 export function voiceDetails(rows: readonly Row[]): string[] {
   const lines: string[] = [];
-  const starts = rows.filter((row) => row.type === 'bara_segment_start').map((row) => row.start_at as number);
-  for (const backend of rows.filter((row) => row.type === 'backend')) {
-    const stop = rows.find((row) => row.type === 'vad_stop' && row.item === backend.item);
-    const firstAudio = starts.find((at) => at >= (backend.sent_at ?? Number.POSITIVE_INFINITY));
-    const verbatim = rows.find((row) => row.type === 'verbatim' && row.turn === backend.turn);
+  for (const turn of rows.filter((row) => row.type === 'brain_turn')) {
+    const stop = rows.find((row) => row.type === 'vad_stop' && row.item === turn.item);
+    const heard = rows.find((row) => row.type === 'transcript_in' && row.item === turn.item);
     lines.push(
-      `VAD konec → přepis ${stop ? `${backend.transcript_at - stop.at} ms` : '–'}, Haiku ${backend.done_at - backend.transcript_at} ms, ` +
-        `response.create → zvuk ${firstAudio === undefined ? '–' : `${firstAudio - backend.sent_at} ms`}` +
-        `${backend.superseded ? ' (zahozeno)' : ''}`,
-      `   slyšela: ${backend.transcript.split('\n').at(-1)}`,
-      `   Haiku:   ${backend.text}`,
-      `   řekla:   ${verbatim?.spoken ?? '–'}${verbatim ? `  [WER ${verbatim.wordErrorRate.toFixed(2)}${verbatim.exact ? ', doslova' : ''}]` : ''}`,
+      `VAD konec → přepis ${stop && heard ? `${heard.at - stop.at} ms` : '–'}, ${turn.model} do prvního textu ${turn.first_text_ms ?? '–'} ms${turn.aborted ? ' (přerušeno)' : ''}`,
+      `   slyšela: ${heard?.text ?? '–'}`,
     );
+    for (const verbatim of rows.filter((row) => row.type === 'verbatim' && row.turn === turn.turn)) {
+      lines.push(`   věta:    ${verbatim.intended}`, `   řekla:   ${verbatim.spoken}  [WER ${verbatim.wordErrorRate.toFixed(2)}${verbatim.exact ? ', doslova' : ''}]`);
+    }
   }
   const wer = summarize(rows.filter((row) => row.type === 'verbatim').map((row) => row.wordErrorRate));
   lines.push(`doslovnost: WER medián ${wer.median?.toFixed(2) ?? '–'}, p90 ${wer.p90?.toFixed(2) ?? '–'} (n ${wer.n})`);

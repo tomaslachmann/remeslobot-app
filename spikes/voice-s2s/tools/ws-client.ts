@@ -68,7 +68,7 @@ function advance(now: number, baraAudible: boolean): void {
   else if (state.kind === 'waiting') {
     const next = script[nextLine];
     const answered = baraLastAudible > state.since;
-    if (next?.barge && baraAudibleSince !== null && now - baraAudibleSince >= 1_000) startLine(now);
+    if (next?.barge !== undefined && baraAudibleSince !== null && now - baraAudibleSince >= next.barge) startLine(now);
     else if (answered && !baraAudible && now - baraLastAudible >= waitMs) {
       if (next === undefined) finish();
       else state = { kind: 'silence', until: now + 300 };

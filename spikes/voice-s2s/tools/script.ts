@@ -1,14 +1,14 @@
-// Scénáře lokálního testu: věty volajícího pro `say -v Zuzana`. `barge` = větu pustit 1 s poté,
+// Scénáře lokálního testu: věty volajícího pro `say -v Zuzana`. `barge` = větu pustit tolik ms poté,
 // co Bára začne odpovídat na předchozí (test skákání do řeči). `long` (13 výměn) měří růst kontextu a cache,
 // `job` úpravu vlastní zakázky.
-export type ScriptLine = { text: string; barge?: true };
+export type ScriptLine = { text: string; barge?: number };
 
 const short: readonly ScriptLine[] = [
   { text: 'Dobrý den, potřeboval bych opravit kapající kohoutek v kuchyni.' },
   { text: 'Jmenuju se Ferenc Lakatoš.' },
   { text: 'Bydlím na adrese Vinohradská 123, Praha 2.' },
   { text: 'Kolik by to tak stálo a kdy byste mohli přijít?' },
-  { text: 'Počkejte, ještě jedna věc, je to spíš v koupelně než v kuchyni.', barge: true },
+  { text: 'Počkejte, ještě jedna věc, je to spíš v koupelně než v kuchyni.', barge: 1_000 },
   { text: 'Hodil by se mi čtvrtek dopoledne. Moje číslo je 777 123 456.' },
   { text: 'Děkuju, to je všechno, na shledanou.' },
 ];
@@ -48,7 +48,21 @@ const r: readonly ScriptLine[] = [
   { text: 'Moje číslo je 777 123 456. Děkuju, na shledanou.' },
 ];
 
-export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r };
+/**
+ * Skákání do řeči v ~30, 50 a 80 % odpovědi (odpovědi Báry mívají 3–5 s: 1,2 / 2,0 / 3,2 s od začátku),
+ * plus krátké „mhm“ do řeči (nemá ji zastavit). Po skočení se kontroluje, že věta volajícího prošla celá.
+ */
+const barge: readonly ScriptLine[] = [
+  { text: 'Dobrý den, potřeboval bych opravit kapající kohoutek v kuchyni.' },
+  { text: 'Počkejte, jmenuju se Ferenc Lakatoš a bydlím na Vinohradské 123 v Praze 2.', barge: 1_200 },
+  { text: 'Mhm.', barge: 1_500 },
+  { text: 'Kolik by to tak stálo?' },
+  { text: 'Ještě jedna věc, je to spíš v koupelně než v kuchyni.', barge: 2_000 },
+  { text: 'A moje číslo je 777 123 456.', barge: 3_200 },
+  { text: 'Děkuju, na shledanou.' },
+];
+
+export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r, barge };
 
 export function scriptNamed(name: string): readonly ScriptLine[] {
   const script = scripts[name];

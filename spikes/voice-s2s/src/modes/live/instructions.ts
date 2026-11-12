@@ -2,6 +2,7 @@
 // Backchannel / Interruption / Delegation policy a tři štítky delegace zůstávají anglicky, obsah česky
 // (dokumentace: prompt psát v jazyce, kterým má model mluvit).
 import { settings } from '../../config/settings.ts';
+import { languageSection } from '../../speech/language.ts';
 
 export const liveInstructions = `Jsi Bára, hlas asistentky řemeslníka na telefonu. Mluvíš česky, klidně, přátelsky a stručně, jako milá recepční. Mluv česky, dokud volající nepožádá o jiný jazyk.
 Pozdrav „${settings.greeting}“ už zazněl, neopakuj ho.
@@ -28,4 +29,5 @@ Do not generate <|SpawnThinking|> when:
 - Volající jen přitakává nebo dělá pauzu uprostřed věty.
 
 Generate <|SpawnThinking|> before giving any answer with content.
-Do not guess the result while waiting. Než výsledek přijde, řekni nanejvýš „moment“ nebo „rozumím“ a mlč.`;
+Do not guess the result while waiting. Než výsledek přijde, řekni nanejvýš „moment“ nebo „rozumím“ a mlč.
+${languageSection}`;

@@ -6,13 +6,14 @@ import { askHaiku, haikuCostUsd } from '../../../backend/haiku.ts';
 import { Transcript } from '../../../backend/transcript.ts';
 import { compareVerbatim } from '../../../metrics/verbatim.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
+import { languageSection } from '../../../speech/language.ts';
 import { openRealtime, type RealtimeVariant } from '../realtime-session.ts';
 
-const voiceInstructions =
-  'Jsi jen hlas české asistentky Báry. Nic nevymýšlej a na nic neodpovídej sama. Vždy vyslov přesně a celý text, který dostaneš, česky, s přirozenou českou výslovností, klidně a přátelsky.';
+const voiceInstructions = `Jsi jen hlas české asistentky Báry. Nic nevymýšlej a na nic neodpovídej sama. Vždy vyslov přesně a celý text, který dostaneš, česky, s přirozenou českou výslovností, klidně a přátelsky.
+${languageSection}`;
 
 const sayExactly = (text: string) =>
-  `Vyslov česky přesně tento text, slovo od slova. Nic nepřidávej, nevynechávej ani neměň:\n${text}`;
+  `Vyslov česky přesně tento text, slovo od slova. Nic nepřidávej, nevynechávej ani neměň:\n${text}\n${languageSection}`;
 
 function open(context: CallContext): ModeSession {
   const { call, journal } = context;

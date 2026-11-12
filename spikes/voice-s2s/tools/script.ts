@@ -39,7 +39,16 @@ const job: readonly ScriptLine[] = [
   { text: 'Dobře, děkuju, na shledanou.' },
 ];
 
-export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job };
+/** Hodně „ř“ v odpovědích Báry (místa, jména, dny): na poslech výslovnosti. */
+const r: readonly ScriptLine[] = [
+  { text: 'Dobrý den, potřeboval bych opravit střechu v Přerově.' },
+  { text: 'Jmenuju se Jiří Řezníček, bydlím v Přerově na Třebízského tři.' },
+  { text: 'Přijďte příští středu, řemeslník to zařídí?' },
+  { text: 'Kdy přesně byste přišli a kdo přijede?' },
+  { text: 'Moje číslo je 777 123 456. Děkuju, na shledanou.' },
+];
+
+export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r };
 
 export function scriptNamed(name: string): readonly ScriptLine[] {
   const script = scripts[name];

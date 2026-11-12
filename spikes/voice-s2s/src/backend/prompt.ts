@@ -1,6 +1,7 @@
 // Prompty Báry pro spike s2s. Základ (role, styl, „termín ani cenu neslibuj“) je převzatý beze změny
 // ze spikes/voice-latency; tady se jen přidávají pravidla nástrojů a vstupu z přepisu.
 import { systemPrompt } from '../../../voice-latency/src/reply/model/prompt.ts';
+import { languageSection } from '../speech/language.ts';
 
 const toolRules = `
 Nástroje (mock, ale ber je vážně):
@@ -19,7 +20,8 @@ Dostaneš přepis dosavadního hovoru. Napiš jen to, co má Bára volajícímu 
 export const realtimeBrainInstructions = `${systemPrompt}
 ${toolRules}
 
-Mluv česky s přirozenou českou výslovností, klidně a přátelsky. Pozdrav už zazněl, neopakuj ho.`;
+Mluv česky s přirozenou českou výslovností, klidně a přátelsky. Pozdrav už zazněl, neopakuj ho.
+${languageSection}`;
 
 /**
  * Backend GPT-Live s Responses delegation (režim live-oai): kontext hovoru dodává GPT-Live sám,

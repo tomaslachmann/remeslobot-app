@@ -21,6 +21,11 @@ const additive: Record<string, UsageSource> = {
     label: 'Responses backend',
     cost: (body) => (body.event?.response?.usage ? (responsesCostUsd(String(body.event.response.model ?? ''), body.event.response.usage) ?? 0) : 0),
   },
+  // Mozek luna v pipeline: HTTP stream Responses, do logu jde výsledné response.completed.
+  'response.completed': {
+    label: 'Responses mozek',
+    cost: (body) => responsesCostUsd(String(body.response?.model ?? ''), body.response?.usage) ?? 0,
+  },
   'conversation.item.input_audio_transcription.completed': {
     label: 'přepis',
     cost: (body) => (body.usage?.type === 'duration' ? ((body.usage.seconds ?? 0) / 60) * settings.realtime.transcriptionUsdPerMinute : 0),

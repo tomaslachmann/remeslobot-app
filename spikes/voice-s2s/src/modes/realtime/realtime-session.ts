@@ -43,17 +43,18 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: variant.name, ...data });
   const model = modelOf(context.option);
   const own = variant.session();
-  const instructions = `${String(own.instructions ?? '')}${profileInstructions(context.profile)}`;
   const output = voiceOutput(context.option('tts'), {
     outbound,
     label: variant.label,
     send: (event) => socket.send(event),
     log,
+    option: context.option,
     spoken(text, responseId, itemId, at) {
       log('transcript_out', { text, response: responseId, item: itemId });
       variant.spoken?.(text, responseId, at, session);
     },
   });
+  const instructions = `${String(own.instructions ?? '')}${output.instructions ?? ''}${profileInstructions(context.profile)}`;
   const socket: EventSocket = new EventSocket(realtimeUrl(context.option), { call, mode: variant.name }, {
     open() {
       const format = { type: 'audio/pcm', rate: settings.realtime.rate };
@@ -143,6 +144,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     close() {
       closing = true;
       socket.close();
+      output.close?.();
     },
   };
 }

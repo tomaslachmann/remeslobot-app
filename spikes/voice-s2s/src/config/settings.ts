@@ -80,6 +80,14 @@ export const settings = {
   azureTts: { voice: process.env.VOICE_AZURE_VOICE ?? 'cs-CZ-VlastaNeural', usdPerMillionChars: 15 },
   /** Haiku 5.5 podle apps/api/config/ai.php: $0.10 vstup, $0.50 výstup za 1M tokenů. */
   haikuUsdPerMillion: { input: 0.1, output: 0.5 },
+  /**
+   * Mozky pipeline přes Anthropic: ceny za 1M tokenů z apps/api/config/ai.php (zápis do cache 5 min) a
+   * nejmenší přemýšlení podle ThinkingModes.php (Sonnet 5.5 `disabled` odmítá, nejméně `between_tools`).
+   */
+  anthropicBrains: {
+    'claude-haiku-5-5': { thinking: 'disabled', usdPerMillion: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 } },
+    'claude-sonnet-5-5': { thinking: 'between_tools', usdPerMillion: { input: 2.0, output: 10.0, cacheRead: 0.1, cacheWrite: 2.5 } },
+  } as Record<string, { thinking: string; usdPerMillion: { input: number; output: number; cacheRead: number; cacheWrite: number } }>,
   backendMaxToolRounds: 5,
   /** 200 tokenů z voice-latency nestačí na volání record_inquiry se všemi údaji (useklo se na max_tokens). */
   backendMaxTokens: number('VOICE_BACKEND_MAX_TOKENS', 600),

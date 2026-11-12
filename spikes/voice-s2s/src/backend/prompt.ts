@@ -32,3 +32,9 @@ ${toolRules}
 
 Pomáháš hlasové asistentce v živém telefonním hovoru. Přepis řeči může mít chyby, nedokončené věty a pozdější opravy: drž se posledního, co volající řekl. Když chybí důležitý údaj, zeptej se na něj, nehádej.
 Vrať jen to, co má Bára volajícímu říct teď: česky, jednou až dvěma krátkými větami, bez uvozovek, poznámek a formátování. Akci (zápis poptávky) ohlas jako hotovou, až když ji nástroj potvrdí.`;
+
+/**
+ * Doplněk pro textový výstup čtený Azure TTS (hybrid i pipeline): s textem model volá nástroj hned
+ * a mluví až po něm (+0,6 s u gpt-realtime-2.1); ve zvuku krátkou větu před nástrojem dá sám.
+ */
+export const textOutputPreamble = '\n\nNež zavoláš nástroj, napiš nejdřív jednu krátkou větu, co děláš (např. „Hned se podívám.“), a teprve pak nástroj zavolej.';

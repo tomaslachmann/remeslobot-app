@@ -1,6 +1,7 @@
 // Kdo v režimech Realtime mluví (`?tts=`): `realtime` = zvuk přímo z modelu (výchozí), `azure` = model
 // odpovídá textem a ten po větách čte Azure TTS rodilým českým hlasem. Varianty v registru.
 import type { OutboundAudio } from '../../../audio/outbound.ts';
+import type { OptionOf } from '../../mode.ts';
 import type { ServerEvent } from '../../../openai/event-socket.ts';
 import { azureTextOutput } from './azure-text.ts';
 import { modelAudioOutput } from './model-audio.ts';
@@ -12,15 +13,20 @@ export type OutputDeps = {
   log(type: string, data: Record<string, unknown>): void;
   /** Bára domluvila odpověď (přepis zvuku nebo text pro TTS). */
   spoken(text: string, responseId: string, itemId: string, at: number): void;
+  option: OptionOf;
 };
 
 export type VoiceOutput = {
   /** Pole session.update: výstupní modalita a případně formát a hlas zvuku. */
   readonly session: Record<string, unknown>;
+  /** Doplněk instrukcí modelu jen pro tuto variantu výstupu. */
+  readonly instructions?: string;
   /** Zpracuje událost výstupu; false = událost patří jinam. */
   handle(event: ServerEvent, at: number): boolean;
   /** Volající začal mluvit: umlčet Báru. */
   bargeIn(at: number): void;
+  /** Konec hovoru: uvolnit spojení výstupu (např. syntetizéry Azure). */
+  close?(): void;
 };
 
 const outputs: Record<string, (deps: OutputDeps) => VoiceOutput> = { realtime: modelAudioOutput, azure: azureTextOutput };

@@ -46,7 +46,9 @@ const modelOf = (entry: CallData) =>
     socketOpen(entry)?.profile ? `profil, instrukce ${opened(entry)?.instructions_chars} zn.` : '',
     socketOpen(entry)?.greet === 'model' ? 'pozdrav modelem' : '',
     socketOpen(entry)?.prewarm === '0' ? 'bez prewarm' : '',
-    socketOpen(entry)?.tts === 'azure' ? 'TTS Azure' : '',
+    opened(entry)?.effort ? `effort ${opened(entry)?.effort}` : '',
+    entry.mode === 'pipeline' ? `TTS Azure ${opened(entry)?.azure}` : '',
+    socketOpen(entry)?.tts === 'azure' ? `TTS Azure ${socketOpen(entry)?.azure ?? 'sentence'}` : '',
     socketOpen(entry)?.history === 'text' ? 'historie text' : '',
     socketOpen(entry)?.tools === 'customer' ? 'nástroje customer' : '',
   ]

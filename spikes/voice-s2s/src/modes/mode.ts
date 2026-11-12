@@ -2,6 +2,7 @@
 // v registru; jádro hovoru (src/call) se podle nich nevětví.
 import type { Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import type { OutboundAudio } from '../audio/outbound.ts';
+import type { CallerProfile } from '../callers/profiles.ts';
 
 export type CallContext = {
   call: string;
@@ -9,12 +10,16 @@ export type CallContext = {
   outbound: OutboundAudio;
   /** Ukončí hovor, až Bára domluví (nástroj end_call). */
   hangUp(reason: string): void;
-  /** Volitelné přepínače z URL (`model`, `backend`, `region`); null = výchozí z nastavení. */
-  option(name: CallOption): string | null;
+  /** Volitelné přepínače z URL (`model`, `backend`, `region`, `greet`, `prewarm`); null = výchozí z nastavení. */
+  option: OptionOf;
+  /** Profil volajícího podle čísla z /answer; null = neznámé nebo skryté číslo. */
+  profile: CallerProfile | null;
 };
 
+export type OptionOf = (name: CallOption) => string | null;
+
 /** Přepínače, které answer_url předává až do socketu. */
-export const CALL_OPTIONS = ['model', 'backend', 'region'] as const;
+export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm'] as const;
 export type CallOption = (typeof CALL_OPTIONS)[number];
 
 export type ModeSession = {

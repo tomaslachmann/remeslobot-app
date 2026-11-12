@@ -4,6 +4,7 @@
 // Dokumentace: guides/voice-websockets?api=live, guides/live-delegation, guides/live-conversations.
 import { Transcript } from '../../backend/transcript.ts';
 import { settings } from '../../config/settings.ts';
+import { profileInstructions } from '../../callers/profile-prompt.ts';
 import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
 import { openAiUrl } from '../../openai/host.ts';
 import type { CallContext, ModeSession } from '../mode.ts';
@@ -38,14 +39,14 @@ export function openLive(variant: LiveVariant, context: CallContext): ModeSessio
   let closing = false;
 
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: variant.name, ...data });
-  const socket: EventSocket = new EventSocket(openAiUrl(context, settings.live.path), { call, mode: variant.name }, {
+  const socket: EventSocket = new EventSocket(openAiUrl(context.option, settings.live.path), { call, mode: variant.name }, {
     open() {
       socket.send({
         type: 'session.start',
         event_id: 'start',
         session: {
           model: settings.live.model,
-          instructions: liveInstructions,
+          instructions: `${liveInstructions}${profileInstructions(context.profile)}`,
           audio: { format: { type: 'audio/pcm', rate: settings.live.rate }, output: { voice: settings.live.voice } },
           delegation: variant.delegation(),
           store: settings.openAiStore,

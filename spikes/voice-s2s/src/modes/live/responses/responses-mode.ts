@@ -10,6 +10,7 @@ import type { ServerEvent } from '../../../openai/event-socket.ts';
 import { parseArguments, runTool } from '../../../tools/registry.ts';
 import { responsesTools } from '../../../tools/openai-format.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
+import { profileInstructions } from '../../../callers/profile-prompt.ts';
 import { openLive, type LiveSession, type LiveVariant } from '../live-session.ts';
 import { responsesCostUsd } from './cost.ts';
 
@@ -114,7 +115,7 @@ export function responsesMode(): VoiceMode {
             type: 'responses',
             responses: {
               model,
-              instructions: responsesBackendPrompt,
+              instructions: `${responsesBackendPrompt}${profileInstructions(context.profile)}`,
               tools: responsesTools(),
               tool_choice: 'auto',
               parallel_tool_calls: false,

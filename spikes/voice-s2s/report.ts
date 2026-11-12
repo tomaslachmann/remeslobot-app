@@ -36,7 +36,25 @@ const metrics: { label: string; of(turn: Turn): number | null }[] = [
 ];
 
 const opened = (entry: CallData) => entry.rows.find((row) => row.type === 'openai_open');
-const modelOf = (entry: CallData) => `${opened(entry)?.model ?? ''}${opened(entry)?.region === 'eu' ? ' · EU' : ''}`;
+const socketOpen = (entry: CallData) => entry.rows.find((row) => row.type === 'socket_open');
+/** Varianta hovoru do názvu skupiny: model, region, profil (délka instrukcí), pozdrav modelem, bez prewarm. */
+const modelOf = (entry: CallData) =>
+  [
+    opened(entry)?.model ?? '',
+    opened(entry)?.region === 'eu' ? 'EU' : '',
+    socketOpen(entry)?.profile ? `profil, instrukce ${opened(entry)?.instructions_chars} zn.` : '',
+    socketOpen(entry)?.greet === 'model' ? 'pozdrav modelem' : '',
+    socketOpen(entry)?.prewarm === '0' ? 'bez prewarm' : '',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
+/** Pozdrav modelem: připojení WebSocketu (jako Vonage po zvednutí) → první slyšitelný zvuk Báry. */
+const greetingMs = (entry: CallData) => {
+  const open = socketOpen(entry);
+  const first = entry.rows.find((row) => row.type === 'bara_segment_start');
+  const firstCaller = entry.turns[0]?.utterance.startAt ?? Number.POSITIVE_INFINITY;
+  return open?.greet === 'model' && first && first.start_at < firstCaller ? first.start_at - open.at : null;
+};
 /** Navázání WebSocketu na OpenAI z logu provozu: požadavek → 101. */
 const connectMs = (entry: CallData) => {
   const http = (traffic.get(entry.call) ?? []).filter((row) => row.event === 'http');
@@ -51,6 +69,8 @@ for (const [group, items] of Map.groupBy(data, (entry) => `${entry.call.startsWi
     const summary = summarize(turns.map((turn) => metric.of(turn)));
     if (summary.n > 0) console.log(`${pad(metric.label, 44)} ${pad(String(summary.n), 4)} ${pad(fmt(summary.median), 9)} ${fmt(summary.p90)}`);
   }
+  const greeting = summarize(items.map(greetingMs));
+  if (greeting.n > 0) console.log(`${pad('připojení → pozdrav Báry (greet=model)', 44)} ${pad(String(greeting.n), 4)} ${pad(fmt(greeting.median), 9)} ${fmt(greeting.p90)}`);
   const connect = summarize(items.map(connectMs));
   if (connect.n > 0) console.log(`${pad('navázání WS na OpenAI (na hovor)', 44)} ${pad(String(connect.n), 4)} ${pad(fmt(connect.median), 9)} ${fmt(connect.p90)}`);
   const barges = items.flatMap((entry) => entry.rows.filter((row) => row.type === 'barge_in'));

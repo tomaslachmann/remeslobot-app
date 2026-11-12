@@ -4,9 +4,10 @@
 // Režimy brain a voice dodávají jen konfiguraci a reakce na události (RealtimeVariant).
 import { Resampler } from '../../../../voice-latency/src/audio/resample.ts';
 import { settings } from '../../config/settings.ts';
+import { greetingInstructions, profileInstructions } from '../../callers/profile-prompt.ts';
 import { openAiUrl, tracingAllowed } from '../../openai/host.ts';
 import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
-import type { CallContext, ModeSession } from '../mode.ts';
+import type { CallContext, ModeSession, OptionOf } from '../mode.ts';
 import { realtimeCostUsd } from './usage.ts';
 
 export type RealtimeSession = {
@@ -27,6 +28,11 @@ export type RealtimeVariant = {
   responseDone?(response: any, at: number, session: RealtimeSession): void;
 };
 
+const modelOf = (option: OptionOf) => option('model') ?? settings.realtime.model;
+
+/** URL Realtime podle regionu a `?model=`. */
+const realtimeUrl = (option: OptionOf): string => `${openAiUrl(option, settings.realtime.path)}?model=${encodeURIComponent(modelOf(option))}`;
+
 export function openRealtime(variant: RealtimeVariant, context: CallContext): ModeSession {
   const { call, journal, outbound } = context;
   const upsample = new Resampler(settings.vonageRate, settings.realtime.rate);
@@ -36,9 +42,10 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   let closing = false;
 
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: variant.name, ...data });
-  const model = context.option('model') ?? settings.realtime.model;
-  const url = `${openAiUrl(context, settings.realtime.path)}?model=${encodeURIComponent(model)}`;
-  const socket: EventSocket = new EventSocket(url, { call, mode: variant.name }, {
+  const model = modelOf(context.option);
+  const own = variant.session();
+  const instructions = `${String(own.instructions ?? '')}${profileInstructions(context.profile)}`;
+  const socket: EventSocket = new EventSocket(realtimeUrl(context.option), { call, mode: variant.name }, {
     open() {
       const format = { type: 'audio/pcm', rate: settings.realtime.rate };
       socket.send({
@@ -59,12 +66,18 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
             },
             output: { format, voice: settings.realtime.voice },
           },
-          ...variant.session(),
+          ...own,
+          instructions,
           // Trace do Logs → Traces na platform.openai.com; skupina = náš call id, ať jde dohledat.
-          tracing: settings.openAiStore && tracingAllowed(context) ? { workflow_name: 'remeslobot-spike-18', group_id: call, metadata: { mode: variant.name, model } } : null,
+          tracing: settings.openAiStore && tracingAllowed(context.option) ? { workflow_name: 'remeslobot-spike-18', group_id: call, metadata: { mode: variant.name, model } } : null,
         },
       });
-      log('openai_open', { region: context.option('region') ?? 'global', model, voice: settings.realtime.voice });
+      // Pozdrav říká model (místo pevného `talk` ve Vonage): odpověď hned za session.update, bez čekání.
+      if (context.option('greet') === 'model') {
+        socket.send({ type: 'response.create', response: { instructions: `${instructions}${greetingInstructions(context.profile)}` } });
+        log('greeting_requested', { profile: context.profile !== null });
+      }
+      log('openai_open', { profile: context.profile !== null, instructions_chars: instructions.length, region: context.option('region') ?? 'global', model, voice: settings.realtime.voice });
     },
     event: (event, at) => handle(event, at),
     closed: (code, reason) => log('openai_closed', { code, reason }),

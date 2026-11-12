@@ -18,11 +18,11 @@ type Chunk = { pcm: Buffer; label: string };
 type Segment = { n: number; label: string; startAt: number; frames: number };
 
 export class OutboundAudio {
-  readonly #socket: WebSocket;
+  #socket: WebSocket | null = null;
   readonly #journal: Journal;
   readonly #call: string;
   readonly #queue: Chunk[] = [];
-  readonly #timer: NodeJS.Timeout;
+  #timer: NodeJS.Timeout | null = null;
   #queuedBytes = 0;
   #timelineStart = 0;
   #framesSent = 0;
@@ -32,10 +32,15 @@ export class OutboundAudio {
   #lastSpeechStart = 0;
   #drainWaiters: (() => void)[] = [];
 
-  constructor(socket: WebSocket, journal: Journal, call: string) {
-    this.#socket = socket;
+  /** Bez socketu: hovor se připravuje už během /answer a zvuk čeká ve frontě, než Vonage připojí WebSocket. */
+  constructor(journal: Journal, call: string) {
     this.#journal = journal;
     this.#call = call;
+  }
+
+  /** Vonage připojil WebSocket: odsud běží časová osa a fronta (třeba hotový pozdrav) se posílá. */
+  attach(socket: WebSocket): void {
+    this.#socket = socket;
     this.#timer = setInterval(() => this.#tick(), 10);
   }
 
@@ -51,6 +56,8 @@ export class OutboundAudio {
 
   enqueue(pcm: Buffer, label: string): void {
     if (pcm.length === 0) return;
+    // Před připojením zahodit ticho na začátku (GPT-Live posílá ticho stále), jinak by o něj Bára zpožďovala.
+    if (this.#socket === null && this.#queue.length === 0 && frameDbfs(pcm) <= AUDIBLE_DBFS) return;
     this.#queue.push({ pcm, label });
     this.#queuedBytes += pcm.length;
   }
@@ -65,7 +72,7 @@ export class OutboundAudio {
     this.#closeSegment(now, { flushed: reason, dropped_ms: Math.round(droppedMs) });
     this.#timelineStart = now;
     this.#framesSent = 0;
-    if (this.#socket.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify({ action: 'clear' }));
+    if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify({ action: 'clear' }));
     this.#notifyDrained();
     return Math.round(droppedMs);
   }
@@ -87,7 +94,7 @@ export class OutboundAudio {
   }
 
   stop(): void {
-    clearInterval(this.#timer);
+    if (this.#timer !== null) clearInterval(this.#timer);
     this.#closeSegment(Math.min(Date.now(), this.#lastAudibleEnd), {});
     this.#notifyDrained();
   }
@@ -112,7 +119,7 @@ export class OutboundAudio {
         this.#segment.frames++;
         this.#lastAudibleEnd = frameStart + FRAME_MS;
       }
-      if (this.#socket.readyState === WebSocket.OPEN) this.#socket.send(frame);
+      if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(frame);
       this.#framesSent++;
     }
     if (this.#segment !== null && Math.max(now, this.#playedUntil) - this.#lastAudibleEnd > SEGMENT_GAP_MS) {

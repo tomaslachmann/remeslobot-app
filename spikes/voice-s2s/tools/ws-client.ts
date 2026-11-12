@@ -2,7 +2,9 @@
 // L16 16 kHz po 640 B / 20 ms v reálném čase, mezi větami ticho) a zvuk Báry „přehrává“ po 20 ms jako
 // Vonage (včetně `{"action":"clear"}`). Další větu pustí, až Bára domluví; věta s `barge` jde do řeči.
 // Skutečný konec řeči zapíše jako `truth`; hovor uloží jako stereo WAV (L = volající, P = Bára).
-// Použití: node tools/ws-client.ts <live|live-oai|brain|voice> [ticho po Báře, ms = 3500] [short|long] [model=…&backend=…]
+// Jako Vonage nejdřív zavolá /answer (číslo volajícího z VOICE_CLIENT_FROM jen v těle POST, ne v URL), pak socket.
+// S `greet=model` čeká nejdřív na pozdrav Báry.
+// Použití: node tools/ws-client.ts <live|live-oai|brain|voice> [ticho po Báře, ms = 3500] [short|long] [model=…&greet=model&prewarm=0…]
 // (kratší ticho skočí GPT-Live do řeči, když Haiku po překlenutí přemýšlí přes 2 s)
 import '../src/config/data-dir.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +26,16 @@ const call = `local-${mode}-${scriptName}-${Date.now()}`;
 const journal = openJournal(settings.journalName);
 const samples = script.map((_, index) => readFileSync(join(settings.dataDir, 'samples', scriptName, sampleName(index))));
 
-const socket = new WebSocket(`ws://${settings.host}:${settings.port}/socket?call=${call}&mode=${mode}${extra}`);
+const base = `${settings.host}:${settings.port}`;
+const answer = await fetch(`http://${base}/answer?mode=${mode}${extra}`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ uuid: call, conversation_uuid: call, from: process.env.VOICE_CLIENT_FROM ?? '' }),
+});
+journal.write({ type: 'client_answer', call, status: answer.status });
+// Vonage mezi odpovědí na /answer a připojením WebSocketu zpracuje NCCO; mezeru odhadujeme (u hovoru ji změří deník).
+await new Promise((resolve) => setTimeout(resolve, Number(process.env.VOICE_CLIENT_ANSWER_GAP_MS ?? 1_000)));
+const socket = new WebSocket(`ws://${base}/socket?call=${call}&mode=${mode}${extra}`);
 let playback = Buffer.alloc(0);
 let closed = false;
 socket.on('message', (data, isBinary) => {
@@ -38,7 +49,8 @@ socket.send(JSON.stringify({ event: 'websocket:connected', 'content-type': 'audi
 const callerTrack: Buffer[] = [];
 const baraTrack: Buffer[] = [];
 type State = { kind: 'silence'; until: number } | { kind: 'speaking'; line: number; offset: number } | { kind: 'waiting'; line: number; since: number };
-let state: State = { kind: 'silence', until: Date.now() + 2_000 };
+const greeted = new URLSearchParams(extra.slice(1)).get('greet') === 'model';
+let state: State = greeted ? { kind: 'waiting', line: -1, since: Date.now() } : { kind: 'silence', until: Date.now() + 2_000 };
 let nextLine = 0;
 let speech = { startAt: 0, endAt: 0 };
 let baraAudibleSince: number | null = null;

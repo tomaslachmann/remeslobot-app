@@ -1,22 +1,37 @@
-// Jeden hovor na WebSocketu od Vonage (nebo testovacího klienta): rámce L16 16 kHz → detektor řeči
-// volajícího + zvolený režim; zvuk Báry jde zpět přes OutboundAudio. Zapisuje začátky a konce řeči
-// volajícího a skákání do řeči (kdy volající začal mluvit přes Báru a kdy Bára zmlkla).
+// Jeden hovor: připraví se už při /answer (session OpenAI s profilem volajícího, případně pozdrav ve frontě),
+// pak se připojí WebSocket od Vonage (nebo testovacího klienta): rámce L16 16 kHz → detektor řeči volajícího
+// + zvolený režim; zvuk Báry jde zpět přes OutboundAudio. Zapisuje začátky a konce řeči volajícího
+// a skákání do řeči (kdy volající začal mluvit přes Báru a kdy Bára zmlkla).
 import type WebSocket from 'ws';
 import type { Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { CallerActivity } from '../audio/caller-activity.ts';
 import { OutboundAudio } from '../audio/outbound.ts';
+import type { CallerProfile } from '../callers/profiles.ts';
 import type { CallOption, ModeSession, VoiceMode } from '../modes/mode.ts';
 
 /** Nejdéle čekáme na rozloučení po end_call. */
 const HANGUP_TIMEOUT_MS = 10_000;
 
-export type CallOptions = { socket: WebSocket; call: string; mode: VoiceMode; journal: Journal; options: Partial<Record<CallOption, string>> };
+export type CallSetup = {
+  call: string;
+  mode: VoiceMode;
+  journal: Journal;
+  options: Partial<Record<CallOption, string>>;
+  profile: CallerProfile | null;
+};
 
-export function startCall({ socket, call, mode, journal, options }: CallOptions): void {
-  const outbound = new OutboundAudio(socket, journal, call);
-  let frames = 0;
+export type PreparedCall = {
+  /** Vonage připojil WebSocket. */
+  attach(socket: WebSocket): void;
+  /** WebSocket nepřišel: zavřít session OpenAI. */
+  abandon(): void;
+};
+
+export function prepareCall({ call, mode, journal, options, profile }: CallSetup): PreparedCall {
+  const preparedAt = Date.now();
+  const outbound = new OutboundAudio(journal, call);
+  let socket: WebSocket | null = null;
   let hangingUp = false;
-  let barge: { onsetAt: number } | null = null;
 
   const hangUp = (reason: string) => {
     if (hangingUp) return;
@@ -30,44 +45,59 @@ export function startCall({ socket, call, mode, journal, options }: CallOptions)
       if (spoke || Date.now() - requestedAt > HANGUP_TIMEOUT_MS) {
         clearInterval(check);
         journal.write({ type: 'hangup', call, after_goodbye: spoke });
-        socket.close(1000, 'end_call');
+        socket?.close(1000, 'end_call');
       }
     }, 100);
   };
 
-  const session: ModeSession = mode.open({ call, journal, outbound, hangUp, option: (name) => options[name] ?? null });
-  const activity = new CallerActivity({
-    started(at) {
-      journal.write({ type: 'caller_start', call, at_ms: at, bara_playing: outbound.playing });
-      session.callerStarted(at);
-      if (outbound.playing && barge === null) {
-        barge = { onsetAt: at };
-        void outbound.drained().then(() => {
-          journal.write({ type: 'barge_in', call, onset_at: at, bara_stopped_at: outbound.lastSpeechEnd });
-          barge = null;
-        });
-      }
-    },
-    ended(startAt, endAt) {
-      journal.write({ type: 'caller_speech', call, start_at: startAt, end_at: endAt });
-    },
-  });
+  const option = (name: CallOption) => options[name] ?? null;
+  const session: ModeSession = mode.open({ call, journal, outbound, hangUp, option, profile });
 
-  journal.write({ type: 'socket_open', call, mode: mode.name, ...options });
-  socket.on('message', (data, isBinary) => {
-    if (!isBinary) {
-      journal.write({ type: 'socket_text', call, body: data.toString().slice(0, 300) });
-      return;
-    }
-    const now = Date.now();
-    const frame = data as Buffer;
-    frames++;
-    activity.push(frame, now);
-    session.audio(frame, now);
-  });
-  socket.on('close', (code) => {
-    outbound.stop();
-    session.close();
-    journal.write({ type: 'socket_close', call, code, audio_seconds: (frames * 20) / 1000 });
-  });
+  return {
+    attach(ws) {
+      socket = ws;
+      outbound.attach(ws);
+      let frames = 0;
+      let barge: { onsetAt: number } | null = null;
+      const activity = new CallerActivity({
+        started(at) {
+          journal.write({ type: 'caller_start', call, at_ms: at, bara_playing: outbound.playing });
+          session.callerStarted(at);
+          if (outbound.playing && barge === null) {
+            barge = { onsetAt: at };
+            void outbound.drained().then(() => {
+              journal.write({ type: 'barge_in', call, onset_at: at, bara_stopped_at: outbound.lastSpeechEnd });
+              barge = null;
+            });
+          }
+        },
+        ended(startAt, endAt) {
+          journal.write({ type: 'caller_speech', call, start_at: startAt, end_at: endAt });
+        },
+      });
+
+      journal.write({ type: 'socket_open', call, mode: mode.name, ...options, profile: profile !== null, prepared_ms: Date.now() - preparedAt });
+      ws.on('message', (data, isBinary) => {
+        if (!isBinary) {
+          journal.write({ type: 'socket_text', call, body: data.toString().slice(0, 300) });
+          return;
+        }
+        const now = Date.now();
+        const frame = data as Buffer;
+        frames++;
+        activity.push(frame, now);
+        session.audio(frame, now);
+      });
+      ws.on('close', (code) => {
+        outbound.stop();
+        session.close();
+        journal.write({ type: 'socket_close', call, code, audio_seconds: (frames * 20) / 1000 });
+      });
+    },
+    abandon() {
+      outbound.stop();
+      session.close();
+      journal.write({ type: 'call_abandoned', call });
+    },
+  };
 }

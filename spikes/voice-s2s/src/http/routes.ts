@@ -3,6 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { maskNumber, type Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { downloadRecording } from '../../../voice-latency/src/vonage/recording.ts';
 import { settings } from '../config/settings.ts';
+import { prepareCall } from '../call/call.ts';
+import { rememberCall } from '../call/pending-calls.ts';
+import { profileFor } from '../callers/profiles.ts';
 import { CALL_OPTIONS } from '../modes/mode.ts';
 import { voiceModeNamed } from '../modes/registry.ts';
 import { answerNcco } from '../vonage/ncco.ts';
@@ -30,9 +33,15 @@ export function routes(journal: Journal) {
     if (url.pathname === '/answer') {
       const host = settings.publicHost || request.headers['x-forwarded-host']?.toString() || request.headers.host || '';
       const call = String(data.uuid ?? '');
-      const mode = voiceModeNamed(url.searchParams.get('mode') ?? settings.mode).name;
-      const options = Object.fromEntries(CALL_OPTIONS.flatMap((name) => (url.searchParams.get(name) ? [[name, url.searchParams.get(name)!]] : [])));
-      journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, mode, ...options, from: maskNumber(data.from) });
+      const voiceMode = voiceModeNamed(url.searchParams.get('mode') ?? settings.mode);
+      const mode = voiceMode.name;
+      const options: Record<string, string> = Object.fromEntries(CALL_OPTIONS.flatMap((name) => (url.searchParams.get(name) ? [[name, url.searchParams.get(name)!]] : [])));
+      const profile = profileFor(data.from);
+      // Hovor připravíme hned (session OpenAI, u `greet=model` i pozdrav), ať je hotový, než Vonage připojí
+      // WebSocket; `prewarm=0` to vypne a všechno začne až s WebSocketem.
+      const prepared = options.prewarm === '0' ? null : prepareCall({ call, mode: voiceMode, journal, options, profile });
+      rememberCall(call, { profile, prepared });
+      journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, mode, ...options, from: maskNumber(data.from), profile: profile !== null });
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answerNcco(host, call, mode, options)));
       return;
     }

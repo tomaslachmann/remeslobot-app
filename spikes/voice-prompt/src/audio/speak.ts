@@ -12,10 +12,10 @@ export function sentencesOf(text: string): string[] {
 }
 
 /** `fragment` = hotový obsah <prosody> (escapovaný text, případně s povolenými značkami SSML). */
-export async function speakFragments(fragments: string[], rate = RATE): Promise<Buffer> {
+export async function speakFragments(fragments: string[], rate = RATE, silence = ''): Promise<Buffer> {
   const parts: Buffer[] = [];
-  for (const fragment of fragments) parts.push(pcmOf(await synthesizeWav(wrapSsml(fragment, rate))));
+  for (const fragment of fragments) parts.push(pcmOf(await synthesizeWav(wrapSsml(fragment, rate, silence))));
   return Buffer.concat(parts);
 }
 
-export const speakSentences = (text: string, rate = RATE): Promise<Buffer> => speakFragments(sentencesOf(text).map(escapeXml), rate);
+export const speakSentences = (text: string, rate = RATE, silence = ''): Promise<Buffer> => speakFragments(sentencesOf(text).map(escapeXml), rate, silence);

@@ -10,9 +10,12 @@ export const RATE = '+15%';
 let billedChars = 0;
 export const azureBilledChars = (): number => billedChars;
 
-/** SSML s tempem; `fragment` je už platné XML (escapovaný text nebo text se značkami z whitelistu). */
-export function wrapSsml(fragment: string, rate = RATE): string {
-  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="cs-CZ"><voice name="${VOICE}"><prosody rate="${rate}">${fragment}</prosody></voice></speak>`;
+/** Zkrácené ticho na začátku a konci syntézy (výchozí Vlasta: ~100–170 ms na začátku, ~750 ms na konci věty). */
+export const TRIMMED_SILENCE = '<mstts:silence type="Leading-exact" value="0ms"/><mstts:silence type="Tailing-exact" value="250ms"/>';
+
+/** SSML s tempem; `fragment` je už platné XML (escapovaný text nebo text se značkami z whitelistu), `silence` třeba TRIMMED_SILENCE. */
+export function wrapSsml(fragment: string, rate = RATE, silence = ''): string {
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="cs-CZ"><voice name="${VOICE}">${silence}<prosody rate="${rate}">${fragment}</prosody></voice></speak>`;
 }
 
 export const escapeXml = (text: string): string =>

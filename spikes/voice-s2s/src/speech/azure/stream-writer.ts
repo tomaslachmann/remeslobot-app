@@ -6,7 +6,8 @@ import { settings } from '../../config/settings.ts';
 import { openStreamingSynthesizer, textStreamRequest } from './speech-sdk.ts';
 import type { SpeechChannel, SpeechDeps, SpeechWriter } from './speech-writer.ts';
 
-export function streamWriter({ enqueue, log }: SpeechDeps): SpeechChannel {
+export function streamWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel {
+  if (rate !== '+0%') log('tts_rate_ignored', { azure: 'stream', rate });
   let warm: Promise<any> = openStreamingSynthesizer();
   let turn: Promise<void> = Promise.resolve();
   let pending = 0;

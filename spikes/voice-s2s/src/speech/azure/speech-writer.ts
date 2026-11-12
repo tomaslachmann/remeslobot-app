@@ -1,6 +1,6 @@
 // Azure TTS pro text, který přichází po kouscích (delty z modelu). Varianty v registru (`?azure=`):
 // `sentence` = po větách přes REST (každá věta jeden požadavek), `stream` = input text streaming
-// Speech SDK (v2 WebSocket, delty rovnou do syntézy). Zvuk jde v pořadí odpovědí do fronty Vonage.
+// Speech SDK (v2 WebSocket, delty rovnou do syntézy, bez SSML, takže bez tempa `?rate=`). Zvuk jde v pořadí odpovědí do fronty Vonage.
 import { sentenceWriter } from './sentence-writer.ts';
 import { streamWriter } from './stream-writer.ts';
 
@@ -10,6 +10,8 @@ export type SpeechWriter = { write(text: string): void; end(): void; cancel(): v
 export type SpeechDeps = {
   enqueue(pcm: Buffer): void;
   log(type: string, data: Record<string, unknown>): void;
+  /** Tempo řeči pro SSML `<prosody rate>` (rate.ts); umí ho jen `sentence`. */
+  rate: string;
 };
 
 /** Hlas pro celý hovor: `begin` otevře zápis jedné odpovědi, `pending` = syntéza ještě běží. */

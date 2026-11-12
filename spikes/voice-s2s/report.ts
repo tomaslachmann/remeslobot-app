@@ -49,6 +49,7 @@ const modelOf = (entry: CallData) =>
     opened(entry)?.effort ? `effort ${opened(entry)?.effort}` : '',
     entry.mode === 'pipeline' ? `TTS Azure ${opened(entry)?.azure}` : '',
     socketOpen(entry)?.tts === 'azure' ? `TTS Azure ${socketOpen(entry)?.azure ?? 'sentence'}` : '',
+    socketOpen(entry)?.rate ? `tempo ${socketOpen(entry)?.rate}` : '',
     socketOpen(entry)?.history === 'text' ? 'historie text' : '',
     socketOpen(entry)?.tools === 'customer' ? 'nástroje customer' : '',
   ]

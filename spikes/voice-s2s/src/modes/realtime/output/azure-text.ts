@@ -3,11 +3,12 @@
 // Skákání do řeči: zahodit frontu + `clear`, zrušit syntézu a `response.cancel`. Textová položka
 // v historii zůstane celá (truncate je jen pro zvuk).
 import { textOutputPreamble } from '../../../backend/prompt.ts';
+import { speechRate } from '../../../speech/azure/rate.ts';
 import { speechChannel, type SpeechWriter } from '../../../speech/azure/speech-writer.ts';
 import type { OutputDeps, VoiceOutput } from './output.ts';
 
 export function azureTextOutput({ outbound, label, send, log, spoken, option }: OutputDeps): VoiceOutput {
-  const channel = speechChannel(option('azure'), { enqueue: (pcm) => outbound.enqueue(pcm, label), log });
+  const channel = speechChannel(option('azure'), { enqueue: (pcm) => outbound.enqueue(pcm, label), log, rate: speechRate(option('rate')) });
   const writers = new Map<string, SpeechWriter>();
   let activeResponse: string | null = null;
 

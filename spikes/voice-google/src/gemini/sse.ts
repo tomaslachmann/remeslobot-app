@@ -13,6 +13,13 @@ export function geminiEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<R
 /** POST na Gemini API s klíčem v hlavičce; chyba HTTP i s tělem odpovědi (bez klíče). */
 export async function geminiPost(url: string, key: string, body: unknown, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
   const response = await fetch(url, { method: 'POST', signal: signal ?? null, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!response.ok || response.body === null) throw new Error(`Gemini HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  if (!response.ok || response.body === null) {
+    const text = await response.text();
+    let message = text;
+    try {
+      message = String((JSON.parse(text) as { error?: { message?: string } }).error?.message ?? text);
+    } catch {}
+    throw new Error(`Gemini HTTP ${response.status}: ${message.replace(/\s+/g, ' ').slice(0, 600)}`);
+  }
   return response.body;
 }

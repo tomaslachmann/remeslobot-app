@@ -146,3 +146,30 @@ REST u Gemini je nepoužitelný pro hovor (~3 s), streaming dává první zvuk 0
 Ceny 3.1 Flash preview: 1 $/1M textových tokenů + 20 $/1M audio tokenů (25 tok/s), tj. ~0,03 $/min řeči; bez free tieru; od 1. 1. 2027 se neuvádí změna. Limit: dokumentace uvádí „dynamické limity (Standard PayGo)“ bez čísla. Dávka 30 souběžných REST požadavků na 3.1 Flash proběhla bez jediné chyby (30/30, 1,4–2,9 s), 429 jsem nevyvolal; skutečný strop neznám.
 
 Útrata Cloud TTS: Gemini modely ~0,3 $ (bez free tieru), Chirp/Wavenet/Standard ve free tieru.
+
+### Hybrid `tts=vertex`: Gemini 3.8 TTS přes Agent Platform (13. 11.)
+
+Adaptér `tts=vertex` (voice-s2s `output/vertex-text.ts`) vedle `gemini`: tentýž kanál (`gemini-channel.ts`) a jádro `streamGenerate` (`gemini/tts/generate.ts`), liší se jen host (`aiplatform.eu.rep.googleapis.com` | `aiplatform.googleapis.com`), Bearer ze servisního účtu (`cloud-tts/auth.ts`) a `voiceConfig: { voice }` (`gemini/tts/vertex.ts`). Volby `&vregion=eu|global` (výchozí `eu`), `&gmodel=` (výchozí Lite), `&gsplit=`. Answer URL: `mode=brain&tts=vertex&prompt=tts2&gsplit=first&history=text&greet=model&tools=customer`.
+
+TTS samostatně, 10 vět Báry, eu a global střídavě (`tools/cloud-tts/vertex-latency.ts`):
+
+| Model | Region | první zvuk medián / p90 | celek medián / p90 | n |
+|---|---|---|---|---|
+| 3.8 Lite | eu | 0,32 / 0,38 s | 1,05 / 1,50 s | 30 |
+| 3.8 Lite | global | 0,33 / 0,51 s | 1,12 / 1,57 s | 30 |
+| 3.8 Flash | eu | 0,56 / 0,60 s | 1,67 / 2,18 s | 20 |
+| 3.8 Flash | global | 0,65 / 0,74 s | 1,78 / 2,21 s | 20 |
+
+Vertex je proti Gemini API (Lite 0,53 s, Flash 0,62 s) rychlejší, eu a global se liší v rámci šumu (global má horší p90). V hovoru (první bajt TTS na větu, medián): eu 362 ms (61 vět), global 385 ms (20 vět).
+
+Lokální hovory (`mode=brain`, `prompt=tts2`, `history=text`, Lite, `gsplit=first`), konec řeči → první zvuk Báry:
+
+| Region | hovory | výměn | medián / p90 |
+|---|---|---|---|
+| eu | short, job, r | 17 | 2,58 / 3,64 s |
+| global | jen short | 6 | 2,20 / 3,41 s |
+| telefon zakladatele, eu, profil + pozdrav + nástroje customer | 1 | 3 | 2,00 / 2,58 s |
+
+Srovnání s W6g přes Gemini API (Lite, short 2,36–2,91 s, job 1,99–2,65 s): v hovoru téměř stejně, dominuje Realtime text (~0,8 s do první události + věta). Zbývá `global` pro `job` a `r` a `gsplit=sentence`: lokální hovory zastaveny na pokyn (telefonní test zakladatele). Nahrávky `data/local-wav/local-brain-*-vertex-lite-*.m4a`.
+
+Ceník Agent Platform (cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing, 13. 11.): 3.8 Lite 0,5 $ text + 6 $/1M audio tokenů do 31. 12. 2026, od 1. 1. 2027 1 + 12 $; 3.8 Flash 0,5 + 9 $, od 2027 1 + 18 $; stejně jako Gemini API a Cloud TTS. Poznámka u cen 2026: „promotional pricing provided through 50% credits back on net spend“, tj. nominální cena je dvojnásobná a polovina se vrací kreditem. Region eu se u TTS jinak neúčtuje (příplatek 1,5× na stránce platí jen pro tuned modely mimo global).

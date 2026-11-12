@@ -45,9 +45,9 @@ export const gemini = {
   } as Record<string, { textIn: number; audioOut: number }>,
   /** Výstup TTS: L16 24 kHz mono. */
   ttsRate: 24_000,
-  /** Hlas Báry přes Gemini TTS (`&gvoice=`, `&gmodel=`, `&gapi=`); výchozí podle testu Ř a latence. */
+  /** Hlas Báry přes Gemini TTS (`&gvoice=`, `&gmodel=`, `&gapi=`). Výchozí Lite a `generate`: první zvuk 0,53 s proti 0,62 s (Flash) a ~2 s (Interactions), 12. 11. */
   tts: {
-    model: process.env.VOICE_GEMINI_TTS_MODEL ?? 'gemini-3.8-flash-tts',
+    model: process.env.VOICE_GEMINI_TTS_MODEL ?? 'gemini-3.8-flash-lite-tts',
     voice: process.env.VOICE_GEMINI_TTS_VOICE ?? 'Kore',
     api: process.env.VOICE_GEMINI_TTS_API ?? 'generate',
     /** Styl pro `speech_metadata` (jen API interactions). */

@@ -1,5 +1,6 @@
 // Gemini TTS přes streamGenerateContent?alt=sse: kousky `candidates[0].content.parts[].inlineData` (L16 24 kHz),
-// usage v `usageMetadata` (candidatesTokensDetails). Styl jde jako systemInstruction, ne do textu (ten by četl).
+// usage v `usageMetadata` (candidatesTokensDetails). Styl tu nejde: systemInstruction TTS model odmítne
+// („Developer instruction is not enabled for this model“) a pokyn v textu přečte nahlas, proto se zahodí.
 import { gemini } from '../../config/gemini.ts';
 import { geminiKey } from '../key.ts';
 import { geminiEvents, geminiPost } from '../sse.ts';
@@ -9,9 +10,8 @@ type Detail = { modality?: string; tokenCount?: number };
 const tokens = (list: Detail[] | undefined, modality: string): number =>
   (list ?? []).filter((entry) => entry.modality === modality).reduce((total, entry) => total + (entry.tokenCount ?? 0), 0);
 
-export async function* generateStream({ model, voice, text, style }: TtsRequest, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
+export async function* generateStream({ model, voice, text }: TtsRequest, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
   const body = {
-    ...(style === null ? {} : { systemInstruction: { parts: [{ text: style }] } }),
     contents: [{ role: 'user', parts: [{ text }] }],
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
   };

@@ -1,9 +1,10 @@
 // Kdo v režimech Realtime mluví (`?tts=`): `realtime` = zvuk přímo z modelu (výchozí), `azure` = model
-// odpovídá textem a ten po větách čte Azure TTS rodilým českým hlasem. Varianty v registru.
+// odpovídá textem a ten po větách čte Azure TTS rodilým českým hlasem, `gemini` = text čte Gemini TTS. Varianty v registru.
 import type { OutboundAudio } from '../../../audio/outbound.ts';
 import type { OptionOf } from '../../mode.ts';
 import type { ServerEvent } from '../../../openai/event-socket.ts';
 import { azureTextOutput } from './azure-text.ts';
+import { geminiTextOutput } from './gemini-text.ts';
 import { modelAudioOutput } from './model-audio.ts';
 
 export type OutputDeps = {
@@ -29,7 +30,7 @@ export type VoiceOutput = {
   close?(): void;
 };
 
-const outputs: Record<string, (deps: OutputDeps) => VoiceOutput> = { realtime: modelAudioOutput, azure: azureTextOutput };
+const outputs: Record<string, (deps: OutputDeps) => VoiceOutput> = { realtime: modelAudioOutput, azure: azureTextOutput, gemini: geminiTextOutput };
 
 export function voiceOutput(name: string | null, deps: OutputDeps): VoiceOutput {
   const create = outputs[name ?? 'realtime'];

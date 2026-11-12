@@ -43,6 +43,14 @@ export const gemini = {
     'gemini-3.8-flash-tts': { textIn: 0.5, audioOut: 9.0 },
     'gemini-3.8-flash-lite-tts': { textIn: 0.5, audioOut: 6.0 },
   } as Record<string, { textIn: number; audioOut: number }>,
-  /** Výstup TTS: unary WAV 24 kHz mono 16 bit. */
+  /** Výstup TTS: L16 24 kHz mono. */
   ttsRate: 24_000,
+  /** Hlas Báry přes Gemini TTS (`&gvoice=`, `&gmodel=`, `&gapi=`); výchozí podle testu Ř a latence. */
+  tts: {
+    model: process.env.VOICE_GEMINI_TTS_MODEL ?? 'gemini-3.8-flash-tts',
+    voice: process.env.VOICE_GEMINI_TTS_VOICE ?? 'Kore',
+    api: process.env.VOICE_GEMINI_TTS_API ?? 'generate',
+    /** Styl pro `speech_metadata` (jen API interactions). */
+    style: 'Klidná, přirozená česká telefonní asistentka, rodilá česká výslovnost, svižné tempo.',
+  },
 } as const;

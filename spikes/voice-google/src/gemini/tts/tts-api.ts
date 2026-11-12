@@ -1,6 +1,6 @@
 // Streamovaná syntéza Gemini TTS (`?gtts=`): `interactions` = Interactions API se `stream: true` a stylem
-// v anotaci `speech_metadata` (docs/speech-generation), `generate` = streamGenerateContent?alt=sse, styl jako
-// systemInstruction. Obě dávají PCM16 24 kHz mono po kouscích; generátor na konci vrátí usage. Varianty v registru.
+// v anotaci `speech_metadata` (docs/speech-generation), `generate` = streamGenerateContent?alt=sse bez stylu
+// (generate.ts). Obě dávají PCM16 24 kHz mono po kouscích; generátor na konci vrátí usage. Varianty v registru.
 import { gemini } from '../../config/gemini.ts';
 import { generateStream } from './generate.ts';
 import { interactionsStream } from './interactions.ts';

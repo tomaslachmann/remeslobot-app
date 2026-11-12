@@ -4,7 +4,7 @@ import type { Row } from '../../../voice-latency/src/report/load.ts';
 import { settings } from '../config/settings.ts';
 import { openAiUsage } from './openai-usage.ts';
 
-/** `azure`: syntéza hybridu tts=azure podle znaků (řádky `tts`). */
+/** `azure`: syntéza hybridu (řádky `tts`: Azure podle znaků, Gemini TTS z usage). */
 export type CallCost = { openAi: number; anthropic: number; azure: number; minutes: number; note: string };
 
 const sumCost = (rows: readonly Row[]) => rows.reduce((total, row) => total + (row.cost_usd ?? 0), 0);

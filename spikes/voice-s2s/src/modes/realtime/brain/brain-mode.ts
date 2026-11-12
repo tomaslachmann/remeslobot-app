@@ -13,6 +13,7 @@ import { openRealtime, type RealtimeVariant } from '../realtime-session.ts';
 function open(context: CallContext): ModeSession {
   const transcript = new Transcript();
   const history = historyStrategy(context.option('history'));
+  const executedCalls = new Set<string>();
   const variant: RealtimeVariant = {
     name: 'brain',
     label: 'model',
@@ -28,7 +29,13 @@ function open(context: CallContext): ModeSession {
     transcribed: (text) => transcript.addTurn('caller', text),
     spoken: (text) => transcript.addTurn('bara', text),
     responseDone(response, _at, session) {
-      const calls = (response?.output ?? []).filter((item: any) => item.type === 'function_call');
+      // Zrušená nebo nedokončená generace nesmí provést zápis ani vytvořit další odpověď.
+      if (response?.status !== 'completed') return;
+      const calls = (response.output ?? []).filter((item: any) => {
+        if (item.type !== 'function_call' || item.status !== 'completed' || typeof item.call_id !== 'string' || executedCalls.has(item.call_id)) return false;
+        executedCalls.add(item.call_id);
+        return true;
+      });
       if (calls.length === 0) return;
       for (const call of calls) {
         const result = runTool(String(call.name), parseArguments(call.arguments), {

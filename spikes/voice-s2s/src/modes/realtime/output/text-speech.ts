@@ -24,7 +24,7 @@ export function textSpeechOutput({ outbound, send, log, spoken, option }: Output
           activeResponse = String(event.response?.id);
           return false;
         case 'response.done':
-          activeResponse = null;
+          if (activeResponse === String(event.response?.id)) activeResponse = null;
           writers.get(String(event.response?.id))?.end();
           writers.delete(String(event.response?.id));
           return false;

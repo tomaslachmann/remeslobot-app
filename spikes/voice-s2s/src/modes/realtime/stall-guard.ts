@@ -11,7 +11,7 @@ export type StallDeps = {
 
 /** Události, že odpověď žije (položka, delta textu nebo argumentů nástroje). */
 const ALIVE = new Set(['response.output_item.added', 'response.output_text.delta', 'response.function_call_arguments.delta', 'response.output_audio.delta']);
-/** Nejdéle čekáme na `response.done` zrušené odpovědi, pak vytvoříme novou. */
+/** Chybějící potvrzení zrušení zalogujeme; novou odpověď neposíláme naslepo. */
 const CANCEL_WAIT_MS = 1_500;
 
 export function stallGuard({ send, log, timeoutMs = 3_000 }: StallDeps) {
@@ -19,18 +19,17 @@ export function stallGuard({ send, log, timeoutMs = 3_000 }: StallDeps) {
   let retryTimer: NodeJS.Timeout | null = null;
   let active: { id: string; at: number } | null = null;
   let retried = false;
-  let retryPending = false;
+  let retryPending: string | null = null;
+  let closed = false;
 
   const stop = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
-  const retry = () => {
+  const clearRetry = () => {
     if (retryTimer !== null) clearTimeout(retryTimer);
     retryTimer = null;
-    if (!retryPending) return;
-    retryPending = false;
-    send({ type: 'response.create' });
+    retryPending = null;
   };
 
   function stalled(): void {
@@ -38,40 +37,52 @@ export function stallGuard({ send, log, timeoutMs = 3_000 }: StallDeps) {
     log('response_stalled', { response: active.id, waited_ms: Date.now() - active.at, retry: !retried });
     if (retried) return;
     retried = true;
-    retryPending = true;
+    retryPending = active.id;
     send({ type: 'response.cancel', response_id: active.id });
-    retryTimer = setTimeout(retry, CANCEL_WAIT_MS);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      log('response_cancel_timeout', { response: retryPending });
+    }, CANCEL_WAIT_MS);
   }
 
   return {
     observe(event: ServerEvent): void {
+      if (closed) return;
       switch (event.type) {
         case 'response.created':
+          if (String(event.response?.id) === active?.id) return;
           stop();
+          clearRetry();
           active = { id: String(event.response?.id), at: Date.now() };
           timer = setTimeout(stalled, timeoutMs);
           return;
-        case 'response.done':
+        case 'response.done': {
+          const id = String(event.response?.id);
+          if (id !== active?.id) return;
           stop();
-          if (retryPending && String(event.response?.id) === active?.id) retry();
           active = null;
+          const retry = retryPending === id && event.response?.status === 'cancelled';
+          clearRetry();
+          if (retry) send({ type: 'response.create' });
           return;
+        }
         case 'input_audio_buffer.speech_started':
-          // Volající mluví: server odpověď sám zruší, nic nehlídáme ani neopakujeme.
+          // Volající mluví: zrušení řídí hlasový výstup/server, nic neopakujeme.
           stop();
-          retryPending = false;
+          clearRetry();
           retried = false;
           return;
         default:
           if (ALIVE.has(event.type) && String(event.response_id ?? '') === active?.id) {
             stop();
-            retried = false;
+            if (retryPending === null) retried = false;
           }
       }
     },
     close(): void {
+      closed = true;
       stop();
-      if (retryTimer !== null) clearTimeout(retryTimer);
+      clearRetry();
     },
   };
 }

@@ -14,7 +14,7 @@ const TEXT_PART: Record<string, string> = { user: 'input_text', assistant: 'outp
 
 export class TextHistory implements HistoryStrategy {
   readonly #items: Entry[] = [];
-  #activeResponses = 0;
+  readonly #activeResponses = new Set<string>();
 
   observe(event: ServerEvent, session: RealtimeSession): void {
     switch (event.type) {
@@ -29,10 +29,10 @@ export class TextHistory implements HistoryStrategy {
         this.#flush(session);
         return;
       case 'response.created':
-        this.#activeResponses++;
+        this.#activeResponses.add(String(event.response?.id));
         return;
       case 'response.done':
-        this.#activeResponses = Math.max(0, this.#activeResponses - 1);
+        if (!this.#activeResponses.delete(String(event.response?.id))) return;
         for (const item of event.response?.output ?? []) {
           const part = (item.content ?? []).find((content: any) => AUDIO_PARTS.has(content.type) && typeof content.transcript === 'string');
           if (item.type === 'message' && part) this.#settle(String(item.id), String(part.transcript), event.response.status === 'completed', true);
@@ -67,7 +67,7 @@ export class TextHistory implements HistoryStrategy {
 
   /** Nahradí zvukové položky s finálním přepisem, mimo poslední položku a jen mezi odpověďmi. */
   #flush(session: RealtimeSession): void {
-    if (this.#activeResponses > 0) return;
+    if (this.#activeResponses.size > 0) return;
     this.#items.slice(0, -1).forEach((entry) => {
       if (!entry.audio || !entry.final || entry.text === null || TEXT_PART[entry.role] === undefined) return;
       const index = this.#items.indexOf(entry);

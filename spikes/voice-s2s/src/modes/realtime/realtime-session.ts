@@ -9,6 +9,7 @@ import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
 import type { CallContext, ModeSession, OptionOf } from '../mode.ts';
 import { greetingGuard } from './greeting-guard.ts';
 import { voiceOutput } from './output/output.ts';
+import { responseEvents } from './response-events.ts';
 import { stallGuard } from './stall-guard.ts';
 import { turnDetection } from './turn-detection.ts';
 import { realtimeCostUsd } from './usage.ts';
@@ -95,10 +96,15 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     failed: (reason) => log('openai_error', { reason }),
   });
   const session: RealtimeSession = { send: (event) => socket.send(event), log };
+  const acceptResponseEvent = responseEvents();
   const stall = stallGuard({ send: (event) => socket.send(event), log });
   const hello = greetingGuard({ enabled: greeting && textOutput, playing: () => outbound.playing, send: (event) => socket.send(event), interrupt: (at) => output.bargeIn(at), log });
 
   function handle(event: ServerEvent, at: number): void {
+    if (!acceptResponseEvent(event)) {
+      log('response_event_ignored', { event: event.type, response: event.response?.id });
+      return;
+    }
     variant.observe?.(event, session);
     stall.observe(event);
     const deferred = hello.observe(event, at);

@@ -1,17 +1,17 @@
-// Hlas Báry přes Gemini TTS po větách: delty textu → věty (SentenceChunker z voice-latency) → streamovaná
-// syntéza (src/gemini/tts). Každá věta se začne syntetizovat hned, jak je hotová (souběžně s předchozí),
+// Hlas Báry přes Gemini TTS: delty textu → segmenty (po větách nebo první věta + zbytek, segments/) → streamovaná
+// syntéza (src/gemini/tts). Každý segment se začne syntetizovat hned, jak je hotová (souběžně s předchozí),
 // do fronty Vonage ale jde v pořadí; 24 → 16 kHz. Rozhraní SpeechChannel ze s2s, takže jde za Realtime
 // (`tts=gemini`) i za textový mozek. Zrušení (skákání do řeči) přeruší požadavky i zápis do fronty.
 import { Resampler } from '../../../voice-latency/src/audio/resample.ts';
-import { SentenceChunker } from '../../../voice-latency/src/reply/model/sentences.ts';
 import type { SpeechChannel, SpeechDeps, SpeechWriter } from '../../../voice-s2s/src/speech/azure/speech-writer.ts';
 import { gemini } from '../config/gemini.ts';
 import { geminiKey } from '../gemini/key.ts';
 import { ttsCostUsd, ttsStream, type TtsUsage } from '../gemini/tts/tts-api.ts';
+import { segmenterNamed } from './segments/segmenter.ts';
 
-export type GeminiVoice = { model: string; voice: string; api: string };
+export type GeminiVoice = { model: string; voice: string; api: string; split: string };
 
-export function geminiChannel({ model, voice, api }: GeminiVoice, { enqueue, log }: Pick<SpeechDeps, 'enqueue' | 'log'>): SpeechChannel {
+export function geminiChannel({ model, voice, api, split }: GeminiVoice, { enqueue, log }: Pick<SpeechDeps, 'enqueue' | 'log'>): SpeechChannel {
   const stream = ttsStream(api);
   let order: Promise<void> = Promise.resolve();
   let pending = 0;
@@ -63,7 +63,7 @@ export function geminiChannel({ model, voice, api }: GeminiVoice, { enqueue, log
 
   return {
     begin(responseId): SpeechWriter {
-      const chunker = new SentenceChunker();
+      const chunker = segmenterNamed(split);
       const abort = new AbortController();
       return {
         write: (text) => chunker.push(text).forEach((sentence) => speak(sentence, responseId, abort.signal)),

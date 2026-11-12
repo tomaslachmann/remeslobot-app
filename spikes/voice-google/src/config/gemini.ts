@@ -52,6 +52,8 @@ export const gemini = {
     model: process.env.VOICE_GEMINI_TTS_MODEL ?? 'gemini-3.8-flash-lite-tts',
     voice: process.env.VOICE_GEMINI_TTS_VOICE ?? 'Kore',
     api: process.env.VOICE_GEMINI_TTS_API ?? 'generate',
+    /** Dělení textu na požadavky (`&gsplit=`, src/speech/segments). */
+    split: process.env.VOICE_GEMINI_TTS_SPLIT ?? 'sentence',
     /** Styl pro `speech_metadata` (jen API interactions). */
     style: 'Klidná, přirozená česká telefonní asistentka, rodilá česká výslovnost, svižné tempo.',
   },

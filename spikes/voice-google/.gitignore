@@ -1,0 +1,3 @@
+node_modules
+# Přepisy, nahrávky a deník hovorů obsahují osobní údaje volajících; do gitu nepatří.
+data/

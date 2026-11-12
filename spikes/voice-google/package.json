@@ -1,0 +1,16 @@
+{
+  "name": "voice-google-spike",
+  "private": true,
+  "type": "module",
+  "description": "Spike #18: hovor s Bárou přes Gemini Live API (native audio, function calling) a test výslovnosti Ř hlasy Gemini.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --no-warnings src/main.ts",
+    "client": "node --no-warnings tools/client.ts",
+    "r-test": "node --no-warnings tools/r-test.ts",
+    "report": "node --no-warnings tools/report.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

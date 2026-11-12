@@ -6,7 +6,7 @@ stejné scénáře pro všechny (`short` 7 vět s jedním skočením do řeči, 
 provozu OpenAI (`data/openai-*.jsonl`) a z tokenů Anthropic; Azure TTS odhadem $15 za 1 mil. znaků.
 Malé vzorky (1–4 hovory na řádek): čísla jsou orientační.
 
-Stav k 12. 11. 2026, 12:00. Doplňuje se po každé položce.
+Stav k 12. 11. 2026, 12:40. Doplňuje se po každé položce.
 
 ## Tabulka workflow
 
@@ -24,10 +24,18 @@ Stav k 12. 11. 2026, 12:00. Doplňuje se po každé položce.
 | W5 Realtime 2.1 mini (barge=own) | 1,4–1,9 s | = první zvuk | ~0,17–0,19 s | 2/7 jmen („Josef Rádlo“, „Lukáš“, „Lakatofranc“…), adresa ✓ krom ř („třebíské“) | špatné nástroje (`record_inquiry`, `check_availability`), „Ahoj“, tyká, polské „zapsaliśmy“; poznámka a dotaz ✓ | zažídit (hlas OpenAI) | ~0,020–0,024 |
 | W6 hybrid 2.1 text → Vlasta (věty) | 2,0–2,2 s / 2,5 s | = první zvuk | ~0,17–0,20 s | 5/6 („Franz“ jednou), adresa a telefon 6/6 | `job` bez chyby (hold úterý 9–10 „čeká na potvrzení“, poznámka, dotaz) | Vlasta ✓ | ~0,036–0,047 |
 | W7 hybrid mini text → Vlasta (věty) | 1,7–1,9 s / 2,2–2,5 s | = první zvuk | ~0,18 s | 1/5 jmen („Jan“, „Lakatóš“, „Laktaš“), adresa ✓ krom ř („Třebíčská“) | (job neměřen) | Vlasta ✓ | ~0,013–0,014 |
-| W4–W7 s barge=mai | (měří se) | | | | | | |
+| W4–W7 s barge=mai | beze změny | | ~0,17–0,20 s, stejně jako own (Realtime VAD zastaví dřív, než MAI pošle první interim) | | | | + MAI ~0,009 $/min (odhad $0,54/h) |
 | W8 Realtime ucho a hlas + Haiku (stream po větách) | (oprava a měření ve frontě) | | | | | | |
 
 ## Zjištění po položkách
+
+### Skákání do řeči: barge=own proti barge=mai (scénář `barge`, 1 hovor na variantu W4–W7)
+- Čas od začátku řeči volajícího do ticha Báry: `own` 0,09–0,27 s (medián ~0,19 s), `mai` 0,08–0,20 s; rozdíl je šum. Server VAD Realtime pošle `speech_started` 0,17–0,20 s po začátku řeči, první interim MAI přijde ~0,8 s po začátku (pipeline s MAI: 0,82 s). MAI proto Báru zastavil jen 2× za 4 hovory (když VAD nezareagoval, např. „mh“), jinak už nebylo co zastavit.
+- Falešné spuštění: krátké „Mhm.“ do řeči zastavilo Báru ve všech 8 hovorech (own i mai). Ani jeden detektor ho neodfiltruje; práh „jakýkoli text“ u MAI je stejně citlivý jako VAD. Šum a ozvěnu Báry lokálně změřit nejde (klient nemá ozvěnu ani šum), to až z telefonu.
+- Věta volajícího po skočení do řeči prošla celá ve všech případech (jméno, „koupelna“, telefon v přepisu nebo argumentech).
+- „Nezastavila“ u skočení po 2,0 / 3,2 s znamená, že Bára už domluvila (krátká odpověď), ne chybu.
+- Závěr: MAI jako detektor v s2s s Realtime nic nezrychlí. Smysl by měl jen s chytřejším prahem (ignorovat „mhm“ a krátké souhlasy), což by ale zase zpozdilo zastavení na ~0,8 s a víc.
+- Nahrávky: `data/local-wav/local-brain-barge-1794479860461.wav` (2.1 own), `…-1794479931073.wav` (2.1 mai), `…-1794479711876.wav` (hybrid 2.1 own), `…-1794479786296.wav` (hybrid 2.1 mai).
 
 ### Hybrid Realtime text → Azure Vlasta (`?mode=brain&tts=azure`, W6/W7)
 - Výslovnost ř řeší: čte rodilý hlas Azure, Realtime vrací jen text. Nahrávky ř: `data/local-wav/local-brain-r-1794476202262.wav` (2.1), `…-1794476303433.wav` (mini), stream `…-1794477312120.wav`.

@@ -62,7 +62,14 @@ const barge: readonly ScriptLine[] = [
   { text: 'Děkuju, na shledanou.' },
 ];
 
-export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r, barge };
+/** Pauza uprostřed věty (`say` [[slnc ms]]): Bára nemá vskočit; k porovnání `&vad=semantic-low` proti výchozímu server VAD. */
+const pause: readonly ScriptLine[] = [
+  { text: 'Dobrý den, já bych se prosím [[slnc 1400]] zeptal, jestli byste mohli opravit kapající kohoutek.' },
+  { text: 'Jmenuju se Ferenc Lakatoš [[slnc 1200]] a bydlím na Vinohradské 123 v Praze 2.' },
+  { text: 'Děkuju, na slyšenou.' },
+];
+
+export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r, barge, pause };
 
 export function scriptNamed(name: string): readonly ScriptLine[] {
   const script = scripts[name];

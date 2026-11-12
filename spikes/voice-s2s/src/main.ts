@@ -32,7 +32,7 @@ server.on('upgrade', (request, socket, head) => {
       const options = Object.fromEntries(CALL_OPTIONS.flatMap((name) => (url.searchParams.get(name) ? [[name, url.searchParams.get(name)!]] : [])));
       const pending = takeCall(call);
       const mode = voiceModeNamed(url.searchParams.get('mode') ?? settings.mode);
-      const prepared = pending?.prepared ?? prepareCall({ call, mode, journal, options, profile: pending?.profile ?? null });
+      const prepared = pending?.prepared ?? prepareCall({ call, mode, journal, options, profile: pending?.profile ?? null, callerNumber: pending?.callerNumber ?? null });
       prepared.attach(ws);
     } catch (error) {
       journal.write({ type: 'socket_error', call, reason: (error as Error).message });

@@ -3,7 +3,7 @@
 import type { CallerProfile } from '../callers/profiles.ts';
 import type { PreparedCall } from './call.ts';
 
-export type PendingCall = { profile: CallerProfile | null; prepared: PreparedCall | null };
+export type PendingCall = { profile: CallerProfile | null; callerNumber: string | null; prepared: PreparedCall | null };
 
 /** Když se WebSocket do minuty nepřipojí, připravený hovor zavřeme. */
 const PENDING_TTL_MS = 60_000;

@@ -13,12 +13,14 @@ export const recordInquiry: Tool = {
       what: field('Co je potřeba udělat, vlastními slovy volajícího.'),
       where: field('Kde: adresa nebo místo.'),
       name: field('Jméno volajícího tak, jak ho řekl.'),
-      phone: field('Telefon volajícího, pokud ho řekl.'),
+      phone: field('Telefon volajícího jen když ti sám nabídl jiné číslo; číslo, ze kterého volá, doplní server.'),
       when: field('Kdy se volajícímu hodí.'),
     },
     required: ['what'],
   },
-  run(input) {
-    return { ok: true, inquiry_id: 'mock-1', saved: input, note: 'Řemeslník se volajícímu ozve sám.' };
+  run(input, context) {
+    // Číslo, ze kterého volá, se ukládá rovnou; jiné číslo jen když ho volající sám nabídl (model ho vyplní).
+    const saved = { ...input, ...(input.phone || !context.callerNumber ? {} : { phone: context.callerNumber, phone_source: 'caller_id' }) };
+    return { ok: true, inquiry_id: 'mock-1', saved, note: 'Řemeslník se volajícímu ozve sám.' };
   },
 };

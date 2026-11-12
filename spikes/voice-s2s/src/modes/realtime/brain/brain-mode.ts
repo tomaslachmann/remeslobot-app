@@ -36,13 +36,16 @@ function open(context: CallContext): ModeSession {
           journal: context.journal,
           mode: 'brain',
           hangUp: context.hangUp,
+          callerNumber: context.callerNumber,
         });
         session.send({
           type: 'conversation.item.create',
           item: { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) },
         });
       }
-      session.send({ type: 'response.create' });
+      // Bára se rozloučila už v téže odpovědi před end_call: druhé rozloučení po výsledku nástroje nepřidávat.
+      const farewellSpoken = calls.every((call: any) => call.name === 'end_call') && (response?.output ?? []).some((item: any) => item.type === 'message' && JSON.stringify(item.content ?? []).includes('"text":"'));
+      if (!farewellSpoken) session.send({ type: 'response.create' });
       session.log('tool_followup', { calls: calls.map((call: any) => call.name), transcript: transcript.render() });
     },
   };

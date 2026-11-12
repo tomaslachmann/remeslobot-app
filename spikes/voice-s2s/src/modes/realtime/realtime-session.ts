@@ -7,7 +7,10 @@ import { greetingInstructions, profileInstructions } from '../../callers/profile
 import { openAiUrl, tracingAllowed } from '../../openai/host.ts';
 import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
 import type { CallContext, ModeSession, OptionOf } from '../mode.ts';
+import { greetingGuard } from './greeting-guard.ts';
 import { voiceOutput } from './output/output.ts';
+import { stallGuard } from './stall-guard.ts';
+import { turnDetection } from './turn-detection.ts';
 import { realtimeCostUsd } from './usage.ts';
 
 export type RealtimeSession = {
@@ -54,6 +57,8 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
       variant.spoken?.(text, responseId, at, session);
     },
   });
+  const greeting = context.option('greet') === 'model';
+  const textOutput = (output.session.output_modalities as string[] | undefined)?.[0] === 'text';
   const instructions = `${String(own.instructions ?? '')}${output.instructions ?? ''}${profileInstructions(context.profile)}`;
   const socket: EventSocket = new EventSocket(realtimeUrl(context.option), { call, mode: variant.name }, {
     open() {
@@ -68,12 +73,8 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
             input: {
               format,
               transcription: { model: settings.realtime.transcriptionModel, language: 'cs' },
-              turn_detection: {
-                type: 'server_vad',
-                silence_duration_ms: settings.realtime.silenceMs,
-                create_response: variant.createResponse,
-                interrupt_response: true,
-              },
+              // Při pozdravu modelem s textovým výstupem přerušuje Báru náš výstup (greeting-guard), ne server.
+              turn_detection: turnDetection(context.option('vad'), { createResponse: variant.createResponse, interruptResponse: !(greeting && textOutput) }),
             },
           },
           ...own,
@@ -83,7 +84,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
         },
       });
       // Pozdrav říká model (místo pevného `talk` ve Vonage): odpověď hned za session.update, bez čekání.
-      if (context.option('greet') === 'model') {
+      if (greeting) {
         socket.send({ type: 'response.create', response: { instructions: `${instructions}${greetingInstructions(context.profile)}` } });
         log('greeting_requested', { profile: context.profile !== null });
       }
@@ -94,14 +95,18 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     failed: (reason) => log('openai_error', { reason }),
   });
   const session: RealtimeSession = { send: (event) => socket.send(event), log };
+  const stall = stallGuard({ send: (event) => socket.send(event), log });
+  const hello = greetingGuard({ enabled: greeting && textOutput, playing: () => outbound.playing, send: (event) => socket.send(event), interrupt: (at) => output.bargeIn(at), log });
 
   function handle(event: ServerEvent, at: number): void {
     variant.observe?.(event, session);
+    stall.observe(event);
+    const deferred = hello.observe(event, at);
     if (output.handle(event, at)) return;
     switch (event.type) {
       case 'input_audio_buffer.speech_started':
-        log('vad_start', { audio_start_ms: event.audio_start_ms, item: event.item_id });
-        output.bargeIn(at);
+        log('vad_start', { audio_start_ms: event.audio_start_ms, item: event.item_id, greeting_overlap: deferred });
+        if (!deferred) output.bargeIn(at);
         return;
       case 'input_audio_buffer.speech_stopped':
         log('vad_stop', { audio_end_ms: event.audio_end_ms, item: event.item_id });
@@ -146,6 +151,8 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     },
     close() {
       closing = true;
+      stall.close();
+      hello.close();
       socket.close();
       output.close?.();
     },

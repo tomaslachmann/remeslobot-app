@@ -15,6 +15,9 @@ export type CallerProfile = {
 
 const digits = (value: unknown): string => (typeof value === 'string' ? value.replace(/\D/g, '') : '');
 
+/** Číslo volajícího pro zápis poptávky: jen číslice (E.164 bez „+“), null = skryté nebo neznámé. */
+export const callerNumberOf = (from: unknown): string | null => digits(from) || null;
+
 export function profileFor(from: unknown): CallerProfile | null {
   const number = digits(from);
   const file = join(settings.dataDir, 'callers.json');

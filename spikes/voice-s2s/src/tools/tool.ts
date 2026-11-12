@@ -4,6 +4,8 @@ export type ToolContext = {
   call: string;
   /** Ukončí hovor, až Bára domluví. */
   hangUp(reason: string): void;
+  /** Číslo, ze kterého se volá; nástroj ho doplní, když ho model nevyplnil. */
+  callerNumber?: string | null;
 };
 
 export type ToolResult = Record<string, unknown>;

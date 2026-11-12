@@ -21,6 +21,7 @@ export type CallSetup = {
   journal: Journal;
   options: Partial<Record<CallOption, string>>;
   profile: CallerProfile | null;
+  callerNumber: string | null;
 };
 
 export type PreparedCall = {
@@ -30,7 +31,7 @@ export type PreparedCall = {
   abandon(): void;
 };
 
-export function prepareCall({ call, mode, journal, options, profile }: CallSetup): PreparedCall {
+export function prepareCall({ call, mode, journal, options, profile, callerNumber }: CallSetup): PreparedCall {
   const preparedAt = Date.now();
   const outbound = new OutboundAudio(journal, call);
   let socket: WebSocket | null = null;
@@ -59,7 +60,7 @@ export function prepareCall({ call, mode, journal, options, profile }: CallSetup
   };
 
   const option = (name: CallOption) => options[name] ?? null;
-  const session: ModeSession = mode.open({ call, journal, outbound, hangUp, option, profile });
+  const session: ModeSession = mode.open({ call, journal, outbound, hangUp, option, profile, callerNumber });
   const detector = bargeDetector(option('barge'), {
     playing: () => outbound.playing,
     interrupt(at) {

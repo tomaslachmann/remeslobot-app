@@ -14,12 +14,14 @@ export type CallContext = {
   option: OptionOf;
   /** Profil volajícího podle čísla z /answer; null = neznámé nebo skryté číslo. */
   profile: CallerProfile | null;
+  /** Číslo volajícího (Vonage `from`, jen číslice, E.164 bez „+“); null = skryté. Server ho doplní do record_inquiry. */
+  callerNumber: string | null;
 };
 
 export type OptionOf = (name: CallOption) => string | null;
 
 /** Přepínače, které answer_url předává až do socketu. */
-export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm', 'history', 'tools', 'tts', 'azure', 'brain', 'effort', 'barge', 'stt', 'rate', 'gmodel', 'gvoice', 'gapi', 'gsplit', 'vregion', 'prompt', 'silence'] as const;
+export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm', 'history', 'tools', 'tts', 'azure', 'brain', 'effort', 'barge', 'stt', 'rate', 'gmodel', 'gvoice', 'gapi', 'gsplit', 'vregion', 'vad', 'prompt', 'silence'] as const;
 export type CallOption = (typeof CALL_OPTIONS)[number];
 
 export type ModeSession = {

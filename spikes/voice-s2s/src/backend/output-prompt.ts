@@ -19,10 +19,16 @@ const firstSentenceBeforeTools = `
 const farewellBeforeHangup = `
 - Když hovor končí, nic neohlašuj („Dobře, hovor ukončím…“ nikdy). Rozluč se přirozeně, jako se loučí člověk do telefonu, třeba „Na slyšenou, budeme se těšit.“, a až pak zavolej end_call.`;
 
+// Poptávka a číslo (13. 11., rozhodnutí zakladatele): u nového dotazu mluví Bára o poptávce, o zakázce jen u existující
+// zakázky z profilu; číslo, ze kterého se volá, server uloží sám, takže se na telefon neptá.
+const inquiryAndNumber = `
+- U nového dotazu mluv o poptávce („zapíšu to k poptávce“), ne o zakázce. O zakázce mluv jen u existující zakázky z profilu volajícího.
+- Telefonní číslo, ze kterého volající volá, už máme a ukládá se samo. Na telefon se neptej. Jiné číslo zapiš jen tehdy, když ti ho volající sám nabídne.`;
+
 const textSections: Record<string, string> = {
   default: `\n${languageSection}${textOutputPreamble}`,
   tts: `\n${spokenOutputSection}`,
-  tts2: `\n${spokenOutputSection}${firstSentenceBeforeTools}${farewellBeforeHangup}`,
+  tts2: `\n${spokenOutputSection}${firstSentenceBeforeTools}${farewellBeforeHangup}${inquiryAndNumber}`,
 };
 
 export function textOutputSection(name: string | null): string {

@@ -1,7 +1,9 @@
 // WebSocket k OpenAI (GPT-Live i Realtime): JSON události v obou směrech, klíč v hlavičce Authorization.
-// Zvuk jde base64 uvnitř JSON zpráv. Události do deníku zapisuje volající modul, tady jen doprava.
+// Zvuk jde base64 uvnitř JSON zpráv. Události do deníku zapisuje volající modul; tady doprava a
+// lokální log provozu (traffic-log.ts) všech zpráv v obou směrech, bez hlaviček.
 import WebSocket from 'ws';
 import { openAiKey } from './key.ts';
+import { logEvent, logHttp, type TrafficTag } from './traffic/traffic-log.ts';
 
 export type ServerEvent = { type: string; [key: string]: any };
 
@@ -14,15 +16,21 @@ export type EventSocketHandlers = {
 
 export class EventSocket {
   readonly #socket: WebSocket;
+  readonly #tag: TrafficTag;
   #counter = 0;
 
-  constructor(url: string, handlers: EventSocketHandlers) {
+  constructor(url: string, tag: TrafficTag, handlers: EventSocketHandlers) {
+    this.#tag = tag;
+    logHttp(tag, 'out', { method: 'GET', url });
     this.#socket = new WebSocket(url, { headers: { Authorization: `Bearer ${openAiKey()}` } });
+    this.#socket.on('upgrade', (response) => logHttp(tag, 'in', { url, status: response.statusCode }));
     this.#socket.on('open', () => handlers.open());
     this.#socket.on('message', (data) => {
       const at = Date.now();
       try {
-        handlers.event(JSON.parse(data.toString()) as ServerEvent, at);
+        const event = JSON.parse(data.toString()) as ServerEvent;
+        logEvent(tag, 'in', event);
+        handlers.event(event, at);
       } catch (error) {
         handlers.failed(`zpracování události: ${(error as Error).message}`);
       }
@@ -32,7 +40,10 @@ export class EventSocket {
     this.#socket.on('unexpected-response', (_request, response) => {
       let body = '';
       response.on('data', (chunk: Buffer) => (body += chunk.toString()));
-      response.on('end', () => handlers.failed(`HTTP ${response.statusCode}: ${body.slice(0, 300)}`));
+      response.on('end', () => {
+        logHttp(tag, 'in', { url, status: response.statusCode, body });
+        handlers.failed(`HTTP ${response.statusCode}: ${body.slice(0, 300)}`);
+      });
     });
   }
 
@@ -43,7 +54,11 @@ export class EventSocket {
   /** Pošle klientskou událost; vrátí její event_id (pro párování s potvrzením nebo chybou). */
   send(event: { type: string; [key: string]: unknown }): string {
     const eventId = typeof event.event_id === 'string' ? event.event_id : `evt_${Date.now()}_${++this.#counter}`;
-    if (this.open) this.#socket.send(JSON.stringify({ ...event, event_id: eventId }));
+    const body = { ...event, event_id: eventId };
+    if (this.open) {
+      logEvent(this.#tag, 'out', body);
+      this.#socket.send(JSON.stringify(body));
+    }
     return eventId;
   }
 

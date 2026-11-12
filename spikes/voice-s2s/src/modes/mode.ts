@@ -9,7 +9,13 @@ export type CallContext = {
   outbound: OutboundAudio;
   /** Ukončí hovor, až Bára domluví (nástroj end_call). */
   hangUp(reason: string): void;
+  /** Volitelné přepínače z URL (`model`, `backend`, `region`); null = výchozí z nastavení. */
+  option(name: CallOption): string | null;
 };
+
+/** Přepínače, které answer_url předává až do socketu. */
+export const CALL_OPTIONS = ['model', 'backend', 'region'] as const;
+export type CallOption = (typeof CALL_OPTIONS)[number];
 
 export type ModeSession = {
   /** Rámec od volajícího: PCM16 mono 16 kHz, ~20 ms. */

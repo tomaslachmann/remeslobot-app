@@ -2,9 +2,9 @@
 // pro skutečnou latenci z nahrávky), pozdrav `talk` cs-CZ, pak `connect` na náš WebSocket L16 16 kHz.
 import { settings } from '../config/settings.ts';
 
-export function answerNcco(host: string, call: string, mode: string): object[] {
+export function answerNcco(host: string, call: string, mode: string, options: Record<string, string>): object[] {
   const base = `https://${host}`;
-  const params = { call, mode };
+  const params = { call, mode, ...options };
   const socket = new URL(`wss://${host}/socket`);
   socket.search = new URLSearchParams(params).toString();
   return [

@@ -1,8 +1,8 @@
-// Stav delegací GPT-Live (client delegation): čeká na Haiku → výsledek odeslán přes commentary.append.
-// Podle stavu dostává zvuk Báry značku: `bridge` (čeká se na backend), `content` (GPT-Live potvrdil výsledek backendu,
-// do další delegace), `self` (ještě žádná delegace: GPT-Live mluví sám od sebe). Co GPT-Live přidal
+// Stav delegací GPT-Live: čeká na backend → backend odpověděl (client: potvrzené commentary.append,
+// Responses: první text backendu). Podle stavu dostává zvuk Báry značku: `bridge` (čeká se na backend),
+// `content` (backend odpověděl, do další delegace), `self` (ještě žádná delegace: GPT-Live mluví sám od sebe). Co GPT-Live přidal
 // k výsledku navíc, ukáže report srovnáním textu Haiku s přepisem úseku `content`.
-export type DelegationState = { id: string; createdAt: number; resultSentAt: number | null; appendedAt: number | null; superseded: boolean };
+export type DelegationState = { id: string; createdAt: number; resultSentAt: number | null; answeredAt: number | null; superseded: boolean };
 
 export class Delegations {
   readonly #all = new Map<string, DelegationState>();
@@ -10,7 +10,7 @@ export class Delegations {
 
   created(id: string, at: number): DelegationState {
     if (this.#latest !== null && this.#latest.resultSentAt === null) this.#latest.superseded = true;
-    const state: DelegationState = { id, createdAt: at, resultSentAt: null, appendedAt: null, superseded: false };
+    const state: DelegationState = { id, createdAt: at, resultSentAt: null, answeredAt: null, superseded: false };
     this.#all.set(id, state);
     this.#latest = state;
     return state;
@@ -21,10 +21,10 @@ export class Delegations {
     if (state !== undefined) state.resultSentAt = at;
   }
 
-  /** GPT-Live potvrdil výsledek (session.commentary.appended): odsud zvuk nese obsah. */
-  appended(id: string, at: number): void {
+  /** Backend odpověděl a GPT-Live výsledek má: odsud zvuk nese obsah. */
+  answered(id: string, at: number): void {
     const state = this.#all.get(id);
-    if (state !== undefined) state.appendedAt = at;
+    if (state !== undefined && state.answeredAt === null) state.answeredAt = at;
   }
 
   isCurrent(id: string): boolean {
@@ -33,7 +33,7 @@ export class Delegations {
 
   label(): string {
     const latest = this.#latest;
-    if (latest !== null && latest.appendedAt === null) return 'bridge';
+    if (latest !== null && latest.answeredAt === null) return 'bridge';
     return latest === null ? 'self' : 'content';
   }
 }

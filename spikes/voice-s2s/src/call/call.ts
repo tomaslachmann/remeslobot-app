@@ -5,14 +5,14 @@ import type WebSocket from 'ws';
 import type { Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { CallerActivity } from '../audio/caller-activity.ts';
 import { OutboundAudio } from '../audio/outbound.ts';
-import type { ModeSession, VoiceMode } from '../modes/mode.ts';
+import type { CallOption, ModeSession, VoiceMode } from '../modes/mode.ts';
 
 /** Nejdéle čekáme na rozloučení po end_call. */
 const HANGUP_TIMEOUT_MS = 10_000;
 
-export type CallOptions = { socket: WebSocket; call: string; mode: VoiceMode; journal: Journal };
+export type CallOptions = { socket: WebSocket; call: string; mode: VoiceMode; journal: Journal; options: Partial<Record<CallOption, string>> };
 
-export function startCall({ socket, call, mode, journal }: CallOptions): void {
+export function startCall({ socket, call, mode, journal, options }: CallOptions): void {
   const outbound = new OutboundAudio(socket, journal, call);
   let frames = 0;
   let hangingUp = false;
@@ -35,7 +35,7 @@ export function startCall({ socket, call, mode, journal }: CallOptions): void {
     }, 100);
   };
 
-  const session: ModeSession = mode.open({ call, journal, outbound, hangUp });
+  const session: ModeSession = mode.open({ call, journal, outbound, hangUp, option: (name) => options[name] ?? null });
   const activity = new CallerActivity({
     started(at) {
       journal.write({ type: 'caller_start', call, at_ms: at, bara_playing: outbound.playing });
@@ -53,7 +53,7 @@ export function startCall({ socket, call, mode, journal }: CallOptions): void {
     },
   });
 
-  journal.write({ type: 'socket_open', call, mode: mode.name });
+  journal.write({ type: 'socket_open', call, mode: mode.name, ...options });
   socket.on('message', (data, isBinary) => {
     if (!isBinary) {
       journal.write({ type: 'socket_text', call, body: data.toString().slice(0, 300) });

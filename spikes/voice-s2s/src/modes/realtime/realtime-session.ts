@@ -4,6 +4,7 @@
 // Režimy brain a voice dodávají jen konfiguraci a reakce na události (RealtimeVariant).
 import { Resampler } from '../../../../voice-latency/src/audio/resample.ts';
 import { settings } from '../../config/settings.ts';
+import { openAiUrl, tracingAllowed } from '../../openai/host.ts';
 import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
 import type { CallContext, ModeSession } from '../mode.ts';
 import { realtimeCostUsd } from './usage.ts';
@@ -35,8 +36,9 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   let closing = false;
 
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: variant.name, ...data });
-  const url = `${settings.realtime.url}?model=${encodeURIComponent(settings.realtime.model)}`;
-  const socket: EventSocket = new EventSocket(url, {
+  const model = context.option('model') ?? settings.realtime.model;
+  const url = `${openAiUrl(context, settings.realtime.path)}?model=${encodeURIComponent(model)}`;
+  const socket: EventSocket = new EventSocket(url, { call, mode: variant.name }, {
     open() {
       const format = { type: 'audio/pcm', rate: settings.realtime.rate };
       socket.send({
@@ -58,9 +60,11 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
             output: { format, voice: settings.realtime.voice },
           },
           ...variant.session(),
+          // Trace do Logs → Traces na platform.openai.com; skupina = náš call id, ať jde dohledat.
+          tracing: settings.openAiStore && tracingAllowed(context) ? { workflow_name: 'remeslobot-spike-18', group_id: call, metadata: { mode: variant.name, model } } : null,
         },
       });
-      log('openai_open', { model: settings.realtime.model, voice: settings.realtime.voice });
+      log('openai_open', { region: context.option('region') ?? 'global', model, voice: settings.realtime.voice });
     },
     event: (event, at) => handle(event, at),
     closed: (code, reason) => log('openai_closed', { code, reason }),
@@ -110,7 +114,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
           status: event.response?.status,
           status_details: event.response?.status_details,
           usage: event.response?.usage,
-          cost_usd: realtimeCostUsd(event.response?.usage),
+          cost_usd: realtimeCostUsd(model, event.response?.usage),
         });
         variant.responseDone?.(event.response, at, session);
         return;

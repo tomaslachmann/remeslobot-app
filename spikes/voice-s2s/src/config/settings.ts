@@ -21,9 +21,23 @@ export const settings = {
   /** Hlasitost rámce volajícího, od které ho bereme jako řeč (dBFS), a ticho na konec promluvy. */
   callerOnsetDbfs: number('VOICE_CALLER_DBFS', -40),
   callerEndSilenceMs: number('VOICE_CALLER_END_MS', 400),
+  /**
+   * Ukládání na straně OpenAI, ať jsou hovory vidět na platform.openai.com (vypnutí OPENAI_STORE=0):
+   * GPT-Live `session.store` (nahrávka 30 dní, fork), Realtime `tracing` (Traces). Responses delegation
+   * pole `store` nemá (reference ResponsesDelegationConfig, 12. 11. 2026).
+   */
+  openAiStore: process.env.OPENAI_STORE !== '0',
   greeting: 'Dobrý den, tady Bára, asistentka řemeslníka. Co pro vás můžu udělat?',
+  /**
+   * Hostitel OpenAI podle `?region=` (výchozí global). EU = regionální zpracování (data residency):
+   * podle guides/your-data podporuje /v1/realtime, /v1/live/sessions i /v1/responses, ale chce schválený
+   * projekt (MAM/ZDR) a účtuje se +10 % u modelů vydaných od 5. 3. 2026 (pricing).
+   */
+  openAiHosts: { global: 'api.openai.com', eu: 'eu.api.openai.com' } as Record<string, string>,
+  /** Příplatek za regionální zpracování (horní mez: dokumentace neuvádí data vydání našich modelů). */
+  euUplift: 1.1,
   live: {
-    url: 'wss://api.openai.com/v1/live/sessions',
+    path: '/v1/live/sessions',
     model: process.env.VOICE_LIVE_MODEL ?? 'gpt-live-1',
     voice: process.env.VOICE_LIVE_VOICE ?? 'marin',
     /** GPT-Live umí PCM 16 kHz, takže zvuk z Vonage jde bez převzorkování. */
@@ -33,8 +47,20 @@ export const settings = {
     /** Cena podle stránky modelu gpt-live-1 (11. 11. 2026): $0.05 za minutu, účtováno po sekundách. */
     usdPerMinute: 0.05,
   },
+  /** Backend GPT-Live v režimu live-oai (Responses delegation); `?backend=` přebije model. */
+  responsesBackend: {
+    model: process.env.VOICE_OAI_BACKEND ?? 'gpt-6-luna',
+    /** Haiku v režimu A běží bez přemýšlení, proto pro férové srovnání `none`. */
+    reasoningEffort: process.env.VOICE_OAI_EFFORT ?? 'none',
+    maxOutputTokens: number('VOICE_OAI_MAX_TOKENS', 600),
+    /** Ceny za 1M tokenů ze stránek modelů (12. 11. 2026). */
+    usdPerMillion: {
+      'gpt-6-luna': { input: 0.1, cached: 0.01, output: 0.5 },
+      'gpt-5.6-luna': { input: 0.2, cached: 0.02, output: 1.2 },
+    } as Record<string, { input: number; cached: number; output: number }>,
+  },
   realtime: {
-    url: 'wss://api.openai.com/v1/realtime',
+    path: '/v1/realtime',
     model: process.env.VOICE_RT_MODEL ?? 'gpt-realtime-2.1',
     voice: process.env.VOICE_RT_VOICE ?? 'marin',
     /** Realtime umí jen PCM 24 kHz (nebo G.711 8 kHz), proto převzorkování 16 ↔ 24 kHz. */
@@ -42,8 +68,11 @@ export const settings = {
     transcriptionModel: process.env.VOICE_RT_STT ?? 'gpt-transcribe',
     silenceMs: number('VOICE_RT_SILENCE_MS', 500),
     reasoningEffort: process.env.VOICE_RT_EFFORT ?? 'low',
-    /** Ceny gpt-realtime-2.1 za 1M tokenů (stránka modelu 11. 11. 2026). */
-    usdPerMillion: { textIn: 4, textCached: 0.4, textOut: 24, audioIn: 32, audioCached: 0.4, audioOut: 64 },
+    /** Ceny za 1M tokenů ze stránek modelů (11. a 12. 11. 2026); `?model=` v answer_url vybere model. */
+    usdPerMillion: {
+      'gpt-realtime-2.1': { textIn: 4, textCached: 0.4, textOut: 24, audioIn: 32, audioCached: 0.4, audioOut: 64 },
+      'gpt-realtime-2.1-mini': { textIn: 0.6, textCached: 0.06, textOut: 2.4, audioIn: 10, audioCached: 0.3, audioOut: 20 },
+    } as Record<string, { textIn: number; textCached: number; textOut: number; audioIn: number; audioCached: number; audioOut: number }>,
     /** gpt-transcribe: $0.0045 za minutu. */
     transcriptionUsdPerMinute: 0.0045,
   },

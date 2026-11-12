@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { maskNumber, type Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { downloadRecording } from '../../../voice-latency/src/vonage/recording.ts';
 import { settings } from '../config/settings.ts';
+import { CALL_OPTIONS } from '../modes/mode.ts';
 import { voiceModeNamed } from '../modes/registry.ts';
 import { answerNcco } from '../vonage/ncco.ts';
 
@@ -30,8 +31,9 @@ export function routes(journal: Journal) {
       const host = settings.publicHost || request.headers['x-forwarded-host']?.toString() || request.headers.host || '';
       const call = String(data.uuid ?? '');
       const mode = voiceModeNamed(url.searchParams.get('mode') ?? settings.mode).name;
-      journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, mode, from: maskNumber(data.from) });
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answerNcco(host, call, mode)));
+      const options = Object.fromEntries(CALL_OPTIONS.flatMap((name) => (url.searchParams.get(name) ? [[name, url.searchParams.get(name)!]] : [])));
+      journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, mode, ...options, from: maskNumber(data.from) });
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answerNcco(host, call, mode, options)));
       return;
     }
     if (url.pathname === '/event') {

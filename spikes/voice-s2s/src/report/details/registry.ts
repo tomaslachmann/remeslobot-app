@@ -6,6 +6,6 @@ import { voiceDetails } from './voice/voice-details.ts';
 
 export type Details = (rows: readonly Row[]) => string[];
 
-const details: Record<string, Details> = { live: liveDetails, brain: brainDetails, voice: voiceDetails };
+const details: Record<string, Details> = { live: liveDetails, 'live-oai': liveDetails, brain: brainDetails, voice: voiceDetails };
 
 export const detailsFor = (mode: string): Details => details[mode] ?? (() => []);

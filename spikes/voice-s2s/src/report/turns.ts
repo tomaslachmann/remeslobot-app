@@ -12,10 +12,15 @@ export type Turn = {
   firstContentMs: number | null;
   /** GPT-Live mluví, aniž by čekal na backend nebo měl jeho výsledek. */
   firstSelfMs: number | null;
+  /** První událost odpovědi od OpenAI (Realtime `response.created`, GPT-Live první text Báry). */
+  firstEventMs: number | null;
 };
 
 /** Značky zvuku s obsahem od mozku (Haiku přes GPT-Live, Realtime sám, Realtime doslova po Haiku). */
 export const CONTENT_LABELS = new Set(['content', 'model', 'verbatim']);
+
+/** Řádky deníku, které značí první reakci modelu na promluvu. */
+const RESPONSE_EVENTS = new Set(['response_created', 'transcript_out']);
 
 export function utterancesOf(rows: readonly Row[], segments: readonly Segment[]): Utterance[] {
   const truths = rows.filter((row) => row.type === 'truth');
@@ -47,6 +52,7 @@ export function segmentsOf(rows: readonly Row[]): Segment[] {
 export function turnsOf(rows: readonly Row[]): Turn[] {
   const segments = segmentsOf(rows);
   const utterances = utterancesOf(rows, segments);
+  const events = rows.filter((row) => RESPONSE_EVENTS.has(row.type)).map((row) => row.at);
   return utterances.map((utterance, index) => {
     const nextStart = utterances[index + 1]?.startAt ?? Number.POSITIVE_INFINITY;
     const own = segments.filter((segment) => segment.startAt >= utterance.endAt && segment.startAt < nextStart);
@@ -61,6 +67,7 @@ export function turnsOf(rows: readonly Row[]): Turn[] {
       firstBridgeMs: after((segment) => segment.label === 'bridge'),
       firstContentMs: after((segment) => CONTENT_LABELS.has(segment.label)),
       firstSelfMs: after((segment) => segment.label === 'self'),
+      firstEventMs: ((at) => (at === undefined ? null : at - utterance.endAt))(events.find((at) => at >= utterance.endAt && at < nextStart)),
     };
   });
 }

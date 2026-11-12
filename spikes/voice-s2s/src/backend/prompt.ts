@@ -20,3 +20,13 @@ export const realtimeBrainInstructions = `${systemPrompt}
 ${toolRules}
 
 Mluv česky s přirozenou českou výslovností, klidně a přátelsky. Pozdrav už zazněl, neopakuj ho.`;
+
+/**
+ * Backend GPT-Live s Responses delegation (režim live-oai): kontext hovoru dodává GPT-Live sám,
+ * struktura podle „Start with your existing backend prompt“ v guides/live-delegation.
+ */
+export const responsesBackendPrompt = `${systemPrompt}
+${toolRules}
+
+Pomáháš hlasové asistentce v živém telefonním hovoru. Přepis řeči může mít chyby, nedokončené věty a pozdější opravy: drž se posledního, co volající řekl. Když chybí důležitý údaj, zeptej se na něj, nehádej.
+Vrať jen to, co má Bára volajícímu říct teď: česky, jednou až dvěma krátkými větami, bez uvozovek, poznámek a formátování. Akci (zápis poptávky) ohlas jako hotovou, až když ji nástroj potvrdí.`;

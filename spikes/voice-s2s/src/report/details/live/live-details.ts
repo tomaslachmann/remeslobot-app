@@ -1,4 +1,4 @@
-// Detaily režimu live: delegace → Haiku → commentary → první zvuk obsahu, přepisy obou stran po značkách
+// Detaily režimů live a live-oai: delegace → backend (Haiku, nebo Responses model) → výsledek → první zvuk obsahu, přepisy obou stran po značkách
 // (`self` = GPT-Live mluvil bez výsledku backendu: kandidát na vymýšlení, číst ručně).
 import type { Row } from '../../../../../voice-latency/src/report/load.ts';
 import { compareVerbatim } from '../../../metrics/verbatim.ts';
@@ -22,9 +22,9 @@ export function liveDetails(rows: readonly Row[]): string[] {
   for (const backend of rows.filter((row) => row.type === 'backend')) {
     const firstAudio = contentStarts.find((at) => at >= (backend.sent_at ?? Number.POSITIVE_INFINITY));
     lines.push(
-      `delegace → Haiku hotovo ${backend.done_at - backend.created_at} ms, → zvuk obsahu ${firstAudio === undefined ? '–' : `${firstAudio - backend.done_at} ms`}` +
+      `delegace → ${backend.model ?? 'Haiku'}${backend.round ? ` kolo ${backend.round}` : ''} hotovo ${backend.done_at - backend.created_at} ms, → zvuk obsahu ${firstAudio === undefined ? '–' : `${firstAudio - backend.done_at} ms`}` +
         `${backend.superseded ? ' (zahozeno, přišla novější delegace)' : ''}; nástroje: ${backend.tools.join(', ') || '–'}`,
-      `   Haiku: ${backend.text}`,
+      `   backend: ${backend.text}`,
     );
   }
   lines.push(`volající (přepis GPT-Live): ${joinDeltas(rows, 'transcript_in').map((part) => part.text).join('').trim()}`);
@@ -36,7 +36,7 @@ export function liveDetails(rows: readonly Row[]): string[] {
     const said = spoken[index]?.text.trim();
     if (said === undefined) return;
     const verbatim = compareVerbatim(backend.text, said);
-    lines.push(`věrnost ${index + 1}: WER ${verbatim.wordErrorRate.toFixed(2)} (Haiku ${verbatim.intendedWords} slov, Bára ${verbatim.spokenWords})`);
+    lines.push(`věrnost ${index + 1}: WER ${verbatim.wordErrorRate.toFixed(2)} (backend ${verbatim.intendedWords} slov, Bára ${verbatim.spokenWords})`);
   });
   return [...lines, ...toolLines(rows), ...errorLines(rows)];
 }

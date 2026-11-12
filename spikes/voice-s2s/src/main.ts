@@ -1,5 +1,5 @@
 // Spike #18 s2s: hovor s Bárou přes speech-to-speech OpenAI a měření latence.
-// Spuštění: node src/main.ts (127.0.0.1:8789). Režim v answer_url: /answer?mode=live|brain|voice
+// Spuštění: node src/main.ts (127.0.0.1:8789). Režim v answer_url: /answer?mode=live|live-oai|brain|voice[&model=…][&backend=…]
 import './config/data-dir.ts';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
@@ -7,6 +7,7 @@ import { openJournal } from '../../voice-latency/src/metrics/journal.ts';
 import { startCall } from './call/call.ts';
 import { settings } from './config/settings.ts';
 import { routes } from './http/routes.ts';
+import { CALL_OPTIONS } from './modes/mode.ts';
 import { voiceModeNamed } from './modes/registry.ts';
 
 const journal = openJournal(settings.journalName);
@@ -27,7 +28,8 @@ server.on('upgrade', (request, socket, head) => {
   sockets.handleUpgrade(request, socket, head, (ws) => {
     const call = url.searchParams.get('call') || `anon-${Date.now()}`;
     try {
-      startCall({ socket: ws, call, mode: voiceModeNamed(url.searchParams.get('mode') ?? settings.mode), journal });
+      const options = Object.fromEntries(CALL_OPTIONS.flatMap((name) => (url.searchParams.get(name) ? [[name, url.searchParams.get(name)!]] : [])));
+      startCall({ socket: ws, call, mode: voiceModeNamed(url.searchParams.get('mode') ?? settings.mode), journal, options });
     } catch (error) {
       journal.write({ type: 'socket_error', call, reason: (error as Error).message });
       ws.close(1011, 'bad parameters');

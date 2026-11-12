@@ -1,25 +1,41 @@
-// Útrata jednoho hovoru z deníku: GPT-Live po sekundách, gpt-realtime z usage odpovědí + přepis
-// gpt-transcribe odhadem z délky zvuku, Haiku z tokenů backendu.
+// Útrata jednoho hovoru: OpenAI ze skutečného usage v logu provozu (openai-usage.ts); u starších hovorů
+// bez logu z deníku (GPT-Live po sekundách, gpt-realtime z usage, přepis odhadem). Haiku z tokenů backendu.
 import type { Row } from '../../../voice-latency/src/report/load.ts';
 import { settings } from '../config/settings.ts';
+import { openAiUsage } from './openai-usage.ts';
 
-export type CallCost = { openAi: number; anthropic: number; note: string };
+export type CallCost = { openAi: number; anthropic: number; minutes: number; note: string };
 
-export function costOf(rows: readonly Row[]): CallCost {
-  const sum = (type: string) => rows.filter((row) => row.type === type).reduce((total, row) => total + (row.cost_usd ?? 0), 0);
-  const anthropic = sum('backend');
+const sumCost = (rows: readonly Row[]) => rows.reduce((total, row) => total + (row.cost_usd ?? 0), 0);
+
+export function costOf(rows: readonly Row[], traffic: readonly Row[] = []): CallCost {
+  const backend = rows.filter((row) => row.type === 'backend');
+  const anthropic = sumCost(backend.filter((row) => (row.provider ?? 'anthropic') === 'anthropic'));
+  const openAiBackend = sumCost(backend.filter((row) => row.provider === 'openai'));
+  const audioSeconds = rows.find((row) => row.type === 'socket_close')?.audio_seconds ?? 0;
+  const logged = openAiUsage(traffic);
+  if (logged !== null) {
+    const parts = Object.entries(logged.parts).map(([label, usd]) => `${label} ${usd.toFixed(5)}`).join(' + ');
+    return { openAi: logged.usd, anthropic, minutes: audioSeconds / 60, note: `z logu OpenAI: ${parts} USD` };
+  }
   const closed = rows.find((row) => row.type === 'openai_session_closed');
   const usage = rows.filter((row) => row.type === 'usage').at(-1);
   if (closed !== undefined || usage !== undefined) {
     const seconds = closed?.seconds ?? usage?.seconds ?? 0;
-    return { openAi: (seconds / 60) * settings.live.usdPerMinute, anthropic, note: `GPT-Live ${seconds} s` };
+    const live = (seconds / 60) * settings.live.usdPerMinute;
+    return {
+      openAi: live + openAiBackend,
+      anthropic,
+      minutes: (audioSeconds || seconds) / 60,
+      note: `GPT-Live ${seconds} s = ${live.toFixed(4)} USD, backend OpenAI ${openAiBackend.toFixed(5)} USD`,
+    };
   }
-  const audioSeconds = rows.find((row) => row.type === 'socket_close')?.audio_seconds ?? 0;
   const transcription = (audioSeconds / 60) * settings.realtime.transcriptionUsdPerMinute;
-  const responses = sum('response_done');
+  const responses = sumCost(rows.filter((row) => row.type === 'response_done'));
   return {
-    openAi: responses + transcription,
+    openAi: responses + transcription + openAiBackend,
     anthropic,
+    minutes: audioSeconds / 60,
     note: `Realtime odpovědi ${responses.toFixed(4)} USD + přepis ~${transcription.toFixed(4)} USD`,
   };
 }

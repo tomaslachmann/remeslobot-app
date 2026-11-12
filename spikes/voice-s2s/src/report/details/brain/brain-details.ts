@@ -2,6 +2,7 @@
 // nástroj nedal, se hledají čtením (porozumění dělá člověk nebo model, ne regex).
 import type { Row } from '../../../../../voice-latency/src/report/load.ts';
 import { errorLines } from '../common.ts';
+import { usageLines } from './usage-lines.ts';
 
 export function brainDetails(rows: readonly Row[]): string[] {
   const lines: string[] = [];
@@ -14,5 +15,5 @@ export function brainDetails(rows: readonly Row[]): string[] {
   const usage = rows.filter((row) => row.type === 'response_done');
   const latency = usage.length;
   lines.push(`odpovědí: ${latency}, z toho zrušených: ${usage.filter((row) => row.status === 'cancelled').length}`);
-  return [...lines, ...errorLines(rows)];
+  return [...lines, ...usageLines(rows), ...errorLines(rows)];
 }

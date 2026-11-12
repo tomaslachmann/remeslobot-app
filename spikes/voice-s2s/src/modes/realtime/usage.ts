@@ -1,9 +1,10 @@
 // Cena jedné odpovědi gpt-realtime z `response.done.usage` podle ceníku v nastavení (za 1M tokenů).
 import { settings } from '../../config/settings.ts';
 
-export function realtimeCostUsd(usage: any): number | null {
+export function realtimeCostUsd(model: string, usage: any): number | null {
   if (usage === undefined || usage === null) return null;
-  const price = settings.realtime.usdPerMillion;
+  const price = settings.realtime.usdPerMillion[model];
+  if (price === undefined) return null;
   const input = usage.input_token_details ?? {};
   const cached = input.cached_tokens_details ?? {};
   const output = usage.output_token_details ?? {};

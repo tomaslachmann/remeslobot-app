@@ -2,7 +2,7 @@
 // L16 16 kHz po 640 B / 20 ms v reálném čase, mezi větami ticho) a zvuk Báry „přehrává“ po 20 ms jako
 // Vonage (včetně `{"action":"clear"}`). Další větu pustí, až Bára domluví; věta s `barge` jde do řeči.
 // Skutečný konec řeči zapíše jako `truth`; hovor uloží jako stereo WAV (L = volající, P = Bára).
-// Použití: node tools/ws-client.ts <live|brain|voice> [ticho po Báře, než volající promluví, ms = 3500]
+// Použití: node tools/ws-client.ts <live|live-oai|brain|voice> [ticho po Báře, ms = 3500] [short|long] [model=…&backend=…]
 // (kratší ticho skočí GPT-Live do řeči, když Haiku po překlenutí přemýšlí přes 2 s)
 import '../src/config/data-dir.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,17 +11,20 @@ import WebSocket from 'ws';
 import { frameDbfs } from '../../voice-latency/src/audio/clock.ts';
 import { openJournal } from '../../voice-latency/src/metrics/journal.ts';
 import { settings } from '../src/config/settings.ts';
-import { script } from './script.ts';
+import { sampleName, scriptNamed } from './script.ts';
 import { stereoWav } from './wav-writer.ts';
 
 const FRAME = 640;
 const mode = process.argv[2] ?? 'live';
 const waitMs = Number(process.argv[3] ?? 3_500);
-const call = `local-${mode}-${Date.now()}`;
+const scriptName = process.argv[4] ?? 'short';
+const script = scriptNamed(scriptName);
+const extra = process.argv[5] ? `&${process.argv[5]}` : '';
+const call = `local-${mode}-${scriptName}-${Date.now()}`;
 const journal = openJournal(settings.journalName);
-const samples = script.map((_, index) => readFileSync(join(settings.dataDir, 'samples', `${String(index + 1).padStart(2, '0')}.raw`)));
+const samples = script.map((_, index) => readFileSync(join(settings.dataDir, 'samples', scriptName, sampleName(index))));
 
-const socket = new WebSocket(`ws://${settings.host}:${settings.port}/socket?call=${call}&mode=${mode}`);
+const socket = new WebSocket(`ws://${settings.host}:${settings.port}/socket?call=${call}&mode=${mode}${extra}`);
 let playback = Buffer.alloc(0);
 let closed = false;
 socket.on('message', (data, isBinary) => {
@@ -100,7 +103,8 @@ function finish(): void {
 
 const startedAt = Date.now();
 let tick = 0;
-const hardStop = startedAt + 240_000;
+// Pojistka proti nekonečnému hovoru; dlouhý scénář (13 vět) potřebuje víc než 4 minuty.
+const hardStop = startedAt + Number(process.env.VOICE_CLIENT_MAX_MS ?? 420_000);
 function loop(): void {
   const now = Date.now();
   if (closed || now > hardStop) return finish();

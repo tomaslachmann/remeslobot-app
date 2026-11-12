@@ -1,18 +1,29 @@
 // Přepis Azure Speech-to-Text cs-CZ přes Speech SDK (průběžné rozpoznávání z push streamu L16 16 kHz).
 // recognizing = interim, recognized = konec promluvy (ticho delší než Speech_SegmentationSilenceTimeoutMs).
 // Nápověda slovníku = phrase list (PhraseListGrammar). Offset a délka jsou v tikách po 100 ns.
+// Stejná cesta slouží i pro MAI-Transcribe-2-Streaming: SDK ≥ 1.52 přepne model přes setModel (dokumentace
+// mai-transcribe-2-streaming-speech-sdk). MAI potřebuje resource v regionu, kde model běží (Sweden Central…).
 // Klíč a region se čtou z .env za běhu a nikam se nevypisují.
 import * as sdk from 'microsoft-cognitiveservices-speech-sdk';
-import { secret } from '../../config/env.ts';
+import { secret, type SecretName } from '../../config/env.ts';
 import type { TranscriberFactory, TranscriptEvent } from '../transcriber.ts';
 
 const TICKS_PER_SECOND = 10_000_000;
 
-export const azureStt: TranscriberFactory = {
-  name: 'azure',
+export type AzureSttVariant = {
+  readonly name: string;
+  readonly key: SecretName;
+  readonly region: SecretName;
+  /** Bez modelu jede výchozí model Azure Speech pro cs-CZ. */
+  readonly model?: string;
+};
+
+export const azureStt = (variant: AzureSttVariant): TranscriberFactory => ({
+  name: variant.name,
   open(handlers, options) {
-    const config = sdk.SpeechConfig.fromSubscription(secret('AZURE_SPEECH_KEY'), secret('AZURE_SPEECH_REGION'));
+    const config = sdk.SpeechConfig.fromSubscription(secret(variant.key), secret(variant.region));
     config.speechRecognitionLanguage = 'cs-CZ';
+    if (variant.model !== undefined) config.setModel(variant.model);
     config.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, String(Math.max(100, options.endpointingMs)));
     const stream = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(16_000, 16, 1));
     const recognizer = new sdk.SpeechRecognizer(config, sdk.AudioConfig.fromStreamInput(stream));
@@ -37,9 +48,9 @@ export const azureStt: TranscriberFactory = {
     recognizer.speechStartDetected = (_sender, args) => handlers.note('stt_speech_started', { audio_at: args.offset / TICKS_PER_SECOND });
     recognizer.sessionStarted = (_sender, args) => handlers.note('stt_open', { session: args.sessionId });
     recognizer.canceled = (_sender, args) => {
-      if (args.reason === sdk.CancellationReason.Error) handlers.failed(`Azure STT: ${args.errorCode} ${args.errorDetails.slice(0, 200)}`);
+      if (args.reason === sdk.CancellationReason.Error) handlers.failed(`${variant.name} STT: ${args.errorCode} ${args.errorDetails.slice(0, 200)}`);
     };
-    recognizer.startContinuousRecognitionAsync(undefined, (error) => handlers.failed(`Azure STT start: ${error}`));
+    recognizer.startContinuousRecognitionAsync(undefined, (error) => handlers.failed(`${variant.name} STT start: ${error}`));
 
     return {
       send(audio) {
@@ -54,4 +65,4 @@ export const azureStt: TranscriberFactory = {
       },
     };
   },
-};
+});

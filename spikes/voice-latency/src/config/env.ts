@@ -10,6 +10,8 @@ export type SecretName =
   | 'ANTHROPIC_API_KEY'
   | 'AZURE_SPEECH_KEY'
   | 'AZURE_SPEECH_REGION'
+  | 'AZURE_MAI_SPEECH_KEY'
+  | 'AZURE_MAI_SPEECH_REGION'
   | 'OPENAI_API_KEY';
 
 const DEFAULT_ENV_FILE = '/Users/tomaslachmann/Desktop/work/Personal/Standaweb/apps/api/.env';

@@ -6,7 +6,8 @@ import { textBrainInstructions } from '../../backend/output-prompt.ts';
 import { brainNamed } from '../../brains/brain.ts';
 import { profileInstructions } from '../../callers/profile-prompt.ts';
 import { speechRate } from '../../speech/azure/rate.ts';
-import { speechChannel, type SpeechWriter } from '../../speech/azure/speech-writer.ts';
+import { azureVoice } from '../../speech/azure/azure-voice.ts';
+import type { SpeechWriter } from '../../speech/azure/speech-writer.ts';
 import { toolsFor } from '../../tools/registry.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../mode.ts';
 import { turnSource } from './turns/turn-source.ts';
@@ -17,7 +18,7 @@ const LABEL = 'model';
 function openPipeline(context: CallContext): ModeSession {
   const { call, journal, outbound } = context;
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: NAME, ...data });
-  const channel = speechChannel(context.option('azure'), { enqueue: (pcm) => outbound.enqueue(pcm, LABEL), log, rate: speechRate(context.option('rate')) });
+  const channel = azureVoice(context.option, { enqueue: (pcm) => outbound.enqueue(pcm, LABEL), log });
   const brainName = context.option('brain') ?? 'haiku';
   const brain = brainNamed(brainName, {
     system: `${textBrainInstructions(context.option('prompt'))}${profileInstructions(context.profile)}`,

@@ -6,18 +6,18 @@ import type { IncomingMessage } from 'node:http';
 import { Agent, request } from 'node:https';
 import { secret } from '../../../../voice-latency/src/config/env.ts';
 
-export type RestSynthesis = { text: string; voice: string; rate: string; signal: AbortSignal };
+export type RestSynthesis = { text: string; voice: string; rate: string; silence?: string; signal: AbortSignal };
 
 const agent = new Agent({ keepAlive: true, keepAliveMsecs: 10_000, maxSockets: 4 });
 
 const escapeXml = (text: string) =>
   text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
 
-/** SSML pro český text s tempem; vícejazyčný hlas jiného jazyka dostane <lang xml:lang="cs-CZ">. */
-export function ssml(text: string, voice: string, rate: string): string {
+/** SSML pro český text s tempem a tichem (silence.ts); vícejazyčný hlas jiného jazyka dostane <lang xml:lang="cs-CZ">. */
+export function ssml(text: string, voice: string, rate: string, silence = ''): string {
   const spoken = `<prosody rate="${escapeXml(rate)}">${escapeXml(text)}</prosody>`;
   const body = voice.startsWith('cs-CZ-') ? spoken : `<lang xml:lang="cs-CZ">${spoken}</lang>`;
-  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="cs-CZ"><voice name="${escapeXml(voice)}">${body}</voice></speak>`;
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="cs-CZ"><voice name="${escapeXml(voice)}">${silence}${body}</voice></speak>`;
 }
 
 function post(body: string, signal: AbortSignal): Promise<IncomingMessage> {
@@ -44,8 +44,8 @@ function post(body: string, signal: AbortSignal): Promise<IncomingMessage> {
   });
 }
 
-export async function* synthesize({ text, voice, rate, signal }: RestSynthesis): AsyncIterable<Buffer> {
-  const response = await post(ssml(text, voice, rate), signal);
+export async function* synthesize({ text, voice, rate, silence, signal }: RestSynthesis): AsyncIterable<Buffer> {
+  const response = await post(ssml(text, voice, rate, silence), signal);
   if (response.statusCode !== 200) {
     let error = '';
     for await (const chunk of response) error += chunk;

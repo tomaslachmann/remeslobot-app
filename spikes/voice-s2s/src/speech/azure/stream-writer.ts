@@ -7,7 +7,6 @@ import { openStreamingSynthesizer, textStreamRequest } from './speech-sdk.ts';
 import type { SpeechChannel, SpeechDeps, SpeechWriter } from './speech-writer.ts';
 
 export function streamWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel {
-  if (rate !== '+0%') log('tts_rate_ignored', { azure: 'stream', rate });
   let warm: Promise<any> = openStreamingSynthesizer();
   let turn: Promise<void> = Promise.resolve();
   let pending = 0;
@@ -22,6 +21,8 @@ export function streamWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel 
   return {
     begin(responseId): SpeechWriter {
       const request = textStreamRequest();
+      // Tempo jde v požadavku SDK (SpeechSynthesisRequest.rate → `rate` v sekci input v2 WebSocketu).
+      request.rate = rate;
       const buffered: Buffer[] = [];
       let live = false;
       let cancelled = false;
@@ -65,7 +66,7 @@ export function streamWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel 
         all.delete(synthesizer);
         synthesizer?.close();
         const usd = (chars / 1e6) * settings.azureTts.usdPerMillionChars;
-        log('tts', { provider: 'azure', azure: 'stream', response: responseId, chars, first_byte_ms: firstAudioAt && firstWriteAt && firstAudioAt - firstWriteAt, aborted: cancelled, cost_usd: usd });
+        log('tts', { provider: 'azure', azure: 'stream', rate, response: responseId, chars, first_byte_ms: firstAudioAt && firstWriteAt && firstAudioAt - firstWriteAt, aborted: cancelled, cost_usd: usd });
       });
       return {
         write(text) {

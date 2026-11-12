@@ -5,7 +5,7 @@ import { settings } from '../../config/settings.ts';
 import { prewarm, synthesize } from './rest-synth.ts';
 import type { SpeechChannel, SpeechDeps, SpeechWriter } from './speech-writer.ts';
 
-export function sentenceWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel {
+export function sentenceWriter({ enqueue, log, rate, silence }: SpeechDeps): SpeechChannel {
   let chain: Promise<void> = Promise.resolve();
   let pending = 0;
   // TLS handshake k Azure mimo první větu (stejně jako ve voice-latency).
@@ -18,7 +18,7 @@ export function sentenceWriter({ enqueue, log, rate }: SpeechDeps): SpeechChanne
       const startedAt = Date.now();
       let firstByteAt: number | null = null;
       try {
-        for await (const chunk of synthesize({ text: sentence, voice: settings.azureTts.voice, rate, signal })) {
+        for await (const chunk of synthesize({ text: sentence, voice: settings.azureTts.voice, rate, silence, signal })) {
           firstByteAt ??= Date.now();
           if (!signal.aborted) enqueue(chunk);
         }
@@ -27,7 +27,7 @@ export function sentenceWriter({ enqueue, log, rate }: SpeechDeps): SpeechChanne
       } finally {
         pending--;
         const usd = (sentence.length / 1e6) * settings.azureTts.usdPerMillionChars;
-        log('tts', { provider: 'azure', azure: 'sentence', rate, response: responseId, chars: sentence.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, aborted: signal.aborted, cost_usd: usd });
+        log('tts', { provider: 'azure', azure: 'sentence', rate, silence: silence !== '', response: responseId, chars: sentence.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, aborted: signal.aborted, cost_usd: usd });
       }
     });
   }

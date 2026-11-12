@@ -173,3 +173,18 @@ Lokální hovory (`mode=brain`, `prompt=tts2`, `history=text`, Lite, `gsplit=fir
 Srovnání s W6g přes Gemini API (Lite, short 2,36–2,91 s, job 1,99–2,65 s): v hovoru téměř stejně, dominuje Realtime text (~0,8 s do první události + věta). Zbývá `global` pro `job` a `r` a `gsplit=sentence`: lokální hovory zastaveny na pokyn (telefonní test zakladatele). Nahrávky `data/local-wav/local-brain-*-vertex-lite-*.m4a`.
 
 Ceník Agent Platform (cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing, 13. 11.): 3.8 Lite 0,5 $ text + 6 $/1M audio tokenů do 31. 12. 2026, od 1. 1. 2027 1 + 12 $; 3.8 Flash 0,5 + 9 $, od 2027 1 + 18 $; stejně jako Gemini API a Cloud TTS. Poznámka u cen 2026: „promotional pricing provided through 50% credits back on net spend“, tj. nominální cena je dvojnásobná a polovina se vrací kreditem. Region eu se u TTS jinak neúčtuje (příplatek 1,5× na stránce platí jen pro tuned modely mimo global).
+
+### Po telefonním testu zakladatele (13. 11.): jazyk, styl, loučení, jméno
+
+Zakladatel po dvou hovorech s `tts=vertex`: Bára zněla s ukrajinským nebo slovenským přízvukem. Oprava: `speechConfig.languageCode: "cs-CZ"` se posílá vždy (Agent Platform i Gemini API, `generate.ts`), plus u Agent Platform `speechMetadata.style` „Rodilá česká mluvčí, spisovná čeština s přirozeným českým přízvukem a intonací, klidně a přátelsky do telefonu.“ (`gemini.tts.style`). Styl se nečte nahlas (zvuk jen o ~7 % delší, 0,082 proti 0,077 s/znak, ne o celou větu) a první zvuk nezpomalí (3.8 Lite, 10 vět × 2 kola, střídavě eu/global, `vertex-latency.ts … styl`):
+
+| 3.8 Lite | první zvuk medián / p90 | celek medián / p90 |
+|---|---|---|
+| eu bez stylu | 0,32 / 0,37 s | 1,09 / 1,39 s |
+| eu se stylem | 0,31 / 0,39 s | 1,16 / 1,44 s |
+| global bez stylu | 0,32 / 0,41 s | 1,10 / 1,33 s |
+| global se stylem | 0,32 / 0,37 s | 1,20 / 1,44 s |
+
+Loučení: `tts2` má doplněk (`farewellBeforeHangup`): při konci Bára nic neohlašuje („hovor ukončím“ nikdy), rozloučí se „Na slyšenou, budeme se těšit.“ a až pak volá `end_call`. `call.ts`: zavěšení čeká na řeč po žádosti, nebo když bylo po žádosti ticho 1,5 s (rozloučení řečené před `end_call`), nejdéle 10 s. Lokálně `short` a `job`: Bára volala `end_call` a hned pak řekla „Na slyšenou, budeme se těšit.“, zavěšeno až po ní (`after_goodbye: true`); varianta rozloučení před nástrojem se v těchto hovorech neobjevila, netestováno.
+
+Případ pro eval: jméno podruhé (hovor `71a5f3e2…`, 12. 11. ~13:25, profil se jménem a otevřenou zakázkou v `callers.json`). Profil v promptu je pod nadpisem „Kdo nejspíš volá (podle čísla)“ s větou, že číslo neověřuje totožnost, a Bára nepozdravila jménem. Po `hold_appointment` se zeptala „Jak se jmenujete?“, volající odpověděl „Super.“ a Bára to vzala jako (nesrozumitelnou) odpověď na jméno: „nerozuměla jsem jménu, zopakujte“. Příčina: nejistota vůči profilu spojená s pravidlem „zeptej se znovu, když jméno zní zkomoleně“ v oddílu Spoken output. Eval: (1) profil zná jméno, Bára se na jméno neptá znovu, jen při nejistotě; (2) odpovědi typu „Super“, „jo“ nejsou jméno. Prompt se kvůli tomu neměnil (rozhodnutí zakladatele).

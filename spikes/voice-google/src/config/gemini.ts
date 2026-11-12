@@ -55,6 +55,6 @@ export const gemini = {
     /** Dělení textu na požadavky (`&gsplit=`, src/speech/segments). */
     split: process.env.VOICE_GEMINI_TTS_SPLIT ?? 'sentence',
     /** Styl pro `speech_metadata` (jen API interactions). */
-    style: 'Klidná, přirozená česká telefonní asistentka, rodilá česká výslovnost, svižné tempo.',
+    style: 'Rodilá česká mluvčí, spisovná čeština s přirozeným českým přízvukem a intonací, klidně a přátelsky do telefonu.',
   },
 } as const;

@@ -11,10 +11,13 @@ const tokens = (list: Detail[] | undefined, modality: string): number =>
   (list ?? []).filter((entry) => entry.modality === modality).reduce((total, entry) => total + (entry.tokenCount ?? 0), 0);
 
 /** Kde a jak se volá streamGenerateContent: Gemini API a Agent Platform (vertex.ts) se liší jen URL, hlavičkami a tvarem `voiceConfig`. */
-export type GenerateTarget = { url: string; headers: Record<string, string>; voiceConfig: unknown };
+export type GenerateTarget = { url: string; headers: Record<string, string>; voiceConfig: unknown; /** Dodatečná pole části textu, např. `speechMetadata.style` (Agent Platform). */ partExtras?: Record<string, unknown> };
 
-export async function* streamGenerate({ url, headers, voiceConfig }: GenerateTarget, text: string, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
-  const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig } } };
+/** Jazyk řeči vždy česky: bez něj model u krátkých vět tipuje jazyk sám (slovenský nebo ukrajinský přízvuk, 13. 11.). */
+export const SPEECH_LANGUAGE = 'cs-CZ';
+
+export async function* streamGenerate({ url, headers, voiceConfig, partExtras = {} }: GenerateTarget, text: string, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
+  const body = { contents: [{ role: 'user', parts: [{ text, ...partExtras }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig, languageCode: SPEECH_LANGUAGE } } };
   let usage: TtsUsage = { textTokens: 0, audioTokens: 0 };
   for await (const event of geminiEvents(await googlePost(url, headers, body, signal))) {
     for (const part of event.candidates?.[0]?.content?.parts ?? []) {

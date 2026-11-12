@@ -14,10 +14,15 @@ export const audioOutputSection = `\n${languageSection}`;
 const firstSentenceBeforeTools = `
 - Když odpověď potřebuje zápis nebo nástroj, nejdřív řekni krátkou větu k věci (např. „Dobře, rozumím.“), pak volej nástroj. Zápis neohlašuj, ale nečekej s první větou na nástroj.`;
 
+// Loučení (13. 11., zakladatel po telefonu): „Dobře, hovor ukončím“ před zavěšením znělo divně. Bára nic neohlašuje,
+// rozloučí se jako člověk („Na slyšenou, budeme se těšit.“) a teprve potom volá end_call.
+const farewellBeforeHangup = `
+- Když hovor končí, nic neohlašuj („Dobře, hovor ukončím…“ nikdy). Rozluč se přirozeně, jako se loučí člověk do telefonu, třeba „Na slyšenou, budeme se těšit.“, a až pak zavolej end_call.`;
+
 const textSections: Record<string, string> = {
   default: `\n${languageSection}${textOutputPreamble}`,
   tts: `\n${spokenOutputSection}`,
-  tts2: `\n${spokenOutputSection}${firstSentenceBeforeTools}`,
+  tts2: `\n${spokenOutputSection}${firstSentenceBeforeTools}${farewellBeforeHangup}`,
 };
 
 export function textOutputSection(name: string | null): string {

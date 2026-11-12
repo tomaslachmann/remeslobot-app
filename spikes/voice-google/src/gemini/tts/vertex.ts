@@ -17,9 +17,9 @@ const target = async (region: string, model: string) => {
   };
 };
 
-export const vertexStream: TtsStream = async function* ({ model, voice, text, region }, signal) {
+export const vertexStream: TtsStream = async function* ({ model, voice, text, style, region }, signal) {
   const { url, headers } = await target(region ?? DEFAULT_REGION, model);
-  return yield* streamGenerate({ url, headers, voiceConfig: { voice } }, text, signal);
+  return yield* streamGenerate({ url, headers, voiceConfig: { voice }, ...(style === null ? {} : { partExtras: { speechMetadata: { style } } }) }, text, signal);
 };
 
 /** Zahřátí spojení a tokenu mimo první větu: token + HEAD na host regionu. */

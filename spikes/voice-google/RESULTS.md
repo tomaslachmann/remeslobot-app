@@ -100,17 +100,26 @@ Pravidlo v `toolRules` (s2s `src/backend/prompt.ts`, platí pro všechny režimy
 - Obsah: výchozí prompt čte nahlas ohlášení úkonů („Hovor ukončím a rozloučím se.“, „Ukončím hovor.“, „Zapíšu vaše číslo a pak hovor ukončím.“, „Hned to zapíšu jako poptávku.“), data píše číslicemi („čtvrtek 19. listopadu“) a jednou mužský rod („abych to měl správně“). S `tts2` je ohlášení méně (jedno „Dobře, hovor ukončím a rozloučím se.“), data slovy, telefon po číslicích. Opakování slov je vada Gemini TTS, Vlasta zlomky nedoplňuje; u Vlasty dělení „20.“ | „listopadu“ dává jen pauzu uprostřed data, kterou zápis slovy odstraní.
 - Nahrávky (s2s `data/local-wav/`): `local-brain-job-1794485502972-vlasta-vychozi.m4a`, `local-brain-r-1794485637584-vlasta-vychozi.m4a`, `local-brain-job-1794485271742-vlasta-prompt-tts2-silence.m4a`, `local-brain-r-1794485384826-vlasta-prompt-tts2-silence.m4a`.
 
-## Cloud TTS (13. 11., zastaveno na autentizaci)
+## Cloud TTS (13. 11.)
 
-Klient `src/cloud-tts/` (REST `texttospeech.googleapis.com/v1/text:synthesize`, klíč v hlavičce `x-goog-api-key`) je hotový, ale **každé volání vrací HTTP 401**:
-`API keys are not supported by this API. Expected OAuth2 access token or other authentication credentials that assert a principal` (`CREDENTIALS_MISSING`; stejně `v1/voices`, `v1beta1`, Chirp i Gemini model). Cloud TTS API klíče nepřijímá, chce OAuth2 token / servisní účet (Gemini TTS navíc `aiplatform.endpoints.predict`). Nic se neobcházelo, žádné testy Ř ani latence nepoběžely, útrata 0 $.
+Klient `src/cloud-tts/` (REST `texttospeech.googleapis.com/v1/text:synthesize`, unary). Klíč API Cloud TTS nepřijímá (HTTP 401 „API keys are not supported by this API“, i `v1beta1`), proto servisní účet: JWT RS256 přes `node:crypto` → access token (`auth.ts`), `Authorization: Bearer` + `x-goog-user-project`. Poslech: `data/cloud-tts/cloud-tts.m4a` (16 hlasů Chirp 3 HD × 4 věty, před každým jméno přes `say`, na konci uložené Gemini 3.8 Kore věta s Ř). Měření `tools/cloud-tts/latency.ts`. Streaming (`StreamingSynthesize`) je jen gRPC, bez nových balíčků nejde; první bajt je u unárního REST skoro celá syntéza.
 
-Ceny a limity (cloud.google.com/text-to-speech/pricing, docs/gemini-tts, docs/chirp3-hd, quotas; 13. 11. 2026; 1 min řeči ≈ 840 znaků, 1500 audio tokenů):
+Výsledek ověření: **Gemini 3.8 Flash / Flash-Lite TTS přes Cloud TTS nejde** (HTTP 400 `The model 'gemini-3.8-flash-tts' is not supported`, i s příponou `-preview`), ač jsou na ceníku. **Gemini 2.5 Flash, 2.5 Flash-Lite preview a 3.1 Flash preview** vrací HTTP 403: `Agent Platform API has not been used in project 599638346010 before or it is disabled` (Vertex AI API `aiplatform.googleapis.com` není v projektu zapnuté; zapnout musí zakladatel). Zatím neměřeno.
 
-| Varianta | Cena | $/min řeči | Limity |
-|---|---|---|---|
-| Chirp 3 HD cs-CZ (`cs-CZ-Chirp3-HD-<hlas>`, 30 hlasů vč. Kore, Aoede, Leda, Zephyr, Charon, Puck) | 30 $/1M znaků, 1M znaků zdarma měsíčně | 0,025 | 200 req/min, 100 souběžných streamů (jen gRPC), vstup 5000 B; pauzy a vlastní výslovnost pro cs-CZ ne |
-| Gemini 2.5 Flash / Flash-Lite preview TTS | 0,5 $ text + 10 $/1M audio tokenů, bez free tieru | ~0,015 | 150 req/min; text a prompt každý ≤ 4000 B |
-| Gemini 3.1 Flash TTS preview | 1 $ + 20 $/1M | ~0,030 | dynamické limity; cs-CZ preview |
-| Gemini 2.5 Pro TTS | 1 $ + 20 $/1M | ~0,030 | 125 req/min |
-| Gemini 3.8 Flash / Lite TTS (Preview) | do 31. 12. 2026 0,5 + 9 / 6 $, od 1. 1. 2027 1 + 18 / 12 $ | 0,014 / 0,009 (2027 ×2) | na ceníku Cloud TTS je, dokumentace Gemini TTS ho přes Cloud TTS API neuvádí; neověřeno |
+| Varianta | Ř | 1. bajt medián / p90 | $/min řeči | Limity |
+|---|---|---|---|---|
+| Chirp 3 HD cs-CZ Kore (`cs-CZ-Chirp3-HD-Kore`) | k poslechu | 0,46 / 0,54 s (celek 0,50 / 0,58 s, 10 vět) | 0,025 (30 $/1M znaků; 1M znaků zdarma měsíčně) | 200 req/min, 100 streamů (gRPC), vstup 5000 B, bez pauz a vlastní výslovnosti pro cs-CZ |
+| Chirp 3 HD ostatní hlasy (Aoede, Leda, Zephyr, Charon, Puck + 10 ženských) | k poslechu | stejný model, neměřeno zvlášť | 0,025 | jako výše |
+| Wavenet cs-CZ-B (ženský, ze seznamu hlasů) | k poslechu | 0,24 / 0,30 s | 0,0034 (4 $/1M znaků; 4M zdarma měsíčně) | |
+| Standard cs-CZ-B (ženský) | k poslechu | 0,31 / 0,53 s | 0,0034 | |
+| Gemini 2.5 Flash TTS (Kore) | blokováno 403 | – | ~0,015 (0,5 $ + 10 $/1M tokenů) | 150 req/min |
+| Gemini 2.5 Flash-Lite preview TTS | blokováno 403 | – | ~0,015 | |
+| Gemini 3.1 Flash TTS preview | blokováno 403 | – | ~0,030 (1 $ + 20 $) | dynamické |
+| Gemini 3.8 Flash / Lite | neplatný model v Cloud TTS (400) | – | 0,014 / 0,009 (2027 ×2) | jen přes Gemini API: 10 req/min a 100/den na Tier 1 |
+| (dříve) Gemini 3.8 Lite / Flash přes Gemini API, Azure Vlasta | – | 0,53 / 0,62 s, Vlasta 0,22 s | 0,0091 / 0,0136, Vlasta 0,0112 | |
+
+Chirp Kore vs. Gemini 3.8 Kore na první větě: 5,20 s proti 5,48 s (Lite) a 5,60 s (Flash), tj. Chirp je o 5 až 7 % rychlejší; na 10 větách Báry 13,5 znaku/s (Gemini ~14). Jestli zní stejně, musí poslechnout zakladatel.
+
+Ceny (cloud.google.com/text-to-speech/pricing, 13. 11. 2026; 1 min ≈ 840 znaků ≈ 1500 audio tokenů): Chirp 3 HD 30 $/1M znaků, 1M zdarma měsíčně; Gemini 2.5 Flash/Flash-Lite 0,5 $ text + 10 $/1M audio; 3.1 Flash a 2.5 Pro 1 $ + 20 $; 3.8 Flash 0,5 + 9 $ do 31. 12. 2026, pak 1 + 18 $; 3.8 Lite 0,5 + 6 $, pak 1 + 12 $; Gemini TTS bez free tieru. Kvóty: docs.cloud.google.com/text-to-speech/quotas.
+Seznam hlasů (`GET v1|v1beta1/voices?languageCode=cs-CZ`, `tools/cloud-tts/voices.ts`): 32 hlasů, tedy 30 Chirp3-HD (14 ženských, 16 mužských), `cs-CZ-Standard-B` a `cs-CZ-Wavenet-B`; v1 i v1beta1 stejně, žádné pole `modelName` ani Gemini. Bez filtru 2066 hlasů v 63 jazycích. Chirp-HD, Neural2, Studio, Polyglot pro cs-CZ nejsou. Poslech obsahuje i Wavenet B a Standard B.
+Útrata testu: ~12 000 znaků (Chirp, Wavenet, Standard), v rámci free tieru 0 $ (nominálně ~0,3 $).

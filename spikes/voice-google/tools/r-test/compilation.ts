@@ -9,7 +9,7 @@ import { readPcm, silence, writePcm } from '../../src/audio/ffmpeg.ts';
 const run = promisify(execFile);
 const GAP_S = 0.6;
 
-async function sayName(text: string, rate: number): Promise<Buffer> {
+export async function sayName(text: string, rate: number): Promise<Buffer> {
   const dir = mkdtempSync(join(tmpdir(), 'bara-name-'));
   try {
     const file = join(dir, 'name.aiff');

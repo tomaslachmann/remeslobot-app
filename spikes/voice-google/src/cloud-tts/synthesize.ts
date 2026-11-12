@@ -1,6 +1,6 @@
 // Klient Google Cloud Text-to-Speech (REST `text:synthesize`, unary). Streaming `StreamingSynthesize` je jen gRPC,
 // bez nových balíčků nejde. Odpověď je JSON s base64 zvukem; LINEAR16 přijde jako WAV, hlavičku odřízneme.
-import { cloudTtsKey } from './key.ts';
+import { accessToken, cloudProjectId } from './auth.ts';
 
 const BASE = 'https://texttospeech.googleapis.com/v1';
 
@@ -48,8 +48,9 @@ export async function cloudSynthesize(request: CloudTtsRequest): Promise<CloudTt
     voice: { languageCode: request.languageCode ?? 'cs-CZ', name: request.voice, ...(request.model === undefined ? {} : { modelName: request.model }) },
     audioConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: rate, ...(request.speakingRate === undefined ? {} : { speakingRate: request.speakingRate }) },
   };
+  const authorization = `Bearer ${await accessToken()}`;
   const start = Date.now();
-  const response = await fetch(`${BASE}/text:synthesize`, { method: 'POST', headers: { 'x-goog-api-key': cloudTtsKey(), 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetch(`${BASE}/text:synthesize`, { method: 'POST', headers: { authorization, 'x-goog-user-project': cloudProjectId(), 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const firstByteMs = Date.now() - start;
   const text = await response.text();
   const totalMs = Date.now() - start;

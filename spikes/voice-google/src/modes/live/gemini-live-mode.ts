@@ -15,6 +15,8 @@ import { usageCostUsd } from '../../gemini/usage.ts';
 
 const NAME = 'gemini';
 const LABEL = 'model';
+const RETRIES = 3;
+const RETRY_MS = 2_000;
 
 function open(context: CallContext): ModeSession {
   const { call, journal, outbound } = context;
@@ -33,19 +35,27 @@ function open(context: CallContext): ModeSession {
     inputAudioTranscription: {},
     outputAudioTranscription: {},
   });
-  const socket = new LiveSocket(setup, {
-    ready() {
-      log('gemini_open', { model, voice: gemini.voice, profile: context.profile !== null, instructions_chars: instructions.length, barge: context.option('barge') ?? 'own' });
-    },
-    message: (message, at) => handle(message, at),
-    closed: (code, reason) => log('gemini_closed', { code, reason }),
-    failed: (reason) => log('gemini_error', { reason }),
-  });
-  // Pozdrav říká model (`greet=model`): pokyn jako text hned po setupu (čeká ve frontě na setupComplete).
-  if (context.option('greet') === 'model') {
-    socket.send({ realtimeInput: { text: greetingInstructions(context.profile).trim() } });
-    log('greeting_requested', { profile: context.profile !== null });
-  }
+  let ready = false;
+  let closing = false;
+  // Free Tier občas odmítne session hned po setupu (1011 „Resource has been exhausted“): zkusit znovu.
+  const connect = (attempt: number): LiveSocket =>
+    new LiveSocket(setup, {
+      ready() {
+        ready = true;
+        log('gemini_open', { model, voice: gemini.voice, profile: context.profile !== null, instructions_chars: instructions.length, barge: context.option('barge') ?? 'own', attempt });
+        // Pozdrav říká model (`greet=model`): pokyn jako text hned po setupu.
+        if (context.option('greet') !== 'model') return;
+        socket.send({ realtimeInput: { text: greetingInstructions(context.profile).trim() } });
+        log('greeting_requested', { profile: context.profile !== null });
+      },
+      message: (message, at) => handle(message, at),
+      closed(code, reason) {
+        log('gemini_closed', { code, reason, attempt });
+        if (!ready && !closing && code === 1011 && attempt < RETRIES) setTimeout(() => (socket = connect(attempt + 1)), RETRY_MS);
+      },
+      failed: (reason) => log('gemini_error', { reason }),
+    });
+  let socket = connect(1);
 
   function endTurn(reason: string): void {
     if (callerText.trim() !== '') log('transcript_in', { text: callerText.trim() });
@@ -102,6 +112,7 @@ function open(context: CallContext): ModeSession {
       log('barge_flush', { at, by: 'detector', dropped_ms: droppedMs });
     },
     close() {
+      closing = true;
       endTurn('close');
       socket.close();
     },

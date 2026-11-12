@@ -18,7 +18,7 @@ mkdirSync(dir, { recursive: true });
 
 type Speak = (model: string, voice: string) => Promise<{ pcm: Buffer; usd: number; transcript?: string }>;
 const groups: Record<string, { models: string[]; speak: Speak }> = {
-  live: { models: Object.keys(gemini.livePrices), speak: (model, voice) => liveSay(model, voice, SENTENCE, gemini.liveThinking[model] === undefined ? 0 : 15_000) },
+  live: { models: Object.keys(gemini.livePrices), speak: (model, voice) => liveSay(model, voice, SENTENCE) },
   tts: { models: Object.keys(gemini.ttsModels), speak: (model, voice) => synthesize(model, voice, SENTENCE, STYLE) },
 };
 

@@ -1,0 +1,28 @@
+// Gemini TTS přes streamGenerateContent?alt=sse: kousky `candidates[0].content.parts[].inlineData` (L16 24 kHz),
+// usage v `usageMetadata` (candidatesTokensDetails). Styl jde jako systemInstruction, ne do textu (ten by četl).
+import { gemini } from '../../config/gemini.ts';
+import { geminiKey } from '../key.ts';
+import { geminiEvents, geminiPost } from '../sse.ts';
+import type { TtsRequest, TtsUsage } from './tts-api.ts';
+
+type Detail = { modality?: string; tokenCount?: number };
+const tokens = (list: Detail[] | undefined, modality: string): number =>
+  (list ?? []).filter((entry) => entry.modality === modality).reduce((total, entry) => total + (entry.tokenCount ?? 0), 0);
+
+export async function* generateStream({ model, voice, text, style }: TtsRequest, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
+  const body = {
+    ...(style === null ? {} : { systemInstruction: { parts: [{ text: style }] } }),
+    contents: [{ role: 'user', parts: [{ text }] }],
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+  };
+  let usage: TtsUsage = { textTokens: 0, audioTokens: 0 };
+  const url = `${gemini.restBase}/models/${model}:streamGenerateContent?alt=sse`;
+  for await (const event of geminiEvents(await geminiPost(url, geminiKey(), body, signal))) {
+    for (const part of event.candidates?.[0]?.content?.parts ?? []) {
+      if (typeof part.inlineData?.data === 'string') yield Buffer.from(part.inlineData.data, 'base64');
+    }
+    const meta = event.usageMetadata;
+    if (meta !== undefined) usage = { textTokens: tokens(meta.promptTokensDetails, 'TEXT'), audioTokens: tokens(meta.candidatesTokensDetails, 'AUDIO') };
+  }
+  return usage;
+}

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { settings } from '../../voice-s2s/src/config/settings.ts';
 import { writePcm } from '../src/audio/ffmpeg.ts';
 import { gemini, GEMINI_VOICES } from '../src/config/gemini.ts';
-import { synthesize } from '../src/gemini/tts.ts';
+import { ttsCostUsd, ttsStream } from '../src/gemini/tts/tts-api.ts';
 import { writeCompilation } from './r-test/compilation.ts';
 import { liveSay } from './r-test/live-say.ts';
 
@@ -19,8 +19,17 @@ mkdirSync(dir, { recursive: true });
 type Speak = (model: string, voice: string) => Promise<{ pcm: Buffer; usd: number; transcript?: string }>;
 const groups: Record<string, { models: string[]; speak: Speak }> = {
   live: { models: Object.keys(gemini.livePrices), speak: (model, voice) => liveSay(model, voice, SENTENCE) },
-  tts: { models: Object.keys(gemini.ttsModels), speak: (model, voice) => synthesize(model, voice, SENTENCE, STYLE) },
+  tts: { models: Object.keys(gemini.ttsModels), speak: (model, voice) => synthesize(model, voice) },
 };
+
+/** Celá věta přes Interactions API (styl v anotaci, model ho nečte nahlas). */
+async function synthesize(model: string, voice: string): Promise<{ pcm: Buffer; usd: number }> {
+  const chunks: Buffer[] = [];
+  const stream = ttsStream('interactions')({ model, voice, text: SENTENCE, style: STYLE });
+  let step = await stream.next();
+  for (; !step.done; step = await stream.next()) chunks.push(step.value);
+  return { pcm: Buffer.concat(chunks), usd: ttsCostUsd(model, step.value) };
+}
 
 async function withRetry<T>(work: () => Promise<T>, attempts = 4): Promise<T> {
   for (let attempt = 1; ; attempt++) {

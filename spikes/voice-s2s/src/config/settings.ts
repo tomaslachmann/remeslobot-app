@@ -77,7 +77,7 @@ export const settings = {
     transcriptionUsdPerMinute: 0.0045,
   },
   /** Hybrid `tts=azure`: hlas a cena Azure Neural TTS (S0 pay-as-you-go, $15 za 1M znaků, odhad z 11. 11.). */
-  azureTts: { voice: process.env.VOICE_AZURE_VOICE ?? 'cs-CZ-VlastaNeural', usdPerMillionChars: 15 },
+  azureTts: { voice: process.env.VOICE_AZURE_VOICE ?? 'cs-CZ-VlastaNeural', rate: '+15%', usdPerMillionChars: 15 },
   /**
    * Mozky pipeline přes Anthropic: ceny za 1M tokenů z apps/api/config/ai.php (zápis do cache 5 min) a
    * nejmenší přemýšlení podle ThinkingModes.php (Sonnet 5.5 `disabled` odmítá, nejméně `between_tools`).

@@ -5,6 +5,7 @@
 import { realtimeBrainInstructions, textOutputPreamble } from '../../backend/prompt.ts';
 import { brainNamed } from '../../brains/brain.ts';
 import { profileInstructions } from '../../callers/profile-prompt.ts';
+import { speechRate } from '../../speech/azure/rate.ts';
 import { speechChannel, type SpeechWriter } from '../../speech/azure/speech-writer.ts';
 import { toolsFor } from '../../tools/registry.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../mode.ts';
@@ -16,7 +17,7 @@ const LABEL = 'model';
 function openPipeline(context: CallContext): ModeSession {
   const { call, journal, outbound } = context;
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: NAME, ...data });
-  const channel = speechChannel(context.option('azure'), { enqueue: (pcm) => outbound.enqueue(pcm, LABEL), log });
+  const channel = speechChannel(context.option('azure'), { enqueue: (pcm) => outbound.enqueue(pcm, LABEL), log, rate: speechRate(context.option('rate')) });
   const brainName = context.option('brain') ?? 'haiku';
   const brain = brainNamed(brainName, {
     system: `${realtimeBrainInstructions}${textOutputPreamble}${profileInstructions(context.profile)}`,
@@ -74,7 +75,7 @@ function openPipeline(context: CallContext): ModeSession {
     turn: (text, id, at) => void answer(text, id, at),
     log,
   });
-  log('openai_open', { profile: context.profile !== null, brain: brainName, model: brain.model, effort: context.option('effort'), azure: context.option('azure') ?? 'sentence', stt: context.option('stt') ?? 'gpt-transcribe' });
+  log('openai_open', { profile: context.profile !== null, brain: brainName, model: brain.model, effort: context.option('effort'), azure: context.option('azure') ?? 'sentence', rate: speechRate(context.option('rate')), stt: context.option('stt') ?? 'gpt-transcribe' });
 
   return {
     audio: (frame) => source.audio(frame),

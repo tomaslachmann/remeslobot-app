@@ -1,15 +1,15 @@
 // `azure=sentence`: delty se skládají do vět (SentenceChunker z voice-latency) a každá věta jde
-// samostatným REST požadavkem na Azure TTS (azureSynth z voice-latency, raw 16 kHz). Věty jdou po sobě.
+// samostatným REST požadavkem na Azure TTS (SSML s tempem `?rate=`, rest-synth.ts, raw 16 kHz). Věty jdou po sobě.
 import { SentenceChunker } from '../../../../voice-latency/src/reply/model/sentences.ts';
-import { azureSynth } from '../../../../voice-latency/src/speech/socket/azure-synth.ts';
 import { settings } from '../../config/settings.ts';
+import { prewarm, synthesize } from './rest-synth.ts';
 import type { SpeechChannel, SpeechDeps, SpeechWriter } from './speech-writer.ts';
 
-export function sentenceWriter({ enqueue, log }: SpeechDeps): SpeechChannel {
+export function sentenceWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel {
   let chain: Promise<void> = Promise.resolve();
   let pending = 0;
   // TLS handshake k Azure mimo první větu (stejně jako ve voice-latency).
-  void azureSynth.prewarm?.().catch((error: Error) => log('tts_prewarm_failed', { reason: error.message }));
+  void prewarm().catch((error: Error) => log('tts_prewarm_failed', { reason: error.message }));
 
   function speak(sentence: string, responseId: string, signal: AbortSignal): void {
     pending++;
@@ -18,7 +18,7 @@ export function sentenceWriter({ enqueue, log }: SpeechDeps): SpeechChannel {
       const startedAt = Date.now();
       let firstByteAt: number | null = null;
       try {
-        for await (const chunk of azureSynth.stream(sentence, { voice: settings.azureTts.voice, signal })) {
+        for await (const chunk of synthesize({ text: sentence, voice: settings.azureTts.voice, rate, signal })) {
           firstByteAt ??= Date.now();
           if (!signal.aborted) enqueue(chunk);
         }
@@ -27,7 +27,7 @@ export function sentenceWriter({ enqueue, log }: SpeechDeps): SpeechChannel {
       } finally {
         pending--;
         const usd = (sentence.length / 1e6) * settings.azureTts.usdPerMillionChars;
-        log('tts', { provider: 'azure', azure: 'sentence', response: responseId, chars: sentence.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, aborted: signal.aborted, cost_usd: usd });
+        log('tts', { provider: 'azure', azure: 'sentence', rate, response: responseId, chars: sentence.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, aborted: signal.aborted, cost_usd: usd });
       }
     });
   }

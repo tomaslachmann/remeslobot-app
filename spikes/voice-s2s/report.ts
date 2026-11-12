@@ -30,6 +30,7 @@ const data: CallData[] = [...calls]
 const metrics: { label: string; of(turn: Turn): number | null }[] = [
   { label: 'konec řeči → první událost odpovědi', of: (turn) => turn.firstEventMs },
   { label: 'konec řeči → první zvuk Báry (cokoli)', of: (turn) => turn.firstSoundMs },
+  { label: '  … jen výměny s voláním nástroje', of: (turn) => (turn.toolCalled ? turn.firstSoundMs : null) },
   { label: 'konec řeči → překlenutí (GPT-Live)', of: (turn) => turn.firstBridgeMs },
   { label: 'konec řeči → obsah od mozku', of: (turn) => turn.firstContentMs },
   { label: 'konec řeči → GPT-Live mluví sám (self)', of: (turn) => turn.firstSelfMs },

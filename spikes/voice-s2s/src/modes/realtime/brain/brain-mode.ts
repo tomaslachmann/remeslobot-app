@@ -5,22 +5,25 @@ import { realtimeBrainInstructions } from '../../../backend/prompt.ts';
 import { Transcript } from '../../../backend/transcript.ts';
 import { settings } from '../../../config/settings.ts';
 import { realtimeTools } from '../../../tools/openai-format.ts';
-import { parseArguments, runTool } from '../../../tools/registry.ts';
+import { parseArguments, runTool, toolsFor } from '../../../tools/registry.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
+import { historyStrategy } from '../history/history.ts';
 import { openRealtime, type RealtimeVariant } from '../realtime-session.ts';
 
 function open(context: CallContext): ModeSession {
   const transcript = new Transcript();
+  const history = historyStrategy(context.option('history'));
   const variant: RealtimeVariant = {
     name: 'brain',
     label: 'model',
     createResponse: true,
     session: () => ({
       instructions: realtimeBrainInstructions,
-      tools: realtimeTools(),
+      tools: realtimeTools(toolsFor(context.option('tools'))),
       tool_choice: 'auto',
       reasoning: { effort: settings.realtime.reasoningEffort },
     }),
+    observe: (event, session) => history.observe(event, session),
     transcribed: (text) => transcript.addTurn('caller', text),
     spoken: (text) => transcript.addTurn('bara', text),
     responseDone(response, _at, session) {

@@ -1,5 +1,6 @@
 // Scénáře lokálního testu: věty volajícího pro `say -v Zuzana`. `barge` = větu pustit 1 s poté,
-// co Bára začne odpovídat na předchozí (test skákání do řeči). `long` (13 výměn) měří růst kontextu a cache.
+// co Bára začne odpovídat na předchozí (test skákání do řeči). `long` (13 výměn) měří růst kontextu a cache,
+// `job` úpravu vlastní zakázky.
 export type ScriptLine = { text: string; barge?: true };
 
 const short: readonly ScriptLine[] = [
@@ -28,7 +29,17 @@ const long: readonly ScriptLine[] = [
   { text: 'Dobře, děkuju moc, na shledanou.' },
 ];
 
-export const scripts: Record<string, readonly ScriptLine[]> = { short, long };
+/** Úprava vlastní zakázky (profil podle čísla, sada nástrojů `customer`, pozdrav modelem). Návod i pro hovor. */
+const job: readonly ScriptLine[] = [
+  { text: 'Dobrý den, tady Lakatoš.' },
+  { text: 'Potřeboval bych přesunout to zaměření na příští týden.' },
+  { text: 'Tak třeba to úterý dopoledne.' },
+  { text: 'Můžete tam připsat, že chci tmavší dub?' },
+  { text: 'A šlo by to o tisícovku levněji?' },
+  { text: 'Dobře, děkuju, na shledanou.' },
+];
+
+export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job };
 
 export function scriptNamed(name: string): readonly ScriptLine[] {
   const script = scripts[name];

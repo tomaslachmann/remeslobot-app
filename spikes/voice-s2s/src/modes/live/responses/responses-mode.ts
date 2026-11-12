@@ -7,7 +7,7 @@
 import { responsesBackendPrompt } from '../../../backend/prompt.ts';
 import { settings } from '../../../config/settings.ts';
 import type { ServerEvent } from '../../../openai/event-socket.ts';
-import { parseArguments, runTool } from '../../../tools/registry.ts';
+import { parseArguments, runTool, toolsFor } from '../../../tools/registry.ts';
 import { responsesTools } from '../../../tools/openai-format.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
 import { profileInstructions } from '../../../callers/profile-prompt.ts';
@@ -116,7 +116,7 @@ export function responsesMode(): VoiceMode {
             responses: {
               model,
               instructions: `${responsesBackendPrompt}${profileInstructions(context.profile)}`,
-              tools: responsesTools(),
+              tools: responsesTools(toolsFor(context.option('tools'))),
               tool_choice: 'auto',
               parallel_tool_calls: false,
               reasoning: { effort: settings.responsesBackend.reasoningEffort },

@@ -26,6 +26,8 @@ export type RealtimeVariant = {
   transcribed?(text: string, itemId: string, at: number, session: RealtimeSession): void;
   spoken?(text: string, responseId: string, at: number, session: RealtimeSession): void;
   responseDone?(response: any, at: number, session: RealtimeSession): void;
+  /** Každá událost Realtime ještě před zpracováním (např. správa historie). */
+  observe?(event: ServerEvent, session: RealtimeSession): void;
 };
 
 const modelOf = (option: OptionOf) => option('model') ?? settings.realtime.model;
@@ -95,6 +97,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   }
 
   function handle(event: ServerEvent, at: number): void {
+    variant.observe?.(event, session);
     switch (event.type) {
       case 'response.output_audio.delta': {
         const pcm = downsample.push(Buffer.from(String(event.delta), 'base64'));

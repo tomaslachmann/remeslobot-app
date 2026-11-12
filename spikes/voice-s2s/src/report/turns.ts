@@ -14,6 +14,8 @@ export type Turn = {
   firstSelfMs: number | null;
   /** První událost odpovědi od OpenAI (Realtime `response.created`, GPT-Live první text Báry). */
   firstEventMs: number | null;
+  /** Na promluvu Bára volala nástroj (time to first audio u nástrojů zvlášť). */
+  toolCalled: boolean;
 };
 
 /** Značky zvuku s obsahem od mozku (Haiku přes GPT-Live, Realtime sám, Realtime doslova po Haiku). */
@@ -52,6 +54,7 @@ export function segmentsOf(rows: readonly Row[]): Segment[] {
 export function turnsOf(rows: readonly Row[]): Turn[] {
   const segments = segmentsOf(rows);
   const utterances = utterancesOf(rows, segments);
+  const toolCalls = rows.filter((row) => row.type === 'tool_call').map((row) => row.at);
   const events = rows.filter((row) => RESPONSE_EVENTS.has(row.type)).map((row) => row.at);
   return utterances.map((utterance, index) => {
     const nextStart = utterances[index + 1]?.startAt ?? Number.POSITIVE_INFINITY;
@@ -67,6 +70,7 @@ export function turnsOf(rows: readonly Row[]): Turn[] {
       firstBridgeMs: after((segment) => segment.label === 'bridge'),
       firstContentMs: after((segment) => CONTENT_LABELS.has(segment.label)),
       firstSelfMs: after((segment) => segment.label === 'self'),
+      toolCalled: toolCalls.some((at) => at >= utterance.endAt && at < nextStart),
       firstEventMs: ((at) => (at === undefined ? null : at - utterance.endAt))(events.find((at) => at >= utterance.endAt && at < nextStart)),
     };
   });

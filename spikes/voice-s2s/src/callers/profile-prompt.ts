@@ -16,7 +16,7 @@ export function profileInstructions(profile: CallerProfile | null): string {
 ## Kdo nejspíš volá (podle čísla)
 ${lines(profile).join('\n')}
 
-Číslo volajícího neověřuje totožnost: telefon mohl vzít někdo jiný. Smíš pozdravit jménem a navázat na otevřenou zakázku („volám kvůli té podlaze?“). Sama ale nesděluj citlivé údaje z profilu ani historie: adresu, ceny, platby, termíny jiných zakázek. Když se na ně volající ptá, řekni, že to s ním probere řemeslník. Když volající řekne, že je někdo jiný, profil přestaň používat.`;
+Číslo volajícího neověřuje totožnost: telefon mohl vzít někdo jiný. Smíš pozdravit jménem a navázat na otevřenou zakázku („voláte kvůli té podlaze?“). Sama ale nesděluj citlivé údaje z profilu ani historie: adresu, ceny, platby, termíny jiných zakázek. Když se na ně volající ptá, řekni, že to s ním probere řemeslník. Když volající řekne, že je někdo jiný, profil přestaň používat.`;
 }
 
 /** Pokyn k úvodní větě, když pozdrav říká model (`greet=model`) místo pevného textu Vonage. */

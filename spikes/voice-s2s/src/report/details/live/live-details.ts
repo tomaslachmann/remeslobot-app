@@ -19,18 +19,21 @@ function joinDeltas(rows: readonly Row[], type: string): { label: string; text: 
 export function liveDetails(rows: readonly Row[]): string[] {
   const lines: string[] = [];
   const contentStarts = rows.filter((row) => row.type === 'bara_segment_start' && row.label === 'content').map((row) => row.start_at as number);
-  for (const backend of rows.filter((row) => row.type === 'backend')) {
+  // Režim live (stream): výsledek delegace je `delegation_result`, první věta odešla v `sent_at`.
+  const streamed = rows.some((row) => row.type === 'delegation_result');
+  for (const backend of rows.filter((row) => row.type === (streamed ? 'delegation_result' : 'backend'))) {
     const firstAudio = contentStarts.find((at) => at >= (backend.sent_at ?? Number.POSITIVE_INFINITY));
+    const ready = streamed ? backend.sent_at : backend.done_at;
     lines.push(
-      `delegace → ${backend.model ?? 'Haiku'}${backend.round ? ` kolo ${backend.round}` : ''} hotovo ${backend.done_at - backend.created_at} ms, → zvuk obsahu ${firstAudio === undefined ? '–' : `${firstAudio - backend.done_at} ms`}` +
-        `${backend.superseded ? ' (zahozeno, přišla novější delegace)' : ''}; nástroje: ${backend.tools.join(', ') || '–'}`,
+      `delegace → ${backend.model ?? 'Haiku'}${backend.round ? ` kolo ${backend.round}` : ''} ${streamed ? 'první věta' : 'hotovo'} ${ready - backend.created_at} ms, → zvuk obsahu ${firstAudio === undefined ? '–' : `${firstAudio - ready} ms`}` +
+        `${backend.superseded ? ' (zahozeno, přišla novější delegace)' : ''}; nástroje: ${(backend.tools ?? []).join(', ') || '–'}`,
       `   backend: ${backend.text}`,
     );
   }
   lines.push(`volající (přepis GPT-Live): ${joinDeltas(rows, 'transcript_in').map((part) => part.text).join('').trim()}`);
   for (const part of joinDeltas(rows, 'transcript_out')) lines.push(`Bára [${part.label}]: ${part.text.trim()}`);
   // Jak věrně GPT-Live řekl výsledek Haiku: úseky `content` popořadě proti odeslaným výsledkům.
-  const sent = rows.filter((row) => row.type === 'backend' && row.sent_at !== null && row.text !== '');
+  const sent = rows.filter((row) => row.type === (streamed ? 'delegation_result' : 'backend') && row.sent_at !== null && row.text !== '');
   const spoken = joinDeltas(rows, 'transcript_out').filter((part) => part.label === 'content');
   sent.forEach((backend, index) => {
     const said = spoken[index]?.text.trim();

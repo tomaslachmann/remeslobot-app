@@ -123,6 +123,7 @@ function openPipeline(context: CallContext): ModeSession {
       if (!closing) socket.send({ type: 'input_audio_buffer.append', audio: upsample.push(frame).toString('base64') });
     },
     callerStarted() {},
+    interrupt: (at) => bargeIn(at),
     close() {
       closing = true;
       running?.abort();

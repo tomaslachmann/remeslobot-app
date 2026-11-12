@@ -19,7 +19,7 @@ export type CallContext = {
 export type OptionOf = (name: CallOption) => string | null;
 
 /** Přepínače, které answer_url předává až do socketu. */
-export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm', 'history', 'tools', 'tts', 'azure', 'brain', 'effort'] as const;
+export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm', 'history', 'tools', 'tts', 'azure', 'brain', 'effort', 'barge', 'stt'] as const;
 export type CallOption = (typeof CALL_OPTIONS)[number];
 
 export type ModeSession = {
@@ -27,6 +27,8 @@ export type ModeSession = {
   audio(frame: Buffer, at: number): void;
   /** Detektor energie: volající začal mluvit (pro značky úseků a skákání do řeči). */
   callerStarted(at: number): void;
+  /** Vnější detektor (`barge=mai`) chce Báru umlčet: clear, zrušit odpověď a syntézu. Bez něj jen clear. */
+  interrupt?(at: number): void;
   close(): void;
 };
 

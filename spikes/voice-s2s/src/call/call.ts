@@ -7,6 +7,7 @@ import type { Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { CallerActivity } from '../audio/caller-activity.ts';
 import { OutboundAudio } from '../audio/outbound.ts';
 import type { CallerProfile } from '../callers/profiles.ts';
+import { bargeDetector } from '../barge/barge.ts';
 import type { CallOption, ModeSession, VoiceMode } from '../modes/mode.ts';
 
 /** Nejdéle čekáme na rozloučení po end_call. */
@@ -52,6 +53,14 @@ export function prepareCall({ call, mode, journal, options, profile }: CallSetup
 
   const option = (name: CallOption) => options[name] ?? null;
   const session: ModeSession = mode.open({ call, journal, outbound, hangUp, option, profile });
+  const detector = bargeDetector(option('barge'), {
+    playing: () => outbound.playing,
+    interrupt(at) {
+      if (session.interrupt !== undefined) session.interrupt(at);
+      else outbound.flush('barge_detector');
+    },
+    log: (type, data) => journal.write({ type, call, ...data }),
+  });
 
   return {
     attach(ws) {
@@ -87,16 +96,19 @@ export function prepareCall({ call, mode, journal, options, profile }: CallSetup
         frames++;
         activity.push(frame, now);
         session.audio(frame, now);
+        detector.audio(frame);
       });
       ws.on('close', (code) => {
         outbound.stop();
         session.close();
+        detector.close();
         journal.write({ type: 'socket_close', call, code, audio_seconds: (frames * 20) / 1000 });
       });
     },
     abandon() {
       outbound.stop();
       session.close();
+      detector.close();
       journal.write({ type: 'call_abandoned', call });
     },
   };

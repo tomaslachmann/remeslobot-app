@@ -1,6 +1,6 @@
 // Claude Haiku 5.5 jako mozek: Messages API se stejnými parametry jako režim model ve spikes/voice-latency
-// (verze API, bez přemýšlení, úsilí low) plus mockované nástroje; vyšší strop tokenů kvůli voláním nástrojů. Bez streamu: výsledek jde dál celý
-// (GPT-Live commentary.append, Realtime „řekni přesně“). Smyčka nástrojů nejvýš backendMaxToolRounds kol.
+// (verze API, bez přemýšlení, úsilí low) plus mockované nástroje; vyšší strop tokenů kvůli voláním nástrojů. Bez streamu: výsledek jde dál celý,
+// proto jen pro režim voice (Realtime „řekni přesně“ potřebuje celý text). Streamované mozky jsou v src/brains. Smyčka nástrojů nejvýš backendMaxToolRounds kol.
 import type { Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { secret } from '../../../voice-latency/src/config/env.ts';
 import { settings as latency } from '../../../voice-latency/src/config/settings.ts';

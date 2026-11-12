@@ -141,6 +141,9 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
       if (!closing) socket.send({ type: 'input_audio_buffer.append', audio: upsample.push(frame).toString('base64') });
     },
     callerStarted() {},
+    interrupt(at) {
+      output.bargeIn(at);
+    },
     close() {
       closing = true;
       socket.close();

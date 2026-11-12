@@ -8,7 +8,7 @@ export const listVisits: Tool = {
   parameters: { type: 'object', properties: {} },
   run() {
     return {
-      visits: [{ id: 'visit-1', job: 'nová podlaha v kuchyni, Chánov', kind: 'zaměření', starts_at: '2026-11-14T09:00:00+01:00', status: 'domluveno' }],
+      visits: [{ id: 'visit-1', job: 'nová podlaha v kuchyni, Chánov', kind: 'zaměření', starts_at: '2026-11-13T09:00:00+01:00', status: 'domluveno' }],
     };
   },
 };

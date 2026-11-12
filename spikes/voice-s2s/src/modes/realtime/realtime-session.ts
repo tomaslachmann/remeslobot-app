@@ -1,6 +1,5 @@
-// Společné jádro režimů B (gpt-realtime): WebSocket /v1/realtime, převzorkování 16 ↔ 24 kHz, server VAD,
-// přepis volajícího (gpt-transcribe, cs), zvuk Báry do Vonage a skákání do řeči podle dokumentace
-// („Interruption and Truncation“): na speech_started zahodit frontu, poslat conversation.item.truncate.
+// Společné jádro režimů B (gpt-realtime): WebSocket /v1/realtime, převzorkování vstupu 16 → 24 kHz, server VAD,
+// přepis volajícího (gpt-transcribe, cs). Hlas Báry a skákání do řeči dělá výstup podle `?tts=` (output/).
 // Režimy brain a voice dodávají jen konfiguraci a reakce na události (RealtimeVariant).
 import { Resampler } from '../../../../voice-latency/src/audio/resample.ts';
 import { settings } from '../../config/settings.ts';
@@ -8,6 +7,7 @@ import { greetingInstructions, profileInstructions } from '../../callers/profile
 import { openAiUrl, tracingAllowed } from '../../openai/host.ts';
 import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
 import type { CallContext, ModeSession, OptionOf } from '../mode.ts';
+import { voiceOutput } from './output/output.ts';
 import { realtimeCostUsd } from './usage.ts';
 
 export type RealtimeSession = {
@@ -38,15 +38,22 @@ const realtimeUrl = (option: OptionOf): string => `${openAiUrl(option, settings.
 export function openRealtime(variant: RealtimeVariant, context: CallContext): ModeSession {
   const { call, journal, outbound } = context;
   const upsample = new Resampler(settings.vonageRate, settings.realtime.rate);
-  const downsample = new Resampler(settings.realtime.rate, settings.vonageRate);
-  const itemAudioMs = new Map<string, number>();
-  let currentItem: string | null = null;
   let closing = false;
 
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: variant.name, ...data });
   const model = modelOf(context.option);
   const own = variant.session();
   const instructions = `${String(own.instructions ?? '')}${profileInstructions(context.profile)}`;
+  const output = voiceOutput(context.option('tts'), {
+    outbound,
+    label: variant.label,
+    send: (event) => socket.send(event),
+    log,
+    spoken(text, responseId, itemId, at) {
+      log('transcript_out', { text, response: responseId, item: itemId });
+      variant.spoken?.(text, responseId, at, session);
+    },
+  });
   const socket: EventSocket = new EventSocket(realtimeUrl(context.option), { call, mode: variant.name }, {
     open() {
       const format = { type: 'audio/pcm', rate: settings.realtime.rate };
@@ -54,8 +61,9 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
         type: 'session.update',
         session: {
           type: 'realtime',
-          output_modalities: ['audio'],
+          ...output.session,
           audio: {
+            ...(output.session.audio as Record<string, unknown> | undefined),
             input: {
               format,
               transcription: { model: settings.realtime.transcriptionModel, language: 'cs' },
@@ -66,7 +74,6 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
                 interrupt_response: true,
               },
             },
-            output: { format, voice: settings.realtime.voice },
           },
           ...own,
           instructions,
@@ -79,7 +86,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
         socket.send({ type: 'response.create', response: { instructions: `${instructions}${greetingInstructions(context.profile)}` } });
         log('greeting_requested', { profile: context.profile !== null });
       }
-      log('openai_open', { profile: context.profile !== null, instructions_chars: instructions.length, region: context.option('region') ?? 'global', model, voice: settings.realtime.voice });
+      log('openai_open', { profile: context.profile !== null, instructions_chars: instructions.length, region: context.option('region') ?? 'global', model, tts: context.option('tts') ?? 'realtime' });
     },
     event: (event, at) => handle(event, at),
     closed: (code, reason) => log('openai_closed', { code, reason }),
@@ -87,28 +94,13 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   });
   const session: RealtimeSession = { send: (event) => socket.send(event), log };
 
-  function bargeIn(at: number): void {
-    if (!outbound.playing || currentItem === null) return;
-    const playedMs = itemAudioMs.get(currentItem) ?? 0;
-    const droppedMs = outbound.flush('speech_started');
-    const audioEndMs = Math.max(0, Math.round(playedMs - droppedMs));
-    socket.send({ type: 'conversation.item.truncate', item_id: currentItem, content_index: 0, audio_end_ms: audioEndMs });
-    log('barge_flush', { at, item: currentItem, played_ms: audioEndMs, dropped_ms: droppedMs });
-  }
-
   function handle(event: ServerEvent, at: number): void {
     variant.observe?.(event, session);
+    if (output.handle(event, at)) return;
     switch (event.type) {
-      case 'response.output_audio.delta': {
-        const pcm = downsample.push(Buffer.from(String(event.delta), 'base64'));
-        currentItem = String(event.item_id);
-        itemAudioMs.set(currentItem, (itemAudioMs.get(currentItem) ?? 0) + pcm.length / 32);
-        outbound.enqueue(pcm, variant.label);
-        return;
-      }
       case 'input_audio_buffer.speech_started':
         log('vad_start', { audio_start_ms: event.audio_start_ms, item: event.item_id });
-        bargeIn(at);
+        output.bargeIn(at);
         return;
       case 'input_audio_buffer.speech_stopped':
         log('vad_stop', { audio_end_ms: event.audio_end_ms, item: event.item_id });
@@ -116,10 +108,6 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
       case 'conversation.item.input_audio_transcription.completed':
         log('transcript_in', { text: event.transcript, item: event.item_id });
         variant.transcribed?.(String(event.transcript ?? ''), String(event.item_id), at, session);
-        return;
-      case 'response.output_audio_transcript.done':
-        log('transcript_out', { text: event.transcript, response: event.response_id, item: event.item_id });
-        variant.spoken?.(String(event.transcript ?? ''), String(event.response_id), at, session);
         return;
       case 'response.created':
         log('response_created', { response: event.response?.id });
@@ -138,6 +126,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
       case 'response.content_part.added':
       case 'response.content_part.done':
       case 'response.output_audio_transcript.delta':
+      case 'response.output_text.delta':
       case 'conversation.item.input_audio_transcription.delta':
       case 'rate_limits.updated':
         return;

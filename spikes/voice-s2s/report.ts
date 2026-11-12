@@ -46,6 +46,9 @@ const modelOf = (entry: CallData) =>
     socketOpen(entry)?.profile ? `profil, instrukce ${opened(entry)?.instructions_chars} zn.` : '',
     socketOpen(entry)?.greet === 'model' ? 'pozdrav modelem' : '',
     socketOpen(entry)?.prewarm === '0' ? 'bez prewarm' : '',
+    socketOpen(entry)?.tts === 'azure' ? 'TTS Azure' : '',
+    socketOpen(entry)?.history === 'text' ? 'historie text' : '',
+    socketOpen(entry)?.tools === 'customer' ? 'nástroje customer' : '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
@@ -80,9 +83,10 @@ for (const [group, items] of Map.groupBy(data, (entry) => `${entry.call.startsWi
   const costs = items.map(costOfCall);
   const openAi = costs.reduce((total, cost) => total + cost.openAi, 0);
   const anthropic = costs.reduce((total, cost) => total + cost.anthropic, 0);
+  const azure = costs.reduce((total, cost) => total + cost.azure, 0);
   const minutes = costs.reduce((total, cost) => total + cost.minutes, 0);
-  const perMinute = minutes > 0 ? ` = ${((openAi + anthropic) / minutes).toFixed(4)} USD/min (${minutes.toFixed(2)} min zvuku)` : '';
-  console.log(`útrata: OpenAI ${openAi.toFixed(4)} USD, Anthropic ${anthropic.toFixed(6)} USD${perMinute}\n`);
+  const perMinute = minutes > 0 ? ` = ${((openAi + anthropic + azure) / minutes).toFixed(4)} USD/min (${minutes.toFixed(2)} min zvuku)` : '';
+  console.log(`útrata: OpenAI ${openAi.toFixed(4)} USD, Anthropic ${anthropic.toFixed(6)} USD, Azure TTS ${azure.toFixed(5)} USD${perMinute}\n`);
 }
 
 for (const entry of data) {

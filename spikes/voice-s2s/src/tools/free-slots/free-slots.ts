@@ -17,9 +17,10 @@ export const listFreeSlots: Tool = {
   run() {
     return {
       windows: [
-        { id: 'w1', starts_at: '2026-11-18T08:00:00+01:00', ends_at: '2026-11-18T12:00:00+01:00' },
-        { id: 'w2', starts_at: '2026-11-19T13:00:00+01:00', ends_at: '2026-11-19T17:00:00+01:00' },
-        { id: 'w3', starts_at: '2026-11-21T08:00:00+01:00', ends_at: '2026-11-21T12:00:00+01:00' },
+        // úterý 17. 11. dopoledne, středa 18. 11. odpoledne, pátek 20. 11. dopoledne (scénář job chce úterý)
+        { id: 'w1', starts_at: '2026-11-17T08:00:00+01:00', ends_at: '2026-11-17T12:00:00+01:00' },
+        { id: 'w2', starts_at: '2026-11-18T13:00:00+01:00', ends_at: '2026-11-18T17:00:00+01:00' },
+        { id: 'w3', starts_at: '2026-11-20T08:00:00+01:00', ends_at: '2026-11-20T12:00:00+01:00' },
       ],
       minutes: 60,
       note: 'Okno je volno, ne domluvený termín.',

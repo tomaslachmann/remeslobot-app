@@ -10,7 +10,7 @@ export const checkAvailability: Tool = {
   },
   run() {
     return {
-      free_windows: ['čtvrtek 14. listopadu dopoledne, 8 až 12 hodin', 'pátek 15. listopadu odpoledne, 13 až 17 hodin'],
+      free_windows: ['čtvrtek 19. listopadu dopoledne, 8 až 12 hodin', 'pátek 20. listopadu odpoledne, 13 až 17 hodin'],
       note: 'Okno je jen návrh, termín potvrdí řemeslník. Cenu nástroj nezná.',
     };
   },

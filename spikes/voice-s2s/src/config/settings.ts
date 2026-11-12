@@ -76,6 +76,8 @@ export const settings = {
     /** gpt-transcribe: $0.0045 za minutu. */
     transcriptionUsdPerMinute: 0.0045,
   },
+  /** Hybrid `tts=azure`: hlas a cena Azure Neural TTS (S0 pay-as-you-go, $15 za 1M znaků, odhad z 11. 11.). */
+  azureTts: { voice: process.env.VOICE_AZURE_VOICE ?? 'cs-CZ-VlastaNeural', usdPerMillionChars: 15 },
   /** Haiku 5.5 podle apps/api/config/ai.php: $0.10 vstup, $0.50 výstup za 1M tokenů. */
   haikuUsdPerMillion: { input: 0.1, output: 0.5 },
   backendMaxToolRounds: 5,

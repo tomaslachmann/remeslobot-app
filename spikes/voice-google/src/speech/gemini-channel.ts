@@ -5,18 +5,17 @@
 import { Resampler } from '../../../voice-latency/src/audio/resample.ts';
 import type { SpeechChannel, SpeechDeps, SpeechWriter } from '../../../voice-s2s/src/speech/azure/speech-writer.ts';
 import { gemini } from '../config/gemini.ts';
-import { geminiKey } from '../gemini/key.ts';
-import { ttsCostUsd, ttsStream, type TtsUsage } from '../gemini/tts/tts-api.ts';
+import { ttsCostUsd, ttsPrewarm, ttsStream, type TtsUsage } from '../gemini/tts/tts-api.ts';
 import { segmenterNamed } from './segments/segmenter.ts';
 
-export type GeminiVoice = { model: string; voice: string; api: string; split: string };
+/** `api` vybírá registr ttsStream (generate | interactions | vertex); `region` a `provider` (jen pro log) má Agent Platform. */
+export type GeminiVoice = { model: string; voice: string; api: string; split: string; region?: string; provider?: string };
 
-export function geminiChannel({ model, voice, api, split }: GeminiVoice, { enqueue, log }: Pick<SpeechDeps, 'enqueue' | 'log'>): SpeechChannel {
+export function geminiChannel({ model, voice, api, split, region, provider = 'gemini' }: GeminiVoice, { enqueue, log }: Pick<SpeechDeps, 'enqueue' | 'log'>): SpeechChannel {
   const stream = ttsStream(api);
   let order: Promise<void> = Promise.resolve();
   let pending = 0;
-  // TLS a HTTP/1.1 keep-alive k Gemini API mimo první větu (dotaz na model nic nestojí).
-  void fetch(`${gemini.restBase}/models/${model}`, { headers: { 'x-goog-api-key': geminiKey() } }).then((response) => response.arrayBuffer(), (error: Error) => log('tts_prewarm_failed', { reason: error.message }));
+  void ttsPrewarm(api, model, region).catch((error: Error) => log('tts_prewarm_failed', { reason: error.message }));
 
   function speak(text: string, responseId: string, signal: AbortSignal): void {
     pending++;
@@ -29,7 +28,7 @@ export function geminiChannel({ model, voice, api, split }: GeminiVoice, { enque
     let wake = null as (() => void) | null;
     void (async () => {
       try {
-        const chunks = stream({ model, voice, text, style: gemini.tts.style }, signal);
+        const chunks = stream({ model, voice, text, style: gemini.tts.style, ...(region === undefined ? {} : { region }) }, signal);
         let step = await chunks.next();
         for (; !step.done; step = await chunks.next()) {
           firstByteAt ??= Date.now();
@@ -38,7 +37,7 @@ export function geminiChannel({ model, voice, api, split }: GeminiVoice, { enque
         }
         usage = step.value;
       } catch (error) {
-        if (!signal.aborted) log('tts_error', { provider: 'gemini', reason: (error as Error).message });
+        if (!signal.aborted) log('tts_error', { provider, reason: (error as Error).message });
       } finally {
         finished = true;
         wake?.();
@@ -55,9 +54,9 @@ export function geminiChannel({ model, voice, api, split }: GeminiVoice, { enque
       pending--;
       const cost = ttsCostUsd(model, usage);
       const perChar = text.length === 0 ? null : Math.round((usage.audioTokens / text.length) * 100) / 100;
-      log('tts', { provider: 'gemini', model, voice, api, response: responseId, chars: text.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, waited_ms: turnAt - startedAt, audio_tokens: usage.audioTokens, tokens_per_char: perChar, aborted: signal.aborted, cost_usd: cost });
+      log('tts', { provider, model, voice, api, region, response: responseId, chars: text.length, first_byte_ms: firstByteAt && firstByteAt - startedAt, waited_ms: turnAt - startedAt, audio_tokens: usage.audioTokens, tokens_per_char: perChar, aborted: signal.aborted, cost_usd: cost });
       // Zvuku výrazně víc, než odpovídá textu: model nejspíš přidal slova (12. 11.: „listopadu“ navíc za „pátek 20.“).
-      if (!signal.aborted && usage.audioTokens > gemini.ttsAnomaly.factor * gemini.ttsAnomaly.tokensPerChar * text.length + gemini.ttsAnomaly.slackTokens) log('tts_anomaly', { provider: 'gemini', model, response: responseId, text, chars: text.length, audio_tokens: usage.audioTokens, tokens_per_char: perChar });
+      if (!signal.aborted && usage.audioTokens > gemini.ttsAnomaly.factor * gemini.ttsAnomaly.tokensPerChar * text.length + gemini.ttsAnomaly.slackTokens) log('tts_anomaly', { provider, model, response: responseId, text, chars: text.length, audio_tokens: usage.audioTokens, tokens_per_char: perChar });
     });
   }
 

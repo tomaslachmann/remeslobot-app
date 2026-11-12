@@ -10,16 +10,19 @@ export function geminiEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<R
   return sseEvents(normalized);
 }
 
-/** POST na Gemini API s klíčem v hlavičce; chyba HTTP i s tělem odpovědi (bez klíče). */
-export async function geminiPost(url: string, key: string, body: unknown, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-  const response = await fetch(url, { method: 'POST', signal: signal ?? null, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+/** POST s libovolnou autentizací v hlavičkách (klíč Gemini API, Bearer Agent Platform); chyba HTTP i s tělem odpovědi (bez tajných hodnot). */
+export async function googlePost(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  const response = await fetch(url, { method: 'POST', signal: signal ?? null, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!response.ok || response.body === null) {
     const text = await response.text();
     let message = text;
     try {
       message = String((JSON.parse(text) as { error?: { message?: string } }).error?.message ?? text);
     } catch {}
-    throw new Error(`Gemini HTTP ${response.status}: ${message.replace(/\s+/g, ' ').slice(0, 600)}`);
+    throw new Error(`Google HTTP ${response.status}: ${message.replace(/\s+/g, ' ').slice(0, 600)}`);
   }
   return response.body;
 }
+
+/** POST na Gemini API s klíčem v hlavičce. */
+export const geminiPost = (url: string, key: string, body: unknown, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> => googlePost(url, { 'x-goog-api-key': key }, body, signal);

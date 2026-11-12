@@ -3,21 +3,20 @@
 // („Developer instruction is not enabled for this model“) a pokyn v textu přečte nahlas, proto se zahodí.
 import { gemini } from '../../config/gemini.ts';
 import { geminiKey } from '../key.ts';
-import { geminiEvents, geminiPost } from '../sse.ts';
-import type { TtsRequest, TtsUsage } from './tts-api.ts';
+import { geminiEvents, googlePost } from '../sse.ts';
+import type { TtsStream, TtsUsage } from './tts-api.ts';
 
 type Detail = { modality?: string; tokenCount?: number };
 const tokens = (list: Detail[] | undefined, modality: string): number =>
   (list ?? []).filter((entry) => entry.modality === modality).reduce((total, entry) => total + (entry.tokenCount ?? 0), 0);
 
-export async function* generateStream({ model, voice, text }: TtsRequest, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
-  const body = {
-    contents: [{ role: 'user', parts: [{ text }] }],
-    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
-  };
+/** Kde a jak se volá streamGenerateContent: Gemini API a Agent Platform (vertex.ts) se liší jen URL, hlavičkami a tvarem `voiceConfig`. */
+export type GenerateTarget = { url: string; headers: Record<string, string>; voiceConfig: unknown };
+
+export async function* streamGenerate({ url, headers, voiceConfig }: GenerateTarget, text: string, signal?: AbortSignal): AsyncGenerator<Buffer, TtsUsage> {
+  const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig } } };
   let usage: TtsUsage = { textTokens: 0, audioTokens: 0 };
-  const url = `${gemini.restBase}/models/${model}:streamGenerateContent?alt=sse`;
-  for await (const event of geminiEvents(await geminiPost(url, geminiKey(), body, signal))) {
+  for await (const event of geminiEvents(await googlePost(url, headers, body, signal))) {
     for (const part of event.candidates?.[0]?.content?.parts ?? []) {
       if (typeof part.inlineData?.data === 'string') yield Buffer.from(part.inlineData.data, 'base64');
     }
@@ -26,3 +25,6 @@ export async function* generateStream({ model, voice, text }: TtsRequest, signal
   }
   return usage;
 }
+
+export const generateStream: TtsStream = ({ model, voice, text }, signal) =>
+  streamGenerate({ url: `${gemini.restBase}/models/${model}:streamGenerateContent?alt=sse`, headers: { 'x-goog-api-key': geminiKey() }, voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }, text, signal);

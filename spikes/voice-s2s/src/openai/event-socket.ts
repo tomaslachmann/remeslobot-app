@@ -2,6 +2,7 @@
 // Zvuk jde base64 uvnitř JSON zpráv. Události do deníku zapisuje volající modul; tady doprava a
 // lokální log provozu (traffic-log.ts) všech zpráv v obou směrech, bez hlaviček.
 import WebSocket from 'ws';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import { openAiKey } from './key.ts';
 import { logEvent, logHttp, type TrafficTag } from './traffic/traffic-log.ts';
 
@@ -22,7 +23,8 @@ export class EventSocket {
   constructor(url: string, tag: TrafficTag, handlers: EventSocketHandlers) {
     this.#tag = tag;
     logHttp(tag, 'out', { method: 'GET', url });
-    this.#socket = new WebSocket(url, { headers: { Authorization: `Bearer ${openAiKey()}` } });
+    const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy;
+    this.#socket = new WebSocket(url, { ...(proxy ? { agent: new HttpsProxyAgent(proxy) } : {}), headers: { Authorization: `Bearer ${openAiKey()}` } });
     this.#socket.on('upgrade', (response) => logHttp(tag, 'in', { url, status: response.statusCode }));
     this.#socket.on('open', () => handlers.open());
     this.#socket.on('message', (data) => {

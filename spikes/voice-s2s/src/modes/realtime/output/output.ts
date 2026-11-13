@@ -16,6 +16,7 @@ export type OutputDeps = {
   /** Bára domluvila odpověď (přepis zvuku nebo text pro TTS). */
   spoken(text: string, responseId: string, itemId: string, at: number): void;
   option: OptionOf;
+  checkContext?: () => unknown;
 };
 
 export type VoiceOutput = {

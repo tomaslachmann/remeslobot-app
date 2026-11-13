@@ -21,7 +21,7 @@ export type CallContext = {
 export type OptionOf = (name: CallOption) => string | null;
 
 /** Přepínače, které answer_url předává až do socketu. */
-export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm', 'history', 'tools', 'tts', 'azure', 'brain', 'effort', 'barge', 'stt', 'rate', 'gmodel', 'gvoice', 'gapi', 'gsplit', 'vregion', 'vad', 'prompt', 'silence'] as const;
+export const CALL_OPTIONS = ['model', 'backend', 'region', 'greet', 'prewarm', 'history', 'tools', 'tts', 'azure', 'brain', 'effort', 'barge', 'stt', 'rate', 'gmodel', 'gvoice', 'gapi', 'gsplit', 'vregion', 'vad', 'prompt', 'silence', 'check'] as const;
 export type CallOption = (typeof CALL_OPTIONS)[number];
 
 export type ModeSession = {

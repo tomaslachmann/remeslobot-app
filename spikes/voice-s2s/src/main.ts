@@ -1,3 +1,4 @@
+import './config/proxy.ts';
 // Spike #18 s2s: hovor s Bárou přes speech-to-speech OpenAI a měření latence.
 // Spuštění: node src/main.ts (127.0.0.1:8789). Režim v answer_url: /answer?mode=live|live-oai|brain|voice[&model=…][&backend=…][&region=eu][&greet=model][&prewarm=0]
 import './config/data-dir.ts';

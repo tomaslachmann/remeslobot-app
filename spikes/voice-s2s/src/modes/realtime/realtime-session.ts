@@ -47,8 +47,13 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   const log = (type: string, data: Record<string, unknown>) => journal.write({ type, call, mode: variant.name, ...data });
   const model = modelOf(context.option);
   const own = variant.session();
+  if (['sentence', 'repair'].includes(context.option('check') ?? '') && !['azure', 'gemini', 'vertex'].includes(context.option('tts') ?? '')) throw new Error('check=sentence requires external TTS');
+  if (context.option('check') && variant.name !== 'brain') throw new Error('PoC sentence checks currently support mode=brain only');
+  const evidence: unknown[] = [];
+  const remember = (value: unknown) => { evidence.push(value); if (evidence.length > 100) evidence.shift(); };
   const output = voiceOutput(context.option('tts'), {
     outbound,
+    checkContext: () => ({ instructions: own.instructions, profile: context.profile, evidence: [...evidence] }),
     label: variant.label,
     send: (event) => socket.send(event),
     log,
@@ -95,7 +100,10 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     closed: (code, reason) => log('openai_closed', { code, reason }),
     failed: (reason) => log('openai_error', { reason }),
   });
-  const session: RealtimeSession = { send: (event) => socket.send(event), log };
+  const session: RealtimeSession = { send: (event) => {
+    if (event.type === 'conversation.item.create') remember(event.item);
+    return socket.send(event);
+  }, log };
   const acceptResponseEvent = responseEvents();
   const stall = stallGuard({ send: (event) => socket.send(event), log });
   const hello = greetingGuard({ enabled: greeting && textOutput, playing: () => outbound.playing, send: (event) => socket.send(event), interrupt: (at) => output.bargeIn(at), log });
@@ -118,6 +126,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
         log('vad_stop', { audio_end_ms: event.audio_end_ms, item: event.item_id });
         return;
       case 'conversation.item.input_audio_transcription.completed':
+        remember({ role: 'caller', text: event.transcript });
         log('transcript_in', { text: event.transcript, item: event.item_id });
         variant.transcribed?.(String(event.transcript ?? ''), String(event.item_id), at, session);
         return;

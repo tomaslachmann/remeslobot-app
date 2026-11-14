@@ -4,10 +4,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
@@ -15,6 +17,7 @@ use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\SaveJobAddress\AddressJob;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -26,12 +29,15 @@ use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\ReturnedAssignment;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\AppProcess;
 use Tests\Support\Assistant\AddressTurns;
 use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\HoldTurns;
@@ -59,6 +65,7 @@ use Tests\Support\Rooms;
  *  7. Hranice platí jen u zákazníka: řemeslník k zakázce ke kontrole dál ukládá paměť, zákazník ji neslyší.
  *  8. Tah, který vrácení předběhlo, poptávku po jeho zpracování nezaloží (souběh).
  *  9. Zakázka, kterou řemeslník dal jinému člověku, kartu nedostane.
+ * 10. Termín zakázky ke kontrole Báře oporu tvrzení nedá.
  * Petr je člověk z původní místnosti, Jana ta, ke které se jeho zpráva omylem přiřadila.
  */
 uses(CleanDatabase::class);
@@ -331,4 +338,54 @@ it('případ 9: zakázka, kterou řemeslník před vrácením dal jinému člov�
     reviewUndo($this);
 
     expect(reviewCards($this))->toBe([]);
+});
+
+it('případ 8: poptávka z tahu čeká na zámek místnosti, který drží vrácení, a po jeho commitu nevznikne', function () {
+    RoomReturnScene::build($this);
+    reviewTurn($this, OpenJobsTool::NAME, []);
+    $turn = array_values(array_filter(Turns::all($this->company), fn (object $turn) => $turn->subject_id === $this->jana->roomId))[0];
+    $owner = DB::connection(Connections::OWNER);
+    // Zámek, pod kterým vrácení přiřazení zapisuje do Janiny místnosti.
+    $key = TransactionLock::key('room', "{$this->company->id}:person:{$this->person}");
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$key]);
+    try {
+        $process = AppProcess::start(<<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'enquiry_lock_test'");
+            $result = app(App\Domain\Actions\Actions::class)->run(
+                App\Domain\Actions\Actor::assistant($argv[1]),
+                new App\Domain\Jobs\Actions\OpenEnquiry($argv[2], 'Výměna kotle', 'sms', $argv[3], $argv[4]),
+                'test-enquiry-lock',
+            );
+            echo $result->ok() ? 'ok' : $result->rejectionCode('none');
+            PHP, [$this->company->id, $this->person, $this->jana->roomId, $turn->id]);
+        AppProcess::waitUntilBlocked('enquiry_lock_test', 1, [$process]);
+        // Vrácení se zapíše, dokud poptávka čeká na zámek.
+        $owner->table('rooms')->where('id', $this->jana->roomId)->update(['assignment_returned_at' => DB::raw('clock_timestamp()'), 'assignment_return_settled_at' => null]);
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
+    }
+    $process->wait();
+
+    expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
+        ->and(trim($process->getOutput()))->toBe(ReturnedAssignment::REFUSED)
+        ->and(reviewJobs($this))->toBe([]);
+});
+
+it('případ 10: termín zakázky ke kontrole Báře oporu tvrzení nedá, po rozhodnutí řemeslníka ano', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    RoomReturnScene::build($this);
+    $hours = [['08:00', '16:00']];
+    CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
+    // S povolenou oblastí termínů je podržení rovnou domluvené, takže by oporu dalo.
+    GrantedAreas::install(true);
+    reviewTurn($this, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření kotle'));
+    reviewUndo($this);
+    [$appointment] = CompanyContext::run($this->company->id, fn () => Appointment::query()->get()->all());
+    [$card] = reviewCards($this);
+    $phrase = fn () => CompanyContext::run($this->company->id, fn () => app(AppointmentClaim::class)->phrase(['kind' => AppointmentClaim::NAME, 'appointment_id' => $appointment->id], new ScriptContent([], [], [], [], [], $this->person)));
+
+    expect($phrase())->toBeNull();
+    Proposals::answer($this->company, $this->owner->id, $card->id, ['acknowledged' => true]);
+    expect($phrase())->not->toBeNull();
+    HoldTurns::repair();
 });

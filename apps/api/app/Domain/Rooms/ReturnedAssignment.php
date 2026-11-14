@@ -6,7 +6,6 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Rooms\Internal\RoomRecords;
-use App\Domain\Rooms\Outbound\RefuseOutbound;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
@@ -21,6 +20,9 @@ use Illuminate\Support\Str;
  */
 final class ReturnedAssignment
 {
+    /** Kód odmítnutí zápisu z tahu, který vrácení přiřazení předběhlo: odpověď (#692) i poptávka (#738). */
+    public const string REFUSED = 'assignment_returned';
+
     private const int RESERVE_SECONDS = 1;
 
     public static function overtook(string $roomId, string $turnId): bool
@@ -50,7 +52,7 @@ final class ReturnedAssignment
     {
         RoomRecords::lock($context, AggregateLookup::find(Room::class, $roomId));
         if (self::overtook($roomId, $turnId)) {
-            throw new Rejection(RefuseOutbound::ASSIGNMENT_RETURNED, 'Přiřazení se mezitím vrátilo, tah už neplatí.');
+            throw new Rejection(self::REFUSED, 'Přiřazení se mezitím vrátilo, tah už neplatí.');
         }
     }
 

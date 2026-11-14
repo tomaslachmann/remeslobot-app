@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Rooms\ReturnedAssignment;
 
 /**
  * Hranice {@see CustomerOutbox} zprávu neposlala, protože není kam odpovědět: vstup, na který
@@ -19,7 +20,7 @@ final readonly class RefuseOutbound implements Action, Free
     public const string INPUT_GONE = 'input_gone';
 
     /** Odpověď tahu, který předběhlo vrácení přiřazení: psal ji nad zprávami, které v místnosti nezůstaly (#692). */
-    public const string ASSIGNMENT_RETURNED = 'assignment_returned';
+    public const string ASSIGNMENT_RETURNED = ReturnedAssignment::REFUSED;
 
     public const string NO_REPLY_CHANNEL = 'no_reply_channel';
 

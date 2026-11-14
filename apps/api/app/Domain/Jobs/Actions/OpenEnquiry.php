@@ -22,8 +22,8 @@ use App\Domain\Rooms\ReturnedAssignment;
  * i odmítnutí rozhoduje řemeslník). `CreateJob` v rozhovoru se zákazníkem zůstává na povolení:
  * tuhle akci zakládají jen nástroje podržení a nové poptávky, což drží architektonický test.
  *
- * Poptávka z tahu nese tah a jeho místnost: tah, který mezitím předběhlo vrácení přiřazení, ji pod zámkem
- * místnosti nezaloží. Jinak by vznikla až po zpracování vrácení a kontrolu řemeslníka by minula (#738).
+ * Poptávka vždy vzniká v tahu, proto nese tah a jeho místnost: tah, který mezitím předběhlo vrácení přiřazení,
+ * ji pod zámkem místnosti nezaloží. Jinak by vznikla až po zpracování vrácení a kontrolu řemeslníka by minula (#738).
  */
 final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
 {
@@ -31,8 +31,8 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
         public string $customerPersonId,
         public string $title,
         public string $sourceChannel,
-        public ?string $turnRoomId = null,
-        public ?string $turnId = null,
+        public string $turnRoomId,
+        public string $turnId,
     ) {}
 
     public function customerId(): string
@@ -43,9 +43,7 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        if ($this->turnRoomId !== null && $this->turnId !== null) {
-            ReturnedAssignment::refuseOvertaken($context, $this->turnRoomId, $this->turnId);
-        }
+        ReturnedAssignment::refuseOvertaken($context, $this->turnRoomId, $this->turnId);
 
         return (new CreateJob($this->customerPersonId, $this->title, sourceChannel: $this->sourceChannel))->handle($context);
     }

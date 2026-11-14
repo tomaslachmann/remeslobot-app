@@ -127,6 +127,7 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\DeferFollowUp' => $untilGranted,
         'App\Domain\Proposals\Actions\FollowUpProposal' => $untilGranted,
         'App\Domain\Proposals\Actions\RaiseProposal' => $free,
+        'App\Domain\Proposals\Actions\RestoreProposal' => $free,
         'App\Domain\Proposals\Actions\SettleProposal' => $untilGranted,
         // Nahrazení čekající otázky (#397) spojuje dvě volné akce, bez dopadu ven.
         'App\Domain\Proposals\Actions\SupersedeProposal' => $free,

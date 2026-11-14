@@ -113,6 +113,16 @@ final class RoomMessage extends Model
         return $this->held_until !== null && $this->held_until > $this->age_since ? $this->held_until : $this->age_since;
     }
 
+    /**
+     * Odešla zpráva k zákazníkovi, nebo možná odešla? Stav z {@see OutboundStatus::left()}, nebo nový
+     * pokus zprávy, o které se neví, jestli došla (`retries_unknown`, #752): ta ve frontě možná odešla už
+     * předtím. Příchozí zpráva stav nemá a neodešla.
+     */
+    public function mayHaveLeft(): bool
+    {
+        return in_array($this->status, OutboundStatus::left(), true) || $this->retries_unknown;
+    }
+
     protected function casts(): array
     {
         return [

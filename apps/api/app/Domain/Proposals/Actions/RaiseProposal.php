@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
+use Carbon\CarbonImmutable;
 
 /**
  * Založí návrh (agregát návrh, ADR 0038). Volá ho {@see Proposals::raise()} se stejným klíčem
@@ -24,7 +25,8 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * tah vrátí uložený výsledek a druhý návrh nezaloží; databáze klíč drží unikátní ve firmě.
  * Obsah, subjekt a podpis ověří moduly druhu a subjektu; navazující krok naplánuje podle druhu.
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
- * volajícího podpis jen přidá, ubrat ho nemůže.
+ * volajícího podpis jen přidá, ubrat ho nemůže. `createdAt` zadává jen {@see RestoreProposal}: obnovená otázka
+ * zůstane v pořadí, kde byla; lhůta navazujícího kroku se přesto měří od teď.
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
@@ -46,6 +48,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public ?string $toolCallId = null,
         public ?string $agentVersion = null,
         public ?string $groupKey = null,
+        public ?CarbonImmutable $createdAt = null,
     ) {}
 
     /** @throws Rejection */
@@ -98,7 +101,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
-            'created_at' => $raisedAt,
+            'created_at' => $this->createdAt ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
         $context->record(ProposalRaised::class, $proposal->id, [

@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -201,7 +202,7 @@ it('po vrácení přiřazení otázka zase patří jen Petrovi', function () {
         ->and(assignedFirstToolResult($petr))->not->toContain('už nečeká');
 });
 
-it('nástupce z tahu nad vrácenou zprávou zmizí, řemeslník ví proč a Bára se Petra zeptá znovu', function () {
+it('nástupce z tahu nad vrácenou zprávou zmizí a vrátí se původní otázka, řemeslník ví proč', function () {
     assignPetrToJana($this);
     assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Petr dopsal?'), Reply::withText('Doplnila jsem to.')]);
     [, $written] = assignedRoomQuestions($this);
@@ -210,30 +211,56 @@ it('nástupce z tahu nad vrácenou zprávou zmizí, řemeslník ví proč a Bár
     RoomReturnScene::undo($this);
     $jobs = RoomReturnScene::turnJobs($this);
 
+    [, , $restored] = assignedRoomQuestions($this);
     [$notice] = RoomReturnScene::cards($this, NoticeType::NAME);
     expect($jobs)->toContain($this->petr->roomId)
         ->and(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($restored->status)->toBe(ProposalStatus::Pending)
+        ->and($restored->payload)->toBe($this->asked->payload)
+        ->and($restored->subject_id)->toBe($this->petr->roomId)
+        ->and($restored->created_at?->equalTo($this->asked->created_at))->toBeTrue()
+        ->and($restored->supersedes_id)->toBeNull()
         ->and(RoomReturnScene::cards($this, NoticeType::NAME))->toHaveCount(1)
         ->and($notice->subject_id)->toBe($this->jana->roomId)
-        ->and($notice->payload['text'])->toContain('Přiřazení se vrátilo')
+        ->and($notice->payload['text'])->toContain('Přiřazení se vrátilo', 'jsem vrátila původní otázku')->not->toContain('zavřela')
         ->and(RoomReturnScene::reopenedTurns($this))->not->toBeEmpty()
         ->and(Proposals::answer($this->company, $this->owner->id, $written->id, ['text' => 'Pozdě.'])->rejectionCode('none'))->toBe('already_decided');
 
-    $model = assignedRoomTurn($this, [Reply::withText('Zeptám se znovu.')], $this->petr->roomId);
-    expect($model->prompts()[0]->system)->not->toContain($written->id, 'co Petr dopsal');
+    $model = assignedRoomTurn($this, [assignedWaitingOn($restored->id), Reply::withText('Čekám.')], $this->petr->roomId);
+    expect($model->prompts()[0]->system)->toContain($restored->id, 'Odvezeš starý kotel?')->not->toContain($written->id, 'co Petr dopsal')
+        ->and(assignedFirstToolResult($model))->not->toContain('už nečeká');
 });
 
-it('nástupce ve vedlejší přiřazené místnosti z tahu nad vrácenou zprávou se také zavře', function () {
-    [, $written] = karelsQuestionReplacedOverPetrsMessage($this);
+it('obnovená otázka jde zodpovědět a opakované zpracování vrácení ji nezdvojí', function () {
+    assignPetrToJana($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Doplnila jsem to.')]);
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+    RoomReturnScene::replay($this);
+
+    expect(assignedRoomQuestions($this))->toHaveCount(3)
+        ->and(RoomReturnScene::cards($this, NoticeType::NAME))->toHaveCount(1);
+    $restored = assignedRoomQuestions($this)[2];
+    expect(Proposals::answer($this->company, $this->owner->id, $restored->id, ['text' => 'Odvezu.'])->ok())->toBeTrue();
+});
+
+it('nástupce ve vedlejší přiřazené místnosti z tahu nad vrácenou zprávou se zavře a Karlova otázka se vrátí', function () {
+    [$karel, $written] = karelsQuestionReplacedOverPetrsMessage($this);
+    [, $karels] = assignedRoomQuestions($this);
 
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
+    $restored = assignedRoomQuestions($this)[3];
     expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn)
-        ->and(Proposals::load($this->company, $this->asked->id)->status)->toBe(ProposalStatus::Pending);
+        ->and(Proposals::load($this->company, $this->asked->id)->status)->toBe(ProposalStatus::Pending)
+        ->and($restored->status)->toBe(ProposalStatus::Pending)
+        ->and($restored->subject_id)->toBe($karel)
+        ->and($restored->payload['text'])->toBe($karels->payload['text']);
 });
 
-it('nástupce u Karla se zavře, i když se Karel vrátil dřív než Petr', function () {
+it('nástupce u Karla se zavře a Karlova otázka se vrátí, i když se Karel vrátil dřív než Petr', function () {
     [$karel, $written] = karelsQuestionReplacedOverPetrsMessage($this);
 
     expect(CompanyActions::run($this->company, new UnassignRoom($karel), (string) Str::uuid7(), Actor::tradesman($this->company->id, $this->owner->id))->ok())->toBeTrue();
@@ -243,7 +270,42 @@ it('nástupce u Karla se zavře, i když se Karel vrátil dřív než Petr', fun
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
-    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn);
+    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(assignedRoomQuestions($this)[3]->subject_id)->toBe($karel)
+        ->and(assignedRoomQuestions($this)[3]->status)->toBe(ProposalStatus::Pending);
+});
+
+it('nástupce, na který řemeslník stihl odpovědět, zůstane a nic se neobnoví', function () {
+    assignPetrToJana($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Doplnila jsem to.')]);
+    [, $written] = assignedRoomQuestions($this);
+    expect(Proposals::answer($this->company, $this->owner->id, $written->id, ['text' => 'Odvezu.'])->ok())->toBeTrue();
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    expect(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Answered)
+        ->and(assignedRoomQuestions($this))->toHaveCount(2);
+});
+
+it('otázku, která vznikla taky nad vrácenou zprávou, Bára neobnoví: zavře se spolu s nástupcem', function () {
+    RoomReturnScene::assign($this);
+    RoomReturnScene::petrWrites($this);
+    assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš kotel, co Petr dopsal?']), Reply::withText('Zeptám se.')]);
+    [, $fromReturned] = assignedRoomQuestions($this);
+    Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'later2', 'Petr píše ještě jednou.', conversationKey: 'petr'));
+    app(EventConsumers::class)->run();
+    assignedRoomTurn($this, [assignedReplacing($fromReturned->id, 'Odvezeš kotel i s bojlerem?'), Reply::withText('Doplnila jsem to.')]);
+    [, , $successor] = assignedRoomQuestions($this);
+    expect($successor->supersedes_id)->toBe($fromReturned->id);
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    expect(Proposals::load($this->company, $successor->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(assignedRoomQuestions($this))->toHaveCount(3)
+        ->and(Proposals::load($this->company, $this->asked->id)->status)->toBe(ProposalStatus::Pending)
+        ->and(RoomReturnScene::cards($this, NoticeType::NAME)[0]->payload['text'])->toContain('zavřela');
 });
 
 it('otázka z doby před přiřazením po vrácení zůstane, i když tah vzal vrácenou zprávu', function () {

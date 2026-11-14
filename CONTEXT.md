@@ -512,8 +512,8 @@ _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 
 **Nahrazení otázky**:
-Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pomůže. Parťák položí novou otázku se vším, co pořád platí, i s tím novým, a starou v tomtéž kroku stáhne. Nová otázka je nástupce staré a přebírá její dřívější připomínku. Řemeslník vidí jen aktuální otázku a ve dni zůstane stopa „staženo, nahrazeno novější otázkou“. Když řemeslník stihl odpovědět dřív, platí jeho odpověď a nahrazení se neprovede. Text se nikdy nepřepisuje.
-_Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `superseded_proposals`, `QuestionContent::supersedable()`
+Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pomůže. Parťák položí novou otázku se vším, co pořád platí, i s tím novým, a starou v tomtéž kroku stáhne. Nová otázka je nástupce staré a přebírá její dřívější připomínku. Řemeslník vidí jen aktuální otázku a ve dni zůstane stopa „staženo, nahrazeno novější otázkou“. Když řemeslník stihl odpovědět dřív, platí jeho odpověď a nahrazení se neprovede. Text se nikdy nepřepisuje. Když se nástupce zavře, protože vznikl nad zprávou vráceného přiřazení, Bára obnoví původní otázku z doby před přiřazením (nový návrh se stejným obsahem a pořadím) a v rozhovoru to řekne; otázka, která vznikla taky nad vrácenou zprávou, se neobnoví (rozhodnutí zakladatele 9. 11. 2026, #794).
+_Kód_: `SupersedeProposal`, `RestoreProposal`, `supersedes_id`, `successor_id`, `superseded_proposals`, `QuestionContent::supersedable()`
 _Avoid_: přepsání otázky, nová verze otázky
 
 **Odložený příkaz**:

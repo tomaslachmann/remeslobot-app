@@ -172,6 +172,18 @@ fixtures:
     - Co mám zítra?
 ```
 
+### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
+
+Tah zákazníka zná jméno vlastníka firmy (`fixtures.member`) a obor a region firmy. `fixtures.profile` je zapíše stejnou akcí jako vlastník v aplikaci (`SetTradeAndRegion`), proto potřebuje `fixtures.member`; chybějící údaj firma nemá.
+
+```yaml
+fixtures:
+  member: {name: Petr Hájek}
+  profile: {trade: podlahy, region: Brno a okolí}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Kdo ke mně přijede?'}
+```
+
 ### Věta o změnách (`outcome.change_sentence`, #461)
 
 Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce s vlastními instrukcemi nad větou a týmiž daty o změnách, ze kterých tah větu skládal (`sentence_data`). Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.

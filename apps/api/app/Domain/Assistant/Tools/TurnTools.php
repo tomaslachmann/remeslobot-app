@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\Tool;
 use App\Domain\Assistant\AssistantMode;
@@ -13,7 +14,9 @@ use LogicException;
  * Katalog nástrojů parťáka (pod {@see AssistantServiceProvider::TOOLS}): každý nástroj má režimy
  * ({@see TurnTool::modes()}) a definici se `strict` ({@see Tool::$strict}). Chyba registrace je
  * nástroj, jehož definice pro model má jiné jméno než modul, a režim, jehož strict schémata se
- * nevejdou do rozpočtu jednoho requestu ({@see SchemaBudget}, H5, návrh §1.7).
+ * nevejdou do rozpočtu jednoho requestu ({@see SchemaBudget}, H5, návrh §1.7). Rozpočet se počítá
+ * pro každý request zvlášť: request s nástroji režimu a vynucené volání se schématem odpovědi
+ * ({@see AnswerSchemaTool}), které jde bez strict nástrojů.
  *
  * @extends NamedRegistry<TurnTool>
  */
@@ -33,10 +36,8 @@ final class TurnTools extends NamedRegistry
         }
 
         foreach (AssistantMode::cases() as $mode) {
-            $violations = $this->budget($mode)->violations();
-            if ($violations !== []) {
-                throw new LogicException("Nástroje režimu {$mode->value} se nevejdou do rozpočtu schémat: ".implode('; ', $violations).'.');
-            }
+            $this->assertFits($mode, 'Nástroje režimu', $this->budget($mode));
+            $this->assertFits($mode, 'Vynucená odpověď režimu', $this->answerBudget($mode));
         }
     }
 
@@ -54,14 +55,36 @@ final class TurnTools extends NamedRegistry
     }
 
     /**
-     * Rozpočet strict schémat requestu s nástroji režimu.
-     *
-     * TODO(#214): až režim pošle vedle nástrojů schéma odpovědi (`reply_customer`, 7–8 unionů,
-     * návrh §1.7), musí ho rozpočet započítat (`SchemaBudget::of(…, $outputSchema)`).
+     * Rozpočet strict schémat requestu s nástroji režimu, případně se schématem odpovědi, které request
+     * pošle vedle nich. Schéma odpovědi nástroje na odpověď se vedle strict nástrojů neposílá
+     * ({@see answerBudget()}): sečtení by dalo víc unionů, než kolik kdy půjde v jednom requestu.
      */
-    public function budget(AssistantMode $mode): SchemaBudget
+    public function budget(AssistantMode $mode, ?OutputSchema $outputSchema = null): SchemaBudget
     {
-        return SchemaBudget::of(array_map(fn (TurnTool $tool) => $tool->definition(), $this->forMode($mode)));
+        return SchemaBudget::of(array_map(fn (TurnTool $tool) => $tool->definition(), $this->forMode($mode)), $outputSchema);
+    }
+
+    /**
+     * Rozpočet vynuceného volání se schématem odpovědi (#216): jen schéma, bez strict nástrojů.
+     * `null` = režim nástroj na odpověď se schématem nemá.
+     */
+    public function answerBudget(AssistantMode $mode): ?SchemaBudget
+    {
+        foreach ($this->forMode($mode) as $tool) {
+            if ($tool instanceof AnswerSchemaTool) {
+                return SchemaBudget::of([], $tool->answerSchema());
+            }
+        }
+
+        return null;
+    }
+
+    private function assertFits(AssistantMode $mode, string $what, ?SchemaBudget $budget): void
+    {
+        $violations = $budget?->violations() ?? [];
+        if ($violations !== []) {
+            throw new LogicException("{$what} {$mode->value} se nevejdou do rozpočtu schémat: ".implode('; ', $violations).'.');
+        }
     }
 
     protected function kind(): string

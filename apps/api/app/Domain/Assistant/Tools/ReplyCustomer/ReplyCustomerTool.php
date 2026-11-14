@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -14,6 +15,7 @@ use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\AnswerSchemaTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -21,7 +23,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -51,7 +52,7 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
  * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
  */
-final readonly class ReplyCustomerTool implements Free, TurnTool
+final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 {
     public const string NAME = 'reply_customer';
 
@@ -108,14 +109,25 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
+        return new Tool(self::NAME, self::DESCRIPTION, $this->schema(), strict: true);
+    }
+
+    /** Stejné schéma jako parametry nástroje, pro vynucené volání bez nástrojů (#216, {@see AnswerSchemaTool}). */
+    public function answerSchema(): OutputSchema
+    {
+        return new OutputSchema(self::NAME, $this->schema());
+    }
+
+    private function schema(): string
+    {
+        return json_encode(StrictSchema::object([
             'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka.'],
             'claims' => [
                 'type' => 'array',
                 'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
                 'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->all())],
             ],
-        ]), StrictSchema::JSON_FLAGS), strict: true);
+        ]), StrictSchema::JSON_FLAGS);
     }
 
     public function riskType(): string

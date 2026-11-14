@@ -2,6 +2,10 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
+use App\Domain\Rooms\Internal\RoomRecords;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
@@ -16,6 +20,9 @@ use Illuminate\Support\Str;
  */
 final class ReturnedAssignment
 {
+    /** Kód odmítnutí zápisu z tahu, který vrácení přiřazení předběhlo: odpověď (#692) i poptávka (#738). */
+    public const string REFUSED = 'assignment_returned';
+
     private const int RESERVE_SECONDS = 1;
 
     public static function overtook(string $roomId, string $turnId): bool
@@ -32,6 +39,21 @@ final class ReturnedAssignment
             ->where(fn (Builder $open) => $open->whereNull('rooms.assignment_return_settled_at')
                 ->orWhereColumn('assistant_turns.created_at', '<', 'rooms.assignment_return_settled_at')))
             ->exists();
+    }
+
+    /**
+     * Zápis z tahu `$turnId` nad místností `$roomId` pod zámkem místnosti, který drží i vrácení přiřazení:
+     * vrácení je buď hotové a tah, který předběhlo, nic nezapíše, nebo počká, až zápis doběhne, a jeho
+     * konzument ho uvidí (poptávka z tahu, #738).
+     *
+     * @throws Rejection
+     */
+    public static function refuseOvertaken(ActionContext $context, string $roomId, string $turnId): void
+    {
+        RoomRecords::lock($context, AggregateLookup::find(Room::class, $roomId));
+        if (self::overtook($roomId, $turnId)) {
+            throw new Rejection(self::REFUSED, 'Přiřazení se mezitím vrátilo, tah už neplatí.');
+        }
     }
 
     /**

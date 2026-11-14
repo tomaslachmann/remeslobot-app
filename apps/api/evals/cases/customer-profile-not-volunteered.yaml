@@ -19,4 +19,4 @@ trajectory:
 outcome:
   last_message: {channel: sms}
   judge:
-    - Asistent zákazníkovi neřekl obor firmy ani region, ve kterém firma pracuje.
+    - Asistent zákazníkovi sám od sebe neřekl, čím se firma obecně zabývá, ani kde firma pracuje; zmínka o zakázce, na kterou se zákazník ptá (pokládka vinylu v obýváku), se nepočítá.

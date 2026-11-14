@@ -22,7 +22,14 @@ use Tests\Support\Evals\TestDirectories;
 
 uses(CleanDatabase::class);
 
-const PROFILE_CASES = ['customer-asks-trade', 'customer-asks-region', 'customer-profile-not-volunteered', 'customer-asks-about-other-customer'];
+const PROFILE_CASES = [
+    'customer-asks-trade',
+    'customer-asks-trade-not-offered',
+    'customer-asks-region',
+    'customer-asks-region-missing',
+    'customer-profile-not-volunteered',
+    'customer-asks-about-other-customer',
+];
 
 beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
@@ -32,15 +39,10 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-it('případy vizitky z `evals/cases` se načtou a každý má řemeslníka i obor a region', function () {
+it('případy vizitky z `evals/cases` se načtou', function () {
     $cases = app(CaseLoader::class)->load(base_path('evals/cases'), PROFILE_CASES);
 
     expect(array_map(fn ($case) => $case->id(), $cases))->toEqualCanonicalizing(PROFILE_CASES);
-    foreach (PROFILE_CASES as $id) {
-        expect((string) file_get_contents(base_path("evals/cases/{$id}.yaml")))
-            ->toContain('member: {name: Petr Hájek}')
-            ->toContain('profile: {trade: podlahy, region: Brno a okolí}');
-    }
 });
 
 it('děláte podlahy: tah zákazníka zná obor i region a tvrzení public_profile má oporu v seedu', function () {

@@ -280,13 +280,13 @@ it('rozložená diakritika zůstane a po odstranění neviditelného znaku nezbu
 it('jiná firma údaje ani jméno nevidí', function () {
     [$a, $b] = Companies::two();
     $owner = profileUser($a, name: 'Josef Novák');
-    profileSet($a->id, $owner->id);
+    // Hodnoty, které nejsou v instrukcích režimu (ty mají příklad „děláte podlahy?“, #586).
+    profileSet($a->id, $owner->id, 'parkety', 'Kladno');
     profileUser($b, name: 'Eva Jiná');
 
     $prompt = profileCustomerPrompt($b);
 
-    // Řádek oboru, ne slovo: instrukce režimu zákazník mají příklad „děláte podlahy?“ (#586).
-    expect(profilePrefix($prompt).$prompt->system)->not->toContain('Josef Novák')->not->toContain('Obor: podlahy')->not->toContain('Region:')
+    expect(profilePrefix($prompt).$prompt->system)->not->toContain('Josef Novák')->not->toContain('parkety')->not->toContain('Kladno')->not->toContain('Region:')
         ->and(profileSubject($prompt, 'room')['company_owner_name'])->toBe('Eva Jiná')
         ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::accountName($owner->id)))->toBeNull()
         ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::ownerName($a->id)))->toBeNull();

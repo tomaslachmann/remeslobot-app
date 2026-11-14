@@ -65,7 +65,7 @@ final readonly class CompanyScript implements Script
 
     /**
      * Volby doslova z návrhu (`ui-chybi.md`), „Radši zavolám“ jen mimo hovor.
-     * TODO(#586): „Kdy má pan Hájek čas“, až bude ve scénáři jméno řemeslníka.
+     * TODO(#1061): „Kdy má pan Hájek čas“, až bude ve scénáři jméno řemeslníka.
      *
      * @return list<string>
      */

@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
+use App\Domain\Appointments\Reminders\ReminderTemplate as AppointmentReminder;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Company\Persona\AssistantPersonas;
@@ -8,6 +11,8 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
+use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -57,6 +62,27 @@ it('šablony tahu jsou v registru a vykreslí se bez tvrzení', function () {
         ->and($templates->render(HandoffTemplate::NAME)->allowedWhenSilent())->toBeTrue()
         ->and($templates->render(ReplyPendingTemplate::NAME)->text($persona))->toBe('Ráda to pro vás ověřím a ozvu se vám.')
         ->and($templates->render(ReplyPendingTemplate::NAME)->allowedWhenSilent())->toBeFalse();
+});
+
+it('šablony termínů nesou jen čas a lhůtu z tvrzení termínu, v pásmu firmy', function () {
+    $a = Companies::create('Hájek podlahy');
+    $persona = app(AssistantPersonas::class)->of($a->id);
+    $start = CarbonImmutable::parse('2026-11-09 08:00', 'UTC');
+    $confirmBy = CarbonImmutable::parse('2026-11-05 11:00', 'UTC');
+    $time = AppointmentTime::in(Timezone::fromName('Europe/Prague'), $start, $confirmBy);
+
+    $reminder = Outbound::rendered(AppointmentReminder::NAME, $time);
+    $confirmed = Outbound::rendered(AppointmentConfirmedTemplate::NAME, $time);
+
+    expect($reminder->text($persona))->toBe('Připomínám nabídnutý termín pondělí 9. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.')
+        ->and($reminder->validUntil()?->equalTo($confirmBy))->toBeTrue()
+        ->and($reminder->sendWindow())->toBe(WeekendWindow::NAME)
+        ->and(Outbound::rendered(AppointmentReminder::NAME, AppointmentTime::in(Timezone::fromName('Europe/Prague'), $start))->validUntil())->toBeNull()
+        ->and($confirmed->text($persona))->toBe('Tak jsem to ověřila a platí to: v pondělí 9. listopadu v 9:00 s vámi počítáme. Kdyby se vám to přestalo hodit, stačí mi napsat.')
+        ->and($confirmed->validUntil()?->equalTo($start))->toBeTrue()
+        ->and($confirmed->sendWindow())->toBe(WeekendWindow::NAME)
+        ->and(fn () => Outbound::rendered(AppointmentReminder::NAME))->toThrow(LogicException::class)
+        ->and(fn () => Outbound::rendered(AppointmentConfirmedTemplate::NAME))->toThrow(LogicException::class);
 });
 
 it('odmítne šablonu s jinými tvrzeními, než vyžaduje, a neznámou šablonu', function (string $template, array $claims) {

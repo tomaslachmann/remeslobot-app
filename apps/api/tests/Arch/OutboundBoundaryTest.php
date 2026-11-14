@@ -1,7 +1,5 @@
 <?php
 
-use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
-use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -11,7 +9,6 @@ use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -47,26 +44,6 @@ function parameterTypes(ReflectionParameter|ReflectionProperty $parameter): arra
     $types = $type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType ? $type->getTypes() : [$type];
 
     return array_values(array_map(fn (?ReflectionType $t) => $t instanceof ReflectionNamedType ? $t->getName() : 'mixed', $types));
-}
-
-/**
- * Proč třída není šablona staré cesty s pevným textem: není `final`, nebo konstruktor bere text.
- * TODO(#215): zmizí se starou základní třídou v části 2.
- *
- * @param  ReflectionClass<object>  $class
- * @return list<string>
- */
-function templateViolations(ReflectionClass $class): array
-{
-    $violations = $class->isFinal() ? [] : ["{$class->getName()} není final"];
-
-    foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
-        if (array_intersect(parameterTypes($parameter), ['string', 'mixed', 'Stringable']) !== []) {
-            $violations[] = "{$class->getName()}::\${$parameter->getName()} bere text";
-        }
-    }
-
-    return $violations;
 }
 
 /**
@@ -179,9 +156,9 @@ function parameterViolations(array $violations): array
  * @param  class-string  $type
  * @return list<class-string>
  */
-function outboundClassesOf(string $type, bool $withTests = true): array
+function outboundClassesOf(string $type): array
 {
-    $classes = [...PhpFiles::classesUnder('app'), ...($withTests ? PhpFiles::classesUnder('tests/Support/Outbound') : [])];
+    $classes = [...PhpFiles::classesUnder('app'), ...PhpFiles::classesUnder('tests/Support/Outbound')];
 
     return array_values(array_filter($classes, fn (string $class) => class_exists($class) && is_subclass_of($class, $type)));
 }
@@ -221,16 +198,6 @@ arch('„Píšu sám“ volá jen HTTP vstup řemeslníka')
 arch('zprávu do fronty zařazuje jen modul odchozích zpráv')
     ->expect(QueueMessage::class)
     ->toOnlyBeUsedIn([OutboundQueue::class, OutboundSettingsLock::class, 'Tests']);
-
-// TODO(#215): starou základní třídu `MessageTemplate` odebere část 2; do té doby ji smí dědit jen
-// šablony termínů, jinak by nová šablona obešla registr i `requires()`.
-test('starou základní třídu šablony dědí jen šablony termínů a jsou final bez textu v konstruktoru', function () {
-    $legacy = outboundClassesOf(MessageTemplate::class, withTests: false);
-    sort($legacy);
-
-    expect($legacy)->toBe([AppointmentConfirmedTemplate::class, ReminderTemplate::class])
-        ->and(array_merge(...array_map(fn (string $class) => templateViolations(new ReflectionClass($class)), $legacy)))->toBe([]);
-});
 
 /*
  * Modul šablony ani tvrzení si nic nevezmou ani mimo konstruktor (#215): kontejner, model, fasády,
@@ -337,20 +304,3 @@ test('test modulů umí selhat na modulu, který si něco bere z kontejneru', fu
 
     expect(parameterViolations(moduleViolations(new ReflectionClass($module))))->not->toBe([]);
 });
-
-test('test staré šablony umí selhat na šabloně s volným textem', function (object $template) {
-    expect(parameterViolations(templateViolations(new ReflectionClass($template))))->not->toBe([]);
-})->with([
-    'text v konstruktoru' => [new readonly class('Volný text')
-    {
-        public function __construct(public string $text) {}
-    }],
-    'text v unii' => [new readonly class(null)
-    {
-        public function __construct(public string|int|null $text) {}
-    }],
-    'bez typu' => [new readonly class('x')
-    {
-        public function __construct(public mixed $text) {}
-    }],
-]);

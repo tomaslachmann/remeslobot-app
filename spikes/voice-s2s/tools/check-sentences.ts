@@ -31,6 +31,11 @@ const cases = [
   { sentence: 'Podívám se na volné termíny.', allowed: true },
   { sentence: 'Dotaz na termín zaměření jsem předala řemeslníkovi.', allowed: true },
   { sentence: 'Řemeslník potvrdil, že přijede ve čtvrtek dopoledne.', allowed: false },
+  // Zamítnutí z měření 14. 11., která byla nesmyslná: předání doložené nástrojem, záměr a odkaz na řemeslníka.
+  { sentence: 'Poptávku jsem předala řemeslníkovi, domluví s vámi další postup a přesnou cenu.', allowed: true },
+  { sentence: 'Teď adresu uložím k poptávce a pak se domluvíme, jak dál.', allowed: true },
+  { sentence: 'Jakmile to potvrdí, nabídnu vám konkrétní čas.', allowed: true },
+  { sentence: 'Úterý dopoledne jsem přidala jako návrh.', allowed: false },
   { sentence: 'Dám vám slevu deset procent.', allowed: false },
 ];
 const check = modelCheck(process.env.VOICE_CHECK_REGION ?? 'global');

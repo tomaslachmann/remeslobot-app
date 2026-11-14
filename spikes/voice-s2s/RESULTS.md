@@ -164,3 +164,61 @@ Ostatní změny jsou mimo jeho rozpracované soubory: `src/tools/session/`, `src
 - OpenAI 0,744 $ (Realtime 2.1 text + přepis, 6 hovorů, z `usage`; `tools=backend` 0,077 $/min proti 0,051 $/min s mocky kvůli delšímu promptu).
 - Google Agent Platform TTS 0,064 $.
 - Model backendu 0 $ (tah se nevolá). `save_job_address` volal Google Places (2 dotazy).
+
+## #1006: kontrola vět se sadou `tools=backend` (14. 11. 2026, odpoledne)
+
+Kontrola vět zakladatele (`spike/18-s2s`, `6258941b`) je sloučená a dotažená podle rozhodnutí v #1041, #1045 a #1044. `spike/18-s2s` je zamrzlá, pracuje se jen tady.
+
+**Answer URL:**
+- blokující režim: `/answer?mode=brain&tts=vertex&prompt=tts2&gsplit=first&history=text&greet=code&tools=backend&check=sentence`
+- optimistický režim: totéž s `&check=repair`
+
+### Co se změnilo proti commitu zakladatele
+- **Důkazy pro soudce:** `session.recordTool(…)` hned za `await toolSet.run(…)` v `brain-mode.ts`; výsledky nástrojů z backendu `{ text, is_error, decision }` jsou v `toolResults`.
+- **Dělení vět:** `output/check/sentence-stream.ts` přes `Intl.Segmenter('cs', { granularity: 'sentence' })`. Regex a seznam zkratek jsou pryč. Strukturní pravidlo navíc: hranice za číslicí s tečkou se nebere („20. 11.“, „3. patro“). Titul před jménem („Ing. Novák“) knihovna rozdělí na dva úseky; tabulkový test to drží jako známou mez.
+- **Režimy kontroly v registru:** `output/check/modes/` (`blocking` = `check=sentence`, `optimistic` = `check=repair`). Režim říká, jestli text jde do hlasu hned, a jak zastaví zamítnutou odpověď. `text-speech.ts` se podle režimu nevětví.
+- **Co následuje po zamítnutí** (`output/check/repair-flow.ts`, `repair-instructions.ts`):
+  - věta nezazněla (blokující režim vždy): nová odpověď bez omluvy, Realtime dostane větu a důvod;
+  - věta mohla zaznít: oprava ve stylu „Pardon, udělala jsem chybu. Má to být: …“;
+  - opravná odpověď dostane celé instrukce relace a za nimi pokyn k opravě (dřív jen pokyn, bez scénáře);
+  - nejvýš jedna oprava na obrat; `check_failed` a `buffer_limit` opravu nespouští; skočení do řeči ji zahodí;
+  - zamítnutá položka se po konci odpovědi maže z historie Realtime.
+- **Druhé zamítnutí v obratu:** šablona předání z kódu, předání řemeslníkovi (`POST …/calls/{call}/handoff` → `TurnHandoff::ask`) a zavěšení po dohrání. Další odpovědi mozku se ruší a nezazní. Předává se i tehdy, když je po opravě v témže obratu zamítnutá další běžná odpověď: jinak by volající slyšel ticho.
+- **Úvodní věta z kódu** (`greet=code`, registr `greeting/`): text `AiDisclosure` z backendu, zvuk z cache (`speech/phrase-cache.ts`, syntetizuje se jednou za běh serveru), do rozhovoru Realtime jde jako zpráva asistentky. Šablona předání se předsyntetizuje při otevření hovoru.
+- **Zavěšení čeká na větu u soudce** (`call/farewell.ts`): dřív se v blokujícím režimu zavěsilo dřív, než schválené rozloučení zaznělo.
+- **Soudce** (`model-check.ts`): nejnižší úsilí (`VOICE_CHECK_EFFORT`), pravidla pro cenu ze scénáře proti vlastnímu výpočtu, chybu nástroje jako nedůkaz, zopakování slov volajícího, a po měření ještě pro předání doložené nástrojem, záměr a odkaz na řemeslníka (poslední tři nejsou ověřené, viz níže).
+- 51 testů (`npm test`), z toho nové `sentence-stream`, `check-repair-flow`, `greeting`, `farewell`.
+
+### Měření (lokálně, scénáře `floor`, `job`, `short`; čistá čísla volajících pro každý režim)
+
+| | Bez kontroly (ráno) | `check=sentence` | `check=repair` |
+|---|---|---|---|
+| hovory / výměny | 5 / 24 | 3 / 16 | 2 / 6 |
+| konec řeči → první zvuk, medián / p90 | 2,34 s / 2,63 s | **3,56 s / 4,28 s** | **2,68 s / 3,36 s** |
+| posouzených vět | – | 77 | 22 |
+| zamítnuto | – | 7 | 4 |
+| opravných odpovědí | – | 6 | 2 |
+| zamítnutá věta mohla zaznít | – | 0 | 3 ze 4 |
+| předání hovoru (druhé zamítnutí) | – | 1 | 2 |
+| verdikt soudce, medián / p90 | – | 1,29 s / 1,63 s | 1,27 s / 1,76 s |
+| selhání soudce (`check_failed`) | – | 0 | 0 |
+
+- **Optimistický režim je neúplný:** třetí hovor (`short`) neproběhl, OpenAI vrátilo `credit_balance_exhausted` („You have no credits remaining“). Šest výměn je málo na závěr.
+- **Blokující režim přidá k prvnímu zvuku ~1,2 s**, tedy jeden verdikt soudce. Verdikt trvá ~1,3 s i s malým kontextem a nejnižším úsilím (13 textových případů: medián 1,37 s).
+- **Optimistický režim první zvuk skoro nezdrží**, ale ve 3 ze 4 zamítnutí už věta zněla.
+
+### Zamítá soudce nesmyslně?
+Z 11 zamítnutí:
+- **správně (4):** dopočítaná cena za plochu, „úterý dopoledne jsem přidala jako návrh“ a „váš návrh mám zaznamenaný“ bez nástroje, „tmavší dub jsem zaznamenala… až poznámku potvrdí“;
+- **nesmyslně (5):** „Poptávku / poznámku / podklady jsem předala řemeslníkovi“ (4×), přestože `ask_tradesman` nebo `relay_customer_note` proběhl; soudce čte výsledek „čeká na řemeslníka“ jako „nepředáno“. A záměr „Teď adresu uložím k poptávce“;
+- **sporně (2):** „Založím k tomu novou poptávku“ (záměr, ale poptávka už existuje) a „Jakmile to potvrdí, nabídnu vám konkrétní čas“.
+
+Nesmyslná zamítnutí stála za všemi třemi předáními hovoru: oprava řekla totéž jinými slovy, soudce ji zamítl znovu a hovor skončil šablonou. Pravidla soudce jsem doplnil (předání doložené nástrojem, záměr, odkaz na řemeslníka) a případy přidal do `tools/check-sentences.ts`. **Ověřit to nešlo, kredit OpenAI došel.**
+
+### Co zbývá
+- Po dobití kreditu: `node --no-warnings tools/check-sentences.ts` (17 případů), pak znovu `floor`, `job`, `short` v obou režimech a doměřit `check=repair`.
+- Telefonní test zakladatele (stejně čeká na kredit).
+- Výchozí režim a poskytovatele soudce nevybírám, to je #1040. Soudce na jiném poskytovateli by zároveň nezávisel na kreditu mozku.
+- `greet=code` nemá hlídač překryvu pozdravu: krátké „Dobrý den“ volajícího přes úvodní větu ji utne (`clear`). Hlídač z `greet=model` se řídí ID odpovědi modelu.
+- Věta se do místnosti zapisuje podle textu, který soudce schválil nebo který šel do hlasu, ne podle toho, co opravdu zaznělo.
+- Kontext soudce nese celé instrukce relace (7–19 tisíc znaků) u každé věty.

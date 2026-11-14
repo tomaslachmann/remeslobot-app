@@ -689,6 +689,16 @@ _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
 
+**Nástroj na odpověď**:
+Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do stropu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
+_Kód_: TurnMode::answerTool, AnswerSchemaTool
+_Avoid_: hlavní nástroj, finální nástroj
+
+**Vynucená odpověď**:
+Když Bára skončí textem bez nástroje na odpověď a režim text předat nemůže, tah zopakuje totéž volání modelu, ve kterém model nástroje volat nesmí a odpoví podle schématu nástroje na odpověď. Odpověď se provede jako volání toho nástroje. V tahu nejvýš jednou, ani po pádu se neopakuje; co nevyjde, končí zálohou.
+_Kód_: TurnFinish::answer, TurnAnswer
+_Avoid_: druhý pokus, opakování (to je výtka a nový pokus režimu)
+
 **Brána nástrojů**:
 Kontrola každého úkonu, který chce parťák v tahu udělat: úkon se provede, stane se z něj návrh ke schválení, nebo se odmítne.
 _Kód_: ToolGate

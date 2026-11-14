@@ -30,17 +30,18 @@ final readonly class TurnAsk
      *
      * @param  (Closure(): bool)|null  $owns  vlastní tah pořád svůj subjekt? `null` = nehlídá se
      * @param  list<string>  $arrivedIds  vstupy z běhu tahu, které volání neslo, v pořadí subjektu; s krokem odpovědi posunou rozsah tahu
+     * @param  bool  $streams  posílat průběh, kam ho režim streamuje; vynucená odpověď je JSON, ne text pro člověka
      * @return array{Reply, int} odpověď a pořadí jejího kroku
      *
      * @throws ModelFailed když model selže
      * @throws TurnAbandoned když tah mezitím převzal jiný požadavek
      */
-    public function ask(AssistantTurn $turn, Prompt $prompt, ?Closure $owns = null, array $arrivedIds = []): array
+    public function ask(AssistantTurn $turn, Prompt $prompt, ?Closure $owns = null, array $arrivedIds = [], bool $streams = true): array
     {
         $owned = $owns ?? fn (): bool => true;
 
         try {
-            $stream = $this->modes->of($turn->mode)->stream($turn);
+            $stream = $streams ? $this->modes->of($turn->mode)->stream($turn) : null;
             $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt, $stream));
         } catch (ModelFailed $failure) {
             if ($failure->callId !== null && $owned()) {

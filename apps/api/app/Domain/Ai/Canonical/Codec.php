@@ -20,6 +20,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolUse;
 use InvalidArgumentException;
 use stdClass;
 
@@ -42,6 +43,7 @@ final class Codec
      * 2: request nese `strict` nástrojů, `output_schema`, `effort`, `thinking`, `parallel_calls` a `stable_prefix` (#103).
      * 3: zápis do cache podle životnosti a segment prefixu s životností (#135).
      * 4: zápis do cache pojmenovaný podle `CacheLifetime`, ne podle providera (#754).
+     * Request ve verzi 4 nese i `tool_usage` (#1068); bez klíče platí `auto`, verze se proto nemění.
      */
     public const int FORMAT_VERSION = 4;
 
@@ -81,7 +83,7 @@ final class Codec
      * případu: chybějící klíč nechá výchozí hodnotu `Promptu`. Vrací pojmenované argumenty
      * konstruktoru `Prompt`.
      *
-     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>}
+     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>, toolUse?: ToolUse}
      *
      * @throws InvalidArgumentException když pole má špatný tvar
      */
@@ -173,6 +175,7 @@ final class Codec
                 'text' => $segment->text,
                 'lifetime' => $segment->lifetime->value,
             ], $prompt->stablePrefix),
+            'tool_usage' => $prompt->toolUse->value,
         ];
     }
 

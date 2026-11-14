@@ -22,6 +22,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\ToolUse;
 
 /**
  * Překladač Anthropic Messages API (Claude přes Messages API). Odpověď se vždy streamuje
@@ -29,8 +30,8 @@ use App\Domain\Ai\ToolResult;
  *
  * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,
  * přemýšlení → `thinking` podle modelu ({@see ThinkingModes}), bez paralelních volání →
- * `tool_choice.disable_parallel_tool_use`, stabilní prefix → `cache_control` s životností
- * segmentu (krátká cache, nebo hodinová u vrstvy 4).
+ * `tool_choice.disable_parallel_tool_use`, nástroje bez volání → `tool_choice: none`, stabilní
+ * prefix → `cache_control` s životností segmentu (krátká cache, nebo hodinová u vrstvy 4).
  */
 final readonly class AnthropicTranslator implements Translator
 {
@@ -61,7 +62,7 @@ final readonly class AnthropicTranslator implements Translator
             'system' => self::system($prompt),
             'messages' => array_values(array_filter(array_map($this->message(...), $prompt->messages))),
             'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),
-            'tool_choice' => $prompt->tools === [] || $prompt->parallelToolCalls ? null : ['type' => 'auto', 'disable_parallel_tool_use' => true],
+            'tool_choice' => self::toolChoice($prompt),
             'thinking' => $thinking,
             'output_config' => array_filter([
                 'effort' => $prompt->effort?->value,
@@ -91,6 +92,22 @@ final readonly class AnthropicTranslator implements Translator
     public function decoder(ReplyAssembler $reply, Prompt $prompt): Decoder
     {
         return new AnthropicDecoder($reply, $this->model, self::usesLongCache($prompt));
+    }
+
+    /**
+     * Volba nástroje: bez volání `none` (nástroje v requestu zůstanou kvůli historii a cache), bez
+     * paralelních volání `auto` s `disable_parallel_tool_use`, jinak výchozí.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function toolChoice(Prompt $prompt): ?array
+    {
+        return match (true) {
+            $prompt->tools === [] => null,
+            $prompt->toolUse === ToolUse::None => ['type' => 'none'],
+            $prompt->parallelToolCalls => null,
+            default => ['type' => 'auto', 'disable_parallel_tool_use' => true],
+        };
     }
 
     /**

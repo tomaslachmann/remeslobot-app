@@ -12,11 +12,12 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 
 /**
- * Strict nástroj zákaznického režimu jen pro test rozpočtu schémat (katalog i start aplikace).
+ * Strict nástroj zákaznického režimu jen pro test rozpočtu schémat (katalog i start aplikace); `$unions` je
+ * počet nullable polí (unionů) v jeho schématu, `$strict` = `false` dělá nestrict nástroj.
  */
-final readonly class StrictCatalogTool implements TurnTool
+readonly class StrictCatalogTool implements TurnTool
 {
-    public function __construct(private string $name) {}
+    public function __construct(private string $name, private int $unions = 0, private bool $strict = true) {}
 
     public function name(): string
     {
@@ -25,7 +26,13 @@ final readonly class StrictCatalogTool implements TurnTool
 
     public function definition(): Tool
     {
-        return new Tool($this->name, 'Test rozpočtu.', '{"type":"object","properties":{},"additionalProperties":false}', strict: true);
+        $properties = [];
+        foreach ($this->unions > 0 ? range(1, $this->unions) : [] as $i) {
+            $properties["pole_{$i}"] = ['type' => ['string', 'null']];
+        }
+        $schema = json_encode(['type' => 'object', 'properties' => (object) $properties, 'required' => array_keys($properties), 'additionalProperties' => false]);
+
+        return new Tool($this->name, 'Test rozpočtu.', (string) $schema, strict: $this->strict);
     }
 
     public function riskType(): string

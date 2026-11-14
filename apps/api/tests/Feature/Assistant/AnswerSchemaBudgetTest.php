@@ -21,8 +21,8 @@ it('nástroj a schéma odpovědi v jednom requestu by limit unionů překročily
         ->and($tools->answerBudgets(AssistantMode::Customer)['answer_catalog']->unionParameters)->toBe(6);
 });
 
-it('vynucené volání se počítá jen se schématem, strict nástroje se k němu nepřičítají; režim bez nástroje na odpověď nic', function () {
-    $tools = new TurnTools([new AnswerCatalogTool('answer_catalog', unions: 6), new AnswerCatalogTool('other_answer', unions: 5)]);
+it('vynucené volání se počítá jen se schématem, strict nástroje (i další) se k němu nepřičítají; režim bez nástroje na odpověď nic', function () {
+    $tools = new TurnTools([new AnswerCatalogTool('answer_catalog', unions: 6, strict: false), new AnswerCatalogTool('other_answer', unions: 5, strict: false)]);
     $budgets = $tools->answerBudgets(AssistantMode::Customer);
 
     expect(array_map(fn (SchemaBudget $budget) => [$budget->strictTools, $budget->unionParameters], $budgets))->toBe(['answer_catalog' => [0, 6], 'other_answer' => [0, 5]])
@@ -41,7 +41,7 @@ it('nestrict nástroj na odpověď nad limit unionů projde requestem s nástroj
 
 it('každý z více nástrojů na odpověď v režimu se kontroluje, ne jen první', function () {
     expect(fn () => new TurnTools([new AnswerCatalogTool('a_answer', unions: 2, strict: false), new AnswerCatalogTool('b_answer', unions: 11, strict: false)]))
-        ->toThrow(LogicException::class, 'Vynucená odpověď b_answer režimu se nevejde');
+        ->toThrow(LogicException::class, 'Vynucená odpověď b_answer režimu customer se nevejde');
 });
 
 it('reply_customer má jako schéma odpovědi své parametry a vejde se v obou requestech', function () {

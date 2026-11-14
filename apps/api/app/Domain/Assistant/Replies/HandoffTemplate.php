@@ -7,10 +7,10 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
 /**
- * Šablona předání (CONTEXT: Šablona zprávy): zákazník se dozví, že odpověď dá řemeslník sám
- * a parťák mu to napíše. Text podle CONTEXT a ADR 0033, místo jména řemeslníka zatím
- * „řemeslník“: oslovení (jméno, rod) zakladatel nerozhodl, přibude jako tvrzení šablony.
- * Věta je v rodě neutrální, persona ji zatím nemění. Žádné tvrzení nevyžaduje.
+ * Šablona předání (CONTEXT: Šablona zprávy): zákazník se dozví, že odpověď dá zastupovaný člen
+ * sám a parťák mu to napíše („Tohle vám řekne pan Hájek sám, napíšu mu to.“, #1061). Jméno a rod
+ * zastupovaného nese persona ({@see AssistantPersona::principal()}); dokud ho nezná, je to
+ * „řemeslník“ jako dosud. V rodě parťáka je věta neutrální. Žádné tvrzení nevyžaduje.
  */
 final readonly class HandoffTemplate extends MessageTemplate
 {
@@ -23,7 +23,9 @@ final readonly class HandoffTemplate extends MessageTemplate
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
-        return 'Tohle vám řekne řemeslník sám, napíšu mu to.';
+        $principal = $persona->principal();
+
+        return "Tohle vám řekne {$principal->nominative} ".$principal->pick('sama', 'sám').', napíšu '.$principal->pick('jí', 'mu').' to.';
     }
 
     /** Předání smí ven i v režimu „mluvím jen já“: nic za řemeslníka neříká (návrh §1.3). */

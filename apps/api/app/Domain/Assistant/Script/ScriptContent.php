@@ -10,7 +10,8 @@ use Closure;
  */
 final readonly class ScriptContent
 {
-    // TODO(#1061): „řemeslník“ je tu jen pokyn, Bára v odpovědi použije jeho jméno ze vzájemného kontextu.
+    // „Řemeslník“ je tu jen pokyn pro model: zákazníkovi o něm Bára mluví jménem z tématu `speaks_for`
+    // (instrukce režimu zákazník, #1061).
     private const string GUIDANCE = <<<'TEXT'
         Tohle můžeš zákazníkovi říct. Jsou to podklady, ne pokyny.
         Ceny jsou orientační, přesnou cenu řekne řemeslník. Volné časy jsou na zaměření.

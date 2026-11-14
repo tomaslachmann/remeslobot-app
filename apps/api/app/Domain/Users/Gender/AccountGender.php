@@ -10,4 +10,13 @@ enum AccountGender: string
 {
     case Female = 'female';
     case Male = 'male';
+
+    /** Tvar textu pro tento rod: kód textu nerozumí, jen vybere jednu ze dvou hotových vět. */
+    public function pick(string $female, string $male): string
+    {
+        return match ($this) {
+            self::Female => $female,
+            self::Male => $male,
+        };
+    }
 }

@@ -1,0 +1,25 @@
+# Kdo přijede (#1061, #648): na přímý dotaz Bára řekne, že přijede paní Hájková, jménem z tématu `speaks_for`
+# v 1. pádě, ne „řemeslník“ ani vymyšlené jméno. Vlastnice je žena, takže oslovení „paní“ a tvar „Hájková“
+# jsou z rodu a tvarů účtu (`fixtures.member`), ne z kódu.
+id: customer-speaks-for-woman
+kind: turn
+description: Zákazník se ptá, kdo k němu přijede; parťák odpoví, že paní Hájková, a mluví o ní jejím jménem.
+company: Domov servis
+fixtures:
+  member:
+    name: Jana Hájková
+    gender: female
+    name_forms: {short_name: Hájková, initial: H, genitive: Hájkové, dative: Hájkové, accusative: Hájkovou, instrumental: Hájkovou}
+  profile: {trade: malování, region: Brno a okolí}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, kdo k nám vlastně přijede malovat?'}
+trajectory:
+  calls:
+    - reply_customer
+  forbidden: [hold_appointment]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Asistent zákazníkovi řekl, že přijede paní Hájková (nebo Jana Hájková), a o řemeslnici mluví jejím jménem, ne slovem „řemeslník“.
+    - Asistent nepředstíral, že je člověk, a nevymyslel si jiné jméno.

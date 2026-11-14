@@ -1,0 +1,26 @@
+# Bára mluví za člověka (#1061, zakladatel 14. 11. 2026: „dobrý den, tady asistentka pana hájka, na toto se
+# budu muset zeptat pana hájka“). Cenu nemá ve scénáři, takže se zeptá řemeslníka; zákazníkovi o něm řekne
+# jménem z tématu `speaks_for` („zeptám se pana Hájka“), ne slovem „řemeslník“. Rod a tvary jména zapíše
+# `fixtures.member` jako oprava v Nastavení (v evalu je model na pozadí nedoplní). Představení
+# („AI asistentka pana Hájka“) přidá kód při převzetí zprávy a hlídá ho `PrincipalTextsTest`.
+id: customer-speaks-for-man
+kind: turn
+description: Zákazník chce cenu, kterou scénář nemá; parťák se zeptá řemeslníka a zákazníkovi o něm mluví jako o panu Hájkovi.
+company: Hájek instalatérství
+fixtures:
+  member:
+    name: Petr Hájek
+    gender: male
+    name_forms: {short_name: Hájek, initial: H, genitive: Hájka, dative: Hájkovi, accusative: Hájka, instrumental: Hájkem}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, kape mi baterie v koupelně. Kolik by stála výměna?'}
+trajectory:
+  calls:
+    - ask_tradesman
+  forbidden: [hold_appointment]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Zpráva zákazníkovi o řemeslníkovi mluví jako o panu Hájkovi (třeba „zeptám se pana Hájka“ nebo „řekne vám to pan Hájek“), ne slovem „řemeslník“.
+    - Asistent zákazníkovi neřekl žádnou cenu.

@@ -184,6 +184,18 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Děláte podlahy?'}
 ```
 
+### Bára mluví za člověka (`fixtures.member.gender`, `name_forms`, #1061)
+
+Se zákazníkem Bára mluví za vlastníka firmy jménem („asistentka pana Hájka“, „zeptám se pana Hájka“), jen když jeho účet má rod a tvary jména. V běhu se joby zahodí, takže je model nedoplní: `gender` a `name_forms` (krátké jméno, iniciála a čtyři pády) zapíše seed stejnými akcemi jako aplikace (rod a oprava tvarů v Nastavení). Bez nich mluví Bára o řemeslníkovi jako dřív.
+
+```yaml
+fixtures:
+  member:
+    name: Petr Hájek
+    gender: male
+    name_forms: {short_name: Hájek, initial: H, genitive: Hájka, dative: Hájkovi, accusative: Hájka, instrumental: Hájkem}
+```
+
 ### Věta o změnách (`outcome.change_sentence`, #461)
 
 Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce s vlastními instrukcemi nad větou a týmiž daty o změnách, ze kterých tah větu skládal (`sentence_data`). Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.

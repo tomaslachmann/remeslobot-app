@@ -8,6 +8,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Principal\Principal;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
@@ -47,16 +48,19 @@ final readonly class CompanyScript implements Script
         return CompanyContext::run($companyId, function () use ($personId, $channel, $now, $earlierOffer): ScriptContent {
             $company = Company::current();
             [$slots, $return] = $this->availability($company, $personId, $now);
+            // Za koho Bára se zákazníkem mluví (#1061); neznámého volby a šablony nazvou jako dosud.
+            $principal = Principal::of($company->id);
+            $persona = $this->personas->of($company->id)->speakingFor($principal);
 
             return new ScriptContent(
-                quickChoices: $this->quickChoices($channel),
+                quickChoices: $this->quickChoices($channel, $persona->principal()),
                 prices: $this->confirmedPrices($company),
                 slots: $slots,
-                topics: $this->topics($company, $return),
+                topics: $this->topics($company, $return, $principal),
                 // TODO(#227): seznam odvodit z registru šablon, až bude rozhodnuté, které šablony model uvidí
                 // a jak se ve scénáři jmenují jejich tvrzení; odvození teď by změnilo podklady pro model.
                 templates: [
-                    new ScriptEntry(HandoffTemplate::NAME, ['text' => $this->templates->render(HandoffTemplate::NAME)->text($this->personas->of($company->id))]),
+                    new ScriptEntry(HandoffTemplate::NAME, ['text' => $this->templates->render(HandoffTemplate::NAME)->text($persona)]),
                     new ScriptEntry(ReminderTemplate::NAME, ['requires' => 'appointment_id']),
                 ],
                 personId: $personId,
@@ -66,14 +70,13 @@ final readonly class CompanyScript implements Script
     }
 
     /**
-     * Volby doslova z návrhu (`ui-chybi.md`), „Radši zavolám“ jen mimo hovor.
-     * TODO(#1061): „Kdy má pan Hájek čas“, až bude ve scénáři jméno řemeslníka.
+     * Volby doslova z návrhu (`ui-chybi.md`, „Kdy má pan Hájek čas“), „Radši zavolám“ jen mimo hovor.
      *
      * @return list<string>
      */
-    private function quickChoices(string $channel): array
+    private function quickChoices(string $channel, Principal $principal): array
     {
-        $choices = ['Mám problém, potřebuju opravu', 'Chci nabídku na větší práci', 'Kdy má řemeslník čas'];
+        $choices = ['Mám problém, potřebuju opravu', 'Chci nabídku na větší práci', "Kdy má {$principal->nominative} čas"];
 
         return $this->channels->get($channel)->spokenReplies() ? $choices : [...$choices, 'Radši zavolám'];
     }
@@ -92,14 +95,21 @@ final readonly class CompanyScript implements Script
             ->map(fn (PriceListItem $item) => new ScriptPrice($item, $basis))->all());
     }
 
-    /** @return list<ScriptEntry> */
-    private function topics(Company $company, ?LocalDate $return): array
+    /**
+     * Témata scénáře. `speaks_for` je zastupovaný člen se jménem v 1. a 2. pádě (#1061), jen když je známý.
+     *
+     * @return list<ScriptEntry>
+     */
+    private function topics(Company $company, ?LocalDate $return, ?Principal $principal): array
     {
+        $absent = Str::ucfirst(($principal ?? Principal::placeholder())->nominative);
+
         return [
             new ScriptEntry('company_profile', ['company_name' => $company->name, 'vat_payer' => $company->vat_payer]),
+            ...($principal === null ? [] : [new ScriptEntry('speaks_for', ['name' => $principal->nominative, 'genitive' => $principal->genitive])]),
             // TODO(#307): otázky ze seznámení podle oboru; zatím tři obecné (zakladatel 7. 11. 2026: „Nechat tři obecné (Recommended)“).
             new ScriptEntry('work_intake', ['questions' => ['Co potřebujete udělat?', 'Kde se bude pracovat?', 'Jak velká je plocha nebo rozsah práce?']]),
-            ...($return === null ? [] : [new ScriptEntry('return_date', [ScriptEntry::DATE => (string) $return, 'text' => 'Řemeslník je pryč, zpátky bude: '.SpokenTime::day($return)])]),
+            ...($return === null ? [] : [new ScriptEntry('return_date', [ScriptEntry::DATE => (string) $return, 'text' => "{$absent} je pryč, zpátky bude: ".SpokenTime::day($return)])]),
         ];
     }
 

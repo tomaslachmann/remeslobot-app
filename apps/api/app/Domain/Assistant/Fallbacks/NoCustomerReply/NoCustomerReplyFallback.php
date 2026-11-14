@@ -27,10 +27,10 @@ final readonly class NoCustomerReplyFallback extends FallbackModule
 
     /**
      * Tah, který řemeslníkovi položil konkrétní otázku (`ask_tradesman`), otázku předání
-     * nepřidá (#345 S3 „otázka z nástroje nahrazuje předání“).
+     * nepřidá (#345 S3 „otázka z nástroje nahrazuje předání“). Samotné tvrzení `handoff` tuhle zálohu
+     * nepotřebuje: šablonu předání pošle z výsledku volání režim (#1069).
      *
-     * TODO(#216): záloha v zákaznickém režimu zmizí, až tah bez odpovědi dostane vynucené volání; pak
-     * musí šablonu předání posílat samo tvrzení `handoff`, dnes ji po něm posílá tahle záloha.
+     * TODO(#1070): v zákaznickém režimu dostane tah bez odpovědi nejdřív vynucené volání, záloha až po něm.
      */
     public function questionSuffices(): bool
     {

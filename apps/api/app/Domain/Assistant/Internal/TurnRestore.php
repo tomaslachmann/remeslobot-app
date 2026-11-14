@@ -39,8 +39,9 @@ final readonly class TurnRestore
     }
 
     /**
-     * Co se mělo stát: volání nástrojů poslední odpovědi modelu bez výsledku, i ta, o kterých
-     * brána ještě nerozhodla. Když odpověď nejde obnovit, aspoň volání s rozhodnutím brány.
+     * Co se mělo stát: volání nástrojů poslední odpovědi modelu (i vynucené, {@see TurnAnswer::calls()})
+     * bez výsledku, i ta, o kterých brána ještě nerozhodla. Když odpověď nejde obnovit, aspoň volání
+     * s rozhodnutím brány.
      *
      * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
      */
@@ -54,12 +55,12 @@ final readonly class TurnRestore
         }
 
         try {
-            [, $reply] = $this->restore($turn, (string) $last->model_call_id);
+            [$prompt, $reply] = $this->restore($turn, (string) $last->model_call_id);
         } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {
             return $steps->pendingTools();
         }
 
-        return $steps->unfinished((int) $last->seq, array_map(fn (ToolCall $call) => $call->name, $reply->toolCalls()));
+        return $steps->unfinished((int) $last->seq, array_map(fn (ToolCall $call) => $call->name, TurnAnswer::calls($prompt, $reply, (int) $last->seq)));
     }
 
     /**
@@ -79,9 +80,10 @@ final readonly class TurnRestore
     /**
      * Obnovený tah pokračuje s nástroji z uloženého volání modelu. Když katalog některý z nich po
      * nasazení už nemá (přejmenování #800), Bára by dál volala jména, která neexistují, a uložené
-     * rozhodnutí brány by provedení shodilo. Takový tah nejde věrně dokončit: končí zálohou
-     * jako každý záznam, který nejde obnovit, a nic se neprovede naslepo. Hotové tahy se znovu
-     * neběží, staré jméno v jejich krocích je jen historie.
+     * rozhodnutí brány by provedení shodilo. Vynucená odpověď nese nástroje režimu taky, i ten na
+     * odpověď, jehož schéma nese (nástroj mimo režim brána nepustí). Takový tah nejde věrně dokončit:
+     * končí zálohou jako každý záznam, který nejde obnovit, a nic se neprovede naslepo. Hotové tahy se
+     * znovu neběží, staré jméno v jejich krocích je jen historie.
      *
      * @throws InvalidArgumentException když katalog některý nástroj uloženého volání nemá
      */

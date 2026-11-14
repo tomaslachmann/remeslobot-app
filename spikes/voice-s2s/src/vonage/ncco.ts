@@ -9,8 +9,8 @@ export function answerNcco(host: string, call: string, mode: string, options: Re
   socket.search = new URLSearchParams(params).toString();
   return [
     { action: 'record', format: 'wav', split: 'conversation', channels: 2, eventUrl: [`${base}/recording`] },
-    // `greet=model`: pozdrav řekne model (s profilem jménem), pevný `talk` odpadá.
-    ...(options.greet === 'model' ? [] : [{ action: 'talk', text: settings.greeting, language: 'cs-CZ' }]),
+    // S `greet=` (model, code) řekne úvodní větu relace, pevný `talk` odpadá.
+    ...(options.greet !== undefined ? [] : [{ action: 'talk', text: settings.greeting, language: 'cs-CZ' }]),
     {
       action: 'connect',
       eventUrl: [`${base}/event`],

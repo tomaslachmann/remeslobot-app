@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { loadRows, type Row } from '../voice-latency/src/report/load.ts';
 import { summarize } from '../voice-latency/src/report/stats.ts';
 import { settings } from './src/config/settings.ts';
+import { checkLines } from './src/report/check-stats.ts';
 import { costOf } from './src/report/costs.ts';
 import { detailsFor } from './src/report/details/registry.ts';
 import { toolMetrics, toolTimingsOf } from './src/report/tool-calls.ts';
@@ -55,6 +56,8 @@ const modelOf = (entry: CallData) =>
     socketOpen(entry)?.rate ? `tempo ${socketOpen(entry)?.rate}` : '',
     socketOpen(entry)?.history === 'text' ? 'historie text' : '',
     socketOpen(entry)?.tools ? `nástroje ${socketOpen(entry)?.tools}` : '',
+    socketOpen(entry)?.check ? `kontrola ${socketOpen(entry)?.check}` : '',
+    socketOpen(entry)?.greet === 'code' ? 'úvod z kódu' : '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
@@ -63,7 +66,7 @@ const greetingMs = (entry: CallData) => {
   const open = socketOpen(entry);
   const first = entry.rows.find((row) => row.type === 'bara_segment_start');
   const firstCaller = entry.turns[0]?.utterance.startAt ?? Number.POSITIVE_INFINITY;
-  return open?.greet === 'model' && first && first.start_at < firstCaller ? first.start_at - open.at : null;
+  return open?.greet && first && first.start_at < firstCaller ? first.start_at - open.at : null;
 };
 /** Navázání WebSocketu na OpenAI z logu provozu: požadavek → 101. */
 const connectMs = (entry: CallData) => {
@@ -84,8 +87,9 @@ for (const [group, items] of Map.groupBy(data, (entry) => `${entry.call.startsWi
     const summary = summarize(toolTimings.map((timing) => metric.of(timing)));
     if (summary.n > 0) console.log(`${pad(metric.label, 44)} ${pad(String(summary.n), 4)} ${pad(fmt(summary.median), 9)} ${fmt(summary.p90)}`);
   }
+  for (const line of checkLines(items.flatMap((entry) => entry.rows))) console.log(line);
   const greeting = summarize(items.map(greetingMs));
-  if (greeting.n > 0) console.log(`${pad('připojení → pozdrav Báry (greet=model)', 44)} ${pad(String(greeting.n), 4)} ${pad(fmt(greeting.median), 9)} ${fmt(greeting.p90)}`);
+  if (greeting.n > 0) console.log(`${pad('připojení → pozdrav Báry (greet=model|code)', 44)} ${pad(String(greeting.n), 4)} ${pad(fmt(greeting.median), 9)} ${fmt(greeting.p90)}`);
   const connect = summarize(items.map(connectMs));
   if (connect.n > 0) console.log(`${pad('navázání WS na OpenAI (na hovor)', 44)} ${pad(String(connect.n), 4)} ${pad(fmt(connect.median), 9)} ${fmt(connect.p90)}`);
   const barges = items.flatMap((entry) => entry.rows.filter((row) => row.type === 'barge_in'));

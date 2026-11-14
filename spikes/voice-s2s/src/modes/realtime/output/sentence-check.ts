@@ -1,4 +1,5 @@
 import type { SpeechWriter } from '../../../speech/azure/speech-writer.ts';
+import { sentenceStream } from './check/sentence-stream.ts';
 import type { JudgeContext } from './judge-context.ts';
 
 export type Verdict = { allowed: boolean; reason: string };
@@ -9,6 +10,9 @@ export type Check = (
   signal: AbortSignal,
   context: JudgeContext,
 ) => Promise<Verdict>;
+
+/** Unfinished sentence longer than this is rejected as `buffer_limit`. */
+const BUFFER_LIMIT = 8_000;
 
 export type CheckedSpeechWriter = SpeechWriter & {
   /** Resolves after all queued checks finish, including after cancellation. */
@@ -32,7 +36,7 @@ export function checkedWriter(
   snapshot: () => JudgeContext = () => ({ responseId: 'legacy', phase: 'conversation', instructions: '', profile: null, callerTurns: [], generatedAssistantTurns: [], toolResults: [] }),
 ): CheckedSpeechWriter {
   const controller = new AbortController();
-  let buffer = '';
+  const stream = sentenceStream();
   let approved = '';
   let stopped = false;
   let ended = false;
@@ -143,23 +147,15 @@ export function checkedWriter(
       if (stopped || ended) return;
 
       if (optimistic) writer.write(text);
-      buffer += text;
 
-      // Conservative split: do not break decimals, dates or abbreviations.
-      const boundary = /[!?](?=\s)|(?<!\d)\.(?=\s+[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ])/u;
-      let match: RegExpExecArray | null;
-      while (!stopped && (match = boundary.exec(buffer)) !== null) {
-        const end = match.index + 1;
-        const sentence = buffer.slice(0, end);
-
-        if (/\b(?:např|tj|tzv|resp|atd|Ing|Mgr|Dr|p)\.$/u.test(sentence)) break;
-
+      // Library segmentation (Intl.Segmenter), no regex or abbreviation list over Czech (ADR 0041).
+      for (const sentence of stream.push(text)) {
+        if (stopped) break;
         enqueue(sentence);
-        buffer = buffer.slice(end);
       }
 
-      if (!stopped && buffer.length > 8_000) {
-        failClosed('buffer_limit', buffer);
+      if (!stopped && stream.pending > BUFFER_LIMIT) {
+        failClosed('buffer_limit', stream.flush());
       }
     },
 
@@ -169,8 +165,7 @@ export function checkedWriter(
         return;
       }
       ended = true;
-      enqueue(buffer);
-      buffer = '';
+      enqueue(stream.flush());
 
       if (optimistic) {
         // TTS may finish while the independent judge is still working.
@@ -190,7 +185,7 @@ export function checkedWriter(
       }
       stopped = true;
       ended = true;
-      buffer = '';
+      stream.flush();
       controller.abort();
       writer.cancel();
       settleAfterQueue();

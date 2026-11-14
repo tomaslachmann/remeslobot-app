@@ -28,6 +28,9 @@ function open(context: CallContext): ModeSession {
       reasoning: { effort: settings.realtime.reasoningEffort },
     }),
     observe: (event, session) => history.observe(event, session),
+    phrases: () => toolSet.phrases,
+    // Kontrola vět neprošla ani napodruhé: vzkaz řemeslníkovi a zavěšení, až šablona předání dozní.
+    handOff: () => (toolSet.handOff(), context.hangUp('check_handoff')),
     transcribed: (text) => (transcript.addTurn('caller', text), toolSet.heard(text)),
     spoken: (text) => (transcript.addTurn('bara', text), toolSet.said(text)),
     async responseDone(response, _at, session) {

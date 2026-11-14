@@ -1,11 +1,12 @@
 // Realtime core: session, profile, audio IO, judge evidence, response lifecycle.
 import { Resampler } from '../../../../voice-latency/src/audio/resample.ts';
 import { settings } from '../../config/settings.ts';
-import { greetingInstructions, profileInstructions } from '../../callers/profile-prompt.ts';
+import { profileInstructions } from '../../callers/profile-prompt.ts';
 import { openAiUrl, tracingAllowed } from '../../openai/host.ts';
 import { EventSocket, type ServerEvent } from '../../openai/event-socket.ts';
 import type { CallContext, ModeSession, OptionOf } from '../mode.ts';
 import { greetingGuard } from './greeting-guard.ts';
+import { greetingNamed } from './greeting/greeting.ts';
 import { voiceOutput } from './output/output.ts';
 import type { JudgeContext, ResponsePhase, ToolEvidence } from './output/judge-context.ts';
 import { responseEvents } from './response-events.ts';
@@ -28,6 +29,10 @@ export type RealtimeVariant = {
   spoken?(text: string, responseId: string, at: number, session: RealtimeSession): void;
   responseDone?(response: any, at: number, session: RealtimeSession): void;
   observe?(event: ServerEvent, session: RealtimeSession): void;
+  /** Pevné věty z kódu: úvodní věta (`greet=code`) a šablona předání po druhém zamítnutí kontrolou. */
+  phrases?(): { opening: string | null; handoff: string | null };
+  /** Předání hovoru po šabloně: vzkaz řemeslníkovi a zavěšení. */
+  handOff?(): void;
 };
 
 const modelOf = (option: OptionOf) => option('model') ?? settings.realtime.model;
@@ -60,7 +65,9 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   const responseTags: ResponseTag[] = [];
   const responseTagsById = new Map<string, ResponseTag>();
   const instructions = `${String(own.instructions ?? '')}${profileInstructions(context.profile)}`;
-  const greeting = context.option('greet') === 'model';
+  const greet = greetingNamed(context.option('greet'));
+  const greeting = greet.byModel;
+  const phrases = variant.phrases?.() ?? { opening: null, handoff: null };
   // Output instructions must also be included in the judge's effective prompt.
   let effectiveInstructions = instructions;
 
@@ -80,6 +87,9 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     option: context.option,
     tagNextResponse,
     clearPendingResponseTags: () => { responseTags.length = 0; },
+    instructions: () => effectiveInstructions,
+    handoffPhrase: phrases.handoff,
+    handOff: () => variant.handOff?.(),
     checkContext: (responseId): JudgeContext => {
       const tag = responseTagsById.get(responseId);
       return {
@@ -126,12 +136,10 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
             : null,
         },
       });
-      if (greeting) {
-        const greetingPrompt = `${effectiveInstructions}${greetingInstructions(context.profile)}`;
-        tagNextResponse('greeting', greetingPrompt);
-        socket.send({ type: 'response.create', response: { instructions: greetingPrompt } });
-        log('greeting_requested', { profile: context.profile !== null });
-      }
+      greet.start({
+        send: (event) => socket.send(event), log, instructions: effectiveInstructions, profile: context.profile,
+        opening: phrases.opening ?? settings.greeting, tagNextResponse, say: output.say ?? null,
+      });
       log('openai_open', { profile: context.profile !== null, instructions_chars: effectiveInstructions.length,
         region: context.option('region') ?? 'global', model, tts: tts ?? 'realtime' });
     },

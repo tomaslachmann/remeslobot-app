@@ -10,7 +10,7 @@ import { endCall } from './end-call/end-call.ts';
 import { listFreeSlots } from './free-slots/free-slots.ts';
 import { holdAppointment } from './hold-appointment/hold-appointment.ts';
 import { recordInquiry } from './record-inquiry/record-inquiry.ts';
-import type { CallStart, SessionContext, ToolSession } from './session/tool-session.ts';
+import { DEFAULT_HANDOFF, type CallStart, type SessionContext, type ToolSession } from './session/tool-session.ts';
 import type { Tool, ToolContext, ToolResult } from './tool.ts';
 import { listVisits } from './visits/visits.ts';
 
@@ -51,7 +51,12 @@ export const prepareToolSet = (name: string | null, start: CallStart): Promise<v
 export function openToolSession(name: string | null, context: SessionContext): ToolSession {
   const live = liveSets[name ?? ''];
   if (live !== undefined) return live.open(context);
-  return { definitions: toolsFor(name), instructions: null, heard() {}, said() {}, run: async (tool, input) => runTool(tool, input, context), close() {} };
+  return {
+    definitions: toolsFor(name), instructions: null, heard() {}, said() {}, close() {},
+    run: async (tool, input) => runTool(tool, input, context),
+    phrases: { opening: null, handoff: DEFAULT_HANDOFF },
+    handOff: () => context.journal.write({ type: 'handoff', call: context.call, mode: context.mode, mock: true }),
+  };
 }
 
 export function parseArguments(raw: unknown): Record<string, unknown> {

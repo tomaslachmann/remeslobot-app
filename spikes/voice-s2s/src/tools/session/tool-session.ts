@@ -17,8 +17,15 @@ export type ToolSession = {
   /** Věta, kterou Bára řekla. */
   said(text: string): void;
   run(name: string, input: Record<string, unknown>): Promise<ToolResult>;
+  /** Pevné věty z kódu: úvodní věta s oznámením AI (null = podle `&greet=`) a šablona předání. */
+  readonly phrases: { opening: string | null; handoff: string | null };
+  /** Kontrola vět neprošla ani napodruhé: vzkaz řemeslníkovi (zavěšení dělá režim). */
+  handOff(): void;
   close(): void;
 };
+
+/** Šablona předání pro sady, které ji nedostanou z backendu. */
+export const DEFAULT_HANDOFF = 'Tohle vám řekne řemeslník sám, napíšu mu to.';
 
 /** Co sada potřebuje připravit dřív, než se hovor otevře (už při /answer). */
 export type CallStart = { call: string; callerNumber: string | null; journal: Journal };

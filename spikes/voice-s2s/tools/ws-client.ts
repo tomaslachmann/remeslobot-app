@@ -3,7 +3,7 @@
 // Vonage (včetně `{"action":"clear"}`). Další větu pustí, až Bára domluví; věta s `barge` jde do řeči.
 // Skutečný konec řeči zapíše jako `truth`; hovor uloží jako stereo WAV (L = volající, P = Bára).
 // Jako Vonage nejdřív zavolá /answer (číslo volajícího z VOICE_CLIENT_FROM jen v těle POST, ne v URL), pak socket.
-// S `greet=model` čeká nejdřív na pozdrav Báry.
+// S `greet=model|code` čeká nejdřív na pozdrav Báry.
 // Použití: node tools/ws-client.ts <live|live-oai|brain|voice> [ticho po Báře, ms = 3500] [short|long] [model=…&greet=model&prewarm=0…]
 // (kratší ticho skočí GPT-Live do řeči, když Haiku po překlenutí přemýšlí přes 2 s)
 import '../src/config/data-dir.ts';
@@ -49,7 +49,7 @@ socket.send(JSON.stringify({ event: 'websocket:connected', 'content-type': 'audi
 const callerTrack: Buffer[] = [];
 const baraTrack: Buffer[] = [];
 type State = { kind: 'silence'; until: number } | { kind: 'speaking'; line: number; offset: number } | { kind: 'waiting'; line: number; since: number };
-const greeted = new URLSearchParams(extra.slice(1)).get('greet') === 'model';
+const greeted = new URLSearchParams(extra.slice(1)).get('greet') !== null;
 let state: State = greeted ? { kind: 'waiting', line: -1, since: Date.now() } : { kind: 'silence', until: Date.now() + 2_000 };
 let nextLine = 0;
 let speech = { startAt: 0, endAt: 0 };

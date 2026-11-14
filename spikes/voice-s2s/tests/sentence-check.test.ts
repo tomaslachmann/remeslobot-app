@@ -10,8 +10,8 @@ test('blocking mode releases only approved sentences and checks cumulative prefi
   writer.write('Dobrý den. Cena je 500 Kč. Nashledanou!'); writer.end();
   assert.equal(output.text.length, 0);
   await setImmediate();
-  assert.deepEqual(output.text, ['Dobrý den.']);
-  assert.deepEqual(prefixes, ['', 'Dobrý den.']);
+  assert.deepEqual(output.text, ['Dobrý den. ']);
+  assert.deepEqual(prefixes, ['', 'Dobrý den. ']);
 });
 test('optimistic mode speaks immediately, reports rejection, does not duplicate text', async () => {
   const output = sink(); const reports: unknown[] = [];

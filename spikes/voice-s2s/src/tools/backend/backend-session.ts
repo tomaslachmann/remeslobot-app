@@ -8,7 +8,7 @@ import type { Tool, ToolResult } from '../tool.ts';
 import { backendPost, callPath } from './backend-client.ts';
 import { phoneBrief } from './phone-brief.ts';
 
-type Brief = { instructions: string; tools: ToolDefinition[] };
+type Brief = { instructions: string; tools: ToolDefinition[]; opening: string | null; handoff: string | null };
 
 /** Nástroje, které patří hlasové vrstvě a backend je nezná (zavěšení). */
 const local: readonly Tool[] = [endCall];
@@ -17,7 +17,8 @@ const briefs = new Map<string, Brief>();
 export async function prepareBackendCall({ call, callerNumber, journal }: CallStart): Promise<void> {
   const reply = await backendPost('/calls', { call_id: call, from: callerNumber }, { journal, call, kind: 'open' });
   if (!reply.ok || typeof reply.body.instructions !== 'string') throw new Error(`Backend hovor neotevřel (HTTP ${reply.status})`);
-  briefs.set(call, { instructions: reply.body.instructions, tools: reply.body.tools as ToolDefinition[] });
+  const phrase = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+  briefs.set(call, { instructions: reply.body.instructions, tools: reply.body.tools as ToolDefinition[], opening: phrase(reply.body.opening), handoff: phrase(reply.body.handoff) });
 }
 
 export function backendSession(context: SessionContext): ToolSession {
@@ -37,6 +38,10 @@ export function backendSession(context: SessionContext): ToolSession {
   return {
     definitions: [...brief.tools, ...local],
     instructions: `${brief.instructions}${phoneBrief}`,
+    phrases: { opening: brief.opening, handoff: brief.handoff },
+    handOff() {
+      queue = queue.then(() => backendPost(callPath(call, '/handoff'), {}, log('handoff')));
+    },
     heard: (text) => record('heard', '/utterances', text),
     said: (text) => record('said', '/sentences', text),
     async run(name, input): Promise<ToolResult> {

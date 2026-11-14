@@ -19,6 +19,12 @@ export type OutputDeps = {
   /** Queues a phase tag for the next explicitly requested Realtime response. */
   tagNextResponse?: (phase: ResponsePhase, instructions: string) => void;
   clearPendingResponseTags?: () => void;
+  /** Platné instrukce relace (i s oddílem výstupu); opravná odpověď je dostane celé. */
+  instructions?: () => string;
+  /** Šablona předání z kódu, když neprojde ani opravná odpověď; null = jen zmlknout. */
+  handoffPhrase?: string | null;
+  /** Předání hovoru po šabloně: vzkaz řemeslníkovi a zavěšení. */
+  handOff?: () => void;
 };
 
 export type VoiceOutput = {
@@ -26,6 +32,8 @@ export type VoiceOutput = {
   readonly instructions?: string;
   handle(event: ServerEvent, at: number): boolean;
   bargeIn(at: number): void;
+  /** Vysloví pevnou větu z kódu (úvodní věta, šablona předání); jen výstupy s vlastním hlasem. */
+  say?(text: string, id: string): void;
   close?(): void;
 };
 

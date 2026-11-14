@@ -25,7 +25,7 @@ test('judge sees a snapshot captured at sentence boundary', async () => {
   await writer.settled;
   assert.equal(snapshots[0]!.phase, 'greeting');
   assert.equal(snapshots[0]!.toolResults.length, 0);
-  assert.deepEqual(pcmText, ['Dobrý den.', ' Pokračuji.']);
+  assert.deepEqual(pcmText, ['Dobrý den. ', 'Pokračuji.']);
 });
 
 test('late verdict after cancellation never reaches TTS or report', async () => {

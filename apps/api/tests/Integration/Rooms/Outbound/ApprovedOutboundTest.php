@@ -5,7 +5,11 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -230,5 +234,53 @@ it('„Pošli znovu“, ale zákazník mezitím napsal: kód zprávu tiše nezah
 
     expect($asked?->payload['command']['input']['reason'] ?? null)->toBe('customer_wrote')
         ->and(Outbound::message($a, $message))->status->toBe(OutboundStatus::Sent)->attempt->toBe(3)
+        // Příznak „předchozí pokus mohl dojít“ drží i přes stažení a další „Poslat znovu“ (#752).
+        ->retries_unknown->toBeTrue()
         ->and(TestTransport::$sent)->toHaveCount(2);
+});
+
+/** Job odeslání zprávy `$messageId` naplánovaný na `$at` (UTC na minuty), jako po prvním zařazení. */
+function dispatchPlannedAt(string $messageId, string $at): bool
+{
+    return Queue::pushed(DispatchMessage::class, fn (DispatchMessage $job) => $job->messageId === $messageId && Outbound::zulu($job->delay) === $at)->isNotEmpty();
+}
+
+it('nový pokus po „Poslat znovu“ i „Poslat i tak“ po stropu se naplánuje na konec okna na vrácení', function () {
+    Queue::fake([DispatchMessage::class]);
+    $a = Companies::create('Hájek podlahy');
+    [$message, $proposal] = unknownDelivery($a);
+    Outbound::at('2026-11-03 10:10');
+    Proposals::answer($a, Proposals::tradesman($a), $proposal, ['decision' => 'approve']);
+    settleOutbound();
+
+    $customer = Outbound::customer($a, 'sms', '+420731000222');
+    $sends = array_map(fn () => Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)), range(1, 4));
+    Outbound::dispatch('2026-11-03 10:20');
+    settleOutbound();
+    settleOutbound();
+    $limit = array_values(array_filter(Outbound::proposals($a), fn ($question) => ($question->payload['kind'] ?? null) === 'initiated_limit'))[0];
+    Outbound::at('2026-11-03 10:30');
+    Proposals::answer($a, Proposals::tradesman($a), $limit->id, ['option' => 'send_anyway']);
+    settleOutbound();
+
+    expect(dispatchPlannedAt($message, '2026-11-03 09:11'))->toBeTrue()
+        ->and($limit->payload['withdrawal']['message_id'])->toBe($sends[3]->id)
+        ->and(dispatchPlannedAt($sends[3]->id, '2026-11-03 09:31'))->toBeTrue();
+});
+
+it('„Poslat znovu“ po stažení nový pokus nenese starý `held_until` ani `age_since`', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+    Outbound::dispatch('2026-11-04 10:05');
+    settleOutbound();
+    $proposal = Outbound::proposals($a)[0];
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update([
+        'held_until' => '2026-11-03 09:30:00+01', 'age_since' => '2026-11-03 09:30:00+01',
+    ]);
+    Outbound::backdateCustomerMessages($message->room_id, '2026-11-03 09:59:00+01');
+    Proposals::answer($a, Proposals::tradesman($a), $proposal->id, ['decision' => 'approve']);
+    settleOutbound();
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Queued)->held_until->toBeNull()->age_since->toBeNull();
 });

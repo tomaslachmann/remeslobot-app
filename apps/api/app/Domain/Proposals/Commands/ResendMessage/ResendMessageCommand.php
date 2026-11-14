@@ -13,6 +13,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 
 /**
  * „Nevím, jestli … došla. Poslat znovu?“ (#36, rozhodnutí zakladatele 3. 11. 2026, bod 5):
@@ -69,6 +70,7 @@ final readonly class ResendMessageCommand implements DeferredCommand
         /** @var array{message_id: string} $input */
         $input = $command->input;
 
-        return $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId), $command->idempotencyKey);
+        // Nový pokus odejde po konci okna na vrácení jako první zařazení, ne až s další minutou plánovače.
+        return DispatchMessage::afterQueued($command->companyId, $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId), $command->idempotencyKey));
     }
 }

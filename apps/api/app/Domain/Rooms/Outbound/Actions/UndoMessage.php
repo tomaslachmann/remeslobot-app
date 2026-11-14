@@ -9,6 +9,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomCustomer;
@@ -19,6 +20,11 @@ use App\Domain\Rooms\RoomMessage;
  * se neodešle a zůstane v místnosti ve stavu `undone` (ADR 0038). Jakmile ji dispečer vzal
  * k odeslání, vrátit nejde (`already_dispatched`); zámek zprávy oba kroky řadí za sebou.
  * Vrácená zpráva vrátit jde znovu beze změny, stažená nebo neodeslaná ne (`not_queued`).
+ *
+ * Nový pokus zprávy, o které se neví, jestli došla (`retries_unknown`), „Vrátit“ zruší jen sám:
+ * zpráva se vrátí do `unknown`, zůstane v historii jako možná doručená a dál se počítá do stropu
+ * (rozhodnutí zakladatele 14. 11. 2026, #752). Dohledání u poskytovatele se neobnoví, nový pokus
+ * nikam neodešel a na předchozí řemeslník už odpověděl.
  */
 final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
 {
@@ -45,6 +51,12 @@ final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUnt
         }
         if ($message->status !== OutboundStatus::Queued) {
             throw new Rejection('already_dispatched', 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.', ['status' => $message->status->value]);
+        }
+        // TODO(#1055): mobil po „Vrátit“ s odpovědí `unknown` zatím počítá jen s `undone` (schová zprávu, vrátí text do psaní).
+        if ($message->retries_unknown) {
+            StatusChange::apply($context, $message, OutboundStatus::Unknown, ['retries_unknown' => false, 'lookups' => Dispatcher::LOOKUPS]);
+
+            return ['message_id' => $message->id, 'status' => OutboundStatus::Unknown->value];
         }
         StatusChange::apply($context, $message, OutboundStatus::Undone);
 

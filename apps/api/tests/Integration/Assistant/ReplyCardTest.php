@@ -274,7 +274,7 @@ it('odchozí zprávy šablonu odmítnou: karta se stáhne, řemeslník má jen p
     app()->bind(OutboundMessages::class, RecordingOutbound::class);
     RecordingOutbound::reset();
     RecordingOutbound::$rejectWith = 'limit';
-    RecordingOutbound::$rejectOnly = ReplyPendingTemplate::class;
+    RecordingOutbound::$rejectOnly = ReplyPendingTemplate::NAME;
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $room = replyCardRoom($company);
@@ -288,7 +288,7 @@ it('odchozí zprávy šablonu odmítnou: karta se stáhne, řemeslník má jen p
 
     expect($model->remaining())->toBe(1)
         ->and($card->status)->toBe('withdrawn')
-        ->and(array_map(fn (array $sent) => $sent['message']->content::class, RecordingOutbound::$sent))->toBe([ReplyPendingTemplate::class, HandoffTemplate::class])
+        ->and(array_map(fn (array $sent) => RecordingOutbound::template($sent['message']), RecordingOutbound::$sent))->toBe([ReplyPendingTemplate::NAME, HandoffTemplate::NAME])
         ->and($outbound)->toHaveCount(1)
         ->and($outbound[0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT)
         ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)])

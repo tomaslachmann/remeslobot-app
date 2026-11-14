@@ -7,6 +7,7 @@ use App\Domain\Evals\Running\Isolation\Isolation;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,7 +32,7 @@ it('zprávu drženou tichými hodinami doručí až po jejich konci', function (
     Outbound::at('2026-11-03 20:00');
     $world = app(TurnWorlds::class)->create('Hájek instalatérství');
     $world->receive('sms', '+420731000111', 'Dobrý den, kolik stojí výměna baterie?');
-    $queued = app(CustomerOutbox::class)->send(Actor::assistant($world->companyId), $world->subject()->id(), new ReminderTemplate, InitiatedBy::Assistant, 'test:'.Str::uuid7());
+    $queued = app(CustomerOutbox::class)->send(Actor::assistant($world->companyId), $world->subject()->id(), new MessageTemplates([new ReminderTemplate])->render(ReminderTemplate::NAME), InitiatedBy::Assistant, 'test:'.Str::uuid7());
     $id = (string) ($queued->data['message_id'] ?? '');
     $held = $world->read(fn () => RoomMessage::query()->findOrFail($id));
 

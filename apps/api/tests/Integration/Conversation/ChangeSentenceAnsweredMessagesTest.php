@@ -11,8 +11,10 @@ use App\Domain\Conversation\Conversation;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversation\ChangeSentences;
 use Tests\Support\Conversations;
 use Tests\Support\Proposals;
@@ -55,6 +57,25 @@ it('model dostane zprávu, na kterou změny odpovídají, i z doby před Minule;
         ->and(array_column($data['changes'], 'author'))->toBe(['assistant'])
         ->and(array_column($data['changes'], 'text'))->toBe(['U Novákové jsi byl 28. 10.'])
         ->and($data['tradesman_messages'])->toBe([['source' => 'app', 'received_at' => '2026-11-09T09:15:00+01:00', 'body' => 'Kdy jsem byl u Novákové?']]);
+});
+
+it('všechny časy v datech věty mají jedno pásmo a tvar: zpráva, Minule i změny (#663)', function () {
+    CompanyActions::run($this->company, new SetRawTimezone('Asia/Tokyo'));
+    $tradesman = Actor::tradesman($this->company->id, $this->userId);
+    Conversations::append($tradesman, $this->userId, 'text_user', ['text' => 'Kdy jsem byl u Novákové?'], entryId: ANSWERED_QUESTION);
+    // Viděl ji hned, jak ji napsal: Minule a čas zprávy jsou týž okamžik a mají vypadat stejně.
+    expect(UserContext::run($this->userId, fn () => CompanyContext::run($this->company->id, fn () => app(Conversation::class)->markSeen($tradesman, 1)))->ok())->toBeTrue();
+    $turn = app(TurnJournal::class)->start($this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->userId, null, ANSWERED_QUESTION, 'test');
+    $this->travel(2)->seconds();
+    Conversations::append(Actor::assistantFor($this->company->id, $this->userId), $this->userId, 'text_assistant', ['text' => 'U Novákové jsi byl 28. 10.'], turnId: $turn?->id);
+    $this->model->push(ChangeSentences::reply('U Novákové jsi byl 28. 10.'));
+
+    ChangeSentences::prepare($this->company->id, $this->userId);
+
+    $data = ChangeSentences::data(ChangeSentences::prompts($this->model)[0]);
+    expect($data['tradesman_messages'][0]['received_at'])->toBe('2026-11-09T17:15:00+09:00')
+        ->and($data['seen_at'])->toBe($data['tradesman_messages'][0]['received_at'])
+        ->and($data['changes'][0]['at'])->toBe('2026-11-09T17:15:02+09:00');
 });
 
 it('odpověď bez tahu na žádnou jeho zprávu neodpovídá: klíč chybí', function () {

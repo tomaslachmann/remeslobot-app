@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -109,25 +108,14 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, $this->schema(), strict: true);
-    }
-
-    /** Stejné schéma jako parametry nástroje, pro vynucené volání bez nástrojů (#216, {@see AnswerSchemaTool}). */
-    public function answerSchema(): OutputSchema
-    {
-        return new OutputSchema(self::NAME, $this->schema());
-    }
-
-    private function schema(): string
-    {
-        return json_encode(StrictSchema::object([
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka.'],
             'claims' => [
                 'type' => 'array',
                 'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
                 'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->all())],
             ],
-        ]), StrictSchema::JSON_FLAGS);
+        ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string

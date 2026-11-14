@@ -7,15 +7,13 @@ use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\Tool;
 
 /**
- * Nástroj na odpověď, který své schéma vydává i jako schéma odpovědi ({@see OutputSchema}): model,
- * který skončí textem bez nástroje, ho dostane k vynucenému volání (#216). Schéma je jedno a totéž
- * jako parametry nástroje ({@see Tool::$parametersSchema}), takže se nerozejdou.
+ * Značka nástroje na odpověď, jehož schéma jde i jako schéma odpovědi ({@see OutputSchema}): model,
+ * který skončí textem bez nástroje, dostane vynucené volání (TODO(#216)). Schéma odpovědi se odvozuje
+ * z parametrů nástroje na jednom místě ({@see TurnTools::answerSchema()}), takže se nerozejdou.
  *
  * Vynucené volání jde bez strict nástrojů, proto se jeho rozpočet počítá zvlášť od requestu s nástroji
- * ({@see SchemaBudget}, {@see TurnTools::answerBudget()}): sečtení obojího do jednoho requestu
- * by překročilo limit unionů, i když se oba requesty nikdy nepošlou spolu.
+ * ({@see SchemaBudget}, {@see TurnTools::answerBudgets()}): sečtení obojího do jednoho requestu
+ * by překročilo limit unionů, i když se oba requesty nikdy nepošlou spolu. Nestrict nástroj do requestu
+ * s nástroji nepatří, do vynuceného volání ano ({@see Tool::$strict}).
  */
-interface AnswerSchemaTool extends TurnTool
-{
-    public function answerSchema(): OutputSchema;
-}
+interface AnswerSchemaTool extends TurnTool {}

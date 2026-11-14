@@ -36,8 +36,10 @@ final class TurnTools extends NamedRegistry
         }
 
         foreach (AssistantMode::cases() as $mode) {
-            $this->assertFits($mode, 'Nástroje režimu', $this->budget($mode));
-            $this->assertFits($mode, 'Vynucená odpověď režimu', $this->answerBudget($mode));
+            $this->assertFits("Nástroje režimu {$mode->value} se nevejdou", $this->budget($mode));
+            foreach ($this->answerBudgets($mode) as $name => $budget) {
+                $this->assertFits("Vynucená odpověď {$name} režimu {$mode->value} se nevejde", $budget);
+            }
         }
     }
 
@@ -55,35 +57,52 @@ final class TurnTools extends NamedRegistry
     }
 
     /**
-     * Rozpočet strict schémat requestu s nástroji režimu, případně se schématem odpovědi, které request
-     * pošle vedle nich. Schéma odpovědi nástroje na odpověď se vedle strict nástrojů neposílá
-     * ({@see answerBudget()}): sečtení by dalo víc unionů, než kolik kdy půjde v jednom requestu.
+     * Rozpočet strict schémat requestu s nástroji režimu. Schéma odpovědi nástroje na odpověď se vedle
+     * strict nástrojů neposílá ({@see answerBudgets()}), proto se k tomuto rozpočtu nepřičítá.
+     *
+     * TODO(#625, #628): až pole `reply_customer` budou nullable, přepočítat, kolik unionů request unese
+     * (`SchemaCounts` počítá `anyOf` jako jeden union bez ohledu na počet členů).
      */
-    public function budget(AssistantMode $mode, ?OutputSchema $outputSchema = null): SchemaBudget
+    public function budget(AssistantMode $mode): SchemaBudget
     {
-        return SchemaBudget::of(array_map(fn (TurnTool $tool) => $tool->definition(), $this->forMode($mode)), $outputSchema);
+        return SchemaBudget::of(array_map(fn (TurnTool $tool) => $tool->definition(), $this->forMode($mode)));
     }
 
     /**
-     * Rozpočet vynuceného volání se schématem odpovědi (#216): jen schéma, bez strict nástrojů.
-     * `null` = režim nástroj na odpověď se schématem nemá.
+     * Schéma odpovědi nástroje na odpověď: jeho parametry, jedno odvození pro rozpočet i vynucené volání.
      */
-    public function answerBudget(AssistantMode $mode): ?SchemaBudget
+    public function answerSchema(AnswerSchemaTool $tool): OutputSchema
     {
+        $definition = $tool->definition();
+
+        return new OutputSchema($definition->name, $definition->parametersSchema);
+    }
+
+    /**
+     * Rozpočty vynucených volání se schématem odpovědi, podle jména nástroje: každé jde jen se schématem,
+     * bez strict nástrojů. Prázdné = režim nástroj na odpověď nemá.
+     *
+     * TODO(#216): konzument je vynucené volání, které modul režimu zatím nedělá.
+     *
+     * @return array<string, SchemaBudget>
+     */
+    public function answerBudgets(AssistantMode $mode): array
+    {
+        $budgets = [];
         foreach ($this->forMode($mode) as $tool) {
             if ($tool instanceof AnswerSchemaTool) {
-                return SchemaBudget::of([], $tool->answerSchema());
+                $budgets[$tool->name()] = SchemaBudget::of([], $this->answerSchema($tool));
             }
         }
 
-        return null;
+        return $budgets;
     }
 
-    private function assertFits(AssistantMode $mode, string $what, ?SchemaBudget $budget): void
+    private function assertFits(string $what, SchemaBudget $budget): void
     {
-        $violations = $budget?->violations() ?? [];
+        $violations = $budget->violations();
         if ($violations !== []) {
-            throw new LogicException("{$what} {$mode->value} se nevejdou do rozpočtu schémat: ".implode('; ', $violations).'.');
+            throw new LogicException("{$what} do rozpočtu schémat: ".implode('; ', $violations).'.');
         }
     }
 

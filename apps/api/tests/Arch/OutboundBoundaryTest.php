@@ -2,6 +2,7 @@
 
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -21,9 +22,12 @@ use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
+use App\Domain\Rooms\RoomMessage;
 use App\Http\Controllers\Rooms\RoomController;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Tests\Support\Arch\PhpFiles;
+use Tests\Support\Outbound\ContainerReader;
 use Tests\Support\Outbound\VisitTime;
 
 /*
@@ -33,11 +37,11 @@ use Tests\Support\Outbound\VisitTime;
  */
 
 /**
- * Typy jednoho parametru konstruktoru; parametr bez typu je `mixed`.
+ * Typy jednoho parametru konstruktoru nebo vlastnosti; bez typu je to `mixed`.
  *
  * @return list<string>
  */
-function parameterTypes(ReflectionParameter $parameter): array
+function parameterTypes(ReflectionParameter|ReflectionProperty $parameter): array
 {
     $type = $parameter->getType();
     $types = $type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType ? $type->getTypes() : [$type];
@@ -67,7 +71,8 @@ function templateViolations(ReflectionClass $class): array
 
 /**
  * Proč třída není modul šablony (#215): není `final`, nebo má konstruktor s parametry. Modul je
- * bezstavový a z kontejneru si nic nebere (model, repozitář s textem): hodnoty má jen z tvrzení.
+ * bezstavový: hodnoty má jen z tvrzení. Že si nic nevezme ani mimo konstruktor (kontejner, model,
+ * databáze), hlídá pravidlo `TEMPLATE_FORBIDDEN` níž.
  *
  * @param  ReflectionClass<object>  $class
  * @return list<string>
@@ -93,8 +98,10 @@ function claimValueAllowed(string $type): bool
 }
 
 /**
- * Proč třída není tvrzení šablony (#215): není `final`, nebo konstruktor bere typ mimo bílou listinu
- * ({@see claimValueAllowed()}). Text, pole ani cizí objekt (model, odpověď po kontrole) neprojdou.
+ * Proč třída není tvrzení šablony (#215): není `final`, nebo její vlastnost či parametr konstruktoru
+ * má typ mimo bílou listinu ({@see claimValueAllowed()}). Text, pole ani cizí objekt (model, odpověď
+ * po kontrole) neprojdou, ani když vlastnost plní továrna mimo konstruktor. Výčet má jen pevné
+ * případy z kódu (jeho `name` a `value` nejsou text zvenku), proto se jeho vlastnosti nečtou.
  *
  * @param  ReflectionClass<object>  $class
  * @return list<string>
@@ -103,15 +110,31 @@ function claimViolations(ReflectionClass $class): array
 {
     $violations = $class->isFinal() ? [] : ["{$class->getName()} není final"];
 
-    foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
-        foreach (parameterTypes($parameter) as $type) {
+    if ($class->isEnum()) {
+        return $violations;
+    }
+    foreach ([...$class->getProperties(), ...($class->getConstructor()?->getParameters() ?? [])] as $carrier) {
+        foreach (parameterTypes($carrier) as $type) {
             if (! claimValueAllowed($type)) {
-                $violations[] = "{$class->getName()}::\${$parameter->getName()} bere {$type}";
+                $violations[] = "{$class->getName()}::\${$carrier->getName()} nese {$type}";
             }
         }
     }
 
-    return $violations;
+    return array_values(array_unique($violations));
+}
+
+/**
+ * Co modul šablony ani tvrzení nesmí použít: kontejner, port modelu, fasády, databázi a každý
+ * model aplikace (záznam může nést volný text).
+ *
+ * @return list<string>
+ */
+function templateForbidden(): array
+{
+    $models = array_values(array_filter(PhpFiles::classesUnder('app'), fn (string $class) => class_exists($class) && is_subclass_of($class, Model::class)));
+
+    return ['app', 'resolve', 'App\\Domain\\Ai', 'Illuminate\\Support\\Facades', 'Illuminate\\Database', 'Illuminate\\Container', 'Illuminate\\Contracts\\Container', ...$models];
 }
 
 /**
@@ -185,6 +208,22 @@ test('starou základní třídu šablony dědí jen šablony termínů a jsou fi
         ->and(array_merge(...array_map(fn (string $class) => templateViolations(new ReflectionClass($class)), $legacy)))->toBe([]);
 });
 
+/*
+ * Modul šablony ani tvrzení si nic nevezmou ani mimo konstruktor (#215): kontejner, model, fasády,
+ * databázi ani záznam s textem. Hodnoty jdou do šablony jen z tvrzení, která složil volající.
+ */
+test('moduly šablon a tvrzení nesahají do kontejneru, na model ani do databáze', function () {
+    $classes = [...outboundClassesOf(TemplateModule::class), ...outboundClassesOf(TemplateClaim::class)];
+
+    expect($classes)->toContain(HandoffTemplate::class, VisitTime::class)
+        ->and(templateForbidden())->toContain(RoomMessage::class, 'app', 'resolve');
+    expect($classes)->not->toUse(templateForbidden());
+});
+
+arch('kontrola modulů šablon umí selhat na třídě, která sahá do kontejneru a na záznam')
+    ->expect(ContainerReader::class)
+    ->toUse(['app', RoomMessage::class]);
+
 test('moduly šablon jsou final a nemají parametry konstruktoru', function () {
     $modules = outboundClassesOf(TemplateModule::class);
 
@@ -222,6 +261,18 @@ test('test tvrzení umí selhat na tvrzení, které unese text', function (objec
     'třída s textem' => [new readonly class(new CheckedReply('Volný text'))
     {
         public function __construct(public CheckedReply $reply) {}
+    }],
+    'text ve vlastnosti mimo konstruktor' => [new readonly class(1)
+    {
+        public string $text;
+
+        public function __construct(public int $count) {}
+    }],
+    'vlastnost bez typu' => [new class(1)
+    {
+        public $text;
+
+        public function __construct(public int $count) {}
     }],
 ]);
 

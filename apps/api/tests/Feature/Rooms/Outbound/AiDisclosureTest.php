@@ -4,11 +4,13 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -184,4 +186,26 @@ it('zpráva, kterou řemeslník napsal sám, oznámení nenese a na odesílanou 
     expect($whileReply())->toBe(OutboundStatus::Sent)
         ->and(Outbound::message($a, $own->id))->ai_disclosure->toBeFalse()->body->toBe('Zítra v osm jsem u vás.')
         ->and(Outbound::message($a, $reply->id))->body->toBe(DISCLOSED_HANDOFF);
+});
+
+it('worker po převzetí první zprávy padne: druhá čeká, po vypršení odesílání odejde s oznámením', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'email');
+    $first = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::at('2026-11-03 10:00:10');
+    $second = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    // Worker zprávu převzal a před odesláním padl: zůstane `dispatching`.
+    Outbound::at('2026-11-03 10:02');
+    expect(CompanyActions::run($a, new ClaimMessage($first->id))->data['outcome'] ?? null)->toBe('dispatching');
+
+    Outbound::dispatch('2026-11-03 10:03');
+    $waiting = Outbound::message($a, $second->id)->status;
+    Outbound::dispatch('2026-11-03 10:08');
+
+    expect($waiting)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::message($a, $first->id)->status)->toBe(OutboundStatus::Unknown)
+        ->and(Outbound::message($a, $second->id))
+        ->status->toBe(OutboundStatus::Sent)
+        ->body->toBe(DISCLOSED_HANDOFF);
 });

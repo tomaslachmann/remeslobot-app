@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Internal\MissingAggregate;
 use App\Domain\Actions\Outcome;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\InitiatedBy;
@@ -47,7 +48,7 @@ it('vlastník s člověkem jiné firmy dostane 404 a v záznamu příkazů zůst
         ->postJson("/api/companies/{$owner['company']}/rooms/{$room->roomId}/assignment", ['person_id' => $foreign])
         ->assertNotFound();
 
-    expect(foreignIdInvocations($owner['company'], AssignRoom::class))->toBe([[Outcome::Rejected->value, Actions::NOT_FOUND]])
+    expect(foreignIdInvocations($owner['company'], AssignRoom::class))->toBe([[Outcome::Rejected->value, MissingAggregate::CODE]])
         ->and(Rooms::room(Companies::find($owner['company']), (string) $room->roomId)->assigned_room_id)->toBeNull();
 });
 
@@ -59,7 +60,20 @@ it('pod stropem verdiktu zákazník zprávy jiné firmy: 404 a odmítnutí not_f
     $requeue = new RequeueMessage($foreign->id, (string) Str::uuid7());
 
     expect(fn () => app(Actions::class)->run(Actor::assistant($a->id)->under(VerdictCeiling::explicit()), $requeue))->toThrow(ModelNotFoundException::class)
-        ->and(foreignIdInvocations($a->id, RequeueMessage::class))->toBe([[Outcome::Rejected->value, Actions::NOT_FOUND]])
+        ->and(foreignIdInvocations($a->id, RequeueMessage::class))->toBe([[Outcome::Rejected->value, MissingAggregate::CODE]])
         ->and(foreignIdInvocations($b->id, RequeueMessage::class))->toBe([])
         ->and(Outbound::message($b, $foreign->id))->status->toBe(OutboundStatus::Queued)->attempt->toBe(1);
+});
+
+it('opakování se stejným klíčem přehraje uložené odmítnutí not_found zase jako 404, ne jako odmítnutí', function () {
+    $a = Companies::create('Hájek podlahy');
+    $room = (string) Rooms::hiddenCall($a, 'a')->roomId;
+    $foreign = People::create(Companies::create('Novák střechy'), 'Petr', '+420731000222');
+    $tradesman = Outbound::tradesman($a);
+    $assign = fn () => app(Actions::class)->run($tradesman, new AssignRoom($room, $foreign), 'assign-1');
+
+    expect($assign)->toThrow(ModelNotFoundException::class)
+        ->and(fn () => app(Actions::class)->rejectedWith($tradesman, AssignRoom::class, 'assign-1', ['roomId' => $room, 'personId' => $foreign]))
+        ->toThrow(ModelNotFoundException::class)
+        ->and(foreignIdInvocations($a->id, AssignRoom::class))->toBe([[Outcome::Rejected->value, MissingAggregate::CODE]]);
 });

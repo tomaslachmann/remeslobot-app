@@ -2,6 +2,7 @@
 
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use Carbon\CarbonImmutable;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -28,5 +29,5 @@ it('local_date a dispatch_after zprávy jsou z jednoho čtení hodin i přes pů
     TickingClock::reset();
     $message = Outbound::queued($a, $result);
 
-    expect((string) $message->local_date)->toBe($message->dispatch_after?->subMinute()->setTimezone('Europe/Prague')->format('Y-m-d'));
+    expect((string) $message->local_date)->toBe($message->dispatch_after?->subSeconds(UndoWindow::SECONDS)->setTimezone('Europe/Prague')->format('Y-m-d'));
 })->with(range(30, 59));

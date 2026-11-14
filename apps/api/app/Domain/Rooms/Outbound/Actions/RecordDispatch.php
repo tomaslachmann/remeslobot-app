@@ -40,7 +40,7 @@ final readonly class RecordDispatch implements Action, ConcernsCustomer, Confirm
     {
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
 
-        // Výsledek patří jen převzatému pokusu: zprávu ve frontě (třeba po „Vrátit“ do `unknown`, #752) nemění (#756, P2).
+        // Výsledek patří jen převzatému pokusu: zprávu ve frontě nemění; `queued → unknown` smí jen „Vrátit“ (#752, #756 P2).
         if ($message->attempt !== $this->attempt || in_array($message->status, [null, OutboundStatus::Queued], true) || ! $message->status->canMoveTo($this->status)) {
             return ['applied' => false, 'status' => $message->status?->value];
         }

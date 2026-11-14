@@ -31,8 +31,11 @@ final class AiDisclosure
      * Musí zpráva s oznámením počkat? Dluží ho a jiná zpráva parťáka v kanálu se právě odesílá
      * (`dispatching`): neví se, jestli oznámení doručí. Převzetí ji nechá ve frontě a dispečer ji
      * vezme při dalším průchodu, až ta první dopadne (rozhodnutí zakladatele 14. 11. 2026, #756 A4).
-     * Volat před {@see self::opens()}: stav odesílané zprávy jde jen dopředu, takže zpráva, která
-     * mezi oběma čteními dopadne, skončí buď doručená (bez oznámení), nebo nedoručená (s ním).
+     * Volat před {@see self::opens()}: odesílaná zpráva jde jen dopředu, z `dispatching` do `sent`,
+     * `failed` nebo `unknown`, takže zpráva, která mezi oběma čteními dopadne, skončí buď doručená
+     * (další bez oznámení), nebo nedoručená (další s ním).
+     * TODO(#1034): doručenka SMS může zprávu přepnout `sent → failed`, když už další odešla bez
+     * oznámení; jestli se po odrazu oznámení zopakuje, rozhodne zakladatel.
      */
     public static function awaits(RoomMessage $message): bool
     {

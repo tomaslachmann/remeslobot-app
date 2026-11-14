@@ -18,8 +18,11 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
 
 /*
- * Nabídnuté časy (#714) zapisuje akce firmy s firmou akce (#756 A9), stejně jako `BelongsToCompany`:
- * mimo `CompanyContext::run()` zápis selže nahlas, nic tiše nezapíše.
+ * Nabídnuté časy (#714) zapisuje akce s firmou akce (#756 A9). Test ověřuje jen vlastnosti, které jde
+ * pozorovat: časy mají firmu akce a mimo `CompanyContext::run()` akce selže nahlas a nic nezapíše
+ * (selže už na čtení nastavení kalendáře, před zápisem). Rozdíl mezi `CompanyContext::current()`
+ * a `$context->companyId()` pozorovat nejde, v `Actions::run` jsou vždy stejné: A9 je sjednocení
+ * švu bez zabíjející mutace.
  */
 
 uses(CleanDatabase::class);
@@ -34,7 +37,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-it('časy nabídky mají firmu akce; mimo CompanyContext::run() zápis selže nahlas', function () {
+it('časy nabídky mají firmu akce; mimo CompanyContext::run() akce selže nahlas a nic nezapíše', function () {
     $scene = Appointments::scene();
     $during = Appointments::slot('2026-11-11 08:00');
     $message = TimeOfferFixtures::offer($scene, $during);

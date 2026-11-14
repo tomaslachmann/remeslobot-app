@@ -3,6 +3,7 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\InvocationLog;
+use App\Domain\Actions\Internal\MissingAggregate;
 use App\Domain\Actions\Internal\Owner;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Domain\Actions\Risk\RiskPolicy;
@@ -26,9 +27,6 @@ use Throwable;
  */
 final class Actions
 {
-    /** Kód odmítnutí v záznamu příkazu, když příkaz míří na cizí nebo neexistující agregát (navenek 404). */
-    public const string NOT_FOUND = 'not_found';
-
     /**
      * @param  iterable<HardLimit>  $hardLimits
      */
@@ -41,7 +39,7 @@ final class Actions
     ) {}
 
     // Cizí nebo neexistující agregát vyhodí `ModelNotFoundException` (404) až po zápisu odmítnutí
-    // `not_found` do záznamu příkazu (ADR 0038, #756 A7). Ne `@throws`: Scramble by ho dal do kontraktu.
+    // do záznamu příkazu ({@see MissingAggregate}). Ne `@throws`: Scramble by ho dal do kontraktu.
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
     {
         if (($actor->kind === ActorKind::User) !== ($action instanceof UserAction)) {
@@ -143,7 +141,8 @@ final class Actions
     public function rejectedWith(Actor $actor, string $type, string $idempotencyKey, array $input, array $oneOf = []): ?Result
     {
         try {
-            return $this->asOwner($actor, fn () => InvocationLog::rejectedWith($actor, $type, $idempotencyKey, $input, $oneOf));
+            // Uložené `not_found` je při opakování zase 404 (#756 A7).
+            return MissingAggregate::replay($this->asOwner($actor, fn () => InvocationLog::rejectedWith($actor, $type, $idempotencyKey, $input, $oneOf)));
         } catch (NulInJsonb) {
             return self::rejectNul();
         }
@@ -190,7 +189,7 @@ final class Actions
             return $this->attempt($actor, $action, $invocation, $signature, $createsOwner);
         } catch (ModelNotFoundException $e) {
             // Zákazník akce pod stropem i agregát v akci: cizí ID je odmítnutí jako ostatní (#756 A7).
-            $this->finish($actor, $invocation, Outcome::Rejected, ['code' => self::NOT_FOUND], 'Záznam neexistuje nebo patří jiné firmě.', $createsOwner);
+            $this->finish($actor, $invocation, Outcome::Rejected, ['code' => MissingAggregate::CODE], MissingAggregate::REASON, $createsOwner);
 
             return $e;
         }

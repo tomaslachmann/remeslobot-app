@@ -89,7 +89,7 @@ it('navazující tah nebere, co zákazník dopíše za jeho běhu: to čeká na 
     });
 
     // Zpráva v místnosti po vstupu tahu je, zdroj navazujícího tahu ji ale za běhu nedává.
-    expect(array_column(array_map(fn (TurnInput $input) => $input->envelope(), $inRoom->items), 'body'))->toContain('A kdy to bude?')
+    expect(array_map(fn (TurnInput $input) => $input->body, $inRoom->items))->toContain('A kdy to bude?')
         ->and($arrived->isEmpty())->toBeTrue();
 });
 

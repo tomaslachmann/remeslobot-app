@@ -4,19 +4,27 @@ namespace App\Domain\Assistant\Subjects;
 
 use App\Domain\Company\Company;
 use App\Support\Time\SpokenTime;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
- * Dnešek pro kontext tahu v pásmu firmy: rozhovor s řemeslníkem i místnost zákazníka (#444) ho
- * berou odsud, aby model „zítra“ nebo „příští středu“ přepočítal na data v obou stejně. Firmu čte
- * z `CompanyContext` volajícího.
+ * Dnešek a pásmo pro kontext tahu v pásmu firmy: rozhovor s řemeslníkem i místnost zákazníka (#444) ho
+ * berou odsud, aby model „zítra“ nebo „příští středu“ přepočítal na data v obou stejně. Časy v kontextu
+ * tahu (vstupy, historie místnosti, čekající otázky) mají posun tohoto pásma jako výsledky nástrojů
+ * (#621, #663). Firmu čte z `CompanyContext` volajícího.
  */
 final class TurnClock
 {
     /** Teď v pásmu firmy. */
     public static function now(): CarbonImmutable
     {
-        return CarbonImmutable::now(Company::current()->timezone->name);
+        return CarbonImmutable::now(self::timezone()->name);
+    }
+
+    /** Pásmo firmy, ve kterém kontext tahu ukazuje modelu časy (#663). */
+    public static function timezone(): Timezone
+    {
+        return Company::current()->timezone;
     }
 
     /**

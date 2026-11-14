@@ -16,12 +16,14 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\NoteTool;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 
 /*
@@ -95,6 +97,26 @@ it('zpráva mezi dvěma voláními modelu je v témže tahu jako další zpráva
         ->and($turn)->state->toBe('done')->last_input_id->toBe($late)
         ->and(TradesmanTurns::run($scene))->toBeFalse()
         ->and(Turns::all($scene->company))->toHaveCount(1);
+});
+
+it('zpráva dopsaná za běhu tahu má v obalu posun pásma firmy jako vstup na začátku tahu (#663)', function () {
+    $this->travelTo('2026-11-09T23:30:00Z');
+    $scene = Appointments::scene();
+    CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
+    $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
+        function () use ($scene) {
+            $this->travelTo('2026-11-09T23:31:00Z');
+            tradesmanAdds($scene, LATE_INPUT);
+
+            return noteCall('call_note');
+        },
+        Reply::withText('Letos ti dluží Novák.'),
+    ]);
+
+    $second = $model->prompts()[1];
+    $late = json_decode($second->messages[array_key_last($second->messages)]->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
+    expect(json_decode(Turns::inputsOf($second), true, flags: JSON_THROW_ON_ERROR)[0]['received_at'])->toBe('2026-11-10T08:30:00+09:00')
+        ->and($late[0])->toMatchArray(['body' => LATE_INPUT, 'received_at' => '2026-11-10T08:31:00+09:00']);
 });
 
 it('tah vezme každou zprávu, která přijde před dalším voláním, právě jednou', function () {

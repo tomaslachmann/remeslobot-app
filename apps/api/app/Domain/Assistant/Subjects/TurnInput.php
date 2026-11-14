@@ -2,6 +2,8 @@
 
 namespace App\Domain\Assistant\Subjects;
 
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
@@ -36,15 +38,15 @@ final readonly class TurnInput
     ) {}
 
     /**
-     * Obal pro model.
+     * Obal pro model; `received_at` s posunem pásma firmy (#663), pásmo dává {@see TurnInputs::envelopes()}.
      *
      * @return InputEnvelope
      */
-    public function envelope(): array
+    public function envelope(Timezone $timezone): array
     {
         return [
             'source' => $this->source,
-            'received_at' => $this->receivedAt->utc()->format(DATE_ATOM),
+            'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),
             'body' => $this->body,
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
             ...($this->from === null ? [] : ['from' => $this->from]),

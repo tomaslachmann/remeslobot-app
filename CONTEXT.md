@@ -526,6 +526,11 @@ Vrácení přiřazení zavře otázku, kterou Bára položila nad zprávou vrác
 _Kód_: `RestoreProposal`, `QuestionRestoredNote`
 _Avoid_: znovuotevření otázky
 
+**Poptávka ke kontrole**:
+Poptávka, kterou Bára založila v tahu, který vzal i zprávu vrácené místnosti. Po vrácení přiřazení zůstane u zákazníka, u kterého vznikla. Řemeslník dostane oznámení „tahle poptávka vznikla ze zprávy jiného člověka, zkontroluj“ a Bára na ni u zákazníka nenaváže, dokud ho řemeslník nevezme na vědomí (rozhodnutí zakladatele 14. 11. 2026, #738).
+_Kód_: `ReturnedEnquiries`, `JobsUnderReview`
+_Avoid_: pozastavená poptávka, skrytá poptávka
+
 **Odložený příkaz**:
 To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand
@@ -688,6 +693,16 @@ _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
 _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
+
+**Nástroj na odpověď**:
+Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do stropu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
+_Kód_: TurnMode::answerTool, AnswerSchemaTool
+_Avoid_: hlavní nástroj, finální nástroj
+
+**Vynucená odpověď**:
+Když Bára skončí textem bez nástroje na odpověď a režim text předat nemůže, tah zopakuje totéž volání modelu, ve kterém model nástroje volat nesmí a odpoví podle schématu nástroje na odpověď. Odpověď se provede jako volání toho nástroje. V tahu nejvýš jednou, ani po pádu se neopakuje; co nevyjde, končí zálohou.
+_Kód_: TurnFinish::answer, TurnAnswer
+_Avoid_: druhý pokus, opakování (to je výtka a nový pokus režimu)
 
 **Brána nástrojů**:
 Kontrola každého úkonu, který chce parťák v tahu udělat: úkon se provede, stane se z něj návrh ke schválení, nebo se odmítne.

@@ -33,6 +33,19 @@ final readonly class TurnSteps
     }
 
     /**
+     * Id záznamů volání, která po poslední uložené odpovědi modelu selhala (krok `model_failure`), v pořadí tahu.
+     *
+     * @return list<string>
+     */
+    public function failedCallsSinceLastReply(): array
+    {
+        $last = $this->lastReply();
+        $failed = array_filter($this->of(TurnStepKind::ModelFailure), fn (TurnStepRecord $step) => $last === null || $step->seq > $last->seq);
+
+        return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $failed));
+    }
+
+    /**
      * Id záznamů volání modelu všech uložených odpovědí, v pořadí tahu.
      *
      * @return list<string>
@@ -196,14 +209,14 @@ final readonly class TurnSteps
     }
 
     /**
-     * Klíče idempotence volání nástroje `$toolName` v tahu. Podle rozhodnutí brány, které je
-     * uložené před provedením, takže je tu i volání, po kterém tah spadl před zápisem výsledku.
+     * Klíče idempotence volání nástroje `$toolName` v tahu, s `null` všech nástrojů. Podle rozhodnutí
+     * brány, které je uložené před provedením, takže je tu i volání, po kterém tah spadl před zápisem výsledku.
      *
      * @return list<string>
      */
-    public function callKeys(string $toolName): array
+    public function callKeys(?string $toolName): array
     {
-        $calls = array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name === $toolName);
+        $calls = array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $toolName === null || $step->tool_name === $toolName);
 
         return array_values(array_map($this->callKey(...), $calls));
     }

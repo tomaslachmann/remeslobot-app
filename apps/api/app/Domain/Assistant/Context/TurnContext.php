@@ -83,7 +83,7 @@ final readonly class TurnContext
 
     /**
      * Vrstva 6: vstupy v obalu jako zpráva uživatele. Stejně na začátku tahu i pro to, co přišlo
-     * za jeho běhu (#844).
+     * za jeho běhu (#844). Časy v pásmu firmy z `CompanyContext::run()` volajícího (#663).
      */
     public function inputs(TurnInputs $inputs): Message
     {

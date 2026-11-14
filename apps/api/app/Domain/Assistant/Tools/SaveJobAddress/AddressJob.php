@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Tools\SaveJobAddress;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
 
 /**
@@ -48,8 +47,8 @@ final readonly class AddressJob
 
             return $chosen === null ? self::NOT_OPEN_JOB : new self($chosen);
         }
-        $open = app(JobLookup::class)->forPerson($customerId);
+        $open = app(CustomerJobs::class)->open($customerId);
 
-        return count($open) > 1 ? self::MANY_JOBS : new self(($open[0] ?? null)?->id);
+        return count($open) > 1 ? self::MANY_JOBS : new self($open[0]['id'] ?? null);
     }
 }

@@ -19,10 +19,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
@@ -68,7 +68,7 @@ use LogicException;
  * Termín, který potvrdí řemeslník z karty, zákazníkovi potvrdí šablona (konzument
  * `appointments.customer_confirmations`, #673); řekne jen začátek, délku práce zákazník říct nemusel.
  */
-final readonly class HoldAppointmentTool implements TurnTool
+final readonly class HoldAppointmentTool implements OpensEnquiry
 {
     public const string NAME = 'hold_appointment';
 
@@ -116,6 +116,12 @@ final readonly class HoldAppointmentTool implements TurnTool
         return null;
     }
 
+    /** Poptávka, kterou volání založí před svou akcí, má klíč odvozený z klíče volání. */
+    public function enquiryKey(string $callKey): string
+    {
+        return TurnKey::enquiry($callKey);
+    }
+
     public function modes(): array
     {
         return [AssistantMode::Customer, AssistantMode::Phone];
@@ -128,7 +134,7 @@ final readonly class HoldAppointmentTool implements TurnTool
             return ToolOutcome::error($request);
         }
         $actions = app(Actions::class);
-        $enquiry = $actions->completed($run->actor(), OpenEnquiry::class, TurnKey::enquiry($run->idempotencyKey));
+        $enquiry = $actions->completed($run->actor(), OpenEnquiry::class, $this->enquiryKey($run->idempotencyKey));
         $earlier = $actions->completed($run->actor(), HoldAppointment::class, $run->idempotencyKey);
         if ($earlier !== null) {
             // Obnovené volání (review #401, B1): podržení už proběhlo a kontroly před ním by narazily
@@ -172,7 +178,7 @@ final readonly class HoldAppointmentTool implements TurnTool
         } catch (Rejection $rejection) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
         }
-        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($scene->customerId, (string) $request->title, $scene->sourceChannel), TurnKey::enquiry($run->idempotencyKey));
+        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($scene->customerId, (string) $request->title, $scene->sourceChannel, $run->turn->subjectId, $run->turn->id), $this->enquiryKey($run->idempotencyKey));
 
         return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
     }

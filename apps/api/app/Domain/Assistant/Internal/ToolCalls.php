@@ -80,6 +80,16 @@ final readonly class ToolCalls
         return $steps->toolCalls($mode->answerTool(), $this->decisions);
     }
 
+    /**
+     * Došel strop? Po stropu se model už nevolá. Režim s nástrojem na odpověď ({@see TurnMode::answerTool()})
+     * ho po stropu zavolá, aby na odpověď zbylo místo: strop tam došel až voláním jiného nástroje nad
+     * něj, které brána odmítla. Rozhoduje, jestli režim nástroj má, ne jaký režim to je.
+     */
+    public function exhausted(TurnMode $mode, int $calls): bool
+    {
+        return $mode->answerTool() === null ? $calls >= $mode->toolCallLimit() : $calls > $mode->toolCallLimit();
+    }
+
     private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget, int $callsInReply): GateVerdict
     {
         $refusal = $this->refusal($mode, $call, $index, $budget, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);

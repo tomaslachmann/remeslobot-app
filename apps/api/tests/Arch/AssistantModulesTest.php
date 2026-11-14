@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\TurnTool;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
@@ -119,3 +120,21 @@ test('test aktéra nástrojů umí selhat', function (string $code) {
     'nový aktér' => ['$actor = new Actor(ActorKind::Assistant, $companyId);'],
     'plné jméno' => ['$actor = new \\App\\Domain\\Actions\\Actor(ActorKind::Assistant, $companyId);'],
 ]);
+
+test('nástroj, který zakládá poptávku, říká její klíč: po vrácení přiřazení se podle něj dohledá (#738)', function () {
+    // Poptávku zakládá akce `OpenEnquiry` přímo, nebo nástroj nové poptávky, kterého jiný nástroj použije.
+    $rule = '~\\bnew\\s+(?:\\\\?App\\\\Domain\\\\Jobs\\\\Actions\\\\)?OpenEnquiry\\s*\\(|\\bOpenEnquiryTool\\b~';
+    $openers = array_keys(array_filter(PhpFiles::under('app'), function (string $code, string $path) use ($rule) {
+        $class = PhpFiles::classOf($path);
+
+        return class_exists($class) && is_subclass_of($class, TurnTool::class) && preg_match($rule, PhpFiles::withoutComments($code)) === 1;
+    }, ARRAY_FILTER_USE_BOTH));
+    $silent = array_values(array_filter($openers, fn (string $path) => ! is_subclass_of(PhpFiles::classOf($path), OpensEnquiry::class)));
+
+    expect($openers)->toContain(
+        'app/Domain/Assistant/Tools/HoldAppointment/HoldAppointmentTool.php',
+        'app/Domain/Assistant/Tools/OpenEnquiry/OpenEnquiryTool.php',
+        'app/Domain/Assistant/Tools/SaveJobAddress/SaveJobAddressTool.php',
+    )
+        ->and($silent)->toBe([]);
+});

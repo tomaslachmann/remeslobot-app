@@ -6,11 +6,11 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobLookup;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Str;
 
@@ -36,7 +36,7 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
 
     private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment.';
 
-    public function __construct(private JobLookup $jobs) {}
+    public function __construct(private CustomerJobs $jobs) {}
 
     public function name(): string
     {
@@ -97,7 +97,8 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
     }
 
     /**
-     * Termín zákazníka místnosti v jakémkoli stavu; cizí zákazník ani cizí firma ho nenajdou.
+     * Termín zákazníka místnosti v jakémkoli stavu; cizí zákazník ani cizí firma ho nenajdou, termín zakázky
+     * ke kontrole řemeslníka taky ne (#738).
      *
      * @param  array<string, mixed>  $claim
      */

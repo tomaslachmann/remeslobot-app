@@ -7,6 +7,7 @@ use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\Tool;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Support\Registry\NamedRegistry;
 use LogicException;
 
@@ -80,9 +81,7 @@ final class TurnTools extends NamedRegistry
 
     /**
      * Rozpočty vynucených volání se schématem odpovědi, podle jména nástroje: každé jde jen se schématem,
-     * bez strict nástrojů. Prázdné = režim nástroj na odpověď nemá.
-     *
-     * TODO(#216): konzument je vynucené volání, které modul režimu zatím nedělá.
+     * bez strict nástrojů ({@see TurnAnswer}). Prázdné = režim nástroj na odpověď nemá.
      *
      * @return array<string, SchemaBudget>
      */

@@ -134,7 +134,31 @@ function templateForbidden(): array
 {
     $models = array_values(array_filter(PhpFiles::classesUnder('app'), fn (string $class) => class_exists($class) && is_subclass_of($class, Model::class)));
 
-    return ['app', 'resolve', 'App\\Domain\\Ai', 'Illuminate\\Support\\Facades', 'Illuminate\\Database', 'Illuminate\\Container', 'Illuminate\\Contracts\\Container', ...$models];
+    return ['App\\Domain\\Ai', 'Illuminate\\Support\\Facades', 'Illuminate\\Database', 'Illuminate\\Container', 'Illuminate\\Contracts\\Container', ...$models];
+}
+
+/**
+ * Globální helpery, kterými by modul šablony sáhl na kontejner, konfiguraci, požadavek nebo
+ * databázi mimo tvrzení. Pest `toUse` volání funkcí nevidí, proto je čte {@see PhpFiles::calledFunctions()}.
+ *
+ * @return list<string>
+ */
+function templateForbiddenFunctions(): array
+{
+    return ['app', 'resolve', 'config', 'cache', 'auth', 'session', 'request', 'event', 'dispatch', 'logger', 'view', 'validator'];
+}
+
+/**
+ * Zakázané globální funkce, které třída volá (podle zdrojového souboru třídy).
+ *
+ * @param  class-string  $class
+ * @return list<string>
+ */
+function forbiddenCallsIn(string $class): array
+{
+    $code = (string) file_get_contents((string) (new ReflectionClass($class))->getFileName());
+
+    return array_values(array_intersect(PhpFiles::calledFunctions($code), templateForbiddenFunctions()));
 }
 
 /**
@@ -216,13 +240,33 @@ test('moduly šablon a tvrzení nesahají do kontejneru, na model ani do databá
     $classes = [...outboundClassesOf(TemplateModule::class), ...outboundClassesOf(TemplateClaim::class)];
 
     expect($classes)->toContain(HandoffTemplate::class, VisitTime::class)
-        ->and(templateForbidden())->toContain(RoomMessage::class, 'app', 'resolve');
-    expect($classes)->not->toUse(templateForbidden());
+        ->and(templateForbidden())->toContain(RoomMessage::class)
+        ->and(templateForbiddenFunctions())->toContain('app', 'resolve');
+    expect($classes)->not->toUse(templateForbidden())
+        ->and(array_merge(...array_map(forbiddenCallsIn(...), $classes)))->toBe([]);
 });
 
-arch('kontrola modulů šablon umí selhat na třídě, která sahá do kontejneru a na záznam')
+arch('kontrola tříd umí selhat na třídě, která sahá na záznam')
     ->expect(ContainerReader::class)
-    ->toUse(['app', RoomMessage::class]);
+    ->toUse([RoomMessage::class]);
+
+test('kontrola funkcí umí selhat na třídě, která volá app()', function () {
+    expect(forbiddenCallsIn(ContainerReader::class))->toBe(['app']);
+});
+
+test('čtení volaných funkcí pozná app a resolve v každém tvaru a nezaměňuje metody', function (string $code, array $expected) {
+    expect(PhpFiles::calledFunctions('<?php '.$code))->toBe($expected);
+})->with([
+    'bez argumentu' => ['$x = app();', ['app']],
+    's argumentem' => ['$x = app(Foo::class);', ['app']],
+    's lomítkem' => ['$x = \\app();', ['app']],
+    'resolve s lomítkem' => ['$x = \\resolve(Foo::class);', ['resolve']],
+    'první třída callable' => ['$x = app(...);', ['app']],
+    'v namespace' => ['namespace A; $x = app();', ['app']],
+    'metoda ani statická metoda' => ['$a->app(); A::resolve(); $a?->app();', []],
+    'deklarace a new' => ['function app() {} new resolve();', []],
+    'komentář' => ['// app()', []],
+]);
 
 test('moduly šablon jsou final a nemají parametry konstruktoru', function () {
     $modules = outboundClassesOf(TemplateModule::class);

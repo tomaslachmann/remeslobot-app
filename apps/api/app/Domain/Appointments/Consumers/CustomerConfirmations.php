@@ -12,6 +12,7 @@ use App\Domain\Appointments\Confirmations\UndeliveredConfirmation;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Company;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
@@ -20,6 +21,7 @@ use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use Carbon\CarbonImmutable;
@@ -48,6 +50,7 @@ final readonly class CustomerConfirmations implements Consumer
 {
     public function __construct(
         private CustomerOutbox $outbox,
+        private MessageTemplates $templates,
         private UndeliveredConfirmation $undelivered,
         private MessageWindows $windows,
         private WindowQuestion $question,
@@ -81,27 +84,27 @@ final readonly class CustomerConfirmations implements Consumer
         }
 
         $start = $appointment->startsAt();
-        $template = new AppointmentConfirmedTemplate($start, Company::current()->timezone);
+        $template = $this->templates->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $start));
         $sent = $this->outbox->send(Actor::assistant($event->companyId), $roomId, $template, InitiatedBy::Assistant, ConfirmationKey::of($appointment->id));
 
-        if (! $sent->ok() || $this->tooLate($template, $sent, $start)) {
-            $this->undelivered->tell($event->companyId, $appointment->id, $sent->ok() && $this->dependsOnWeekend($template, $sent, $start));
+        if (! $sent->ok() || $this->tooLate($template->sendWindow(), $sent, $start)) {
+            $this->undelivered->tell($event->companyId, $appointment->id, $sent->ok() && $this->dependsOnWeekend($template->sendWindow(), $sent, $start));
         }
     }
 
-    /** Otevře se okno zpráv až po začátku termínu, když zpráva nejdřív vyjde po okně na vrácení? */
-    private function tooLate(AppointmentConfirmedTemplate $template, Result $sent, CarbonImmutable $start): bool
+    /** Otevře se okno zpráv `$window` (okno šablony) až po začátku termínu, když zpráva nejdřív vyjde po okně na vrácení? */
+    private function tooLate(string $window, Result $sent, CarbonImmutable $start): bool
     {
         $company = Company::current();
-        $opensAt = $this->quietHours->opensAt($company, self::earliest($sent), $this->windows->get($template->sendWindow())->of($company));
+        $opensAt = $this->quietHours->opensAt($company, self::earliest($sent), $this->windows->get($window)->of($company));
 
         return $opensAt === null || $opensAt >= $start;
     }
 
     /** Zadržel zprávu jen výslovně zakázaný víkend, na který se Bára řemeslníka ptá? */
-    private function dependsOnWeekend(AppointmentConfirmedTemplate $template, Result $sent, CarbonImmutable $start): bool
+    private function dependsOnWeekend(string $window, Result $sent, CarbonImmutable $start): bool
     {
-        return $this->question->asks(Company::current(), $this->windows->get($template->sendWindow()), self::earliest($sent), $start);
+        return $this->question->asks(Company::current(), $this->windows->get($window), self::earliest($sent), $start);
     }
 
     /** Konec okna na vrácení: dřív zpráva nevyjde, ani když je teď okno zpráv otevřené. */

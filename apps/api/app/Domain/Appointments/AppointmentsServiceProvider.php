@@ -4,6 +4,7 @@ namespace App\Domain\Appointments;
 
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Consumers\CustomerConfirmations;
 use App\Domain\Appointments\Consumers\CustomerReminders;
 use App\Domain\Appointments\Consumers\LostCollisions;
@@ -33,6 +34,7 @@ use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
 use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
+use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\EndAppointment\EndAppointment;
 use App\Domain\Appointments\Timers\EscalateUnconfirmed\EscalateUnconfirmed;
@@ -84,6 +86,8 @@ final class AppointmentsServiceProvider extends ServiceProvider
             OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
         ], EventsServiceProvider::CONSUMERS);
         $this->app->tag([StillAgreedRecheck::class], RoomsServiceProvider::RECHECKS);
+        // Šablony zpráv k termínům jsou moduly registru odchozích zpráv (#215).
+        $this->app->tag([ReminderTemplate::class, AppointmentConfirmedTemplate::class], RoomsServiceProvider::TEMPLATES);
     }
 
     public function boot(): void

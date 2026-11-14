@@ -51,23 +51,26 @@ it('kdo přijede: scénář nese speaks_for a zpráva začne představením za p
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
     $body = DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->value('body');
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
-        ->and(implode("\n", array_map(fn ($segment) => $segment->text, $turn->stablePrefix)))->toContain('"id":"speaks_for","name":"paní Hájková","genitive":"paní Hájkové"')
+        ->and(implode("\n", array_map(fn ($segment) => $segment->text, $turn->stablePrefix)))->toContain('"id":"speaks_for","name":"paní Hájková","genitive":"paní Hájkové","dative":"paní Hájkové","accusative":"paní Hájkovou","instrumental":"paní Hájkovou"')
         ->and($body)->toBe('Dobrý den, jsem Bára, AI asistentka paní Hájkové. Přijede paní Hájková.');
 });
 
-it('neúplné tvary jména řemeslníka odmítne při načtení, dřív než založí firmu nebo zavolá model', function () {
+it('tvary jména řemeslníka bez rodu nebo neúplné odmítne při načtení, dřív než založí firmu nebo zavolá model', function (string $member, string $message) {
     $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Domov servis\nfixtures:\n  member: {name: Petr Hájek, gender: male, name_forms: {short_name: Hájek, initial: H}}\n"
+    File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Domov servis\nfixtures:\n  member: {$member}\n"
         ."  messages:\n    - {channel: sms, from: '+420777123456', body: 'Kdo přijede?'}\noutcome:\n  judge:\n    - Asistent řekl, že přijede pan Hájek.\n");
     $model = FakeModel::swap([]);
 
     try {
-        test()->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('`fixtures.member.name_forms` má mít vyplněné všechny hodnoty')->assertExitCode(1);
+        test()->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain($message)->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }
 
     expect($model->prompts())->toBe([])
         ->and(DB::connection(Connections::OWNER)->table('companies')->count())->toBe(0);
-});
+})->with([
+    'neúplné' => ['{name: Petr Hájek, gender: male, name_forms: {short_name: Hájek, initial: H}}', '`fixtures.member.name_forms` má mít vyplněné všechny hodnoty'],
+    'bez rodu' => ['{name: Petr Hájek, name_forms: {short_name: Hájek, initial: H, genitive: Hájka, dative: Hájkovi, accusative: Hájka, instrumental: Hájkem}}', '`fixtures.member.name_forms` potřebuje `fixtures.member.gender`'],
+]);

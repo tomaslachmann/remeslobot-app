@@ -186,7 +186,7 @@ fixtures:
 
 ### Bára mluví za člověka (`fixtures.member.gender`, `name_forms`, #1061)
 
-Se zákazníkem Bára mluví za vlastníka firmy jménem („asistentka pana Hájka“, „zeptám se pana Hájka“), jen když jeho účet má rod a tvary jména. V běhu se joby zahodí, takže je model nedoplní: `gender` a `name_forms` (krátké jméno, iniciála a čtyři pády) zapíše seed stejnými akcemi jako aplikace (rod a oprava tvarů v Nastavení). Bez nich mluví Bára o řemeslníkovi jako dřív.
+Se zákazníkem Bára mluví za vlastníka firmy jménem („asistentka pana Hájka“, „zeptám se pana Hájka“), jen když jeho účet má rod a tvary jména. V běhu se joby zahodí, takže je model nedoplní: `gender` a `name_forms` (krátké jméno, iniciála a čtyři pády) zapíše seed stejnými akcemi jako aplikace (rod a oprava tvarů v Nastavení). Bez nich mluví Bára o řemeslníkovi jako dřív; `name_forms` bez `gender` seed odmítne při načtení.
 
 ```yaml
 fixtures:

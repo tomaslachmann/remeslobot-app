@@ -7,7 +7,7 @@ use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
-use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Company\Principal\Principal;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\People\Person;
@@ -27,7 +27,7 @@ final readonly class CompanyScript implements Script
 {
     public function __construct(
         private AlternativeSlots $calendar,
-        private AssistantPersonas $personas,
+        private CustomerPersonas $personas,
         private MessageTemplates $templates,
         private Channels $channels,
     ) {}
@@ -48,15 +48,14 @@ final readonly class CompanyScript implements Script
         return CompanyContext::run($companyId, function () use ($personId, $channel, $now, $earlierOffer): ScriptContent {
             $company = Company::current();
             [$slots, $return] = $this->availability($company, $personId, $now);
-            // Za koho Bára se zákazníkem mluví (#1061); neznámého volby a šablony nazvou jako dosud.
-            $principal = Principal::of($company->id);
-            $persona = $this->personas->of($company->id)->speakingFor($principal);
+            // Za koho Bára se zákazníkem mluví (#1061); neznámého volby, šablony a fráze nazvou jako dosud.
+            $persona = $this->personas->of($company->id);
 
             return new ScriptContent(
                 quickChoices: $this->quickChoices($channel, $persona->principal()),
                 prices: $this->confirmedPrices($company),
                 slots: $slots,
-                topics: $this->topics($company, $return, $principal),
+                topics: $this->topics($company, $return, $persona->principal()),
                 // TODO(#227): seznam odvodit z registru šablon, až bude rozhodnuté, které šablony model uvidí
                 // a jak se ve scénáři jmenují jejich tvrzení; odvození teď by změnilo podklady pro model.
                 templates: [
@@ -65,6 +64,7 @@ final readonly class CompanyScript implements Script
                 ],
                 personId: $personId,
                 earlierOffer: $earlierOffer,
+                principal: $persona->principal(),
             );
         });
     }
@@ -96,17 +96,18 @@ final readonly class CompanyScript implements Script
     }
 
     /**
-     * Témata scénáře. `speaks_for` je zastupovaný člen se jménem v 1. a 2. pádě (#1061), jen když je známý.
+     * Témata scénáře. `speaks_for` je zastupovaný člen se jménem ve všech pádech (#1061), jen když ho známe.
      *
      * @return list<ScriptEntry>
      */
-    private function topics(Company $company, ?LocalDate $return, ?Principal $principal): array
+    private function topics(Company $company, ?LocalDate $return, Principal $principal): array
     {
-        $absent = Str::ucfirst(($principal ?? Principal::placeholder())->nominative);
+        $absent = Str::ucfirst($principal->nominative);
+        $speaksFor = $principal->data();
 
         return [
             new ScriptEntry('company_profile', ['company_name' => $company->name, 'vat_payer' => $company->vat_payer]),
-            ...($principal === null ? [] : [new ScriptEntry('speaks_for', ['name' => $principal->nominative, 'genitive' => $principal->genitive])]),
+            ...($speaksFor === null ? [] : [new ScriptEntry('speaks_for', $speaksFor)]),
             // TODO(#307): otázky ze seznámení podle oboru; zatím tři obecné (zakladatel 7. 11. 2026: „Nechat tři obecné (Recommended)“).
             new ScriptEntry('work_intake', ['questions' => ['Co potřebujete udělat?', 'Kde se bude pracovat?', 'Jak velká je plocha nebo rozsah práce?']]),
             ...($return === null ? [] : [new ScriptEntry('return_date', [ScriptEntry::DATE => (string) $return, 'text' => "{$absent} je pryč, zpátky bude: ".SpokenTime::day($return)])]),

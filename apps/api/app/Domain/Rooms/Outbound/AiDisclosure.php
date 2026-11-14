@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\People\Names\NameCase;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
@@ -21,7 +22,7 @@ final class AiDisclosure
 
     public static function text(AssistantPersona $persona): string
     {
-        $of = $persona->principal()->genitive;
+        $of = $persona->principal()->in(NameCase::Genitive);
 
         return $persona->gender->pick(
             self::GREETING.", jsem {$persona->name}, AI asistentka {$of}.",

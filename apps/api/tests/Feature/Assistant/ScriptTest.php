@@ -292,6 +292,9 @@ it('rychlé volby doslova z návrhu; v hovoru bez „Radši zavolám“', functi
         ->and(customerScript($company, channel: 'phone')->quickChoices)->toBe($choices);
 });
 
+/** Pan Hájek ve všech pádech s oslovením, jak ho model dostane ve scénáři (#1061). */
+const HAJEK_SPEAKS_FOR = ['name' => 'pan Hájek', 'genitive' => 'pana Hájka', 'dative' => 'panu Hájkovi', 'accusative' => 'pana Hájka', 'instrumental' => 'panem Hájkem'];
+
 /** Řemeslník scény dostane rod a tvary jména, jako by je doplnil model (#1060). */
 function namedWorker(Appointments $scene): void
 {
@@ -309,12 +312,12 @@ it('za pana Hájka (#1061): volba, téma speaks_for, předání i návrat jeho j
     $script = customerScript($scene->company, $scene->customerId);
 
     expect($script->quickChoices)->toBe(['Mám problém, potřebuju opravu', 'Chci nabídku na větší práci', 'Kdy má pan Hájek čas', 'Radši zavolám'])
-        ->and($script->topic('speaks_for')?->content)->toBe(['name' => 'pan Hájek', 'genitive' => 'pana Hájka'])
+        ->and($script->topic('speaks_for')?->content)->toBe(HAJEK_SPEAKS_FOR)
         ->and($script->topic('return_date')?->content['text'])->toBe('Pan Hájek je pryč, zpátky bude: pátek 13. 11.')
         ->and($script->template('handoff')?->content)->toBe(['text' => 'Tohle vám řekne pan Hájek sám, napíšu mu to.'])
         // Že mluví za něj, je opora jako ostatní témata bez data.
-        ->and((new InfoClaim)->support(['topic_id' => 'speaks_for'], $script))->toBe(['id' => 'speaks_for', 'name' => 'pan Hájek', 'genitive' => 'pana Hájka'])
-        ->and($script->promptText())->toContain('"id":"speaks_for","name":"pan Hájek","genitive":"pana Hájka"');
+        ->and((new InfoClaim)->support(['topic_id' => 'speaks_for'], $script))->toBe(['id' => 'speaks_for', ...HAJEK_SPEAKS_FOR])
+        ->and($script->promptText())->toContain('"id":"speaks_for","name":"pan Hájek","genitive":"pana Hájka","dative":"panu Hájkovi","accusative":"pana Hájka","instrumental":"panem Hájkem"');
 });
 
 it('bez tvarů jména téma speaks_for chybí a jméno se nevymýšlí', function () {

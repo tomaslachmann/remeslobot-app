@@ -11,6 +11,8 @@ use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 
 /**
@@ -41,12 +43,17 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
 {
     public const string NAME = 'handoff';
 
-    /** Co Bára zákazníkovi řekne vedle jiné odpovědi; první osoba je bez rodu a nic nepřiznává. */
+    /**
+     * Co Bára zákazníkovi řekne vedle jiné odpovědi; první osoba je bez rodu a nic nepřiznává. `%s` je
+     * zastupovaný člen v pádě u fráze („pana Hájka“, „panu Hájkovi“, #1061), bez něj „řemeslník“ jako dosud.
+     *
+     * @var array<string, array{string, NameCase}>
+     */
     private const array PHRASES = [
-        'discount' => 'na slevu se zeptám řemeslníka',
-        'complaint' => 'reklamaci předám řemeslníkovi',
-        'work_date' => 'na termín práce se zeptám řemeslníka',
-        'other' => 'na to se zeptám řemeslníka',
+        'discount' => ['na slevu se zeptám %s', NameCase::Genitive],
+        'complaint' => ['reklamaci předám %s', NameCase::Dative],
+        'work_date' => ['na termín práce se zeptám %s', NameCase::Genitive],
+        'other' => ['na to se zeptám %s', NameCase::Genitive],
     ];
 
     /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
@@ -80,12 +87,17 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
         return $template === null ? null : ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind']]];
     }
 
-    /** Téma hlídá strict schéma; u samotného předání se fráze nepoužije, text nikam nejde. */
+    /**
+     * Téma hlídá strict schéma; u samotného předání se fráze nepoužije, text nikam nejde. Jméno je ze
+     * scénáře: schválená karta ho skládá znovu nad aktuálním scénářem, takže když se mezitím změní tvary
+     * jména, text se liší a karta neodejde ({@see ReplyClaims::refusal()}, `CHANGED`).
+     */
     public function phrase(array $claim, ScriptContent $script): ?string
     {
         $topic = $claim['topic_kind'] ?? null;
+        $phrase = is_string($topic) ? self::PHRASES[$topic] ?? null : null;
 
-        return is_string($topic) ? self::PHRASES[$topic] ?? null : null;
+        return $phrase === null ? null : sprintf($phrase[0], $script->principal()->in($phrase[1]));
     }
 
     /** Volná třída: řemeslníka se Bára zeptat smí vždycky, nic tím neslibuje ani neprovádí. */

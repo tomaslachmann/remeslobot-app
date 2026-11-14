@@ -32,7 +32,7 @@ use RuntimeException;
  * jako aplikace ({@see RecordAccountGender}, #992); bez něj účet rod nemá a nic se z jména nedomýšlí.
  * Volitelné `name_forms` (krátké jméno, iniciála a čtyři pády, tvar {@see NameForms::toArray()}) zapíše
  * jako oprava v Nastavení ({@see CorrectAccountNameForms}, #1060): v běhu evalu se joby zahodí, takže
- * je model nedoplní; s rodem a tvary mluví Bára se zákazníkem za něj jménem (#1061).
+ * je model nedoplní; s rodem a tvary mluví Bára se zákazníkem za něj jménem (#1061). Tvary bez rodu odmítne.
  *
  * Identita je vygenerovaná a jedinečná pro běh (běhy sdílí databázi evalu, telefon z případu
  * by se při opakování srazil s identitou předchozího běhu).
@@ -73,6 +73,10 @@ final readonly class MemberFixture implements Fixture
             ? (NameForms::fromModel(Shape::map($member['name_forms'], 'fixtures.member.name_forms'))?->toArray()
                 ?? throw new InvalidArgumentException('`fixtures.member.name_forms` má mít vyplněné všechny hodnoty: '.implode(', ', array_keys(NameForms::schemaProperties())).'.'))
             : null;
+        // Bez rodu by Bára mluvila o „řemeslníkovi“ a případ by selhal z nejasného důvodu (#1061).
+        if ($forms !== null && $gender === null) {
+            throw new InvalidArgumentException('`fixtures.member.name_forms` potřebuje `fixtures.member.gender`: bez rodu Bára jménem nemluví.');
+        }
 
         return function (TurnWorld $world) use ($name, $gender, $forms): void {
             $userId = (string) Str::uuid7();

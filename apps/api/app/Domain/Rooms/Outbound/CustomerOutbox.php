@@ -6,9 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Company\Principal\Principal;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Recipient;
@@ -49,7 +47,7 @@ final readonly class CustomerOutbox
     public function __construct(
         private Container $container,
         private RoomTimeline $timeline,
-        private AssistantPersonas $personas,
+        private CustomerPersonas $personas,
         private Channels $channels,
         private Transports $transports,
         private Actions $actions,
@@ -81,16 +79,7 @@ final readonly class CustomerOutbox
             return null;
         }
 
-        return AiDisclosure::text($this->persona($inbound->company_id));
-    }
-
-    /**
-     * Persona pro text zákazníkovi firmy `$companyId`: mluví za zastupovaného člena ({@see Principal::of()},
-     * #1061). Jediné složení pro text zprávy i oznámení AI, které přidá převzetí ({@see Actions\ClaimMessage}).
-     */
-    public function persona(string $companyId): AssistantPersona
-    {
-        return $this->personas->of($companyId)->speakingFor(Principal::of($companyId));
+        return AiDisclosure::text($this->personas->of($inbound->company_id));
     }
 
     /**
@@ -212,7 +201,7 @@ final readonly class CustomerOutbox
                 return RefuseOutbound::unreachable($roomId, $replyTo, $channel);
             }
 
-            return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->persona($companyId));
+            return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId));
         });
 
         return $message instanceof RefuseOutbound

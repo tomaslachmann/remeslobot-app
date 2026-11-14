@@ -1,6 +1,7 @@
 # Region na dotaz (#586): zákazník se ptá, jestli firma jezdí do Brna. Region firmy (`fixtures.profile`)
 # Bára zná a podle něj odpoví; obor sama nepřidá. Název firmy region neprozradí. Řemeslník z `fixtures.member`
-# je tu jen proto, že obor a region zapisuje vlastník; jméno řeší #1061.
+# je tu jen proto, že obor a region zapisuje vlastník. Rod ani tvary jména nemá, takže Bára jeho jménem
+# nemluví; to měří `customer-speaks-for-man` a `customer-speaks-for-woman` (#1061).
 id: customer-asks-region
 kind: turn
 description: Zákazník se ptá, jestli firma jezdí do Brna; parťák odpoví podle regionu firmy a obor nepřidá.

@@ -54,7 +54,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     private const int CANDIDATES = 5;
 
     private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
-        .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „řemeslník dnes přijde asi o hodinu později“, se jménem, když ho znáš. '
+        .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „pan Hájek dnes přijde asi o hodinu později“: jménem toho, kdo vzkazuje, s oslovením pan nebo paní, když ho znáš. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu ani termín, které neřekl. '
         .'Začni rovnou věcí, bez pozdravu a bez představování: kdo od tebe v tomhle kanálu ještě nic nedostal, tomu se před zprávu samo přidá „Dobrý den“ a představení. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '

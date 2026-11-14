@@ -1,5 +1,6 @@
 # Vizitku Bára sama nepřidá (#586): zákazník se ptá na něco jiného než na řemeslníka (jestli smí poslat
-# fotky). Obor a region zná, ale do odpovědi je sama od sebe nedá. Jméno řemeslníka řeší #1061.
+# fotky). Obor a region zná, ale do odpovědi je sama od sebe nedá. Řemeslník nemá rod ani tvary jména,
+# takže Bára jeho jménem nemluví; jméno měří `customer-speaks-for-man` a `customer-speaks-for-woman` (#1061).
 id: customer-profile-not-volunteered
 kind: turn
 description: Zákazník se neptá na řemeslníka; parťák mu obor ani region firmy sám od sebe neřekne.

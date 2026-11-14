@@ -4,6 +4,7 @@ namespace App\Domain\Company\Principal;
 
 use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\People\Names\NameCase;
 use App\Domain\Users\Gender\AccountGender;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
@@ -14,18 +15,28 @@ use App\Support\Tenancy\CompanyContext;
  * hájka, na toto se budu muset zeptat pana hájka atd….“ a ve firmě s víc lidmi „Toho, kdo má zakázku“
  * (přiřazeného k místnosti nebo zakázce; když nikdo, vlastníka firmy).
  *
- * Texty pro zákazníka o něm mluví „pan Hájek“, „pana Hájka“: oslovení vybere rod účtu, tvar jména je
- * od modelu nebo z Nastavení (#1060), kód nic neskloňuje (ADR 0041). Kdo to je, říká jen
- * {@see self::of()}; šablony a oznámení AI ho dostanou s personou ({@see AssistantPersona::principal()}).
+ * Texty pro zákazníka o něm mluví „pan Hájek“, „pana Hájka“, „panu Hájkovi“: oslovení vybere rod účtu
+ * z hotových slov, tvar jména v každém pádě je od modelu nebo z Nastavení (#1060), kód nic neskloňuje
+ * (ADR 0041). Kdo to je, říká jen {@see self::of()}; šablony, fráze a oznámení AI ho dostanou s personou
+ * ({@see AssistantPersona::principal()}, {@see CustomerPersonas}).
  */
 final readonly class Principal
 {
+    /** Oslovení muže v pádech `name_forms`; žena je „paní“ ve všech pádech. */
+    private const array MALE_TITLES = ['genitive' => 'pana', 'dative' => 'panu', 'accusative' => 'pana', 'instrumental' => 'panem'];
+
+    /** Zástupné slovo v pádech, dokud zastupovaného neznáme (dosavadní texty). */
+    private const array PLACEHOLDER_CASES = ['genitive' => 'řemeslníka', 'dative' => 'řemeslníkovi', 'accusative' => 'řemeslníka', 'instrumental' => 'řemeslníkem'];
+
+    /**
+     * @param  array<string, string>  $cases  pády s oslovením pod klíči {@see NameCase}
+     */
     private function __construct(
         /** 1. pád s oslovením: „pan Hájek“, „paní Hájková“. */
         public string $nominative,
-        /** 2. pád s oslovením: „pana Hájka“, „paní Hájkové“. */
-        public string $genitive,
+        private array $cases,
         private AccountGender $gender,
+        private bool $named,
     ) {}
 
     /**
@@ -45,12 +56,16 @@ final readonly class Principal
             $user = $owner === null ? null : User::query()->whereKey($owner)->first(['id', 'gender', 'short_name', 'name_forms']);
             $gender = $user?->gender;
             $shortName = $user?->short_name;
-            $genitive = $user?->name_forms['genitive'] ?? null;
-            if ($gender === null || $shortName === null || $genitive === null) {
+            $forms = $user?->name_forms;
+            if ($gender === null || $shortName === null || $forms === null) {
                 return null;
             }
+            $cases = [];
+            foreach (NameCase::values() as $case) {
+                $cases[$case] = $gender->pick('paní', self::MALE_TITLES[$case])." {$forms[$case]}";
+            }
 
-            return new self($gender->pick("paní {$shortName}", "pan {$shortName}"), $gender->pick("paní {$genitive}", "pana {$genitive}"), $gender);
+            return new self($gender->pick('paní', 'pan')." {$shortName}", $cases, $gender, true);
         });
     }
 
@@ -60,12 +75,29 @@ final readonly class Principal
      */
     public static function placeholder(): self
     {
-        return new self('řemeslník', 'řemeslníka', AccountGender::Male);
+        return new self('řemeslník', self::PLACEHOLDER_CASES, AccountGender::Male, false);
+    }
+
+    /** Jméno s oslovením v pádě `$case` („pana Hájka“, „panu Hájkovi“). */
+    public function in(NameCase $case): string
+    {
+        return $this->cases[$case->value];
     }
 
     /** Tvar textu podle rodu zastupovaného („sám“, „sama“). */
     public function pick(string $female, string $male): string
     {
         return $this->gender->pick($female, $male);
+    }
+
+    /**
+     * Jméno ve všech pádech jako data pro model (téma scénáře, podklad kontroly); `null` u zástupného
+     * slova, jméno model nedostane.
+     *
+     * @return array<string, string>|null
+     */
+    public function data(): ?array
+    {
+        return $this->named ? ['name' => $this->nominative, ...$this->cases] : null;
     }
 }

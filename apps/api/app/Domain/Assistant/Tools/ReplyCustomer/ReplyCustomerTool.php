@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
+use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -45,8 +46,8 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see ClaimKind::endsTurnWithoutSupport()}). Když brána rozhodne „navrhni“, odpověď jde na kartu
  * schválení ({@see defer()}, #630); zákazník mezitím dostane šablonu a tah končí (režim,
  * {@see TurnMode::handOver()}). Když Bára věc nechává na řemeslníkovi (tvrzení `handoff`, #629), položí
- * mu otázku ({@see ReplyDraft::handedOff()}): samotné předání končí tah a šablonu zákazníkovi pošle
- * záloha režimu, vedle jiných tvrzení odpověď pokračuje a otázka vznikne vedle ní.
+ * mu otázku ({@see ReplyHandoff::handedOff()}): samotné předání končí tah a šablonu předání zákazníkovi
+ * pošle režim z výsledku volání (#1069), vedle jiných tvrzení odpověď pokračuje a otázka vznikne vedle ní.
  *
  * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
  * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
@@ -155,7 +156,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         if ($this->holds($turn, [$run->idempotencyKey])) {
             return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true);
         }
-        $handedOff = app(ReplyDraft::class)->handedOff($call, $run);
+        $handedOff = app(ReplyHandoff::class)->handedOff($call, $run);
         if ($handedOff !== null) {
             return $handedOff;
         }
@@ -170,13 +171,13 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      * Odešla už v tahu odpověď? Podle zpráv pod klíči volání tohoto nástroje, ne podle výsledku
      * volání: odmítnutá zpráva se nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano.
      * Počítá se i šablona, kterou zákazník dostal k odpovědi na kartě ({@see awaitsApproval()},
-     * {@see TurnKey::pending()}).
+     * {@see TurnKey::pending()}), a šablona předání ze samotného předání ({@see TurnKey::template()}, #1069).
      */
     public function replied(AssistantTurn $turn): bool
     {
         $keys = $this->journal->steps($turn)->callKeys(self::NAME);
 
-        return $this->holds($turn, [...$keys, ...array_map(TurnKey::pending(...), $keys)]);
+        return $this->holds($turn, [...$keys, ...array_map(TurnKey::pending(...), $keys), ...array_map(TurnKey::template(...), $keys)]);
     }
 
     /**

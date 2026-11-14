@@ -8,20 +8,15 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnQuestion;
-use App\Domain\Assistant\TurnHandoff;
-use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -29,14 +24,12 @@ use App\Support\Tenancy\CompanyContext;
  * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy ({@see ReplyAttempts}), místnost, tvrzení
  * ověřená scénářem, strop verdiktu z brány, kontrakt zástupných míst a kontrolní volání. Jediná cesta pro
  * odpověď, která odejde hned, i pro odpověď na kartu schválení (#630): řemeslník schvaluje text, který
- * prošel stejnou kontrolou. Nic neposílá; jen u tvrzení `handoff` může založit otázku předání ({@see raise()})
- * ({@see compose()}, {@see handedOff()}). Vrátí hotovou odpověď, nebo výsledek pro model.
+ * prošel stejnou kontrolou. Nic neposílá; předání vedle odpovědi a víc předání v jedné odpovědi řeší
+ * s {@see ReplyHandoff} ({@see compose()}). Vrátí hotovou odpověď, nebo výsledek pro model.
  * Hotová odpověď je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí),
  * `draft` (text modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
  *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
- *
- * TODO(#216): předání vyčlenit do vlastní třídy, až záloha zmizí a tvrzení `handoff` bude posílat i šablonu.
  */
 final readonly class ReplyDraft
 {
@@ -46,9 +39,7 @@ final readonly class ReplyDraft
         private ReplyClaims $replyClaims,
         private ClaimCheck $check,
         private CheckFacts $facts,
-        private TurnQuestion $questions,
-        private TurnHandoff $handoff,
-        private TurnSources $sources,
+        private ReplyHandoff $handoff,
     ) {}
 
     /**
@@ -60,103 +51,15 @@ final readonly class ReplyDraft
      */
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
-        $topics = $this->replyClaims->handoffs($this->handoffClaims($call, $run->turn));
+        $topics = $this->handoff->topics($call, $run->turn);
         $reply = (count($topics) > 1 ? $this->attempts->malformed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
             ?? $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
 
         if (count($topics) === 1) {
-            $this->askAlongside($call, $run, $reply, $topics[0]);
+            $this->handoff->alongside($call, $run, $reply, $topics[0]);
         }
 
         return $reply;
-    }
-
-    /**
-     * Věc necháváme na řemeslníkovi a nic jiného zákazníkovi neříkáme (#629): řeší se před složením
-     * odpovědi, text modelu nikam nejde, kontrola ani místnost „mluvím jen já“ se ho netýkají. `null` =
-     * odpověď pokračuje do {@see compose()}, tam se opraví i víc předání v jedné odpovědi.
-     */
-    public function handedOff(ToolCall $call, ToolRun $run): ?ToolOutcome
-    {
-        $resolved = $this->handoffClaims($call, $run->turn);
-        $topics = $this->replyClaims->handoffs($resolved);
-
-        return count($topics) === 1 && count($resolved) === 1 ? $this->handOff($call, $run, $topics[0]) : null;
-    }
-
-    /**
-     * Řemeslník dostane nejvýš jednu otázku s tématem a slevou ({@see raise()}), klíčem tahu, takže po obnově druhá nevznikne.
-     * Když totéž v místnosti už čeká ({@see TurnHandoff::waiting()}), nová otázka nevznikne: řemeslník
-     * dostane jen zprávu, že se zákazník ozval znovu, a odkaz v kroku tahu zálohu odradí od obyčejného předání. Zákazník dostane
-     * v obou případech šablonu předání od zálohy režimu ({@see TurnMode::fallBack()}).
-     *
-     * TODO(#216): až záloha zmizí, musí šablonu předání posílat samo tvrzení `handoff`.
-     *
-     * @param  array<string, mixed>  $topic
-     */
-    private function handOff(ToolCall $call, ToolRun $run, array $topic): ToolOutcome
-    {
-        $waiting = $this->handoff->waiting($run->turn, $topic);
-
-        if ($waiting === null) {
-            $this->raise($call, $run, $this->templateFollows($run->turn), $topic);
-
-            return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true);
-        }
-        $known = $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
-
-        return new ToolOutcome($known->text, $known->isError, proposalId: $known->proposalId, pendingQuestion: $known->pendingQuestion, endsTurn: true);
-    }
-
-    /**
-     * Předání vedle jiných tvrzení: otázka ({@see raise()}) vznikne až s odpovědí, která prošla, nebo když tah končí
-     * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když odpověď prošla
-     * a totéž už čeká, řemeslník dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem:
-     * klíč zprávy z volání patří zprávě o odeslané odpovědi. Bez odpovědi je to jedna karta s tématem,
-     * zákazník dostal jen šablonu a řemeslník má vědět, o co šlo.
-     *
-     * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome  $reply
-     * @param  array<string, mixed>  $topic
-     */
-    private function askAlongside(ToolCall $call, ToolRun $run, array|ToolOutcome $reply, array $topic): void
-    {
-        if ($reply instanceof ToolOutcome && ! $reply->endsTurn) {
-            return;
-        }
-        $waiting = is_array($reply) ? $this->handoff->waiting($run->turn, $topic) : null;
-
-        if ($waiting === null) {
-            $this->raise($call, $run, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), $topic);
-
-            return;
-        }
-        $notice = $this->questions->waiting($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $waiting, ReplyCustomerTool::HANDED_OFF)->proposalId;
-
-        if ($notice !== null && ! $this->journal->steps($run->turn)->hasProposal($notice)) {
-            $this->journal->recordProposal($run->turn, $notice);
-        }
-    }
-
-    /**
-     * Otázka předání; když modulu druhu stačí otázka, kterou tah už položil, druhá karta nevznikne (#830).
-     *
-     * @param  array<string, mixed>  $topic
-     */
-    private function raise(ToolCall $call, ToolRun $run, bool $customerNotified, array $topic): void
-    {
-        if (! $this->replyClaims->questionSuffices($call) || ! $this->questions->askedIn($run->turn)) {
-            $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $customerNotified, [], $topic);
-        }
-    }
-
-    /**
-     * Tvrzení odpovědi, jen když některé umí předat; jinak se scénář kvůli předání nečte.
-     *
-     * @return list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>
-     */
-    private function handoffClaims(ToolCall $call, AssistantTurn $turn): array
-    {
-        return $this->replyClaims->offersHandoff($call) ? $this->replyClaims->of($call, $turn)[1] : [];
     }
 
     /** Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. */
@@ -173,12 +76,6 @@ final readonly class ReplyDraft
     private function notSent(ToolRun $run): ?ToolOutcome
     {
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts->replayed($run->turn) : null;
-    }
-
-    /** Dostane zákazník od zálohy šablonu předání? Záleží na zdroji tahu (navazující ji neposílá). */
-    private function templateFollows(AssistantTurn $turn): bool
-    {
-        return $this->sources->of($turn)->templateOnFallback();
     }
 
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */

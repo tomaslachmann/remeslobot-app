@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Customer;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Result;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnStop;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Co režim zákazník předá zákazníkovi z výsledku volání ({@see CustomerMode::handOver()}): odpověď po
+ * kontrole, šablonu k odpovědi na kartě schválení (#630), nebo šablonu, kterou volání posílá místo
+ * odpovědi (šablona předání u samotného předání, #1069). Text šablon je z kódu, ne z modelu, a jde mimo
+ * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}, #344). Každá zpráva má klíč
+ * odvozený z klíče volání, po pádu tahu se nic neposílá podruhé.
+ */
+final readonly class CustomerDelivery
+{
+    public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates, private ReplyCustomerTool $reply) {}
+
+    /**
+     * Odpověď po kontrole pošle zákazníkovi s klíčem volání; po pádu ji volání vrátí bez odpovědi,
+     * takže se neposílá znovu. Text prošel tvrzeními a kontrolou v nástroji a jde mimo bránu se stropem
+     * verdiktu nastaveným výslovně ({@see VerdictCeiling::explicit()}). Odmítnutí je chyba volání: zpráva
+     * pod klíčem nevznikne, model se znovu nevolá a tah skončí zálohou, protože režim zprávu nenajde.
+     * Bloky zákazník nedostává, nástroje, které je podávají, režim nemá.
+     */
+    public function handOver(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        if ($outcome->template !== null) {
+            return $this->templated($actor, $turn, $callKey, $outcome, $outcome->template);
+        }
+        $card = $this->reply->awaitsApproval($turn, $callKey, $outcome) ? $outcome->proposalId : null;
+
+        if ($card === null && $outcome->reply === null) {
+            return $outcome;
+        }
+        // Těsně před odesláním: tah, který psal nad cizími zprávami, nic nepředá (#692).
+        if ($this->stopped($actor, $turn, $callKey, $outcome)) {
+            return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+        }
+        if ($card !== null) {
+            return $this->meanwhile($actor, $turn, $callKey, $outcome);
+        }
+        // Odpověď a nabídnuté časy v ní (#714) v jedné transakci: odešla zpráva, nabídka je zapsaná, obnovený
+        // tah už ani jedno nepředává. Tvrzení se berou z kontejneru až tady (scoped služby).
+        $reply = $outcome->reply;
+        $sender = $actor->under(VerdictCeiling::explicit());
+        $result = CompanyContext::run($turn->companyId, function () use ($turn, $callKey, $reply, $sender): Result {
+            $sent = $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+            app(ReplyClaims::class)->recordOffers($turn, $reply->claims, $sent, "{$callKey}:offers");
+
+            return $sent;
+        });
+
+        if ($result->ok()) {
+            return $outcome;
+        }
+        Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+
+        // Vrácení přiřazení mohlo přijít až během zařazení; slib „rovnou odpověděla“ pak neplatí.
+        $this->stopped($actor, $turn, $callKey, $outcome);
+
+        return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+    }
+
+    /**
+     * Záloha: šablona předání jako odpověď na vstup `$replyTo` pod klíčem zálohy tahu ({@see TurnKey::final()}).
+     */
+    public function handoff(Actor $actor, AssistantTurn $turn, string $replyTo): void
+    {
+        $result = $this->send($actor, $turn, HandoffTemplate::NAME, TurnKey::final($turn->id), $replyTo);
+
+        if ($result->ok()) {
+            Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);
+        } else {
+            Log::warning('Odchozí zprávy šablonu předání odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        }
+    }
+
+    /**
+     * Šablona, kterou volání posílá místo odpovědi (#1069), pod klíčem z klíče volání ({@see TurnKey::template()}):
+     * je to odpověď tahu ({@see ReplyCustomerTool::replied()}) a záloha po ní nevznikne. Tah, který přestal platit,
+     * nic nepošle a skončí jako každý zastavený tah; výsledek volání se nemění, odkazy v něm (otázka, která už
+     * čeká) patří do kroku i tak. Když šablonu odchozí zprávy odmítnou, tah skončí zálohou předání.
+     */
+    private function templated(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome, string $template): ToolOutcome
+    {
+        if (app(TurnStop::class)->applies($turn)) {
+            return $outcome;
+        }
+        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInputId);
+
+        if ($result->ok()) {
+            Log::info('Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
+        } else {
+            Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        }
+
+        return $outcome;
+    }
+
+    /** Přestal tah platit? Pak se stáhne i karta nebo zpráva „rovnou odpověděla“, kterou volání založilo. */
+    private function stopped(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): bool
+    {
+        if (! app(TurnStop::class)->applies($turn)) {
+            return false;
+        }
+        if ($outcome->proposalId !== null) {
+            app(Proposals::class)->withdraw($actor, $outcome->proposalId, "{$callKey}:stopped");
+        }
+
+        return true;
+    }
+
+    /**
+     * Odpověď čeká na kartě schválení (#630): zákazník hned dostane šablonu bez ceny pod klíčem
+     * odvozeným z klíče volání, takže je to jediná zpráva tahu a záloha předání po ní nevznikne
+     * ({@see CustomerMode::answered()}); řemeslník má jen kartu. Tah končí (rozhodnutí manažera 7. 11. 2026:
+     * zákazník v tahu nejvýš jednu odpověď), i když odchozí zprávy šablonu odmítnou: druhá odpověď by
+     * šla mimo kartu. Pak tah skončí zálohou a karta se stáhne (rozhodnutí zakladatele 9. 11. 2026
+     * k #796: „Kartu stáhnout, jen předání (Recommended)“): zákazníkovi zůstane „řekne vám to
+     * řemeslník“ a řemeslník má jednu věc k vyřízení, předání.
+     *
+     * TODO(#216): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
+     */
+    private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        $result = $this->send($actor, $turn, ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInputId);
+
+        if (! $result->ok()) {
+            Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            if ($outcome->proposalId !== null) {
+                app(Proposals::class)->withdraw($actor, $outcome->proposalId, "{$callKey}:refused");
+            }
+        }
+
+        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $outcome->proposalId, endsTurn: true);
+    }
+
+    /** Šablona `$template` jako odpověď tahu na vstup `$replyTo` pod klíčem `$key`. */
+    private function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo): Result
+    {
+        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $this->templates->render($template), InitiatedBy::Reply, $key, $replyTo);
+    }
+}

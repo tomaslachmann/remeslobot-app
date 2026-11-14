@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Domain\Users\Gender\AccountGender;
 use App\Domain\Users\SignIn\SignIn;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Http\Controllers\Controller;
@@ -16,7 +17,8 @@ final class SignInController extends Controller
      * Přihlášení či registrace (telefon s kódem z SMS, Apple, Google).
      *
      * Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
-     * Nový uživatel musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
+     * Nový uživatel může poslat rod (`gender`: `female`, `male`); bez něj ho doplní model na pozadí.
+     * Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
      * a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
      * Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
      * uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
@@ -33,8 +35,9 @@ final class SignInController extends Controller
     public function __invoke(SignInRequest $request, SignIn $signIn, string $method): JsonResponse
     {
         $name = $request->input('name');
+        $gender = $request->enum('gender', AccountGender::class);
         try {
-            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null);
+            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null, $gender);
         } catch (SignInRejected $rejected) {
             return SignInError::from($rejected);
         }

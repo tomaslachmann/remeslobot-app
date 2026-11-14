@@ -87,8 +87,8 @@ it('pod pamětí je, kdo z firmy to Báře řekl: kolega jménem, ten, kdo čte,
     expect($authors)->toEqual([
         'Dodávka parkuje ve dvoře.' => null,
         'Sklad je v Brně.' => null,
-        'Kolínko je přechodová lišta.' => ['you' => true, 'name' => null, 'gender' => null],
-        'Spáry děláme šedé.' => ['you' => true, 'name' => null, 'gender' => null],
+        'Kolínko je přechodová lišta.' => ['you' => true, 'name' => null, 'gender' => 'female'],
+        'Spáry děláme šedé.' => ['you' => true, 'name' => null, 'gender' => 'female'],
         'Lepidlo bereme u Nováka.' => ['you' => false, 'name' => $janasAccount->name, 'gender' => null],
         'Faktury posíláme v pátek.' => ['you' => false, 'name' => $janasAccount->name, 'gender' => null],
     ]);
@@ -106,7 +106,7 @@ it('s autorem jde jeho rod: kolegyně je „female“ tomu, kdo čte, i sama sob
     $forJana = array_column(array_map(fn (RecordRow $row) => [$row->title, $row->toArray()['memory']['author'] ?? null], memoryRowsFor($this, Actor::assistantFor($this->company, $janasAccount->id))), 1, 0);
 
     expect($authors)->toEqual([
-        'Spáry děláme šedé.' => ['you' => true, 'name' => null, 'gender' => null],
+        'Spáry děláme šedé.' => ['you' => true, 'name' => null, 'gender' => 'female'],
         'Lepidlo bereme u Nováka.' => ['you' => false, 'name' => $janasAccount->name, 'gender' => 'female'],
     ])->and($forJana['Lepidlo bereme u Nováka.'])->toBe(['you' => true, 'name' => null, 'gender' => AccountGender::Female]);
     ApiContract::matches($memories, 'GET', '/companies/{company}/drawer/records');

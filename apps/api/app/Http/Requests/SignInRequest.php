@@ -7,6 +7,7 @@ use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\DocumentViews\GivenDocuments;
+use App\Domain\Users\Gender\AccountGender;
 use App\Domain\Users\LegalDocuments\TextReference;
 use App\Domain\Users\Platform;
 use App\Domain\Users\SignIn\SignInOrigin;
@@ -34,6 +35,8 @@ final class SignInRequest extends FormRequest
             ...CredentialsRules::for($this),
             // Jméno posílá Apple jen při prvním přihlášení.
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            // Jen nový uživatel: rod, ve kterém se o něm mluví („řekla“, „řekl“). Nepovinný, bez něj ho doplní model.
+            'gender' => ['sometimes', 'nullable', Rule::enum(AccountGender::class)],
             'device' => ['required', 'array'],
             'device.id' => ['required', 'uuid'],
             'device.platform' => ['required', Rule::enum(Platform::class)],
@@ -73,7 +76,7 @@ final class SignInRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return ['name' => 'jméno'];
+        return ['name' => 'jméno', 'gender' => 'rod'];
     }
 
     public function origin(): SignInOrigin

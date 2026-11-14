@@ -15,6 +15,9 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
  * @property string $id
  * @property string|null $name
  * @property AccountGender|null $gender rod účtu; `null`, dokud ho účet nemá (#992)
+ * @property string|null $short_name krátké jméno, iniciála a pády jména: data od modelu nebo z Nastavení, všechno `null` spolu (#1060)
+ * @property string|null $initial
+ * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms
  */
 final class User extends Authenticatable
 {
@@ -25,7 +28,7 @@ final class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['gender' => AccountGender::class];
+        return ['gender' => AccountGender::class, 'name_forms' => 'array'];
     }
 
     /** Přihlášení „zapamatuj si mě“ nepoužíváme, sloupec neexistuje. */

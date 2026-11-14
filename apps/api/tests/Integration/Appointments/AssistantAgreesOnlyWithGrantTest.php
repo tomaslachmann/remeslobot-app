@@ -101,15 +101,20 @@ it('Bára za řemeslníka potvrdí bez ohledu na povolení oblasti: termín je d
         ->and($scene->load($id)->state)->toBe(AppointmentState::Agreed);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('hypotetická další cesta do domluveného bez povolení oblasti skončí odmítnutím, ne domluveným termínem', function () {
+it('hypotetická další cesta do domluveného za cizí stranu skončí odmítnutím, ne domluveným termínem', function (Closure $actor) {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
 
-    $result = app(Actions::class)->run($scene->assistant(), new AgreeForTradesman($id));
+    $result = app(Actions::class)->run($actor($scene), new AgreeForTradesman($id));
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'transition_not_allowed'])
-        ->and(app(Actions::class)->outcomeOf($scene->assistant(), (string) $result->invocationId)?->outcome)->toBe(Outcome::Rejected)
+        ->and(app(Actions::class)->outcomeOf($actor($scene), (string) $result->invocationId)?->outcome)->toBe(Outcome::Rejected)
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($scene->events('appointment.agreed'))->toBe([]);
-});
+})->with([
+    // Bára bez povolení oblasti za žádnou stranu nejedná.
+    'Bára u zákazníka bez povolení oblasti' => [fn (Appointments $s) => $s->assistant()],
+    // Aktér stranu má, ale jinou, než za kterou cesta domlouvá (review #1054, L1).
+    'zákazník přes odkaz' => [fn (Appointments $s) => $s->customer()],
+]);

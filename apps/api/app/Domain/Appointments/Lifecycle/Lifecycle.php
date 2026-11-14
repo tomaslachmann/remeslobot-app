@@ -56,7 +56,7 @@ final class Lifecycle
      */
     public static function requireConfirmingSide(Transition $transition, ?Side $side): void
     {
-        if ($transition->to === AppointmentState::Agreed && ($side === null || $side !== $transition->side)) {
+        if ($transition->to === AppointmentState::Agreed && $side !== $transition->side) {
             throw self::notAllowed($transition->command, $transition->from);
         }
     }

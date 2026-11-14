@@ -25,9 +25,6 @@ final readonly class ChangesDigest
     public function __construct(private EntryDigest $entries, private AnsweredMessages $answered) {}
 
     /**
-     * TODO(#483): v datech chybí rod řemeslníka, model ani soudce tak neví, jestli říct
-     * „jsi byl“, nebo „jsi byla“. Případ srovnání `veta-srovnani-rod-zena-bez-napovedy` je do té doby vyřazený.
-     *
      * @return array<string, mixed>
      */
     public function of(ChangesSince $changes, LocalDate $today): array
@@ -35,12 +32,14 @@ final readonly class ChangesDigest
         $timezone = Company::current()->timezone->name;
         $seenAt = $changes->seenAt?->setTimezone($timezone);
 
-        $name = TradesmanProfile::accountName(UserContext::active());
+        [$name, $gender] = TradesmanProfile::accountNameAndGender(UserContext::active());
         $messages = $this->answered->of($changes->entries);
 
         return [
             // Jméno účtu, kterému věta patří (#571): v datech, ne v prefixu sdíleném ve firmě.
             ...($name === null ? [] : ['tradesman_name' => $name]),
+            // Rod účtu (#483): bez rodu klíč chybí a věta zůstane neutrální, nic se z jména nedomýšlí (ADR 0041).
+            ...($gender === null ? [] : ['tradesman_gender' => $gender->value]),
             'today' => (string) $today,
             'today_weekday' => TurnClock::weekday(self::day($today, $timezone)),
             'seen_at' => $seenAt?->format(DATE_ATOM),

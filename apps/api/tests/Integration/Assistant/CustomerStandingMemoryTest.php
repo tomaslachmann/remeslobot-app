@@ -201,7 +201,8 @@ it('fakt o zakázce nese její název, odkud to Bára ví a dokdy to platí; fak
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
     Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $scene->customerId);
     Memories::remember($scene->company, 'Platí hotově.', 'person', $scene->customerId, origin: 'from_customer');
-    CompanyActions::run($scene->company, new RememberMemory('job', $scene->jobId, 'fact', 'Do pátku jsou klíče u sousedky.', 'said', validUntil: '2026-11-13T18:00:00+01:00'));
+    // Tah si čas startu bere z databáze, a ta zmrazené hodiny nezná: konec platnosti musí být po skutečném dnešku.
+    CompanyActions::run($scene->company, new RememberMemory('job', $scene->jobId, 'fact', 'Do pátku jsou klíče u sousedky.', 'said', validUntil: '2099-01-02T18:00:00+01:00'));
 
     $items = array_column(customerMemoryRoom(customerMemoryAsk($scene->company, $room, AssistantMode::Customer))['memory']['items'], null, 'text');
 
@@ -211,7 +212,7 @@ it('fakt o zakázce nese její název, odkud to Bára ví a dokdy to platí; fak
             'about' => 'Koupelna Nováková',
             'text' => 'Do pátku jsou klíče u sousedky.',
             'from' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš, 9. 11. 2026',
-            'valid_until' => 'pátek 13. 11. 2026, 18:00',
+            'valid_until' => 'pátek 2. 1. 2099, 18:00',
         ]);
 });
 

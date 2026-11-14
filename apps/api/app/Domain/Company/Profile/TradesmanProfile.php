@@ -59,6 +59,19 @@ final readonly class TradesmanProfile
     }
 
     /**
+     * Jméno a rod účtu jedním čtením (jinak viz {@see self::accountName()}, {@see self::accountGenders()}).
+     * Chybějící údaj je `null`.
+     *
+     * @return array{0: string|null, 1: AccountGender|null}
+     */
+    public static function accountNameAndGender(string $userId): array
+    {
+        $user = User::query()->whereKey($userId)->first(['id', 'name', 'gender']);
+
+        return [self::clean($user?->name), $user?->gender];
+    }
+
+    /**
      * Rody účtů naráz: ID uživatele => rod. Kdo rod nemá nebo ho politika nepustí (viz
      * {@see self::accountName()}), v seznamu chybí; mluví se o něm jako dosud.
      *

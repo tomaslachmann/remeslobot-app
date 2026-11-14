@@ -174,6 +174,17 @@ it('člen ve větě o změnách vidí své jméno v datech, jméno vlastníka ta
         ->and(profilePrefix($prompt).json_encode(ChangeSentences::data($prompt), JSON_UNESCAPED_UNICODE))->not->toContain('Josef Novák');
 });
 
+it('věta o změnách nese rod účtu, který ji čte; bez rodu klíč chybí a věta zůstane neutrální', function (string $gender) {
+    $company = Companies::create('Hájek');
+    $member = profileUser($company, 'member', 'Karel Člen');
+    $other = profileUser($company, 'member', 'Jana Členová');
+    DB::connection(Connections::OWNER)->table('users')->where('id', $member->id)->update(['gender' => $gender]);
+
+    expect(ChangeSentences::data(profileSentencePrompt($company, $member->id))['tradesman_gender'])->toBe($gender)
+        // Rod patří účtu, kterému věta patří, ne jinému členovi firmy.
+        ->and(ChangeSentences::data(profileSentencePrompt($company, $other->id)))->not->toHaveKey('tradesman_gender');
+})->with(['žena' => ['female'], 'muž' => ['male']]);
+
 it('jméno účtu nemění prefix: vlastník i člen téže firmy mají vrstvy 1–4 po bajtech stejné', function () {
     $scene = Appointments::scene(Companies::create('Hájek'));
     profileRename($scene->workerId, 'Josef Novák');

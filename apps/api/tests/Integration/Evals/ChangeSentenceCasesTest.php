@@ -91,6 +91,28 @@ it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty 
     'odstavec' => [str_repeat('Horák, Dvořáková i Malý. ', 20), ['věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu']],
 ]);
 
+it('případ srovnání bez nápovědy ve změnách: rod řemeslnice je v datech věty i v datech soudce', function () {
+    config(['ai.evals.change_sentence_variants' => [['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low']]]);
+    $model = ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od včerejška máš u Horáka návštěvu.')]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['veta-srovnani-rod-zena-bez-napovedy']]);
+
+    $data = ChangeSentences::data(ChangeSentences::prompts($model)[0]);
+    expect($data['tradesman_name'])->toBe('Petra Hájková')
+        ->and($data['tradesman_gender'])->toBe('female')
+        ->and(EvalRuns::judgments($this->reports)['items'][0]['context']['tradesman_gender'])->toBe('female');
+});
+
+it('rod u `fixtures.member` je jen female nebo male', function () {
+    $path = sys_get_temp_dir().'/veta-'.Str::random(8);
+    File::ensureDirectoryExists($path);
+    File::put("{$path}/pripad.yaml", "id: a\nkind: turn\ndescription: x\nmode: tradesman\nfixtures:\n  member: {name: Petr, gender: other}\n  tradesman_messages: [Ahoj]\n  seen: true\noutcome:\n  change_sentence: [Věta něco řekne.]\n");
+
+    expect(fn () => app(CaseLoader::class)->load($path))->toThrow(InvalidArgumentException::class, 'female nebo male');
+
+    File::deleteDirectory($path);
+});
+
 it('případ s `fixtures.seen` jiným než true ani `outcome.change_sentence` bez tvrzení se nenačte', function (string $yaml) {
     $path = sys_get_temp_dir().'/veta-'.Str::random(8);
     File::ensureDirectoryExists($path);

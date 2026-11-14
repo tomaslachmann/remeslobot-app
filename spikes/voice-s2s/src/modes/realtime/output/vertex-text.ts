@@ -1,9 +1,6 @@
-// Hybrid `tts=vertex`: text z Realtime čte Gemini TTS přes Agent Platform (Vertex AI) po větách, tentýž kanál jako
-// `tts=gemini` (voice-google), jen api `vertex` (Bearer servisního účtu, regionální host). `&vregion=` (`eu` výchozí,
-// data v EU | `global`), `&gmodel=` (výchozí Lite), `&gvoice=`, `&gsplit=` (`sentence` | `first`).
 import { gemini } from '../../../../../voice-google/src/config/gemini.ts';
 import { DEFAULT_REGION } from '../../../../../voice-google/src/gemini/tts/vertex.ts';
-import { geminiChannel } from '../../../../../voice-google/src/speech/gemini-channel.ts';
+import { trackedGeminiChannel } from '../../../speech/tracked-gemini-channel.ts';
 import type { OutputDeps, VoiceOutput } from './output.ts';
 import { textSpeechOutput } from './text-speech.ts';
 
@@ -17,5 +14,9 @@ export function vertexTextOutput(deps: OutputDeps): VoiceOutput {
     provider: 'vertex',
   };
   deps.log('vertex_tts', voice);
-  return textSpeechOutput(deps, geminiChannel(voice, { enqueue: (pcm) => deps.outbound.enqueue(pcm, deps.label), log: deps.log }));
+  return textSpeechOutput(deps, trackedGeminiChannel(voice, {
+    enqueue: (pcm, responseId, segmentId) => deps.outbound.enqueue(pcm, deps.label, responseId, segmentId),
+    segmentEnd: (responseId, segmentId) => deps.outbound.segmentEnd(responseId, segmentId, deps.label),
+    log: deps.log,
+  }));
 }

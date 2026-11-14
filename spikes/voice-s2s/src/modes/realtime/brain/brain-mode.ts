@@ -40,7 +40,16 @@ function open(context: CallContext): ModeSession {
       });
       if (calls.length === 0) return;
       for (const call of calls) {
-        const result = await toolSet.run(String(call.name), parseArguments(call.arguments));
+        const args = parseArguments(call.arguments);
+        const result = await toolSet.run(String(call.name), args);
+        // Výsledek nástroje (u `tools=backend` z našeho backendu) je důkaz pro soudce vět.
+        session.recordTool?.({
+          callId: String(call.call_id),
+          name: String(call.name),
+          arguments: structuredClone(args),
+          result: structuredClone(result),
+          recordedAt: Date.now(),
+        });
         session.send({
           type: 'conversation.item.create',
           item: { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) },

@@ -43,3 +43,14 @@ test('cancelled, incomplete and failed responses do not execute tools or request
   await variant.responseDone!({ id: 'partial', status: 'completed', output: [{ type: 'function_call', status: 'in_progress', name: 'record_inquiry', call_id: 'partial', arguments: '{' }] }, 0, session);
   assert.deepEqual(sent, []);
 });
+
+test('tool result reaches the judge evidence right after the tool ran', async () => {
+  const evidence: Record<string, unknown>[] = [];
+  brainMode.open({ call: 'test', option: () => null, journal: { write() {} }, hangUp() {} } as unknown as CallContext);
+  const session = { send: () => 'event', log() {}, recordTool: (item: Record<string, unknown>) => evidence.push(item) };
+  await variant.responseDone!({ id: 'E', status: 'completed', output: [{ type: 'function_call', status: 'completed', name: 'check_availability', call_id: 'tool-e', arguments: '{}' }] }, 0, session);
+  assert.equal(evidence.length, 1);
+  assert.equal(evidence[0]!.callId, 'tool-e');
+  assert.equal(evidence[0]!.name, 'check_availability');
+  assert.ok(evidence[0]!.result !== undefined);
+});

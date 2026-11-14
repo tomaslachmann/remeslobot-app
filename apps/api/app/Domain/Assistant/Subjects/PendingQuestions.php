@@ -9,6 +9,7 @@ use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Support\Time\IsoTimeRange;
 use Illuminate\Support\Str;
 
 /**
@@ -85,18 +86,23 @@ final readonly class PendingQuestions
     }
 
     /**
-     * Otázky v jediné podobě, jakou smí tah znát: `id`, čas a text, když ho smí číst. Bez možností a druhu.
+     * Otázky v jediné podobě, jakou smí tah znát: `id`, čas s posunem pásma firmy ({@see TurnClock}, #663)
+     * a text, když ho smí číst. Bez možností a druhu.
      *
      * @param  list<Proposal>  $questions
      * @return list<array{id: string, created_at: string, text?: string}>
      */
     public function view(AssistantTurn $turn, array $questions): array
     {
+        if ($questions === []) {
+            return [];
+        }
         $readable = $this->readable($turn, $questions);
+        $timezone = TurnClock::timezone();
 
         return array_map(fn (Proposal $question) => [
             'id' => $question->id,
-            'created_at' => $question->created_at?->utc()->format(DATE_ATOM) ?? '',
+            'created_at' => $question->created_at === null ? '' : IsoTimeRange::instantIn($question->created_at, $timezone),
             ...(isset($readable[$question->id]) ? ['text' => $readable[$question->id]] : []),
         ], $questions);
     }

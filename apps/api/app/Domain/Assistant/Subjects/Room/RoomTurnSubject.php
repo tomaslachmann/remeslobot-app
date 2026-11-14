@@ -21,6 +21,7 @@ use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Str;
@@ -82,6 +83,7 @@ final readonly class RoomTurnSubject implements TurnSubject
     {
         $person = $inputs->personId === null ? null : Person::query()->with(['roles', 'identifiers'])->find($inputs->personId);
         $owner = TradesmanProfile::ownerName($turn->companyId);
+        $timezone = TurnClock::timezone();
         // TODO(#261): přidat do kontextu zákaznického tahu dohody řemeslníka o termínech v příslušném rozsahu.
         $room = [
             // Dnešek v pásmu firmy (#444), aby model přepočítal „příští středu“ na datum.
@@ -102,8 +104,8 @@ final readonly class RoomTurnSubject implements TurnSubject
             'history' => array_map(fn (RoomMessage $message) => [
                 'source' => $message->channel,
                 'author' => $message->author_kind->value,
-                // TODO(#663): `received_at` je v UTC, `today` v pásmu firmy; zpráva po půlnoci místního času má datum předchozího dne.
-                'received_at' => self::time($message->created_at)->utc()->format(DATE_ATOM),
+                // V pásmu firmy jako `today` (#663): zpráva po půlnoci místního času má datum dalšího dne.
+                'received_at' => IsoTimeRange::instantIn(self::time($message->created_at), $timezone),
                 'body' => $message->body,
                 // Odchozí zpráva nese stav: čekající nebo nejistá ještě zákazníkovi nedošla (#36).
                 ...($message->status === null ? [] : ['status' => $message->status->value]),

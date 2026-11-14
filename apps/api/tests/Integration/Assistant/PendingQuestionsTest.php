@@ -106,7 +106,7 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
         Reply::withText('Doplnila jsem to.'),
     ]);
     $context = $model->prompts()[0]->system;
-    expect($context)->toContain($prior->id, 'Odvezeš starý kotel?', '2026-11-09T08:00:00+00:00')
+    expect($context)->toContain($prior->id, 'Odvezeš starý kotel?', '2026-11-09T09:00:00+01:00')
         ->not->toContain('Otázka z jiné místnosti', 'Otázka z jiné firmy', 'Odvezu ho', 'pending_proposal');
     $this->travel(10)->minutes();
     $next = boilerProposals($company)[2];
@@ -181,7 +181,7 @@ it('kontext tahu zákazníka nese text jen z otázek tahů zákazníka, bez mož
     $pending = json_decode($context, true, flags: JSON_THROW_ON_ERROR)['room']['pending_questions'];
 
     expect($pending)->toHaveCount(8)
-        ->and($pending[0])->toBe(['id' => $own, 'created_at' => '2026-11-09T08:00:00+00:00', 'text' => 'Odvezeš starý kotel?'])
+        ->and($pending[0])->toBe(['id' => $own, 'created_at' => '2026-11-09T09:00:00+01:00', 'text' => 'Odvezeš starý kotel?'])
         ->and(array_column(array_slice($pending, 1), 'id'))->toBe($internal);
     foreach (array_slice($pending, 1) as $question) {
         expect(array_keys($question))->toBe(['id', 'created_at']);

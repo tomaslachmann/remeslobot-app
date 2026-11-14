@@ -97,6 +97,7 @@ final readonly class ReplyHandoff
      * Samotné předání: řemeslník otázku ({@see raise()}), nebo, když totéž v místnosti už čeká
      * ({@see TurnHandoff::waiting()}), jen zprávu, že se zákazník ozval znovu; odkaz v kroku tahu pak
      * zálohu odradí od obyčejného předání. Zákazník v obou případech šablonu předání, kterou pošle režim.
+     * Když otázka mezitím přestala čekat, výsledek šablonu nenese a tah skončí zálohou předání jako dřív.
      * Navazující tah šablonu neposílá ({@see templateFollows()}).
      *
      * @param  array<string, mixed>  $topic
@@ -114,7 +115,9 @@ final readonly class ReplyHandoff
         }
         $known = $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
 
-        return new ToolOutcome($known->text, $known->isError, proposalId: $known->proposalId, pendingQuestion: $known->pendingQuestion, endsTurn: true, template: $template);
+        // Otázka mezitím přestala čekat (řemeslník ji vyřídil): šablona nejde, tah skončí zálohou předání
+        // a řemeslník dostane nové předání, aby se dotaz neztratil.
+        return new ToolOutcome($known->text, $known->isError, proposalId: $known->proposalId, pendingQuestion: $known->pendingQuestion, endsTurn: true, template: $known->isError ? null : $template);
     }
 
     /**

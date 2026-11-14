@@ -184,10 +184,10 @@ final readonly class CustomerMode implements ScriptedMode
         return $this->reply->replied($turn) || $this->skip->skipped($turn);
     }
 
-    /** Šablona předání jako odpověď na poslední vstup tahu ({@see CustomerDelivery::handoff()}). */
+    /** Šablona předání jako odpověď na poslední vstup tahu ({@see CustomerDelivery::fallbackHandoff()}). */
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
     {
-        $this->delivery->handoff($this->actor($turn), $turn, $inputs->last()->id);
+        $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id);
     }
 
     public function afterFallback(AssistantTurn $turn): void {}

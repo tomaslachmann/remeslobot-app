@@ -65,7 +65,9 @@ final readonly class ToolOutcome
         /**
          * Šablona zprávy (jméno z registru `MessageTemplates`), kterou volání posílá zákazníkovi místo
          * odpovědi, třeba šablona předání u samotného tvrzení `handoff` (#1069). Nástroj ji neposílá,
-         * pošle ji režim ({@see TurnMode::handOver()}) pod klíčem odvozeným z klíče volání.
+         * pošle ji režim, který zákazníkovi odpovídá ({@see TurnMode::handOver()}), pod klíčem odvozeným
+         * z klíče volání. U kteréhokoli nástroje je to odpověď tahu: druhá odpověď ani šablona zálohy po
+         * ní neodejde (`ReplyCustomerTool::replied()`).
          */
         public ?string $template = null,
     ) {}

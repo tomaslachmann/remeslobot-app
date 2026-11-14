@@ -80,7 +80,7 @@ final readonly class CustomerDelivery
     /**
      * Záloha: šablona předání jako odpověď na vstup `$replyTo` pod klíčem zálohy tahu ({@see TurnKey::final()}).
      */
-    public function handoff(Actor $actor, AssistantTurn $turn, string $replyTo): void
+    public function fallbackHandoff(Actor $actor, AssistantTurn $turn, string $replyTo): void
     {
         $result = $this->send($actor, $turn, HandoffTemplate::NAME, TurnKey::final($turn->id), $replyTo);
 
@@ -135,7 +135,7 @@ final readonly class CustomerDelivery
      * k #796: „Kartu stáhnout, jen předání (Recommended)“): zákazníkovi zůstane „řekne vám to
      * řemeslník“ a řemeslník má jednu věc k vyřízení, předání.
      *
-     * TODO(#216): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
+     * TODO(#1072): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {

@@ -171,13 +171,15 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      * Odešla už v tahu odpověď? Podle zpráv pod klíči volání tohoto nástroje, ne podle výsledku
      * volání: odmítnutá zpráva se nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano.
      * Počítá se i šablona, kterou zákazník dostal k odpovědi na kartě ({@see awaitsApproval()},
-     * {@see TurnKey::pending()}), a šablona předání ze samotného předání ({@see TurnKey::template()}, #1069).
+     * {@see TurnKey::pending()}), a šablona, kterou poslal režim z výsledku kteréhokoli volání tahu
+     * ({@see ToolOutcome::$template}, {@see TurnKey::template()}; dnes jen samotné předání, #1069).
      */
     public function replied(AssistantTurn $turn): bool
     {
-        $keys = $this->journal->steps($turn)->callKeys(self::NAME);
+        $steps = $this->journal->steps($turn);
+        $keys = $steps->callKeys(self::NAME);
 
-        return $this->holds($turn, [...$keys, ...array_map(TurnKey::pending(...), $keys), ...array_map(TurnKey::template(...), $keys)]);
+        return $this->holds($turn, [...$keys, ...array_map(TurnKey::pending(...), $keys), ...array_map(TurnKey::template(...), $steps->callKeys(null))]);
     }
 
     /**

@@ -78,6 +78,25 @@ it('místnost po půlnoci místního času: vstup, historie i čekající otázk
     'UTC' => ['UTC', '2026-11-09', '+00:00', '23'],
 ]);
 
+it('přes konec letního času má každý čas posun svého okamžiku, ne posun chvíle tahu', function () {
+    // V Praze končí letní čas 25. 10. 2026: zpráva a otázka jsou z léta (+02:00), tah ze zimy (+01:00).
+    $company = Companies::create('Hájek instalatérství');
+    $this->travelTo('2026-10-24T10:00:00Z');
+    [$room] = timezoneRoomTurn($company, 'Dobrý den, kape mi kohoutek.');
+    $this->travelTo('2026-10-24T10:10:00Z');
+    $question = Proposals::question($company, $room);
+    $this->travelTo('2026-10-26T10:00:00Z');
+
+    [, $model] = timezoneRoomTurn($company, 'Můžete zítra?');
+
+    $context = timezoneRoom($model);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+    expect($context['history'][0])->toMatchArray(['body' => 'Dobrý den, kape mi kohoutek.', 'received_at' => '2026-10-24T12:00:00+02:00'])
+        ->and(array_column($context['pending_questions'], 'created_at', 'id'))->toMatchArray([$question => '2026-10-24T12:10:00+02:00'])
+        ->each->toEndWith('+02:00')
+        ->and($inputs[0])->toMatchArray(['body' => 'Můžete zítra?', 'received_at' => '2026-10-26T11:00:00+01:00']);
+});
+
 it('rozhovor řemeslníka: vstup má stejný posun jako now', function () {
     $this->travelTo('2026-11-09T23:30:00Z');
     $scene = Appointments::scene();

@@ -7,7 +7,6 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
-use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
@@ -84,7 +83,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
-        $timezone = Company::current()->timezone->name;
+        $timezone = TurnClock::timezone()->name;
         $now = TurnClock::now();
         [$summary, $history, $omitted] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);

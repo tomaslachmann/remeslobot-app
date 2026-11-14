@@ -46,7 +46,7 @@ export function streamWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel 
                 firstAudioAt ??= Date.now();
                 const pcm = Buffer.from(event.result.audioData);
                 if (cancelled) return;
-                if (live) enqueue(pcm);
+                if (live) enqueue(pcm, responseId);
                 else buffered.push(pcm);
               };
               opened.speakAsync(request, () => resolve(), (error: string) => {
@@ -59,7 +59,9 @@ export function streamWriter({ enqueue, log, rate }: SpeechDeps): SpeechChannel 
       // Na řadě: nejdřív dohraje předchozí odpověď, pak se pustí buffer a další zvuk jde rovnou.
       turn = previous.then(() => {
         live = true;
-        if (!cancelled) buffered.splice(0).forEach(enqueue);
+        if (!cancelled) {
+          buffered.splice(0).forEach((pcm) => enqueue(pcm, responseId));
+        }
         return done;
       }).finally(() => {
         pending--;

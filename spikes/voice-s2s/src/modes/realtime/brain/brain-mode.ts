@@ -38,12 +38,20 @@ function open(context: CallContext): ModeSession {
       });
       if (calls.length === 0) return;
       for (const call of calls) {
-        const result = runTool(String(call.name), parseArguments(call.arguments), {
+        const args = parseArguments(call.arguments);
+        const result = runTool(String(call.name), args, {
           call: context.call,
           journal: context.journal,
           mode: 'brain',
           hangUp: context.hangUp,
           callerNumber: context.callerNumber,
+        });
+        session.recordTool?.({
+          callId: String(call.call_id),
+          name: String(call.name),
+          arguments: structuredClone(args),
+          result: structuredClone(result),
+          recordedAt: Date.now(),
         });
         session.send({
           type: 'conversation.item.create',

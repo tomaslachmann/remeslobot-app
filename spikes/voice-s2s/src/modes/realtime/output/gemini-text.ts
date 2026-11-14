@@ -1,7 +1,5 @@
-// Hybrid `tts=gemini`: text z Realtime čte Gemini TTS po větách (kanál ze spikes/voice-google, jen Gemini API).
-// `&gmodel=` (TTS model), `&gvoice=` (hlas), `&gapi=` (`generate` | `interactions`), `&gsplit=` (`sentence` | `first`); výchozí v voice-google/src/config/gemini.ts.
 import { gemini } from '../../../../../voice-google/src/config/gemini.ts';
-import { geminiChannel } from '../../../../../voice-google/src/speech/gemini-channel.ts';
+import { trackedGeminiChannel } from '../../../speech/tracked-gemini-channel.ts';
 import type { OutputDeps, VoiceOutput } from './output.ts';
 import { textSpeechOutput } from './text-speech.ts';
 
@@ -13,5 +11,9 @@ export function geminiTextOutput(deps: OutputDeps): VoiceOutput {
     split: deps.option('gsplit') ?? gemini.tts.split,
   };
   deps.log('gemini_tts', voice);
-  return textSpeechOutput(deps, geminiChannel(voice, { enqueue: (pcm) => deps.outbound.enqueue(pcm, deps.label), log: deps.log }));
+  return textSpeechOutput(deps, trackedGeminiChannel(voice, {
+    enqueue: (pcm, responseId, segmentId) => deps.outbound.enqueue(pcm, deps.label, responseId, segmentId),
+    segmentEnd: (responseId, segmentId) => deps.outbound.segmentEnd(responseId, segmentId, deps.label),
+    log: deps.log,
+  }));
 }

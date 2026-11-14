@@ -28,19 +28,43 @@ final class AiDisclosure
     }
 
     /**
+     * Musí zpráva s oznámením počkat? Dluží ho a jiná zpráva parťáka v kanálu se právě odesílá
+     * (`dispatching`): neví se, jestli oznámení doručí. Převzetí ji nechá ve frontě a dispečer ji
+     * vezme při dalším průchodu, až ta první dopadne (rozhodnutí zakladatele 14. 11. 2026, #756 A4).
+     * Volat před {@see self::opens()}: odesílaná zpráva jde jen dopředu, z `dispatching` do `sent`,
+     * `failed` nebo `unknown`, takže zpráva, která mezi oběma čteními dopadne, skončí buď doručená
+     * (další bez oznámení), nebo nedoručená (další s ním).
+     * TODO(#1034): doručenka SMS může zprávu přepnout `sent → failed`, když už další odešla bez
+     * oznámení; jestli se po odrazu oznámení zopakuje, rozhodne zakladatel.
+     */
+    public static function awaits(RoomMessage $message): bool
+    {
+        return self::decides($message) && self::owedIn($message->room_id, $message->channel)
+            && app(RoomTimeline::class)->assistantDispatching($message->room_id, $message->channel);
+    }
+
+    /**
      * Začne zpráva oznámením? Jen zpráva parťáka (zprávu, kterou řemeslník napsal sám, oznámení
      * nezačíná, #180), která ho ještě nenese (opakovaný pokus `resend_message` ho nese z minula),
      * když mu v kanálu ještě chybí.
      */
     public static function opens(RoomMessage $message): bool
     {
-        return $message->author_kind === AuthorKind::Assistant && ! $message->ai_disclosure
-            && self::owedIn($message->room_id, $message->channel);
+        return self::decides($message) && self::owedIn($message->room_id, $message->channel);
     }
 
-    /** Dluží parťák zákazníkovi v kanálu místnosti oznámení? Dokud mu tam žádná jeho zpráva nedošla. */
+    /**
+     * Dluží parťák zákazníkovi v kanálu místnosti oznámení? Dokud mu tam žádná jeho zpráva nedošla;
+     * zpráva `unknown` se nepočítá, oznámení raději dvakrát než ani jednou (#756 A4).
+     */
     public static function owedIn(string $roomId, string $channel): bool
     {
         return ! app(RoomTimeline::class)->assistantReached($roomId, $channel);
+    }
+
+    /** Rozhoduje se u zprávy o oznámení? Jen u zprávy parťáka, která ho ještě nenese. */
+    private static function decides(RoomMessage $message): bool
+    {
+        return $message->author_kind === AuthorKind::Assistant && ! $message->ai_disclosure;
     }
 }

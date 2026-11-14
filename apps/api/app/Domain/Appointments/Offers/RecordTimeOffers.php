@@ -9,7 +9,6 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
-use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -47,7 +46,7 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
             DB::table('time_offers')->insert([
                 ...$offer,
                 'id' => (string) Str::uuid7(),
-                'company_id' => CompanyContext::current(),
+                'company_id' => $context->companyId(),
                 'person_id' => $this->personId,
                 'message_id' => $this->messageId,
                 'offered_at' => $this->offeredAt,

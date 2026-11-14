@@ -55,7 +55,9 @@ use LogicException;
  * - oznámení AI (ADR 0033): když zákazníkovi v kanálu ještě žádná zpráva parťáka neodešla,
  *   zpráva parťáka jím začne (zpráva, kterou řemeslník napsal sám, ne). Rozhoduje se až tady,
  *   ne při zařazení, takže ho neztratí vrácená ani stažená dřívější zpráva; zámek místnosti
- *   řadí převzetí zpráv jedné místnosti za sebou.
+ *   řadí převzetí zpráv jedné místnosti za sebou. Dokud se jiná zpráva parťáka kanálu odesílá,
+ *   zpráva počká ve frontě ({@see AiDisclosure::awaits()}, `skipped` s důvodem
+ *   {@see self::AWAITS_DISCLOSURE}).
  *
  * Zprávu, kterou mezitím někdo vrátil nebo vzal, nechá být. Výsledek `outcome`:
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
@@ -73,6 +75,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
 
     /** Obsah je po své platnosti (`valid_until`): stáhne se bez otázky „Poslat i tak?“. */
     public const string PAST_VALID_UNTIL = 'past_valid_until';
+
+    /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
+    public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
 
     public function __construct(public string $messageId) {}
 
@@ -128,6 +133,10 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // TODO(#235): obecný kód důvodu, který souhlas promíjí, místo sloupce pro každý strop.
         if (! $message->initiated_limit_override && app(InitiatedLimit::class)->reached($message, $today)) {
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
+        }
+        // O oznámení se nerozhoduje, dokud se jiná zpráva parťáka kanálu odesílá (#756 A4): zpráva zůstane ve frontě.
+        if (AiDisclosure::awaits($message)) {
+            return ['outcome' => 'skipped', 'status' => OutboundStatus::Queued->value, 'reason' => self::AWAITS_DISCLOSURE];
         }
         $disclose = AiDisclosure::opens($message);
         // Zpráva, kterou Bára zahajuje sama, má jeden pozdrav (#720): v představení, nebo tady. Text vzniká

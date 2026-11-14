@@ -193,12 +193,22 @@ final readonly class RoomTimeline
      */
     public function assistantReached(string $roomId, string $channel): bool
     {
-        return $this->messages($roomId)
-            ->where('direction', MessageDirection::Outbound)
-            ->where('author_kind', AuthorKind::Assistant)
-            ->where('channel', $channel)
-            ->whereIn('status', self::values(OutboundStatus::reached()))
-            ->exists();
+        return $this->assistantOutbound($roomId, $channel)->whereIn('status', self::values(OutboundStatus::reached()))->exists();
+    }
+
+    /**
+     * @return Builder<RoomMessage>
+     */
+    private function assistantOutbound(string $roomId, string $channel): Builder
+    {
+        return $this->messages($roomId)->where('direction', MessageDirection::Outbound)
+            ->where('author_kind', AuthorKind::Assistant)->where('channel', $channel);
+    }
+
+    /** Odesílá se právě zákazníkovi do místnosti tímto kanálem zpráva parťáka (`dispatching`)? */
+    public function assistantDispatching(string $roomId, string $channel): bool
+    {
+        return $this->assistantOutbound($roomId, $channel)->where('status', OutboundStatus::Dispatching->value)->exists();
     }
 
     /**

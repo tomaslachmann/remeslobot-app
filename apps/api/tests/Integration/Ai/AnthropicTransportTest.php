@@ -346,7 +346,7 @@ it('přerušený stream zaznamená poslední známé tokeny a cenu včetně cach
     $call = ModelCallRecords::all()->sole();
     expect($call->status)->toBe('failed')
         ->and($call->usage_state)->toBe('partial')
-        ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_5m_tokens, $call->cache_write_1h_tokens])->toBe([1000, 200, 500, 100, 100])
+        ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_short_tokens, $call->cache_write_long_tokens])->toBe([1000, 200, 500, 100, 100])
         ->and($call->cost_microusd)->toBe(238)
         ->and($call->response)->toBeNull();
 });

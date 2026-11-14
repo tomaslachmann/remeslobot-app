@@ -53,15 +53,17 @@ final class AnthropicDecoder implements Decoder
     /** @var array<int, list<string>> kousky vstupu neprůhledného bloku z `input_json_delta` */
     private array $inputs = [];
 
-    /** @var array{0: int, 1: int, 2: int, 3: int, 4: int} vstup, výstup, čtení cache a zápis do krátké a hodinové cache */
-    private array $usage = [0, 0, 0, 0, 0];
+    /** Dosud známá spotřeba; `message_delta` ji průběžně nahrazuje. */
+    private Usage $usage;
 
     public function __construct(
         private readonly ReplyAssembler $reply,
         private readonly string $model,
         /** request mohl zapsat i hodinovou cache; bez rozpadu se do ní počítá zbytek */
         private readonly bool $longCache = false,
-    ) {}
+    ) {
+        $this->usage = new Usage;
+    }
 
     public function add(SseEvent $event): void
     {
@@ -93,7 +95,7 @@ final class AnthropicDecoder implements Decoder
             }
         }
 
-        $this->reply->usage(new Usage(...$this->usage));
+        $this->reply->usage($this->usage);
 
         return $this->reply->reply();
     }
@@ -105,20 +107,21 @@ final class AnthropicDecoder implements Decoder
             JsonFields::optionalObject($usage, 'cache_creation'),
         );
 
-        $this->usage = [
-            JsonFields::int($usage, 'input_tokens'),
-            JsonFields::int($usage, 'output_tokens'),
-            JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? 0,
-            $write5m,
-            $write1h,
-        ];
-        $this->reply->usage(new Usage(...$this->usage));
+        $this->usage = new Usage(
+            inputTokens: JsonFields::int($usage, 'input_tokens'),
+            outputTokens: JsonFields::int($usage, 'output_tokens'),
+            cacheReadTokens: JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? 0,
+            cacheWriteShortTokens: $write5m,
+            cacheWriteLongTokens: $write1h,
+        );
+        $this->reply->usage($this->usage);
     }
 
     /**
-     * Zápis do cache podle životnosti z rozpadu `usage.cache_creation`. Když rozpad chybí nebo
-     * je neúplný, zbytek do součtu patří do hodinové cache, pokud ji request mohl zapsat; jinak
-     * do krátké. Hodinový zápis je dražší, útrata se tak nepodhodnotí.
+     * Zápis do cache podle životnosti z rozpadu `usage.cache_creation`: 5min zápis je krátká
+     * a hodinový dlouhá cache domény (`CacheLifetime`); převod je jen tady (#754). Když rozpad
+     * chybí nebo je neúplný, zbytek do součtu patří do hodinové cache, pokud ji request mohl
+     * zapsat; jinak do krátké. Hodinový zápis je dražší, útrata se tak nepodhodnotí.
      *
      * @return array{0: int, 1: int} zápis do krátké a hodinové cache
      */
@@ -211,7 +214,8 @@ final class AnthropicDecoder implements Decoder
             $this->reply->stop(self::stopReason($reason));
         }
         $usage = JsonFields::object($data, 'usage');
-        [$input, , $cacheRead, $write5m, $write1h] = $this->usage;
+        $write5m = $this->usage->cacheWriteShortTokens;
+        $write1h = $this->usage->cacheWriteLongTokens;
         $total = JsonFields::optionalInt($usage, 'cache_creation_input_tokens');
         $creation = JsonFields::optionalObject($usage, 'cache_creation');
 
@@ -229,14 +233,14 @@ final class AnthropicDecoder implements Decoder
             }
         }
 
-        $this->usage = [
-            JsonFields::optionalInt($usage, 'input_tokens') ?? $input,
-            JsonFields::int($usage, 'output_tokens'),
-            JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? $cacheRead,
-            $write5m,
-            $write1h,
-        ];
-        $this->reply->usage(new Usage(...$this->usage));
+        $this->usage = new Usage(
+            inputTokens: JsonFields::optionalInt($usage, 'input_tokens') ?? $this->usage->inputTokens,
+            outputTokens: JsonFields::int($usage, 'output_tokens'),
+            cacheReadTokens: JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? $this->usage->cacheReadTokens,
+            cacheWriteShortTokens: $write5m,
+            cacheWriteLongTokens: $write1h,
+        );
+        $this->reply->usage($this->usage);
     }
 
     private static function stopReason(string $value): StopReason

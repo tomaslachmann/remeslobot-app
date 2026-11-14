@@ -46,7 +46,7 @@ final readonly class CallSpend
     private static function knownUsage(CallMeasurement $call): ?Usage
     {
         $usage = $call->usage();
-        $tokens = $usage === null ? 0 : $usage->inputTokens + $usage->outputTokens + $usage->cacheReadTokens + $usage->cacheWrite5mTokens + $usage->cacheWrite1hTokens;
+        $tokens = $usage === null ? 0 : $usage->inputTokens + $usage->outputTokens + $usage->cacheReadTokens + $usage->cacheWriteShortTokens + $usage->cacheWriteLongTokens;
 
         return $call->received() !== null && $tokens === 0 ? null : $usage;
     }

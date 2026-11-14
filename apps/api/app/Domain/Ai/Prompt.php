@@ -34,6 +34,7 @@ final readonly class Prompt
      * @param  Effort|null  $effort  `null` znamená výchozí hodnotu z konfigurace (`AI_EFFORT`), jinak modelu
      * @param  bool  $parallelToolCalls  smí model v jedné odpovědi volat víc nástrojů
      * @param  list<PrefixSegment>  $stablePrefix  segmenty systému před `$system`, neměnné napříč tahy
+     * @param  ToolUse  $toolUse  smí model volat nástroje z `$tools`
      *
      * @throws InvalidArgumentException když rozhovor porušuje tvar nebo je segment prefixu prázdný
      */
@@ -48,6 +49,7 @@ final readonly class Prompt
         public Thinking $thinking = Thinking::Adaptive,
         public bool $parallelToolCalls = true,
         public array $stablePrefix = [],
+        public ToolUse $toolUse = ToolUse::Auto,
     ) {
         self::assertShape($messages);
     }
@@ -57,7 +59,7 @@ final readonly class Prompt
      */
     public function withEffort(Effort $effort): self
     {
-        return $this->copy($this->messages, $effort);
+        return $this->copy(effort: $effort);
     }
 
     /**
@@ -67,44 +69,44 @@ final readonly class Prompt
      */
     public function followedBy(Message ...$messages): self
     {
-        return $this->copy([...$this->messages, ...array_values($messages)], $this->effort);
+        return $this->copy(messages: [...$this->messages, ...array_values($messages)]);
     }
 
     /**
-     * Týž rozhovor bez nástrojů, s odpovědí podle schématu: vynucená odpověď na konci tahu, když
-     * strukturu nejde vynutit volbou nástroje (návrh §1.3).
+     * Týž rozhovor s odpovědí podle schématu a bez volání nástrojů: vynucená odpověď na konci tahu, když
+     * strukturu nejde vynutit volbou nástroje (návrh §1.3). Nástroje v requestu zůstanou (historie s jejich
+     * voláním bez nich neplatí a prefix cache se nezmění), jen ne strict: rozpočet schémat requestu je pak
+     * jen schéma odpovědi ({@see SchemaBudget}).
      */
     public function answering(OutputSchema $schema): self
     {
-        return new self(
-            system: $this->system,
-            messages: $this->messages,
-            purpose: $this->purpose,
-            maxTokens: $this->maxTokens,
+        return $this->copy(
+            tools: array_map(fn (Tool $tool) => new Tool($tool->name, $tool->description, $tool->parametersSchema), $this->tools),
             outputSchema: $schema,
-            effort: $this->effort,
-            thinking: $this->thinking,
-            parallelToolCalls: $this->parallelToolCalls,
-            stablePrefix: $this->stablePrefix,
+            toolUse: ToolUse::None,
         );
     }
 
     /**
-     * @param  list<Message>  $messages
+     * Kopie s jinými poli; co se nepředá, zůstane.
+     *
+     * @param  list<Message>|null  $messages
+     * @param  list<Tool>|null  $tools
      */
-    private function copy(array $messages, ?Effort $effort): self
+    private function copy(?array $messages = null, ?array $tools = null, ?OutputSchema $outputSchema = null, ?Effort $effort = null, ?ToolUse $toolUse = null): self
     {
         return new self(
             system: $this->system,
-            messages: $messages,
+            messages: $messages ?? $this->messages,
             purpose: $this->purpose,
-            tools: $this->tools,
+            tools: $tools ?? $this->tools,
             maxTokens: $this->maxTokens,
-            outputSchema: $this->outputSchema,
-            effort: $effort,
+            outputSchema: $outputSchema ?? $this->outputSchema,
+            effort: $effort ?? $this->effort,
             thinking: $this->thinking,
             parallelToolCalls: $this->parallelToolCalls,
             stablePrefix: $this->stablePrefix,
+            toolUse: $toolUse ?? $this->toolUse,
         );
     }
 

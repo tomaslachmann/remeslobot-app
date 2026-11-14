@@ -108,7 +108,7 @@ final readonly class TurnLoop
             $replySeq = $last->seq;
 
             if (TurnAnswer::forced($prompt)) {
-                $this->end($turn, $subject, $inputs, $this->settled($turn, $mode, $inputs, $prompt, $reply, $replySeq));
+                $this->end($turn, $subject, $inputs, $this->finishForced($turn, $mode, $inputs, $prompt, $reply, $replySeq));
 
                 return;
             }
@@ -167,7 +167,7 @@ final readonly class TurnLoop
             }
         } while ($finish->retry !== null);
 
-        $this->end($turn, $subject, $inputs, $finish->answer ? $this->answered($turn, $mode, $inputs, $prompt, $reply, $finish) : $finish);
+        $this->end($turn, $subject, $inputs, $finish->answer ? $this->forceAnswer($turn, $mode, $inputs, $prompt, $reply, $finish) : $finish);
     }
 
     /** Konec tahu podle režimu: záloha s důvodem, nebo hotovo; `null` = tah už skončil, protože přestal platit. */
@@ -184,18 +184,18 @@ final readonly class TurnLoop
      * Režim chce odpověď podle schématu nástroje na odpověď ({@see TurnFinish::answer()}): nejvýš jedno
      * vynucené volání ({@see TurnAnswer}); když vynutit nejde, záloha režimu. `null` = tah skončil.
      */
-    private function answered(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $prompt, Reply $reply, TurnFinish $finish): ?TurnFinish
+    private function forceAnswer(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $prompt, Reply $reply, TurnFinish $finish): ?TurnFinish
     {
         if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
             return null;
         }
         $forced = $this->answer->ask($turn, $mode, $prompt, $reply);
 
-        return $forced === null ? $finish->withoutRetry() : $this->settled($turn, $mode, $inputs, ...$forced);
+        return $forced === null ? $finish : $this->finishForced($turn, $mode, $inputs, ...$forced);
     }
 
     /** Dokončí vynucenou odpověď, pokud tah pořád platí; `null` = skončil. */
-    private function settled(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $forced, Reply $reply, int $replySeq): ?TurnFinish
+    private function finishForced(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $forced, Reply $reply, int $replySeq): ?TurnFinish
     {
         return $this->stopped($turn) ? null : $this->answer->settle($turn, $mode, $inputs, $forced, $reply, $replySeq);
     }

@@ -11,13 +11,14 @@ use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolUse;
 use Closure;
 use InvalidArgumentException;
 use stdClass;
 
 /**
  * Pole requestu, která `Prompt` nese vedle systému a zpráv: nástroje, limit tokenů, schéma
- * odpovědi, úsilí, přemýšlení, paralelní volání a stabilní prefix. Jediné místo, kde se jejich
+ * odpovědi, úsilí, přemýšlení, paralelní volání, stabilní prefix a smí-li model nástroje volat. Jediné místo, kde se jejich
  * kanonický tvar čte: kanonický záznam ({@see Codec}) i eval případ z YAML.
  */
 final readonly class PromptFields
@@ -43,13 +44,13 @@ final readonly class PromptFields
     /**
      * Pojmenované argumenty konstruktoru `Prompt` kromě `system`, `messages` a `purpose`.
      *
-     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>}
+     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>, toolUse?: ToolUse}
      *
      * @throws InvalidArgumentException když pole chybí nebo má špatný tvar
      */
     public function read(stdClass $request): array
     {
-        /** @var array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>} */
+        /** @var array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>, toolUse?: ToolUse} */
         return $this->present($request, $this->fields($request));
     }
 
@@ -78,6 +79,8 @@ final readonly class PromptFields
             'thinking' => ['thinking', fn () => Thinking::tryFrom(JsonFields::string($request, 'thinking')) ?? throw new InvalidArgumentException('Neznámé přemýšlení.')],
             'parallel_calls' => ['parallelToolCalls', fn () => JsonFields::bool($request, 'parallel_calls')],
             'stable_prefix' => ['stablePrefix', fn () => $this->segments($request)],
+            // Záznamy z doby před vynucenou odpovědí (#1068) klíč nemají: model nástroje volat smí.
+            'tool_usage' => ['toolUse', fn () => property_exists($request, 'tool_usage') ? self::toolUse(JsonFields::string($request, 'tool_usage')) : ToolUse::Auto],
         ];
     }
 
@@ -156,6 +159,11 @@ final readonly class PromptFields
             JsonFields::string($schema, 'name'),
             JsonObject::encode(JsonFields::object($schema, 'schema')),
         );
+    }
+
+    private static function toolUse(string $value): ToolUse
+    {
+        return ToolUse::tryFrom($value) ?? throw new InvalidArgumentException('Neznámé použití nástrojů.');
     }
 
     private static function effort(?string $effort): ?Effort

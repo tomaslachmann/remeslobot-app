@@ -2,6 +2,10 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolUse;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\FallbackReason;
@@ -24,8 +28,8 @@ use Tests\Support\Rooms;
 
 /*
  * Vynucená odpověď (#1068, návrh §1.3): režim odpověď bez nástroje předat nemůže a chce ji podle
- * schématu nástroje na odpověď. Jádro udělá nejvýš jedno volání bez nástrojů se schématem odpovědi
- * a JSON provede jako volání nástroje. Režim je registrovaný jen v testu, jádro se podle režimu nevětví.
+ * schématu nástroje na odpověď. Jádro udělá nejvýš jedno volání, ve kterém model nástroje volat nesmí,
+ * se schématem odpovědi a JSON provede jako volání nástroje. Režim je registrovaný jen v testu, jádro se podle režimu nevětví.
  * Tah zapisuje kroky a záznamy volání vlastním spojením, proto čistá databáze.
  */
 
@@ -48,7 +52,7 @@ function forcedRoom(Company $company): string
 
 const FORCED_JSON = '{"text":"Ozvu se zítra."}';
 
-it('text bez nástroje dostane jedno vynucené volání bez nástrojů se schématem odpovědi a JSON projde jako volání nástroje s klíčem kroku', function () {
+it('text bez nástroje dostane jedno vynucené volání bez volání nástrojů se schématem odpovědi a JSON projde jako volání nástroje s klíčem kroku', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = forcedRoom($a);
     $model = FakeModel::swap([Reply::withText('Ozvu se zítra.'), Reply::withText(FORCED_JSON)]);
@@ -59,7 +63,9 @@ it('text bez nástroje dostane jedno vynucené volání bez nástrojů se schém
     $definition = app(TurnTools::class)->get(AnswerNoteTool::NAME)->definition();
 
     expect($model->remaining())->toBe(0)
-        ->and($forced->tools)->toBe([])
+        ->and(array_map(fn (Tool $tool) => $tool->name, $forced->tools))->toBe(array_map(fn (Tool $tool) => $tool->name, $first->tools))
+        ->and(Tool::onlyStrict($forced->tools))->toBe([])
+        ->and([$first->toolUse, $forced->toolUse])->toBe([ToolUse::Auto, ToolUse::None])
         ->and($forced->outputSchema?->name)->toBe(AnswerNoteTool::NAME)
         ->and($forced->outputSchema?->schema)->toBe($definition->parametersSchema)
         ->and($forced->messages)->toEqual($first->messages)
@@ -118,10 +124,10 @@ it('selhané vynucené volání (odpověď mimo schéma) se neopakuje a tah skon
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: false)]);
 });
 
-it('režim bez nástroje na odpověď vynucenou odpověď nedostane: záloha bez dalšího volání modelu', function () {
+it('režim bez nástroje na odpověď se schématem vynucenou odpověď nedostane: záloha bez dalšího volání modelu', function (?string $tool) {
     $a = Companies::create('Hájek instalatérství');
     $room = forcedRoom($a);
-    TradesmanTestMode::$answerTool = null;
+    TradesmanTestMode::$answerTool = $tool;
     $model = FakeModel::swap([Reply::withText('Ozvu se zítra.')]);
 
     Turns::run($a, $room, AssistantMode::Tradesman);
@@ -129,6 +135,59 @@ it('režim bez nástroje na odpověď vynucenou odpověď nedostane: záloha bez
 
     expect($model->prompts())->toHaveCount(1)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: false)]);
+})->with(['bez nástroje' => [null], 'nástroj bez schématu odpovědi' => ['lookup']]);
+
+it('vynucená odpověď po čtecím nástroji nese celý rozhovor s jeho voláním a výsledkem', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = forcedRoom($a);
+    $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup'), Reply::withText('Vše v pořádku.'), Reply::withText(FORCED_JSON)]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+    [, $last, $forced] = $model->prompts();
+
+    expect($forced->messages)->toEqual($last->messages)
+        ->and($forced->messages)->toHaveCount(3)
+        ->and($forced->toolUse)->toBe(ToolUse::None)
+        ->and(AnswerNoteTool::$runs)->toBe([['key' => TurnKey::call($turn->id, 5, 0), 'text' => 'Ozvu se zítra.']])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply', 'model_reply', 'gate_decision:execute', 'tool_result'])
+        ->and($turn->state)->toBe('done');
+});
+
+it('useknutá vynucená odpověď se jako volání nástroje neprovede a tah skončí zálohou režimu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = forcedRoom($a);
+    TradesmanTestMode::$finishes[] = TurnFinish::answer(FallbackReason::NoCustomerReply);
+    FakeModel::swap([Reply::withText('Ozvu se zítra.'), new Reply([new Text('{"text":"Ozvu')], StopReason::MaxTokens)]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect(AnswerNoteTool::$runs)->toBe([])
+        ->and(CountingGate::$decided)->toBe([])
+        ->and(TradesmanTestMode::$ended)->toHaveCount(2)
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: false)]);
+});
+
+it('po selhaném vynuceném volání a pádu v záloze obnovený tah nevynucuje znovu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = forcedRoom($a);
+    TradesmanTestMode::$finishes[] = TurnFinish::answer(FallbackReason::NoCustomerReply);
+    FakeModel::swap([Reply::withText('Ozvu se zítra.'), Reply::withText('Tohle není JSON.')]);
+    Turns::breakTurnEnd();
+
+    expect(fn () => Turns::run($a, $room, AssistantMode::Tradesman))->toThrow(TurnFailed::class);
+
+    Turns::repairInserts();
+    $model = FakeModel::swap([Reply::withText(FORCED_JSON)]);
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toBe([])
+        ->and(AnswerNoteTool::$runs)->toBe([])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'model_failure', 'proposal'])
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: false)])
+        ->and($turn->state)->toBe('done');
 });
 
 it('obnovený tah po pádu uprostřed vynucené odpovědi model nevolá a dokončí její volání se stejným klíčem a rozhodnutím brány', function () {
@@ -166,6 +225,24 @@ it('záloha po pádu uprostřed vynucené odpovědi uvede její nástroj mezi č
     expect(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'retries_exhausted', customerNotified: false, pendingTools: [
         ['reply_seq' => 2, 'tool_index' => 0, 'tool_name' => AnswerNoteTool::NAME],
     ])]);
+});
+
+it('tah zrušený po pádu uprostřed vynucené odpovědi obnova nedokončí', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = forcedRoom($a);
+    AnswerNoteTool::$crashes = 1;
+    FakeModel::swap([Reply::withText('Ozvu se zítra.'), Reply::withText(FORCED_JSON)]);
+    expect(fn () => Turns::run($a, $room, AssistantMode::Tradesman))->toThrow(TurnFailed::class);
+    $turn = Turns::first($a);
+    app(TurnJournal::class)->cancelRunning($turn->companyId, $turn->subjectType, $turn->subjectId, $turn->lastInputId);
+
+    $model = FakeModel::swap([]);
+    Turns::run($a, $room, AssistantMode::Tradesman);
+
+    expect($model->prompts())->toBe([])
+        ->and(AnswerNoteTool::$runs)->toHaveCount(1)
+        ->and(Turns::all($a)[0]->state)->toBe('cancelled')
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('zrušený tah vynucenou odpověď nedostane', function () {

@@ -42,7 +42,8 @@ final readonly class TurnFinish
      * Odpověď bez nástroje režim předat nemůže, nástrojem na odpověď ({@see TurnMode::answerTool()}) ano:
      * jádro zopakuje volání modelu bez nástrojů se schématem odpovědi toho nástroje a JSON provede jako
      * jeho volání ({@see TurnAnswer}). Když vynucená odpověď nevyjde nebo ji režim zase nepřijme, tah
-     * skončí zálohou `$otherwise` ({@see $fallback}); jádro ji neopakuje.
+     * skončí zálohou `$otherwise`: je v {@see $fallback}, takže konec, který jádro dál nevynucuje, je záloha
+     * sám. Jádro vynucenou odpověď neopakuje.
      */
     public static function answer(FallbackReason $otherwise): self
     {
@@ -50,11 +51,11 @@ final readonly class TurnFinish
     }
 
     /**
-     * Tentýž konec, když další pokus jádro nepustí: výtka a vynucená odpověď skončí zálohou, vynucená
-     * odpověď svou, výtka stropem vrácených odpovědí. Ostatní konce zůstanou.
+     * Tentýž konec, když další pokus jádro nepustí: výtka skončí zálohou stropu vrácených odpovědí. Ostatní
+     * konce zůstanou; vynucená odpověď zálohu nese ({@see answer()}).
      */
     public function withoutRetry(): self
     {
-        return $this->answer || $this->retry !== null ? self::fallBack($this->fallback ?? FallbackReason::RetryLimit) : $this;
+        return $this->retry !== null ? self::fallBack(FallbackReason::RetryLimit) : $this;
     }
 }

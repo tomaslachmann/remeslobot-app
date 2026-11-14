@@ -81,8 +81,8 @@ final readonly class TurnRestore
      * Obnovený tah pokračuje s nástroji z uloženého volání modelu. Když katalog některý z nich po
      * nasazení už nemá (přejmenování #800), Bára by dál volala jména, která neexistují, a uložené
      * rozhodnutí brány by provedení shodilo; vynucená odpověď volá nástroj ze svého schématu. Takový
-     * tah nejde věrně dokončit: končí zálohou jako každý záznam, který nejde obnovit, a nic se neprovede naslepo. Hotové tahy se znovu
-     * neběží, staré jméno v jejich krocích je jen historie.
+     * tah nejde věrně dokončit: končí zálohou jako každý záznam, který nejde obnovit, a nic se
+     * neprovede naslepo. Hotové tahy se znovu neběží, staré jméno v jejich krocích je jen historie.
      *
      * @throws InvalidArgumentException když katalog některý nástroj uloženého volání nemá
      */

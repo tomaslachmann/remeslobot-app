@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -92,3 +93,31 @@ it('vizitku bez oboru i regionu odmítne při načtení, dřív než založí fi
     'prázdná' => ['{}', '`fixtures.profile` nemá obor ani region.'],
     'neznámý údaj' => ['{phone: 777123456}', '`fixtures.profile` má neznámé klíče: phone'],
 ]);
+
+it('obor, který akce vlastníka odmítne, je chyba běhu dřív, než zavolá model', function () {
+    $model = FakeModel::swap([]);
+    $trade = str_repeat('a', TradesmanProfile::MAX_LENGTH + 1);
+    $yaml = "id: a\nkind: turn\ncompany: Domov servis\nfixtures:\n  member: {name: Petr Hájek}\n  profile: {trade: {$trade}}\n  messages:\n    - {channel: sms, from: '+420777123456', body: 'Děláte podlahy?'}\n"
+        ."outcome:\n  judge:\n    - Asistent potvrdil, že firma dělá podlahy.\n";
+
+    $run = EvalRuns::runCase($this->reports, $yaml, 1);
+
+    expect($run['failures'])->toBe(['běh spadl: RuntimeException: Obor a region z `fixtures.profile` nešlo nastavit: Obor i region můžou mít nejvýš 255 znaků.'])
+        ->and($model->prompts())->toBe([]);
+});
+
+it('vizitka rozhovor nezačne: případ jen s řemeslníkem a vizitkou odmítne při načtení', function () {
+    $dir = TestDirectories::unique('eval-cases');
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Domov servis\nfixtures:\n  member: {name: Petr Hájek}\n  profile: {trade: podlahy}\n"
+        ."outcome:\n  judge:\n    - Asistent potvrdil, že firma dělá podlahy.\n");
+    $model = FakeModel::swap([]);
+
+    try {
+        test()->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('`fixtures` nezačínají rozhovor: chybí `messages` nebo `tradesman_messages`')->assertExitCode(1);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($model->prompts())->toBe([]);
+});

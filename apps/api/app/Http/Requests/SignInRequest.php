@@ -35,8 +35,8 @@ final class SignInRequest extends FormRequest
             ...CredentialsRules::for($this),
             // Jméno posílá Apple jen při prvním přihlášení.
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
-            // Jen nový uživatel: rod, ve kterém se o něm mluví („řekla“, „řekl“). Bez něj se registrace
-            // nedokončí (`gender_required`, #1060).
+            // Jen nový uživatel: rod, ve kterém se o něm mluví („řekla“, „řekl“). Nepovinný; bez něj ho doplní
+            // model, povinný bude s mobilní registrací (TODO(#1062)).
             'gender' => ['sometimes', 'nullable', Rule::enum(AccountGender::class)],
             'device' => ['required', 'array'],
             'device.id' => ['required', 'uuid'],

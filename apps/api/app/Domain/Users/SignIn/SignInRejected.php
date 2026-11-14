@@ -90,6 +90,7 @@ final class SignInRejected extends Rejection
     /**
      * Registrace bez rodu (#1060, zakladatel 14. 11. 2026: „Rod povinný v registraci“): bez rodu
      * se nedokončí, aplikace se na něj zeptá. Kód z SMS platí dál jako u souhlasů.
+     * TODO(#1062): zatím se nepoužívá, zapne se s mobilní registrací, která rod pošle.
      */
     public static function genderRequired(): self
     {

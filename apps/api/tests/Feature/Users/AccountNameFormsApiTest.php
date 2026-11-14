@@ -13,7 +13,7 @@ use Tests\TestCase;
 
 /*
  * Pády jména účtu v Nastavení (#1060, zakladatel 14. 11. 2026: „Navrhne model, opraví v Nastavení“)
- * a rod povinný v registraci („bez rodu se registrace nedokončí“).
+ * a rod v registraci (povinný bude s mobilní registrací, TODO(#1062); zatím ho bez rodu doplní model).
  */
 
 function nameFormsBody(array $override = []): array
@@ -91,19 +91,19 @@ it('bez přihlášení tvary nejdou ani číst, ani opravit', function () {
     $this->putJson('/api/me/name-forms', nameFormsBody(), ['Idempotency-Key' => (string) Str::uuid7()])->assertUnauthorized();
 });
 
-it('registrace bez rodu se nedokončí: žádný účet, kód z SMS platí dál', function () {
+it('registrace s rodem ho uloží, bez rodu projde a účet zůstane bez rodu (doplní ho model)', function () {
+    $body = fn (string $phone) => ['phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(), ...SignIns::acceptance()];
     $phone = SignIns::freshPhone();
     SignIns::requestCode($this, $phone)->assertStatus(202);
-    $code = SignIns::lastCode($phone);
-    $body = ['phone' => $phone, 'code' => $code, 'device' => SignIns::device(), ...SignIns::acceptance()];
-    unset($body['gender']);
-
-    $this->postJson('/api/auth/phone', $body)->assertStatus(422)->assertJsonPath('code', 'gender_required');
-    $this->postJson('/api/auth/phone', [...$body, 'gender' => null])->assertStatus(422)->assertJsonPath('code', 'gender_required');
-    expect(DB::connection('pgsql_owner')->table('user_identities')->where('identifier', $phone)->exists())->toBeFalse();
-
-    $registered = $this->postJson('/api/auth/phone', [...$body, 'gender' => 'male'])->assertCreated();
+    $registered = $this->postJson('/api/auth/phone', [...$body($phone), 'gender' => 'male'])->assertCreated();
     $this->withToken((string) $registered->json('token'))->getJson('/api/me')->assertJsonPath('gender', 'male');
+
+    $other = SignIns::freshPhone();
+    SignIns::requestCode($this, $other)->assertStatus(202);
+    $without = $body($other);
+    unset($without['gender']);
+    $registered = $this->postJson('/api/auth/phone', $without)->assertCreated();
+    $this->withToken((string) $registered->json('token'))->getJson('/api/me')->assertJsonPath('gender', null);
 });
 
 it('neznámý rod je chyba ověření', function () {

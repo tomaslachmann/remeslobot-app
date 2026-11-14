@@ -113,6 +113,7 @@ use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
@@ -195,7 +196,7 @@ final class AssistantServiceProvider extends ServiceProvider
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class], self::CLAIM_KINDS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class], self::CLAIM_KINDS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class], self::CHECK_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);

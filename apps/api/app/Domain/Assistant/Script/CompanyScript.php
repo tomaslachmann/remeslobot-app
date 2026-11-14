@@ -53,6 +53,8 @@ final readonly class CompanyScript implements Script
                 prices: $this->confirmedPrices($company),
                 slots: $slots,
                 topics: $this->topics($company, $return),
+                // TODO(#227): seznam odvodit z registru šablon, až bude rozhodnuté, které šablony model uvidí
+                // a jak se ve scénáři jmenují jejich tvrzení; odvození teď by změnilo podklady pro model.
                 templates: [
                     new ScriptEntry(HandoffTemplate::NAME, ['text' => $this->templates->render(HandoffTemplate::NAME)->text($this->personas->of($company->id))]),
                     new ScriptEntry(ReminderTemplate::NAME, ['requires' => 'appointment_id']),

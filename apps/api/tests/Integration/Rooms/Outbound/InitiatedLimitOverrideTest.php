@@ -129,7 +129,8 @@ it('tiché hodiny podrží schválený pokus, výjimka platí až při převzet�
     Outbound::at('2026-11-03 20:00');
     expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
     settleLimitOverride();
-    Outbound::dispatch();
+    // Nový pokus má okno na vrácení (#752): dispečer se na něj podívá až po jeho konci.
+    Outbound::dispatch('2026-11-03 20:01');
 
     $waiting = Outbound::message($company, $message->id);
     expect($waiting->status)->toBe(OutboundStatus::Queued)
@@ -140,6 +141,16 @@ it('tiché hodiny podrží schválený pokus, výjimka platí až při převzet�
     Outbound::dispatch();
     expect(Outbound::message($company, $message->id)->status)->toBe(OutboundStatus::Sent)
         ->and(Outbound::sms())->toHaveCount(4);
+});
+
+it('nový pokus po souhlasu se stropem nenese starý `held_until`', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    rewriteLimitMessage($message->id, ['held_until' => '2026-11-03 09:30:00+01']);
+    Outbound::at('2026-11-03 10:10');
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+
+    expect(Outbound::message($company, $message->id))->status->toBe(OutboundStatus::Queued)->held_until->toBeNull();
 });
 
 it('souhlas se stropem nenahrazuje přeověření ani kontrolu stáří', function (string $channel, string $dispatchAt, string $reason) {

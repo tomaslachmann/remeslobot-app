@@ -1,9 +1,9 @@
 <?php
 
+use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\MessageTemplate;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
@@ -79,7 +79,7 @@ it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po l
 
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
-        ->and(RecordingOutbound::$sent[0]['message']->content)->toBeInstanceOf(MessageTemplate::class)
+        ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReminderTemplate::NAME)
         ->and($scene->proposals('question'))->toBe([]);
 
     $this->travelTo(Appointments::at('2026-11-10 12:00'));

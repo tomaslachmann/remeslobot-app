@@ -41,6 +41,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $ai_disclosure začíná text odchozí zprávy oznámením AI
  * @property bool $initiated_limit_override výslovně schválená výjimka pro čekající pokus
  * @property CarbonImmutable|null $confirmed_at řemeslník potvrdil „Poslat i tak?“
+ * @property CarbonImmutable|null $age_since od kdy se počítá stáří pokusu po „Poslat i tak“ u stropu ({@see self::ageSince()})
+ * @property bool $retries_unknown čekající pokus opakuje zprávu, o které se neví, jestli došla („Vrátit“ ji vrátí do `unknown`)
  * @property string|null $template šablona zprávy
  * @property string|null $proposal_id návrh, kterým odpověď schválil řemeslník
  * @property string|null $approved_by kdo odpověď schválil
@@ -96,6 +98,31 @@ final class RoomMessage extends Model
             : $this->dispatch_after;
     }
 
+    /**
+     * Od kdy se počítá stáří zprávy ve frontě (kontrola stáří e-mailu při převzetí): od chvíle, kdy
+     * mohla odejít ({@see self::dueAt()}). Pokus po „Poslat i tak“ u stropu má nové okno na vrácení,
+     * stáří ale dál počítá od původního okamžiku (`age_since`, #752); pozdější tiché hodiny ho
+     * posunou jako u každé zprávy.
+     */
+    public function ageSince(): ?CarbonImmutable
+    {
+        if ($this->age_since === null) {
+            return $this->dueAt();
+        }
+
+        return $this->held_until !== null && $this->held_until > $this->age_since ? $this->held_until : $this->age_since;
+    }
+
+    /**
+     * Odešla zpráva k zákazníkovi, nebo možná odešla? Stav z {@see OutboundStatus::left()}, nebo nový
+     * pokus zprávy, o které se neví, jestli došla (`retries_unknown`, #752): ta ve frontě možná odešla už
+     * předtím. Příchozí zpráva stav nemá a neodešla.
+     */
+    public function mayHaveLeft(): bool
+    {
+        return in_array($this->status, OutboundStatus::left(), true) || $this->retries_unknown;
+    }
+
     protected function casts(): array
     {
         return [
@@ -110,6 +137,8 @@ final class RoomMessage extends Model
             'read_at' => 'immutable_datetime',
             'ai_disclosure' => 'boolean',
             'confirmed_at' => 'immutable_datetime',
+            'age_since' => 'immutable_datetime',
+            'retries_unknown' => 'boolean',
             'initiated_limit_override' => 'boolean',
             'attempt' => 'integer',
             'lookups' => 'integer',

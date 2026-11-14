@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentHoldExpiring;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\Consumer;
@@ -14,6 +15,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use Carbon\CarbonImmutable;
 
 /**
@@ -22,7 +24,7 @@ use Carbon\CarbonImmutable;
  * parťáka (#231, „Sloučit, natvrdo jen dočasně“), do té doby se chování nemění. Zprávu zahajuje parťák (`initiated_by = assistant`), takže na ni odchozí zprávy
  * (#36) uplatní strop zahajovaných zpráv, tiché hodiny, pevnou hranici i oznámení AI; tento
  * konzument ji jen předá trvale zapojené hranici {@see CustomerOutbox} (zápis v transakci,
- * odeslání po commitu). Klíč je z ID události: opakované zpracování druhou zprávu nepošle.
+ * odeslání po commitu). Čas a lhůtu vybere z termínu do tvrzení šablony ({@see AppointmentTime}, #215). Klíč je z ID události: opakované zpracování druhou zprávu nepošle.
  *
  * Termín, který už nečeká na zákazníka nebo jehož lhůta uplynula, a místnost bez zákazníka
  * připomínku nemají. Odmítnutí hranicí je výsledek, ne výjimka: konzument ho nechá být a firmu
@@ -30,7 +32,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CustomerReminders implements Consumer
 {
-    public function __construct(private CustomerOutbox $outbox) {}
+    public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates) {}
 
     public function name(): string
     {
@@ -57,7 +59,7 @@ final readonly class CustomerReminders implements Consumer
         $this->outbox->send(
             Actor::assistant($event->companyId),
             $roomId,
-            new ReminderTemplate($appointment->days()->firstOrFail()->during(), Company::current()->timezone, $appointment->hold_expires_at),
+            $this->templates->render(ReminderTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $appointment->startsAt(), $appointment->hold_expires_at)),
             InitiatedBy::Assistant,
             "appointment:{$appointment->id}:reminder:{$event->id}",
         );

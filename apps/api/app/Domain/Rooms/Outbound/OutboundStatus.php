@@ -74,7 +74,8 @@ enum OutboundStatus: string
     public function canMoveTo(self $next): bool
     {
         return in_array($next, match ($this) {
-            self::Queued => [self::Undone, self::Dispatching, self::Withdrawn],
+            // Do `unknown` jen „Vrátit“ u nového pokusu zprávy, o které se neví, jestli došla (#752).
+            self::Queued => [self::Undone, self::Dispatching, self::Withdrawn, self::Unknown],
             self::Dispatching => [self::Sent, self::Failed, self::Unknown],
             // Znovu do fronty jen po souhlasu řemeslníka (odložený příkaz `resend_message`).
             self::Unknown => [self::Sent, self::Failed, self::Queued],

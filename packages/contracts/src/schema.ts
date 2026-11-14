@@ -879,7 +879,9 @@ export interface paths {
          *     Platí pro každou zprávu, která čeká ve frontě (`status` `queued`, do kdy říká `undo_until`):
          *     tu, kterou napsal kdokoli z firmy, i schválenou odpověď parťáka. Odpověď je vrácená zpráva
          *     ve tvaru historie se stavem `undone` a s textem, aby ho šlo opravit a poslat znovu; v historii
-         *     už není. Zprávu, kterou dispečer už vzal k odeslání, vrátit nejde (`already_dispatched`),
+         *     už není. Nový pokus zprávy, o které se neví, jestli došla, zruší „Vrátit“ jen sám: odpověď má
+         *     stav `unknown` a zpráva v historii zůstane jako možná doručená.
+         *     Zprávu, kterou dispečer už vzal k odeslání, vrátit nejde (`already_dispatched`),
          *     zprávu, která nečeká a neodejde, taky ne (`not_queued`). Zpráva jiné místnosti je 404.
          *     Opakovaný požadavek se stejným `Idempotency-Key` vrátí totéž.
          */

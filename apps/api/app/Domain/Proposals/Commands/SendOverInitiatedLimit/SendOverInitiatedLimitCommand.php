@@ -12,6 +12,7 @@ use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 
 final readonly class SendOverInitiatedLimitCommand implements DeferredCommand
 {
@@ -50,6 +51,7 @@ final readonly class SendOverInitiatedLimitCommand implements DeferredCommand
         /** @var array{message_id: string, attempt: int} $input */
         $input = $command->input;
 
-        return $this->actions->run($actor, new RequeueOverInitiatedLimit($input['message_id'], $input['attempt'], $command->proposalId), $command->idempotencyKey);
+        // Nový pokus odejde po konci okna na vrácení jako první zařazení, ne až s další minutou plánovače.
+        return DispatchMessage::afterQueued($command->companyId, $this->actions->run($actor, new RequeueOverInitiatedLimit($input['message_id'], $input['attempt'], $command->proposalId), $command->idempotencyKey));
     }
 }

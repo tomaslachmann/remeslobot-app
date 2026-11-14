@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
  */
 final readonly class RestoreProposal implements Action, Free
 {
-    public function __construct(public string $predecessorId, public string $successorId) {}
+    /** @param string $closedId konec řetězu nahrazení, který se zavřel; nese poslední připomínku (přebírá ji nástupce po nástupci) */
+    public function __construct(public string $predecessorId, public string $successorId, public string $closedId) {}
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
@@ -29,7 +30,8 @@ final readonly class RestoreProposal implements Action, Free
         if ($prior === null || $successor === null || $successor->supersedes_id !== $prior->id || $prior->status !== ProposalStatus::Withdrawn) {
             throw new Rejection('invalid_predecessor', 'Obnovit jde jen otázku, kterou nahradil jiný návrh.');
         }
-        if ($successor->status !== ProposalStatus::Withdrawn) {
+        $closed = Str::isUuid($this->closedId) ? Proposal::query()->find($this->closedId) : null;
+        if ($successor->status !== ProposalStatus::Withdrawn || $closed === null || $closed->status !== ProposalStatus::Withdrawn) {
             throw new Rejection('successor_still_valid', 'Nástupce otázky ještě platí.');
         }
 
@@ -37,6 +39,6 @@ final readonly class RestoreProposal implements Action, Free
             $prior->type, $prior->subject_type, $prior->subject_id, $prior->payload, "restore:{$successor->id}",
             requiresSignature: $prior->requires_signature, turnId: $prior->turn_id, toolCallId: $prior->tool_call_id,
             agentVersion: $prior->agent_version, groupKey: $prior->group_key,
-        ))->insert($context, restored: $prior, remindedAt: $successor->reminded_at);
+        ))->insert($context, restored: $prior, remindedAt: $closed->reminded_at);
     }
 }

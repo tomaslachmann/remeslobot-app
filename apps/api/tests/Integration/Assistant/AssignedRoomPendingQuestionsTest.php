@@ -333,6 +333,10 @@ it('řetěz přes víc článků: zavře se poslední nástupce a obnoví se nej
         ->and($questions[3]->supersedes_id)->toBeNull();
 });
 
+/*
+ * Defenzivní větev: původní otázka ve stavu, ze kterého nejde obnovit. V provozu nenastane, protože nahrazení ji
+ * stahuje atomicky; test hlídá, že odmítnutá obnova nic nezaloží a nic nespadne.
+ */
 it('obnova, která se nepovede, nic nezaloží a věta řekne, že se karta zavřela', function () {
     assignPetrToJana($this);
     assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Doplnila jsem to.')]);
@@ -367,6 +371,27 @@ it('obnovená otázka už připomenutou otázku nepřipomíná podruhé', functi
     $this->travel(3)->hours();
     Proposals::followUp();
     expect(Proposals::load($this->company, $restored->id)->reminded_at?->equalTo($reminded->reminded_at))->toBeTrue();
+});
+
+it('v řetězu obnovená otázka převezme připomínku z posledního článku', function () {
+    assignPetrToJana($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Petr dopsal?'), Reply::withText('Doplnila jsem to.')]);
+    [, $second] = assignedRoomQuestions($this);
+    Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'later2', 'Petr píše ještě jednou.', conversationKey: 'petr'));
+    app(EventConsumers::class)->run();
+    assignedRoomTurn($this, [assignedReplacing($second->id, 'Odvezeš kotel i s bojlerem?'), Reply::withText('Doplnila jsem to.')]);
+    $this->travel(2)->hours();
+    $this->travel(1)->seconds();
+    Proposals::followUp();
+    [, , $third] = assignedRoomQuestions($this);
+    $reminded = Proposals::load($this->company, $third->id);
+    expect($reminded->reminded_at)->not->toBeNull();
+
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    $restored = assignedRoomQuestions($this)[3];
+    expect($restored->reminded_at?->equalTo($reminded->reminded_at))->toBeTrue()->and($restored->follow_up_at)->toBeNull();
 });
 
 it('obnovená otázka, která ještě připomenutá nebyla, dostane původní lhůtu připomínky', function () {

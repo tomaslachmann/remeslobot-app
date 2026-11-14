@@ -39,7 +39,7 @@ final readonly class RestoredQuestions
             if ($original === null) {
                 continue;
             }
-            $result = $this->actions->run(Actor::assistant($event->companyId), new RestoreProposal($original->id, $this->successorOf($original)->id), "room.unassigned:{$event->id}:restore:{$card->id}");
+            $result = $this->actions->run(Actor::assistant($event->companyId), new RestoreProposal($original->id, $this->successorOf($original)->id, $card->id), "room.unassigned:{$event->id}:restore:{$card->id}");
             if ($result->ok()) {
                 $restored++;
             } else {

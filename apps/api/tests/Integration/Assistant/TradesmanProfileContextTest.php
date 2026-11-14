@@ -285,7 +285,8 @@ it('jiná firma údaje ani jméno nevidí', function () {
 
     $prompt = profileCustomerPrompt($b);
 
-    expect(profilePrefix($prompt).$prompt->system)->not->toContain('Josef Novák')->not->toContain('podlahy')->not->toContain('Region:')
+    // Řádek oboru, ne slovo: instrukce režimu zákazník mají příklad „děláte podlahy?“ (#586).
+    expect(profilePrefix($prompt).$prompt->system)->not->toContain('Josef Novák')->not->toContain('Obor: podlahy')->not->toContain('Region:')
         ->and(profileSubject($prompt, 'room')['company_owner_name'])->toBe('Eva Jiná')
         ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::accountName($owner->id)))->toBeNull()
         ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::ownerName($a->id)))->toBeNull();

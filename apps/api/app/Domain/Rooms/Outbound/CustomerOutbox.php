@@ -35,10 +35,9 @@ use LogicException;
  *
  * Oznámení AI tu nerozhoduje: přidá ho odchozí zpráva až při převzetí k odeslání, podle zpráv,
  * které zákazníkovi v kanálu opravdu odešly (ADR 0033). Zpráva z hranice proto nezávisí na
- * stavu dřívějších zpráv a opakované předání po pádu složí stejnou zprávu (stejný klíč, stejný
- * obsah), i když řemeslník mezitím něco vrátil.
- * TODO(#1061): text šablony teď závisí i na personě a zastupovaném (tvary jména), takže „stejný
- * obsah“ po opravě tvarů neplatí; komentář a idempotenci šablony dořeší #1061 po sloučení #1077.
+ * stavu dřívějších zpráv a opakované předání po pádu jde pod stejným klíčem, i když řemeslník mezitím
+ * něco vrátil. Text šablony ale skládá persona a zastupovaný člen (tvary jména, #1061), takže se mezi
+ * pokusy smí změnit: šablonu pod klíčem, pod kterým už zpráva je, proto znovu neposílá režim zákazník.
  *
  * Když není kam odpovědět (vstup zmizel, místnost nemá příchozí zprávu), vrátí odmítnutí
  * {@see RefuseOutbound} s kódem, ne výjimku: exekutor návrhů je jeden konzument pro všechny

@@ -5,9 +5,11 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Steps\AssistantStep;
@@ -29,7 +31,8 @@ use Tests\Support\Users\NamedMembers;
  * Fráze tvrzení `handoff`, kterou kód vloží do odpovědi zákazníkovi, mluví za zastupovaného člena
  * (#1061, review PR #1078 B1: „na slevu se zeptám pana Hájka“). Tvar je z pádů účtu, bez nich zůstává
  * dosavadní „řemeslník“. Schválená karta skládá frázi znovu, takže změna tvarů mezi kartou
- * a schválením kartu zastaví. Kontrola odpovědi dostane, za koho Bára mluví.
+ * a schválením kartu zastaví. Kontrola odpovědi dostane, za koho Bára mluví. Šablona pod klíčem, pod kterým
+ * už zpráva je, se po pádu nepošle znovu, i když by ji tvary jména složily jinak (review PR #1078 L2).
  */
 
 uses(CleanDatabase::class);
@@ -118,4 +121,23 @@ it('kontrola odpovědi dostane, za koho Bára mluví, ve všech pádech', functi
         'kind' => ClaimCheck::SPEAKS_FOR,
         'content' => ['name' => 'pan Hájek', 'genitive' => 'pana Hájka', 'dative' => 'panu Hájkovi', 'accusative' => 'pana Hájka', 'instrumental' => 'panem Hájkem'],
     ]);
+});
+
+it('tvary jména se doplní mezi pádem a novým pokusem: odejde jedna šablona a tah doběhne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $owner = NamedMembers::add($company, 'Petr Hájek', 'male', null);
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]])]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
+    NamedMembers::correct($owner, NamedMembers::HAJEK);
+    Turns::repairInserts();
+    Turns::run($company, $room);
+    $turn = Turns::all($company)[0];
+    $keys = CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('direction', 'outbound')->pluck('idempotency_key')->all());
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and($keys)->toBe([TurnKey::template(TurnKey::call($turn->id, 1, 0))])
+        ->and($turn->state)->toBe('done');
 });

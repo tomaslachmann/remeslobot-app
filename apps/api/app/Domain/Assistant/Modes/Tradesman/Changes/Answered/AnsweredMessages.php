@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Modes\Tradesman\Changes\Answered;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
+use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Conversation\ConversationEntry;
 use App\Support\Tenancy\UserContext;
 
@@ -47,6 +48,6 @@ final readonly class AnsweredMessages
             }
         }
 
-        return array_map(fn (TurnInput $input) => $input->envelope(), array_slice(array_values($inputs), -self::LISTED));
+        return new TurnInputs(array_slice(array_values($inputs), -self::LISTED), null)->envelopes();
     }
 }

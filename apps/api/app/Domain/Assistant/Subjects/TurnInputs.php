@@ -7,6 +7,8 @@ use LogicException;
 /**
  * Vstupy, které tah vzal od subjektu, v pořadí subjektu: všechny nezodpovězené najednou
  * (návrh §1.3). Odpověď jde tam, odkud přišel poslední.
+ *
+ * @phpstan-import-type InputEnvelope from TurnInput
  */
 final readonly class TurnInputs
 {
@@ -43,10 +45,26 @@ final readonly class TurnInputs
     }
 
     /**
+     * Obaly vstupů pro model s časy v pásmu firmy ({@see TurnClock::timezone()}, #663): jediné místo,
+     * odkud obal vstupu jde modelu. Čte ve firmě z `CompanyContext` volajícího.
+     *
+     * @return list<InputEnvelope>
+     */
+    public function envelopes(): array
+    {
+        if ($this->items === []) {
+            return [];
+        }
+        $timezone = TurnClock::timezone();
+
+        return array_map(fn (TurnInput $input) => $input->envelope($timezone), $this->items);
+    }
+
+    /**
      * Obal vstupů pro model (vrstva 6) jako JSON.
      */
     public function envelopeJson(): string
     {
-        return json_encode(array_map(fn (TurnInput $input) => $input->envelope(), $this->items), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return json_encode($this->envelopes(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

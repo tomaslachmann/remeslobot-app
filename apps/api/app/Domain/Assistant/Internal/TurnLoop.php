@@ -127,7 +127,7 @@ final readonly class TurnLoop
                 $shifts = ! $arrived->isEmpty();
 
                 if ($shifts) {
-                    $prompt = $prompt->followedBy($this->context->inputs($arrived));
+                    $prompt = $prompt->followedBy(CompanyContext::run($turn->companyId, fn () => $this->context->inputs($arrived)));
                 }
                 if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
                     return;

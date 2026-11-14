@@ -4,6 +4,7 @@ namespace Tests\Support\Arch;
 
 use FilesystemIterator;
 use LogicException;
+use PhpToken;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
@@ -53,6 +54,34 @@ final class PhpFiles
                 : $token,
             token_get_all($code),
         ));
+    }
+
+    /**
+     * Jména globálních funkcí, které kód volá: `app()`, `\app()`, `resolve(Foo::class)`, i `app(...)`.
+     * Pest `toUse` volání funkcí nevidí, proto se čtou tokeny. Metody (`->app()`, `::app()`),
+     * deklarace (`function app()`) a `new app()` se nepočítají; jména jsou bez úvodního `\`.
+     *
+     * @return list<string>
+     */
+    public static function calledFunctions(string $code): array
+    {
+        $tokens = array_values(array_filter(
+            PhpToken::tokenize($code),
+            fn (PhpToken $token) => ! $token->is([T_WHITESPACE, T_COMMENT, T_DOC_COMMENT]),
+        ));
+        $calls = [];
+
+        foreach ($tokens as $index => $token) {
+            $previous = $tokens[$index - 1] ?? null;
+
+            if ($token->is([T_STRING, T_NAME_FULLY_QUALIFIED])
+                && ($tokens[$index + 1] ?? null)?->is('(')
+                && ! $previous?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW])) {
+                $calls[] = ltrim($token->text, '\\');
+            }
+        }
+
+        return array_values(array_unique($calls));
     }
 
     /**

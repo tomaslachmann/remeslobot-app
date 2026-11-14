@@ -5,12 +5,19 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Rooms\Outbound\UndoDeadline;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -151,6 +158,7 @@ it('opakované předání téhož konce tahu po vrácení dřívější zprávy 
  * Nový pokus (#752). Hodiny testu jsou daleko za skutečným datem: souhlas „Poslat znovu“ platí od
  * dřívějšího z odpovědi a hodin databáze (`RequeueMessage::confirmedAt()`) a zpráva zákazníka, kterou
  * databáze zapsala svým časem, tak zůstane před ním a přeověření pokus nezastaví.
+ * TODO(#756): až budou hodiny PHP a databáze jeden šev, vrátit data k běžným a hodiny databáze ovládat v testu.
  */
 
 /**
@@ -258,9 +266,105 @@ it('e-mail starší 24 h po „Poslat i tak“ po stropu: okno stáří nevynulu
     Outbound::dispatch('2030-11-06 10:05:59');
     $early = Outbound::message($a, $queued->id)->status;
     Outbound::dispatch('2030-11-06 10:06');
+    undoWindowAskTradesman($a, $queued->id);
+    $asked = array_values(array_filter(Outbound::proposals($a), fn ($proposal) => $proposal->type === 'approval'));
 
     expect(Outbound::zulu(app(UndoDeadline::class)->of($queued)))->toBe('2030-11-06 09:06')
         ->and($early)->toBe(OutboundStatus::Queued)
         ->and(Outbound::message($a, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('expired')
-        ->and(array_map(fn ($sent) => $sent->reference, TestTransport::$sent))->not->toContain("{$queued->id}:2");
+        ->and(array_map(fn ($sent) => $sent->reference, TestTransport::$sent))->not->toContain("{$queued->id}:2")
+        ->and($asked)->toHaveCount(1)
+        ->and($asked[0]->payload['command'])->toMatchArray(['type' => 'resend_message'])
+        ->and($asked[0]->payload['command']['input'])->toMatchArray(['message_id' => $queued->id, 'reason' => 'expired']);
+});
+
+it('e-mail po „Poslat i tak“ večer podrží tiché hodiny: stáří se počítá od jejich konce a ráno odejde', function () {
+    $a = Companies::create('Hájek podlahy');
+    $queued = undoWindowRequeued($a, 'undoWindowOverLimit', 'email', '2030-11-05 20:00');
+
+    Outbound::dispatch('2030-11-05 20:01');
+    $held = Outbound::message($a, $queued->id);
+    Outbound::dispatch('2030-11-06 10:30');
+
+    expect($held)->status->toBe(OutboundStatus::Queued)
+        ->and(Outbound::zulu($held->held_until))->toBe('2030-11-06 07:00')
+        ->and(Outbound::message($a, $queued->id))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2);
+});
+
+/**
+ * Otázku řemeslníkovi po stažení zakládá konzument poslední události změny stavu zprávy; transakce
+ * testu ho nepustí, proto ho zavolá test.
+ */
+function undoWindowAskTradesman(Company $a, string $messageId): void
+{
+    CompanyContext::run($a->id, fn () => app(AskTradesman::class)->handle(StoredEvent::fromRow(
+        DB::table('domain_events')->where('aggregate_id', $messageId)->where('type', 'room.message_status_changed')->orderByDesc('seq')->first(),
+        app(EventTypes::class),
+    )));
+}
+
+/**
+ * „Poslat znovu“ u e-mailu, o kterém se neví, jestli došel: poskytovatel v 10:01 neodpoví, ani dohledání
+ * neukáže výsledek a řemeslník v 10:10 na otázku „Poslat znovu?“ odpoví ano. Vrátí zprávu po zařazení.
+ */
+function undoWindowUnknownResent(Company $a): RoomMessage
+{
+    Outbound::at('2030-11-05 10:00');
+    $message = Outbound::initiated($a, 'email');
+    TestTransport::$send = 'timeout';
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2030-11-05 10:%02d', $minute));
+    }
+    $asked = Outbound::proposals($a)[0];
+    Outbound::at('2030-11-05 10:10');
+    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Unknown)
+        ->and(Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve'])->ok())->toBeTrue()
+        ->and(CompanyActions::run($a, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
+    TestTransport::$send = 'sent';
+
+    return Outbound::message($a, $message->id);
+}
+
+it('„Poslat znovu“ u neznámého doručení: nový pokus má minutu na vrácení a dispečer ho dřív nevezme', function () {
+    $a = Companies::create('Hájek podlahy');
+    $queued = undoWindowUnknownResent($a);
+
+    Outbound::dispatch('2030-11-05 10:10:59');
+    $early = Outbound::message($a, $queued->id)->status;
+    Outbound::dispatch('2030-11-05 10:11');
+
+    expect($queued)->status->toBe(OutboundStatus::Queued)->attempt->toBe(2)
+        ->and(Outbound::zulu(app(UndoDeadline::class)->of($queued)))->toBe('2030-11-05 09:11')
+        ->and($early)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::message($a, $queued->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(TestTransport::$sent)->toHaveCount(2);
+});
+
+it('Vrátit u nového pokusu po neznámém doručení zruší jen pokus: zpráva je zase neznámá, v historii i ve stropu', function () {
+    $a = Companies::create('Hájek podlahy');
+    $queued = undoWindowUnknownResent($a);
+    $proposals = count(Outbound::proposals($a));
+    $lookedUp = count(TestTransport::$lookedUp);
+
+    Outbound::at('2030-11-05 10:10:30');
+    $undone = Outbound::undo($a, $queued->id);
+    Outbound::dispatch('2030-11-05 10:12');
+    $ids = fn (array $messages) => array_map(fn (RoomMessage $message) => $message->id, $messages);
+    $history = CompanyContext::run($a->id, fn () => [
+        $ids(app(RoomTimeline::class)->history($queued->room_id, null, null, 50)),
+        $ids(app(RoomTimeline::class)->before($queued->room_id, null, 50)),
+    ]);
+    $later = array_map(fn () => Outbound::queued($a, Outbound::send($a, $queued->room_id, new ReminderTemplate, InitiatedBy::Assistant)), range(1, 3));
+    Outbound::dispatch('2030-11-05 10:16');
+
+    expect($undone->ok())->toBeTrue()
+        ->and($undone->data['status'] ?? null)->toBe('unknown')
+        ->and(Outbound::message($a, $queued->id))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(2)
+        ->and(TestTransport::$sent)->toHaveCount(3)
+        ->and(count(TestTransport::$lookedUp))->toBe($lookedUp)
+        ->and(count(Outbound::proposals($a)))->toBe($proposals)
+        ->and($history[0])->toContain($queued->id)
+        ->and($history[1])->toContain($queued->id)
+        ->and(array_map(fn (RoomMessage $message) => Outbound::message($a, $message->id)->status_reason ?? Outbound::message($a, $message->id)->status?->value, $later))
+        ->toBe(['sent', 'sent', 'initiated_limit']);
 });

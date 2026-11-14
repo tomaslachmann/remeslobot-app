@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
@@ -85,11 +86,13 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             'held_until' => null,
             // Stáří nového pokusu se počítá od jeho okna, ne od dřívějšího „Poslat i tak“ u stropu.
             'age_since' => null,
+            // Předchozí pokus mohl dojít: „Vrátit“ v okně zruší jen tento pokus ({@see UndoMessage}).
+            'retries_unknown' => $message->status === OutboundStatus::Unknown,
             'status_reason' => null,
             'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt(),
         ]);
 
-        return ['message_id' => $message->id, 'attempt' => $message->attempt];
+        return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }
 
     /**

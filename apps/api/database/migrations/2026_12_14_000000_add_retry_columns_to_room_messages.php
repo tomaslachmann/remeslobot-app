@@ -5,8 +5,9 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Od kdy se počítá stáří pokusu po „Poslat i tak“ u stropu (#752): nový pokus má okno na vrácení
- * (`dispatch_after`), kontrola stáří e-mailu ale dál počítá od původního okamžiku.
+ * Nový pokus má okno na vrácení (#752). `age_since`: od kdy se počítá stáří pokusu po „Poslat i tak“
+ * u stropu, kontrola stáří e-mailu dál počítá od původního okamžiku. `retries_unknown`: čekající pokus
+ * opakuje zprávu, o které se neví, jestli došla; „Vrátit“ ji vrátí do `unknown`, ne do `undone`.
  */
 return new class extends Migration
 {
@@ -14,13 +15,14 @@ return new class extends Migration
     {
         Schema::table('room_messages', function (Blueprint $table) {
             $table->timestampTz('age_since', 6)->nullable();
+            $table->boolean('retries_unknown')->default(false);
         });
     }
 
     public function down(): void
     {
         Schema::table('room_messages', function (Blueprint $table) {
-            $table->dropColumn('age_since');
+            $table->dropColumn(['age_since', 'retries_unknown']);
         });
     }
 };

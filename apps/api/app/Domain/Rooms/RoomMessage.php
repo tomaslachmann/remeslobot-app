@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $initiated_limit_override výslovně schválená výjimka pro čekající pokus
  * @property CarbonImmutable|null $confirmed_at řemeslník potvrdil „Poslat i tak?“
  * @property CarbonImmutable|null $age_since od kdy se počítá stáří pokusu po „Poslat i tak“ u stropu ({@see self::ageSince()})
+ * @property bool $retries_unknown čekající pokus opakuje zprávu, o které se neví, jestli došla („Vrátit“ ji vrátí do `unknown`)
  * @property string|null $template šablona zprávy
  * @property string|null $proposal_id návrh, kterým odpověď schválil řemeslník
  * @property string|null $approved_by kdo odpověď schválil
@@ -127,6 +128,7 @@ final class RoomMessage extends Model
             'ai_disclosure' => 'boolean',
             'confirmed_at' => 'immutable_datetime',
             'age_since' => 'immutable_datetime',
+            'retries_unknown' => 'boolean',
             'initiated_limit_override' => 'boolean',
             'attempt' => 'integer',
             'lookups' => 'integer',

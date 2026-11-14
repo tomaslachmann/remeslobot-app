@@ -2,6 +2,8 @@
 
 namespace App\Domain\Rooms\Outbound\Dispatch;
 
+use App\Domain\Actions\Result;
+use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -17,6 +19,30 @@ final class DispatchMessage implements ShouldQueue
     use Queueable;
 
     public function __construct(public string $companyId, public string $messageId) {}
+
+    /**
+     * Časy zařazení pro {@see self::whenDue()} ve výsledku akce, která zprávu dala do fronty
+     * (první zařazení i nový pokus).
+     *
+     * @return array{dispatch_after: string|null, held_until: string|null}
+     */
+    public static function times(RoomMessage $message): array
+    {
+        return [
+            'dispatch_after' => $message->dispatch_after?->toIso8601ZuluString('microsecond'),
+            'held_until' => $message->held_until?->toIso8601ZuluString('microsecond'),
+        ];
+    }
+
+    /** Po provedeném (ne zopakovaném) zařazení naplánuje odeslání ({@see self::whenDue()}); výsledek vrátí. */
+    public static function afterQueued(string $companyId, Result $queued): Result
+    {
+        if ($queued->ok() && ! $queued->replayed) {
+            self::whenDue($companyId, $queued->data);
+        }
+
+        return $queued;
+    }
 
     /**
      * Po commitu zařazení pošle job, který zprávu odešle po konci okna na vrácení; zadrženou

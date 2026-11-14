@@ -17,6 +17,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -134,8 +135,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'message_id' => $message->id,
             'room_id' => $room->id,
             'status' => OutboundStatus::Queued->value,
-            'dispatch_after' => $message->dispatch_after?->toIso8601ZuluString('microsecond'),
-            'held_until' => $message->held_until?->toIso8601ZuluString('microsecond'),
+            ...DispatchMessage::times($message),
         ];
     }
 }

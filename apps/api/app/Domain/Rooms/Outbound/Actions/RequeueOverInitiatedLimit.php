@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -50,11 +51,14 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
             'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, now()->toImmutable()),
+            // Dřívější tiché hodiny už uplynuly (stažení stropem přichází až při převzetí); znovu je ověří převzetí.
+            'held_until' => null,
             'age_since' => $message->ageSince(),
+            'retries_unknown' => false,
             'status_reason' => null,
             'initiated_limit_override' => true,
         ]);
 
-        return ['message_id' => $message->id, 'attempt' => $message->attempt];
+        return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }
 }

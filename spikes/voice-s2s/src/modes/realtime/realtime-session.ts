@@ -155,7 +155,9 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
   };
   const acceptResponseEvent = responseEvents();
   const stall = stallGuard({ send: (event) => socket.send(event), log });
-  const hello = greetingGuard({ enabled: greeting && textOutput, playing: () => outbound.playing,
+  const hello = greetingGuard({ enabled: greet.protectsOpening && textOutput, byModel: greet.byModel,
+    // Úvodní věta trvá i ve chvíli, kdy se teprve syntetizuje nebo čeká na připojení hovoru.
+    playing: () => outbound.playing || (output.busy?.() ?? false),
     send: (event) => socket.send(event), interrupt: (at) => output.bargeIn(at), log });
 
   function handle(event: ServerEvent, at: number): void {

@@ -24,15 +24,18 @@ export type Greeting = {
   readonly name: string;
   /** Pozdrav je odpověď modelu (hlídač překryvu pozdravu se řídí jejím ID). */
   readonly byModel: boolean;
+  /** Úvodní větu říká relace: krátké „Dobrý den“ volajícího přes ni ji nemá utnout (greeting-guard). */
+  readonly protectsOpening: boolean;
   /** Voláno hned po `session.update`. */
   start(deps: GreetingStart): void;
 };
 
-const byVonage: Greeting = { name: 'talk', byModel: false, start() {} };
+const byVonage: Greeting = { name: 'talk', byModel: false, protectsOpening: false, start() {} };
 
 const byModel: Greeting = {
   name: 'model',
   byModel: true,
+  protectsOpening: true,
   start({ send, log, instructions, profile, tagNextResponse }) {
     const prompt = `${instructions}${greetingInstructions(profile)}`;
     tagNextResponse('greeting', prompt);
@@ -44,6 +47,7 @@ const byModel: Greeting = {
 const byCode: Greeting = {
   name: 'code',
   byModel: false,
+  protectsOpening: true,
   start({ send, log, opening, say }) {
     if (say === null) throw new Error('greet=code chce hlas mimo model (tts=vertex|gemini|azure)');
     say(opening, 'opening');

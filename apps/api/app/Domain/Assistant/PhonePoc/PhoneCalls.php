@@ -70,8 +70,6 @@ final readonly class PhoneCalls
      *
      *
      * @return array{room_id: string, opening: string, handoff: string, instructions: string, tools: list<array<string, mixed>>}
-     *
-     * @throws Rejection šablonu předání nejde složit
      */
     public function open(string $companyId, string $callId, ?string $from): array
     {
@@ -82,7 +80,13 @@ final readonly class PhoneCalls
 
         $persona = CompanyContext::run($companyId, fn () => $this->personas->of($companyId));
 
-        return ['room_id' => $turn->subjectId, 'opening' => AiDisclosure::text($persona), 'handoff' => (new HandoffTemplate)->text($persona), ...$this->brief->of($turn, $this->subjects->get($this->settings()->subject), $inputs, $this->settings())];
+        try {
+            $handoff = (new HandoffTemplate)->text($persona);
+        } catch (Rejection $e) {
+            throw new RuntimeException("Šablonu předání nejde složit: {$e->getMessage()}", previous: $e);
+        }
+
+        return ['room_id' => $turn->subjectId, 'opening' => AiDisclosure::text($persona), 'handoff' => $handoff, ...$this->brief->of($turn, $this->subjects->get($this->settings()->subject), $inputs, $this->settings())];
     }
 
     /** Promluva volajícího: zpráva kanálu `phone` v jeho místnosti a nový tah nad ní. */

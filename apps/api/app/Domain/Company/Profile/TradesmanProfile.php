@@ -58,6 +58,12 @@ final readonly class TradesmanProfile
         return $names;
     }
 
+    /** Rod účtu; `null`, dokud ho účet nemá nebo ho politika nepustí ({@see self::accountGenders()}). */
+    public static function accountGender(string $userId): ?AccountGender
+    {
+        return self::accountGenders([$userId])[$userId] ?? null;
+    }
+
     /**
      * Rody účtů naráz: ID uživatele => rod. Kdo rod nemá nebo ho politika nepustí (viz
      * {@see self::accountName()}), v seznamu chybí; mluví se o něm jako dosud.

@@ -89,7 +89,7 @@ it('registrace přijme souhlasy přesně tak, jak je endpoint vrátil', function
     SignIns::requestCode($this, $phone)->assertStatus(202);
 
     $this->postJson('/api/auth/phone', [
-        'phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(),
+        'phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(), 'gender' => 'female',
         'consents' => array_map(fn (array $consent) => array_intersect_key($consent, array_flip(['name', 'version', 'hash'])), $documents->json('consents')),
         'registration_texts' => array_intersect_key($documents->json('registration_texts'), array_flip(['version', 'hash'])),
     ])->assertCreated();

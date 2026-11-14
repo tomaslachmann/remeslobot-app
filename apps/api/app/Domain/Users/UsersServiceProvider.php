@@ -19,10 +19,11 @@ use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
 use App\Domain\Users\Methods\SignInMethods;
+use App\Domain\Users\Names\AccountNameFormsTrigger;
 use App\Domain\Users\Signatures\DeviceSignatures;
 use Illuminate\Support\ServiceProvider;
 
-/** Modul uživatelů: přihlášení, tokeny, zařízení, souhlasy (#13), právní dokumenty (#176) a rod účtu (#992). */
+/** Modul uživatelů: přihlášení, tokeny, zařízení, souhlasy (#13), právní dokumenty (#176), rod účtu (#992) a pády jména účtu (#1060). */
 final class UsersServiceProvider extends ServiceProvider
 {
     /** Způsoby přihlášení se registrují pod tímto tagem. */
@@ -37,7 +38,7 @@ final class UsersServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(SignatureVerifier::class, DeviceSignatures::class);
-        $this->app->tag([AccountGenderTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([AccountGenderTrigger::class, AccountNameFormsTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([PhoneMethod::class, AppleMethod::class, GoogleMethod::class], self::SIGN_IN_METHODS);
         SignInMethods::bind($this->app, self::SIGN_IN_METHODS);
 

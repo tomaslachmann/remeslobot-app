@@ -684,6 +684,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/name-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jak se o přihlášeném uživateli mluví: krátké jméno, iniciála a pády krátkého jména (#1060)
+         * @description Návrh dělá model na pozadí po vstupu do firmy; do té doby, a když model selhal, je
+         *     `short_name`, `initial` i `name_forms` `null` a řemeslník je může doplnit stejným
+         *     `PUT /me/name-forms`. `name` je jméno účtu tak, jak ho zapsal.
+         */
+        get: operations["me.name-forms.show"];
+        /**
+         * Opraví tvary jména, které navrhl model (#1060)
+         * @description Pošle všech šest hodnot (`short_name`, `initial`,
+         *     `genitive`, `dative`, `accusative`, `instrumental`). Neúplná nebo moc dlouhá hodnota je
+         *     chyba ověření (422), hodnota s řídicím znakem odmítnutí `invalid_name_forms` a účet bez
+         *     jména `name_required`. Opravu model už nepřepíše. Vrací aktuální tvary jako `GET /me/name-forms`.
+         */
+        put: operations["me.name-forms.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/nonce": {
         parameters: {
             query?: never;
@@ -952,7 +981,8 @@ export interface paths {
         /**
          * Přihlášení či registrace (telefon s kódem z SMS, Apple, Google)
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
-         *     Nový uživatel musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
+         *     Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak se registrace nedokončí
+         *     (`gender_required`; kód z SMS platí dál), a všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
          *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
          *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
@@ -1612,6 +1642,19 @@ export interface components {
         MessageRequest: {
             text: string;
         };
+        /**
+         * NameFormsRequest
+         * @description Oprava pádů jména účtu v Nastavení (#1060): všech šest hodnot, ve stejném tvaru, v jakém je vrací
+         *     `GET /me/name-forms`. Tvar hlídá jen délku; úplnost a řídicí znaky posoudí akce ({@see NameForms::fromModel()}).
+         */
+        NameFormsRequest: {
+            short_name: string;
+            initial: string;
+            genitive: string;
+            dative: string;
+            accusative: string;
+            instrumental: string;
+        };
         /** OpenApprovalProposal */
         OpenApprovalProposal: components["schemas"]["OpenProposalBase"] & {
             /** @enum {string} */
@@ -2091,6 +2134,7 @@ export interface components {
             nonce?: string;
             /** @description Jméno posílá Apple jen při prvním přihlášení. */
             name?: string | null;
+            gender?: components["schemas"]["AccountGender"] | null;
             device: {
                 /** Format: uuid */
                 id: string;
@@ -3335,6 +3379,92 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "me.name-forms.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string | null;
+                        short_name: string | null;
+                        initial: string | null;
+                        name_forms: {
+                            genitive: string;
+                            dative: string;
+                            accusative: string;
+                            instrumental: string;
+                        } | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "me.name-forms.update": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameFormsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        name: string | null;
+                        short_name: string | null;
+                        initial: string | null;
+                        name_forms: {
+                            genitive: string;
+                            dative: string;
+                            accusative: string;
+                            instrumental: string;
+                        } | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "auth.nonce": {

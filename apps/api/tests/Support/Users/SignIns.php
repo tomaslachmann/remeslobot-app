@@ -37,6 +37,7 @@ final class SignIns
         $registry = app(Consents::class);
 
         return [
+            'gender' => 'female',
             'consents' => array_map(fn (string $name) => ['name' => $name, ...self::reference($registry->get($name)->current())], $consents),
             'registration_texts' => self::reference(app(RegistrationScreen::class)->current()),
         ];

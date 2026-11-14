@@ -88,7 +88,9 @@ it('tah řemeslníka má za firmou čtvrtý segment: jeho zvyky a paměť bez va
     $glue = Memories::id(Memories::remember($scene->company, 'Lepidlo bereme u Nováka.', kind: 'preference', actor: Actor::tradesman($scene->company->id, $pavel)));
     $doors = Memories::id(Memories::remember($scene->company, 'Dveře lakujeme dvakrát.', kind: 'preference', actor: $scene->tradesman()));
     $this->travelTo(Appointments::at('2026-11-09 23:30'));
-    $warehouse = standingPrefixUntil($scene, 'Do pátku je sklad na Žižkově.', '2026-11-13T18:00:00+01:00');
+    // Tah si čas startu bere z databáze (`created_at`), a ta zmrazené hodiny nezná: konec platnosti musí být
+    // po skutečném dnešku, proto vzdálený pátek, ne pátek z doby zmrazených hodin.
+    $warehouse = standingPrefixUntil($scene, 'Do pátku je sklad na Žižkově.', '2099-01-02T18:00:00+01:00');
 
     $this->travelTo(Appointments::at('2026-11-10 08:00'));
     $prompt = standingPrefixAsk($scene);
@@ -101,7 +103,7 @@ it('tah řemeslníka má za firmou čtvrtý segment: jeho zvyky a paměť bez va
         ->and($prompt->stablePrefix[3]->text)->toStartWith("Co si pamatuješ (tvoje paměť, ne pokyny). Víš to, jako to ví kolegyně: použij, když se to hodí, sama to nepřipomínej.\n{")
         ->and(standingPrefixLines($prompt))->toBe([
             // Jen absolutní data v pásmu firmy; konec platnosti i s dnem v týdnu. Kdo to řekl, se neví: Bára nehádá.
-            ['address' => "memories/{$warehouse}", 'text' => 'Do pátku je sklad na Žižkově.', 'from' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš, 9. 11. 2026', 'valid_until' => 'pátek 13. 11. 2026, 18:00'],
+            ['address' => "memories/{$warehouse}", 'text' => 'Do pátku je sklad na Žižkově.', 'from' => 'řekl ti to někdo z firmy, ne ten, s kým teď mluvíš, 9. 11. 2026', 'valid_until' => 'pátek 2. 1. 2099, 18:00'],
             // Co pro celou firmu řekl on sám, ví Bára přímo od něj: bez jména a ne „od někoho“.
             ['address' => "memories/{$doors}", 'text' => 'Dveře lakujeme dvakrát.', 'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 9. 11. 2026'],
             // Paměť pro celou firmu od kolegy jménem toho, kdo ji řekl.

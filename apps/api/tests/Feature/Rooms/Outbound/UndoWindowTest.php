@@ -368,3 +368,48 @@ it('Vrátit u nového pokusu po neznámém doručení zruší jen pokus: zpráva
         ->and(array_map(fn (RoomMessage $message) => Outbound::message($a, $message->id)->status_reason ?? Outbound::message($a, $message->id)->status?->value, $later))
         ->toBe(['sent', 'sent', 'initiated_limit']);
 });
+
+it('„Vrátit“ po řetězu unknown, „Poslat znovu“, stažení stropem a „Poslat i tak“: zpráva je zase neznámá a v historii', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2030-11-05 10:00');
+    $message = Outbound::initiated($a, 'email');
+    TestTransport::$send = 'timeout';
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2030-11-05 10:%02d', $minute));
+    }
+    $resend = Outbound::proposals($a)[0];
+    TestTransport::$send = 'sent';
+    Outbound::at('2030-11-06 10:00');
+    array_map(fn () => Outbound::queued($a, Outbound::send($a, $message->room_id, new ReminderTemplate, InitiatedBy::Assistant)), range(1, 3));
+    Outbound::dispatch('2030-11-06 10:01');
+    Outbound::at('2030-11-06 10:05');
+    Proposals::answer($a, Proposals::tradesman($a), $resend->id, ['decision' => 'approve']);
+    expect(CompanyActions::run($a, new RequeueMessage($message->id, $resend->id))->ok())->toBeTrue();
+    Outbound::dispatch('2030-11-06 10:06');
+    $limited = Outbound::message($a, $message->id);
+    Outbound::at('2030-11-06 10:10');
+    $question = Proposals::id(Proposals::raise($a, 'question', ['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3, 'withdrawal' => [
+        'message_id' => $message->id, 'attempt' => 2, 'text' => $limited->body, 'channel' => $limited->channel,
+    ]], $message->room_id));
+    Proposals::answer($a, Proposals::tradesman($a), $question, ['option' => 'send_anyway']);
+    expect(CompanyActions::run($a, new RequeueOverInitiatedLimit($message->id, 2, $question))->ok())->toBeTrue();
+    $queued = Outbound::message($a, $message->id);
+
+    Outbound::at('2030-11-06 10:10:30');
+    $undone = Outbound::undo($a, $message->id);
+    Outbound::dispatch('2030-11-06 10:12');
+    $ids = fn (array $messages) => array_map(fn (RoomMessage $found) => $found->id, $messages);
+    [$history, $context] = CompanyContext::run($a->id, fn () => [
+        $ids(app(RoomTimeline::class)->history($message->room_id, null, null, 50)),
+        $ids(app(RoomTimeline::class)->before($message->room_id, null, 50)),
+    ]);
+
+    expect($limited)->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(2)
+        ->and($queued)->status->toBe(OutboundStatus::Queued)->attempt->toBe(3)
+        ->and(Outbound::zulu(app(UndoDeadline::class)->of($queued)))->toBe('2030-11-06 09:11')
+        ->and($undone->data['status'] ?? null)->toBe('unknown')
+        ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(3)
+        ->and(TestTransport::$sent)->toHaveCount(4)
+        ->and($history)->toContain($message->id)
+        ->and($context)->toContain($message->id);
+});

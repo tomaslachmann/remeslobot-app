@@ -86,8 +86,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             'held_until' => null,
             // Stáří nového pokusu se počítá od jeho okna, ne od dřívějšího „Poslat i tak“ u stropu.
             'age_since' => null,
-            // Předchozí pokus mohl dojít: „Vrátit“ v okně zruší jen tento pokus ({@see UndoMessage}).
-            'retries_unknown' => $message->status === OutboundStatus::Unknown,
+            // Dřívější pokus mohl dojít: „Vrátit“ v okně zruší jen tento pokus ({@see UndoMessage}). Příznak patří
+            // zprávě, ne pokusu: drží i přes stažení a další „Poslat znovu“ či „Poslat i tak“.
+            'retries_unknown' => $message->retries_unknown || $message->status === OutboundStatus::Unknown,
             'status_reason' => null,
             'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt(),
         ]);

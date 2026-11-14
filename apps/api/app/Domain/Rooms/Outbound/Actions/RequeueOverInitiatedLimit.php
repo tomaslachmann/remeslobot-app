@@ -54,7 +54,6 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
             // Dřívější tiché hodiny už uplynuly (stažení stropem přichází až při převzetí); znovu je ověří převzetí.
             'held_until' => null,
             'age_since' => $message->ageSince(),
-            'retries_unknown' => false,
             'status_reason' => null,
             'initiated_limit_override' => true,
         ]);

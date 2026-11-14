@@ -58,10 +58,17 @@ final readonly class TradesmanProfile
         return $names;
     }
 
-    /** Rod účtu; `null`, dokud ho účet nemá nebo ho politika nepustí ({@see self::accountGenders()}). */
-    public static function accountGender(string $userId): ?AccountGender
+    /**
+     * Jméno a rod účtu jedním čtením (jinak viz {@see self::accountName()}, {@see self::accountGenders()}).
+     * Chybějící údaj je `null`.
+     *
+     * @return array{0: string|null, 1: AccountGender|null}
+     */
+    public static function accountNameAndGender(string $userId): array
     {
-        return self::accountGenders([$userId])[$userId] ?? null;
+        $user = User::query()->whereKey($userId)->first(['id', 'name', 'gender']);
+
+        return [self::clean($user?->name), $user?->gender];
     }
 
     /**

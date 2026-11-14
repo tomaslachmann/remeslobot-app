@@ -62,7 +62,7 @@ final readonly class MemberFixture implements Fixture
         $name = Shape::string($member['name'] ?? null, 'fixtures.member.name');
         $gender = isset($member['gender']) ? Shape::string($member['gender'], 'fixtures.member.gender') : null;
         if ($gender !== null && AccountGender::tryFrom($gender) === null) {
-            throw new InvalidArgumentException('`fixtures.member.gender` má být female nebo male (je '.$gender.').');
+            throw new InvalidArgumentException('`fixtures.member.gender` má být '.implode(' nebo ', array_column(AccountGender::cases(), 'value')).' (je '.$gender.').');
         }
 
         return function (TurnWorld $world) use ($name, $gender): void {
@@ -72,7 +72,10 @@ final readonly class MemberFixture implements Fixture
                 $this->actions->run(Actor::user($userId), new RegisterUser(self::IDENTITY, $identifier, $this->consents->given(), $name)),
             ))));
             if ($gender !== null) {
-                UserContext::run($userId, fn (): Result => self::ok($this->actions->run(Actor::user($userId), new RecordAccountGender($gender, $name))));
+                $recorded = UserContext::run($userId, fn (): Result => self::ok($this->actions->run(Actor::user($userId), new RecordAccountGender($gender, $name))));
+                if (($recorded->data['recorded'] ?? false) !== true) {
+                    throw new RuntimeException('Rod z `fixtures.member.gender` se nezapsal.');
+                }
             }
             $added = self::ok($this->actions->run(Actor::system($world->companyId), new AddMember($userId, MembershipRole::Owner->value)));
             $membershipId = $added->data['membership_id'] ?? null;

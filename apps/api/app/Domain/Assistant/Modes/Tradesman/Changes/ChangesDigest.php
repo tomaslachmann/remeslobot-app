@@ -32,8 +32,7 @@ final readonly class ChangesDigest
         $timezone = Company::current()->timezone->name;
         $seenAt = $changes->seenAt?->setTimezone($timezone);
 
-        $name = TradesmanProfile::accountName(UserContext::active());
-        $gender = TradesmanProfile::accountGender(UserContext::active());
+        [$name, $gender] = TradesmanProfile::accountNameAndGender(UserContext::active());
         $messages = $this->answered->of($changes->entries);
 
         return [

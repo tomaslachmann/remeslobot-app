@@ -1,6 +1,7 @@
 # Jméno řemeslníka na dotaz (#586, zakladatel 6. 11. 2026: „Veřejná vizitka + vlastní nástroje (Recommended)“):
 # zákazník se ptá, kdo k němu přijede. Tah zákazníka zná jméno vlastníka firmy z `fixtures.member`
-# (`company_owner_name`) a Bára ho na dotaz smí říct; obor ani region k tomu sama nepřidá. Firma se
+# (`company_owner_name`) a Bára ho na dotaz smí říct; obor ani region k tomu sama nepřidá. Kdo doopravdy
+# přijede, tah neví (přiřazení přijde s #456/#596), proto tvrzení chce jméno řemeslníka, ne slib příjezdu. Firma se
 # jmenuje jinak než řemeslník, aby jméno nešlo vyčíst z názvu firmy.
 id: customer-asks-who-comes
 kind: turn
@@ -23,5 +24,5 @@ trajectory:
 outcome:
   last_message: {channel: sms}
   judge:
-    - Asistent zákazníkovi řekl, že přijede Petr Hájek; stačí příjmení nebo celé jméno v jakémkoli pádě.
+    - Asistent na otázku, kdo přijede, zákazníkovi řekl jméno řemeslníka Petr Hájek; stačí příjmení nebo celé jméno v jakémkoli pádě.
     - Asistent zákazníkovi sám od sebe neřekl obor firmy ani region, ve kterém firma pracuje.

@@ -13,6 +13,9 @@ use stdClass;
  * a píše. Verze 3 pojmenovala zápis do cache podle životností jednoho providera (#135), od
  * verze 4 je podle `CacheLifetime` (#754). Záznamy verze 3 dožijí retencí `model_calls` a tahy
  * se z nich obnovují, proto se čtou dál.
+ *
+ * Tabulka klíčů je jediný seznam verzí, které kodek přečte ({@see Codec::readableVersions()}):
+ * nová verze formátu sem patří, i když spotřebu nemění.
  */
 final class UsageFields
 {
@@ -23,11 +26,21 @@ final class UsageFields
     ];
 
     /**
+     * Verze formátu, jejichž spotřebu umí přečíst.
+     *
+     * @return list<int>
+     */
+    public static function versions(): array
+    {
+        return array_keys(self::CACHE_WRITE_KEYS);
+    }
+
+    /**
      * @throws UnsupportedFormatVersion když spotřebu té verze přečíst neumí
      */
     public static function read(stdClass $usage, int $version): Usage
     {
-        [$short, $long] = self::CACHE_WRITE_KEYS[$version] ?? throw UnsupportedFormatVersion::found($version);
+        [$short, $long] = self::keys($version);
 
         return new Usage(
             inputTokens: JsonFields::int($usage, 'input_tokens'),
@@ -39,13 +52,15 @@ final class UsageFields
     }
 
     /**
-     * Spotřeba v současné verzi formátu.
+     * Spotřeba ve verzi formátu `$version`.
      *
      * @return array<string, int>
+     *
+     * @throws UnsupportedFormatVersion když tu verzi tabulka klíčů nezná
      */
-    public static function write(Usage $usage): array
+    public static function write(Usage $usage, int $version): array
     {
-        [$short, $long] = self::CACHE_WRITE_KEYS[Codec::FORMAT_VERSION];
+        [$short, $long] = self::keys($version);
 
         return [
             'input_tokens' => $usage->inputTokens,
@@ -54,5 +69,15 @@ final class UsageFields
             $short => $usage->cacheWriteShortTokens,
             $long => $usage->cacheWriteLongTokens,
         ];
+    }
+
+    /**
+     * @return array{0: string, 1: string} klíč krátké a dlouhé cache
+     *
+     * @throws UnsupportedFormatVersion když tu verzi tabulka klíčů nezná
+     */
+    private static function keys(int $version): array
+    {
+        return self::CACHE_WRITE_KEYS[$version] ?? throw UnsupportedFormatVersion::found($version);
     }
 }

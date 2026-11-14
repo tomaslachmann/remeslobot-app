@@ -164,7 +164,8 @@ it('obnoví tah z requestu i odpovědi verze 3 a dál zapisuje už současnou ve
     expect($prompt)->toEqual(canonicalPrompt())
         ->and(json_decode(Codec::toCanonical($prompt), true)['format_version'])->toBe(Codec::FORMAT_VERSION)
         ->and(json_decode(Codec::toCanonical($reply), true)['usage'])->toHaveKeys(['cache_write_short_tokens', 'cache_write_long_tokens'])
-        ->and(Codec::READABLE_VERSIONS)->toBe([3, 4]);
+        ->and(Codec::readableVersions())->toBe([3, 4])
+        ->and(max(Codec::readableVersions()))->toBe(Codec::FORMAT_VERSION);
 });
 
 it('odpověď bez kolonek zápisu do cache své verze odmítne: verze 4 se jmény verze 3 ani naopak', function (int $version, string $short, string $long) {

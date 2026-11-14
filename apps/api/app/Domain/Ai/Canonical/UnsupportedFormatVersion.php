@@ -16,7 +16,7 @@ final class UnsupportedFormatVersion extends RuntimeException
         return new self(sprintf(
             'Záznam je ve verzi formátu %s, kodek umí jen %s.',
             is_scalar($version) ? (string) $version : get_debug_type($version),
-            implode(', ', Codec::READABLE_VERSIONS),
+            implode(', ', Codec::readableVersions()),
         ));
     }
 }

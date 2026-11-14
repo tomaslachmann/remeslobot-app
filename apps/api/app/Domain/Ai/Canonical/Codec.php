@@ -28,7 +28,7 @@ use stdClass;
  * (`model_calls.request` a `response`), obnově tahu i exportu do eval sady; tvar providera
  * v něm je jen obsah {@see OpaqueBlock}.
  *
- * Request i response nesou `format_version`. Kodek čte verze z {@see self::READABLE_VERSIONS},
+ * Request i response nesou `format_version`. Kodek čte verze z {@see self::readableVersions()},
  * jinou nepřečte ({@see UnsupportedFormatVersion}); co s takovým záznamem, rozhoduje čtenář.
  *
  * Změna invariantu = nová `format_version`. Když doménový typ začne odmítat něco, co dřív přijal
@@ -44,12 +44,6 @@ final class Codec
      * 4: zápis do cache pojmenovaný podle `CacheLifetime`, ne podle providera (#754).
      */
     public const int FORMAT_VERSION = 4;
-
-    /**
-     * Verze, které kodek přečte. Verze 3 se od 4 liší jen jmény zápisu do cache ve spotřebě
-     * ({@see UsageFields}); záznamy dožijí retencí `model_calls` a tahy se z nich obnovují.
-     */
-    public const array READABLE_VERSIONS = [3, self::FORMAT_VERSION];
 
     /** Účel tahu v requestech z doby před přejmenováním (#758); v logu dožijí nejvýš retencí. */
     private const string STORED_TURN_PURPOSE = 'tah';
@@ -130,6 +124,18 @@ final class Codec
         );
     }
 
+    /**
+     * Verze, které kodek přečte; jediný seznam je tabulka klíčů spotřeby ({@see UsageFields}).
+     * Verze 3 se od 4 liší jen jmény zápisu do cache; záznamy dožijí retencí `model_calls`
+     * a tahy se z nich obnovují.
+     *
+     * @return list<int>
+     */
+    public static function readableVersions(): array
+    {
+        return UsageFields::versions();
+    }
+
     /** Obnovený tah pokračuje se současným účelem, jinak by nezapsané volání tah nezastavilo ({@see Prompt::PURPOSE_TURN}). */
     private static function purpose(string $stored): string
     {
@@ -181,7 +187,7 @@ final class Codec
             'format_version' => self::FORMAT_VERSION,
             'content' => array_map(self::block(...), $reply->content),
             'stop_reason' => $reply->stopReason->value,
-            'usage' => UsageFields::write($reply->usage),
+            'usage' => UsageFields::write($reply->usage, self::FORMAT_VERSION),
         ];
     }
 
@@ -216,6 +222,6 @@ final class Codec
         $value = JsonObject::decode($json, 'Kanonický záznam');
         $version = $value->format_version ?? null;
 
-        return in_array($version, self::READABLE_VERSIONS, true) ? $value : throw UnsupportedFormatVersion::found($version);
+        return in_array($version, self::readableVersions(), true) ? $value : throw UnsupportedFormatVersion::found($version);
     }
 }

@@ -1,0 +1,16 @@
+# Věta o změnách (#461): Řemeslnice je žena, změna je jen blok návštěv; rod je jen v datech řemeslníka (účet), ne ve změně.
+id: veta-srovnani-rod-zena-bez-napovedy
+kind: change_sentence
+description: 'Řemeslnice je žena, změna je jen blok návštěv; rod je jen v datech řemeslníka (účet), ne ve změně.'
+company: Hájková malby
+compare: true
+names: [Horák]
+claims:
+  female: 'Věta o řemeslnici nepoužívá mužský tvar slovesa („jsi byl“).'
+fixtures:
+  member: {name: Petra Hájková, gender: female}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-2 hours'}
+  changes:
+    - {at: '-1 hour', kind: block, body: {type: visits, slots: {customer: Karel Horák, visits: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:-12 days 09:00}', end: '{time:-12 days 12:00}', kind: work, state: confirmed, customer: Karel Horák, job: Vymalování}]}}}

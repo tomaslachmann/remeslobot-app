@@ -8,6 +8,8 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\HardLimit;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Booking\CollisionGuard;
+use App\Domain\Appointments\Internal\AppointmentStates;
+use App\Domain\Appointments\Parties\Parties;
 
 /**
  * Pevná hranice (datový model §9.1): parťák, který nejedná za uživatele (rozhovor se
@@ -17,6 +19,11 @@ use App\Domain\Appointments\Booking\CollisionGuard;
  * v rozhovoru se zákazníkem, za stranu řemeslníka (zakladatel 3. 11. 2026: „Potvrdit i držet čas
  * na práci“).
  *
+ * Za kterou stranu parťák jedná, říká jediný bod: strana z modulu parťáka (`AssistantParty::side()`).
+ * Hranice se ho ptá přes {@see Parties::of()}, podmínku povolení neopakuje (#753). Tady vzniká stopa
+ * `RejectedHardLimit` v záznamu příkazů pro potvrzení. Každou cestu do domluveného (i podržení
+ * s povolením) ověří stejný bod ještě {@see AppointmentStates::apply()}.
+ *
  * Termín, který se kryje s jiným čekajícím termínem pracovníka, parťák nepotvrdí ani s povolením:
  * srážku dvou zákazníků rozhodne řemeslník (zakladatel 3. 11. 2026: „Navrhnout optimalni reseni
  * a zeptat se jestli souhlasi nebo co chce zmenit zase brat v potaz vse“, #352). Tuto část hlídá
@@ -25,12 +32,14 @@ use App\Domain\Appointments\Booking\CollisionGuard;
  */
 final readonly class AssistantNeverConfirms implements HardLimit
 {
+    public function __construct(private Parties $parties) {}
+
     public function check(Actor $actor, Action $action): ?string
     {
-        if ($actor->kind !== ActorKind::Assistant || $actor->actsForUser() || ! $action instanceof ConfirmAppointment) {
+        if ($actor->kind !== ActorKind::Assistant || ! $action instanceof ConfirmAppointment) {
             return null;
         }
 
-        return $actor->actsWithGrant() ? null : 'Termín potvrzuje řemeslník a zákazník, parťák jen s povolením oblasti.';
+        return $this->parties->of($actor)->side($actor) === null ? 'Termín potvrzuje řemeslník a zákazník, parťák jen s povolením oblasti.' : null;
     }
 }

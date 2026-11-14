@@ -20,7 +20,7 @@ use Closure;
 /**
  * Režim registrovaný jen v testu: jádro tahu ho obslouží bez jediné změny. Vstupy bere z kanálu
  * `phone` (v aplikaci ho žádný režim nemá), konce i zálohy tahu si jen zapamatuje. Strop volání,
- * paralelní volání a výtky, se kterými konec vrátí, jde v testu přenastavit.
+ * paralelní volání, nástroj na odpověď, výtky a konce, se kterými konec vrátí, jde v testu přenastavit.
  */
 final class TradesmanTestMode implements TurnMode
 {
@@ -32,6 +32,12 @@ final class TradesmanTestMode implements TurnMode
 
     /** @var list<string> výtky, se kterými režim vrátí další konce tahu ({@see TurnFinish::retry()}), v pořadí */
     public static array $rebukes = [];
+
+    /** @var list<TurnFinish> konce, které režim vrátí před výtkami, v pořadí (vynucená odpověď, #1068) */
+    public static array $finishes = [];
+
+    /** Nástroj na odpověď režimu ({@see TurnMode::answerTool()}); `null` = režim ho nemá. */
+    public static ?string $answerTool = null;
 
     /** @var (Closure(TurnEnd): void)|null co se stane uvnitř konce tahu, než ho režim vrátí nebo přijme */
     public static ?Closure $finishing = null;
@@ -49,6 +55,8 @@ final class TradesmanTestMode implements TurnMode
         self::$ended = [];
         self::$fellBack = [];
         self::$rebukes = [];
+        self::$finishes = [];
+        self::$answerTool = null;
         self::$finishing = null;
         self::$limit = 8;
         self::$parallel = true;
@@ -87,7 +95,7 @@ final class TradesmanTestMode implements TurnMode
 
     public function answerTool(): ?string
     {
-        return null;
+        return self::$answerTool;
     }
 
     public function proposalOrigin(): InitiatedBy
@@ -151,6 +159,10 @@ final class TradesmanTestMode implements TurnMode
         self::$ended[] = $end;
         if (self::$finishing !== null) {
             (self::$finishing)($end);
+        }
+        $next = array_shift(self::$finishes);
+        if ($next !== null) {
+            return $next;
         }
         $rebuke = array_shift(self::$rebukes);
 

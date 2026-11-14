@@ -71,6 +71,25 @@ final readonly class Prompt
     }
 
     /**
+     * Týž rozhovor bez nástrojů, s odpovědí podle schématu: vynucená odpověď na konci tahu, když
+     * strukturu nejde vynutit volbou nástroje (návrh §1.3).
+     */
+    public function answering(OutputSchema $schema): self
+    {
+        return new self(
+            system: $this->system,
+            messages: $this->messages,
+            purpose: $this->purpose,
+            maxTokens: $this->maxTokens,
+            outputSchema: $schema,
+            effort: $this->effort,
+            thinking: $this->thinking,
+            parallelToolCalls: $this->parallelToolCalls,
+            stablePrefix: $this->stablePrefix,
+        );
+    }
+
+    /**
      * @param  list<Message>  $messages
      */
     private function copy(array $messages, ?Effort $effort): self

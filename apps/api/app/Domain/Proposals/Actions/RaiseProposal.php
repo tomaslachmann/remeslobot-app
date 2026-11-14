@@ -25,8 +25,7 @@ use Carbon\CarbonImmutable;
  * tah vrátí uložený výsledek a druhý návrh nezaloží; databáze klíč drží unikátní ve firmě.
  * Obsah, subjekt a podpis ověří moduly druhu a subjektu; navazující krok naplánuje podle druhu.
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
- * volajícího podpis jen přidá, ubrat ho nemůže. `createdAt` zadává jen {@see RestoreProposal}: obnovená otázka
- * zůstane v pořadí, kde byla; lhůta navazujícího kroku se přesto měří od teď.
+ * volajícího podpis jen přidá, ubrat ho nemůže.
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
@@ -48,7 +47,6 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public ?string $toolCallId = null,
         public ?string $agentVersion = null,
         public ?string $groupKey = null,
-        public ?CarbonImmutable $createdAt = null,
     ) {}
 
     /** @throws Rejection */
@@ -62,7 +60,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
      *
      * @throws Rejection
      */
-    public function insert(ActionContext $context, ?Proposal $prior = null): array
+    public function insert(ActionContext $context, ?Proposal $prior = null, ?Proposal $restored = null, ?CarbonImmutable $remindedAt = null): array
     {
         $type = app(ProposalTypes::class)->find($this->type)
             ?? throw new Rejection('unknown_type', "Druh návrhu {$this->type} neexistuje.");
@@ -84,6 +82,11 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         if ($prior !== null) {
             $dueAt = $prior->follow_up_at === null || $dueAt === null ? null : min($prior->follow_up_at, $dueAt);
         }
+        // Obnovená otázka ({@see RestoreProposal}) má pořadí i připomínku původní: už připomenutá se nepřipomíná podruhé,
+        // jinak se lhůta měří od vzniku původní otázky, ne od obnovení.
+        if ($restored !== null) {
+            $dueAt = $remindedAt !== null || $followUp === null || $restored->created_at === null ? null : $restored->created_at->add($followUp->delay());
+        }
         $proposal = Proposal::query()->create([
             'type' => $type->name(),
             'subject_type' => $subject->name(),
@@ -94,14 +97,14 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'requires_signature' => $requiresSignature,
             'follow_up' => $followUp?->name(),
             'follow_up_at' => $dueAt,
-            'reminded_at' => $prior?->reminded_at,
+            'reminded_at' => $prior?->reminded_at ?? $remindedAt,
             'supersedes_id' => $prior?->id,
             'group_key' => $this->groupKey ?? $prior?->group_key,
             'idempotency_key' => $this->idempotencyKey,
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
-            'created_at' => $this->createdAt ?? $raisedAt,
+            'created_at' => $restored?->created_at ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
         $context->record(ProposalRaised::class, $proposal->id, [

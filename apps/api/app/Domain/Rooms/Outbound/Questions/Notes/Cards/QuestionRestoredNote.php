@@ -5,7 +5,11 @@ namespace App\Domain\Rooms\Outbound\Questions\Notes\Cards;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 
-/** Místo zavřené otázky z vrácených zpráv se vrátila ta původní z doby před přiřazením (#794). */
+/**
+ * Místo zavřené otázky z vrácených zpráv se vrátila ta původní z doby před přiřazením (#794). Věta vlastní
+ * důvod nese sama a nezačíná jako {@see CardsClosedNote}: když nastane zavření i obnova zároveň, jsou to dvě
+ * věty, každá o jedné věci, a obě se čtou samostatně.
+ */
 final readonly class QuestionRestoredNote implements ClosingNote
 {
     public function group(): string
@@ -15,11 +19,11 @@ final readonly class QuestionRestoredNote implements ClosingNote
 
     public function sentence(AssistantPersona $persona, int $count): string
     {
-        $restored = $persona->gender->pick('vrátila', 'vrátil');
+        $returned = $persona->gender->pick('Vrátila', 'Vrátil');
         $asked = $persona->gender->pick('ptala', 'ptal');
 
         return $count > 1
-            ? "Přiřazení se vrátilo, takže jsem {$restored} původní otázky, na které jsem se ptala dřív."
-            : "Přiřazení se vrátilo, takže jsem {$restored} původní otázku, na kterou jsem se ptala dřív.";
+            ? "{$returned} jsem původní otázky, na které jsem se {$asked} dřív, protože se vrátilo přiřazení."
+            : "{$returned} jsem původní otázku, na kterou jsem se {$asked} dřív, protože se vrátilo přiřazení.";
     }
 }

@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 /**
  * Obnoví otázku, kterou {@see SupersedeProposal} nahradila, když nástupce přestal platit a zavřel se
  * (vrácení přiřazení, #794). Stažený návrh je konečný, proto vznikne nový návrh s obsahem, subjektem,
- * tahem a pořadím původního; k nástupci se neváže (není to další nahrazení). Obnovit jde jen nahrazenou
+ * tahem, pořadím a připomínkou původního (už odeslaná se neodešle podruhé); k nástupci se neváže (není to další nahrazení). Obnovit jde jen nahrazenou
  * otázku, jejíž přímý nástupce je stažený: nástupce, který stojí nebo na který se odpovědělo, platí dál.
  * Nový návrh má stejný klíč idempotence i kdyby se příkaz opakoval, druhý nevznikne.
  */
@@ -36,7 +36,7 @@ final readonly class RestoreProposal implements Action, Free
         return (new RaiseProposal(
             $prior->type, $prior->subject_type, $prior->subject_id, $prior->payload, "restore:{$successor->id}",
             requiresSignature: $prior->requires_signature, turnId: $prior->turn_id, toolCallId: $prior->tool_call_id,
-            agentVersion: $prior->agent_version, groupKey: $prior->group_key, createdAt: $prior->created_at?->toImmutable(),
-        ))->insert($context);
+            agentVersion: $prior->agent_version, groupKey: $prior->group_key,
+        ))->insert($context, restored: $prior, remindedAt: $successor->reminded_at);
     }
 }

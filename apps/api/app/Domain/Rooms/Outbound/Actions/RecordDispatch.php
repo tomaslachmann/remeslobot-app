@@ -15,8 +15,9 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Zapíše, jak dopadlo odeslání nebo dohledání pokusu `$attempt` u poskytovatele: odesláno
  * (s ID u poskytovatele), neodešlo (s kódem důvodu od transportu ve `status_reason`, ať ho nese
- * i událost změny stavu), nebo se neví. Výsledek starého pokusu ani přechod, který
- * §9.4 nedovolí (zpráva už je dál), nic nezmění: `applied = false`.
+ * i událost změny stavu), nebo se neví. Výsledek starého pokusu, zprávy, kterou dispečer ještě
+ * nepřevzal (`queued`), ani přechod, který §9.4 nedovolí (zpráva už je dál), nic nezmění:
+ * `applied = false`.
  */
 final readonly class RecordDispatch implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
@@ -39,7 +40,8 @@ final readonly class RecordDispatch implements Action, ConcernsCustomer, Confirm
     {
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
 
-        if ($message->attempt !== $this->attempt || $message->status === null || ! $message->status->canMoveTo($this->status)) {
+        // Výsledek patří jen převzatému pokusu: zprávu ve frontě nemění; `queued → unknown` smí jen „Vrátit“ (#752, #756 P2).
+        if ($message->attempt !== $this->attempt || in_array($message->status, [null, OutboundStatus::Queued], true) || ! $message->status->canMoveTo($this->status)) {
             return ['applied' => false, 'status' => $message->status?->value];
         }
         StatusChange::apply($context, $message, $this->status, [

@@ -12,10 +12,10 @@ use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
-use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -186,7 +186,7 @@ it('--follow ukáže odpověď Báry včetně původu a pak každou změnu její
             runTriggeredTurns();
         }
         if ($sleeps === 1) {
-            $this->travel(QueueMessage::UNDO_SECONDS + 1)->seconds();
+            $this->travel(UndoWindow::SECONDS + 1)->seconds();
             app(Dispatcher::class)->dispatchQueued($this->company->id, Outbound::outgoing($this->company, $input->room_id)[0]->id);
         }
         $sleeps++;

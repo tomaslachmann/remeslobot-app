@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\ReturnedAssignment;
@@ -37,8 +38,8 @@ use Carbon\CarbonImmutable;
 /**
  * Zařadí odchozí zprávu parťáka, nebo řemeslníka, který píše sám (#180), do místnosti ve stavu
  * `queued` (agregát zpráva, §9.4).
- * Odešle ji až dispečer po commitu: po konci okna na vrácení (mail a SMS 1 minuta, rozhodnutí
- * zakladatele 3. 11. 2026, bod 1; jinak hned) a u zahajované zprávy po konci tichých hodin.
+ * Odešle ji až dispečer po commitu: po konci okna na vrácení ({@see UndoWindow}: mail a SMS 1 minuta,
+ * jinak hned) a u zahajované zprávy po konci tichých hodin.
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see InitiatedLimit}).
  *
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
@@ -46,9 +47,6 @@ use Carbon\CarbonImmutable;
  */
 final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
-    /** Okno na vrácení zprávy mailem a SMS. */
-    public const int UNDO_SECONDS = 60;
-
     public function __construct(
         public string $roomId,
         public string $channel,
@@ -115,7 +113,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'reply_to_id' => $this->replyToId,
             'status' => OutboundStatus::Queued,
             'initiated_by' => $this->initiatedBy,
-            'dispatch_after' => app(Channels::class)->get($this->channel)->undoable() ? $now->addSeconds(self::UNDO_SECONDS) : $now,
+            'dispatch_after' => app(UndoWindow::class)->endsAt($this->channel, $now),
             'held_until' => $opensAt > $now ? QuietHours::holdUntil($opensAt, $this->validUntil) : null,
             'send_window' => $this->sendWindow,
             'attempt' => 1,

@@ -129,7 +129,8 @@ it('tiché hodiny podrží schválený pokus, výjimka platí až při převzet�
     Outbound::at('2026-11-03 20:00');
     expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
     settleLimitOverride();
-    Outbound::dispatch();
+    // Nový pokus má okno na vrácení (#752): dispečer se na něj podívá až po jeho konci.
+    Outbound::dispatch('2026-11-03 20:01');
 
     $waiting = Outbound::message($company, $message->id);
     expect($waiting->status)->toBe(OutboundStatus::Queued)

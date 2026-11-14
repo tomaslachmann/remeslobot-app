@@ -46,7 +46,8 @@ use Illuminate\Support\Facades\Log;
  *   přestane platit a Bára Janě odpoví znovu novým tahem jen nad tím, co v její místnosti zbylo;
  * - karty z vrácených zpráv Bára zavře, o tom, co s kartou, rozhoduje její modul, a v rozhovoru po
  *   nich zůstane krátká věta (Petrovi se případně zeptá znovu v jeho místnosti);
- * - „Poslat znovu?“ se zavře stejně, věta řekne, že zpráva možná odešla.
+ * - „Poslat znovu?“ se zavře stejně, věta řekne, že zpráva možná odešla;
+ * - poptávka, kterou tah nad vráceným vstupem založil, zůstane a řemeslník ji zkontroluje ({@see ReturnedEnquiries}, #738).
  *
  * Konzument logu, takže i po pádu workeru: stažení i věta mají klíč události, opakování nic nezdvojí.
  * Tah nad Janou se spouští jobem, který bez nezodpovězených vstupů nic neudělá.
@@ -63,6 +64,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         private WithdrawalQuestions $questions,
         private UndeliveredFollowUps $undelivered,
         private RestoredQuestions $restored,
+        private ReturnedEnquiries $enquiries,
     ) {}
 
     public function name(): string
@@ -112,6 +114,11 @@ final readonly class RoomUnassignmentSettlement implements Consumer
                 $this->undelivered->turnStopped($turn, $event->aggregateId);
                 $modes[$turn->mode->value] = $turn->mode;
             }
+        }
+
+        // Dřív než nový tah nad Janou: poptávku ze smíšeného tahu do kontroly nevidí.
+        foreach ($covering as $turn) {
+            $this->enquiries->review($event, $target, $turn);
         }
 
         $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed - $questionsRestored], [new QuestionRestoredNote, $questionsRestored], ...$this->closeMessageCards($event, $target, $payload['message_ids'] ?? [])]);

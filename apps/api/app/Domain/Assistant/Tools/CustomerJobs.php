@@ -14,13 +14,16 @@ use App\Domain\Jobs\JobLookup;
  *
  * `has_address` říká jen, jestli zakázka má místo realizace (#866), aby se Bára na adresu neptala
  * podruhé; adresu samu tvar nenese.
+ *
+ * Zakázka, která čeká na kontrolu řemeslníka ({@see JobsUnderReview}, #738), tu do jeho rozhodnutí
+ * není: Bára na ni nenaváže, jako by neexistovala.
  */
 final readonly class CustomerJobs
 {
     /** Začátek odmítnutí zakázky, která mezi otevřenými zakázkami zákazníka není ({@see self::openId()}). */
     public const string NOT_OPEN = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti.';
 
-    public function __construct(private JobLookup $jobs) {}
+    public function __construct(private JobLookup $jobs, private JobsUnderReview $reviews) {}
 
     /**
      * Otevřené zakázky zákazníka, od nejstarší; v místnosti bez člověka (`null`) žádné.
@@ -29,7 +32,7 @@ final readonly class CustomerJobs
      */
     public function open(?string $personId): array
     {
-        return $personId === null ? [] : array_map(self::facts(...), $this->jobs->forPerson($personId));
+        return $personId === null ? [] : array_map(self::facts(...), $this->openJobs($personId));
     }
 
     /**
@@ -40,14 +43,31 @@ final readonly class CustomerJobs
     public function openId(string $personId, string $jobId): ?string
     {
         $id = strtolower($jobId);
-        $open = array_map(fn (Job $job) => $job->id, $this->jobs->forPerson($personId));
+        $open = array_map(fn (Job $job) => $job->id, $this->openJobs($personId));
 
         return in_array($id, $open, true) ? $id : null;
+    }
+
+    /** Zakázka zákazníka i uzavřená ({@see JobLookup::ofPerson()}), nebo `null`. */
+    public function ofPerson(string $personId, string $jobId): ?Job
+    {
+        $job = $this->jobs->ofPerson($personId, $jobId);
+
+        return $job === null || $this->reviews->among([$job->id]) !== [] ? null : $job;
     }
 
     /** @return array{id: string, title: string, status: string, has_address: bool} */
     public static function facts(Job $job): array
     {
         return ['id' => $job->id, 'title' => $job->title, 'status' => $job->status->value, 'has_address' => $job->site() !== null];
+    }
+
+    /** @return list<Job> */
+    private function openJobs(string $personId): array
+    {
+        $jobs = $this->jobs->forPerson($personId);
+        $held = $this->reviews->among(array_map(fn (Job $job) => $job->id, $jobs));
+
+        return array_values(array_filter($jobs, fn (Job $job) => ! in_array($job->id, $held, true)));
     }
 }

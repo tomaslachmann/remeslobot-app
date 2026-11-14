@@ -521,6 +521,11 @@ Vrácení přiřazení zavře otázku, kterou Bára položila nad zprávou vrác
 _Kód_: `RestoreProposal`, `QuestionRestoredNote`
 _Avoid_: znovuotevření otázky
 
+**Poptávka ke kontrole**:
+Poptávka, kterou Bára založila v tahu, který vzal i zprávu vrácené místnosti. Po vrácení přiřazení zůstane u zákazníka, u kterého vznikla. Řemeslník dostane oznámení „tahle poptávka vznikla ze zprávy jiného člověka, zkontroluj“ a Bára na ni u zákazníka nenaváže, dokud ho řemeslník nevezme na vědomí (rozhodnutí zakladatele 14. 11. 2026, #738).
+_Kód_: `ReturnedEnquiries`, `JobsUnderReview`
+_Avoid_: pozastavená poptávka, skrytá poptávka
+
 **Odložený příkaz**:
 To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand

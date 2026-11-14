@@ -16,7 +16,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -28,9 +27,10 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Zákazník je zákazník místnosti tahu, nikdy argument modelu. Zakázku jiného zákazníka odmítne
  * brána ({@see JobPerson}: zákazník načtené zakázky ≠ rozsah režimu, `OTHER_CUSTOMER`) a nástroj
- * ji navíc čte jen mezi zakázkami zákazníka tahu ({@see JobLookup::ofPerson()}). Čte pod RLS firmy
- * tahu, místnost bez člověka dá prázdný výsledek. Časy částí jsou v pásmu firmy (#621), jako v
- * nástrojích kalendáře. Třída rizika je čtení (značka `Free` na nástroji).
+ * ji navíc čte jen mezi zakázkami zákazníka tahu ({@see CustomerJobs::ofPerson()}), bez zakázky, která
+ * čeká na kontrolu řemeslníka (#738). Čte pod RLS firmy tahu, místnost bez člověka dá prázdný výsledek.
+ * Časy částí jsou v pásmu firmy (#621), jako v nástrojích kalendáře. Třída rizika je čtení (značka
+ * `Free` na nástroji).
  */
 final readonly class JobStatusTool implements Free, TurnTool
 {
@@ -84,7 +84,7 @@ final readonly class JobStatusTool implements Free, TurnTool
             if ($customerId === null) {
                 return SourcedResult::of(self::NAME, null);
             }
-            $job = is_string($jobId) ? app(JobLookup::class)->ofPerson($customerId, $jobId) : null;
+            $job = is_string($jobId) ? app(CustomerJobs::class)->ofPerson($customerId, $jobId) : null;
             if ($job === null) {
                 return ToolOutcome::error(self::NOT_FOUND);
             }

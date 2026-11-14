@@ -8,7 +8,6 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Str;
@@ -16,7 +15,7 @@ use Illuminate\Support\Str;
 /**
  * Tvrzení `corrects_message` (návrh §2.2 `corrects_message_id`, #633): odpověď opravuje dřívější
  * zprávu Báry. Oporu dá jen zpráva, kterou Bára psala zákazníkovi tahu ({@see ScriptContent::$personId})
- * a která odešla nebo možná odešla ({@see OutboundStatus::left()}); zakladatel 14. 11. 2026: „Jen odeslané
+ * a která odešla nebo možná odešla ({@see RoomMessage::mayHaveLeft()}); zakladatel 14. 11. 2026: „Jen odeslané
  * zprávy Báry (Recommended)“. Příchozí zpráva, zpráva řemeslníka, zpráva, která nikdy neodešla, zpráva
  * jiné místnosti ani jiné firmy oporu nedá a všechny dopadnou stejně, model se nedozví, jestli cizí zpráva
  * existuje. Firma je vždy z tahu (RLS), nikdy z tvrzení modelu.
@@ -29,7 +28,9 @@ use Illuminate\Support\Str;
  * Pravidlo: povolení oblasti opravu bez karty nikdy nepustí, ani po samostatnosti (#58); tenhle typ
  * povolení dostat nesmí (manažer 14. 11. 2026 v #633: „Vždy schválení“ platí i po #58).
  * TODO(#84): historie místnosti v kontextu tahu ID zpráv nenese, model zatím nemá čím opravu označit;
- * omluvu a zobrazení opravy s odkazem na původní zprávu řeší #84.
+ * omluvu a zobrazení opravy s odkazem na původní zprávu řeší #84. „Vždy schválení“ dnes drží jen u opravy
+ * s tímhle tvrzením: oprava bez něj je pro bránu obyčejná odpověď a může odejít sama. #84 musí zajistit,
+ * aby oprava bez tvrzení sama neodešla.
  */
 final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGranted
 {
@@ -55,7 +56,7 @@ final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGran
             ? RoomMessage::query()->whereKey($id)->where('direction', MessageDirection::Outbound)->where('author_kind', AuthorKind::Assistant)->first()
             : null;
 
-        return $message !== null && in_array($message->status, OutboundStatus::left(), true) && RoomCustomer::of($message->room_id) === $script->personId
+        return $message !== null && $message->mayHaveLeft() && RoomCustomer::of($message->room_id) === $script->personId
             ? ['message_id' => $message->id]
             : null;
     }

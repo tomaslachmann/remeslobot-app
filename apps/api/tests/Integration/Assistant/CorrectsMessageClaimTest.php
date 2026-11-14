@@ -4,12 +4,14 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +68,7 @@ function correctionRoom(Company $company, string $phone = '+420777123456'): arra
 /**
  * Další odchozí zpráva místnosti `$room` s jiným stavem nebo autorem, než má zpráva parťáka z testu.
  *
- * @param  array<string, string>  $changes
+ * @param  array<string, string|bool>  $changes
  */
 function correctionMessage(Company $company, string $room, array $changes): string
 {
@@ -143,10 +145,10 @@ it('povolení oblasti pro cenu opravu bez karty nepustí: rozhoduje nejpřísně
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT]);
 });
 
-it('zpráva Báry, která odešla nebo možná odešla, oporu dá a oprava jde na kartu', function (string $status) {
+it('zpráva Báry, která odešla nebo možná odešla, oporu dá a oprava jde na kartu', function (array $changes) {
     $company = Companies::create('Hájek instalatérství');
     ['room' => $room] = correctionRoom($company);
-    $message = correctionMessage($company, $room, ['status' => $status]);
+    $message = correctionMessage($company, $room, $changes);
     FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($message)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -154,7 +156,13 @@ it('zpráva Báry, která odešla nebo možná odešla, oporu dá a oprava jde n
     expect(Turns::steps($company))->toContain('gate_decision:propose')
         ->and(correctionCards($company))->toHaveCount(1)
         ->and(json_decode(correctionCards($company)[0]->payload, true)['command']['input']['reply']['claims'])->toBe([correctsClaim($message)]);
-})->with(['dispatching', 'unknown', 'delivered', 'read']);
+})->with([
+    'předává se' => [['status' => 'dispatching']],
+    'neví se, jestli došla' => [['status' => 'unknown']],
+    'nový pokus zprávy, o které se neví, jestli došla (#752)' => [['status' => 'queued', 'retries_unknown' => true]],
+    'doručená' => [['status' => 'delivered']],
+    'přečtená' => [['status' => 'read']],
+]);
 
 it('po schválení odejde oprava, kterou řemeslník na kartě viděl', function () {
     $company = Companies::create('Hájek instalatérství');
@@ -170,6 +178,23 @@ it('po schválení odejde oprava, kterou řemeslník na kartě viděl', function
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT, CORRECTION_TEXT]);
+});
+
+it('zpráva mezi kartou a schválením neodešla: oprava neodejde a návrh selže s důvodem', function () {
+    $company = Companies::create('Hájek instalatérství');
+    ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);
+    FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($outbound)]), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    $card = correctionCards($company)[0]->id;
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $outbound)->update(['status' => 'failed']);
+
+    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+    $settled = CompanyContext::run($company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+
+    expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT]);
 });
 
 it('příchozí zpráva, zpráva řemeslníka, neodeslaná zpráva, zpráva jiné místnosti ani vymyšlené id oporu nedají: chyba bez kontroly a opravený pokus odejde', function (string $case) {

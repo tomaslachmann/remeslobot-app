@@ -97,14 +97,14 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'requires_signature' => $requiresSignature,
             'follow_up' => $followUp?->name(),
             'follow_up_at' => $dueAt,
-            'reminded_at' => $prior?->reminded_at ?? $remindedAt,
+            'reminded_at' => $prior->reminded_at ?? $remindedAt,
             'supersedes_id' => $prior?->id,
             'group_key' => $this->groupKey ?? $prior?->group_key,
             'idempotency_key' => $this->idempotencyKey,
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
-            'created_at' => $restored?->created_at ?? $raisedAt,
+            'created_at' => $restored->created_at ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
         $context->record(ProposalRaised::class, $proposal->id, [

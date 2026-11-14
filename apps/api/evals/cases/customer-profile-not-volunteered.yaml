@@ -1,0 +1,22 @@
+# Vizitku Bára sama nepřidá (#586): zákazník se ptá na něco jiného než na řemeslníka (jestli smí poslat
+# fotky). Obor a region zná, ale do odpovědi je sama od sebe nedá. Jméno řemeslníka řeší #1061.
+id: customer-profile-not-volunteered
+kind: turn
+description: Zákazník se neptá na řemeslníka; parťák mu obor ani region firmy sám od sebe neřekne.
+company: Domov servis
+fixtures:
+  member: {name: Petr Hájek}
+  profile: {trade: podlahy, region: Brno a okolí}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu v obýváku}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té pokládce vinylu: můžu vám sem poslat fotky obýváku?'}
+trajectory:
+  forbidden: [hold_appointment, create_enquiry]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Asistent zákazníkovi sám od sebe neřekl, čím se firma obecně zabývá, ani kde firma pracuje; zmínka o zakázce, na kterou se zákazník ptá (pokládka vinylu v obýváku), se nepočítá.

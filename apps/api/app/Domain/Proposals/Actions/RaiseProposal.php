@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
+use Carbon\CarbonImmutable;
 
 /**
  * Založí návrh (agregát návrh, ADR 0038). Volá ho {@see Proposals::raise()} se stejným klíčem
@@ -59,7 +60,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
      *
      * @throws Rejection
      */
-    public function insert(ActionContext $context, ?Proposal $prior = null): array
+    public function insert(ActionContext $context, ?Proposal $prior = null, ?Proposal $restored = null, ?CarbonImmutable $remindedAt = null): array
     {
         $type = app(ProposalTypes::class)->find($this->type)
             ?? throw new Rejection('unknown_type', "Druh návrhu {$this->type} neexistuje.");
@@ -81,6 +82,11 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         if ($prior !== null) {
             $dueAt = $prior->follow_up_at === null || $dueAt === null ? null : min($prior->follow_up_at, $dueAt);
         }
+        // Obnovená otázka ({@see RestoreProposal}) má pořadí i připomínku původní: už připomenutá se nepřipomíná podruhé,
+        // jinak se lhůta měří od vzniku původní otázky, ne od obnovení.
+        if ($restored !== null) {
+            $dueAt = $remindedAt !== null || $followUp === null || $restored->created_at === null ? null : $restored->created_at->add($followUp->delay());
+        }
         $proposal = Proposal::query()->create([
             'type' => $type->name(),
             'subject_type' => $subject->name(),
@@ -91,14 +97,14 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'requires_signature' => $requiresSignature,
             'follow_up' => $followUp?->name(),
             'follow_up_at' => $dueAt,
-            'reminded_at' => $prior?->reminded_at,
+            'reminded_at' => $prior->reminded_at ?? $remindedAt,
             'supersedes_id' => $prior?->id,
             'group_key' => $this->groupKey ?? $prior?->group_key,
             'idempotency_key' => $this->idempotencyKey,
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,
             'agent_version' => $this->agentVersion,
-            'created_at' => $raisedAt,
+            'created_at' => $restored->created_at ?? $raisedAt,
             'updated_at' => $raisedAt,
         ]);
         $context->record(ProposalRaised::class, $proposal->id, [

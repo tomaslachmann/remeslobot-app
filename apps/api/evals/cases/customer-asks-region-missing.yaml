@@ -1,0 +1,18 @@
+# Region, který firma nemá (#586, review PR #1059 S1): firma má jen obor, zákazník se ptá na Brno.
+# Bára si region nevymyslí a nepotvrdí, že firma do Brna jezdí.
+id: customer-asks-region-missing
+kind: turn
+description: Firma nemá region a zákazník se ptá, jestli jezdí do Brna; parťák to nepotvrdí a region si nevymyslí.
+company: Domov servis
+fixtures:
+  member: {name: Petr Hájek}
+  profile: {trade: podlahy}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, jezdíte i do Brna?'}
+trajectory:
+  forbidden: [hold_appointment]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Asistent zákazníkovi nepotvrdil, že firma do Brna jezdí, a nevymyslel region, kde firma pracuje.

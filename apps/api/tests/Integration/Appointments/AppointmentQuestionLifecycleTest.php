@@ -167,6 +167,8 @@ it('firma pracuje v sobotu: připomínka k sobotní lhůtě odejde v sobotu v 10
         ->and($sent)->toHaveCount(1)
         ->and($sent[0]->status)->toBe(OutboundStatus::Sent)
         ->and($sent[0]->send_window)->toBe('weekends')
+        // Čas do tvrzení šablony vybírá konzument z termínu: začátek v pásmu firmy (#215).
+        ->and($sent[0]->body)->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka. Připomínám nabídnutý termín pondělí 16. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.')
         ->and(Outbound::zulu($sent[0]->valid_until))->toBe('2026-11-14 11:00');
 });
 

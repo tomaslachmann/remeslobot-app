@@ -4,7 +4,6 @@ use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Timers\HoldExpiring\HoldExpiring;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
-use App\Support\Time\Timezone;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -166,9 +165,7 @@ it('nabídka na dnešek s dost velkým odstupem: připomínka zůstává 3 h př
 });
 
 it('připomínka odchází ve stejném okně, se kterým počítá časovač lhůty', function () {
-    $template = new ReminderTemplate(Appointments::slot('2026-11-11 09:00'), Timezone::fromName('Europe/Prague'));
-
-    expect($template->sendWindow())->toBe(HoldExpiring::WINDOW);
+    expect(new ReminderTemplate()->sendWindow())->toBe(HoldExpiring::WINDOW);
 });
 
 it('domluvený termín 10 minut po konci zapíše appointment.ended a stav nemění', function () {

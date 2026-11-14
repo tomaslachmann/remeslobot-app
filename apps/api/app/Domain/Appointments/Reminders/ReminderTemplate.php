@@ -2,17 +2,18 @@
 
 namespace App\Domain\Appointments\Reminders;
 
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Support\Time\SpokenTime;
-use App\Support\Time\TimeRange;
-use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
  * Šablona připomínky termínu, který čeká na zákazníka (CONTEXT: Šablona zprávy): pevný text
- * z kódu, čas termínu česky v pásmu firmy ({@see SpokenTime}, „úterý 10. 11. v 10:00“).
+ * z kódu, čas termínu z tvrzení {@see AppointmentTime} česky v pásmu firmy ({@see SpokenTime},
+ * „úterý 10. 11. v 10:00“).
  *
  * Smí odejít i o víkendu v běžných denních hodinách (rozhodnutí zakladatele 3. 11. 2026: „podle
  * mě v normalnich hodinach o vikendu poslat pripominku je ok“) a platí do lhůty na potvrzení:
@@ -23,15 +24,14 @@ final readonly class ReminderTemplate extends MessageTemplate
 {
     public const string NAME = 'appointment_reminder';
 
-    public function __construct(
-        private TimeRange $during,
-        private Timezone $timezone,
-        private ?CarbonImmutable $validUntil = null,
-    ) {}
-
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function requires(): array
+    {
+        return [AppointmentTime::class];
     }
 
     /**
@@ -50,14 +50,15 @@ final readonly class ReminderTemplate extends MessageTemplate
      * stažená (stahuje se ve lhůtě, před eskalací). Novou připomínku nebo posun platnosti
      * přinesou připomínky oběma stranám (#195, #231); tady se platnost bere jen při zařazení.
      */
-    public function validUntil(): ?CarbonImmutable
+    public function validUntil(TemplateClaims $claims): ?CarbonImmutable
     {
-        return $this->validUntil;
+        return $claims->get(AppointmentTime::class)->confirmBy;
     }
 
-    public function render(AssistantPersona $persona): string
+    public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
-        $at = SpokenTime::of($this->during->start, $this->timezone);
+        $time = $claims->get(AppointmentTime::class);
+        $at = SpokenTime::of($time->startsAt, $time->timezone());
 
         // Pozdrav přidá až převzetí (#720): text nevzniká s vědomím, jestli zprávu začne představení.
         return "Připomínám nabídnutý termín {$at}. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.";

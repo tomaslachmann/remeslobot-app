@@ -128,6 +128,7 @@ export function textSpeechOutput(deps: OutputDeps, channel: SpeechChannel): Voic
     session: { output_modalities: ['text'] },
     instructions: textOutputSection(option('prompt')),
     say,
+    busy: () => !closed && (responses.size > 0 || channel.pending),
     handle(event, at) {
       switch (event.type) {
         case 'response.created': {

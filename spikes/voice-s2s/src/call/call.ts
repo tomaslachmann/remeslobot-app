@@ -8,12 +8,9 @@ import { CallerActivity } from '../audio/caller-activity.ts';
 import { OutboundAudio } from '../audio/outbound.ts';
 import type { CallerProfile } from '../callers/profiles.ts';
 import { bargeDetector } from '../barge/barge.ts';
+import { farewellDone } from './farewell.ts';
 import type { CallOption, ModeSession, VoiceMode } from '../modes/mode.ts';
 
-/** Nejdéle čekáme na rozloučení po end_call. */
-const HANGUP_TIMEOUT_MS = 10_000;
-/** Rozloučení řeknutá před end_call (Bára se rozloučí a pak zavolá nástroj): zavěsit, až je ticho aspoň tak dlouho. */
-const FAREWELL_GAP_MS = 1_500;
 
 export type CallSetup = {
   call: string;
@@ -45,15 +42,15 @@ export function prepareCall({ call, mode, journal, options, profile, callerNumbe
     // Rozloučení buď teprve přijde (výsledek nástroje jde modelu, ten pak mluví), nebo už zní nebo se syntetizuje
     // (Bára se rozloučí a pak zavolá end_call): zavěsit až po řeči Báry, která začala po žádosti, nebo když je
     // po žádosti i po poslední řeči ticho FAREWELL_GAP_MS; nejpozději po HANGUP_TIMEOUT_MS.
-    let lastPlayingAt = requestedAt;
+    let lastBusyAt = requestedAt;
     const check = setInterval(() => {
       const now = Date.now();
-      if (outbound.playing) lastPlayingAt = now;
-      const quiet = !outbound.playing && now - lastPlayingAt > FAREWELL_GAP_MS;
-      const spoke = (outbound.lastSpeechStart > requestedAt && !outbound.playing) || quiet;
-      if (spoke || now - requestedAt > HANGUP_TIMEOUT_MS) {
+      const busy = outbound.playing || session.speaking?.() === true;
+      if (busy) lastBusyAt = now;
+      const done = farewellDone({ now, requestedAt, lastSpeechStart: outbound.lastSpeechStart, lastBusyAt, busy });
+      if (done !== null) {
         clearInterval(check);
-        journal.write({ type: 'hangup', call, after_goodbye: spoke });
+        journal.write({ type: 'hangup', call, after_goodbye: done === 'spoke' });
         socket?.close(1000, 'end_call');
       }
     }, 100);

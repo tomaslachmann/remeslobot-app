@@ -220,6 +220,7 @@ export function openRealtime(variant: RealtimeVariant, context: CallContext): Mo
     },
     callerStarted() {},
     interrupt(at) { output.bargeIn(at); },
+    speaking: () => output.busy?.() ?? false,
     close() {
       closing = true;
       stall.close();

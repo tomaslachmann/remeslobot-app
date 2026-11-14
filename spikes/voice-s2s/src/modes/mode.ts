@@ -31,6 +31,8 @@ export type ModeSession = {
   callerStarted(at: number): void;
   /** Vnější detektor (`barge=mai`) chce Báru umlčet: clear, zrušit odpověď a syntézu. Bez něj jen clear. */
   interrupt?(at: number): void;
+  /** Bára má ještě co říct, i když zrovna nezní (věta čeká na soudce nebo na syntézu); zavěšení na to počká. */
+  speaking?(): boolean;
   close(): void;
 };
 

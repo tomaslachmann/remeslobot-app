@@ -34,6 +34,8 @@ export type VoiceOutput = {
   bargeIn(at: number): void;
   /** Vysloví pevnou větu z kódu (úvodní věta, šablona předání); jen výstupy s vlastním hlasem. */
   say?(text: string, id: string): void;
+  /** Výstup má rozpracovanou řeč, která ještě nezní (kontrola věty, syntéza). */
+  busy?(): boolean;
   close?(): void;
 };
 

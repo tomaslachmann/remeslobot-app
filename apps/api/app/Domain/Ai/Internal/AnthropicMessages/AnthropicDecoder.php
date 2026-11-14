@@ -116,9 +116,10 @@ final class AnthropicDecoder implements Decoder
     }
 
     /**
-     * Zápis do cache podle životnosti z rozpadu `usage.cache_creation`. Když rozpad chybí nebo
-     * je neúplný, zbytek do součtu patří do hodinové cache, pokud ji request mohl zapsat; jinak
-     * do krátké. Hodinový zápis je dražší, útrata se tak nepodhodnotí.
+     * Zápis do cache podle životnosti z rozpadu `usage.cache_creation`: 5min zápis je krátká
+     * a hodinový dlouhá cache domény (`CacheLifetime`); převod je jen tady (#754). Když rozpad
+     * chybí nebo je neúplný, zbytek do součtu patří do hodinové cache, pokud ji request mohl
+     * zapsat; jinak do krátké. Hodinový zápis je dražší, útrata se tak nepodhodnotí.
      *
      * @return array{0: int, 1: int} zápis do krátké a hodinové cache
      */

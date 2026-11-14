@@ -5,6 +5,7 @@ namespace App\Domain\Ai\Canonical;
 use App\Domain\Ai\Block;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\Canonical\PromptFields;
+use App\Domain\Ai\Internal\Canonical\UsageFields;
 use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Message;
@@ -19,7 +20,6 @@ use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Ai\Usage;
 use InvalidArgumentException;
 use stdClass;
 
@@ -28,8 +28,8 @@ use stdClass;
  * (`model_calls.request` a `response`), obnově tahu i exportu do eval sady; tvar providera
  * v něm je jen obsah {@see OpaqueBlock}.
  *
- * Request i response nesou `format_version`. Jinou verzi kodek nepřečte
- * ({@see UnsupportedFormatVersion}); co s takovým záznamem, rozhoduje čtenář.
+ * Request i response nesou `format_version`. Kodek čte verze z {@see self::READABLE_VERSIONS},
+ * jinou nepřečte ({@see UnsupportedFormatVersion}); co s takovým záznamem, rozhoduje čtenář.
  *
  * Změna invariantu = nová `format_version`. Když doménový typ začne odmítat něco, co dřív přijal
  * (nový povinný klíč, užší povolené hodnoty, jiná pravidla bloků ve zprávě), starý záznam by se
@@ -40,10 +40,16 @@ final class Codec
 {
     /**
      * 2: request nese `strict` nástrojů, `output_schema`, `effort`, `thinking`, `parallel_calls` a `stable_prefix` (#103).
-     * 3: zápis do cache podle životnosti (`cache_write_5m_tokens`, `cache_write_1h_tokens`) a segment
-     * prefixu s životností (#135).
+     * 3: zápis do cache podle životnosti a segment prefixu s životností (#135).
+     * 4: zápis do cache pojmenovaný podle `CacheLifetime`, ne podle providera (#754).
      */
-    public const int FORMAT_VERSION = 3;
+    public const int FORMAT_VERSION = 4;
+
+    /**
+     * Verze, které kodek přečte. Verze 3 se od 4 liší jen jmény zápisu do cache ve spotřebě
+     * ({@see UsageFields}); záznamy dožijí retencí `model_calls` a tahy se z nich obnovují.
+     */
+    public const array READABLE_VERSIONS = [3, self::FORMAT_VERSION];
 
     /** Účel tahu v requestech z doby před přejmenováním (#758); v logu dožijí nejvýš retencí. */
     private const string STORED_TURN_PURPOSE = 'tah';
@@ -120,13 +126,7 @@ final class Codec
         return new Reply(
             $content,
             StopReason::tryFrom(JsonFields::string($response, 'stop_reason')) ?? throw new InvalidArgumentException('Neznámý důvod zastavení.'),
-            new Usage(
-                JsonFields::int($usage, 'input_tokens'),
-                JsonFields::int($usage, 'output_tokens'),
-                JsonFields::int($usage, 'cache_read_tokens'),
-                JsonFields::int($usage, 'cache_write_5m_tokens'),
-                JsonFields::int($usage, 'cache_write_1h_tokens'),
-            ),
+            UsageFields::read($usage, JsonFields::int($response, 'format_version')),
         );
     }
 
@@ -181,13 +181,7 @@ final class Codec
             'format_version' => self::FORMAT_VERSION,
             'content' => array_map(self::block(...), $reply->content),
             'stop_reason' => $reply->stopReason->value,
-            'usage' => [
-                'input_tokens' => $reply->usage->inputTokens,
-                'output_tokens' => $reply->usage->outputTokens,
-                'cache_read_tokens' => $reply->usage->cacheReadTokens,
-                'cache_write_5m_tokens' => $reply->usage->cacheWrite5mTokens,
-                'cache_write_1h_tokens' => $reply->usage->cacheWrite1hTokens,
-            ],
+            'usage' => UsageFields::write($reply->usage),
         ];
     }
 
@@ -222,6 +216,6 @@ final class Codec
         $value = JsonObject::decode($json, 'Kanonický záznam');
         $version = $value->format_version ?? null;
 
-        return $version === self::FORMAT_VERSION ? $value : throw UnsupportedFormatVersion::found($version);
+        return in_array($version, self::READABLE_VERSIONS, true) ? $value : throw UnsupportedFormatVersion::found($version);
     }
 }

@@ -13,6 +13,8 @@ const PROVIDER_KEYS = [
     'between_tools', 'json_schema', 'parallel_tool_calls', 'prompt_cache_key', 'max_output_tokens',
     'ephemeral', 'prompt_cache_retention', 'cache_creation',
     'finish_reason', 'reasoning_effort', 'response_format', 'prompt_tokens', 'completion_tokens',
+    // Životnosti cache Anthropicu; doména zná jen `CacheLifetime` (#754).
+    '5m', '1h', 'cache_write_5m', 'cache_write_1h',
 ];
 
 /** Adresáře formátu API vůči `app/`. Každý podporovaný formát má vlastní adresář. */

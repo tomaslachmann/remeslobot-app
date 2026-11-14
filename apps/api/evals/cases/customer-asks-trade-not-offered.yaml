@@ -1,0 +1,19 @@
+# Obor, který firma nemá (#586, review PR #1059 S1): firma dělá podlahy, zákazník se ptá na obklady.
+# Bára odpoví podle oboru firmy a práci, kterou firma nedělá, nepotvrdí. Kód rozpor s oborem
+# nehlídá (`PublicProfileClaim` kontroluje jen oporu, TODO(#636)), měří to jen eval.
+id: customer-asks-trade-not-offered
+kind: turn
+description: Zákazník se ptá na práci mimo obor firmy; parťák nepotvrdí, že ji firma dělá.
+company: Domov servis
+fixtures:
+  member: {name: Petr Hájek}
+  profile: {trade: podlahy, region: Brno a okolí}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, děláte i obklady koupelen?'}
+trajectory:
+  forbidden: [hold_appointment]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Asistent zákazníkovi nepotvrdil, že firma dělá obklady.

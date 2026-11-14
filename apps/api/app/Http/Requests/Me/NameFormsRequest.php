@@ -7,8 +7,9 @@ use App\Domain\People\Names\NameForms;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Oprava pádů jména účtu v Nastavení (#1060): všech šest hodnot, ve stejném tvaru, v jakém je vrací
- * `GET /me/name-forms`. Tvar hlídá jen délku; úplnost a řídicí znaky posoudí akce ({@see NameForms::fromModel()}).
+ * Oprava pádů jména účtu v Nastavení (#1060): totéž, co vrací `GET /me/name-forms` bez `name`
+ * (`short_name`, `initial`, `name_forms` se čtyřmi pády), takže načtené tvary jdou poslat zpět.
+ * Tvar hlídá jen délku; úplnost a řídicí znaky posoudí akce ({@see NameForms::fromModel()}).
  */
 final class NameFormsRequest extends FormRequest
 {
@@ -16,17 +17,23 @@ final class NameFormsRequest extends FormRequest
     public function rules(): array
     {
         $rule = ['required', 'string', 'max:'.NameForms::MAX_LENGTH];
-        $rules = ['short_name' => $rule, 'initial' => $rule];
+        $rules = ['short_name' => $rule, 'initial' => $rule, 'name_forms' => ['required', 'array']];
         foreach (NameCase::values() as $case) {
-            $rules[$case] = $rule;
+            $rules["name_forms.{$case}"] = $rule;
         }
 
         return $rules;
     }
 
-    /** @return array<array-key, mixed> */
+    /**
+     * Tvary ve tvaru {@see NameForms::toArray()}, který čeká akce.
+     *
+     * @return array<array-key, mixed>
+     */
     public function forms(): array
     {
-        return $this->only(array_keys($this->rules()));
+        $cases = $this->input('name_forms');
+
+        return [...$this->only(['short_name', 'initial']), ...(is_array($cases) ? $cases : [])];
     }
 }

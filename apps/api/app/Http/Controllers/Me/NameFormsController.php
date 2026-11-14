@@ -38,8 +38,8 @@ final class NameFormsController extends Controller
     /**
      * Opraví tvary jména, které navrhl model (#1060).
      *
-     * Pošle všech šest hodnot (`short_name`, `initial`,
-     * `genitive`, `dative`, `accusative`, `instrumental`). Neúplná nebo moc dlouhá hodnota je
+     * Pošle `short_name`, `initial` a `name_forms`
+     * (`genitive`, `dative`, `accusative`, `instrumental`), tedy to, co vrací `GET` bez `name`. Neúplná nebo moc dlouhá hodnota je
      * chyba ověření (422), hodnota s řídicím znakem odmítnutí `invalid_name_forms` a účet bez
      * jména `name_required`. Opravu model už nepřepíše. Vrací aktuální tvary jako `GET /me/name-forms`.
      *

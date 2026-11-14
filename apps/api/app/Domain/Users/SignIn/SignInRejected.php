@@ -87,16 +87,6 @@ final class SignInRejected extends Rejection
         return new self('consents_outdated', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
     }
 
-    /**
-     * Registrace bez rodu (#1060, zakladatel 14. 11. 2026: „Rod povinný v registraci“): bez rodu
-     * se nedokončí, aplikace se na něj zeptá. Kód z SMS platí dál jako u souhlasů.
-     * TODO(#1062): zatím se nepoužívá, zapne se s mobilní registrací, která rod pošle.
-     */
-    public static function genderRequired(): self
-    {
-        return new self('gender_required', 'K registraci je potřeba rod (female, male).');
-    }
-
     public static function invalidIdentityToken(): self
     {
         return new self('invalid_identity_token', 'Přihlášení přes poskytovatele se nepodařilo ověřit.');

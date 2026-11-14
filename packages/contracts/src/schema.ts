@@ -700,8 +700,8 @@ export interface paths {
         get: operations["me.name-forms.show"];
         /**
          * Opraví tvary jména, které navrhl model (#1060)
-         * @description Pošle všech šest hodnot (`short_name`, `initial`,
-         *     `genitive`, `dative`, `accusative`, `instrumental`). Neúplná nebo moc dlouhá hodnota je
+         * @description Pošle `short_name`, `initial` a `name_forms`
+         *     (`genitive`, `dative`, `accusative`, `instrumental`), tedy to, co vrací `GET` bez `name`. Neúplná nebo moc dlouhá hodnota je
          *     chyba ověření (422), hodnota s řídicím znakem odmítnutí `invalid_name_forms` a účet bez
          *     jména `name_required`. Opravu model už nepřepíše. Vrací aktuální tvary jako `GET /me/name-forms`.
          */
@@ -981,8 +981,8 @@ export interface paths {
         /**
          * Přihlášení či registrace (telefon s kódem z SMS, Apple, Google)
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
-         *     Nový uživatel může poslat rod (`gender`: `female`, `male`); bez něj ho doplní model na pozadí
-         *     (povinný bude s mobilní registrací, #1062). Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
+         *     Nový uživatel může poslat rod (`gender`: `female`, `male`); bez něj ho doplní model na pozadí.
+         *     Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
          *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
          *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
@@ -1644,16 +1644,19 @@ export interface components {
         };
         /**
          * NameFormsRequest
-         * @description Oprava pádů jména účtu v Nastavení (#1060): všech šest hodnot, ve stejném tvaru, v jakém je vrací
-         *     `GET /me/name-forms`. Tvar hlídá jen délku; úplnost a řídicí znaky posoudí akce ({@see NameForms::fromModel()}).
+         * @description Oprava pádů jména účtu v Nastavení (#1060): totéž, co vrací `GET /me/name-forms` bez `name`
+         *     (`short_name`, `initial`, `name_forms` se čtyřmi pády), takže načtené tvary jdou poslat zpět.
+         *     Tvar hlídá jen délku; úplnost a řídicí znaky posoudí akce ({@see NameForms::fromModel()}).
          */
         NameFormsRequest: {
             short_name: string;
             initial: string;
-            genitive: string;
-            dative: string;
-            accusative: string;
-            instrumental: string;
+            name_forms: {
+                genitive: string;
+                dative: string;
+                accusative: string;
+                instrumental: string;
+            };
         };
         /** OpenApprovalProposal */
         OpenApprovalProposal: components["schemas"]["OpenProposalBase"] & {

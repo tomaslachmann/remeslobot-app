@@ -9,7 +9,6 @@ use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\Terms\TermsConsent;
 use App\Domain\Users\Console\PruneSignInRecordsCommand;
 use App\Domain\Users\Console\RecordLegalTextsCommand;
-use App\Domain\Users\Gender\AccountGenderTrigger;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\LegalDocuments\PublishedTexts;
@@ -19,7 +18,6 @@ use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
 use App\Domain\Users\Methods\SignInMethods;
-use App\Domain\Users\Names\AccountNameFormsTrigger;
 use App\Domain\Users\Signatures\DeviceSignatures;
 use Illuminate\Support\ServiceProvider;
 
@@ -38,7 +36,7 @@ final class UsersServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(SignatureVerifier::class, DeviceSignatures::class);
-        $this->app->tag([AccountGenderTrigger::class, AccountNameFormsTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([AccountEnteredTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([PhoneMethod::class, AppleMethod::class, GoogleMethod::class], self::SIGN_IN_METHODS);
         SignInMethods::bind($this->app, self::SIGN_IN_METHODS);
 

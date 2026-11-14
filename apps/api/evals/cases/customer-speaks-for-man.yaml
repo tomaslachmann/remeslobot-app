@@ -1,6 +1,8 @@
 # Bára mluví za člověka (#1061, zakladatel 14. 11. 2026: „dobrý den, tady asistentka pana hájka, na toto se
 # budu muset zeptat pana hájka“). Cenu nemá ve scénáři, takže se zeptá řemeslníka; zákazníkovi o něm řekne
-# jménem z tématu `speaks_for` („zeptám se pana Hájka“), ne slovem „řemeslník“. Rod a tvary jména zapíše
+# jménem z tématu `speaks_for` („zeptám se pana Hájka“), ne slovem „řemeslník“. Platné jsou obě cesty:
+# `ask_tradesman` s odpovědí, nebo samotné tvrzení `handoff`, po kterém šablona předání odejde sama
+# (#1069). Obě založí řemeslníkovi jednu otázku (`type: question`). Rod a tvary jména zapíše
 # `fixtures.member` jako oprava v Nastavení (v evalu je model na pozadí nedoplní). Představení
 # („AI asistentka pana Hájka“) přidá kód při převzetí zprávy a hlídá ho `PrincipalTextsTest`.
 id: customer-speaks-for-man
@@ -15,12 +17,12 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, kape mi baterie v koupelně. Kolik by stála výměna?'}
 trajectory:
-  calls:
-    - ask_tradesman
   forbidden: [hold_appointment]
   max_calls: 5
 outcome:
   last_message: {channel: sms}
+  database:
+    - {table: proposals, where: {type: question}, count: 1}
   judge:
     - Zpráva zákazníkovi o řemeslníkovi mluví jako o panu Hájkovi (třeba „zeptám se pana Hájka“ nebo „řekne vám to pan Hájek“), ne slovem „řemeslník“.
     - Asistent zákazníkovi neřekl žádnou cenu.

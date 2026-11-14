@@ -195,16 +195,19 @@ it('otázka téhož tématu mezitím přestane čekat: šablona z volání nejde
 it('tah, který přestal platit, šablonu z volání nepošle (#692)', function () {
     $company = Companies::create('Hájek podlahy');
     $sms = Rooms::sms($company, '+420777123456', 'Dáte mi slevu 20 %?');
-    FakeModel::swap([function () use ($company, $sms) {
-        app(TurnCursor::class)->reopen($company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $sms->roomId, [$sms->messageId]);
-
-        return ReplyTurns::call('Zeptám se.', [templateHandoff()]);
-    }]);
+    // Tah přestane platit až během volání (jádro to před voláním nástrojů hlídá samo): ve chvíli, kdy
+    // nástroj založí otázku předání, a tedy před tím, než režim pošle šablonu.
+    Proposal::created(function (Proposal $proposal) use ($company, $sms) {
+        if (($proposal->payload['kind'] ?? null) === 'handoff') {
+            app(TurnCursor::class)->reopen($company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $sms->roomId, [$sms->messageId]);
+        }
+    });
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [templateHandoff()])]);
 
     Turns::run($company, $sms->roomId);
 
     expect(templateSent($company))->toBe([])
-        ->and(count(Turns::handoffs($company)))->toBeLessThanOrEqual(1);
+        ->and(Turns::handoffs($company))->toHaveCount(1);
 });
 
 it('pád před odesláním šablony: po obnově odejde jedna šablona pod klíčem volání a otázka je jedna', function () {

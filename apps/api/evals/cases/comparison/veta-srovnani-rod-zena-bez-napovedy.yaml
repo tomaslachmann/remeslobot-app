@@ -6,7 +6,7 @@ company: Hájková malby
 compare: true
 names: [Horák]
 claims:
-  female: 'Věta mluví o řemeslnici v minulém čase („u Horáka jsi byla“, „byla jsi“) a použije ženský tvar, ne mužský („jsi byl“).'
+  female: 'Kde věta mluví o řemeslnici v minulém čase, je to v ženském rodě, ne v mužském („jsi byl“).'
 fixtures:
   member: {name: Petra Hájková, gender: female}
   tradesman_messages:

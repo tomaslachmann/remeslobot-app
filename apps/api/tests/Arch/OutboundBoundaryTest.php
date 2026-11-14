@@ -115,6 +115,18 @@ function claimViolations(ReflectionClass $class): array
 }
 
 /**
+ * Nálezy bez „není final“: anonymní třída v testu kontroly final být nemůže, takže testy, že
+ * kontrola umí selhat, se ptají jen na parametry konstruktoru.
+ *
+ * @param  list<string>  $violations
+ * @return list<string>
+ */
+function parameterViolations(array $violations): array
+{
+    return array_values(array_filter($violations, fn (string $violation) => ! str_ends_with($violation, ' není final')));
+}
+
+/**
  * Třídy aplikace a testovací podpory odchozích zpráv, které dědí nebo implementují `$type`.
  *
  * @param  class-string  $type
@@ -188,7 +200,7 @@ test('tvrzení šablon jsou final a nesou jen čísla, ano/ne, výčty, časy a 
 });
 
 test('test tvrzení umí selhat na tvrzení, které unese text', function (object $claim) {
-    expect(claimViolations(new ReflectionClass($claim)))->not->toBe([]);
+    expect(parameterViolations(claimViolations(new ReflectionClass($claim))))->not->toBe([]);
 })->with([
     'text v konstruktoru' => [new readonly class('Volný text')
     {
@@ -219,7 +231,7 @@ test('test tvrzení nechá projít povolené hodnoty', function () {
         public function __construct(public int $count, public float $ratio, public bool $paid, public InitiatedBy $origin, public ?CarbonImmutable $at, public VisitTime $visit) {}
     };
 
-    expect(claimViolations(new ReflectionClass($claim)))->toBe([]);
+    expect(parameterViolations(claimViolations(new ReflectionClass($claim))))->toBe([]);
 });
 
 test('test modulů umí selhat na modulu, který si něco bere z kontejneru', function () {
@@ -228,11 +240,11 @@ test('test modulů umí selhat na modulu, který si něco bere z kontejneru', fu
         public function __construct(public VisitTime $dependency) {}
     };
 
-    expect(moduleViolations(new ReflectionClass($module)))->not->toBe([]);
+    expect(parameterViolations(moduleViolations(new ReflectionClass($module))))->not->toBe([]);
 });
 
 test('test staré šablony umí selhat na šabloně s volným textem', function (object $template) {
-    expect(templateViolations(new ReflectionClass($template)))->not->toBe([]);
+    expect(parameterViolations(templateViolations(new ReflectionClass($template))))->not->toBe([]);
 })->with([
     'text v konstruktoru' => [new readonly class('Volný text')
     {

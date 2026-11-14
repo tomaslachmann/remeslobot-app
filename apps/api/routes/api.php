@@ -22,6 +22,7 @@ use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
+use App\Http\Controllers\Phone\PhonePocController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
@@ -34,6 +35,15 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', HealthController::class)->name('health');
 // Před registrací, tedy bez přihlášení (#179).
 Route::get('/legal-documents', LegalDocumentsController::class)->name('legal-documents');
+
+// Spike #1006 (dočasné, do `main` nepatří): PoC hlasu volá naše nástroje. Jen místně (PhonePocController).
+Route::prefix('/internal/phone/calls')->group(function () {
+    Route::post('/', [PhonePocController::class, 'open'])->name('phone-poc.open');
+    Route::post('/{call}/utterances', [PhonePocController::class, 'heard'])->name('phone-poc.heard');
+    Route::post('/{call}/sentences', [PhonePocController::class, 'said'])->name('phone-poc.said');
+    Route::post('/{call}/tools/{name}', [PhonePocController::class, 'tool'])->name('phone-poc.tool');
+    Route::post('/{call}/end', [PhonePocController::class, 'end'])->name('phone-poc.end');
+});
 
 // Limity přihlášení běží před middlewarem `user`, tedy mimo transakci požadavku (#13).
 $methods = app(SignInMethods::class)->names();

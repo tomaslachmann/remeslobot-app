@@ -19,6 +19,7 @@ use App\Http\Controllers\Drawer\DrawerStepsController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
+use App\Http\Controllers\Me\NameFormsController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
@@ -46,6 +47,9 @@ Route::post('/me/identities/{method}', MyIdentityController::class)->whereIn('me
 Route::middleware('user')->group(function () {
     Route::delete('/auth/token', SignOutController::class)->name('auth.sign-out');
     Route::get('/me', MeController::class)->name('me');
+    // Jak se o uživateli mluví (#1060): pády jména navrhne model, řemeslník je opraví v Nastavení.
+    Route::get('/me/name-forms', [NameFormsController::class, 'show'])->name('me.name-forms.show');
+    Route::put('/me/name-forms', [NameFormsController::class, 'update'])->middleware('idempotent')->name('me.name-forms.update');
     // Otevření dokumentu k přečtení po registraci (#342), například informace o zpracování údajů.
     Route::post('/me/document-views', DocumentViewController::class)->middleware('idempotent')->name('me.document-views');
     Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->middleware('idempotent')->name('devices.update');

@@ -61,8 +61,12 @@ final readonly class MemoryAudience
      * potvrdil. Co si Bára všimla sama nebo ví ze seznámení, před zákazníkem nezazní (zakladatel
      * 10. 11. 2026: „Až po potvrzení“), stejně jako zvyky řemeslníka a paměť bez vazby.
      * Zákazník, o kterém se neví, kdo je (`null`: skryté číslo, místnost bez člověka), neslyší nic.
+     * O zakázkách `$withheldJobIds` neslyší nic, ani když se paměť týká i jeho: čekají na kontrolu
+     * řemeslníka a Bára na ně u zákazníka nenaváže (#738).
+     *
+     * @param  list<string>  $withheldJobIds
      */
-    public static function customer(?string $personId): self
+    public static function customer(?string $personId, array $withheldJobIds = []): self
     {
         if ($personId === null) {
             return self::none();
@@ -73,7 +77,8 @@ final readonly class MemoryAudience
             ->whereIn('origin', self::BEFORE_CUSTOMER)
             ->where(static fn (Builder $about) => $about
                 ->where('person_id', $personId)
-                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId))), customerId: $personId);
+                ->orWhereHas('job', static fn (Builder $jobs) => $jobs->where('customer_person_id', $personId)))
+            ->where(static fn (Builder $job) => $job->whereNull('job_id')->orWhereNotIn('job_id', $withheldJobIds)), customerId: $personId);
     }
 
     /**

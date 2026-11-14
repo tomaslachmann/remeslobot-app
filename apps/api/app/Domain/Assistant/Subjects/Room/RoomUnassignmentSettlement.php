@@ -13,15 +13,11 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Proposals\Actions\RaisedProposal;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Actions\SettleAssignmentReturn;
 use App\Domain\Rooms\Events\RoomUnassigned;
@@ -46,7 +42,8 @@ use Illuminate\Support\Facades\Log;
  *   přestane platit a Bára Janě odpoví znovu novým tahem jen nad tím, co v její místnosti zbylo;
  * - karty z vrácených zpráv Bára zavře, o tom, co s kartou, rozhoduje její modul, a v rozhovoru po
  *   nich zůstane krátká věta (Petrovi se případně zeptá znovu v jeho místnosti);
- * - „Poslat znovu?“ se zavře stejně, věta řekne, že zpráva možná odešla.
+ * - „Poslat znovu?“ se zavře stejně, věta řekne, že zpráva možná odešla;
+ * - poptávka, kterou tah nad vráceným vstupem založil, zůstane a řemeslník ji zkontroluje ({@see ReturnedEnquiries}, #738).
  *
  * Konzument logu, takže i po pádu workeru: stažení i věta mají klíč události, opakování nic nezdvojí.
  * Tah nad Janou se spouští jobem, který bez nezodpovězených vstupů nic neudělá.
@@ -57,12 +54,13 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         private TurnJournal $journal,
         private ReturnedTurns $turns,
         private Actions $actions,
-        private Proposals $proposals,
+        private RoomReturnNotice $notice,
         private AssistantPersonas $personas,
         private ProposalTypes $types,
         private WithdrawalQuestions $questions,
         private UndeliveredFollowUps $undelivered,
         private RestoredQuestions $restored,
+        private ReturnedEnquiries $enquiries,
     ) {}
 
     public function name(): string
@@ -112,6 +110,11 @@ final readonly class RoomUnassignmentSettlement implements Consumer
                 $this->undelivered->turnStopped($turn, $event->aggregateId);
                 $modes[$turn->mode->value] = $turn->mode;
             }
+        }
+
+        // Dřív než nový tah nad Janou: poptávku ze smíšeného tahu do kontroly nevidí.
+        foreach ($covering as $turn) {
+            $this->enquiries->review($event, $target, $turn);
         }
 
         $this->tell($event, $target, [[new CardsClosedNote, $cardsClosed - $questionsRestored], [new QuestionRestoredNote, $questionsRestored], ...$this->closeMessageCards($event, $target, $payload['message_ids'] ?? [])]);
@@ -208,8 +211,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
 
     /**
      * Věta od Báry v rozhovoru, ať řemeslník ví, proč karta zmizela: jedna na vrácení a druh. Klíč
-     * z události: opakování ji nezdvojí; nejde-li založit, konzument transakci vrátí a událost se
-     * zpracuje znovu.
+     * z události: opakování ji nezdvojí ({@see RoomReturnNotice}).
      *
      * @param  list<array{ClosingNote, int}>  $closed
      */
@@ -222,11 +224,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             $counts[$note->group()] = ($counts[$note->group()] ?? 0) + $count;
         }
         foreach (array_filter($counts) as $group => $count) {
-            $key = "room.unassigned:{$event->id}:notice:{$group}";
-            RaisedProposal::require(
-                $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $target, ['text' => $notes[$group]->sentence($this->personas->of($event->companyId), $count)], $key)),
-                "Zpráva řemeslníkovi po vrácení přiřazení ({$key})",
-            );
+            $this->notice->raise($event, $target, $notes[$group]->sentence($this->personas->of($event->companyId), $count), "room.unassigned:{$event->id}:notice:{$group}");
         }
     }
 }

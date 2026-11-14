@@ -17,6 +17,7 @@ use App\Domain\Users\Actions\AddVerifiedIdentity;
 use App\Domain\Users\Actions\RegisterUser;
 use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\DeviceInfo;
+use App\Domain\Users\Gender\AccountGender;
 use App\Domain\Users\Methods\SignInMethod;
 use App\Domain\Users\Methods\SignInMethods;
 use App\Domain\Users\Profile;
@@ -48,7 +49,7 @@ final readonly class SignIn
      *
      * @throws SignInRejected
      */
-    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, GivenConsents $consents, ?string $name = null): SignInResult
+    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, GivenConsents $consents, ?string $name = null, ?AccountGender $gender = null): SignInResult
     {
         $signInMethod = $this->methods->get($method);
 
@@ -56,7 +57,7 @@ final readonly class SignIn
         return $this->onceMore(fn (): SignInResult => $signInMethod->verify(
             $credentials,
             $origin,
-            fn (string $identifier): SignInResult => Transaction::run(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name)),
+            fn (string $identifier): SignInResult => Transaction::run(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name, $gender)),
         ));
     }
 
@@ -86,14 +87,14 @@ final readonly class SignIn
     }
 
     /** @throws SignInRejected */
-    private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, GivenConsents $consents, ?string $name): SignInResult
+    private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, GivenConsents $consents, ?string $name, ?AccountGender $gender): SignInResult
     {
         $existing = $this->find($method, $identifier);
         $userId = $existing ?? (string) Str::uuid7();
 
-        return UserContext::run($userId, function () use ($existing, $userId, $method, $identifier, $device, $consents, $name) {
+        return UserContext::run($userId, function () use ($existing, $userId, $method, $identifier, $device, $consents, $name, $gender) {
             if ($existing === null) {
-                $this->register($userId, $method->name(), $identifier, $consents, $name);
+                $this->register($userId, $method->name(), $identifier, $consents, $name, $gender);
             }
 
             return new SignInResult($this->tokens->issue($userId, $device), $userId, $existing === null, Profile::missing());
@@ -110,11 +111,13 @@ final readonly class SignIn
     }
 
     /** @throws SignInRejected */
-    private function register(string $userId, string $kind, string $identifier, GivenConsents $consents, ?string $name): void
+    private function register(string $userId, string $kind, string $identifier, GivenConsents $consents, ?string $name, ?AccountGender $gender): void
     {
         VerifiedIdentity::write($kind, $identifier, fn () => $this->succeeded(
-            $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name)),
+            $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name, $gender)),
         ));
+        // TODO(#1062): rod je podle zakladatele v registraci povinný; odmítnout registraci bez rodu (až po souhlasech),
+        // až ji mobil posílá. Do té doby ho bez rodu doplní model (FillAccountGender).
 
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
         // Zástupný název a slug do hotového onboardingu (#75), který název dodá (rozhodnutí v #13).

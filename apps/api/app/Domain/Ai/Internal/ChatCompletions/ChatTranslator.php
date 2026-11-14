@@ -13,6 +13,7 @@ use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolUse;
 
 /** Chat Completions pro Mistral; serverové nástroje a providerové tvary zůstávají zde. */
 final readonly class ChatTranslator implements Translator
@@ -41,6 +42,10 @@ final readonly class ChatTranslator implements Translator
                 'name' => $tool->name, 'description' => $tool->description,
                 'parameters' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'), 'strict' => $tool->strict,
             ]], $prompt->tools);
+            // Nástroje bez volání zůstanou v requestu kvůli historii a cache.
+            if ($prompt->toolUse === ToolUse::None) {
+                $body['tool_choice'] = 'none';
+            }
         }
         if ($prompt->outputSchema !== null) {
             $body['response_format'] = ['type' => 'json_schema', 'json_schema' => [

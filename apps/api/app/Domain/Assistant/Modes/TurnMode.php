@@ -143,6 +143,8 @@ interface TurnMode extends Named
      * ({@see TurnFinish::retry()}, #923): jádro ji pošle jako další zprávu tahu a odpověď, která
      * přijde, skončí zase tady; kolikrát vracet, hlídá modul podle {@see TurnEnd::$returned}. Nad pevný
      * strop jádra (`TurnLoop::MAX_RETURNED_ANSWERS`) jádro další pokus nepustí a tah skončí zálohou.
+     * Odpověď bez volání nástrojů smí místo toho chtít podle schématu nástroje na odpověď
+     * ({@see TurnFinish::answer()}, {@see answerTool()}): jádro ji vynutí nejvýš jednou za tah.
      * Po pádu se může zavolat znovu se stejným koncem, proto předává idempotentně (klíče z `TurnKey`).
      */
     public function finish(TurnEnd $end): TurnFinish;

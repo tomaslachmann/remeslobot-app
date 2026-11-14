@@ -12,7 +12,7 @@ const PROVIDER_KEYS = [
     'disable_parallel_tool_use', 'input_json_delta', 'tool_calls', 'function_call',
     'between_tools', 'json_schema', 'parallel_tool_calls', 'prompt_cache_key', 'max_output_tokens',
     'ephemeral', 'prompt_cache_retention', 'cache_creation',
-    'finish_reason', 'reasoning_effort', 'response_format', 'prompt_tokens', 'completion_tokens',
+    'finish_reason', 'tool_choice', 'reasoning_effort', 'response_format', 'prompt_tokens', 'completion_tokens',
 ];
 
 /** Kde smí být životnosti cache Anthropicu (5m, 1h) mimo jeho překladač, a proč (#754). */

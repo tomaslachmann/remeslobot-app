@@ -24,6 +24,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\ToolUse;
 
 /**
  * Překladač OpenAI Responses API (Azure OpenAI; Responses kvůli zpětnému posílání reasoning
@@ -33,7 +34,8 @@ use App\Domain\Ai\ToolResult;
  *
  * Pole `Promptu`: strict nástroj → `strict` (a vypnutá paralelní volání), schéma odpovědi →
  * `text.format`, přemýšlení a úsilí → `reasoning` ({@see ReasoningModes}), bez paralelních
- * volání → `parallel_tool_calls`, stabilní prefix → `prompt_cache_key`.
+ * volání → `parallel_tool_calls`, nástroje bez volání → `tool_choice: none`, stabilní prefix →
+ * `prompt_cache_key`.
  */
 final readonly class OpenAiTranslator implements Translator
 {
@@ -60,6 +62,8 @@ final readonly class OpenAiTranslator implements Translator
             'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),
             // Strict nástroj chce vypnutá paralelní volání (návrh §1.7).
             'parallel_tool_calls' => $prompt->tools === [] ? null : $prompt->parallelToolCalls && Tool::onlyStrict($prompt->tools) === [],
+            // Nástroje bez volání zůstanou v requestu kvůli historii a cache.
+            'tool_choice' => $prompt->tools !== [] && $prompt->toolUse === ToolUse::None ? 'none' : null,
             'text' => $prompt->outputSchema === null ? null : ['format' => [
                 'type' => 'json_schema',
                 'name' => $prompt->outputSchema->name,

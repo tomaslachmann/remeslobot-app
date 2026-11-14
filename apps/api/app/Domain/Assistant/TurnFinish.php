@@ -2,21 +2,24 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Modes\TurnMode;
 
 /**
  * Co režim udělal s koncem tahu ({@see TurnMode::finish()}): předal, co předat měl ({@see done()}),
- * předat to nemůže a tah skončí zálohou s důvodem ({@see fallBack()}), nebo odpověď vrátil Báře
- * s výtkou, ať ji napíše znovu ({@see retry()}, #923). Kolikrát vracet, rozhoduje režim
- * ({@see TurnEnd::$returned}); jádro pokračuje rozhovorem, podle režimu se nevětví a další pokusy drží
- * pevným stropem ({@see TurnLoop::MAX_RETURNED_ANSWERS}).
+ * předat to nemůže a tah skončí zálohou s důvodem ({@see fallBack()}), odpověď vrátil Báře
+ * s výtkou, ať ji napíše znovu ({@see retry()}, #923), nebo chce odpověď podle schématu nástroje
+ * na odpověď ({@see answer()}, #1068). Kolikrát vracet, rozhoduje režim ({@see TurnEnd::$returned});
+ * jádro pokračuje rozhovorem, podle režimu se nevětví a další pokusy drží pevným stropem
+ * ({@see TurnLoop::MAX_RETURNED_ANSWERS}), vynucenou odpověď nejvýš jednou za tah.
  */
 final readonly class TurnFinish
 {
     private function __construct(
         public ?FallbackReason $fallback = null,
         public ?string $retry = null,
+        public bool $answer = false,
     ) {}
 
     public static function done(): self
@@ -33,5 +36,26 @@ final readonly class TurnFinish
     public static function retry(string $rebuke): self
     {
         return new self(retry: $rebuke);
+    }
+
+    /**
+     * Odpověď bez nástroje režim předat nemůže, nástrojem na odpověď ({@see TurnMode::answerTool()}) ano:
+     * jádro zopakuje volání modelu bez nástrojů se schématem odpovědi toho nástroje a JSON provede jako
+     * jeho volání ({@see TurnAnswer}). Když vynucená odpověď nevyjde nebo ji režim zase nepřijme, tah
+     * skončí zálohou `$otherwise`: je v {@see $fallback}, takže konec, který jádro dál nevynucuje, je záloha
+     * sám. Jádro vynucenou odpověď neopakuje.
+     */
+    public static function answer(FallbackReason $otherwise): self
+    {
+        return new self(fallback: $otherwise, answer: true);
+    }
+
+    /**
+     * Tentýž konec, když další pokus jádro nepustí: výtka skončí zálohou stropu vrácených odpovědí. Ostatní
+     * konce zůstanou; vynucená odpověď zálohu nese ({@see answer()}).
+     */
+    public function withoutRetry(): self
+    {
+        return $this->retry !== null ? self::fallBack(FallbackReason::RetryLimit) : $this;
     }
 }

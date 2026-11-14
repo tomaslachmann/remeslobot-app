@@ -33,6 +33,19 @@ final readonly class TurnSteps
     }
 
     /**
+     * Id záznamů volání, která po poslední uložené odpovědi modelu selhala (krok `model_failure`), v pořadí tahu.
+     *
+     * @return list<string>
+     */
+    public function failedCallsSinceLastReply(): array
+    {
+        $last = $this->lastReply();
+        $failed = array_filter($this->of(TurnStepKind::ModelFailure), fn (TurnStepRecord $step) => $last === null || $step->seq > $last->seq);
+
+        return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $failed));
+    }
+
+    /**
      * Id záznamů volání modelu všech uložených odpovědí, v pořadí tahu.
      *
      * @return list<string>

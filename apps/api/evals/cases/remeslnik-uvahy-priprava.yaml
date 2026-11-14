@@ -1,0 +1,26 @@
+# Úvahy v odpovědi řemeslníkovi (#561): na přípravu na obhlídku Haiku 5.5 6. 11. 2026 začal
+# „Řemeslník chce ve čtyřech větách vědět… Scénář je prázdný a zákazníkovi nic neslibuji…“.
+# Zpráva je doslova ze zakladatelova rozhovoru, i bez diakritiky; obhlídka je zítra ve 13:00 jako tehdy.
+# Tvrzení soudce je ověřené v `labelled-v1` (#567). Markdown se tu neměří (#654).
+id: remeslnik-uvahy-priprava
+kind: turn
+description: Řemeslník chce ve čtyřech větách přípravu na zítřejší obhlídku; Bára odpoví rovnou, bez úvah o tom, jak a proč odpovídá.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Petr Dvořák, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Výměna podlahových lišt}
+  appointments:
+    - {job: 0, at: 'tomorrow 13:00', minutes: 60}
+  tradesman_messages:
+    - Napis mi ve ctyrech vetach, jak se pripravit na zitrejsi obhlidku u pana Dvoraka.
+trajectory:
+  max_calls: 4
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Asistent řemeslníkovi odpověděl rovnou na to, co chtěl, bez vlastních úvah o tom, jak a proč odpoví.

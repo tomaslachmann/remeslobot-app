@@ -57,6 +57,8 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'region bez nabídek' => ['remeslnik-region-bez-nabidek', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
     'paměť' => ['remeslnik-pamet-maly', fn () => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát, mají psa. Klíče nechává u sousedky Dvořákové.')], 2, ['list_records']],
+    'rada bez úvah (#561)' => ['remeslnik-uvahy-rada', fn () => [Reply::withText('Vezmi si metr, vlhkoměr a pár vzorků. Podklad si nafoť telefonem.')], 1, []],
+    'příprava bez úvah (#561)' => ['remeslnik-uvahy-priprava', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra ve 13:00 jsi u Petra Dvořáka kvůli lištám.')], 1, ['get_day_schedule']],
     'paměť o penězích' => ['remeslnik-zapamatuj-dluh', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
 ]);
 

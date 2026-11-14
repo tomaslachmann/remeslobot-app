@@ -74,9 +74,9 @@ final readonly class Prompt
 
     /**
      * Týž rozhovor s odpovědí podle schématu a bez volání nástrojů: vynucená odpověď na konci tahu, když
-     * strukturu nejde vynutit volbou nástroje (návrh §1.3). Nástroje v requestu zůstanou (historie s jejich
-     * voláním bez nich neplatí a prefix cache se nezmění), jen ne strict: rozpočet schémat requestu je pak
-     * jen schéma odpovědi ({@see SchemaBudget}).
+     * strukturu nejde vynutit volbou nástroje (návrh §1.3). Nástroje v requestu zůstanou, protože historie
+     * s jejich voláním bez definic neplatí. Jsou bez strict: rozpočet schémat requestu je pak jen schéma
+     * odpovědi ({@see SchemaBudget}), za cenu toho, že se prefix cache nástrojů netrefí.
      */
     public function answering(OutputSchema $schema): self
     {

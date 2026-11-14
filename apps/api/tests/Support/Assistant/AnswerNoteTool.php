@@ -16,7 +16,7 @@ use RuntimeException;
 /**
  * Nástroj na odpověď registrovaný jen v testu vynucené odpovědi (#1068): strict schéma s jedním textem,
  * zapamatuje si klíč a text každého spuštění. `$fails` = vrátí chybu (kontrola v nástroji neprošla),
- * `$crashes` nechá tolik dalších spuštění spadnout jako pád workeru.
+ * `$crashes` nechá tolik dalších spuštění spadnout jako pád workeru, `$endsTurn` tah ukončí.
  */
 final class AnswerNoteTool implements AnswerSchemaTool, Free
 {
@@ -29,11 +29,15 @@ final class AnswerNoteTool implements AnswerSchemaTool, Free
 
     public static int $crashes = 0;
 
+    /** Spuštění tah ukončí ({@see ToolOutcome::$endsTurn}). */
+    public static bool $endsTurn = false;
+
     public static function reset(): void
     {
         self::$runs = [];
         self::$fails = false;
         self::$crashes = 0;
+        self::$endsTurn = false;
     }
 
     public function name(): string
@@ -76,6 +80,6 @@ final class AnswerNoteTool implements AnswerSchemaTool, Free
             throw new RuntimeException('Worker spadl uprostřed odpovědi.');
         }
 
-        return self::$fails ? ToolOutcome::error('Odpověď neprošla kontrolou.') : new ToolOutcome('Odesláno.');
+        return self::$fails ? ToolOutcome::error('Odpověď neprošla kontrolou.') : new ToolOutcome('Odesláno.', endsTurn: self::$endsTurn);
     }
 }

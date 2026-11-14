@@ -18,8 +18,8 @@ use stdClass;
 
 /**
  * Pole requestu, která `Prompt` nese vedle systému a zpráv: nástroje, limit tokenů, schéma
- * odpovědi, úsilí, přemýšlení, paralelní volání, stabilní prefix a smí-li model nástroje volat. Jediné místo, kde se jejich
- * kanonický tvar čte: kanonický záznam ({@see Codec}) i eval případ z YAML.
+ * odpovědi, úsilí, přemýšlení, paralelní volání, stabilní prefix a smí-li model nástroje volat.
+ * Jediné místo, kde se jejich kanonický tvar čte: kanonický záznam ({@see Codec}) i eval případ z YAML.
  */
 final readonly class PromptFields
 {

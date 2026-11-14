@@ -30,8 +30,8 @@ use App\Domain\Ai\ToolUse;
  *
  * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,
  * přemýšlení → `thinking` podle modelu ({@see ThinkingModes}), bez paralelních volání →
- * `tool_choice.disable_parallel_tool_use`, nástroje bez volání → `tool_choice: none`, stabilní prefix → `cache_control` s životností
- * segmentu (krátká cache, nebo hodinová u vrstvy 4).
+ * `tool_choice.disable_parallel_tool_use`, nástroje bez volání → `tool_choice: none`, stabilní
+ * prefix → `cache_control` s životností segmentu (krátká cache, nebo hodinová u vrstvy 4).
  */
 final readonly class AnthropicTranslator implements Translator
 {

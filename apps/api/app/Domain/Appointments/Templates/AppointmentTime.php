@@ -23,7 +23,7 @@ final readonly class AppointmentTime implements TemplateClaim
      */
     public static function in(Timezone $timezone, CarbonImmutable $startsAt, ?CarbonImmutable $confirmBy = null): self
     {
-        return new self($startsAt->setTimezone($timezone->name), $confirmBy);
+        return new self($startsAt->setTimezone($timezone->name), $confirmBy?->setTimezone($timezone->name));
     }
 
     /** Pásmo firmy, ve kterém tvrzení čas nese. */

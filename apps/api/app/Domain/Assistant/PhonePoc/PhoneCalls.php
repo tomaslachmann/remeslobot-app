@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\PhonePoc;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\ToolCalls;
@@ -13,11 +12,9 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Rooms\Channels\Phone\PhoneChannel;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Phone\RecordSpokenReply;
@@ -30,9 +27,10 @@ use RuntimeException;
 /**
  * Spike #1006 (dočasné, do `main` nepatří): hovor, ve kterém přemýšlí model hlasové vrstvy (Realtime)
  * a naše nástroje volá přes backend. Brána nástrojů i nástroje potřebují tah, proto každá promluva
- * volajícího založí záznam tahu režimu `customer` nad místností volajícího, bez volání modelu. Volání
+ * volajícího založí záznam tahu nad místností volajícího, bez volání modelu. Volání
  * nástroje pak jde stejným kódem jako ve výloze ({@see ToolCalls::run()}): brána, rozhodnutí, akce pod
- * stropem verdiktu, kroky v deníku tahu a strop volání režimu na promluvu.
+ * stropem verdiktu, kroky v deníku tahu a strop volání režimu na promluvu. Režim, subjekt a kanál jsou
+ * z konfigurace ({@see PhonePocSettings}).
  *
  * Firma je z konfigurace endpointu a zákazník z místnosti volajícího (číslo z hovoru přes
  * {@see Inbox::receive()}), nikdy z argumentů modelu.
@@ -66,11 +64,11 @@ final readonly class PhoneCalls
     public function open(string $companyId, string $callId, ?string $from): array
     {
         $received = $this->receive($companyId, $callId, 0, self::CALL_STARTED, $from);
-        $this->remember($callId, ['room_id' => $received->roomId, 'person_id' => $received->senderPersonId, 'from' => $from]);
+        Cache::put(self::key($callId), ['room_id' => $received->roomId, 'from' => $from], now()->addHours(self::STATE_HOURS));
         $turn = $this->next($companyId, (string) $received->roomId, (string) $received->messageId);
-        $inputs = new TurnInputs([new TurnInput($turn->lastInputId, (new PhoneChannel)->name(), self::CALL_STARTED, CarbonImmutable::now())], $received->senderPersonId);
+        $inputs = new TurnInputs([new TurnInput($turn->lastInputId, $this->settings()->channel, self::CALL_STARTED, CarbonImmutable::now())], $received->senderPersonId);
 
-        return ['room_id' => $turn->subjectId, ...$this->brief->of($turn, $this->subjects->get(RoomTurnSubject::NAME), $inputs)];
+        return ['room_id' => $turn->subjectId, ...$this->brief->of($turn, $this->subjects->get($this->settings()->subject), $inputs, $this->settings())];
     }
 
     /** Promluva volajícího: zpráva kanálu `phone` v jeho místnosti a nový tah nad ní. */
@@ -92,11 +90,12 @@ final readonly class PhoneCalls
     {
         $turn = $this->running($companyId, $callId);
 
-        if (! $this->brief->offered($name)) {
+        if (! $this->settings()->offers($name)) {
             return ['text' => "Nástroj {$name} v hovoru nemáš. Pokračuj bez něj.", 'is_error' => true, 'decision' => null, 'turn_id' => $turn->id];
         }
         // „Krok“ v klíči idempotence: pořadí kroku, který rozhodnutí brány dostane.
-        $replySeq = 1 + (int) CompanyContext::run($companyId, fn () => TurnStepRecord::query()->where('turn_id', $turn->id)->max('seq'));
+        $lastSeq = CompanyContext::run($companyId, fn () => TurnStepRecord::query()->where('turn_id', $turn->id)->max('seq'));
+        $replySeq = (is_int($lastSeq) ? $lastSeq : 0) + 1;
         [$results] = $this->calls->run($turn, $this->modes->of($turn->mode), $replySeq, [new ToolCall($toolCallId, $name, $inputJson)], $this->journal->steps($turn));
 
         return [
@@ -111,17 +110,19 @@ final readonly class PhoneCalls
     public function said(string $companyId, string $callId, int $seq, string $text): string
     {
         $turn = $this->running($companyId, $callId);
-        $result = $this->actions->run(Actor::system($companyId), new RecordSpokenReply($turn->subjectId, $turn->lastInputId, $text, "call:{$callId}:said:{$seq}"));
+        $result = $this->actions->run(Actor::system($companyId), new RecordSpokenReply($turn->subjectId, $turn->lastInputId, $text, "call:{$callId}:said:{$seq}", $this->settings()->channel));
 
-        return $result->ok() ? (string) $result->data['message_id'] : throw new RuntimeException("Větu hovoru se nepodařilo zapsat: {$result->reason}");
+        $messageId = $result->data['message_id'] ?? null;
+
+        return $result->ok() && is_string($messageId) ? $messageId : throw new RuntimeException("Větu hovoru se nepodařilo zapsat: {$result->reason}");
     }
 
     public function end(string $companyId, string $callId): void
     {
-        $state = Cache::get(self::key($callId));
+        $state = $this->find($callId);
 
-        if (is_array($state)) {
-            $this->finishRunning($companyId, (string) $state['room_id']);
+        if ($state !== null) {
+            $this->finishRunning($companyId, $state['room_id']);
             Cache::forget(self::key($callId));
         }
     }
@@ -129,7 +130,7 @@ final readonly class PhoneCalls
     private function receive(string $companyId, string $callId, int $seq, string $text, ?string $from): ReceivedMessage
     {
         $received = $this->inbox->receive($companyId, new IncomingMessage(
-            channel: (new PhoneChannel)->name(),
+            channel: $this->settings()->channel,
             provider: self::PROVIDER,
             providerMessageId: "{$callId}:{$seq}",
             body: $text,
@@ -145,13 +146,13 @@ final readonly class PhoneCalls
     {
         $previous = $this->finishRunning($companyId, $roomId);
 
-        return $this->journal->start($companyId, AssistantMode::Customer, RoomTurnSubject::NAME, $roomId, $previous?->lastInputId, $inputId, $this->context->agentVersion(AssistantMode::Customer))
+        return $this->journal->start($companyId, $this->settings()->mode, $this->settings()->subject, $roomId, $previous?->lastInputId, $inputId, $this->context->agentVersion($this->settings()->mode))
             ?? throw new RuntimeException("V místnosti {$roomId} mezitím začal jiný tah.");
     }
 
     private function finishRunning(string $companyId, string $roomId): ?AssistantTurn
     {
-        $running = $this->journal->running($companyId, RoomTurnSubject::NAME, $roomId);
+        $running = $this->journal->running($companyId, $this->settings()->subject, $roomId);
 
         if ($running !== null) {
             $this->journal->finish($running, TurnState::Done);
@@ -162,26 +163,33 @@ final readonly class PhoneCalls
 
     private function running(string $companyId, string $callId): AssistantTurn
     {
-        return $this->journal->running($companyId, RoomTurnSubject::NAME, $this->state($callId)['room_id'])
+        return $this->journal->running($companyId, $this->settings()->subject, $this->state($callId)['room_id'])
             ?? throw new RuntimeException("Hovor {$callId} nemá běžící tah.");
     }
 
     /**
-     * @return array{room_id: string, person_id: ?string, from: ?string}
+     * @return array{room_id: string, from: ?string}
      */
     private function state(string $callId): array
     {
-        $state = Cache::get(self::key($callId));
-
-        return is_array($state) ? $state : throw new RuntimeException("Hovor {$callId} nezačal přes /calls.");
+        return $this->find($callId) ?? throw new RuntimeException("Hovor {$callId} nezačal přes /calls.");
     }
 
     /**
-     * @param  array{room_id: ?string, person_id: ?string, from: ?string}  $state
+     * @return array{room_id: string, from: ?string}|null
      */
-    private function remember(string $callId, array $state): void
+    private function find(string $callId): ?array
     {
-        Cache::put(self::key($callId), $state, now()->addHours(self::STATE_HOURS));
+        $state = Cache::get(self::key($callId));
+        $room = is_array($state) ? ($state['room_id'] ?? null) : null;
+        $from = is_array($state) ? ($state['from'] ?? null) : null;
+
+        return is_string($room) ? ['room_id' => $room, 'from' => is_string($from) ? $from : null] : null;
+    }
+
+    private function settings(): PhonePocSettings
+    {
+        return PhonePocSettings::fromConfig();
     }
 
     private static function key(string $callId): string

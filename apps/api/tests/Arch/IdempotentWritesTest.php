@@ -25,6 +25,12 @@ const KEYLESS_WRITES = [
     'POST api/companies/{company}/dictations/{dictation}/windows' => 'Okno diktátu posílá gateway (#108): klíčem je `seq` okna, opakované nebo starší okno se zahodí a vrátí platný stav.',
     'POST api/companies/{company}/dictations/{dictation}/finish' => 'Konec diktátu posílá gateway (#108): opakovaný konec už skončený diktát nezmění a vrátí, jak skončil.',
     'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUID) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
+    // Spike #1006 (dočasné, do `main` nepatří): volá hlasová vrstva PoC, ne mobil; klíčem je `call_id` se `seq`, u nástroje `tool_call_id`.
+    'POST api/internal/phone/calls' => 'Spike #1006: začátek hovoru od hlasové vrstvy, klíčem je call_id.',
+    'POST api/internal/phone/calls/{call}/utterances' => 'Spike #1006: promluva volajícího, klíčem je call_id a seq (ID zprávy u poskytovatele).',
+    'POST api/internal/phone/calls/{call}/sentences' => 'Spike #1006: věta Báry, klíčem je call_id a seq.',
+    'POST api/internal/phone/calls/{call}/tools/{name}' => 'Spike #1006: volání nástroje, klíč idempotence je z tahu a kroku jako ve výloze.',
+    'POST api/internal/phone/calls/{call}/end' => 'Spike #1006: konec hovoru, opakování už ukončený tah nezmění.',
 ];
 
 /**

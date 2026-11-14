@@ -6,6 +6,8 @@
 >
 > Rozdělení do fází, pořadí a odhady navrhl manažer (Fable, 5. 11. 2026) a zakladatel plán přijal jako základ („Beru (Recommended)“, 5. 11. 2026). Co zakladatel rozhodl, je citované doslova; co plán ještě potřebuje rozhodnout, je v oddílu „Otevřené otázky“.
 
+> **Přeskládání 14. 11. 2026.** Zakladatel, doslova: „Podle mě mobil a sms mají mít vlastní fázi“ a „Až budeme mít báru celou hotovou, poc máme, že funguje, tak nejdřív doděláme systém a to je pak jen integrace“. Výběrem: SMS „Hned po serveru, před telefonem“, termíny „SMS týden, generálka kratší“, pořadí „Ano, takhle“. Systém je ve fázích 2–14, pak server a e-mail (15), SMS (16), mobil (17), telefon (18) a generálka se startem (19). Bývalé fáze 13–17 jsou teď 10–14.
+
 ## Stav k 5. 11. 2026: co jde vyzkoušet a co ne
 
 Sloučeno je hodně (136 PR za pět dní), ale v telefonu si zakladatel vyzkouší jen přihlášení SMS kódem (kód se čte z logu), souhlasy, dokumenty, odhlášení a Storybook. Po přihlášení je domovská obrazovka jen pahýl („rozhovor a návrhy přijdou s #171“). Obrazovka místnosti (#183) existuje, ale nic do ní nevede.
@@ -184,43 +186,7 @@ Zbývá:
 
 **Hotovo když:** smyčka B je celá: řeč → faktura → platba → upomínka → samostatnost.
 
-## Fáze 10 · Server: Bára na VPS, SMS a e-mail doopravdy · do 29. 1. 2027
-
-**Co si vyzkoušíš (skutečný iPhone, server na VPS):** Aplikace na tvém iPhonu míří na server v EU. Z vlastního telefonu pošleš SMS na Bářino číslo: Bára odpoví SMS a v místnosti vidíš kanál SMS. Napíšeš e-mail na adresu parťáka: Bára odpoví e-mailem a vrácený e-mail ti ohlásí. V noci se udělá záloha a obnova se otestuje. Když spadne konzument, přijde alarm.
-
-**Tickety (pořadí):** #329 server, nasazení, zálohy → #330 monitoring → #169 upozornění na odstavené konzumenty; #241 SMS příchozí → #243 odesílání a doručenky; #242 e-mail adresa a příjem → #244 odesílání a vrácené; #129 nahraná data Bedrock a Azure (ruční, kandidát na škrt); #163 texty souhlasů (právník). Souhrnné: #37, #38. Ruční: #490 SES.
-
-**Odladění:** první provoz mimo Mac: latence z EU, worker pod supervisorem, cron okno ClamAV. Model stejný, evaly jen kouřové po nasazení (do 1 USD). Chyby v logice čekáme u doručenek SMS, u „příště pište sem“ a u retence logu.
-
-**Ručně zakladatel:** VPS podle komentářů v #119 (Hetzner nebo OVH, Frankfurt či Paříž), tajemství na server, DNS pro `remeslobot.cz`, SES ve Frankfurtu (#490), Telnyx číslo z #17 aktivní; právník k #163.
-
-**Hotovo když:** SMS a e-mail projdou doopravdy z cizího telefonu a aplikace běží proti VPS.
-
-## Fáze 11 · Telefon I: Bára zvedne nepřijatý hovor · do 5. 2. 2027
-
-**Co si vyzkoušíš (lokálně přes tunel, skutečné číslo):** Z jiného telefonu zavoláš na Bářino číslo a nikdo to nevezme. Bára hovor převezme: „Dobrý den, tady Bára, AI asistentka podlaháře Franty, hovor se nahrává. Franta je na montáži, co potřebujete?“ Řekneš adresu a číslo s pauzami; Bára tě neutne a na konci zopakuje, co si zapsala. Když zavoláš ze skrytého čísla, Bára se zeptá, pak navrhne přiřazení.
-
-**Tickety (pořadí):** #18 spike (zakladatel s agentem, měření b–i) → #250 Telnyx Call Control → #252 automat hovoru a syntéza → #253 kontrakt s Laravelem → #255 režim phone → #256 úvodní věta a čísla.
-
-**Odladění:** týden měření: endpointing v češtině, ozvěna, PCMA vs. L16, čtení čísel. Útrata: Telnyx minuty a přepis (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv a u invariantu odchozí zprávy v hovoru (`control`).
-
-**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami; rozhodnutí z výsledku #18 (varianta K3 d, nebo záloha LiveKit; tím se otevřou #250–#254 z `needs-info`).
-
-**Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky z #18 jsou zapsané.
-
-## Fáze 12 · Telefon II: vzkaz, přepojení a přesměrování · do 12. 2. 2027
-
-**Co si vyzkoušíš:** Po hovoru přijde na telefon vzkaz: kdo, co, kdy, s nahrávkou a extrakcí; ty ťukneš a Bára zákazníkovi potvrdí termín. Bára tě přepojí na hovor, když řekneš, a smyčka přesměrování se nezacyklí. V aplikaci projdeš průvodce přesměrováním: vybereš operátora, Bára ti nadiktuje kód a ověřovacím hovorem zkontroluje, že to funguje. Minuty hovoru se počítají.
-
-**Tickety (pořadí):** #257 vzkaz a extrakce → #258 spojená promluva a minuty → #254 zálohy a ověření na VPS → #331 Telnyx a voice na serveru → #511 latence z EU; #491 přesměrování operátoři → #492 mobil průvodce. Souhrnné: #45, #78, #119, #120.
-
-**Odladění:** latence z EU (#511) proti cíli 1,5 s; eval vzkazu (do 3 USD); minuty 10–20 €. Chyby v logice čekáme u extrakce vzkazu (karanténa) a u minut z `/end`.
-
-**Ručně zakladatel:** přesměrování u vlastního operátora s kódem z #19; služba voice na VPS (#331).
-
-**Hotovo když:** nepřijatý hovor z cizího telefonu skončí vzkazem na tvém iPhonu a potvrzením termínu zákazníkovi, se serverem na VPS.
-
-## Fáze 13 · Seznámení za deset minut · do 19. 2. 2027
+## Fáze 10 · Seznámení za deset minut · do 29. 1. 2027
 
 **Co si vyzkoušíš:** Smažeš aplikaci, nainstaluješ ji a zaregistruješ se. Bára se představí, nabídneš jí jméno a hlas, zadáš IČO a vidíš firmu z ARES. Vyfotíš starou fakturu a Bára z ní navrhne ceník. Řekneš obor a region, Bára si připraví otázky pro zákazníky. „Co máš teď rozdělaného?“: nadiktuješ tři zakázky. Bára ti dá odkaz na výlohu a nabídne první skutečně odeslanou věc. Celé to trvá asi deset minut. Druhý den ráno přijde první přehled. Napíšeš „do pátku nejsem“ a zákazníkům Bára nabízí časy až po návratu. Jméno parťáka je všude to tvoje, ne „Bára“.
 
@@ -232,7 +198,7 @@ Zbývá:
 
 **Hotovo když:** seznámení projde do 10 minut na skutečném telefonu a první ráno přijde přehled.
 
-## Fáze 14 · Šuplík a účtenky · do 26. 2. 2027
+## Fáze 11 · Šuplík a účtenky · do 5. 2. 2027
 
 **Co si vyzkoušíš:** Z hlavičky rozhovoru otevřeš šuplík: poslední dny po větě a devět přihrádek v pevném pořadí. V Lidech najdeš Horákovou a její místnost; v Zakázkách stav a kapitoly; ve Dnech včerejšek jako osu; v „Co udělala Bára“ krok, který vrátíš. Doklady, Peníze, Ceník a Dohody v pěti oddílech. Zeptáš se „Co mi dluží Novák?“ a dostaneš záznamy, ne větu. Vyfotíš účtenku z Hornbachu: Bára ji přečte, přiřadí k zakázce a nabídne přeúčtování do faktury. „Odnes si všechno“ ti dá balík.
 
@@ -244,7 +210,7 @@ Zbývá:
 
 **Hotovo když:** smyčka C projde: otázka → záznamy; šuplík má všech devět přihrádek.
 
-## Fáze 15 · Paměť, zápisník, sdílení a porada s důkazem · do 5. 3. 2027
+## Fáze 12 · Paměť, zápisník, sdílení a porada s důkazem · do 12. 2. 2027
 
 **Co si vyzkoušíš:** Řekneš Báře „Horáková chce vždycky SMS, ne mail“ a příště to platí; v šuplíku vidíš, co si Bára zapamatovala, opravíš to, nebo necháš zapomenout. „Kup 40 m lišt“ jde do nákupu, „připomeň mi v pátek Nováka“ do připomínek. Ze Zpráv sdílíš SMS od zákazníka do Báry a ona ji přiřadí. Foťák v liště. Po týdnu Bára na poradě navrhne: „Termíny u Nováka jsi mi potvrdil pětkrát beze změny, mám je domlouvat sama?“ a z opakování navrhne dohodu.
 
@@ -256,7 +222,7 @@ Zbývá:
 
 **Hotovo když:** paměť, zápisník i sdílení projdou a porada navrhne samostatnost s důkazem.
 
-## Fáze 16 · Kalendář, kontakty a účet · do 12. 3. 2027
+## Fáze 13 · Kalendář, kontakty a účet · do 19. 2. 2027
 
 **Co si vyzkoušíš:** Propojíš Google kalendář: soukromá událost se zákazníkům ukáže jen jako obsazeno a domluvený termín se ti v Googlu objeví. Povolíš kontakty: Bára pozná, kdo je pracovní, soukromý nebo „nevím“, a soukromým nikdy neodpoví; dva záznamy téhož člověka sloučíš. V účtu vidíš tarif, zkušební dobu a útratu.
 
@@ -268,7 +234,7 @@ Zbývá:
 
 **Hotovo když:** termín z Báry je v Google kalendáři a soukromý kontakt nedostane odpověď.
 
-## Fáze 17 · Předplatné k zapnutí, výmaz, účetní balík · do 19. 3. 2027
+## Fáze 14 · Předplatné k zapnutí, výmaz, účetní balík · do 26. 2. 2027
 
 **Co si vyzkoušíš:** V účtu je předplatné připravené, ale vypnuté přepínačem; s falešným adaptérem projdeš neprošlou platbu → úsporný režim → návrat po zaplacení. Smažeš testovací účet. Zákazník požádá o výmaz: zmizí on i komunikace, doklady zůstanou s omezeným zpracováním. Účetní dostane měsíční balík. Apple kalendář, pokud zůstal v rozsahu.
 
@@ -280,9 +246,68 @@ Zbývá:
 
 **Hotovo když:** systém je „ready na zapnutí“ předplatného (zakladatel 3. 11.) a výmaz projde.
 
-## Fáze 18 · Generálka pilotu · do 26. 3. 2027
+## Fáze 15 · Server: Bára na VPS a e-mail doopravdy · do 5. 3. 2027
 
-**Co si vyzkoušíš:** Celý týden používáš Báru jako řemeslník, s tchánem jako zákazníkem: výloha, SMS, hovor, faktura, platba, večerní uzávěrka. S velkým písmem a čtečkou. Na Androidu totéž. Simulace 90 dní s nahraným modelem říká, kolik oznámení by Bára poslala. Záloha serveru se obnoví.
+**Co si vyzkoušíš (skutečný iPhone, server na VPS):** Aplikace na tvém iPhonu míří na server v EU. Napíšeš e-mail na adresu parťáka: Bára odpoví e-mailem a vrácený e-mail ti ohlásí. V noci se udělá záloha a obnova se otestuje. Když spadne konzument, přijde alarm.
+
+**Tickety (pořadí):** #329 server, nasazení, zálohy → #330 monitoring → #169 upozornění na odstavené konzumenty; #242 e-mail adresa a příjem → #244 odesílání a vrácené; #129 nahraná data Bedrock a Azure (ruční, kandidát na škrt); #163 texty souhlasů (právník). Souhrnné: #38. Ruční: #490 SES.
+
+**Odladění:** první provoz mimo Mac: latence z EU, worker pod supervisorem, cron okno ClamAV. Model stejný, evaly jen kouřové po nasazení (do 1 USD). Chyby v logice čekáme u „příště pište sem“ a u retence logu.
+
+**Ručně zakladatel:** VPS podle komentářů v #119 (Hetzner nebo OVH, Frankfurt či Paříž), tajemství na server, DNS pro `remeslobot.cz`, SES ve Frankfurtu (#490), Telnyx číslo z #17 aktivní; právník k #163.
+
+**Hotovo když:** e-mail projde doopravdy z cizího telefonu a aplikace běží proti VPS.
+
+SMS má od 14. 11. 2026 vlastní fázi 16.
+
+## Fáze 16 · SMS doopravdy · do 12. 3. 2027
+
+**Co si vyzkoušíš (server na VPS, číslo Vonage):** Z vlastního telefonu pošleš SMS na Bářino číslo: Bára odpoví SMS a v místnosti vidíš kanál SMS. Doručenka se ukáže u zprávy; když SMS nedorazí, víš to.
+
+**Tickety:** #17 spike (Vonage hlas a SMS na jednom čísle) → #1033 konfigurace a číslo → #241 příchozí → #243 odeslání → #1034 doručenky → #1037 odpověď na číslo zákazníka → #1035 délka a cena na firmu → #1036 pokyny kanálu a evaly → #1039 ověření se skutečným číslem. Souhrnné: #37.
+
+**Odladění:** evaly pokynů kanálu (délka, kódování); útrata SMS podle ceníku Vonage. Chyby v logice čekáme u doručenek a u dlouhých zpráv.
+
+**Hotovo když:** SMS z cizího telefonu projde tam i zpět přes server na VPS.
+
+## Fáze 17 · Mobil: dopojení aplikace · do 19. 3. 2027
+
+Zakladatel 14. 11. 2026, doslova: „Až budeme mít báru celou hotovou, poc máme, že funguje, tak nejdřív doděláme systém a to je pak jen integrace“. Mobilní tickety ze všech fází jsou proto tady; smíšené souhrnné tickety (#33, #43, #61) zůstaly ve fázi své funkce.
+
+**Co si vyzkoušíš (iPhone proti VPS):** Všechno, co fáze 2–14 postavily na serveru, uděláš v aplikaci: místnost a psaní, kalendář a jeho detail, návrhy s Potvrdit, Face ID, sdílení, kontakty, oznámení s akcemi.
+
+**Tickety:** seznam v Projectu (pole `Fáze` = 17); orchestrátor mobilu je řadí podle závislostí.
+
+**Hotovo když:** scénáře fází 2–14 projdou v aplikaci na iPhonu.
+
+## Fáze 18 · Telefon: Bára zvedne hovor, vzkaz a přesměrování · do 26. 3. 2027
+
+**Co si vyzkoušíš (lokálně přes tunel, skutečné číslo):** Z jiného telefonu zavoláš na Bářino číslo a nikdo to nevezme. Bára hovor převezme: „Dobrý den, tady Bára, AI asistentka podlaháře Franty, hovor se nahrává. Franta je na montáži, co potřebujete?“ Řekneš adresu a číslo s pauzami; Bára tě neutne a na konci zopakuje, co si zapsala. Když zavoláš ze skrytého čísla, Bára se zeptá, pak navrhne přiřazení.
+
+**Tickety (pořadí):** #18 spike (zakladatel s agentem, měření b–i) → #250 Telnyx Call Control → #252 automat hovoru a syntéza → #253 kontrakt s Laravelem → #255 režim phone → #256 úvodní věta a čísla.
+
+**Odladění:** týden měření: endpointing v češtině, ozvěna, PCMA vs. L16, čtení čísel. Útrata: Telnyx minuty a přepis (10–20 €), model do 3 USD. Chyby v logice čekáme u utnutých promluv a u invariantu odchozí zprávy v hovoru (`control`).
+
+**Ručně zakladatel:** tunel na Mac, 20 zkušebních hovorů s pauzami; rozhodnutí z výsledku #18 (varianta K3 d, nebo záloha LiveKit; tím se otevřou #250–#254 z `needs-info`).
+
+**Hotovo když:** nepřijatý hovor projde přes Báru a skončí záznamem; metriky z #18 jsou zapsané.
+
+### Druhá polovina týdne: vzkaz, přepojení a přesměrování
+**Co si vyzkoušíš:** Po hovoru přijde na telefon vzkaz: kdo, co, kdy, s nahrávkou a extrakcí; ty ťukneš a Bára zákazníkovi potvrdí termín. Bára tě přepojí na hovor, když řekneš, a smyčka přesměrování se nezacyklí. V aplikaci projdeš průvodce přesměrováním: vybereš operátora, Bára ti nadiktuje kód a ověřovacím hovorem zkontroluje, že to funguje. Minuty hovoru se počítají.
+
+**Tickety (pořadí):** #257 vzkaz a extrakce → #258 spojená promluva a minuty → #254 zálohy a ověření na VPS → #331 Telnyx a voice na serveru → #511 latence z EU; #491 přesměrování operátoři → #492 mobil průvodce. Souhrnné: #45, #78, #119, #120.
+
+**Odladění:** latence z EU (#511) proti cíli 1,5 s; eval vzkazu (do 3 USD); minuty 10–20 €. Chyby v logice čekáme u extrakce vzkazu (karanténa) a u minut z `/end`.
+
+**Ručně zakladatel:** přesměrování u vlastního operátora s kódem z #19; služba voice na VPS (#331).
+
+**Hotovo když:** nepřijatý hovor z cizího telefonu skončí vzkazem na tvém iPhonu a potvrzením termínu zákazníkovi, se serverem na VPS.
+
+Telefon I a II jsou od 14. 11. 2026 jedna fáze (rozhodnutí zakladatele: „SMS týden, generálka kratší“). Tickety v Projectu jsou ve fázi 18.
+
+## Fáze 19 · Generálka a start pilotu · do 31. 3. 2027
+
+**Co si vyzkoušíš:** Pár dní používáš Báru jako řemeslník, s tchánem jako zákazníkem: výloha, SMS, hovor, faktura, platba, večerní uzávěrka. S velkým písmem a čtečkou. Na Androidu totéž. Simulace 90 dní s nahraným modelem říká, kolik oznámení by Bára poslala. Záloha serveru se obnoví.
 
 **Tickety:** #83 chybové stavy, #86 velké písmo a čtečka, #249 simulace ticha a gate, #114 noční konsolidace („až nakonec“), #137 kontaktní osoba („až nakonec“). Souhrnné: #198. Zbytek týdne jen opravy.
 
@@ -292,8 +317,7 @@ Zbývá:
 
 **Hotovo když:** týden bez blokujících chyb; gate ticha zelený; tchán má aplikaci v telefonu.
 
-## Fáze 19 · Start pilotu · 31. 3. 2027
-
+### Start pilotu 1. 4. 2027
 Bez nových ticketů. Tchán a prvních platících z jeho sítě: seznámení na jejich telefonech, přesměrování u jejich operátorů, výloha s jejich jménem. Zakladatel fakturuje ručně fakturou z Remeslobotu (spec #1, 156). Metriky z vize 12 se začínají měřit od prvního dne (minuty hlasu, medián odpovědi, podíl rozhodnutí z oznámení, podíl schválených návrhů beze změny).
 
 ## Mimo fáze

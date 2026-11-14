@@ -65,18 +65,18 @@ it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, laten
         ->and(ModelCallRecords::retentionSeconds())->toBe(7 * 24 * 3600);
 });
 
-it('počítá zápis do krátké a hodinové cache každý svou cenou (usage z dokumentace)', function () {
+it('počítá zápis do krátké a dlouhé cache každý svou cenou (usage z dokumentace)', function () {
     $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
-    // Usage z dokumentace Anthropicu k hodinové cache: 5m a 1h zápis zvlášť.
-    FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 2048, outputTokens: 503, cacheReadTokens: 1800, cacheWrite5mTokens: 148, cacheWrite1hTokens: 100))]);
+    // Usage z dokumentace Anthropicu k hodinové cache: zápis do krátké a dlouhé cache zvlášť.
+    FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 2048, outputTokens: 503, cacheReadTokens: 1800, cacheWriteShortTokens: 148, cacheWriteLongTokens: 100))]);
 
     ModelCallRecords::callFor($a);
 
     $call = ModelCallRecords::all()->sole();
 
-    expect($call->cache_write_5m_tokens)->toBe(148)
-        ->and($call->cache_write_1h_tokens)->toBe(100)
+    expect($call->cache_write_short_tokens)->toBe(148)
+        ->and($call->cache_write_long_tokens)->toBe(100)
         // 2048 × 0,1 + 503 × 0,5 + 1800 × 0,01 + 148 × 0,125 + 100 × 0,2 = 513 µUSD
         ->and($call->cost_microusd)->toBe(513);
 });
@@ -86,7 +86,7 @@ it('cenu Haiku určuje délka celého vstupu včetně tokenů cache', function (
     config(['ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([
         Reply::withText('ok', new Usage(inputTokens: 1000, outputTokens: 10, cacheReadTokens: 99000)),
-        Reply::withText('ok', new Usage(inputTokens: 1000, outputTokens: 10, cacheReadTokens: 99000, cacheWrite1hTokens: 1)),
+        Reply::withText('ok', new Usage(inputTokens: 1000, outputTokens: 10, cacheReadTokens: 99000, cacheWriteLongTokens: 1)),
     ]);
     ModelCallRecords::callFor($a);
     ModelCallRecords::callFor($a);

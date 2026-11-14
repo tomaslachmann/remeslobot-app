@@ -126,7 +126,7 @@ final class OpenAiDecoder implements Decoder
     /**
      * Responses počítá čtení i zápis cache do vstupních tokenů a přemýšlení do výstupních;
      * doména má cache mimo vstup, přemýšlení ve výstupu. Dlouhou retenci (`prompt_cache_retention`)
-     * zatím nemapujeme, proto zápis patří do krátké cache (#135).
+     * zatím nemapujeme, proto zápis patří do krátké cache (#135, #754).
      */
     private static function usage(stdClass $usage): Usage
     {
@@ -135,10 +135,10 @@ final class OpenAiDecoder implements Decoder
         $cacheWrite = JsonFields::optionalInt($details, 'cache_write_tokens') ?? 0;
 
         return new Usage(
-            JsonFields::int($usage, 'input_tokens') - $cacheRead - $cacheWrite,
-            JsonFields::int($usage, 'output_tokens'),
-            $cacheRead,
-            $cacheWrite,
+            inputTokens: JsonFields::int($usage, 'input_tokens') - $cacheRead - $cacheWrite,
+            outputTokens: JsonFields::int($usage, 'output_tokens'),
+            cacheReadTokens: $cacheRead,
+            cacheWriteShortTokens: $cacheWrite,
         );
     }
 

@@ -218,8 +218,8 @@ it('dokončená odpověď s kterýmkoli druhem tokenů není neznámá útrata',
     'jen vstup' => [new Usage(inputTokens: 1000), 2000],
     'jen výstup' => [new Usage(outputTokens: 1000), 10000],
     'jen čtení cache' => [new Usage(cacheReadTokens: 1000), 100],
-    'jen zápis 5m' => [new Usage(cacheWrite5mTokens: 1000), 2500],
-    'jen zápis 1h' => [new Usage(cacheWrite1hTokens: 1000), 4000],
+    'jen zápis do krátké cache' => [new Usage(cacheWriteShortTokens: 1000), 2500],
+    'jen zápis do dlouhé cache' => [new Usage(cacheWriteLongTokens: 1000), 4000],
 ]);
 
 it('Mistral bez usage ve streamu: útrata je neznámá, ne přesná nula', function () {

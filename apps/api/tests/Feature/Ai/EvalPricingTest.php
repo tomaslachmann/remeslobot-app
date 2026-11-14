@@ -13,6 +13,22 @@ it('počítá ceny kandidátů v EU včetně cache a vstupu, který překročí 
         ->toBe(81_840)
         ->and($pricing->microUsd('gpt-6-luna', new Usage(inputTokens: 172_001, outputTokens: 100_000, cacheReadTokens: 100_000)))
         ->toBe(133_680)
-        ->and($pricing->microUsd('gpt-6-luna', new Usage(cacheWrite5mTokens: 100_000, cacheWrite1hTokens: 100_000)))
+        ->and($pricing->microUsd('gpt-6-luna', new Usage(cacheWriteShortTokens: 100_000, cacheWriteLongTokens: 100_000)))
         ->toBe(30_000);
 });
+
+/*
+ * Přejmenování zápisu do cache podle `CacheLifetime` (#754) nemění ceny: stejná spotřeba stojí
+ * podle ceníku v konfiguraci tolik, kolik před ním. Částky jsou spočtené ceníkem před změnou.
+ */
+it('stejná spotřeba stojí podle ceníku stejně jako před přejmenováním zápisu do cache', function (string $model, Usage $usage, int $microUsd) {
+    expect(app(Pricing::class)->microUsd($model, $usage))->toBe($microUsd);
+})->with([
+    'Haiku' => ['claude-haiku-5-5', new Usage(10_000, 2_000, 50_000, 3_000, 4_000), 3_675],
+    'Haiku nad prahem dlouhého promptu' => ['claude-haiku-5-5', new Usage(60_000, 2_000, 50_000, 3_000, 4_000), 43_375],
+    'Opus' => ['claude-opus-5-5', new Usage(10_000, 2_000, 50_000, 3_000, 4_000), 137_000],
+    'Sonnet' => ['claude-sonnet-5-5', new Usage(10_000, 2_000, 50_000, 3_000, 4_000), 68_500],
+    'Mistral' => ['mistral-small-2603', new Usage(10_000, 2_000, 50_000, 3_000, 4_000), 4_950],
+    'GPT-6 Luna' => ['gpt-6-luna', new Usage(10_000, 2_000, 50_000, 3_000, 4_000), 4_050],
+    'GPT-6 Luna nad prahem dlouhého promptu' => ['gpt-6-luna', new Usage(220_000, 2_000, 50_000, 3_000, 4_000), 57_900],
+]);

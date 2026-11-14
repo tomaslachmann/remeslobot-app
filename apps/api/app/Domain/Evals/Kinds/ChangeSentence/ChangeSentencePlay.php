@@ -111,6 +111,6 @@ final readonly class ChangeSentencePlay
      */
     private static function measured(?array $record): ?array
     {
-        return $record === null ? null : array_intersect_key($record, array_flip(['model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens', 'cost_microusd', 'latency_ms']));
+        return $record === null ? null : array_intersect_key($record, array_flip(['model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_short_tokens', 'cache_write_long_tokens', 'cost_microusd', 'latency_ms']));
     }
 }

@@ -89,22 +89,24 @@ return [
 
     // USD za milion tokenů; https://platform.claude.com/docs/en/about-claude/pricing
     // `long_prompt`: nad `above_tokens` tokenů promptu (vstup včetně cache) platí pro celé volání vyšší sazba.
+    // `cache_write_short` a `cache_write_long`: zápis do krátké a dlouhé cache (`CacheLifetime`);
+    // na životnosti a kolonky providera je převádí jeho překladač (#754).
     'prices' => [
-        'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_5m' => 0.125, 'cache_write_1h' => 0.20,
-            'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_5m' => 0.625, 'cache_write_1h' => 1.00]]],
-        'claude-opus-5-5' => ['input' => 4.0, 'output' => 20.0, 'cache_read' => 0.20, 'cache_write_5m' => 5.0, 'cache_write_1h' => 8.0],
-        'claude-sonnet-5-5' => ['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.10, 'cache_write_5m' => 2.50, 'cache_write_1h' => 4.0],
+        'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_short' => 0.125, 'cache_write_long' => 0.20,
+            'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_short' => 0.625, 'cache_write_long' => 1.00]]],
+        'claude-opus-5-5' => ['input' => 4.0, 'output' => 20.0, 'cache_read' => 0.20, 'cache_write_short' => 5.0, 'cache_write_long' => 8.0],
+        'claude-sonnet-5-5' => ['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.10, 'cache_write_short' => 2.50, 'cache_write_long' => 4.0],
         // Mistral Small 4: EU regional inference = standardní sazba × 1,1 (ověřeno 4. 11. 2026).
         // https://docs.mistral.ai/inference/pricing ; https://docs.mistral.ai/inference/regional-inference
         // Chat Completions nevykazuje zvláštní zápisy do cache; pro případné budoucí použití
         // obou kolonek je zatím konzervativní základní sazba vstupu, nikoli publikovaný ceník zápisu.
-        'mistral-small-2603' => ['input' => 0.165, 'output' => 0.66, 'cache_read' => 0.0165, 'cache_write_5m' => 0.165, 'cache_write_1h' => 0.165],
+        'mistral-small-2603' => ['input' => 0.165, 'output' => 0.66, 'cache_read' => 0.0165, 'cache_write_short' => 0.165, 'cache_write_long' => 0.165],
         // Azure GPT-6 Luna, Data Zone Standard EU, USD / milion tokenů (ověřeno 4. 11. 2026).
         // https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/
         // https://developers.openai.com/api/docs/models/gpt-6-luna (dlouhý vstup nad 272 000 tokenů).
         // Azure uvádí jedinou sazbu za cache write bez rozlišení životnosti.
-        'gpt-6-luna' => ['input' => 0.12, 'output' => 0.60, 'cache_read' => 0.012, 'cache_write_5m' => 0.15, 'cache_write_1h' => 0.15,
-            'long_prompt' => ['above_tokens' => 272_000, 'prices' => ['input' => 0.24, 'output' => 0.90, 'cache_read' => 0.024, 'cache_write_5m' => 0.30, 'cache_write_1h' => 0.30]]],
+        'gpt-6-luna' => ['input' => 0.12, 'output' => 0.60, 'cache_read' => 0.012, 'cache_write_short' => 0.15, 'cache_write_long' => 0.15,
+            'long_prompt' => ['above_tokens' => 272_000, 'prices' => ['input' => 0.24, 'output' => 0.90, 'cache_read' => 0.024, 'cache_write_short' => 0.30, 'cache_write_long' => 0.30]]],
     ],
 
     // Cenou tohoto modelu se do útraty firmy započte volání modelu mimo ceník (návrh §1.6).

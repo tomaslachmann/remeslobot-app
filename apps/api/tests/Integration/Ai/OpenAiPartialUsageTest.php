@@ -31,13 +31,13 @@ it('u selhané odpovědi OpenAI přeloží i usage z poslední chybové událost
     Storage::fake('images');
     $translator = new OpenAiTranslator('test-model', 1024, new Images(Storage::disk('images')));
     $inner = new ProviderModel('OpenAI', $translator, new RecordedTransport(sse($events)));
-    $rates = ['input' => 1, 'output' => 2, 'cache_read' => 0.1, 'cache_write_5m' => 1.25, 'cache_write_1h' => 2];
+    $rates = ['input' => 1, 'output' => 2, 'cache_read' => 0.1, 'cache_write_short' => 1.25, 'cache_write_long' => 2];
     $model = new RecordingModel($inner, 'openai', 'test-model', new Pricing(['test-model' => $rates], 'test-model'), meters: app(CallMeters::class));
 
     expect(fn () => $model->reply(new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL)))->toThrow(ModelFailed::class, 'přerušeno');
     $call = ModelCallRecords::all()->sole();
     expect($call->usage_state)->toBe('partial')
-        ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_5m_tokens])->toBe([600, 200, 300, 100])
+        ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_short_tokens, $call->cache_write_long_tokens])->toBe([600, 200, 300, 100, 0])
         ->and($call->cost_microusd)->toBe(1155);
 
     $case = new ReplyCase('partial', new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL), ReplyExpectations::fromArray(['stop_reason' => 'end_turn']), fn () => $model);

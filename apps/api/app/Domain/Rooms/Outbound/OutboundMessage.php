@@ -21,7 +21,7 @@ final readonly class OutboundMessage
         public string $channel,
         /** Příchozí zpráva, na kterou zpráva odpovídá (komu a na jaký kontakt ji poslat). */
         public string $replyToId,
-        public MessageTemplate|RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
+        public RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
         public InitiatedBy $initiatedBy,
         public AssistantPersona $persona,
     ) {}

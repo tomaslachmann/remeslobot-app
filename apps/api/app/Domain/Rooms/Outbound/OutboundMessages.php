@@ -14,7 +14,7 @@ use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
  * zpráv a okno na vrácení řeší #36.
  *
  * Kontrakt pro #36:
- * - obsah je jen {@see MessageTemplate} (vykreslí ji s personou zprávy),
+ * - obsah je jen {@see Templates\RenderedTemplate} (šablona vykreslená registrem; text složí s personou zprávy),
  *   {@see ApprovedReply} (text složí při zařazení), {@see CheckedReply} (beze změny), nebo
  *   {@see TradesmanText} (beze změny);
  *   jiný obsah port nedostane;

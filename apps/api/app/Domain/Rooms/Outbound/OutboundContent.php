@@ -9,7 +9,7 @@ use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use Carbon\CarbonImmutable;
 
 /**
- * Obsah odchozí zprávy: od parťáka šablona z kódu ({@see MessageTemplate}), odpověď schválená
+ * Obsah odchozí zprávy: od parťáka šablona z kódu vykreslená registrem ({@see Templates\RenderedTemplate}), odpověď schválená
  * řemeslníkem ({@see ApprovedReply}), nebo odpověď po kontrole ({@see CheckedReply}); volný text
  * parťáka bez kontroly ne (invariant §1.3). Bez kontroly jde jen text, který řemeslník napsal sám
  * ({@see Tradesman\TradesmanText}, #180).

@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Reminders\ReminderTemplate as AppointmentReminder;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Company;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
@@ -14,7 +15,6 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\MessageTemplate as LegacyTemplate;
 use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -27,7 +27,6 @@ use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -132,9 +131,8 @@ final class Outbound
     /**
      * Zpráva parťáka zákazníkovi přes jedinou hranici odchozích zpráv. Modul šablony bez tvrzení
      * (`new HandoffTemplate`) se vykreslí jako v registru, ať ho testy hranic nemusí registrovat.
-     * TODO(#215): `LegacyTemplate` zmizí s částí 2.
      */
-    public static function send(Company $company, string $roomId, MessageTemplate|RenderedTemplate|LegacyTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null): Result
+    public static function send(Company $company, string $roomId, MessageTemplate|RenderedTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null): Result
     {
         $content = $content instanceof MessageTemplate ? new MessageTemplates([$content])->render($content->name()) : $content;
 
@@ -153,11 +151,11 @@ final class Outbound
      * Připomínka termínu (modul Appointments) k termínu v pondělí 9. 11. 2026 v 9:00 s lhůtou na
      * potvrzení `$validUntil` (čas firmy): okno i o víkendu, platnost do lhůty.
      */
-    public static function appointmentReminder(string $validUntil): AppointmentReminder
+    public static function appointmentReminder(string $validUntil): RenderedTemplate
     {
         $start = CarbonImmutable::parse('2026-11-09 09:00', 'Europe/Prague');
 
-        return new AppointmentReminder(new TimeRange($start, $start->addHour()), Timezone::fromName('Europe/Prague'), CarbonImmutable::parse($validUntil, 'Europe/Prague'));
+        return self::rendered(AppointmentReminder::NAME, AppointmentTime::in(Timezone::fromName('Europe/Prague'), $start, CarbonImmutable::parse($validUntil, 'Europe/Prague')));
     }
 
     /** Okamžik v UTC na minuty (`2026-11-04 07:00`), ať jdou časy porovnat čitelně. */

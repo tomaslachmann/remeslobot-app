@@ -5,7 +5,7 @@ import { realtimeBrainCore } from '../../../backend/prompt.ts';
 import { Transcript } from '../../../backend/transcript.ts';
 import { settings } from '../../../config/settings.ts';
 import { realtimeTools } from '../../../tools/openai-format.ts';
-import { parseArguments, runTool, toolsFor } from '../../../tools/registry.ts';
+import { openToolSession, parseArguments } from '../../../tools/registry.ts';
 import type { CallContext, ModeSession, VoiceMode } from '../../mode.ts';
 import { historyStrategy } from '../history/history.ts';
 import { openRealtime, type RealtimeVariant } from '../realtime-session.ts';
@@ -14,21 +14,23 @@ function open(context: CallContext): ModeSession {
   const transcript = new Transcript();
   const history = historyStrategy(context.option('history'));
   const executedCalls = new Set<string>();
+  // #1006: sada nástrojů za jedním rozhraním (mock hned, `tools=backend` po HTTP s instrukcemi z backendu).
+  const toolSet = openToolSession(context.option('tools'), { call: context.call, journal: context.journal, mode: 'brain', hangUp: context.hangUp, callerNumber: context.callerNumber });
   const variant: RealtimeVariant = {
     name: 'brain',
     label: 'model',
     createResponse: true,
     session: () => ({
       // Oddíl o výstupu (jazyk, nebo `&prompt=` u textu) přidá výstup z registru output/.
-      instructions: realtimeBrainCore,
-      tools: realtimeTools(toolsFor(context.option('tools'))),
+      instructions: toolSet.instructions ?? realtimeBrainCore,
+      tools: realtimeTools(toolSet.definitions),
       tool_choice: 'auto',
       reasoning: { effort: settings.realtime.reasoningEffort },
     }),
     observe: (event, session) => history.observe(event, session),
-    transcribed: (text) => transcript.addTurn('caller', text),
-    spoken: (text) => transcript.addTurn('bara', text),
-    responseDone(response, _at, session) {
+    transcribed: (text) => (transcript.addTurn('caller', text), toolSet.heard(text)),
+    spoken: (text) => (transcript.addTurn('bara', text), toolSet.said(text)),
+    async responseDone(response, _at, session) {
       // Zrušená nebo nedokončená generace nesmí provést zápis ani vytvořit další odpověď.
       if (response?.status !== 'completed') return;
       const calls = (response.output ?? []).filter((item: any) => {
@@ -38,13 +40,7 @@ function open(context: CallContext): ModeSession {
       });
       if (calls.length === 0) return;
       for (const call of calls) {
-        const result = runTool(String(call.name), parseArguments(call.arguments), {
-          call: context.call,
-          journal: context.journal,
-          mode: 'brain',
-          hangUp: context.hangUp,
-          callerNumber: context.callerNumber,
-        });
+        const result = await toolSet.run(String(call.name), parseArguments(call.arguments));
         session.send({
           type: 'conversation.item.create',
           item: { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) },
@@ -56,7 +52,8 @@ function open(context: CallContext): ModeSession {
       session.log('tool_followup', { calls: calls.map((call: any) => call.name), transcript: transcript.render() });
     },
   };
-  return openRealtime(variant, context);
+  const opened = openRealtime(variant, context);
+  return { ...opened, close: () => (opened.close(), toolSet.close()) };
 }
 
 export const brainMode: VoiceMode = { name: 'brain', open };

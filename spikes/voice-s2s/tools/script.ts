@@ -69,7 +69,17 @@ const pause: readonly ScriptLine[] = [
   { text: 'Děkuju, na slyšenou.' },
 ];
 
-export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r, barge, pause };
+/** Poptávka podlahy pro sadu `tools=backend` (#1006): ukázková firma v backendu dělá podlahy, takže dojde na poptávku, adresu, cenu ze scénáře a volno. */
+const floor: readonly ScriptLine[] = [
+  { text: 'Dobrý den, potřeboval bych položit vinylovou podlahu v obýváku.' },
+  { text: 'Jmenuju se Ferenc Lakatoš.' },
+  { text: 'Je to asi dvacet pět metrů čtverečních, adresa je Vinohradská 123, Praha 2.' },
+  { text: 'Kolik by to tak stálo?' },
+  { text: 'A kdy byste mohli přijít na zaměření?' },
+  { text: 'Děkuju, to je všechno, na shledanou.' },
+];
+
+export const scripts: Record<string, readonly ScriptLine[]> = { short, long, job, r, barge, pause, floor };
 
 export function scriptNamed(name: string): readonly ScriptLine[] {
   const script = scripts[name];

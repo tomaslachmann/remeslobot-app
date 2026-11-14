@@ -1,13 +1,16 @@
 // Registr mockovaných nástrojů po sadách (`?tools=`): `inquiry` (výchozí, nová poptávka) a `customer`
-// (navíc úpravy vlastní zakázky, názvy podle produktových nástrojů režimu zákazník).
+// (navíc úpravy vlastní zakázky, názvy podle produktových nástrojů režimu zákazník). Sada `backend` (#1006)
+// mocky nemá: nástroje i instrukce dodá náš backend a volají se po HTTP (session/, backend/).
 import type { Journal } from '../../../voice-latency/src/metrics/journal.ts';
 import { checkAvailability } from './check-availability/check-availability.ts';
 import { askTradesman } from './ask-tradesman/ask-tradesman.ts';
+import { backendSession, prepareBackendCall } from './backend/backend-session.ts';
 import { relayCustomerNote } from './customer-note/relay-customer-note.ts';
 import { endCall } from './end-call/end-call.ts';
 import { listFreeSlots } from './free-slots/free-slots.ts';
 import { holdAppointment } from './hold-appointment/hold-appointment.ts';
 import { recordInquiry } from './record-inquiry/record-inquiry.ts';
+import type { CallStart, SessionContext, ToolSession } from './session/tool-session.ts';
 import type { Tool, ToolContext, ToolResult } from './tool.ts';
 import { listVisits } from './visits/visits.ts';
 
@@ -34,6 +37,21 @@ export function runTool(
   const result = tool === undefined ? { error: `neznámý nástroj ${name}` } : tool.run(input, context);
   context.journal.write({ type: 'tool_call', call: context.call, mode: context.mode, name, input, result });
   return result;
+}
+
+/** Sady, které nejsou mock: co připravit při /answer a jak se chovají během hovoru. */
+const liveSets: Record<string, { prepare(start: CallStart): Promise<void>; open(context: SessionContext): ToolSession }> = {
+  backend: { prepare: prepareBackendCall, open: backendSession },
+};
+
+/** Příprava sady před otevřením hovoru (backend: místnost volajícího, instrukce a nástroje). Mock sady nic. */
+export const prepareToolSet = (name: string | null, start: CallStart): Promise<void> => liveSets[name ?? '']?.prepare(start) ?? Promise.resolve();
+
+/** Sada nástrojů pro jeden hovor za jedním rozhraním: mock sada běží hned, `backend` po HTTP. */
+export function openToolSession(name: string | null, context: SessionContext): ToolSession {
+  const live = liveSets[name ?? ''];
+  if (live !== undefined) return live.open(context);
+  return { definitions: toolsFor(name), instructions: null, heard() {}, said() {}, run: async (tool, input) => runTool(tool, input, context), close() {} };
 }
 
 export function parseArguments(raw: unknown): Record<string, unknown> {

@@ -10,6 +10,7 @@ import { summarize } from '../voice-latency/src/report/stats.ts';
 import { settings } from './src/config/settings.ts';
 import { costOf } from './src/report/costs.ts';
 import { detailsFor } from './src/report/details/registry.ts';
+import { toolMetrics, toolTimingsOf } from './src/report/tool-calls.ts';
 import { turnsOf, type Turn } from './src/report/turns.ts';
 
 const inData = (prefix: string) => readdirSync(settings.dataDir).filter((f) => f.startsWith(prefix) && f.endsWith('.jsonl')).map((f) => join(settings.dataDir, f));
@@ -53,7 +54,7 @@ const modelOf = (entry: CallData) =>
     socketOpen(entry)?.tts === 'vertex' ? `TTS Vertex ${socketOpen(entry)?.gmodel ?? 'výchozí'} ${socketOpen(entry)?.vregion ?? 'eu'} ${socketOpen(entry)?.gsplit ?? 'sentence'}` : '',
     socketOpen(entry)?.rate ? `tempo ${socketOpen(entry)?.rate}` : '',
     socketOpen(entry)?.history === 'text' ? 'historie text' : '',
-    socketOpen(entry)?.tools === 'customer' ? 'nástroje customer' : '',
+    socketOpen(entry)?.tools ? `nástroje ${socketOpen(entry)?.tools}` : '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
@@ -76,6 +77,11 @@ for (const [group, items] of Map.groupBy(data, (entry) => `${entry.call.startsWi
   console.log(`${pad('úsek', 44)} ${pad('n', 4)} ${pad('medián', 9)} p90`);
   for (const metric of metrics) {
     const summary = summarize(turns.map((turn) => metric.of(turn)));
+    if (summary.n > 0) console.log(`${pad(metric.label, 44)} ${pad(String(summary.n), 4)} ${pad(fmt(summary.median), 9)} ${fmt(summary.p90)}`);
+  }
+  const toolTimings = items.flatMap((entry) => toolTimingsOf(entry.rows));
+  for (const metric of toolMetrics) {
+    const summary = summarize(toolTimings.map((timing) => metric.of(timing)));
     if (summary.n > 0) console.log(`${pad(metric.label, 44)} ${pad(String(summary.n), 4)} ${pad(fmt(summary.median), 9)} ${fmt(summary.p90)}`);
   }
   const greeting = summarize(items.map(greetingMs));

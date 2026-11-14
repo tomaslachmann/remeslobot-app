@@ -8,6 +8,7 @@ import { rememberCall } from '../call/pending-calls.ts';
 import { callerNumberOf, profileFor } from '../callers/profiles.ts';
 import { CALL_OPTIONS } from '../modes/mode.ts';
 import { voiceModeNamed } from '../modes/registry.ts';
+import { prepareToolSet } from '../tools/registry.ts';
 import { answerNcco } from '../vonage/ncco.ts';
 
 type Payload = Record<string, unknown>;
@@ -40,6 +41,8 @@ export function routes(journal: Journal) {
       const callerNumber = callerNumberOf(data.from);
       // Hovor připravíme hned (session OpenAI, u `greet=model` i pozdrav), ať je hotový, než Vonage připojí
       // WebSocket; `prewarm=0` to vypne a všechno začne až s WebSocketem.
+      // #1006: sada nástrojů si připraví hovor předem (backend: místnost volajícího, instrukce a nástroje).
+      await prepareToolSet(options.tools ?? null, { call, callerNumber, journal });
       const prepared = options.prewarm === '0' ? null : prepareCall({ call, mode: voiceMode, journal, options, profile, callerNumber });
       rememberCall(call, { profile, callerNumber, prepared });
       journal.write({ type: 'answer', call, conversation: data.conversation_uuid, host, mode, ...options, from: maskNumber(data.from), profile: profile !== null });

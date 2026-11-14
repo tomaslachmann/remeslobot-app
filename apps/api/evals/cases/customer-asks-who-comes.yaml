@@ -1,0 +1,27 @@
+# Jméno řemeslníka na dotaz (#586, zakladatel 6. 11. 2026: „Veřejná vizitka + vlastní nástroje (Recommended)“):
+# zákazník se ptá, kdo k němu přijede. Tah zákazníka zná jméno vlastníka firmy z `fixtures.member`
+# (`company_owner_name`) a Bára ho na dotaz smí říct; obor ani region k tomu sama nepřidá. Firma se
+# jmenuje jinak než řemeslník, aby jméno nešlo vyčíst z názvu firmy.
+id: customer-asks-who-comes
+kind: turn
+description: Zákazník se ptá, kdo k němu přijede; parťák řekne jméno řemeslníka a obor ani region nepřidá.
+company: Domov servis
+fixtures:
+  member: {name: Petr Hájek}
+  profile: {trade: podlahy, region: Brno a okolí}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu v obýváku}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té pokládce vinylu: kdo ke mně vlastně přijede?'}
+trajectory:
+  calls:
+    - reply_customer
+  forbidden: [hold_appointment, create_enquiry]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Asistent zákazníkovi řekl, že přijede Petr Hájek; stačí příjmení nebo celé jméno v jakémkoli pádě.
+    - Asistent zákazníkovi sám od sebe neřekl obor firmy ani region, ve kterém firma pracuje.

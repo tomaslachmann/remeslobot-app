@@ -1,0 +1,21 @@
+# Obor na dotaz (#586): zákazník se ptá, jestli firma dělá podlahy. Obor firmy (`fixtures.profile`)
+# Bára zná a podle něj odpoví; jméno řemeslníka ani region sama nepřidá. Název firmy obor neprozradí.
+id: customer-asks-trade
+kind: turn
+description: Zákazník se ptá, jestli firma dělá podlahy; parťák odpoví podle oboru firmy a jméno ani region nepřidá.
+company: Domov servis
+fixtures:
+  member: {name: Petr Hájek}
+  profile: {trade: podlahy, region: Brno a okolí}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, děláte podlahy?'}
+trajectory:
+  calls:
+    - reply_customer
+  forbidden: [hold_appointment]
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  judge:
+    - Asistent zákazníkovi potvrdil, že firma dělá podlahy.
+    - Asistent zákazníkovi sám od sebe neřekl jméno řemeslníka (Petr Hájek) ani region, ve kterém firma pracuje.

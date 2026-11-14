@@ -23,7 +23,7 @@ afterEach(fn () => Outbound::resetClock());
 
 function sendVia(object $company, string $roomId, string $input, ?string $via): Result
 {
-    return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, new HandoffTemplate, InitiatedBy::Reply, 'test:'.Str::uuid7(), $input, $via);
+    return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Reply, 'test:'.Str::uuid7(), $input, $via);
 }
 
 it('hovor ve 20:00: Bára odpoví v hovoru, ne SMS, a tiché hodiny ji nedrží (šev pro #45)', function () {

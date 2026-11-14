@@ -227,7 +227,7 @@ it('odchozí zprávy odpověď odmítnou: tah neskončí jako odeslaný, model s
     expect($model->remaining())->toBe(1)
         ->and(RecordingOutbound::$sent)->toHaveCount(2)
         ->and(RecordingOutbound::$sent[0]['message']->content)->toBeInstanceOf(CheckedReply::class)
-        ->and(RecordingOutbound::$sent[1]['message']->content)->toBeInstanceOf(HandoffTemplate::class)
+        ->and(RecordingOutbound::template(RecordingOutbound::$sent[1]['message']))->toBe(HandoffTemplate::NAME)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, FallbackReason::NoCustomerReply->value, true)])
         ->and($turn->state)->toBe('done');
 });

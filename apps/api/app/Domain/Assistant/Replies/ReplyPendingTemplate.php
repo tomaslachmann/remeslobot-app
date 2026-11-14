@@ -3,7 +3,8 @@
 namespace App\Domain\Assistant\Replies;
 
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
 /**
  * Šablona k odpovědi, která čeká na kartě schválení (CONTEXT: Šablona zprávy, #630): zákazník hned
@@ -19,7 +20,7 @@ final readonly class ReplyPendingTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    public function render(AssistantPersona $persona): string
+    public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         return $persona->gender->pick('Ráda to pro vás ověřím a ozvu se vám.', 'Rád to pro vás ověřím a ozvu se vám.');
     }

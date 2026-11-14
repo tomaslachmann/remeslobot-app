@@ -3,20 +3,23 @@
 namespace Tests\Support\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
 /**
  * Šablona zahajované zprávy jen pro testy (urgence Hlídače přibude s #53): mluví za
- * řemeslníka, takže v režimu „mluvím jen já“ neodejde.
+ * řemeslníka, takže v režimu „mluvím jen já“ neodejde. Tvrzení nevyžaduje.
  */
 final readonly class ReminderTemplate extends MessageTemplate
 {
+    public const string NAME = 'test_reminder';
+
     public function name(): string
     {
-        return 'test_reminder';
+        return self::NAME;
     }
 
-    public function render(AssistantPersona $persona): string
+    public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         return 'Připomínám nabídku na podlahu.';
     }

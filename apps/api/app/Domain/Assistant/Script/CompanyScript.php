@@ -12,6 +12,7 @@ use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
@@ -26,7 +27,7 @@ final readonly class CompanyScript implements Script
     public function __construct(
         private AlternativeSlots $calendar,
         private AssistantPersonas $personas,
-        private HandoffTemplate $handoff,
+        private MessageTemplates $templates,
         private Channels $channels,
     ) {}
 
@@ -53,7 +54,7 @@ final readonly class CompanyScript implements Script
                 slots: $slots,
                 topics: $this->topics($company, $return),
                 templates: [
-                    new ScriptEntry($this->handoff->name(), ['text' => $this->handoff->render($this->personas->of($company->id))]),
+                    new ScriptEntry(HandoffTemplate::NAME, ['text' => $this->templates->render(HandoffTemplate::NAME)->text($this->personas->of($company->id))]),
                     new ScriptEntry(ReminderTemplate::NAME, ['requires' => 'appointment_id']),
                 ],
                 personId: $personId,

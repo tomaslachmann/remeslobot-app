@@ -14,8 +14,12 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\MessageTemplate as LegacyTemplate;
 use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -35,6 +39,7 @@ use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\SetReplyMode;
 use Tests\Support\Outbound\TestTransport;
+use Tests\Support\Outbound\VisitTemplate;
 
 /**
  * Harness pro testy odchozích zpráv (#36): zákazník, který napsal daným kanálem, zpráva
@@ -49,6 +54,7 @@ final class Outbound
         app()->bind('test.transport.email', fn () => new TestTransport('email'));
         app()->tag(['test.transport.email'], RoomsServiceProvider::TRANSPORTS);
         app()->tag([PaidRecheck::class], RoomsServiceProvider::RECHECKS);
+        app()->tag([ReminderTemplate::class, VisitTemplate::class], RoomsServiceProvider::TEMPLATES);
         TestTransport::reset();
         PaidRecheck::$paid = [];
     }
@@ -117,9 +123,21 @@ final class Outbound
             ->where('room_id', $roomId)->where('direction', 'outbound')->orderBy('created_at')->get()->all()));
     }
 
-    /** Zpráva parťáka zákazníkovi přes jedinou hranici odchozích zpráv. */
-    public static function send(Company $company, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null): Result
+    /** Šablona `$template` vykreslená registrem, stejnou cestou jako v aplikaci. */
+    public static function rendered(string $template, TemplateClaim ...$claims): RenderedTemplate
     {
+        return app(MessageTemplates::class)->render($template, ...$claims);
+    }
+
+    /**
+     * Zpráva parťáka zákazníkovi přes jedinou hranici odchozích zpráv. Modul šablony bez tvrzení
+     * (`new HandoffTemplate`) se vykreslí jako v registru, ať ho testy hranic nemusí registrovat.
+     * TODO(#215): `LegacyTemplate` zmizí s částí 2.
+     */
+    public static function send(Company $company, string $roomId, MessageTemplate|RenderedTemplate|LegacyTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null): Result
+    {
+        $content = $content instanceof MessageTemplate ? new MessageTemplates([$content])->render($content->name()) : $content;
+
         return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, $content, $initiatedBy, $key ?? 'test:'.Str::uuid7(), $replyTo);
     }
 

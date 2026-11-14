@@ -13,6 +13,9 @@ use Carbon\CarbonImmutable;
  * (invariant odchozí zprávy, návrh §1.3, ADR 0041). Je to třída s pevným textem; parametry
  * (persona, později oslovení řemeslníka) jsou typované, volný text šablona nebere. Jméno je
  * stálé id šablony v datech odchozí zprávy (`room_messages.template`).
+ *
+ * TODO(#215): část 2 převede poslední potomky (šablony termínů) na moduly registru
+ * {@see Templates\MessageTemplates} s tvrzeními a tahle třída zmizí; nové šablony ji nedědí.
  */
 abstract readonly class MessageTemplate implements Named, OutboundContent
 {

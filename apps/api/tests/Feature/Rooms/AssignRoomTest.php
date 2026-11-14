@@ -11,6 +11,7 @@ use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -116,7 +117,7 @@ it('starý odkaz z API a odpověď na původní vstup najdou cílovou místnost'
     RecordingOutbound::reset();
     $outbox = app(CustomerOutbox::class);
     $reply = $outbox->send(Actor::assistant($company->id), $message->roomId,
-        new HandoffTemplate, InitiatedBy::Reply, 'old-room-reply', $message->messageId);
+        app(MessageTemplates::class)->render(HandoffTemplate::NAME), InitiatedBy::Reply, 'old-room-reply', $message->messageId);
     expect($reply->ok())->toBeTrue()
         ->and(RecordingOutbound::$sent[0]['message']->roomId)->toBe($result->data['room_id']);
 });

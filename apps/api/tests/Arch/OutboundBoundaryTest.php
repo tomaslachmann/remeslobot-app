@@ -12,6 +12,10 @@ use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate as TemplateModule;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Http\Controllers\Rooms\RoomController;
@@ -50,6 +54,11 @@ arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
     ->expect(OutboundMessage::class)
     ->toOnlyBeUsedIn([CustomerOutbox::class, OutboundMessages::class, OutboundQueue::class, 'Tests']);
 
+// Obsah ze šablony vzniká jen v registru šablon, který ověří tvrzení (#215); hranice ho jen přebírá.
+arch('šablonu zprávy vykreslí jen registr MessageTemplates')
+    ->expect(RenderedTemplate::class)
+    ->toOnlyBeUsedIn([MessageTemplates::class, CustomerOutbox::class, OutboundMessage::class, 'Tests']);
+
 // Text modelu jde zákazníkovi jen z `reply_customer` po tvrzeních a kontrole (invariant §1.3, #623).
 arch('odpověď po kontrole skládá jen nástroj reply_customer')
     ->expect(CheckedReply::class)
@@ -77,10 +86,11 @@ arch('zprávu do fronty zařazuje jen modul odchozích zpráv')
     ->expect(QueueMessage::class)
     ->toOnlyBeUsedIn([OutboundQueue::class, OutboundSettingsLock::class, 'Tests']);
 
-test('šablony zpráv jsou final třídy bez textu v konstruktoru', function () {
+// TODO(#215): starou základní třídu `MessageTemplate` odebere část 2.
+test('šablony zpráv a jejich tvrzení jsou final třídy bez textu v konstruktoru', function () {
     $templates = array_values(array_filter(
-        PhpFiles::classesUnder('app'),
-        fn (string $class) => class_exists($class) && is_subclass_of($class, MessageTemplate::class),
+        [...PhpFiles::classesUnder('app'), ...PhpFiles::classesUnder('tests/Support/Outbound')],
+        fn (string $class) => class_exists($class) && array_any([MessageTemplate::class, TemplateModule::class, TemplateClaim::class], fn (string $type) => is_subclass_of($class, $type)),
     ));
     $violations = array_merge(...array_map(fn (string $class) => templateViolations(new ReflectionClass($class)), $templates));
 

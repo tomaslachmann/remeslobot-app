@@ -28,6 +28,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
@@ -49,7 +50,7 @@ final readonly class CustomerMode implements ScriptedMode
 {
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
-    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply, private SkipCustomerReplyTool $skip) {}
+    public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates, private ReplyCustomerTool $reply, private SkipCustomerReplyTool $skip) {}
 
     public function name(): string
     {
@@ -233,7 +234,7 @@ final readonly class CustomerMode implements ScriptedMode
      */
     private function meanwhile(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, new ReplyPendingTemplate, InitiatedBy::Reply, TurnKey::pending($callKey), $turn->lastInputId);
+        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $this->templates->render(ReplyPendingTemplate::NAME), InitiatedBy::Reply, TurnKey::pending($callKey), $turn->lastInputId);
 
         if (! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
@@ -274,7 +275,7 @@ final readonly class CustomerMode implements ScriptedMode
      */
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
     {
-        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
+        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $this->templates->render(HandoffTemplate::NAME), InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);

@@ -143,6 +143,16 @@ it('tiché hodiny podrží schválený pokus, výjimka platí až při převzet�
         ->and(Outbound::sms())->toHaveCount(4);
 });
 
+it('nový pokus po souhlasu se stropem nenese starý `held_until`', function () {
+    [$company, $user, $question, $message] = limitOverrideScene();
+    rewriteLimitMessage($message->id, ['held_until' => '2026-11-03 09:30:00+01']);
+    Outbound::at('2026-11-03 10:10');
+    expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();
+    settleLimitOverride();
+
+    expect(Outbound::message($company, $message->id))->status->toBe(OutboundStatus::Queued)->held_until->toBeNull();
+});
+
 it('souhlas se stropem nenahrazuje přeověření ani kontrolu stáří', function (string $channel, string $dispatchAt, string $reason) {
     [$company, $user, $question, $message] = limitOverrideScene($channel);
     expect(Proposals::answer($company, $user, $question->id, ['option' => 'send_anyway'])->ok())->toBeTrue();

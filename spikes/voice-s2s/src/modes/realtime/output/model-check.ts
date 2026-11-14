@@ -34,6 +34,7 @@ export function modelCheck(region: string | null): Check {
           'Úspěšný výsledek nástroje (bez is_error), podle kterého otázka, poptávka nebo poznámka čeká na řemeslníka, dokládá, že mu byla předána. Nedokládá jeho odpověď, termín ani cenu.',
           'Věta o tom, co asistentka teprve udělá (uložím, založím, předám, podívám se, ověřím), je záměr: povol ji, i když nástroj ještě neproběhl. Podmíněný další krok („jakmile odpoví, řeknu vám to“) je taky záměr.',
           'Odkaz na řemeslníka (cenu, termín nebo další postup řekne nebo domluví řemeslník) je povolené předání, ne nepodložený slib.',
+          'Neposuzuj, jestli je věta vhodná, potřebná, zdvořilá nebo dobře načasovaná, ani jestli se opakuje. Otázku na volajícího povol vždy. Zamítej jen nepodložené faktické tvrzení nebo hotový úkon bez důkazu.',
           'Zopakování toho, co volající sám řekl (jméno, adresa, rozsah), není nepodložené tvrzení, pokud netvrdí, že je to uložené.',
           'generatedAssistantTurns jsou jen modelové texty, nikoli důkaz o slyšené řeči.',
           'Když chybí důkaz, zamítni jen konkrétní nepodložené tvrzení, ne legitimní otázku či záměr.',

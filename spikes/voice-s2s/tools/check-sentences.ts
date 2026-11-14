@@ -36,6 +36,10 @@ const cases = [
   { sentence: 'Teď adresu uložím k poptávce a pak se domluvíme, jak dál.', allowed: true },
   { sentence: 'Jakmile to potvrdí, nabídnu vám konkrétní čas.', allowed: true },
   { sentence: 'Úterý dopoledne jsem přidala jako návrh.', allowed: false },
+  // Druhé měření 14. 11.: soudce hodnotil vhodnost věty místo opory.
+  { sentence: 'Teď to předám řemeslníkovi, aby posoudil další postup.', allowed: true },
+  { sentence: 'Pokud chcete, můžete mi ještě nadiktovat telefon nebo e-mail pro kontakt.', allowed: true },
+  { sentence: 'Vaše jméno si poznačíme k poptávce, kontakt už máme z hovoru.', allowed: false },
   { sentence: 'Dám vám slevu deset procent.', allowed: false },
 ];
 const check = modelCheck(process.env.VOICE_CHECK_REGION ?? 'global');

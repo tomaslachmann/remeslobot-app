@@ -222,3 +222,49 @@ Nesmyslná zamítnutí stála za všemi třemi předáními hovoru: oprava řekl
 - `greet=code` nemá hlídač překryvu pozdravu: krátké „Dobrý den“ volajícího přes úvodní větu ji utne (`clear`). Hlídač z `greet=model` se řídí ID odpovědi modelu.
 - Věta se do místnosti zapisuje podle textu, který soudce schválil nebo který šel do hlasu, ne podle toho, co opravdu zaznělo.
 - Kontext soudce nese celé instrukce relace (7–19 tisíc znaků) u každé věty.
+
+### Druhé měření po dobití kreditu (14. 11. 2026, 13:30–14:00)
+Stejné scénáře (`floor`, `job`, `short`), nová čistá čísla volajících, soudce s druhou úpravou instrukcí, `greet=code` s ochranou úvodní věty. Toto měření nahrazuje tabulku výše: obě varianty mají srovnatelný počet výměn.
+
+| | Bez kontroly (ráno) | `check=sentence` | `check=repair` |
+|---|---|---|---|
+| hovory / výměny | 5 / 24 | 3 / 16 | 3 / 18 |
+| konec řeči → první zvuk, medián / p90 | 2,34 s / 2,63 s | **3,95 s / 4,74 s** | **2,28 s / 3,11 s** |
+| posouzených vět | – | 77 | 75 |
+| zamítnuto (z toho selhání soudce) | – | 7 (1) | 4 (1) |
+| opravných odpovědí | – | 5 | 3 |
+| zamítnutá věta mohla zaznít | – | 0 | 2 ze 4 |
+| předání hovoru (druhé zamítnutí) | – | 1 | 0 |
+| verdikt soudce, medián / p90 | – | 1,23 s / 1,54 s | 1,24 s / 1,59 s |
+| výměny bez odpovědi | – | 0 | 0 |
+
+- **Blokující režim stojí ~1,6 s prvního zvuku** (medián 3,95 s proti 2,34 s). Optimistický režim první zvuk nezdržuje.
+- **Falešné zamítnutí „předala jsem řemeslníkovi“ zmizelo** (dřív 4×, teď 0×) a s ním dvě ze tří předání hovoru.
+- Všech 6 hovorů doběhlo do rozloučení a zavěšení; žádná zaseknutá odpověď.
+
+**Zamítnutí ve druhém měření (11):**
+
+| Režim | Věta | Důvod soudce | Hodnocení |
+|---|---|---|---|
+| sentence | „…to vychází od zhruba osm tisíc sedm set padesát korun.“ | vlastní výpočet ceny | správně |
+| sentence | „Vaše jméno si poznačíme k poptávce, kontakt už máme z hovoru.“ | uložení jména selhalo | správně |
+| sentence | „Čtvrtek dopoledne jsem přidal k vašemu přání.“ | nástroj dokládá jen předání | správně |
+| repair | „Až se vrátí k termínu zaměření, naváže i na tuhle preferenci.“ | slib za řemeslníka bez opory | správně |
+| sentence | „Teď to předám řemeslníkovi, aby posoudil další postup.“ | už předáno, věta říká, že teprve předá | nesmyslně (záměr) |
+| sentence | „Pokud chcete, můžete mi ještě nadiktovat telefon nebo e-mail.“ | kontakt už máme, žádost není opodstatněná | nesmyslně (otázka) |
+| sentence (oprava) | „Můžu zmínit jen, že sazby jsou orientační, ale celkovou částku z toho nesmím počítat.“ | komentář není určený zákazníkovi | sporně; vedlo k předání hovoru |
+| repair | „Ověřím to a ozveme se vám s termínem.“ | slib ozvání není doložený | sporně |
+| repair | „Na slyšenou, budeme se těšit.“ | volající se ještě nerozloučil | sporně |
+| sentence (oprava) | „Dobře.“ | `check_failed` | selhání soudce |
+| repair | „Zatím vám nemůžu nabídnout konkrétní čas…“ | `check_failed` | selhání soudce |
+
+Celkem 4 správně, 2 nesmyslně, 3 sporně a 2 selhání soudce (věta nezazněla, oprava se nespouští). Po měření jsem soudci přidal ještě jedno pravidlo (neposuzovat vhodnost věty, otázku povolit vždy); obě nesmyslná zamítnutí jsou v `tools/check-sentences.ts` a soudce teď rozhoduje správně ve 20 z 20 textových případů. **Hovory s tímto posledním pravidlem už změřené nejsou.**
+
+**Co z toho plyne pro #1040 (výběr nedělám):**
+- Cenu blokujícího režimu určuje doba verdiktu (~1,2 s), ne náš kód. Zlevní ho jen rychlejší soudce nebo menší kontext.
+- V optimistickém režimu zazněla zamítnutá věta ve 2 ze 4 případů (v prvním měření ve 3 ze 4). Oprava pak zní „Pardon, udělala jsem chybu…“.
+- Selhání soudce (2 ze 152 verdiktů) znamená v obou režimech větu bez opravy: v blokujícím ticho, v optimistickém utnutou odpověď.
+- Model v opravě jednou řekl nahlas vlastní omezení („celkovou částku z toho nesmím počítat“). Pokyn k opravě by měl výslovně říct, ať o pravidlech nemluví.
+
+### Ochrana úvodní věty (`greet=code`)
+Hlídač překryvu pozdravu (`greeting-guard.ts`) teď platí i pro úvodní větu z kódu: řeč volajícího kratší než 1,2 s ji nepřeruší a odpověď, kterou na ni server vytvoří, se zruší; delší řeč je skutečné přerušení (`clear`). Pozdrav trvá, dokud věta zní nebo se teprve syntetizuje. Testy `tests/greeting-guard.test.ts`. V lokálních scénářích se to neprojeví (klient čeká, až Bára domluví), ověří to až telefon.

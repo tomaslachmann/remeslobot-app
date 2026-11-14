@@ -9,6 +9,8 @@ return [
     'mode' => 'customer',
     'subject' => 'room',
     'channel' => 'phone',
+    // Důvod předání řemeslníkovi, když v hovoru neprojde kontrolou vět ani opravná odpověď.
+    'handoff_reason' => 'no_customer_reply',
     // Nástroje, kterými psaný tah odpovídá nebo mlčí; v hovoru mluví model sám.
     'written_only_tools' => ['reply_customer', 'skip_customer_reply'],
 ];

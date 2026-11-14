@@ -42,6 +42,7 @@ Route::prefix('/internal/phone/calls')->group(function () {
     Route::post('/{call}/utterances', [PhonePocController::class, 'heard'])->name('phone-poc.heard');
     Route::post('/{call}/sentences', [PhonePocController::class, 'said'])->name('phone-poc.said');
     Route::post('/{call}/tools/{name}', [PhonePocController::class, 'tool'])->name('phone-poc.tool');
+    Route::post('/{call}/handoff', [PhonePocController::class, 'handOff'])->name('phone-poc.handoff');
     Route::post('/{call}/end', [PhonePocController::class, 'end'])->name('phone-poc.end');
 });
 

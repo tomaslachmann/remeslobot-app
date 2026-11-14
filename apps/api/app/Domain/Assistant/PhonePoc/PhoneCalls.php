@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\PhonePoc;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
@@ -12,11 +13,15 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\TurnHandoff;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Phone\RecordSpokenReply;
 use App\Domain\Rooms\ReceivedMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -54,12 +59,19 @@ final readonly class PhoneCalls
         private ToolCalls $calls,
         private PhoneCallBrief $brief,
         private Actions $actions,
+        private AssistantPersonas $personas,
+        private TurnHandoff $handoff,
     ) {}
 
     /**
      * Začátek hovoru: místnost volajícího a první tah. Vrátí instrukce a nástroje pro model hlasové vrstvy.
      *
-     * @return array{room_id: string, instructions: string, tools: list<array<string, mixed>>}
+     * Úvodní věta s oznámením AI a šablona předání jsou z kódu: hlasová vrstva je řekne sama, model je neskládá.
+     *
+     *
+     * @return array{room_id: string, opening: string, handoff: string, instructions: string, tools: list<array<string, mixed>>}
+     *
+     * @throws Rejection šablonu předání nejde složit
      */
     public function open(string $companyId, string $callId, ?string $from): array
     {
@@ -68,7 +80,9 @@ final readonly class PhoneCalls
         $turn = $this->next($companyId, (string) $received->roomId, (string) $received->messageId);
         $inputs = new TurnInputs([new TurnInput($turn->lastInputId, $this->settings()->channel, self::CALL_STARTED, CarbonImmutable::now())], $received->senderPersonId);
 
-        return ['room_id' => $turn->subjectId, ...$this->brief->of($turn, $this->subjects->get($this->settings()->subject), $inputs, $this->settings())];
+        $persona = CompanyContext::run($companyId, fn () => $this->personas->of($companyId));
+
+        return ['room_id' => $turn->subjectId, 'opening' => AiDisclosure::text($persona), 'handoff' => (new HandoffTemplate)->text($persona), ...$this->brief->of($turn, $this->subjects->get($this->settings()->subject), $inputs, $this->settings())];
     }
 
     /** Promluva volajícího: zpráva kanálu `phone` v jeho místnosti a nový tah nad ní. */
@@ -115,6 +129,15 @@ final readonly class PhoneCalls
         $messageId = $result->data['message_id'] ?? null;
 
         return $result->ok() && is_string($messageId) ? $messageId : throw new RuntimeException("Větu hovoru se nepodařilo zapsat: {$result->reason}");
+    }
+
+    /**
+     * V hovoru neprošla kontrolou vět ani opravná odpověď: volající slyšel šablonu předání a řemeslník
+     * dostane předání k tahu promluvy (nejvýš jedno na tah). Vrátí ID návrhu.
+     */
+    public function handOff(string $companyId, string $callId): string
+    {
+        return $this->handoff->ask($this->running($companyId, $callId), $this->settings()->handoffReason, customerNotified: true, pendingTools: []);
     }
 
     public function end(string $companyId, string $callId): void

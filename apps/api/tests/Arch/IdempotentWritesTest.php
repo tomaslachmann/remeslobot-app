@@ -30,6 +30,7 @@ const KEYLESS_WRITES = [
     'POST api/internal/phone/calls/{call}/utterances' => 'Spike #1006: promluva volajícího, klíčem je call_id a seq (ID zprávy u poskytovatele).',
     'POST api/internal/phone/calls/{call}/sentences' => 'Spike #1006: věta Báry, klíčem je call_id a seq.',
     'POST api/internal/phone/calls/{call}/tools/{name}' => 'Spike #1006: volání nástroje, klíč idempotence je z tahu a kroku jako ve výloze.',
+    'POST api/internal/phone/calls/{call}/handoff' => 'Spike #1006: předání po druhém zamítnutí kontrolou vět, klíč je z tahu (nejvýš jedno na tah).',
     'POST api/internal/phone/calls/{call}/end' => 'Spike #1006: konec hovoru, opakování už ukončený tah nezmění.',
 ];
 

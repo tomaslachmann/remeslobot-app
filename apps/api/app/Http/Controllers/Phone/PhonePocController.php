@@ -44,6 +44,11 @@ final class PhonePocController extends Controller
         ));
     }
 
+    public function handOff(string $call): JsonResponse
+    {
+        return $this->timed(fn (string $company) => ['proposal_id' => $this->calls->handOff($company, $call)]);
+    }
+
     public function end(string $call): JsonResponse
     {
         return $this->timed(function (string $company) use ($call) {

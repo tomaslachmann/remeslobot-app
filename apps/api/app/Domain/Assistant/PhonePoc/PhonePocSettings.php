@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\PhonePoc;
 
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FallbackReason;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -19,6 +20,7 @@ final readonly class PhonePocSettings
         public string $subject,
         public string $channel,
         public array $writtenOnlyTools,
+        public FallbackReason $handoffReason,
     ) {}
 
     public static function fromConfig(): self
@@ -28,6 +30,7 @@ final readonly class PhonePocSettings
             Config::string('phone_poc.subject'),
             Config::string('phone_poc.channel'),
             array_values(array_filter(Config::array('phone_poc.written_only_tools'), 'is_string')),
+            FallbackReason::from(Config::string('phone_poc.handoff_reason')),
         );
     }
 

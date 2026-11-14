@@ -35,6 +35,8 @@ it('hovor zapíše promluvy a věty do místnosti volajícího a nástroj pustí
     $opened = $this->postJson('/api/internal/phone/calls', ['call_id' => 'call-1', 'from' => '420731000111'])->assertOk();
 
     expect($opened->json('instructions'))->toContain('Podlahy Novák')
+        ->and($opened->json('opening'))->toContain('AI asistent')
+        ->and($opened->json('handoff'))->toBe('Tohle vám řekne řemeslník sám, napíšu mu to.')
         ->and(array_column($opened->json('tools'), 'name'))->toContain('create_enquiry')->not->toContain('reply_customer');
 
     $this->postJson('/api/internal/phone/calls/call-1/utterances', ['seq' => 1, 'text' => 'Dobrý den, chtěl bych položit podlahu.'])->assertOk();
@@ -42,8 +44,11 @@ it('hovor zapíše promluvy a věty do místnosti volajícího a nástroj pustí
     $refused = $this->postJson('/api/internal/phone/calls/call-1/tools/reply_customer', ['tool_call_id' => 'c2', 'input' => []])->assertOk();
     $invalid = $this->postJson('/api/internal/phone/calls/call-1/tools/list_free_slots', ['tool_call_id' => 'c3', 'input' => []])->assertOk();
     $this->postJson('/api/internal/phone/calls/call-1/sentences', ['seq' => 2, 'text' => 'Dobře, zapsala jsem to.'])->assertOk();
+    $handoff = $this->postJson('/api/internal/phone/calls/call-1/handoff')->assertOk();
+    $again = $this->postJson('/api/internal/phone/calls/call-1/handoff')->assertOk();
     $this->postJson('/api/internal/phone/calls/call-1/end')->assertOk();
 
+    expect($handoff->json('proposal_id'))->toBeString()->toBe($again->json('proposal_id'));
     expect($tool->json('is_error'))->toBeFalse()
         ->and($tool->json('decision'))->toBe('execute')
         ->and($refused->json('is_error'))->toBeTrue()
@@ -61,7 +66,8 @@ it('hovor zapíše promluvy a věty do místnosti volajícího a nástroj pustí
         ->and($messages[2]->status)->toBe(OutboundStatus::Sent)
         ->and($turns)->toHaveCount(2)
         ->and($turns->pluck('state')->unique()->all())->toBe([TurnState::Done])
-        ->and($steps)->toBe(['create_enquiry', 'create_enquiry', 'list_free_slots', 'list_free_slots']);
+        // Rozhodnutí brány a výsledek ke každému volání, poslední krok je návrh předání.
+        ->and($steps)->toBe(['create_enquiry', 'create_enquiry', 'list_free_slots', 'list_free_slots', null]);
 });
 
 it('mimo místní prostředí a bez firmy v konfiguraci endpointy nejsou', function () {

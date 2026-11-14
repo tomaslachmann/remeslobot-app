@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 
 /**
@@ -20,7 +21,7 @@ final readonly class OutboundMessage
         public string $channel,
         /** Příchozí zpráva, na kterou zpráva odpovídá (komu a na jaký kontakt ji poslat). */
         public string $replyToId,
-        public MessageTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
+        public MessageTemplate|RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
         public InitiatedBy $initiatedBy,
         public AssistantPersona $persona,
     ) {}

@@ -16,6 +16,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
+use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -170,7 +171,7 @@ final readonly class CustomerOutbox
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
      */
-    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false): Result
+    public function send(Actor $actor, string $roomId, MessageTemplate|RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly) {

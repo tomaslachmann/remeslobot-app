@@ -67,10 +67,10 @@ it('zmizelá místnost neblokuje hranici odchozích zpráv', function () {
             ->and($outbox->resendable($gone, $input, null))->toBeFalse()
             ->and($outbox->offer($gone)->channels)->toBe([]);
     });
-    $result = $outbox->send(Actor::assistant($company->id), $gone, new HandoffTemplate, InitiatedBy::Reply, 'gone-room', $input);
+    $result = $outbox->send(Actor::assistant($company->id), $gone, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Reply, 'gone-room', $input);
     expect($result->data['code'] ?? null)->toBe('input_gone');
     $good = Rooms::sms($company, '+420731000111', 'další zákazník');
-    $next = $outbox->send(Actor::assistant($company->id), $good->roomId, new HandoffTemplate, InitiatedBy::Reply, 'good-room', $good->messageId);
+    $next = $outbox->send(Actor::assistant($company->id), $good->roomId, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Reply, 'good-room', $good->messageId);
     expect($next->ok())->toBeTrue();
 });
 

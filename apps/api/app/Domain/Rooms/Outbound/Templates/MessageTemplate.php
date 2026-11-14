@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Templates;
+
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Domain\Rooms\RoomsServiceProvider;
+use App\Support\Registry\Named;
+use Carbon\CarbonImmutable;
+
+/**
+ * Šablona zprávy (CONTEXT: Šablona zprávy): text zákazníkovi, který napsal kód, ne model
+ * (invariant odchozí zprávy, návrh §1.3, ADR 0041). Modul registru {@see MessageTemplates} pod
+ * tagem {@see RoomsServiceProvider::TEMPLATES}, ve složce domény, které patří. Je bezstavový:
+ * pevný text a hodnoty jen z tvrzení, která vyžaduje ({@see requires()}). Jméno je stálé id
+ * šablony v datech odchozí zprávy (`room_messages.template`).
+ *
+ * Zákazníkovi jde šablona jen vykreslená registrem ({@see RenderedTemplate}); samotný modul
+ * obsahem odchozí zprávy není.
+ */
+abstract readonly class MessageTemplate implements Named
+{
+    /**
+     * Typy tvrzení, ze kterých šablona skládá text; jiná nedostane a žádné nesmí chybět.
+     *
+     * @return list<class-string<TemplateClaim>>
+     */
+    public function requires(): array
+    {
+        return [];
+    }
+
+    /** Text zprávy bez oznámení AI a bez pozdravu: obojí přidá až převzetí k odeslání (ADR 0033, #720). */
+    abstract public function text(TemplateClaims $claims, AssistantPersona $persona): string;
+
+    /** Šablona mluví za řemeslníka; v režimu „mluvím jen já“ smí jen ta, která předává. */
+    public function allowedWhenSilent(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Výchozí šablona v rozhovoru neodpovídá (urgence Hlídače, zpráva na pokyn řemeslníka): po
+     * hovoru jde psaně. Odpověď tahu (šablona předání) to přepíše (review #186, kolo 2, S2).
+     */
+    public function partOfConversation(): bool
+    {
+        return false;
+    }
+
+    /** Výchozí šablona se drží okna firmy. */
+    public function sendWindow(): string
+    {
+        return CompanyWindow::NAME;
+    }
+
+    /** Do kdy zpráva s těmito tvrzeními dává smysl; `null` = platí stále. */
+    public function validUntil(TemplateClaims $claims): ?CarbonImmutable
+    {
+        return null;
+    }
+}

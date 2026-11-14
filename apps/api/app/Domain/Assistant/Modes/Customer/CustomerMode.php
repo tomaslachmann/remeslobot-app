@@ -17,6 +17,7 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
@@ -74,10 +75,12 @@ final readonly class CustomerMode implements ScriptedMode
         return TurnScope::customer($this->customer($turn));
     }
 
-    /** Mluví se zákazníkem místnosti: z paměti jen potvrzená fakta o něm a jeho zakázkách. */
+    /** Mluví se zákazníkem místnosti: z paměti jen potvrzená fakta o něm a jeho zakázkách, kromě zakázek ke kontrole (#738). */
     public function memoryAudience(AssistantTurn $turn): MemoryAudience
     {
-        return MemoryAudience::customer($this->customer($turn));
+        $customer = $this->customer($turn);
+
+        return MemoryAudience::customer($customer, CompanyContext::run($turn->companyId, fn () => app(JobsUnderReview::class)->ofPerson($customer)));
     }
 
     public function toolCallLimit(): int

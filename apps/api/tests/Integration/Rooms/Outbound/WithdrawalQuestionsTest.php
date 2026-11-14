@@ -14,6 +14,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Steps\StepKind;
 use App\Domain\Users\Gender\FillAccountGender;
+use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -37,9 +38,9 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Outbound::registerTestModules();
-    // Člen přidaný po startu konzumentů pošle job na rod účtu (#992); synchronní fronta testů by ho
-    // pustila v konzumentovi a modelu bez připravené odpovědi. Rod tu předmětem není.
-    Queue::fake([FillAccountGender::class]);
+    // Člen přidaný po startu konzumentů pošle joby na rod účtu (#992) a pády jména (#1060); synchronní
+    // fronta testů by je pustila v konzumentovi a modelu bez připravené odpovědi. Ani jedno tu předmětem není.
+    Queue::fake([FillAccountGender::class, FillAccountNameForms::class]);
 });
 afterEach(fn () => Outbound::resetClock());
 

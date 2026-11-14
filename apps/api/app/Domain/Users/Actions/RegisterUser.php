@@ -8,7 +8,9 @@ use App\Domain\Actions\UserAction;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\DocumentViews\DocumentViews;
+use App\Domain\Users\Gender\AccountGender;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
+use App\Domain\Users\SignIn\SignIn;
 use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -34,12 +36,14 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
      * @param  string  $identityKind  jméno způsobu přihlášení
      * @param  string  $identifier  ověřený identifikátor (E.164, `sub` poskytovatele)
      * @param  GivenConsents  $consents  souhlasy, texty obrazovky registrace a nabídnuté a otevřené dokumenty od klienta
+     * @param  AccountGender|null  $gender  rod z registrace; že je povinný, hlídá přihlášení ({@see SignIn}), seed evalů ho nemá
      */
     public function __construct(
         public string $identityKind,
         public string $identifier,
         public GivenConsents $consents,
         public ?string $name = null,
+        public ?AccountGender $gender = null,
     ) {}
 
     /** @throws SignInRejected */
@@ -51,7 +55,7 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
         $registry->assertGiven($this->consents, $screen);
         $userId = $context->actor->id ?? throw new \LogicException('Registrace potřebuje ID uživatele.');
         $now = now();
-        DB::table('users')->insert(['id' => $userId, 'name' => $this->name, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('users')->insert(['id' => $userId, 'name' => $this->name, 'gender' => $this->gender?->value, 'created_at' => $now, 'updated_at' => $now]);
         DB::table('user_identities')->insert([
             'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $this->identityKind,
             'identifier' => $this->identifier, 'verified_at' => $now, 'created_at' => $now, 'updated_at' => $now,

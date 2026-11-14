@@ -12,9 +12,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Geocoding;
@@ -52,7 +52,7 @@ use App\Support\Tenancy\CompanyContext;
  * Samotné upřesnění by adresu přepsalo (recenze #883, S1).
  * TODO(#887): evaly zatím geocoding od skutečného poskytovatele neodstřihnou.
  */
-final readonly class SaveJobAddressTool implements TurnTool
+final readonly class SaveJobAddressTool implements OpensEnquiry
 {
     public const string NAME = 'save_job_address';
 
@@ -111,6 +111,12 @@ final readonly class SaveJobAddressTool implements TurnTool
         return null;
     }
 
+    /** Poptávka, kterou volání založí před svou akcí, má klíč odvozený z klíče volání. */
+    public function enquiryKey(string $callKey): string
+    {
+        return TurnKey::enquiry($callKey);
+    }
+
     public function modes(): array
     {
         return [AssistantMode::Customer];
@@ -143,7 +149,7 @@ final readonly class SaveJobAddressTool implements TurnTool
     private function earlier(ToolRun $run): ?AddressJob
     {
         $actions = app(Actions::class);
-        if ($actions->completed($run->actor(), OpenEnquiry::class, TurnKey::enquiry($run->idempotencyKey)) !== null) {
+        if ($actions->completed($run->actor(), OpenEnquiry::class, $this->enquiryKey($run->idempotencyKey)) !== null) {
             return AddressJob::decided(null);
         }
         $saved = $actions->completed($run->actor(), SetJobSite::class, $run->idempotencyKey)?->data['job_id'] ?? null;
@@ -158,7 +164,7 @@ final readonly class SaveJobAddressTool implements TurnTool
         $opened = null;
         if ($jobId === null) {
             // Obnova tudy poptávku přehraje a chybějící zprávu řemeslníkovi doplní její klíč.
-            $enquiryKey = TurnKey::enquiry($run->idempotencyKey);
+            $enquiryKey = $this->enquiryKey($run->idempotencyKey);
             $opened = $this->enquiries->run($call, new ToolRun($run->turn, $enquiryKey, $run->actor()));
             $jobId = $actions->completed($run->actor(), OpenEnquiry::class, $enquiryKey)?->data['job_id'] ?? null;
             // Chyba poptávky nenechá hotovou akci, takže chybějící ID pokrývá i ji.

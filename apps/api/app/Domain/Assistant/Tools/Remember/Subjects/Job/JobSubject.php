@@ -40,7 +40,8 @@ final readonly class JobSubject implements RememberSubject
         if ($personId instanceof ToolOutcome) {
             return $personId;
         }
-        $jobs = app(CustomerJobs::class);
+        // Zapamatování je v rozhovoru s řemeslníkem: vidí i zakázku, která čeká na jeho kontrolu (#738).
+        $jobs = app(CustomerJobs::class)->forTradesman();
         $jobId = $call->input['job_id'] ?? null;
         if (is_string($jobId) && $jobId !== '') {
             return $jobs->openId($personId, $jobId) ?? ToolOutcome::error(self::NOT_OPEN_JOB);

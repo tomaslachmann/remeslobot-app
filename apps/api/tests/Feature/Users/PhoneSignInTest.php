@@ -26,7 +26,7 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
     $me->assertOk()
         ->assertJsonPath('id', $signIn->json('user_id'))
         ->assertJsonPath('missing', [])
-        ->assertJsonPath('gender', null)
+        ->assertJsonPath('gender', 'female')
         ->assertJsonCount(1, 'companies')
         ->assertJsonPath('companies.0.role', 'owner')
         ->assertJsonPath('companies.0.name', 'Moje firma');

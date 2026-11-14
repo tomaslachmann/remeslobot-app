@@ -9,11 +9,11 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Tools\TurnNotice;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Jobs\Actions\OpenEnquiry;
@@ -34,9 +34,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * TODO(#235): strop poptávek od zákazníka; nástroj dnes založí tolik poptávek, kolik model zavolá.
  * TODO(#245): zprávu o nové poptávce telefon zatím nedostane jako oznámení.
- * TODO(#738): poptávka založená v tahu, který pak zastavilo vrácení přiřazení, zůstane u původního člověka s názvem z vrácené zprávy.
  */
-final readonly class OpenEnquiryTool implements TurnTool
+final readonly class OpenEnquiryTool implements OpensEnquiry
 {
     public const string NAME = 'create_enquiry';
 
@@ -83,6 +82,12 @@ final readonly class OpenEnquiryTool implements TurnTool
         return null;
     }
 
+    /** Poptávka má klíč samotného volání; uložení adresy sem volá s klíčem své poptávky. */
+    public function enquiryKey(string $callKey): string
+    {
+        return $callKey;
+    }
+
     public function modes(): array
     {
         return [AssistantMode::Customer, AssistantMode::Phone];
@@ -100,7 +105,7 @@ final readonly class OpenEnquiryTool implements TurnTool
         if ($customerId === null) {
             return ToolOutcome::error(self::NO_CUSTOMER);
         }
-        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($customerId, $title, $channel), $run->idempotencyKey);
+        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($customerId, $title, $channel, $run->turn->subjectId, $run->turn->id), $run->idempotencyKey);
         $jobId = $enquiry->data['job_id'] ?? null;
         if (! $enquiry->ok() || ! is_string($jobId)) {
             return ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit: {$enquiry->reason}");

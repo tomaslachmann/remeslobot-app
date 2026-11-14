@@ -15,6 +15,11 @@ const PROVIDER_KEYS = [
     'finish_reason', 'reasoning_effort', 'response_format', 'prompt_tokens', 'completion_tokens',
 ];
 
+/** Kde smí být životnosti cache Anthropicu (5m, 1h) mimo jeho překladač, a proč (#754). */
+const CACHE_LIFETIME_EXCEPTIONS = [
+    'app/Domain/Ai/Internal/Canonical/UsageFields.php' => 'čte uložené odpovědi verze 3 do konce retence model_calls',
+];
+
 /** Adresáře formátu API vůči `app/`. Každý podporovaný formát má vlastní adresář. */
 const FORMAT_DIRECTORIES = [
     'Domain/Ai/Internal/AnthropicMessages/',
@@ -54,6 +59,57 @@ test('klíče API poskytovatele jsou jen v adresářích formátu', function () 
     expect($files)->toHaveKey('app/Domain/Ai/Stream/ToolCallStart.php')
         ->and($files)->toHaveKey('config/ai.php')
         ->and($violations)->toBe([]);
+});
+
+/**
+ * Životnosti cache Anthropicu jako součást identifikátoru: podtržítko a velké písmeno jsou
+ * oddělovač (`cache_write_5m_tokens`, `cacheWrite1hTokens`, `ephemeral_5m_input_tokens`).
+ * Holé `5m`/`1h` se hledá jen v modulu AI a jeho konfiguraci; jinde v aplikaci může být TTL
+ * zámku nebo text, proto tam jen se zápisem do cache.
+ *
+ * @return list<string>
+ */
+function cacheLifetimeFindings(string $path, string $code): array
+{
+    $patterns = ['/(?i:cache_?write_?)(5m|1h)(?![a-z0-9])/'];
+    if (str_starts_with($path, 'app/Domain/Ai/') || $path === 'config/ai.php') {
+        $patterns[] = '/(?<![a-zA-Z0-9])(5m|1h)(?![a-z0-9])/';
+    }
+    $found = [];
+    foreach ($patterns as $pattern) {
+        preg_match_all($pattern, $code, $matches);
+        array_push($found, ...$matches[0]);
+    }
+
+    return array_values(array_unique($found));
+}
+
+test('životnosti cache Anthropicu jsou jen v jeho překladači a ve výslovných výjimkách', function () {
+    $violations = [];
+
+    foreach ([...PhpFiles::under('app'), ...PhpFiles::under('config')] as $path => $code) {
+        if (str_starts_with($path, 'app/Domain/Ai/Internal/AnthropicMessages/') || isset(CACHE_LIFETIME_EXCEPTIONS[$path])) {
+            continue;
+        }
+        if (($found = cacheLifetimeFindings($path, $code)) !== []) {
+            $violations[$path] = $found;
+        }
+    }
+
+    expect($violations)->toBe([]);
+});
+
+test('vzor životností cache chytá identifikátory a výjimky nejsou prázdné', function () {
+    $files = PhpFiles::under('app');
+
+    expect(cacheLifetimeFindings('app/Domain/Ai/X.php', '$u->cacheWrite5mTokens; $r[\'cache_write_1h_tokens\']; \'ephemeral_5m_input_tokens\'; \'1h\''))
+        ->toEqualCanonicalizing(['cacheWrite5m', 'cache_write_1h', '5m', '1h'])
+        ->and(cacheLifetimeFindings('app/Domain/Drawer/X.php', 'návrh 11h, zámek 5m, $cacheWrite1hTokens'))->toBe(['cacheWrite1h'])
+        ->and(cacheLifetimeFindings('app/Domain/Ai/X.php', 'návrh 11h, 15min, 1hour'))->toBe([])
+        ->and(implode('', PhpFiles::under('app/Domain/Ai/Internal/AnthropicMessages')))->toMatch('/ephemeral_5m/');
+    foreach (array_keys(CACHE_LIFETIME_EXCEPTIONS) as $path) {
+        expect(cacheLifetimeFindings($path, $files[$path]))->not->toBe([]);
+    }
 });
 
 test('test klíčů poskytovatele hlídá skutečné adresáře, kde klíče jsou', function () {

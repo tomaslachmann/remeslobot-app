@@ -89,8 +89,8 @@ it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový dův
             'input_tokens' => 1200,
             'output_tokens' => 85,
             'cache_read_tokens' => 800,
-            'cache_write_5m_tokens' => 10,
-            'cache_write_1h_tokens' => 20,
+            'cache_write_short_tokens' => 10,
+            'cache_write_long_tokens' => 20,
         ])
         ->and($response['stop_reason'])->toBe('tool_call');
 });
@@ -124,8 +124,58 @@ it('záznam jiné verze formátu nepřečte', function (string $json) {
 })->with([
     'starší verze (před poli Promptu z #103)' => '{"format_version":1,"system":"","messages":[],"tools":[],"purpose":"tah","max_tokens":null,"content":[]}',
     'starší verze (před životností segmentu z #135)' => '{"format_version":2,"system":"","messages":[],"tools":[],"purpose":"tah","stable_prefix":["Jsi Bára."],"content":[]}',
-    'novější verze' => '{"format_version":4,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
+    'novější verze' => '{"format_version":5,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
     'bez verze (tvar Messages API)' => '{"system":"","messages":[{"role":"user","content":[{"type":"text","text":"Ahoj"}]}],"tools":[]}',
+]);
+
+/**
+ * Kanonický záznam verze 3 (#135): stejný jako současný, jen zápis do cache pojmenovaný podle providera.
+ *
+ * @param  array<string, int>|null  $usage
+ */
+function storedV3(string $json, ?array $usage = null): string
+{
+    $record = json_decode($json);
+    $record->format_version = 3;
+    if ($usage !== null) {
+        $record->usage = $usage;
+    }
+
+    return (string) json_encode($record, JSON_PRESERVE_ZERO_FRACTION);
+}
+
+it('přečte uloženou odpověď verze 3 se zápisem do cache podle providera jako krátkou a dlouhou cache (#754)', function () {
+    $stored = storedV3(Codec::toCanonical(canonicalReply()), [
+        'input_tokens' => 1200, 'output_tokens' => 85, 'cache_read_tokens' => 800,
+        'cache_write_5m_tokens' => 10, 'cache_write_1h_tokens' => 20,
+    ]);
+
+    expect(Codec::replyFromCanonical($stored))->toEqual(canonicalReply())
+        ->and(Codec::replyFromCanonical($stored)->usage)->toEqual(new Usage(1200, 85, 800, cacheWriteShortTokens: 10, cacheWriteLongTokens: 20));
+});
+
+it('obnoví tah z requestu i odpovědi verze 3 a dál zapisuje už současnou verzi', function () {
+    $prompt = Codec::promptFromCanonical(storedV3(Codec::toCanonical(canonicalPrompt())));
+    $reply = Codec::replyFromCanonical(storedV3(Codec::toCanonical(canonicalReply()), [
+        'input_tokens' => 1200, 'output_tokens' => 85, 'cache_read_tokens' => 800,
+        'cache_write_5m_tokens' => 10, 'cache_write_1h_tokens' => 20,
+    ]));
+
+    expect($prompt)->toEqual(canonicalPrompt())
+        ->and(json_decode(Codec::toCanonical($prompt), true)['format_version'])->toBe(Codec::FORMAT_VERSION)
+        ->and(json_decode(Codec::toCanonical($reply), true)['usage'])->toHaveKeys(['cache_write_short_tokens', 'cache_write_long_tokens'])
+        ->and(Codec::readableVersions())->toBe([3, 4])
+        ->and(max(Codec::readableVersions()))->toBe(Codec::FORMAT_VERSION);
+});
+
+it('odpověď bez kolonek zápisu do cache své verze odmítne: verze 4 se jmény verze 3 ani naopak', function (int $version, string $short, string $long) {
+    $usage = ['input_tokens' => 1, 'output_tokens' => 1, 'cache_read_tokens' => 0, $short => 0, $long => 0];
+    $json = json_encode(['format_version' => $version, 'content' => [], 'stop_reason' => 'end_turn', 'usage' => $usage]);
+
+    expect(fn () => Codec::replyFromCanonical((string) $json))->toThrow(InvalidArgumentException::class);
+})->with([
+    'verze 4 se jmény verze 3' => [4, 'cache_write_5m_tokens', 'cache_write_1h_tokens'],
+    'verze 3 se jmény verze 4' => [3, 'cache_write_short_tokens', 'cache_write_long_tokens'],
 ]);
 
 it('request s neznámou hodnotou pole Promptu odmítne', function (string $field, mixed $value) {
@@ -148,7 +198,7 @@ it('request s neznámou hodnotou pole Promptu odmítne', function (string $field
 ]);
 
 it('blok neznámého druhu nebo v nečekaném tvaru odmítne', function (string $block) {
-    expect(fn () => Codec::replyFromCanonical('{"format_version":'.Codec::FORMAT_VERSION.',"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_5m_tokens":0,"cache_write_1h_tokens":0}}'))
+    expect(fn () => Codec::replyFromCanonical('{"format_version":'.Codec::FORMAT_VERSION.',"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_short_tokens":0,"cache_write_long_tokens":0}}'))
         ->toThrow(InvalidArgumentException::class);
 })->with([
     'neznámý druh' => '{"kind":"video","ref":"x"}',

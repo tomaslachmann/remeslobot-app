@@ -8,6 +8,7 @@ use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Appointments\Events\AppointmentHoldExtended;
 use App\Domain\Appointments\Events\AppointmentReleased;
+use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Side;
 use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Calendar\AppointmentState;
@@ -43,7 +44,26 @@ final class Lifecycle
             }
         }
 
-        throw new Rejection('transition_not_allowed', 'Tenhle krok termín v tomto stavu nedovolí.', [
+        throw self::notAllowed($command, $from);
+    }
+
+    /**
+     * Domluvený je termín, který potvrdila strana, na kterou čekal: do domluveného ho převede jen
+     * aktér, který za tuto stranu jedná (`$side` z modulu aktéra, {@see Party::side()}). Hlídá
+     * každou cestu do domluveného, i tu, která si přechod vybrala bez strany aktéra (#753).
+     *
+     * @throws Rejection
+     */
+    public static function requireConfirmingSide(Transition $transition, ?Side $side): void
+    {
+        if ($transition->to === AppointmentState::Agreed && $side !== $transition->side) {
+            throw self::notAllowed($transition->command, $transition->from);
+        }
+    }
+
+    private static function notAllowed(Command $command, AppointmentState $from): Rejection
+    {
+        return new Rejection('transition_not_allowed', 'Tenhle krok termín v tomto stavu nedovolí.', [
             'command' => $command->value,
             'state' => $from->value,
         ]);

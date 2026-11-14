@@ -8,8 +8,8 @@ use InvalidArgumentException;
 /**
  * Cena volání z ceníku v konfiguraci (USD za milion tokenů). Počítá se při zápisu, ne zpětně.
  *
- * @phpstan-type Rates array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}
- * @phpstan-type Price array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int, long_prompt?: array{above_tokens: int, prices: Rates}}
+ * @phpstan-type Rates array{input: float|int, output: float|int, cache_read: float|int, cache_write_short: float|int, cache_write_long: float|int}
+ * @phpstan-type Price array{input: float|int, output: float|int, cache_read: float|int, cache_write_short: float|int, cache_write_long: float|int, long_prompt?: array{above_tokens: int, prices: Rates}}
  * @phpstan-type PriceList array<string, Price>
  */
 final readonly class Pricing
@@ -55,7 +55,7 @@ final readonly class Pricing
      */
     private static function cost(array $price, Usage $usage): int
     {
-        $promptTokens = $usage->inputTokens + $usage->cacheReadTokens + $usage->cacheWrite5mTokens + $usage->cacheWrite1hTokens;
+        $promptTokens = $usage->inputTokens + $usage->cacheReadTokens + $usage->cacheWriteShortTokens + $usage->cacheWriteLongTokens;
         if (isset($price['long_prompt']) && $promptTokens > $price['long_prompt']['above_tokens']) {
             $price = $price['long_prompt']['prices'];
         }
@@ -65,8 +65,8 @@ final readonly class Pricing
             $usage->inputTokens * $price['input']
             + $usage->outputTokens * $price['output']
             + $usage->cacheReadTokens * $price['cache_read']
-            + $usage->cacheWrite5mTokens * $price['cache_write_5m']
-            + $usage->cacheWrite1hTokens * $price['cache_write_1h']
+            + $usage->cacheWriteShortTokens * $price['cache_write_short']
+            + $usage->cacheWriteLongTokens * $price['cache_write_long']
         );
     }
 }

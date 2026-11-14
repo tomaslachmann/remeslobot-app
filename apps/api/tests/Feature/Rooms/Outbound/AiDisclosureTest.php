@@ -1,11 +1,18 @@
 <?php
 
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Company\Company;
+use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\PaidRecheck;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 
 /*
  * Oznámení AI (ADR 0033) přes skutečného dispečera (`ClaimMessage`): první zpráva parťáka
@@ -73,4 +80,108 @@ it('připomínka bez představení začíná nové téma pozdravem, odpověď v 
         ->status->toBe(OutboundStatus::Sent)
         ->ai_disclosure->toBeFalse()
         ->body->toBe('Dobrý den. Připomínám nabídnutý termín pondělí 9. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.');
+});
+
+/*
+ * Dvě zprávy kanálu těsně po sobě (#756 A4, rozhodnutí zakladatele 14. 11. 2026): zatímco se první
+ * zpráva parťáka odesílá, druhá počká ve frontě a o oznámení se rozhodne až po výsledku první.
+ * Kanálem je e-mail s testovacím poskytovatelem. Souběžný worker je druhý běh dispečera nad
+ * čekající zprávou uvnitř odesílání té první; zprávy jsou zařazené o 10 s po sobě, ať plánovač
+ * bere první tu dřívější.
+ */
+
+/**
+ * Zatímco poskytovatel přebírá první odesílanou zprávu, souběžný worker zkusí odeslat zprávu
+ * `$other` (ani jedna ještě nedošla). Odesílaná zpráva u poskytovatele dopadne `$outcome`.
+ * Vrátí stav `$other` hned po souběžném pokusu.
+ *
+ * @return Closure(): ?OutboundStatus
+ */
+function disclosureRace(Company $company, string $other, string $outcome = 'sent'): Closure
+{
+    $seen = null;
+    TestTransport::$sending = function () use ($company, $other, $outcome, &$seen): string {
+        TestTransport::$sending = null;
+        app(Dispatcher::class)->dispatchQueued($company->id, $other);
+        $seen = Outbound::message($company, $other)->status;
+
+        return $outcome;
+    };
+
+    return function () use (&$seen): ?OutboundStatus {
+        return $seen;
+    };
+}
+
+it('dvě zprávy Báry těsně po sobě, první doručená: oznámení nese jen první, druhá počká, než první odejde', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'email');
+    $first = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::at('2026-11-03 10:00:10');
+    $second = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    $whileFirst = disclosureRace($a, $second->id);
+
+    Outbound::dispatch('2026-11-03 10:02');
+
+    expect($whileFirst())->toBe(OutboundStatus::Queued)
+        ->and(array_map(fn (OutgoingMessage $sent) => [$sent->messageId, $sent->body], TestTransport::$sent))->toBe([
+            [$first->id, DISCLOSED_HANDOFF],
+            [$second->id, PLAIN_HANDOFF],
+        ])
+        ->and(Outbound::message($a, $second->id))->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeFalse();
+});
+
+it('první skončí neodeslaná nebo nejistá: oznámení nese druhá, která odejde, nikdy žádná bez něj', function (string $outcome, OutboundStatus $status) {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'email');
+    $first = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::at('2026-11-03 10:00:10');
+    $second = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    $whileFirst = disclosureRace($a, $second->id, $outcome);
+
+    Outbound::dispatch('2026-11-03 10:02');
+
+    expect($whileFirst())->toBe(OutboundStatus::Queued)
+        ->and(Outbound::message($a, $first->id)->status)->toBe($status)
+        ->and(Outbound::message($a, $second->id))
+        ->status->toBe(OutboundStatus::Sent)
+        ->ai_disclosure->toBeTrue()
+        ->body->toBe(DISCLOSED_HANDOFF);
+})->with([
+    'neodešla (failed)' => ['failed', OutboundStatus::Failed],
+    'neví se, jestli došla (unknown)' => ['timeout', OutboundStatus::Unknown],
+]);
+
+it('první stažená před odesláním: oznámení nese další zpráva, která odejde', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'email');
+    $reminder = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    PaidRecheck::$paid = [$reminder->id];
+    Outbound::dispatch('2026-11-03 10:02');
+    Outbound::at('2026-11-03 10:03');
+    $reply = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+
+    Outbound::dispatch('2026-11-03 10:05');
+
+    expect(Outbound::message($a, $reminder->id))->status->toBe(OutboundStatus::Withdrawn)->ai_disclosure->toBeFalse()
+        ->and(Outbound::message($a, $reply->id))->status->toBe(OutboundStatus::Sent)->body->toBe(DISCLOSED_HANDOFF);
+});
+
+it('zpráva, kterou řemeslník napsal sám, oznámení nenese a na odesílanou zprávu Báry nečeká', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'email');
+    $reply = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::at('2026-11-03 10:00:10');
+    $own = Outbound::queued($a, app(TradesmanMessages::class)->write(Outbound::tradesman($a), $customer['room'], 'Zítra v osm jsem u vás.', 'email', 'own-1'));
+    $whileReply = disclosureRace($a, $own->id);
+
+    Outbound::dispatch('2026-11-03 10:02');
+
+    expect($whileReply())->toBe(OutboundStatus::Sent)
+        ->and(Outbound::message($a, $own->id))->ai_disclosure->toBeFalse()->body->toBe('Zítra v osm jsem u vás.')
+        ->and(Outbound::message($a, $reply->id))->body->toBe(DISCLOSED_HANDOFF);
 });

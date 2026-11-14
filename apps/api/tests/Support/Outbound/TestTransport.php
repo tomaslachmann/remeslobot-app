@@ -6,6 +6,7 @@ use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
+use Closure;
 
 /**
  * Odeslání e-mailu registrované jen v testu (skutečný e-mail přinese #38). Pamatuje si
@@ -24,6 +25,14 @@ final class TestTransport implements Transport
 
     public static string $lookup = 'unknown';
 
+    /**
+     * Co se stane, zatímco poskytovatel zprávu přebírá (souběžný běh dispečera); vrácený kód
+     * (`sent`, `failed`, `timeout`) platí místo `$send` jen pro tento pokus.
+     *
+     * @var (Closure(OutgoingMessage): ?string)|null
+     */
+    public static ?Closure $sending = null;
+
     /** Kód důvodu, se kterým poskytovatel zprávu při odeslání odmítne (`$send = 'failed'`). */
     public static string $failure = 'rejected_by_provider';
 
@@ -36,6 +45,7 @@ final class TestTransport implements Transport
         self::$send = 'sent';
         self::$lookup = 'unknown';
         self::$failure = 'rejected_by_provider';
+        self::$sending = null;
     }
 
     public function name(): string
@@ -46,8 +56,9 @@ final class TestTransport implements Transport
     public function send(OutgoingMessage $message): DispatchResult
     {
         self::$sent[] = $message;
+        $outcome = self::$sending === null ? null : (self::$sending)($message);
 
-        return match (self::$send) {
+        return match ($outcome ?? self::$send) {
             'timeout' => throw new \RuntimeException('Poskytovatel neodpověděl.'),
             'failed' => DispatchResult::failed(self::$failure),
             default => DispatchResult::sent('test', $message->reference),

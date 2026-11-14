@@ -12,6 +12,8 @@ use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -24,6 +26,9 @@ use Throwable;
  */
 final class Actions
 {
+    /** Kód odmítnutí v záznamu příkazu, když příkaz míří na cizí nebo neexistující agregát (navenek 404). */
+    public const string NOT_FOUND = 'not_found';
+
     /**
      * @param  iterable<HardLimit>  $hardLimits
      */
@@ -35,6 +40,8 @@ final class Actions
         private readonly ActiveMembers $members,
     ) {}
 
+    // Cizí nebo neexistující agregát vyhodí `ModelNotFoundException` (404) až po zápisu odmítnutí
+    // `not_found` do záznamu příkazu (ADR 0038, #756 A7). Ne `@throws`: Scramble by ho dal do kontraktu.
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
     {
         if (($actor->kind === ActorKind::User) !== ($action instanceof UserAction)) {
@@ -61,11 +68,14 @@ final class Actions
         };
 
         try {
-            return $this->asOwner($actor, $run);
+            $result = $this->asOwner($actor, $run);
         } catch (NulInJsonb) {
             // Až po rollbacku transakce akce, aby se vrátily i zápisy před výsledkem nebo událostí.
             return self::rejectNul();
         }
+
+        // Až po commitu: výjimka uvnitř by vrátila i zapsané odmítnutí.
+        return $result instanceof Result ? $result : throw $result;
     }
 
     /**
@@ -163,7 +173,8 @@ final class Actions
         return CompanyContext::run($actor->companyId, $work);
     }
 
-    private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result
+    /** @return Result|ModelNotFoundException<Model> */
+    private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result|ModelNotFoundException
     {
         $createsOwner = $action instanceof CreatesOwner;
         if (! $createsOwner) {
@@ -175,6 +186,18 @@ final class Actions
             return $invocation;
         }
 
+        try {
+            return $this->attempt($actor, $action, $invocation, $signature, $createsOwner);
+        } catch (ModelNotFoundException $e) {
+            // Zákazník akce pod stropem i agregát v akci: cizí ID je odmítnutí jako ostatní (#756 A7).
+            $this->finish($actor, $invocation, Outcome::Rejected, ['code' => self::NOT_FOUND], 'Záznam neexistuje nebo patří jiné firmě.', $createsOwner);
+
+            return $e;
+        }
+    }
+
+    private function attempt(Actor $actor, Action $action, string $invocation, ?string $signature, bool $createsOwner): Result
+    {
         if (($refusal = $this->memberRefusal($actor) ?? $this->riskRefusal($actor, $action)) !== null) {
             return $this->rejected($actor, $invocation, $refusal, $createsOwner);
         }

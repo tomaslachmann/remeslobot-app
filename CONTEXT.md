@@ -516,6 +516,11 @@ Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pom
 _Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `superseded_proposals`, `QuestionContent::supersedable()`
 _Avoid_: přepsání otázky, nová verze otázky
 
+**Obnovení otázky**:
+Vrácení přiřazení zavře otázku, kterou Bára položila nad zprávou vrácené místnosti. Pokud ta otázka nahradila starší, kterou řemeslník ještě nerozhodl, Bára tu starší vrátí a řemeslník ji uvidí jako předtím, včetně už odeslané připomínky; v rozhovoru řekne, co udělala. Otázka, která vznikla taky nad vrácenou zprávou, se nevrací (rozhodnutí zakladatele 9. 11. 2026, #794). Stopa „staženo, nahrazeno novější otázkou“ ve dni zůstává.
+_Kód_: `RestoreProposal`, `QuestionRestoredNote`
+_Avoid_: znovuotevření otázky
+
 **Odložený příkaz**:
 To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand

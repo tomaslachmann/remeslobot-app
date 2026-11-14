@@ -168,8 +168,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($message->confirmed_at === null) {
             // Stáří ve frontě od chvíle, kdy zpráva mohla odejít: konec okna na vrácení, nebo tichých
             // hodin, které ji držely (review #186, kolo 2: e-mail z pátečního večera odejde v pondělí sám).
+            // Nové okno po „Poslat i tak“ u stropu stáří nevynuluje (#752).
             $maxHours = app(Channels::class)->get($message->channel)->maxQueueHours();
-            $since = $message->dueAt();
+            $since = $message->ageSince();
 
             if (($message->attempt === 1 || $message->initiated_limit_override) && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
                 return [self::EXPIRED, ResendQuestion::NAME];

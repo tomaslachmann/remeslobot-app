@@ -10,14 +10,19 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
-/** Zařadí jediný schválený pokus po stropu. Odesílá až dispečer se zbývajícími kontrolami. */
+/**
+ * Zařadí jediný schválený pokus po stropu. Odesílá až dispečer se zbývajícími kontrolami, mail a SMS
+ * po konci okna na vrácení ({@see UndoWindow}).
+ */
 final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $messageId, public int $withdrawnAttempt, public string $proposalId) {}
@@ -39,15 +44,20 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
             throw new Rejection('not_resendable', 'Zpráva už nečeká na toto rozhodnutí o stropu.');
         }
 
-        // Původní čas ve frontě zůstává pro kontrolu stáří. Dřívější „Poslat i tak“ (`confirmed_at`)
+        // Nový pokus má okno na vrácení jako první zařazení (#752). Stáří se dál počítá od původního
+        // okamžiku (`age_since`), nové okno ho nevynuluje. Dřívější „Poslat i tak“ (`confirmed_at`)
         // platí dál jako v `RequeueMessage`: řemeslník teď povolil výjimku ze stropu, nic neodvolal.
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
+            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, now()->toImmutable()),
+            // Dřívější tiché hodiny už uplynuly (stažení stropem přichází až při převzetí); znovu je ověří převzetí.
+            'held_until' => null,
+            'age_since' => $message->ageSince(),
             'status_reason' => null,
             'initiated_limit_override' => true,
         ]);
 
-        return ['message_id' => $message->id, 'attempt' => $message->attempt];
+        return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }
 }

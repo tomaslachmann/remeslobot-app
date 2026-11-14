@@ -11,9 +11,11 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
@@ -30,10 +32,9 @@ use Carbon\CarbonImmutable;
  *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedAt()}): stáří ho znovu
  *   nezastaví a přeověření počítá jen to, co přišlo po souhlasu (#685).
  *
- * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
- * vrácení už nemá (řemeslník právě řekl „pošli“), tiché hodiny a strop platí dál. Akci smí
- * provést jen odložený příkaz schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama,
- * `not_approved`).
+ * Nový pokus má vlastní referenci u poskytovatele a okno na vrácení jako první zařazení
+ * ({@see UndoWindow}, #752); tiché hodiny a strop platí dál. Akci smí provést jen odložený příkaz
+ * schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama, `not_approved`).
  */
 final readonly class RequeueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
@@ -81,13 +82,18 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
-            'dispatch_after' => now(),
+            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, now()->toImmutable()),
             'held_until' => null,
+            // Stáří nového pokusu se počítá od jeho okna, ne od dřívějšího „Poslat i tak“ u stropu.
+            'age_since' => null,
+            // Dřívější pokus mohl dojít: „Vrátit“ v okně zruší jen tento pokus ({@see UndoMessage}). Příznak patří
+            // zprávě, ne pokusu: drží i přes stažení a další „Poslat znovu“ či „Poslat i tak“.
+            'retries_unknown' => $message->retries_unknown || $message->status === OutboundStatus::Unknown,
             'status_reason' => null,
             'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt(),
         ]);
 
-        return ['message_id' => $message->id, 'attempt' => $message->attempt];
+        return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }
 
     /**

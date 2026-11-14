@@ -44,11 +44,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->content->author(),
         ), $idempotencyKey);
 
-        if ($result->ok() && ! $result->replayed) {
-            DispatchMessage::whenDue($message->companyId, $result->data);
-        }
-
-        return $result;
+        return DispatchMessage::afterQueued($message->companyId, $result);
     }
 
     public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result

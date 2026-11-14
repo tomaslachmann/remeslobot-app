@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -256,4 +257,14 @@ it('izolace firem: odchozí zpráva firmy B oporu nedá a model se nedozví nic 
         ->and(correctionProposals($b))->toBe([])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Ozvu se.', 'Ano, platí to, ozvu se vám.'])
         ->and(array_column(Turns::outbound($b, $roomB), 'body'))->toBe(['Ozvu se.']);
+});
+
+it('tah bez člověka oporu nedá ani u zprávy místnosti bez člověka: dva `null` se nerovnají', function () {
+    $company = Companies::create('Hájek instalatérství');
+    ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);
+    DB::connection(Connections::OWNER)->table('rooms')->where('id', $room)->update(['person_id' => null]);
+
+    $support = CompanyContext::run($company->id, fn () => (new CorrectsMessageClaim)->support(correctsClaim($outbound), new ScriptContent([], [], [], [], [])));
+
+    expect($support)->toBeNull();
 });

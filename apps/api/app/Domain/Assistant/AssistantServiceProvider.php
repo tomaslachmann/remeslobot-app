@@ -62,6 +62,8 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
@@ -136,6 +138,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Console\MaintenanceCommands;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -202,6 +205,8 @@ final class AssistantServiceProvider extends ServiceProvider
         ], self::FALLBACKS);
 
         $this->app->bind(SpendingCap::class, NoSpendingCap::class);
+        // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
+        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 

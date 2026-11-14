@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
  * odchozí zprávu parťáka akcí se zadaným klíčem (šablonu vykreslenou s personou, schválenou
  * odpověď jako JSON). Oznámení AI předřadí jako dispečer při převzetí: když parťák zákazníkovi
  * v kanálu ještě nic neodeslal. S `$rejectWith` zprávu odmítnou výsledkem, ne výjimkou; s `$rejectOnly`
- * jen zprávu s obsahem té třídy.
+ * jen zprávu s obsahem té třídy, nebo šablonu toho jména.
  */
 final class RecordingOutbound implements OutboundMessages
 {
@@ -28,7 +28,7 @@ final class RecordingOutbound implements OutboundMessages
 
     public static ?string $rejectWith = null;
 
-    /** @var class-string|null */
+    /** Třída obsahu, nebo jméno šablony. */
     public static ?string $rejectOnly = null;
 
     public static function reset(): void
@@ -58,13 +58,19 @@ final class RecordingOutbound implements OutboundMessages
         // Oznámení AI jen zprávě parťáka; text řemeslníka jde beze změny (kontrakt portu).
         $body = $owed && $message->content->author() === AuthorKind::Assistant ? AiDisclosure::text($message->persona)." {$body}" : $body;
 
-        $rejected = self::$rejectOnly === null || $message->content instanceof self::$rejectOnly;
+        $rejected = self::$rejectOnly === null || $message->content instanceof self::$rejectOnly || self::template($message) === self::$rejectOnly;
 
         return app(Actions::class)->run(
             $actor,
             new WriteOutbound($message->roomId, $message->channel, $body, $message->initiatedBy->value, $rejected ? self::$rejectWith : null),
             $idempotencyKey,
         );
+    }
+
+    /** Jméno šablony zprávy, nebo `null`, když obsah šablona není. */
+    public static function template(OutboundMessage $message): ?string
+    {
+        return $message->content->references()['template'] ?? null;
     }
 
     public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result

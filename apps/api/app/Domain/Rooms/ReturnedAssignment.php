@@ -2,6 +2,11 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
+use App\Domain\Rooms\Internal\RoomRecords;
+use App\Domain\Rooms\Outbound\RefuseOutbound;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
@@ -32,6 +37,21 @@ final class ReturnedAssignment
             ->where(fn (Builder $open) => $open->whereNull('rooms.assignment_return_settled_at')
                 ->orWhereColumn('assistant_turns.created_at', '<', 'rooms.assignment_return_settled_at')))
             ->exists();
+    }
+
+    /**
+     * Zápis z tahu `$turnId` nad místností `$roomId` pod zámkem místnosti, který drží i vrácení přiřazení:
+     * vrácení je buď hotové a tah, který předběhlo, nic nezapíše, nebo počká, až zápis doběhne, a jeho
+     * konzument ho uvidí (poptávka z tahu, #738).
+     *
+     * @throws Rejection
+     */
+    public static function refuseOvertaken(ActionContext $context, string $roomId, string $turnId): void
+    {
+        RoomRecords::lock($context, AggregateLookup::find(Room::class, $roomId));
+        if (self::overtook($roomId, $turnId)) {
+            throw new Rejection(RefuseOutbound::ASSIGNMENT_RETURNED, 'Přiřazení se mezitím vrátilo, tah už neplatí.');
+        }
     }
 
     /**

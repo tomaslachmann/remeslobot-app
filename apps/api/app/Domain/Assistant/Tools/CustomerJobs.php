@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use Illuminate\Support\Collection;
 
 /**
  * Zakázky zákazníka tahu pro model (#345 G5, část 4c): jediný tvar zakázky (`id`, `title`,
@@ -16,14 +17,20 @@ use App\Domain\Jobs\JobLookup;
  * podruhé; adresu samu tvar nenese.
  *
  * Zakázka, která čeká na kontrolu řemeslníka ({@see JobsUnderReview}, #738), tu do jeho rozhodnutí
- * není: Bára na ni nenaváže, jako by neexistovala.
+ * není: Bára na ni u zákazníka nenaváže, jako by neexistovala. Řemeslník ji vidí ({@see self::forTradesman()}).
  */
 final readonly class CustomerJobs
 {
     /** Začátek odmítnutí zakázky, která mezi otevřenými zakázkami zákazníka není ({@see self::openId()}). */
     public const string NOT_OPEN = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti.';
 
-    public function __construct(private JobLookup $jobs, private JobsUnderReview $reviews) {}
+    public function __construct(private JobLookup $jobs, private JobsUnderReview $reviews, private bool $hidesUnderReview = true) {}
+
+    /** Tytéž zakázky pro rozhovor s řemeslníkem: i ty, které čekají na jeho kontrolu. */
+    public function forTradesman(): self
+    {
+        return new self($this->jobs, $this->reviews, false);
+    }
 
     /**
      * Otevřené zakázky zákazníka, od nejstarší; v místnosti bez člověka (`null`) žádné.
@@ -53,7 +60,7 @@ final readonly class CustomerJobs
     {
         $job = $this->jobs->ofPerson($personId, $jobId);
 
-        return $job === null || $this->reviews->among([$job->id]) !== [] ? null : $job;
+        return $job === null || $this->underReview([$job])->contains($job->id) ? null : $job;
     }
 
     /** @return array{id: string, title: string, status: string, has_address: bool} */
@@ -66,8 +73,17 @@ final readonly class CustomerJobs
     private function openJobs(string $personId): array
     {
         $jobs = $this->jobs->forPerson($personId);
-        $held = $this->reviews->among(array_map(fn (Job $job) => $job->id, $jobs));
+        $held = $this->underReview($jobs);
 
-        return array_values(array_filter($jobs, fn (Job $job) => ! in_array($job->id, $held, true)));
+        return array_values(array_filter($jobs, fn (Job $job) => ! $held->contains($job->id)));
+    }
+
+    /**
+     * @param  list<Job>  $jobs
+     * @return Collection<int, string>
+     */
+    private function underReview(array $jobs): Collection
+    {
+        return collect($this->hidesUnderReview ? $this->reviews->among(array_map(fn (Job $job) => $job->id, $jobs)) : []);
     }
 }

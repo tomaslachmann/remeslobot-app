@@ -105,7 +105,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
         if ($customerId === null) {
             return ToolOutcome::error(self::NO_CUSTOMER);
         }
-        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($customerId, $title, $channel), $run->idempotencyKey);
+        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($customerId, $title, $channel, $run->turn->subjectId, $run->turn->id), $run->idempotencyKey);
         $jobId = $enquiry->data['job_id'] ?? null;
         if (! $enquiry->ok() || ! is_string($jobId)) {
             return ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit: {$enquiry->reason}");

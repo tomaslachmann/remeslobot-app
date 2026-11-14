@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Subjects\Room;
 
 use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -13,11 +12,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
-use App\Domain\Proposals\Actions\RaisedProposal;
-use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Poptávka, kterou založil tah nad zprávami obou lidí, po vrácení přiřazení zůstane (rozhodnutí
@@ -38,7 +33,7 @@ final readonly class ReturnedEnquiries
         private TurnTools $tools,
         private TurnModes $modes,
         private Actions $actions,
-        private Proposals $proposals,
+        private RoomReturnNotice $notice,
         private JobsUnderReview $reviews,
     ) {}
 
@@ -46,24 +41,17 @@ final readonly class ReturnedEnquiries
     public function review(StoredEvent $event, string $target, AssistantTurn $turn): void
     {
         $actor = $this->modes->of($turn->mode)->actor($turn);
+        $customer = RoomCustomer::of($target);
         $steps = $this->journal->steps($turn);
         foreach (array_filter($this->tools->all(), fn ($tool) => $tool instanceof OpensEnquiry) as $tool) {
             foreach ($steps->callKeys($tool->name()) as $callKey) {
                 $jobId = $this->actions->completed($actor, OpenEnquiry::class, $tool->enquiryKey($callKey))?->data['job_id'] ?? null;
                 $job = is_string($jobId) ? Job::query()->find($jobId) : null;
-                if ($job !== null && ! $this->reviews->raised($job->id)) {
-                    $this->raise($event, $target, $job);
+                // Zakázku, kterou řemeslník mezitím dal jinému člověku, už vyřešil: karta by u Jany byla šum.
+                if ($job !== null && $job->customer_person_id === $customer && ! $this->reviews->raised($job->id)) {
+                    $this->notice->raise($event, $target, sprintf(self::TEXT, $job->title), JobsUnderReview::key($job->id));
                 }
             }
         }
-    }
-
-    private function raise(StoredEvent $event, string $target, Job $job): void
-    {
-        $key = JobsUnderReview::key($job->id);
-        RaisedProposal::require(
-            $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $target, ['text' => sprintf(self::TEXT, $job->title)], $key)),
-            "Kontrola poptávky po vrácení přiřazení ({$key})",
-        );
     }
 }

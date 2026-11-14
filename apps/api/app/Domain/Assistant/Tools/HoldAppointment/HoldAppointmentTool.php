@@ -178,7 +178,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
         } catch (Rejection $rejection) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
         }
-        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($scene->customerId, (string) $request->title, $scene->sourceChannel), $this->enquiryKey($run->idempotencyKey));
+        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($scene->customerId, (string) $request->title, $scene->sourceChannel, $run->turn->subjectId, $run->turn->id), $this->enquiryKey($run->idempotencyKey));
 
         return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
     }

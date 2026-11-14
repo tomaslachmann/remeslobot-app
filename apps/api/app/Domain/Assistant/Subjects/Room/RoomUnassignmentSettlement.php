@@ -13,15 +13,11 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Proposals\Actions\RaisedProposal;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Actions\SettleAssignmentReturn;
 use App\Domain\Rooms\Events\RoomUnassigned;
@@ -58,7 +54,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
         private TurnJournal $journal,
         private ReturnedTurns $turns,
         private Actions $actions,
-        private Proposals $proposals,
+        private RoomReturnNotice $notice,
         private AssistantPersonas $personas,
         private ProposalTypes $types,
         private WithdrawalQuestions $questions,
@@ -215,8 +211,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
 
     /**
      * Věta od Báry v rozhovoru, ať řemeslník ví, proč karta zmizela: jedna na vrácení a druh. Klíč
-     * z události: opakování ji nezdvojí; nejde-li založit, konzument transakci vrátí a událost se
-     * zpracuje znovu.
+     * z události: opakování ji nezdvojí ({@see RoomReturnNotice}).
      *
      * @param  list<array{ClosingNote, int}>  $closed
      */
@@ -229,11 +224,7 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             $counts[$note->group()] = ($counts[$note->group()] ?? 0) + $count;
         }
         foreach (array_filter($counts) as $group => $count) {
-            $key = "room.unassigned:{$event->id}:notice:{$group}";
-            RaisedProposal::require(
-                $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $target, ['text' => $notes[$group]->sentence($this->personas->of($event->companyId), $count)], $key)),
-                "Zpráva řemeslníkovi po vrácení přiřazení ({$key})",
-            );
+            $this->notice->raise($event, $target, $notes[$group]->sentence($this->personas->of($event->companyId), $count), "room.unassigned:{$event->id}:notice:{$group}");
         }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 
@@ -35,6 +36,23 @@ final readonly class JobsUnderReview
             ->whereIn('status', ProposalStatus::open())->pluck('idempotency_key')->all();
 
         return array_values(array_filter($jobIds, fn (string $id) => in_array(self::key($id), $open, true)));
+    }
+
+    /**
+     * Zakázky zákazníka `$personId` (i uzavřené), které čekají na kontrolu; bez člověka žádné. Pro
+     * posluchače paměti zákazníka: paměť takové zakázky před ním nezazní. Čte ve firmě z kontextu volajícího.
+     *
+     * @return list<string>
+     */
+    public function ofPerson(?string $personId): array
+    {
+        if ($personId === null) {
+            return [];
+        }
+        /** @var list<string> $jobIds */
+        $jobIds = Job::query()->where('customer_person_id', $personId)->pluck('id')->all();
+
+        return $this->among($jobIds);
     }
 
     /**

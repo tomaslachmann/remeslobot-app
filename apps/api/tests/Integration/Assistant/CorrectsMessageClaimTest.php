@@ -11,6 +11,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\ReplyTurns;
@@ -25,7 +26,8 @@ use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Tvrzení `corrects_message` přes šev tahu s fake modelem (#633, návrh §2.2 `corrects_message_id`):
- * oporu dá jen odchozí zpráva místnosti zákazníka tahu a oprava jde vždy ke schválení (#84), i když
+ * oporu dá jen zpráva Báry v místnosti zákazníka tahu, která odešla nebo možná odešla (zakladatel
+ * 14. 11. 2026: „Jen odeslané zprávy Báry (Recommended)“), a oprava jde vždy ke schválení (#84), i když
  * by stejná odpověď bez opravy odešla sama. Omluvu a zobrazení opravy řeší #84. Kartu podrobně
  * hlídá `ReplyCardTest` (#630).
  */
@@ -59,6 +61,19 @@ function correctionRoom(Company $company, string $phone = '+420777123456'): arra
     $inbound = (string) Rooms::sms($company, $phone, 'Takže to platí?')->messageId;
 
     return ['room' => $room, 'outbound' => $outbound, 'inbound' => $inbound];
+}
+
+/**
+ * Další odchozí zpráva místnosti `$room` s jiným stavem nebo autorem, než má zpráva parťáka z testu.
+ *
+ * @param  array<string, string>  $changes
+ */
+function correctionMessage(Company $company, string $room, array $changes): string
+{
+    $id = RecordingOutbound::write($company, $room);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $id)->update($changes);
+
+    return $id;
 }
 
 /** @return array{kind: string, message_id: string} */
@@ -128,6 +143,19 @@ it('povolení oblasti pro cenu opravu bez karty nepustí: rozhoduje nejpřísně
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT]);
 });
 
+it('zpráva Báry, která odešla nebo možná odešla, oporu dá a oprava jde na kartu', function (string $status) {
+    $company = Companies::create('Hájek instalatérství');
+    ['room' => $room] = correctionRoom($company);
+    $message = correctionMessage($company, $room, ['status' => $status]);
+    FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($message)]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(correctionCards($company))->toHaveCount(1)
+        ->and(json_decode(correctionCards($company)[0]->payload, true)['command']['input']['reply']['claims'])->toBe([correctsClaim($message)]);
+})->with(['dispatching', 'unknown', 'delivered', 'read']);
+
 it('po schválení odejde oprava, kterou řemeslník na kartě viděl', function () {
     $company = Companies::create('Hájek instalatérství');
     ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);
@@ -144,14 +172,16 @@ it('po schválení odejde oprava, kterou řemeslník na kartě viděl', function
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT, CORRECTION_TEXT]);
 });
 
-it('příchozí zpráva, zpráva jiné místnosti ani vymyšlené id oporu nedají: chyba bez kontroly a opravený pokus odejde', function (string $case) {
+it('příchozí zpráva, zpráva řemeslníka, neodeslaná zpráva, zpráva jiné místnosti ani vymyšlené id oporu nedají: chyba bez kontroly a opravený pokus odejde', function (string $case) {
     $company = Companies::create('Hájek instalatérství');
     ['room' => $room, 'inbound' => $inbound] = correctionRoom($company);
     $messageId = match ($case) {
         'inbound' => $inbound,
         'other_room' => RecordingOutbound::write($company, correctionRoom($company, '+420777999888')['room']),
+        'tradesman' => correctionMessage($company, $room, ['author_kind' => 'tradesman']),
         'made_up' => '0190a0a0-0000-7000-8000-000000000001',
-        default => 'zpráva 1',
+        'not_uuid' => 'zpráva 1',
+        default => correctionMessage($company, $room, ['status' => $case]),
     };
     $model = FakeModel::swap([
         ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($messageId)]),
@@ -167,9 +197,14 @@ it('příchozí zpráva, zpráva jiné místnosti ani vymyšlené id oporu nedaj
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::steps($company))->not->toContain('gate_decision:propose')
         ->and(correctionCards($company))->toBe([])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', 'Ano, platí to, ozvu se vám.']);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toContain('Ano, platí to, ozvu se vám.')->not->toContain(CORRECTION_TEXT);
 })->with([
     'příchozí zpráva místnosti' => 'inbound',
+    'odeslaná zpráva řemeslníka' => 'tradesman',
+    'zpráva Báry ve frontě' => 'queued',
+    'vrácená řemeslníkem' => 'undone',
+    'stažená dispečerem' => 'withdrawn',
+    'neodeslaná, selhala' => 'failed',
     'odchozí zpráva jiné místnosti téže firmy' => 'other_room',
     'neexistující zpráva' => 'made_up',
     'id, které není UUID' => 'not_uuid',

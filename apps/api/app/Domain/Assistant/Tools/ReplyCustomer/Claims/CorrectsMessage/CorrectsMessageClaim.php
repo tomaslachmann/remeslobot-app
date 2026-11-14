@@ -6,24 +6,28 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Str;
 
 /**
  * Tvrzení `corrects_message` (návrh §2.2 `corrects_message_id`, #633): odpověď opravuje dřívější
- * odchozí zprávu místnosti. Oporu dá jen odchozí zpráva místnosti zákazníka tahu
- * ({@see ScriptContent::$personId}); příchozí zpráva, zpráva jiné místnosti ani jiné firmy oporu
- * nedá a všechny dopadnou stejně, model se nedozví, jestli cizí zpráva existuje. Firma je vždy
- * z tahu (RLS), nikdy z tvrzení modelu.
+ * zprávu Báry. Oporu dá jen zpráva, kterou Bára psala zákazníkovi tahu ({@see ScriptContent::$personId})
+ * a která odešla nebo možná odešla ({@see OutboundStatus::left()}); zakladatel 14. 11. 2026: „Jen odeslané
+ * zprávy Báry (Recommended)“. Příchozí zpráva, zpráva řemeslníka, zpráva, která nikdy neodešla, zpráva
+ * jiné místnosti ani jiné firmy oporu nedá a všechny dopadnou stejně, model se nedozví, jestli cizí zpráva
+ * existuje. Firma je vždy z tahu (RLS), nikdy z tvrzení modelu.
  *
- * Oprava jde vždy ke schválení (#84, návrh §2.2): třída rizika jako u slevy z řemeslníkových slov
- * (`RelayedDiscountClaim`), takže odpověď s opravou jde na kartu, i když by jinak odešla sama, a krok
- * brány bere nejpřísnější rozhodnutí ze všech tvrzení odpovědi. `AlwaysConfirm` nejde, tah za
- * zákazníka by ji rovnou odmítl. Fráze nemá: omluvu a opravu řekne Bára vlastními slovy (#84).
+ * Oprava jde vždy ke schválení (#84, návrh §2.2), trvale: třída rizika jako u slevy z řemeslníkových slov
+ * (`RelayedDiscountClaim`), takže odpověď s opravou jde na kartu, i když by jinak odešla sama, a krok brány
+ * bere nejpřísnější rozhodnutí ze všech tvrzení odpovědi. `AlwaysConfirm` nejde, tah za zákazníka by ji
+ * rovnou odmítl. Fráze nemá: omluvu a opravu řekne Bára vlastními slovy (#84).
  *
- * TODO(#58): povolení oblasti pro tenhle typ by opravu pustilo bez karty; oprava má jít vždy ke schválení (#84).
+ * Pravidlo: povolení oblasti opravu bez karty nikdy nepustí, ani po samostatnosti (#58); tenhle typ
+ * povolení dostat nesmí (manažer 14. 11. 2026 v #633: „Vždy schválení“ platí i po #58).
  * TODO(#84): historie místnosti v kontextu tahu ID zpráv nenese, model zatím nemá čím opravu označit;
  * omluvu a zobrazení opravy s odkazem na původní zprávu řeší #84.
  */
@@ -40,7 +44,7 @@ final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGran
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Odpověď opravuje dřívější zprávu, kterou zákazník od nás dostal. Oprava počká na souhlas řemeslníka.'],
-            'message_id' => ['type' => 'string', 'description' => 'id odchozí zprávy v této místnosti, kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}.'],
+            'message_id' => ['type' => 'string', 'description' => 'id tvé zprávy v této místnosti, která zákazníkovi odešla a kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}.'],
         ]);
     }
 
@@ -48,10 +52,12 @@ final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGran
     {
         $id = $claim['message_id'] ?? null;
         $message = is_string($id) && Str::isUuid($id) && $script->personId !== null
-            ? RoomMessage::query()->whereKey($id)->where('direction', MessageDirection::Outbound)->first()
+            ? RoomMessage::query()->whereKey($id)->where('direction', MessageDirection::Outbound)->where('author_kind', AuthorKind::Assistant)->first()
             : null;
 
-        return $message !== null && RoomCustomer::of($message->room_id) === $script->personId ? ['message_id' => $message->id] : null;
+        return $message !== null && in_array($message->status, OutboundStatus::left(), true) && RoomCustomer::of($message->room_id) === $script->personId
+            ? ['message_id' => $message->id]
+            : null;
     }
 
     /** Fráze nemá: opravu Bára řekne vlastními slovy, tvrzení je jen odkaz a důvod ke kartě. */

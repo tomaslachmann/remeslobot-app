@@ -25,7 +25,7 @@ it('výsledek pokusu, který dispečer ještě nepřevzal, zprávu ve frontě ne
 
     expect($result->data)->toMatchArray(['applied' => false, 'status' => OutboundStatus::Queued->value])
         ->and(Outbound::message($a, $queued->id))->status->toBe(OutboundStatus::Queued)->provider_message_id->toBeNull();
-})->with([OutboundStatus::Unknown, OutboundStatus::Sent, OutboundStatus::Failed]);
+})->with(OutboundStatus::cases());
 
 it('výsledek převzatého pokusu se zapíše', function () {
     $a = Companies::create('Hájek podlahy');

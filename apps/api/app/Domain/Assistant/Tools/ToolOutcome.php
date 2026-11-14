@@ -62,6 +62,14 @@ final readonly class ToolOutcome
          * @var list<RecordAddress>
          */
         public array $touched = [],
+        /**
+         * Šablona zprávy (jméno z registru `MessageTemplates`), kterou volání posílá zákazníkovi místo
+         * odpovědi, třeba šablona předání u samotného tvrzení `handoff` (#1069). Nástroj ji neposílá,
+         * pošle ji režim, který zákazníkovi odpovídá ({@see TurnMode::handOver()}), pod klíčem odvozeným
+         * z klíče volání. U kteréhokoli nástroje je to odpověď tahu: druhá odpověď ani šablona zálohy po
+         * ní neodejde (`ReplyCustomerTool::replied()`).
+         */
+        public ?string $template = null,
     ) {}
 
     public static function error(string $text): self
@@ -78,13 +86,13 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched);
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched, $this->template);
     }
 
     /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
     public function touching(RecordAddress ...$addresses): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses));
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses), $this->template);
     }
 
     /**

@@ -65,6 +65,15 @@ final class TurnKey
         return "{$callKey}:pending";
     }
 
+    /**
+     * Šablona zákazníkovi, kterou volání posílá místo odpovědi (šablona předání u samotného tvrzení
+     * `handoff`, #1069): vlastní klíč volání, ne klíč zálohy tahu ({@see self::final()}).
+     */
+    public static function template(string $callKey): string
+    {
+        return "{$callKey}:template";
+    }
+
     public static function final(string $turnId): string
     {
         return self::ofTurn($turnId).'final';

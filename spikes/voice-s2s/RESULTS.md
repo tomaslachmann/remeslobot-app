@@ -69,3 +69,98 @@ Stav k 12. 11. 2026, 13:50. gpt-transcribe je vyřazený (rozhodnutí 12. 11.): 
 ### Dřívější položky (detail v hlášení koordinátorovi)
 - Profil podle čísla, `history=text`, `?region=eu` (EU vyžaduje projekt s EU geografií a schválení MAM/ZDR), `store` a logy na platform.openai.com, cena proti kalkulačce: viz commity `ffe28b1a`, `529cd341`, `a9688bb0`.
 - Test hlasů Realtime s větou „Řemeslník vám to zařídí, potřebujete zaměření příští středu v Přerově“: `data/local-wav/r-test/` (10 hlasů × 2.1 a mini), přepis jen textový, výslovnost nutno poslechnout.
+
+## #1006: Realtime jako mozek volá naše nástroje v backendu (`tools=backend`, 14. 11. 2026)
+
+Větev `spike/18-turns`. Mozek zůstává Realtime 2.1 se streamem textu, hlas Gemini 3.8 Flash Lite TTS přes Agent Platform (W6g). Mock nástroje nahradila sada `tools=backend`: instrukce, scénář i nástroje dodá náš backend a každé volání nástroje jde pod bránou nástrojů jako ve výloze.
+
+**Answer URL:** `/answer?mode=brain&tts=vertex&prompt=tts2&gsplit=first&history=text&greet=model&tools=backend`
+
+### Jak to běží
+- **PoC:** `VOICE_PORT=8791 node --no-warnings src/main.ts`; adresa backendu v `VOICE_BACKEND_URL` (výchozí `http://127.0.0.1:8001/api/internal/phone`).
+- **Backend:** kód větve s `APP_ENV=local`, `SMS_DRIVER=fake` a `PHONE_POC_COMPANY_ID` (firma, za kterou se volá). Jinak endpointy vrací 404.
+- **Endpointy (dočasné, bez HMAC):**
+
+| Endpoint | Co dělá |
+|---|---|
+| `POST /api/internal/phone/calls` | místnost volajícího podle čísla (`Inbox::receive`, kanál `phone`), první tah, vrátí instrukce a nástroje |
+| `POST …/calls/{call}/utterances` | promluva volajícího do místnosti, nový tah nad ní |
+| `POST …/calls/{call}/sentences` | věta Báry do místnosti (odchozí, kanál `phone`, stav `sent`, bez transportu) |
+| `POST …/calls/{call}/tools/{name}` | `ToolCalls::run`: brána, rozhodnutí, `Actions::run` pod stropem, kroky v deníku tahu |
+| `POST …/calls/{call}/end` | ukončí tah hovoru |
+
+- **Hranice:** režim `customer` (allowlist nástrojů, schéma vstupu, rozsah zákazníka z místnosti, třída rizika, strop 5 volání na promluvu). Firma je z konfigurace, zákazník z čísla hovoru, nic z argumentů modelu. `reply_customer` a `skip_customer_reply` model v hovoru nedostane.
+- **Instrukce:** vrstvy `TurnContext` režimu `customer` (ústava, instrukce režimu, firma, persona, tón, scénář, místnost s historií) + krátký telefonní dodatek (`src/tools/backend/phone-brief.ts`) + oddíl výstupu `tts2`.
+
+### Latence (lokálně, klient `tools/ws-client.ts`, 5 hovorů, 24 výměn bez vět do řeči)
+Scénáře `short`, `floor` (nový, podlahy pro ukázkovou firmu), `job`, `pause`, `barge`. Srovnání: `short` s mock nástroji `tools=customer` ve stejnou dobu (1 hovor, 6 výměn).
+
+| Úsek | `tools=backend` medián / p90 | `tools=customer` (mock) |
+|---|---|---|
+| konec řeči → první zvuk Báry | **2,34 s / 2,63 s** | 2,52 s / 4,30 s |
+| … jen výměny s nástrojem (16) | 2,34 s / 2,49 s | 2,52 s / 4,30 s |
+| nástroj: odeslání → výsledek (24 volání) | **105 ms / 152 ms** | 0 (běží v procesu) |
+| nástroj: HTTP k backendu (19) | 69 ms / 102 ms | – |
+| nástroj: čas uvnitř backendu (19) | 44 ms / 72 ms | – |
+| nástroj: výsledek → další zvuk Báry | 0,91 s / 4,05 s | 0,89 s / 1,40 s |
+| skákání do řeči: Bára zmlkla | 181 ms / 190 ms (4×) | 173 ms (1×) |
+
+Rozpad cesty do prvního zvuku (`tools=backend`, 24 výměn):
+
+| Krok | Medián | p90 |
+|---|---|---|
+| konec řeči → `vad_stop` (ticho VAD 500 ms) | 768 ms | 826 ms |
+| `vad_stop` → `response.created` | 10 ms | 14 ms |
+| `response.created` → první rámec do Vonage (text Realtime + TTS) | 1 574 ms | 1 823 ms |
+| z toho první bajt Gemini TTS (95 vět) | 350 ms | 394 ms |
+| `vad_stop` → hotový přepis promluvy | 552 ms | 668 ms |
+| zápis promluvy nebo věty do backendu (82) | 65 ms | 129 ms |
+| začátek hovoru v backendu (`/calls`, 5) | 147 ms | 197 ms |
+
+**Závěr k latenci:**
+- Backend do prvního zvuku nezasahuje: volání nástroje stojí ~0,1 s a první věta zazní před nástrojem (`tts2`). První zvuk s backendem vyšel stejně jako s mocky.
+- Cíl ADR 0036 (medián 1,5 s) nesplňuje ani jedna varianta, a to bez ohledu na backend: 0,77 s vezme detekce konce řeči a 1,57 s Realtime s TTS. Proti W6g z 12. 11. (první zvuk „většinou 1–2,5 s“) je prompt delší: instrukce z backendu mají 7–14 tis. znaků (roste s historií místnosti), vstup ~7 200–8 300 tokenů na odpověď.
+- Přemosťovací fráze se neměřila: v této variantě ji nahrazuje první věta modelu před nástrojem.
+- Dlouhý chvost „výsledek → další zvuk“ (p90 4,05 s) jsou řetězy nástrojů za sebou, kdy první věta už zněla; ticho mezi větami to není vždy.
+
+### Co se v hovorech stalo (33 volání nástrojů, 4 skončila chybou pro model)
+- `floor`: `list_open_jobs` → `save_job_address` (adresa, pak `place_id` z mapy, ověřeno) → `list_free_slots` → `ask_tradesman`; cena „od tři sta padesáti korun za metr čtvereční“ ze scénáře, termín nechala na řemeslníkovi.
+- `job`: `relay_customer_note` („tmavší dub“), dotaz na slevu přes `ask_tradesman`.
+- Brána odmítla 1× neplatný vstup (`ask_tradesman` s `replaces: null`), model volání opravil. `list_free_slots` vrátil doménovou chybu „ve firmě je víc lidí“ (stav ukázkových dat) a Bára čas neřekla.
+- V místnosti volajícího jsou promluvy i věty kanálem `phone`, odchozí jen ve stavu `sent`; žádná SMS ani e-mail nevznikly. Všechny tahy hovorů skončily `done`.
+- Bez zaseknuté odpovědi (`response_stalled` 0×).
+
+**Na co si dát pozor (prompt se kvůli tomu neměnil):**
+- Jméno z hovoru neuložila (`save_customer_contact` nezavolala), jen řekla „beru na vědomí“.
+- Ohlašuje úkony („Zkusím otázku poslat znovu správně.“, „Hovor ukončím.“), přestože `tts2` to zakazuje. Instrukce režimu `customer` jsou psané pro psaní a přebíjejí to.
+- Přepis telefonu: „sedm set sedmdesát sedm milionů sto dvacet tři tisíce čtyři sta padesát šest“ (téma #1007).
+- Ukázková firma dělá podlahy, scénáře `short`, `pause` a `barge` jsou o kohoutku: Bára správně předala řemeslníkovi, ale nástrojů se v nich volá málo.
+
+### Zásahy do souborů, které má zakladatel rozpracované ve `spike/18-s2s`
+Jen `src/modes/realtime/brain/brain-mode.ts`, šest míst:
+1. import `openToolSession` místo `runTool` a `toolsFor`;
+2. nový řádek `const toolSet = openToolSession(…)`;
+3. `instructions: toolSet.instructions ?? realtimeBrainCore` a `tools: realtimeTools(toolSet.definitions)`;
+4. `transcribed` a `spoken` navíc volají `toolSet.heard(text)` a `toolSet.said(text)`;
+5. `responseDone` je `async` a nástroj běží přes `await toolSet.run(name, args)` místo `runTool(…)`;
+6. na konci `close` zavolá i `toolSet.close()`.
+
+**Při sloučení s prací zakladatele:** jeho `session.recordTool?.({ callId, name, arguments, result, recordedAt })` patří hned za `await toolSet.run(…)`. Výsledek našeho nástroje je `{ text, is_error, decision }` z backendu, takže se do `toolResults` v `JudgeContext` dostane beze změny kontroly. `realtime-session.ts`, `output/*`, `backend/prompt.ts` ani `speech/*` jsem neměnil.
+
+Ostatní změny jsou mimo jeho rozpracované soubory: `src/tools/session/`, `src/tools/backend/`, `src/tools/registry.ts`, `src/tools/openai-format.ts`, `src/http/routes.ts` (příprava sady při `/answer`), `src/report/tool-calls.ts`, `report.ts`, `src/report/details/brain/brain-details.ts`, `tools/script.ts` (scénář `floor`), `tests/brain-tools.test.ts` (čeká na asynchronní nástroj).
+
+### Co je jen pro spike a co z toho plyne pro #45 a #120
+- **Veřejný vstup místo `Internal`:** spike sahá na `TurnJournal` a `ToolCalls`. Pro #45 má vzniknout veřejná služba „volání nástroje za hovor“ nad stejnou bránou, ne další cesta.
+- **Místnost bez příchozí zprávy:** místnost dnes vzniká jen s příchozí zprávou, proto `/calls` zapisuje značku „[začátek hovoru]“ jako zprávu zákazníka. #45 potřebuje najít nebo založit místnost podle čísla bez zprávy a zapsat úvodní větu s oznámením AI jako první odchozí.
+- **Vyslovená věta:** `RecordSpokenReply` zapisuje rovnou `sent`. Stav „nevysloveno“ (skočení do řeči, oprava kontrolou) chybí; věta se zapisuje podle textu modelu, ne podle toho, co opravdu zaznělo.
+- **Tah na promluvu drží místnost:** dokud hovor běží, je nad místností běžící tah. SMS od téhož zákazníka během hovoru by ho převzal psaný tah. Když PoC spadne bez `/end`, tah zůstane `running` do dalšího hovoru z téhož čísla.
+- **Závod přepisu a nástroje:** když model zavolá nástroj dřív, než dorazí přepis promluvy, volání se zapíše k tahu předchozí promluvy. Přepis chodí ~0,55 s po `vad_stop`, nástroje později, v měření jsem to neviděl, ale ošetřené to není.
+- **Instrukce režimu `customer` jsou psané pro psaní.** Hlas potřebuje vlastní vrstvu 3 (#1019), ne dodatek v hlasové vrstvě.
+- **Historie místnosti v instrukcích roste** (20 zpráv, po pár hovorech 14 tis. znaků) a s ní cena i čas první odpovědi. V hovoru stačí shrnutí.
+- **Bez HMAC, bez idempotence přes `seq`** u nástrojů (klíč je z kroku tahu), jen místně.
+- **`artisan serve` s 4 workery:** čísla backendu jsou z vývojového serveru na notebooku, ne z produkčního PHP.
+
+### Útrata měření
+- OpenAI 0,744 $ (Realtime 2.1 text + přepis, 6 hovorů, z `usage`; `tools=backend` 0,077 $/min proti 0,051 $/min s mocky kvůli delšímu promptu).
+- Google Agent Platform TTS 0,064 $.
+- Model backendu 0 $ (tah se nevolá). `save_job_address` volal Google Places (2 dotazy).

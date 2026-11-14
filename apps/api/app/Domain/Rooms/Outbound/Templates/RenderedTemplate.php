@@ -6,6 +6,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\OutboundContent;
 use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * Šablona zprávy vykreslená s tvrzeními: obsah odchozí zprávy, ve kterém model nic nenapsal,
@@ -17,9 +18,9 @@ final readonly class RenderedTemplate implements OutboundContent
     public function __construct(private MessageTemplate $template, private TemplateClaims $claims) {}
 
     /**
-     * Šablona se složí vždy: tvrzení ověřil registr při vykreslení.
+     * Odmítnutí tu nevzniká: tvrzení ověřil registr při vykreslení.
      *
-     * @throws void
+     * @throws LogicException modul šablony čte tvrzení, které nevyžaduje (chyba modulu, ne odmítnutí)
      */
     public function text(AssistantPersona $persona): string
     {

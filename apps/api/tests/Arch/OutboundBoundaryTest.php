@@ -1,8 +1,11 @@
 <?php
 
+use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
+use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CheckedReply;
@@ -19,7 +22,9 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Http\Controllers\Rooms\RoomController;
+use Carbon\CarbonImmutable;
 use Tests\Support\Arch\PhpFiles;
+use Tests\Support\Outbound\VisitTime;
 
 /*
  * Invariant odchozí zprávy (návrh §1.3): zprávu zákazníkovi skládá jen hranice CustomerOutbox
@@ -28,7 +33,21 @@ use Tests\Support\Arch\PhpFiles;
  */
 
 /**
- * Proč třída není šablona s pevným textem: není `final`, nebo konstruktor bere text.
+ * Typy jednoho parametru konstruktoru; parametr bez typu je `mixed`.
+ *
+ * @return list<string>
+ */
+function parameterTypes(ReflectionParameter $parameter): array
+{
+    $type = $parameter->getType();
+    $types = $type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType ? $type->getTypes() : [$type];
+
+    return array_values(array_map(fn (?ReflectionType $t) => $t instanceof ReflectionNamedType ? $t->getName() : 'mixed', $types));
+}
+
+/**
+ * Proč třída není šablona staré cesty s pevným textem: není `final`, nebo konstruktor bere text.
+ * TODO(#215): zmizí se starou základní třídou v části 2.
  *
  * @param  ReflectionClass<object>  $class
  * @return list<string>
@@ -38,16 +57,74 @@ function templateViolations(ReflectionClass $class): array
     $violations = $class->isFinal() ? [] : ["{$class->getName()} není final"];
 
     foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
-        $type = $parameter->getType();
-        $types = $type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType ? $type->getTypes() : [$type];
-        $names = array_map(fn (?ReflectionType $t) => $t instanceof ReflectionNamedType ? $t->getName() : 'mixed', $types);
-
-        if (array_intersect($names, ['string', 'mixed', 'Stringable']) !== []) {
+        if (array_intersect(parameterTypes($parameter), ['string', 'mixed', 'Stringable']) !== []) {
             $violations[] = "{$class->getName()}::\${$parameter->getName()} bere text";
         }
     }
 
     return $violations;
+}
+
+/**
+ * Proč třída není modul šablony (#215): není `final`, nebo má konstruktor s parametry. Modul je
+ * bezstavový a z kontejneru si nic nebere (model, repozitář s textem): hodnoty má jen z tvrzení.
+ *
+ * @param  ReflectionClass<object>  $class
+ * @return list<string>
+ */
+function moduleViolations(ReflectionClass $class): array
+{
+    $violations = $class->isFinal() ? [] : ["{$class->getName()} není final"];
+
+    foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+        $violations[] = "{$class->getName()}::\${$parameter->getName()}: modul šablony nemá parametry konstruktoru";
+    }
+
+    return $violations;
+}
+
+/** Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, nebo jiné tvrzení; nic, co unese text. */
+function claimValueAllowed(string $type): bool
+{
+    return in_array($type, ['int', 'float', 'bool', 'null'], true)
+        || enum_exists($type)
+        || is_a($type, DateTimeInterface::class, true)
+        || is_a($type, TemplateClaim::class, true);
+}
+
+/**
+ * Proč třída není tvrzení šablony (#215): není `final`, nebo konstruktor bere typ mimo bílou listinu
+ * ({@see claimValueAllowed()}). Text, pole ani cizí objekt (model, odpověď po kontrole) neprojdou.
+ *
+ * @param  ReflectionClass<object>  $class
+ * @return list<string>
+ */
+function claimViolations(ReflectionClass $class): array
+{
+    $violations = $class->isFinal() ? [] : ["{$class->getName()} není final"];
+
+    foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+        foreach (parameterTypes($parameter) as $type) {
+            if (! claimValueAllowed($type)) {
+                $violations[] = "{$class->getName()}::\${$parameter->getName()} bere {$type}";
+            }
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Třídy aplikace a testovací podpory odchozích zpráv, které dědí nebo implementují `$type`.
+ *
+ * @param  class-string  $type
+ * @return list<class-string>
+ */
+function outboundClassesOf(string $type, bool $withTests = true): array
+{
+    $classes = [...PhpFiles::classesUnder('app'), ...($withTests ? PhpFiles::classesUnder('tests/Support/Outbound') : [])];
+
+    return array_values(array_filter($classes, fn (string $class) => class_exists($class) && is_subclass_of($class, $type)));
 }
 
 arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
@@ -86,19 +163,75 @@ arch('zprávu do fronty zařazuje jen modul odchozích zpráv')
     ->expect(QueueMessage::class)
     ->toOnlyBeUsedIn([OutboundQueue::class, OutboundSettingsLock::class, 'Tests']);
 
-// TODO(#215): starou základní třídu `MessageTemplate` odebere část 2.
-test('šablony zpráv a jejich tvrzení jsou final třídy bez textu v konstruktoru', function () {
-    $templates = array_values(array_filter(
-        [...PhpFiles::classesUnder('app'), ...PhpFiles::classesUnder('tests/Support/Outbound')],
-        fn (string $class) => class_exists($class) && array_any([MessageTemplate::class, TemplateModule::class, TemplateClaim::class], fn (string $type) => is_subclass_of($class, $type)),
-    ));
-    $violations = array_merge(...array_map(fn (string $class) => templateViolations(new ReflectionClass($class)), $templates));
+// TODO(#215): starou základní třídu `MessageTemplate` odebere část 2; do té doby ji smí dědit jen
+// šablony termínů, jinak by nová šablona obešla registr i `requires()`.
+test('starou základní třídu šablony dědí jen šablony termínů a jsou final bez textu v konstruktoru', function () {
+    $legacy = outboundClassesOf(MessageTemplate::class, withTests: false);
+    sort($legacy);
 
-    expect($templates)->not->toBe([])
-        ->and($violations)->toBe([]);
+    expect($legacy)->toBe([AppointmentConfirmedTemplate::class, ReminderTemplate::class])
+        ->and(array_merge(...array_map(fn (string $class) => templateViolations(new ReflectionClass($class)), $legacy)))->toBe([]);
 });
 
-test('test šablon umí selhat na šabloně s volným textem', function (object $template) {
+test('moduly šablon jsou final a nemají parametry konstruktoru', function () {
+    $modules = outboundClassesOf(TemplateModule::class);
+
+    expect($modules)->not->toBe([])
+        ->and(array_merge(...array_map(fn (string $class) => moduleViolations(new ReflectionClass($class)), $modules)))->toBe([]);
+});
+
+test('tvrzení šablon jsou final a nesou jen čísla, ano/ne, výčty, časy a jiná tvrzení', function () {
+    $claims = outboundClassesOf(TemplateClaim::class);
+
+    expect($claims)->not->toBe([])
+        ->and(array_merge(...array_map(fn (string $class) => claimViolations(new ReflectionClass($class)), $claims)))->toBe([]);
+});
+
+test('test tvrzení umí selhat na tvrzení, které unese text', function (object $claim) {
+    expect(claimViolations(new ReflectionClass($claim)))->not->toBe([]);
+})->with([
+    'text v konstruktoru' => [new readonly class('Volný text')
+    {
+        public function __construct(public string $text) {}
+    }],
+    'text v unii' => [new readonly class(null)
+    {
+        public function __construct(public string|int|null $text) {}
+    }],
+    'bez typu' => [new readonly class('x')
+    {
+        public function __construct(public mixed $text) {}
+    }],
+    'pole' => [new readonly class(['Volný text'])
+    {
+        /** @param  list<string>  $lines */
+        public function __construct(public array $lines) {}
+    }],
+    'třída s textem' => [new readonly class(new CheckedReply('Volný text'))
+    {
+        public function __construct(public CheckedReply $reply) {}
+    }],
+]);
+
+test('test tvrzení nechá projít povolené hodnoty', function () {
+    $claim = new readonly class(1, 1.5, true, InitiatedBy::Reply, null, new VisitTime(CarbonImmutable::now()))
+    {
+        public function __construct(public int $count, public float $ratio, public bool $paid, public InitiatedBy $origin, public ?CarbonImmutable $at, public VisitTime $visit) {}
+    };
+
+    expect(claimViolations(new ReflectionClass($claim)))->toBe([]);
+});
+
+test('test modulů umí selhat na modulu, který si něco bere z kontejneru', function () {
+    $module = new readonly class(new VisitTime(CarbonImmutable::now()))
+    {
+        public function __construct(public VisitTime $dependency) {}
+    };
+
+    expect(moduleViolations(new ReflectionClass($module)))->not->toBe([]);
+});
+
+test('test staré šablony umí selhat na šabloně s volným textem', function (object $template) {
     expect(templateViolations(new ReflectionClass($template)))->not->toBe([]);
 })->with([
     'text v konstruktoru' => [new readonly class('Volný text')

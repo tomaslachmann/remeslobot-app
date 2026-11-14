@@ -4,6 +4,8 @@ namespace App\Domain\Appointments\Parties\Assistant;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Proposer;
@@ -29,6 +31,11 @@ final readonly class AssistantParty implements Party
         return ActorKind::Assistant->value;
     }
 
+    /**
+     * Jediný bod hranice „parťák bez povolení oblasti termín nedomluví“ (#753): bez strany ho
+     * pevná hranice {@see AssistantNeverConfirms} nepustí k potvrzení a {@see Lifecycle::requireConfirmingSide()}
+     * k žádnému přechodu do domluveného, ani z podržení.
+     */
     public function side(Actor $actor): ?Side
     {
         return $actor->actsWithGrant() ? Side::Tradesman : null;

@@ -47,8 +47,8 @@ use Throwable;
  * @property int $input_tokens
  * @property int $output_tokens
  * @property int $cache_read_tokens
- * @property int $cache_write_5m_tokens
- * @property int $cache_write_1h_tokens
+ * @property int $cache_write_short_tokens
+ * @property int $cache_write_long_tokens
  * @property int|null $cost_microusd cena dostupné usage; u partial nemusí být konečná
  * @property string $usage_state unknown, partial nebo complete
  * @property int $latency_ms

@@ -10,7 +10,9 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Appointments\Events\TransitionEvent;
+use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Lifecycle\Transition;
+use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Calendar\AppointmentState;
@@ -32,6 +34,9 @@ final class AppointmentStates
      */
     public static function apply(ActionContext $context, Appointment $appointment, Transition $transition): array
     {
+        // Jediný průchod všech cest do domluveného (#753): strana aktéra z jeho modulu, ne ze
+        // strany, kterou volající do přechodu dal. Parťák bez povolení oblasti stranu nemá.
+        Lifecycle::requireConfirmingSide($transition, app(Parties::class)->of($context->actor)->side($context->actor));
         $superseded = $transition->to === AppointmentState::Agreed ? self::supersede($context, $appointment) : null;
         $timers = app(AppointmentTimers::class);
         self::change($appointment, $transition->to, $transition->endReason, $transition->timer !== null ? $timers->get($transition->timer) : $timers->startingIn($transition->to));

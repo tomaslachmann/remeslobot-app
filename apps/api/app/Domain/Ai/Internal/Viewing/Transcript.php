@@ -59,7 +59,7 @@ final class Transcript
         if (($record['stop_reason'] ?? null) !== null) {
             return true;
         }
-        foreach (['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens'] as $field) {
+        foreach (['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_short_tokens', 'cache_write_long_tokens'] as $field) {
             if (is_int($record[$field] ?? null) && $record[$field] > 0) {
                 return true;
             }
@@ -84,8 +84,8 @@ final class Transcript
             sprintf(
                 'Tokeny: vstup %s, výstup %s, čtení cache %s, zápis cache %s + %s (usage %s)',
                 self::scalar($record['input_tokens'] ?? 0), self::scalar($record['output_tokens'] ?? 0),
-                self::scalar($record['cache_read_tokens'] ?? 0), self::scalar($record['cache_write_5m_tokens'] ?? 0),
-                self::scalar($record['cache_write_1h_tokens'] ?? 0), self::scalar($record['usage_state'] ?? '?'),
+                self::scalar($record['cache_read_tokens'] ?? 0), self::scalar($record['cache_write_short_tokens'] ?? 0),
+                self::scalar($record['cache_write_long_tokens'] ?? 0), self::scalar($record['usage_state'] ?? '?'),
             ),
             'Útrata: '.(is_int($cost) ? MicroUsd::format($cost).' USD' : '?'),
             'Latence: '.self::scalar($record['latency_ms'] ?? '?').' ms, první text: '.self::scalar($record['first_text_ms'] ?? '–').' ms',

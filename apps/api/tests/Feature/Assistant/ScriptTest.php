@@ -10,7 +10,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
 use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Company\Company;
-use App\Domain\Users\Actions\CorrectAccountNameForms;
 use App\Domain\Users\Actions\RecordAccountGender;
 use App\Models\User;
 use App\Support\Tenancy\UserContext;
@@ -22,6 +21,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
+use Tests\Support\Users\NamedMembers;
 
 /*
  * Scénář přes port `Script` (#28): to, co dostane model, a vyhledání podle `id`, kterým #214 ověří
@@ -301,7 +301,7 @@ function namedWorker(Appointments $scene): void
     $name = (string) UserContext::run($scene->workerId, fn () => User::query()->whereKey($scene->workerId)->value('name'));
     $actions = app(Actions::class);
     expect($actions->run(Actor::user($scene->workerId), new RecordAccountGender('male', $name))->data['recorded'] ?? null)->toBeTrue();
-    $actions->run(Actor::user($scene->workerId), new CorrectAccountNameForms(['short_name' => 'Hájek', 'initial' => 'H', 'genitive' => 'Hájka', 'dative' => 'Hájkovi', 'accusative' => 'Hájka', 'instrumental' => 'Hájkem']));
+    NamedMembers::correct(UserContext::run($scene->workerId, fn () => User::query()->findOrFail($scene->workerId)), NamedMembers::HAJEK);
 }
 
 it('za pana Hájka (#1061): volba, téma speaks_for, předání i návrat jeho jménem', function () {

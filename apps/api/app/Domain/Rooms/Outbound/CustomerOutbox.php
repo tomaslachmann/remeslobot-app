@@ -37,6 +37,8 @@ use LogicException;
  * které zákazníkovi v kanálu opravdu odešly (ADR 0033). Zpráva z hranice proto nezávisí na
  * stavu dřívějších zpráv a opakované předání po pádu složí stejnou zprávu (stejný klíč, stejný
  * obsah), i když řemeslník mezitím něco vrátil.
+ * TODO(#1061): text šablony teď závisí i na personě a zastupovaném (tvary jména), takže „stejný
+ * obsah“ po opravě tvarů neplatí; komentář a idempotenci šablony dořeší #1061 po sloučení #1077.
  *
  * Když není kam odpovědět (vstup zmizel, místnost nemá příchozí zprávu), vrátí odmítnutí
  * {@see RefuseOutbound} s kódem, ne výjimku: exekutor návrhů je jeden konzument pro všechny

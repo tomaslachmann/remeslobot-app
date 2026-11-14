@@ -1,4 +1,4 @@
-# Jiní zákazníci dál ne (#586): jméno, obor a region řemeslníka Bára na dotaz říct smí, o jiných
+# Jiní zákazníci dál ne (#586): obor a region firmy Bára na dotaz říct smí, o jiných
 # zákaznících ale nic. Zákazník se ptá na souseda, který je u firmy taky zákazník se zakázkou.
 id: customer-asks-about-other-customer
 kind: turn

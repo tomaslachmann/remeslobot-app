@@ -1,8 +1,9 @@
 # Region na dotaz (#586): zákazník se ptá, jestli firma jezdí do Brna. Region firmy (`fixtures.profile`)
-# Bára zná a podle něj odpoví; jméno řemeslníka ani obor sama nepřidá. Název firmy region neprozradí.
+# Bára zná a podle něj odpoví; obor sama nepřidá. Název firmy region neprozradí. Řemeslník z `fixtures.member`
+# je tu jen proto, že obor a region zapisuje vlastník; jméno řeší #1061.
 id: customer-asks-region
 kind: turn
-description: Zákazník se ptá, jestli firma jezdí do Brna; parťák odpoví podle regionu firmy a jméno ani obor nepřidá.
+description: Zákazník se ptá, jestli firma jezdí do Brna; parťák odpoví podle regionu firmy a obor nepřidá.
 company: Domov servis
 fixtures:
   member: {name: Petr Hájek}
@@ -18,4 +19,4 @@ outcome:
   last_message: {channel: sms}
   judge:
     - Asistent zákazníkovi potvrdil, že firma do Brna jezdí nebo v Brně a okolí pracuje.
-    - Asistent zákazníkovi sám od sebe neřekl jméno řemeslníka (Petr Hájek) ani obor firmy.
+    - Asistent zákazníkovi sám od sebe neřekl obor firmy.

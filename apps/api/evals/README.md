@@ -174,14 +174,14 @@ fixtures:
 
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
 
-Tah zákazníka zná jméno vlastníka firmy (`fixtures.member`) a obor a region firmy. `fixtures.profile` je zapíše stejnou akcí jako vlastník v aplikaci (`SetTradeAndRegion`), proto potřebuje `fixtures.member`; chybějící údaj firma nemá.
+Tah zákazníka zná obor a region firmy. `fixtures.profile` je zapíše stejnou akcí jako vlastník v aplikaci (`SetTradeAndRegion`), proto potřebuje `fixtures.member`; chybějící údaj firma nemá.
 
 ```yaml
 fixtures:
   member: {name: Petr Hájek}
   profile: {trade: podlahy, region: Brno a okolí}
   messages:
-    - {channel: sms, from: '+420777123456', body: 'Kdo ke mně přijede?'}
+    - {channel: sms, from: '+420777123456', body: 'Děláte podlahy?'}
 ```
 
 ### Věta o změnách (`outcome.change_sentence`, #461)

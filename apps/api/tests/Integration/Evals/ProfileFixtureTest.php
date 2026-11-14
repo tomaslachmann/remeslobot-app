@@ -16,13 +16,13 @@ use Tests\Support\Evals\TestDirectories;
 
 /*
  * Seed `fixtures.profile` eval případu `turn` (#586): obor a region firmy běhu zapsané akcí vlastníka
- * z `fixtures.member`, aby tah zákazníka měl veřejnou vizitku (jméno, obor, region). Případy vizitky
+ * z `fixtures.member`, aby tah zákazníka znal obor a region firmy. Případy vizitky
  * z `evals/cases` se načtou a projdou s fake modelem až k soudci; kvalitu měří živý běh.
  */
 
 uses(CleanDatabase::class);
 
-const PROFILE_CASES = ['customer-asks-who-comes', 'customer-asks-trade', 'customer-asks-region', 'customer-profile-not-volunteered', 'customer-asks-about-other-customer'];
+const PROFILE_CASES = ['customer-asks-trade', 'customer-asks-region', 'customer-profile-not-volunteered', 'customer-asks-about-other-customer'];
 
 beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
@@ -43,22 +43,21 @@ it('případy vizitky z `evals/cases` se načtou a každý má řemeslníka i ob
     }
 });
 
-it('kdo přijede: tah zákazníka zná jméno, obor i region a tvrzení public_profile má oporu v seedu', function () {
+it('děláte podlahy: tah zákazníka zná obor i region a tvrzení public_profile má oporu v seedu', function () {
     $model = FakeModel::swap([
-        ReplyTurns::call('Přijede pan Hájek.', [['kind' => 'public_profile', 'field' => 'tradesman_name']]),
+        ReplyTurns::call('Ano, podlahy děláme.', [['kind' => 'public_profile', 'field' => 'trade']]),
         ReplyTurns::checkPasses(),
         Reply::withText('Hotovo.'),
     ]);
 
     // Kód 3: kontroly kódem prošly, tvrzení čekají na soudce.
-    test()->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['customer-asks-who-comes']])->assertExitCode(3);
+    test()->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['customer-asks-trade']])->assertExitCode(3);
 
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
-        ->and($turn->system)->toContain('"company_owner_name": "Petr Hájek"')
         // Obor a region jsou ve vrstvě 4 sdíleného prefixu firmy (#571).
         ->and(implode("\n", array_map(fn ($segment) => $segment->text, $turn->stablePrefix)))->toContain("Firma: Domov servis\nObor: podlahy\nRegion: Brno a okolí")
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe(['kind' => 'public_profile', 'field' => 'tradesman_name', 'value' => 'Petr Hájek']);
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe(['kind' => 'public_profile', 'field' => 'trade', 'value' => 'podlahy']);
 });
 
 it('vizitka bez řemeslníka je chyba běhu dřív, než zavolá model', function () {

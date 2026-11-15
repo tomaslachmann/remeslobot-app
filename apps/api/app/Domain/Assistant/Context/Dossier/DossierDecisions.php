@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Domain\Assistant\Context\Dossier;
+
+use Carbon\CarbonImmutable;
+
+/**
+ * Dřívější rozhodnutí myslících tahů nad subjektem (CONTEXT: Rozhodnutí; `assistant_decisions`),
+ * aby Bára viděla, co už rozhodla: že mlčí, protože čeká na zákazníka, nebo že se chtěla podívat
+ * znovu. Čte ve firmě z `CompanyContext::run()` volajícího.
+ *
+ * @phpstan-type Decision array{decided_at: CarbonImmutable, kind: string, reason: string, note: string|null, revisit_at: CarbonImmutable|null}
+ */
+interface DossierDecisions
+{
+    /**
+     * Rozhodnutí nad subjektem od `$since`, nejvýš `$limit` nejnovějších, seřazená od nejstaršího.
+     *
+     * @return list<Decision>
+     */
+    public function of(string $subjectType, string $subjectId, CarbonImmutable $since, int $limit): array;
+}

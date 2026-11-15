@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Domain\Assistant\Context\Dossier\Subjects\Job;
+
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Job;
+use App\Domain\Memories\MemorySubject;
+use App\Domain\Memories\Recall\Touched;
+use App\Domain\People\Person;
+use App\Domain\People\Roles\RoleAssignment;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\RuleTarget;
+
+/**
+ * Zakázka (i bez vlastní místnosti): stav, zákazník a jeho místnost, ve které se o zakázce mluví
+ * v její kapitole. Návrhy řemeslníkovi nad zakázkou registr návrhů zatím nezná; nad zakázkou žádné
+ * nevznikají (TODO(#1093), až myšlení začne zakládat návrhy nad zakázkou).
+ */
+final readonly class JobDossier implements DossierSubject
+{
+    public function name(): string
+    {
+        return CueSubject::JOB;
+    }
+
+    public function focus(string $subjectId): array
+    {
+        $job = AggregateLookup::find(Job::class, $subjectId);
+        $customer = Person::query()->with('roles')->find($job->customer_person_id);
+        $roles = $customer === null ? [] : array_values($customer->roles->map(fn (RoleAssignment $role) => $role->role)->all());
+
+        return [
+            'who' => [
+                'job_details' => CustomerJobs::facts($job),
+                'customer_name' => $customer?->display_name,
+            ],
+            'person_id' => $job->customer_person_id,
+            'job_id' => $job->id,
+            'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),
+            'proposal_subject' => null,
+            'memory' => [new Touched(MemorySubject::Job, $job->id), new Touched(MemorySubject::Person, $job->customer_person_id)],
+            'rule_target' => new RuleTarget($job->customer_person_id, $job->id, $roles),
+        ];
+    }
+}

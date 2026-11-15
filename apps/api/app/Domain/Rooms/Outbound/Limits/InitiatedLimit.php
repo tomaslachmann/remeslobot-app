@@ -36,13 +36,22 @@ final readonly class InitiatedLimit
             return false;
         }
 
+        return $this->sentOn($message->room_id, $localDate, $message->id) >= self::PER_DAY;
+    }
+
+    /**
+     * Kolik zahajovaných zpráv místnosti `$roomId` odešlo v den firmy `$localDate` (bez zprávy
+     * `$exceptId`): totéž číslo, které hlídá {@see reached()}, i pro složku myslícího tahu (#225).
+     */
+    public function sentOn(string $roomId, string $localDate, ?string $exceptId = null): int
+    {
         return RoomMessage::query()
-            ->where('room_id', $message->room_id)
+            ->where('room_id', $roomId)
             ->where('direction', MessageDirection::Outbound)
             ->whereIn('initiated_by', $this->origins->limited())
             ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::left()))
             ->where('local_date', $localDate)
-            ->whereKeyNot($message->id)
-            ->count() >= self::PER_DAY;
+            ->when($exceptId !== null, fn ($messages) => $messages->whereKeyNot($exceptId))
+            ->count();
     }
 }

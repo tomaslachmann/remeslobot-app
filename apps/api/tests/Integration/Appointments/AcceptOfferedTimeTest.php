@@ -1,0 +1,168 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
+use App\Domain\Appointments\Actions\AcceptOfferedTime;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\EventConsumers;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Tests\Support\Appointments;
+use Tests\Support\Arch\PhpFiles;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Risk\GateCeiling;
+use Tests\Support\Risk\GrantedAreas;
+
+/*
+ * Hranice „zákazník přijme nabídnutý čas odpovědí v rozhovoru“ (#1083, zakladatel 15. 11. 2026: „Odpovědí
+ * v rozhovoru (Recommended)“): Bára potvrdí za zákazníka jen termín, který čeká na zákazníka a jehož čas
+ * řemeslník sám schválil, ve verzi, kterou ověřila. Přes `Actions::run` (šev `Appointments`).
+ * „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $this->scene = Appointments::scene();
+    GrantedAreas::install(false);
+});
+
+/** Bára v rozhovoru se zákazníkem `$scene`, pod stropem brány pro tento typ akce. */
+function acceptingAssistant(Appointments $scene): Actor
+{
+    return GateCeiling::under($scene->assistant(), AcceptOfferedTime::class, $scene->customerId);
+}
+
+function acceptOffer(Appointments $scene, Actor $actor, string $id, ?int $version = null): mixed
+{
+    return app(Actions::class)->run($actor, new AcceptOfferedTime($id, $version ?? $scene->load($id)->version), 'accept:'.$id.':'.$actor->kind->value);
+}
+
+/** Podržení zákazníka, které řemeslník přesunul na jiný čas: čeká na zákazníka (jako po „Jiném čase“, #1073). */
+function movedByTradesman(Appointments $scene): string
+{
+    $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-12 09:00')));
+
+    return $id;
+}
+
+it('Bára potvrdí za zákazníka čas, který řemeslník sám schválil: termín je domluvený', function (Closure $offer, bool $granted) {
+    GrantedAreas::install($granted, onlyFor: $this->scene->customerId);
+    $id = $offer($this->scene);
+
+    $result = Appointments::ok(acceptOffer($this->scene, acceptingAssistant($this->scene), $id));
+
+    expect($result->data['state'])->toBe('agreed')
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and(array_column($this->scene->events('appointment.agreed'), 'aggregate_id'))->toBe([$id]);
+})->with([
+    'přesun podržení řemeslníkem' => [fn (Appointments $s) => movedByTradesman($s)],
+    'nabídka řemeslníka' => [fn (Appointments $s) => $s->held($s->tradesman(), Appointments::slot('2026-11-12 09:00'))],
+])->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
+
+it('zákazník přes odkaz přijme nabídnutý čas stejně', function () {
+    $id = movedByTradesman($this->scene);
+
+    Appointments::ok(acceptOffer($this->scene, $this->scene->customer(), $id));
+
+    expect($this->scene->load($id)->state)->toBe(AppointmentState::Agreed);
+});
+
+it('podržení čekající na řemeslníka Bára za zákazníka nepotvrdí', function (Closure $holder) {
+    $id = $this->scene->held($holder($this->scene), Appointments::slot('2026-11-11 09:00'));
+
+    $result = acceptOffer($this->scene, acceptingAssistant($this->scene), $id);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'transition_not_allowed'])
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($this->scene->events('appointment.agreed'))->toBe([]);
+})->with([
+    'podržení Báry' => [fn (Appointments $s) => $s->assistant()],
+    'podržení zákazníka přes odkaz' => [fn (Appointments $s) => $s->customer()],
+]);
+
+it('čas, který řemeslník neschválil, Bára za zákazníka nepotvrdí, i když čeká na zákazníka', function () {
+    // Bára s povolením oblasti navrhla jiný čas za řemeslníka; řemeslník ho sám neschválil.
+    GrantedAreas::install(true, onlyFor: $this->scene->customerId);
+    $id = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($this->scene->propose(GateCeiling::under($this->scene->assistant(), ProposeAppointmentTime::class, $this->scene->customerId), $id, Appointments::slot('2026-11-12 09:00')));
+    GrantedAreas::install(false);
+
+    $result = acceptOffer($this->scene, acceptingAssistant($this->scene), $id);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, AcceptOfferedTime::NOT_OFFERED])
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($this->scene->events('appointment.agreed'))->toBe([]);
+});
+
+it('za zákazníka nepotvrdí nikdo, kdo nestojí na jeho straně', function (Closure $actor) {
+    $id = movedByTradesman($this->scene);
+
+    $result = acceptOffer($this->scene, $actor($this->scene), $id);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, AcceptOfferedTime::NOT_OFFERED])
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+})->with([
+    'řemeslník' => [fn (Appointments $s) => $s->tradesman()],
+    'Bára za řemeslníka' => [fn (Appointments $s) => $s->assistantFor()],
+    'systém' => [fn (Appointments $s) => $s->system()],
+]);
+
+it('termín, který se od ověřené verze změnil, skončí konfliktem a zůstane čekat', function () {
+    $id = movedByTradesman($this->scene);
+    $seen = $this->scene->load($id)->version;
+    Appointments::ok($this->scene->propose($this->scene->tradesman(), $id, Appointments::slot('2026-11-13 09:00')));
+
+    $result = acceptOffer($this->scene, acceptingAssistant($this->scene), $id, $seen);
+
+    expect($result->outcome)->toBe(Outcome::Conflict)
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('termín jiného zákazníka v rozhovoru se zákazníkem nepotvrdí: mimo rozsah brány', function () {
+    $other = $this->scene->otherCustomer();
+    $id = movedByTradesman($other);
+
+    $result = acceptOffer($other, acceptingAssistant($this->scene), $id);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'outside_ceiling_scope'])
+        ->and($other->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('termín jiné firmy je 404 a nic se nezmění', function () {
+    $foreign = Appointments::scene(phone: '603999888');
+    $id = movedByTradesman($foreign);
+
+    expect(fn () => app(Actions::class)->run(acceptingAssistant($this->scene), new AcceptOfferedTime($id, 1), 'accept:foreign'))->toThrow(ModelNotFoundException::class)
+        ->and($foreign->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('čas, který mezitím drží jiný čekající termín, Bára nepotvrdí: srážku rozhodne řemeslník', function () {
+    $id = movedByTradesman($this->scene);
+    $other = $this->scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-12 09:30'));
+
+    $result = acceptOffer($this->scene, acceptingAssistant($this->scene), $id);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'collides_with_hold'])
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('domluvu Bárou neoznamuje konzument změn od zákazníka: zprávu řemeslníkovi dává nástroj', function () {
+    $id = movedByTradesman($this->scene);
+    app(EventConsumers::class)->run();
+    $before = count($this->scene->proposals('notice'));
+
+    Appointments::ok(acceptOffer($this->scene, acceptingAssistant($this->scene), $id));
+    app(EventConsumers::class)->run();
+
+    expect($this->scene->proposals('notice'))->toHaveCount($before);
+});
+
+it('cestu do domluveného za zákazníka mimo stranu aktéra volá jen AcceptOfferedTime', function () {
+    $callers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains(PhpFiles::withoutComments($code), 'AppointmentStates::acceptOffer(')));
+
+    expect($callers)->toBe(['app/Domain/Appointments/Actions/AcceptOfferedTime.php']);
+});

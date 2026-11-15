@@ -38,6 +38,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
     // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
+    // Zákazníka a místnost dává tah; začátek jen vybere nabídnutý čas zákazníka místnosti (#1083).
+    'confirm_offered_time' => ['starts_at'],
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
     'create_enquiry' => ['title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.

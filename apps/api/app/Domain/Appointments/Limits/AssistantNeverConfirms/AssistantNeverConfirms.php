@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\HardLimit;
+use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Internal\AppointmentStates;
@@ -23,6 +24,10 @@ use App\Domain\Appointments\Parties\Parties;
  * Hranice se ho ptá přes {@see Parties::of()}, podmínku povolení neopakuje (#753). Tady vzniká stopa
  * `RejectedHardLimit` v záznamu příkazů pro potvrzení. Každou cestu do domluveného (i podržení
  * s povolením) ověří stejný bod ještě {@see AppointmentStates::apply()}.
+ *
+ * Úzká výjimka (#1083, zakladatel 15. 11. 2026: „Odpovědí v rozhovoru (Recommended)“): na jasné „ano“ zákazníka
+ * parťák potvrdí za stranu zákazníka termín čekající na zákazníka, jehož čas řemeslník sám schválil. Je to jiný typ
+ * akce ({@see AcceptOfferedTime}) a hranici hlídá jediný bod {@see AppointmentStates::acceptOffer()}.
  *
  * Termín, který se kryje s jiným čekajícím termínem pracovníka, parťák nepotvrdí ani s povolením:
  * srážku dvou zákazníků rozhodne řemeslník (zakladatel 3. 11. 2026: „Navrhnout optimalni reseni

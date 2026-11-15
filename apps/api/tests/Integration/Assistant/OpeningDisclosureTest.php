@@ -43,10 +43,10 @@ const OPENING_MARK = 'Před tvoji odpověď';
 
 const OPENING_PHONE = '+420777123456';
 
-/** Prompt prvního volání modelu v tahu nad místností; model skončí textem, zákazník dostane šablonu. Vynucenou odpověď (#1070) dostane jen zákaznický tah. */
+/** Prompt prvního volání modelu v tahu nad místností; model skončí textem, zákazník dostane šablonu. Vynucenou odpověď (#1070) dostane jen vynucovaný režim. */
 function openingPrompt(Company $company, string $roomId, AssistantMode $mode = AssistantMode::Customer): Prompt
 {
-    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ...($mode === AssistantMode::Customer ? [ReplyTurns::forcedFails()] : [])]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ...ReplyTurns::forcedFailsFor($mode)]);
     Turns::run($company, $roomId, $mode);
 
     return $model->prompts()[0];

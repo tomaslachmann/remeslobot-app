@@ -89,13 +89,10 @@ function customerMemoryModes(Company $company, string $roomId): array
     }));
 }
 
-/**
- * Tah v režimu nad místností; vrátí prompt, jak ho dostal model. Vynucenou odpověď (#1070) dostane jen tah, který končí
- * jako zákaznický: režim zákazník a testovací hovor ({@see PhoneTestMode} předává konec tahu zákaznickému režimu).
- */
+/** Tah v režimu nad místností; vrátí prompt, jak ho dostal model. Vynucenou odpověď (#1070) dostane jen vynucovaný režim. */
 function customerMemoryAsk(Company $company, string $roomId, AssistantMode $mode): Prompt
 {
-    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ...(in_array($mode, [AssistantMode::Customer, AssistantMode::Phone], true) ? [ReplyTurns::forcedFails()] : [])]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ...ReplyTurns::forcedFailsFor($mode)]);
     Turns::run($company, $roomId, $mode);
 
     return $model->prompts()[0];

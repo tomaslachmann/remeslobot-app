@@ -107,6 +107,26 @@ it('na „ano“ zákazníka Bára potvrdí čas, který řemeslník sám schvá
         ->and($this->scene->proposals('approval'))->toBe([]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
+it('po potvrzení a textovém konci dostane zákazník vynucenou odpověď s accepted_time: jedna zpráva, bez předání, řemeslník jednu zprávu', function () {
+    $id = offeredByTradesman($this->scene);
+    $model = FakeModel::swap([
+        Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept'),
+        Reply::withText('Hotovo.'),
+        ReplyTurns::forced('Máme domluveno {claim:1}.', [['kind' => AcceptedTimeClaim::NAME, 'appointment_id' => $id]]),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, $this->room);
+    HoldTurns::consumers();
+
+    // Opora tvrzení je potvrzení z kroků celého tahu (#1070, §1.3): bez vynucení by zákazník dostal šablonu „ozvu se“.
+    expect($model->remaining())->toBe(0)
+        ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toBe(['Máme domluveno ve čtvrtek 12. listopadu v 9:00.'])
+        ->and(Turns::handoffs($this->scene->company))->toBe([])
+        ->and(acceptedNotices($this))->toHaveCount(1)
+        ->and(array_column(Turns::all($this->scene->company), 'state'))->toBe(['done']);
+});
+
 it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, nemá oporu: rada podle stavu a nic s ním neodejde', function (Closure $setup, string $advice) {
     [$replies, $appointment] = $setup($this);
     $sentBefore = count(Turns::outbound($this->scene->company, $this->room));

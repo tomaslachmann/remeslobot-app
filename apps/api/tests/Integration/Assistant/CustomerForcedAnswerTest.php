@@ -196,6 +196,10 @@ it('po předání s odmítnutou šablonou režim volání nevynutí, ani když t
         $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [forcedHandoffClaim()])]);
         $before = count(Turns::outbound($company, $room));
         Turns::run($company, $room);
+        if ($run === 1) {
+            // Pod záznamníkem s klíčem zprávy (#1070, L3) první tah předá zákazníkovi nejvýš jednu šablonu, ne ještě šablonu zálohy.
+            expect(Turns::outbound($company, $room))->toHaveCount($turns === 1 ? 0 : 1);
+        }
     }
     $rows = Turns::all($company);
     $turn = CompanyContext::run($company->id, fn () => TurnRecord::query()->whereKey(end($rows)->id)->firstOrFail()->turn());

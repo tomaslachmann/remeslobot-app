@@ -75,12 +75,12 @@ function rejectedCallEntries(mixed $test): array
 }
 
 /**
- * Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. Vynucenou odpověď (#1070) dostane jen zákaznický
- * tah; kdyby ji chtěl tah řemeslníka, scénář modelu dojde a test spadne.
+ * Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. Vynucenou odpověď (#1070) dostane jen vynucovaný
+ * režim ({@see ReplyTurns::forcedFailsFor()}); kdyby ji chtěl tah řemeslníka, scénář modelu dojde a test spadne.
  */
 function rejectedCallTurn(mixed $test, string $note, AssistantMode $mode): void
 {
-    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.'), ...($mode === AssistantMode::Customer ? [ReplyTurns::forcedFails()] : [])]);
+    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.'), ...ReplyTurns::forcedFailsFor($mode)]);
     Turns::run($test->firm, $test->room, $mode);
 }
 

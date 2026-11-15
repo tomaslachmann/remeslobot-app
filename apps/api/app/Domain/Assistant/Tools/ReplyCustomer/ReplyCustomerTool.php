@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
+use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnSubjects;
@@ -43,7 +44,8 @@ use App\Support\Tenancy\CompanyContext;
  * a termínu sama (Recommended)“: sama odejde odpověď, která nic nového neslibuje); co slibují tvrzení
  * (cena), rozhodne podle jejich druhu krok brány ({@see ClaimsStep}, #625). Tvrzení bez opory odpověď
  * nepustí: podle druhu dostane model další pokus, nebo tah skončí předáním
- * ({@see ClaimKind::endsTurnWithoutSupport()}). Když brána rozhodne „navrhni“, odpověď jde na kartu
+ * ({@see ClaimKind::endsTurnWithoutSupport()}). Když brána rozhodne „navrhni“ (cena bez povolení, nebo každá
+ * odpověď v režimu „mluvím jen já“, {@see SilentCustomerStep}, #1071), odpověď jde na kartu
  * schválení ({@see defer()}, #630); zákazník mezitím dostane šablonu a tah končí (režim,
  * {@see TurnMode::handOver()}). Když Bára věc nechává na řemeslníkovi (tvrzení `handoff`, #629), položí
  * mu otázku ({@see ReplyHandoff::handedOff()}): samotné předání končí tah a šablonu předání zákazníkovi
@@ -133,10 +135,16 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      * Karta schválení místo odeslání (brána rozhodla „navrhni“, #630): odpověď se složí a zkontroluje
      * stejně jako při odeslání ({@see ReplyDraft}) a řemeslník schvaluje přesně text, který zákazník
      * dostane. Po souhlasu ho doručí odložený příkaz `customer_reply`, který tvrzení ověří znovu proti
-     * aktuálnímu scénáři. Když odpověď neprojde, model dostane důvod jako při odeslání.
+     * aktuálnímu scénáři. Když odpověď neprojde, model dostane důvod jako při odeslání. Samotné předání
+     * kartu nezakládá ani tady (v režimu „mluvím jen já“ jde na kartu každá odpověď, #1071): text modelu
+     * nikam nejde a vyřídí se jako při odeslání ({@see ReplyHandoff::handedOff()}).
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
+        $handedOff = app(ReplyHandoff::class)->handedOff($call, $run);
+        if ($handedOff !== null) {
+            return $handedOff;
+        }
         $draft = $this->draft($call, $run, sends: false);
 
         return is_array($draft) ? $this->card($run, $draft) : $draft;

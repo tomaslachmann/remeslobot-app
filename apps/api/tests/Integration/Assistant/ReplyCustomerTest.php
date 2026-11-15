@@ -253,18 +253,18 @@ it('místnost bez člověka: text modelu neodejde, bez kontrolního volání, mo
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff(Turns::all($a)[0], FallbackReason::NoCustomerReply->value, true)]);
 });
 
-it('„mluvím jen já“: text modelu neodejde, bez kontrolního volání, model se znovu nevolá a jede záloha', function () {
+it('„mluvím jen já“: text modelu zákazníkovi neodejde, jde po kontrole na kartu a zákazník dostane šablonu předání (#1071)', function () {
     $a = Companies::create('Hájek instalatérství');
     $message = Rooms::sms($a, '+420777123456', 'Kolik to stojí?');
     Outbound::silent($a, (string) $message->senderPersonId);
-    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($a, (string) $message->roomId);
 
     expect($model->remaining())->toBe(1)
-        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(array_column(Turns::outbound($a, (string) $message->roomId), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($a))->toHaveCount(1);
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává společný a neznámý druh se k modelu nedostane', function () {

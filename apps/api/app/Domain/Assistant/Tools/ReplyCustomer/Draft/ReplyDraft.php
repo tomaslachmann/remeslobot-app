@@ -53,7 +53,7 @@ final readonly class ReplyDraft
     {
         $topics = $this->handoff->topics($call, $run->turn);
         $reply = (count($topics) > 1 ? $this->attempts->malformed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
-            ?? $this->refusal($run->turn) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
+            ?? $this->refusal($run->turn, $sends) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
 
         if (count($topics) === 1) {
             $this->handoff->alongside($call, $run, $reply, $topics[0]);
@@ -62,10 +62,14 @@ final readonly class ReplyDraft
         return $reply;
     }
 
-    /** Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. */
-    private function refusal(AssistantTurn $turn): ?ToolOutcome
+    /**
+     * Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. Odpověď, která odejde
+     * hned, potřebuje zákazníka, kterému Bára smí psát; odpověď na kartu jen člověka v místnosti: v režimu
+     * „mluvím jen já“ ji schvaluje řemeslník (#1071).
+     */
+    private function refusal(AssistantTurn $turn, bool $sends): ?ToolOutcome
     {
-        return $this->reachable($turn) ? null : ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
+        return $this->reachable($turn, $sends) ? null : ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
     }
 
     /**
@@ -78,10 +82,14 @@ final readonly class ReplyDraft
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts->replayed($run->turn) : null;
     }
 
-    /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
-    private function reachable(AssistantTurn $turn): bool
+    /**
+     * Smí text modelu do místnosti: má člověka, a když odpověď odejde hned, není v režimu „mluvím jen já“
+     * (invariant §1.3). Tam ji brána pošle na kartu (`SilentCustomerStep`); kdyby se režim zapnul mezi bránou
+     * a nástrojem, odpověď neodejde a nezaplatí kontrolu.
+     */
+    private function reachable(AssistantTurn $turn, bool $sends): bool
     {
-        return CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::reachable($turn->subjectId));
+        return CompanyContext::run($turn->companyId, fn (): bool => $sends ? RoomCustomer::reachable($turn->subjectId) : RoomCustomer::of($turn->subjectId) !== null);
     }
 
     /**

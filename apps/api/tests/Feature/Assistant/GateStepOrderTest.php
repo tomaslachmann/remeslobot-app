@@ -18,5 +18,5 @@ use App\Domain\Assistant\Gate\GateSteps;
  */
 
 it('kroky brány se ptají v pořadí allowlist režimu, zdroj tahu, vstup, rozsah zákazníka, třída rizika, tvrzení', function () {
-    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'customer_scope', 'risk_class', 'claims']);
+    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'customer_scope', 'risk_class', 'claims', 'silent_customer']);
 });

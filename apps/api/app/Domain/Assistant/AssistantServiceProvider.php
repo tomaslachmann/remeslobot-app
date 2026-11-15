@@ -10,7 +10,6 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Context\Dossier\DossierDecisions;
-use App\Domain\Assistant\Context\Dossier\NoDossierDecisions;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
@@ -75,6 +74,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
+use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
@@ -244,7 +244,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
         $this->app->tag([AppointmentItems::class, ProposalItems::class], self::OPEN_ITEMS);
-        $this->app->bind(DossierDecisions::class, NoDossierDecisions::class);
+        $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));

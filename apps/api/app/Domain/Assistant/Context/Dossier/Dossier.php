@@ -173,7 +173,7 @@ final readonly class Dossier
             'kind' => $decision['kind'],
             'reason' => $decision['reason'],
             ...($decision['note'] === null ? [] : ['note' => $decision['note']]),
-            ...($decision['revisit_at'] === null ? [] : ['revisit_at' => IsoTimeRange::instantIn($decision['revisit_at'], $timezone)]),
+            ...($decision['look_again_at'] === null ? [] : ['look_again_at' => IsoTimeRange::instantIn($decision['look_again_at'], $timezone)]),
         ], $this->decisions->of($subjectType, $subjectId, $since, self::PER_PART));
     }
 

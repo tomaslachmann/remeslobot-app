@@ -4,7 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Context\Dossier\Dossier;
-use App\Domain\Assistant\Context\Dossier\DossierDecisions;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Company\Company;
@@ -142,14 +141,13 @@ it('kroky deníku k subjektu a dřívější rozhodnutí bez vnitřku příkazů
             turnId: $turnId,
         ), "test:{$turnId}");
     }
-    app()->instance(DossierDecisions::class, new class implements DossierDecisions
-    {
-        public function of(string $subjectType, string $subjectId, CarbonImmutable $since, int $limit): array
-        {
-            return [['decided_at' => CarbonImmutable::now()->subHour(), 'kind' => 'silent', 'reason' => 'waiting_for_customer', 'note' => null, 'revisit_at' => null]];
-        }
-    });
-    app()->forgetInstance(Dossier::class);
+    foreach ([[$room, 'revisit', '2026-12-01 09:00:00+01'], [(string) Str::uuid7(), 'silent', null]] as [$subject, $kind, $revisit]) {
+        DB::connection(Connections::OWNER)->table('assistant_decisions')->insert([
+            'id' => (string) Str::uuid7(), 'company_id' => $a->company->id, 'turn_id' => (string) Str::uuid7(), 'subject_type' => CueSubject::ROOM,
+            'subject_id' => $subject, 'kind' => $kind, 'reason' => 'waiting_for_customer', 'note' => 'Čeká na fotky.', 'revisit_at' => $revisit,
+            'local_date' => CarbonImmutable::now()->toDateString(),
+        ]);
+    }
 
     $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
 
@@ -157,7 +155,7 @@ it('kroky deníku k subjektu a dřívější rozhodnutí bez vnitřku příkazů
         ->and($dossier['what_you_did'][0])->toMatchArray(['kind' => 'discarded', 'tool' => 'hold_appointment', 'outcome' => 'rejected', 'reason' => 'slot_taken'])
         ->and($dossier['what_you_did'][0])->not->toHaveKey('message_id')
         ->and($dossier['what_you_decided'])->toHaveCount(1)
-        ->and($dossier['what_you_decided'][0])->toMatchArray(['kind' => 'silent', 'reason' => 'waiting_for_customer']);
+        ->and($dossier['what_you_decided'][0])->toMatchArray(['kind' => 'revisit', 'reason' => 'waiting_for_customer', 'note' => 'Čeká na fotky.', 'look_again_at' => '2026-12-01T09:00:00+01:00']);
 });
 
 it('paměť a dohody k člověku, samostatnost zatím žádná', function () {

@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
  * aby Bára viděla, co už rozhodla: že mlčí, protože čeká na zákazníka, nebo že se chtěla podívat
  * znovu. Čte ve firmě z `CompanyContext::run()` volajícího.
  *
- * @phpstan-type Decision array{decided_at: CarbonImmutable, kind: string, reason: string, note: string|null, revisit_at: CarbonImmutable|null}
+ * @phpstan-type Decision array{decided_at: CarbonImmutable, kind: string, reason: string, note: string|null, look_again_at: CarbonImmutable|null}
  */
 interface DossierDecisions
 {

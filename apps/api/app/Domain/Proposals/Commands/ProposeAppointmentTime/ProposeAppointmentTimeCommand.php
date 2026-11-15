@@ -18,7 +18,8 @@ use App\Support\Time\IsoTimeRange;
  * čas sama (Recommended)“): podržení dostane nový čas za řemeslníka a čeká na zákazníka ({@see ProposeAppointmentTime}).
  * Původní čas podržení se tím uvolní, nový termín nevzniká. Vstup je `appointment_id`, verze termínu, na kterou
  * se karta ptala (starou odpověď po novém čase akce odmítne konfliktem), a části nového času (`parts`, ISO 8601).
- * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít, akce odmítne a karta skončí `failed`.
+ * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít nebo ho
+ * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`.
  */
 final readonly class ProposeAppointmentTimeCommand implements DeferredCommand
 {
@@ -58,6 +59,6 @@ final readonly class ProposeAppointmentTimeCommand implements DeferredCommand
         $input = $command->input;
         $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
 
-        return $this->actions->run($actor, new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version']), $command->idempotencyKey);
+        return $this->actions->run($actor, new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version'], clearOfPending: true), $command->idempotencyKey);
     }
 }

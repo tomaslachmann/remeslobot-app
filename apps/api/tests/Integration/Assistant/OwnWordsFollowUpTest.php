@@ -193,12 +193,12 @@ it('7: přesměrovaná místnost: tah i odpověď jdou do cílové místnosti', 
         ->and(FollowUpTurns::outbound($this->company, $target))->toContain(CardAnswers::REPLY);
 });
 
-it('8: žádost o termín a schválení navazující tah nespustí, tlačítko z #810 ano', function () {
+it('8: vlastní slova u žádosti o termín a schválení navazující tah nespustí, tlačítko z #810 ano', function () {
     $room = FollowUpTurns::room($this->company);
     $card = CardAnswers::ask($this->company, $room);
     $requested = fn (string $appointment) => Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'appointment_request', 'appointment_id' => $appointment, 'version' => 1], $room, turnId: Turns::finished($this->company, AssistantMode::Customer, $room))));
 
-    CardAnswers::answer($this->scene, $requested('0190a0a0-0000-7000-8000-000000000001'), ['option' => 'propose']);
+    // „Jiný čas“ navazující tah spouští (#1073, OtherTimeFollowUpTest); vlastní slova zatím ne (TODO(#1073)).
     CardAnswers::answer($this->scene, $requested('0190a0a0-0000-7000-8000-000000000002'), ['text' => OWN_WORDS]);
     FollowUpTurns::assertNoJob();
 

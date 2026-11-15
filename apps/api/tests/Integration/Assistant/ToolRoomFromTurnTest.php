@@ -77,6 +77,7 @@ const TOOL_ARGUMENTS = [
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
+    'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

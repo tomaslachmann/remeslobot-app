@@ -1827,6 +1827,18 @@ export interface components {
                 version: number;
             } | {
                 /** @enum {string} */
+                kind: "appointment_time";
+                /** Format: uuid */
+                appointment_id: string;
+                version: number;
+                parts: {
+                    /** Format: date-time */
+                    starts_at: string;
+                    /** Format: date-time */
+                    ends_at: string;
+                }[];
+            } | {
+                /** @enum {string} */
                 kind: "appointment_collision" | "appointment_offer_collision";
                 /** Format: uuid */
                 appointment_id: string;

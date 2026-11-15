@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\FollowUp;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Context\TurnContext;
@@ -67,6 +68,20 @@ final readonly class CustomerFollowUp
 
         return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal)
             && $proposal->turn_id !== null && $this->origins->fromCustomer($proposal->turn_id);
+    }
+
+    /**
+     * Provede odpověď na kartě příkaz (potvrzený jiný čas podržení, #1073)? Pak tah smí vzniknout až po jeho
+     * úspěšném provedení, ať Bára zákazníkovi neřekne nic, co neprošlo. Karta, jejíž vyřízení nejde přečíst,
+     * příkaz nemá.
+     */
+    public function waitsForCommand(Proposal $proposal): bool
+    {
+        try {
+            return $this->types->find($proposal->type)?->settle($proposal)->command !== null;
+        } catch (Rejection) {
+            return false;
+        }
     }
 
     /** Aktuální místnost zákazníka návrhu (i po přesměrování); `null` = návrh žádného zákazníka nemá. */

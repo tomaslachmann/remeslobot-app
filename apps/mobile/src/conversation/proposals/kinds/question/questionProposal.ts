@@ -2,6 +2,7 @@ import { choicesFrom, writtenChoice, type ProposalFace, type ProposalModule, typ
 import type { ReaderGender } from '@/session/useReaderGender';
 import { appointmentCollisionContent } from './contents/appointmentCollision/appointmentCollisionContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
+import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
 import { customerNoteContent } from './contents/customerNote/customerNoteContent';
 import { handoffContent } from './contents/handoff/handoffContent';
@@ -59,6 +60,7 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   text: textContent,
   handoff: handoffContent,
   appointment_request: appointmentRequestContent,
+  appointment_time: appointmentTimeContent,
   appointment_unconfirmed: appointmentUnconfirmedContent,
   appointment_collision: appointmentCollisionContent,
   appointment_offer_collision: appointmentCollisionContent,

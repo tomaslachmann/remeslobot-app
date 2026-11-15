@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Domain\Proposals\Commands\ProposeAppointmentTime;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Support\Time\IsoTimeRange;
+
+/**
+ * Řemeslník potvrdil jiný čas, který mu Bára navrhla k podržení (#1073, zakladatel 14. 11. 2026: „Bára navrhne
+ * čas sama (Recommended)“): podržení dostane nový čas za řemeslníka a čeká na zákazníka ({@see ProposeAppointmentTime}).
+ * Původní čas podržení se tím uvolní, nový termín nevzniká. Vstup je `appointment_id`, verze termínu, na kterou
+ * se karta ptala (starou odpověď po novém čase akce odmítne konfliktem), a části nového času (`parts`, ISO 8601).
+ * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít, akce odmítne a karta skončí `failed`.
+ */
+final readonly class ProposeAppointmentTimeCommand implements DeferredCommand
+{
+    public const string NAME = 'propose_appointment_time';
+
+    public function __construct(private Actions $actions) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function validate(array $input, SubjectRef $subject): void
+    {
+        PayloadFields::only($input, ['appointment_id', 'version', 'parts'], [], 'invalid_payload');
+        PayloadFields::id($input, 'appointment_id', 'invalid_payload');
+        PayloadFields::count($input, 'version', 'invalid_payload');
+
+        if (IsoTimeRange::listFromFields($input['parts']) === null) {
+            throw new Rejection('invalid_payload', 'Části nového času potřebují začátek a konec v ISO 8601 s posunem.');
+        }
+    }
+
+    public function requiresSignature(): bool
+    {
+        return false;
+    }
+
+    public function actor(ApprovedCommand $command): Actor
+    {
+        return Actor::tradesman($command->companyId, $command->approvedBy);
+    }
+
+    public function execute(Actor $actor, ApprovedCommand $command): Result
+    {
+        /** @var array{appointment_id: string, version: int, parts: list<array<string, string>>} $input ověřený vstup */
+        $input = $command->input;
+        $parts = IsoTimeRange::listFromFields($input['parts']) ?? [];
+
+        return $this->actions->run($actor, new ProposeAppointmentTime($input['appointment_id'], $parts, $input['version']), $command->idempotencyKey);
+    }
+}

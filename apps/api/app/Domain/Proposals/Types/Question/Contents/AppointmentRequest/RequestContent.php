@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Appointments\Actions\ReleaseReturnedHold;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Proposals\Types\RoomReturn;
 
@@ -17,10 +18,12 @@ use App\Domain\Proposals\Types\RoomReturn;
  * (chybí dřívější termín), aby čekající podržení nezůstalo bez otázky (fail-closed). `{"kind": "appointment_request", "appointment_id": …, "version": …}`; větu složí aplikace
  * z termínu, verze je verze termínu v době otázky (stará odpověď po novém čase skončí konfliktem).
  *
- * `confirm` termín potvrdí za řemeslníka, `decline` ho odmítne. `propose` kód neprovede: jiný čas
- * vybírá řemeslník sám (návrh jiného času termínu), odpověď vlastními slovy dostane parťák.
+ * `confirm` termín potvrdí za řemeslníka, `decline` ho odmítne. `propose` kód neprovede: spustí navazující
+ * tah, ve kterém Bára z rozhovoru a z kalendáře vybere jiný čas a dá ho řemeslníkovi na kartu
+ * ({@see TimeContent}; #1073, zakladatel 14. 11. 2026: „Bára navrhne čas sama (Recommended)“).
  *
- * TODO(#216): pokračování tahu po odpovědi, i na „jiný čas“ vlastními slovy.
+ * TODO(#1072): `decline` má zákazníkovi poslat šablonu „ozve se vám sám“ (sdílený modul z #1072).
+ * TODO(#1073): odpověď vlastními slovy se jen uloží, navazující tah nespustí.
  */
 final readonly class RequestContent extends QuestionContentModule
 {
@@ -77,6 +80,21 @@ final readonly class RequestContent extends QuestionContentModule
     public function replacesHandoff(): bool
     {
         return true;
+    }
+
+    /** „Jiný čas“ předá Báře, ať čas vybere sama (#1073); potvrzení a odmítnutí mají vlastní cestu (#673, #1072). */
+    public function relaysAnswer(array $answer): bool
+    {
+        return ($answer['option'] ?? null) === self::PROPOSE;
+    }
+
+    /**
+     * Pro navazující tah po „Jiný čas“: na co se řemeslník ptal a co znamená možnost, kterou ťukl. Aplikace
+     * větu skládá sama; v rozhovoru řemeslníka tahle karta není, odpověď se tam jako jeho zpráva nezapíše.
+     */
+    public function spokenQuestion(array $payload): string
+    {
+        return 'Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho (confirm), mám mu navrhnout jiný čas (propose), nebo ho odmítneš (decline)?';
     }
 
     /** Karta zmizí, tak podržení nesmí zůstat viset bez otázky (rozhodnutí manažera, #692). */

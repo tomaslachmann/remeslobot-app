@@ -108,6 +108,14 @@ interface QuestionContent extends Named
     public function relaysAnswer(array $answer): bool;
 
     /**
+     * Znění otázky jen pro navazující tah (#1073): obsah, jehož odpověď zprávou v rozhovoru není,
+     * ho říká tady, ne v {@see spokenQuestion()}. Výchozí je {@see spokenQuestion()}.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function relayedQuestion(array $payload): ?string;
+
+    /**
      * Co s otázkou, když se vrátí přiřazení místnosti, ze které vznikla (#692). Výchozí: zavře se.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah

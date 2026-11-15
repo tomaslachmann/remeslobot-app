@@ -280,8 +280,9 @@ it('8: karty, které se samy nepředávají, žádný navíc tah nespustí', fun
     FollowUpTurns::assertNoJob();
     expect(CardAnswers::notices($this->company))->toBe([]);
 })->with([
-    // „Jiný čas“ se předává (#1073, OtherTimeFollowUpTest); vlastní slova u žádosti o termín zatím ne (TODO(#1073)).
-    'žádost o termín, vlastní slova' => [['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1], ['text' => 'Radši ve čtvrtek.']],
+    // „Jiný čas“ a vlastní slova se předávají (#1073, OtherTimeFollowUpTest); potvrzení a odmítnutí mají vlastní cestu.
+    'žádost o termín, potvrzení' => [['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1], ['option' => 'confirm']],
+    'žádost o termín, odmítnutí' => [['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1], ['option' => 'decline']],
     'poznámka od zákazníka' => [['kind' => 'customer_note', 'text' => 'Má rád ráno.'], ['option' => 'remember']],
 ]);
 

@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -101,6 +102,10 @@ final readonly class FollowUpSource implements TurnSource
         }
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
+        return match (true) {
+            $type instanceof RelayedAnswerType => $type->relayedQuestion($proposal),
+            $type instanceof SpokenAnswerType => $type->spokenQuestion($proposal),
+            default => null,
+        };
     }
 }

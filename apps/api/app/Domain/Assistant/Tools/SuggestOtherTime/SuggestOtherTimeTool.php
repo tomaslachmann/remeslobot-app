@@ -7,6 +7,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Assistant\AssistantMode;
@@ -31,13 +32,15 @@ use App\Support\Time\TimeRange;
 
 /**
  * Jiný čas podržení `suggest_other_time(parts)` (#1073, zakladatel 14. 11. 2026: „Bára navrhne čas sama
- * (Recommended)“): řemeslník u podržení ťukl „Jiný čas“ ({@see RequestContent}), nebo čas z karty opravil
- * vlastními slovy ({@see TimeContent}), a Bára z rozhovoru a z kalendáře vybere čas a dá ho řemeslníkovi na kartu.
+ * (Recommended)“): řemeslník u podržení ťukl „Jiný čas“ nebo odpověděl vlastními slovy ({@see RequestContent}),
+ * nebo čas z karty opravil vlastními slovy ({@see TimeContent}), a Bára z rozhovoru a z kalendáře vybere čas a dá ho řemeslníkovi na kartu.
  * Zákazníkovi ho nabídne, až ho řemeslník potvrdí a podržení se na něj přesune.
  *
  * Projde jen v navazujícím tahu ({@see TurnSources}) ke kartě, která odkazuje na jedno podržení čekající
  * na řemeslníka; které podržení to je, říká karta, ne argument modelu. Čas ověří stejná kontrola jako
- * podržení ({@see OfferedTimes}, z kalendáře a po lhůtě), přesouvané podržení svůj čas neblokuje.
+ * podržení ({@see OfferedTimes}, z kalendáře a po lhůtě), přesouvané podržení svůj čas neblokuje. Čas, který
+ * se kryje s jiným čekajícím termínem pracovníka, nenavrhne ({@see LostHolds::pendingAgainstAt()}): řemeslník
+ * srážku na kartě nevidí a po přesunu by ji nic nezachytilo (review #1081, S1).
  * Třída nástroje je „otázka řemeslníkovi“ ({@see TradesmanQuestionTool}): volání jen položí kartu.
  *
  * TODO(#746): eval sada zatím neumí navazující tah; chybí v ní případ „Jiný čas“ u podržení (#1073).
@@ -46,7 +49,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
 {
     public const string NAME = 'suggest_other_time';
 
-    private const string DESCRIPTION = 'Jen u vstupu from tradesman_answer, když řemeslník u podrženého termínu chce jiný čas (propose), '
+    private const string DESCRIPTION = 'Jen u vstupu from tradesman_answer, když řemeslník u podrženého termínu chce jiný čas (propose) nebo odpověděl vlastními slovy, '
         .'nebo opravil vlastními slovy čas z tvé karty: vyber čas, který se podle rozhovoru hodí zákazníkovi '
         .'a podle list_free_slots je volný, a dej ho řemeslníkovi na kartu k potvrzení. Zákazníkovi ho zatím neslibuj.';
 
@@ -55,6 +58,8 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
     public const string NOT_HERE = 'Jiný čas navrhuješ jen v navazujícím tahu, když řemeslník u podrženého termínu požádal o jiný čas.';
 
     public const string NOT_WAITING = 'Ten termín už na řemeslníka nečeká, jiný čas k němu nenavrhneš. Řekni zákazníkovi po pravdě, jak to je, nebo se zeptej řemeslníka.';
+
+    public const string COLLIDES = 'Ten čas se kryje s jiným čekajícím termínem řemeslníka (podržení nebo nabídka jinému zákazníkovi). Nic se nenavrhlo; vyber jiný čas.';
 
     public const string INVALID_TIME = 'Části času potřebují začátek a konec v ISO 8601 s posunem, začátek před koncem. Nic se nenavrhlo; oprav čas a zavolej nástroj znovu.';
 
@@ -124,9 +129,12 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
             return self::NOT_WAITING;
         }
         try {
-            app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $appointment->worker_user_id, $appointment->kind, $parts, [$appointment->id]);
+            app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $appointment->worker_user_id, $appointment->kind, $parts, $appointment->ownTimeIds());
         } catch (Rejection $rejection) {
             return "Ten čas navrhnout nejde: {$rejection->getMessage()} Nic se nenavrhlo; vyber jiný volný čas z list_free_slots.";
+        }
+        if (app(LostHolds::class)->pendingAgainstAt($appointment, $parts) !== []) {
+            return self::COLLIDES;
         }
         $timezone = Company::current()->timezone;
 

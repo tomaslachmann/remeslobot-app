@@ -4,8 +4,10 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -28,6 +30,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -73,12 +76,42 @@ function suggestion(TimeRange $slot, string $id = 'call_time'): Reply
     return Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => [IsoTimeRange::toFieldsIn($slot, Timezone::fromName(Appointments::TIMEZONE))]], id: $id);
 }
 
-/** Řemeslník ťukne „Jiný čas“ a Bára v navazujícím tahu navrhne `$slot`; vrátí model tahu. */
-function otherTimeAsked(mixed $test, string $request, TimeRange $slot): FakeModel
+/**
+ * Řemeslník ťukne „Jiný čas“ (nebo odpoví `$answer`), mezitím se stane `$meanwhile` a Bára v navazujícím tahu
+ * navrhne `$slot`; vrátí model tahu.
+ *
+ * @param  array<string, string>  $answer
+ */
+function otherTimeAsked(mixed $test, string $request, TimeRange $slot, array $answer = ['option' => 'propose'], ?Closure $meanwhile = null): FakeModel
 {
-    CardAnswers::answer($test->scene, $request, ['option' => 'propose']);
+    CardAnswers::answer($test->scene, $request, $answer);
+    if ($meanwhile !== null) {
+        $meanwhile();
+        Turns::drainEvents();
+    }
 
     return FollowUpTurns::run(FollowUpTurns::job(), [suggestion($slot), ReplyTurns::call('Ten čas mu nesedí, hledám jiný a ozvu se.'), ReplyTurns::checkPasses()]);
+}
+
+/** Termín se změnil jinou cestou: odpověď na starou verzi příkaz odmítne. */
+function versionBumped(string $appointment): void
+{
+    DB::connection(Connections::OWNER)->table('appointments')->where('id', $appointment)->increment('version');
+}
+
+/** @return array{int, int} zprávy řemeslníka v jeho rozhovoru a tahy nad rozhovorem (review #1081, S2) */
+function tradesmanEcho(mixed $test): array
+{
+    return [
+        CompanyContext::run($test->company->id, fn () => DB::table('conversation_entries')->where('kind', TextUserKind::NAME)->count()),
+        Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation')->count(),
+    ];
+}
+
+/** @return list<string> zprávy řemeslníkovi, že odpověď zákazník nedostal */
+function unrelayed(mixed $test): array
+{
+    return array_values(array_filter(CardAnswers::notices($test->company), fn (string $text) => str_contains($text, 'nepodařilo předat')));
 }
 
 /** @return list<Proposal> otázky firmy s obsahem `$kind` od nejstarší */
@@ -136,18 +169,19 @@ it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu
         ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFER]);
 });
 
-it('2: příkaz karty neprojde: navazující tah nevznikne a zákazník nic nedostane', function () {
+it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedostane a řemeslníkovi se nic nezapíše', function () {
     [$appointment, $request] = heldBySuggestion($this);
     otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
     [$card] = timeCards($this);
     $before = FollowUpTurns::outbound($this->company, $this->room);
-    // Termín se mezitím změnil jinou cestou: odpověď na starou verzi akce odmítne.
-    DB::connection(Connections::OWNER)->table('appointments')->where('id', $appointment)->increment('version');
+    $echo = tradesmanEcho($this);
+    versionBumped($appointment);
 
     CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
 
     expect(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1)
+        ->and(tradesmanEcho($this))->toBe($echo)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe($before);
 });
@@ -170,6 +204,45 @@ it('3: oprava vlastními slovy: navazující tah a Bára podle ní dá novou kar
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
 });
+
+it('3: vlastní slova u podržení: navazující tah a Bára podle nich dá kartu s časem', function () {
+    [$appointment, $request] = heldBySuggestion($this);
+    $words = 'Dej mu radši čtvrtek ráno.';
+
+    $model = otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'), ['text' => $words]);
+    $input = json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0];
+    [$card] = timeCards($this);
+
+    expect($input)->toMatchArray(['body' => $words, 'from' => 'tradesman_answer'])
+        ->and($input['in_reply_to']['question'])->toContain('(propose)')
+        ->and($card->payload['appointment_id'])->toBe($appointment)
+        ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('3: potvrzení a odmítnutí podržení navazující tah nespustí', function (string $option, AppointmentState $state) {
+    [$appointment, $request] = heldBySuggestion($this);
+
+    CardAnswers::answer($this->scene, $request, ['option' => $option]);
+
+    expect(Proposals::load($this->company, $request)->outcome)->toBe(SettlementOutcome::Answered)
+        ->and($this->scene->load($appointment)->state)->toBe($state);
+    FollowUpTurns::assertNoJob();
+})->with([
+    'potvrdit' => ['confirm', AppointmentState::Agreed],
+    'odmítnout' => ['decline', AppointmentState::Released],
+]);
+
+it('3: neprovedené potvrzení nebo odmítnutí podržení se řemeslníkovi nezapíše jako jeho zpráva', function (string $option) {
+    [$appointment, $request] = heldBySuggestion($this);
+    $echo = tradesmanEcho($this);
+    versionBumped($appointment);
+
+    CardAnswers::answer($this->scene, $request, ['option' => $option]);
+
+    expect(Proposals::load($this->company, $request)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(tradesmanEcho($this))->toBe($echo);
+    FollowUpTurns::assertNoJob();
+})->with(['confirm', 'decline']);
 
 it('4: čas, který podržet nejde: žádná karta a Bára dostane proč', function () {
     [, $request] = heldBySuggestion($this);
@@ -231,3 +304,83 @@ it('8: obsah karty s časem: části musí být čas v ISO 8601 s posunem a nic 
     'konec před začátkem' => [[['starts_at' => '2026-11-12T10:00:00+01:00', 'ends_at' => '2026-11-12T09:00:00+01:00']]],
     'pole navíc' => [[['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00', 'note' => 'x']]],
 ]);
+
+it('9: čas, který se kryje s čekajícím podržením jiného zákazníka: žádná karta a Bára dostane proč', function () {
+    [, $request] = heldBySuggestion($this);
+    $other = $this->scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-12 09:00'));
+
+    $model = otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:30'));
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::COLLIDES)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(timeCards($this))->toBe([]);
+});
+
+it('10: podržení mezi „Jiný čas“ a navazujícím tahem skončí: nástroj neprojde', function (Closure $end) {
+    [$appointment, $request] = heldBySuggestion($this);
+
+    $model = otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'), meanwhile: fn () => Appointments::ok($end($this->scene, $appointment)));
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::NOT_WAITING)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(timeCards($this))->toBe([]);
+})->with([
+    'řemeslník ho potvrdil' => [fn (Appointments $scene, string $id) => $scene->confirm($scene->tradesman(), $id)],
+    'zákazník ho stáhl' => [fn (Appointments $scene, string $id) => $scene->cancel($scene->customer(), $id)],
+]);
+
+it('11: karta s časem čeká a podržení skončí: karta se stáhne a pozdní odpověď nic nespustí', function (Closure $end) {
+    [$appointment, $request] = heldBySuggestion($this);
+    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
+    [$card] = timeCards($this);
+
+    $end($this, $appointment);
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(Proposals::answer($this->company, $this->scene->workerId, $card->id, ['option' => 'confirm'])->rejectionCode(''))->toBe('already_decided')
+        ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1);
+})->with([
+    'zákazník ho stáhl' => [fn (mixed $test, string $id) => Appointments::ok($test->scene->cancel($test->scene->customer(), $id))],
+    'vypršela lhůta' => [function (mixed $test) {
+        $test->travelTo(Appointments::at('2026-11-10 12:01'));
+        Appointments::timers();
+    }],
+]);
+
+it('11: dvě karty s časem k témuž podržení: potvrzení první stáhne druhou', function () {
+    [$appointment, $request] = heldBySuggestion($this);
+    CardAnswers::answer($this->scene, $request, ['option' => 'propose']);
+    FollowUpTurns::run(FollowUpTurns::job(), [
+        suggestion(Appointments::slot('2026-11-12 09:00'), 'call_first'),
+        suggestion(Appointments::slot('2026-11-13 09:00'), 'call_second'),
+        ReplyTurns::call('Hledám vám jiný čas, ozvu se.'),
+        ReplyTurns::checkPasses(),
+    ]);
+    [$first, $second] = timeCards($this);
+
+    CardAnswers::answer($this->scene, $first->id, ['option' => 'confirm']);
+
+    expect(Proposals::load($this->company, $second->id)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(Proposals::answer($this->company, $this->scene->workerId, $second->id, ['option' => 'confirm'])->rejectionCode(''))->toBe('already_decided')
+        ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(2)
+        ->and(startsOf($this, $appointment))->toBe(['2026-11-12 09:00']);
+});
+
+it('12: „mluvím jen já“: řemeslník se jednou dozví, že nabídku zákazník nedostal, a jen po provedení', function (bool $fails) {
+    [$appointment, $request] = heldBySuggestion($this);
+    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
+    [$card] = timeCards($this);
+    Outbound::silent($this->company, $this->scene->customerId);
+    if ($fails) {
+        versionBumped($appointment);
+    }
+
+    CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
+    CardAnswers::redeliver($this->company->id, $card->id);
+
+    expect(Proposals::load($this->company, $card->id)->outcome)->toBe($fails ? SettlementOutcome::Failed : SettlementOutcome::Answered)
+        ->and(unrelayed($this))->toHaveCount($fails ? 0 : 1)
+        ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1);
+})->with(['provedeno' => [false], 'neprovedeno' => [true]]);

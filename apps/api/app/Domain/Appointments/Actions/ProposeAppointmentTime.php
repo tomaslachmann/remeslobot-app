@@ -59,8 +59,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
-        $except = array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id]));
-        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $this->during, $except);
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $this->during, $appointment->ownTimeIds());
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);

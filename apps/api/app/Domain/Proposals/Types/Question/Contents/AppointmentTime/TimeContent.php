@@ -104,8 +104,11 @@ final readonly class TimeContent extends QuestionContentModule
         return Answer::wordsOf($answer) !== null;
     }
 
-    /** Pro navazující tah: na jaký čas se Bára ptala, v pásmu firmy, jak ho karta nese (aplikace větu skládá sama). */
-    public function spokenQuestion(array $payload): ?string
+    /**
+     * Pro navazující tah: na jaký čas se Bára ptala, v pásmu firmy, jak ho karta nese (aplikace větu skládá
+     * sama). Zprávou v rozhovoru řemeslníka odpověď není, ani když příkaz selže (review #1081, S2).
+     */
+    public function relayedQuestion(array $payload): ?string
     {
         $parts = $payload['parts'] ?? null;
         if (IsoTimeRange::listFromFields($parts) === null) {

@@ -80,6 +80,17 @@ final class Appointment extends Model
     }
 
     /**
+     * Termín sám a termín, který nahrazuje: nový čas se s nimi nesráží (návrh jiného času i jeho
+     * ověření předem v kartě „Jiný čas“).
+     *
+     * @return list<string>
+     */
+    public function ownTimeIds(): array
+    {
+        return array_values(array_filter([$this->id, $this->replaces_appointment_id]));
+    }
+
+    /**
      * Termíny zakázky (i skončené), od nejstaršího.
      *
      * @return Builder<self>

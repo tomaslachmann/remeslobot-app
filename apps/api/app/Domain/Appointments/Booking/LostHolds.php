@@ -8,6 +8,7 @@ use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Calendar\AppointmentState;
+use App\Support\Time\TimeRange;
 
 /**
  * Podržení, která prohrála srážku s domluveným termínem: čekají na řemeslníka a překrývají jeho
@@ -47,7 +48,19 @@ final readonly class LostHolds
      */
     public function pendingAgainst(Appointment $appointment): array
     {
-        return $this->appointments->pendingIn($appointment->worker_user_id, $appointment->parts(), $this->except($appointment));
+        return $this->pendingAgainstAt($appointment, $appointment->parts());
+    }
+
+    /**
+     * Jiné čekající termíny pracovníka, se kterými by se termín kryl v čase `$ranges`, dřív než ho
+     * dostane (karta „Jiný čas“ ho ověří předem, #1073).
+     *
+     * @param  list<TimeRange>  $ranges
+     * @return list<string>
+     */
+    public function pendingAgainstAt(Appointment $appointment, array $ranges): array
+    {
+        return $this->appointments->pendingIn($appointment->worker_user_id, $ranges, $this->except($appointment));
     }
 
     /**
@@ -76,6 +89,6 @@ final readonly class LostHolds
         /** @var list<string> $reschedules */
         $reschedules = Appointment::query()->where('replaces_appointment_id', $appointment->id)->pluck('id')->all();
 
-        return array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id, ...$reschedules]));
+        return [...$appointment->ownTimeIds(), ...$reschedules];
     }
 }

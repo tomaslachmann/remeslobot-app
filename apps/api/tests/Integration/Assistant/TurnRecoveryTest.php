@@ -86,7 +86,7 @@ it('job vyprší ve frontě poprvé: bez předání zkusí jednou nový tah a te
         ->and(Turns::handoffs($a))->toBe([]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 1 && $job->delay === 0 && $job->untilInputId === $call->messageId);
 
-    $model = FakeModel::swap([Reply::withText('Ozvu se mu.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withText('Ozvu se mu.')]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse()
         ->and(Turns::all($a)[0])->state->toBe('done')->error->toBeNull()
         ->and($model->prompts())->toHaveCount(1)
@@ -124,7 +124,7 @@ it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako sk
     expect($next)->error->toBe('not_started')->after_input_id->toBe($first->messageId)->last_input_id->toBe($second->messageId)
         ->and(array_column(array_column(Turns::handoffs($a), 'payload'), 'last_input_id'))->toBe([$first->messageId, $second->messageId]);
 
-    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withText('Předám to.')]);
     expect(Turns::run($a, $room))->toBeFalse()
         ->and(Turns::all($a))->toHaveCount(2);
 });
@@ -136,7 +136,7 @@ it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení
     $room = (string) $first->roomId;
 
     // Job kola 1 čekal na zámek za dlouhým tahem, který vstup z prvního vypršení mezitím zodpověděl.
-    FakeModel::swap([Reply::withText('Ozvu se mu.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withText('Ozvu se mu.')]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $second = $message('Vzkaz: a ještě kohoutek.');
     Queue::fake();
@@ -147,7 +147,7 @@ it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení
         ->and(Turns::handoffs($a))->toBe([]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 0 && $job->untilInputId === null);
 
-    $model = FakeModel::swap([Reply::withText('Kohoutek mu připomenu.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withText('Kohoutek mu připomenu.')]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     [, $next] = Turns::all($a);
 

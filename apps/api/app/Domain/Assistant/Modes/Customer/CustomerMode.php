@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -221,7 +222,12 @@ final readonly class CustomerMode implements ScriptedMode
      * (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím tahu: schéma odpovědi
      * neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne tam, kam
      * text modelu nesmí (místnost bez člověka, „mluvím jen já“): volání by zaplatilo odpověď, která neodejde.
+     * Výjimky pro předání a odkaz `reply_customer` jsou druhá linie: tah, který skončil voláním, jádro nevynucuje
+     * samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu, karta z jiného nástroje).
      * Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
+     *
+     * TODO(#1071): v „mluvím jen já“ půjde odpověď řemeslníkovi jako návrh; výjimka pak zmizí a tah dostane
+     * vynucené volání. TODO(#478): u místnosti bez člověka se Bára zeptá, kdo píše; výjimku pak přehodnotit.
      */
     private function forcesAnswer(AssistantTurn $turn): bool
     {

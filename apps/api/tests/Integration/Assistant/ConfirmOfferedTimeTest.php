@@ -59,10 +59,13 @@ function offeredByTradesman(Appointments $scene): string
     return $id;
 }
 
-/** Tah zákazníka, ve kterém Bára zavolá `confirm_offered_time` se začátkem `$startsAt`; vrátí výstup volání. */
+/**
+ * Tah zákazníka, ve kterém Bára zavolá `confirm_offered_time` se začátkem `$startsAt` a skončí textem: vynucená
+ * odpověď (#1070) je mimo schéma, zákazník dostane šablonu předání. Vrátí výstup volání.
+ */
 function acceptedInTurn(mixed $test, mixed $startsAt = OFFERED_AT): ToolOutcome
 {
-    FakeModel::swap([Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => $startsAt], id: 'call_accept'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => $startsAt], id: 'call_accept'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     Turns::run($test->scene->company, $test->room);
     HoldTurns::consumers();
 
@@ -166,6 +169,7 @@ it('druhé volání v témž tahu: Bára se dozví, že termín už potvrdila, a
         Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept'),
         Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_again'),
         Reply::withText('Hotovo.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($this->scene->company, $this->room);
@@ -260,7 +264,7 @@ it('zákazník řekl ano jinému času, než na který nabídka teď čeká: nic
 
 it('obnovený tah po pádu před zprávou řemeslníkovi: termín zůstane domluvený a zpráva vznikne jednou', function () {
     $id = offeredByTradesman($this->scene);
-    FakeModel::swap([Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts('proposals');
 
     expect(fn () => Turns::run($this->scene->company, $this->room))->toThrow(TurnFailed::class);

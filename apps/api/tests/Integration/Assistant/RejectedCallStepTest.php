@@ -74,10 +74,13 @@ function rejectedCallEntries(mixed $test): array
         ->get()->map(fn (object $entry) => [$entry->user_id, $entry->turn_id])->all();
 }
 
-/** Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. */
+/**
+ * Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. Vynucenou odpověď (#1070) dostane jen zákaznický
+ * tah; kdyby ji chtěl tah řemeslníka, scénář modelu dojde a test spadne.
+ */
 function rejectedCallTurn(mixed $test, string $note, AssistantMode $mode): void
 {
-    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.'), ...($mode === AssistantMode::Customer ? [ReplyTurns::forcedFails()] : [])]);
     Turns::run($test->firm, $test->room, $mode);
 }
 

@@ -15,7 +15,8 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Odchozí zpráva parťáka do místnosti, jak ji v testu zapíše {@see RecordingOutbound}; s kódem
  * `$rejectWith` ji odchozí zprávy odmítnou (strop, pevná hranice #36). `$createdAt` zkouší
- * zadaný čas (import s časem poskytovatele), který trigger databáze přepíše.
+ * zadaný čas (import s časem poskytovatele), který trigger databáze přepíše. `$idempotencyKey` zpráva nese
+ * jako v provozu (`QueueMessage`): podle něj odchozí zprávy poznají, že zákazník odpověď má.
  */
 final readonly class WriteOutbound implements Action, Free
 {
@@ -26,6 +27,7 @@ final readonly class WriteOutbound implements Action, Free
         public string $initiatedBy,
         public ?string $rejectWith = null,
         public ?string $createdAt = null,
+        public ?string $idempotencyKey = null,
     ) {}
 
     public function handle(ActionContext $context): array
@@ -44,6 +46,7 @@ final readonly class WriteOutbound implements Action, Free
             'dispatch_after' => now(),
             'send_window' => CompanyWindow::NAME,
             'local_date' => now()->format('Y-m-d'),
+            'idempotency_key' => $this->idempotencyKey,
             ...($this->createdAt === null ? [] : ['created_at' => $this->createdAt]),
         ]);
 

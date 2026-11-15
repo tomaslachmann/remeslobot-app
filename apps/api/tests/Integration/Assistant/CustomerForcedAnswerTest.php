@@ -10,6 +10,7 @@ use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
@@ -128,6 +129,46 @@ it('vynucená odpověď mimo schéma se neopakuje: tah skončí zálohou, zákaz
         ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: true)]);
 });
 
+it('vynucená odpověď s tvrzením handoff předá věc řemeslníkovi: zákazník jen šablonu z volání a tah skončí bez zálohy', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($company);
+    $model = FakeModel::swap([Reply::withText('Na slevu se zeptám.'), ReplyTurns::forced('Zeptám se.', [forcedHandoffClaim()])]);
+
+    Turns::run($company, $room);
+    [$turn] = Turns::all($company);
+
+    // Předání nese téma z tvrzení: vzniklo z vynucené odpovědi, ne ze zálohy (ta téma nemá a poslala by druhou šablonu).
+    $handoff = Turns::handoff($turn, 'no_customer_reply', customerNotified: true);
+    $handoff['payload'] = [...$handoff['payload'], 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null];
+
+    expect($model->remaining())->toBe(0)
+        ->and(forcedTurnCalls($model))->toHaveCount(2)
+        ->and(forcedOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toEqual([$handoff])
+        ->and($turn->state)->toBe('done');
+});
+
+it('odkaz waiting_for na čekající otázku vynucení nebrání: zákazník dostane jen vynucenou odpověď a nové předání nevznikne', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($company);
+    $waiting = Proposals::question($company, $room);
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
+        Reply::withText('Čekám.'),
+        ReplyTurns::forced('Připomněla jsem to, ozveme se vám.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+    [$turn] = Turns::all($company);
+
+    expect($model->remaining())->toBe(0)
+        ->and(forcedTurnCalls($model))->toHaveCount(3)
+        ->and(forcedOutbound($company, $room))->toBe(['Připomněla jsem to, ozveme se vám.'])
+        ->and(Turns::handoffs($company))->toBe([])
+        ->and($turn->state)->toBe('done');
+});
+
 it('v režimu „mluvím jen já“ se nevynucuje: odpověď by neodešla, zákazník dostane šablonu předání bez dalšího volání', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($company);
@@ -159,6 +200,8 @@ it('po předání s odmítnutou šablonou režim volání nevynutí, ani když t
     $rows = Turns::all($company);
     $turn = CompanyContext::run($company->id, fn () => TurnRecord::query()->whereKey(end($rows)->id)->firstOrFail()->turn());
     $inputs = new TurnInputs([new TurnInput($turn->lastInputId, 'sms', 'Dáte mi slevu?', CarbonImmutable::now())], null);
+    // Napřímo, ne přes šev: tah výše skončil voláním a to jádro nevynucuje samo (TurnAnswer::ask), takže by prošel
+    // i bez výjimek. Výjimky pro předání a odkaz `reply_customer` rozhodují jen u textového konce (druhá linie).
 
     $finish = app(CustomerMode::class)->finish(new TurnEnd($turn, $inputs, Reply::withText('Zeptám se.'), 0));
 

@@ -299,7 +299,7 @@ it('diktát a Hlídač vstupy za běhu tahu neberou (#844)', function (Assistant
 it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instrukce, nástroje a nastavení modelu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    $model = FakeModel::swap([Reply::withText('Rozumím.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withText('Rozumím.')]);
 
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $prompt = $model->prompts()[0];

@@ -125,7 +125,7 @@ it('kurzor nezodpovězených vstupů je pro každý režim zvlášť: novější
 it('zámek subjektu tahu je v databázové cache, i když výchozí cache je array: job pod cizím zámkem neběží', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Kape mi baterie.')->roomId;
-    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withText('Předám to.')]);
     $lock = Cache::store('database')->lock((new SubjectLock($a->id, 'room', $room))->key(), 60);
     expect(config('cache.default'))->toBe('array')
         ->and(config('cache.lock_store'))->toBe('database')

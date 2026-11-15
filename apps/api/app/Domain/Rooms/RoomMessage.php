@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\People\Person;
+use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $author_person_id
  * @property string $channel
  * @property string $body
+ * @property array<mixed>|null $quarantine co z příchozí zprávy vzala karanténa ({@see self::extraction()})
  * @property string|null $provider
  * @property string|null $provider_message_id
  * @property int $version
@@ -123,6 +125,15 @@ final class RoomMessage extends Model
         return in_array($this->status, OutboundStatus::left(), true) || $this->retries_unknown;
     }
 
+    /**
+     * Co z příchozí zprávy mailu, SMS nebo sdílení vzala karanténa (#105); `null` u zprávy, která
+     * karanténou nešla (výloha, telefon, odchozí).
+     */
+    public function extraction(): ?Extraction
+    {
+        return Extraction::fromStored($this->quarantine);
+    }
+
     protected function casts(): array
     {
         return [
@@ -136,6 +147,7 @@ final class RoomMessage extends Model
             'delivered_at' => 'immutable_datetime',
             'read_at' => 'immutable_datetime',
             'ai_disclosure' => 'boolean',
+            'quarantine' => 'array',
             'confirmed_at' => 'immutable_datetime',
             'age_since' => 'immutable_datetime',
             'retries_unknown' => 'boolean',

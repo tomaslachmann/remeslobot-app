@@ -6,7 +6,10 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Quarantine\Extraction;
+use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\Channels\QuarantinedChannel;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Senders\Sender;
@@ -16,6 +19,7 @@ use App\Support\Database\Jsonb;
 use App\Support\Database\NulInJsonb;
 use App\Support\Database\OutsideTransaction;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Config;
 use LogicException;
 
 /**
@@ -28,6 +32,10 @@ use LogicException;
  * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). Pak dva samostatné
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
+ *
+ * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení) mezi kontrolou
+ * a zápisem přečte karanténa ({@see Quarantine}) a výsledek se uloží u zprávy; tah ho dostane
+ * vedle textu. Když karanténa selže, zpráva se uloží taky, jen tah její text nedostane.
  */
 final readonly class Inbox
 {
@@ -35,6 +43,7 @@ final readonly class Inbox
         private Actions $actions,
         private SenderIdentification $senders,
         private PersonLookup $people,
+        private Quarantine $quarantine,
     ) {}
 
     /**
@@ -52,12 +61,13 @@ final readonly class Inbox
 
         try {
             $checked = CompanyContext::run($companyId, fn () => $this->check($companyId, $message));
+            if ($checked instanceof ReceivedMessage) {
+                return $checked;
+            }
+            // Až po kontrolách: odmítnutá, vyřazená ani opakovaná zpráva model nevolá.
+            $extraction = $this->extraction($companyId, $message);
         } catch (MessageRejected $rejection) {
             return ReceivedMessage::rejected($rejection);
-        }
-
-        if ($checked instanceof ReceivedMessage) {
-            return $checked;
         }
 
         $author = $this->senders->personId($actor, $checked, $message->roomPersonId === null ? PersonRole::Customer : null);
@@ -71,7 +81,23 @@ final readonly class Inbox
             roomPersonId: $message->roomPersonId,
             conversationKey: $message->conversationKey,
             authorKind: $message->authorKind,
+            quarantine: $extraction?->toArray(),
         )));
+    }
+
+    /**
+     * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá, nebo je vypnutá
+     * (`ai.quarantine.enabled`, jen testy). Volání modelu je mimo transakci za firmu.
+     *
+     * @throws MessageRejected neznámý kanál (kontrola ho odmítla už dřív)
+     */
+    private function extraction(string $companyId, IncomingMessage $message): ?Extraction
+    {
+        $channel = InboundChecks::channel($message->channel);
+
+        return $channel instanceof QuarantinedChannel && Config::boolean('ai.quarantine.enabled')
+            ? CompanyContext::actingFor($companyId, fn (): Extraction => $this->quarantine->extract($message->body, $channel->name()))
+            : null;
     }
 
     /**

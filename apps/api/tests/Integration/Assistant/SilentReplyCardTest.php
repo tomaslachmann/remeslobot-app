@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\TurnFailed;
@@ -199,6 +200,26 @@ it('odchozí zprávy šablonu předání odmítnou: karta se stáhne, zákazník
         ->and(Turns::outbound($company, $room))->toBe([])
         ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)])
         ->and($turn->state)->toBe('done');
+});
+
+it('režim se zapne mezi bránou a nástrojem: obnovený tah odpověď zastaví bez další placené kontroly', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($company);
+    // Brána rozhodla „proveď“ (režim ještě vypnutý) a tah spadl v kontrolním volání; rozhodnutí brány zůstává v kroku.
+    $model = FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), fn () => throw ModelFailed::because('Výpadek poskytovatele.')]);
+    expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
+    Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
+    $model->push(ReplyTurns::checkPasses());
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:execute')
+        ->and(Turns::steps($company))->not->toContain('gate_decision:propose')
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and($model->remaining())->toBe(1)
+        ->and(silentCards($company))->toBe([])
+        ->and(silentOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::all($company)[0]->state)->toBe('done');
 });
 
 it('mimo „mluvím jen já“ krok brány odpověď bez tvrzení pustí: odejde hned, bez karty', function () {

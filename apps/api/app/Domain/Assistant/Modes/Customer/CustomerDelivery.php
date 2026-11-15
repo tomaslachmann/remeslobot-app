@@ -139,6 +139,10 @@ final readonly class CustomerDelivery
      * ozve, nesmí: zákazník dostane šablonu předání, jedinou zprávu tahu (invariant §1.3, #1071).
      *
      * TODO(#1072): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
+     * Když pod klíčem karty ({@see TurnKey::pending()}) odešla šablona předání („mluvím jen já“, #1071), šablona
+     * „ozve se vám sám“ po zamítnutí, stažení ani „neprovedeno“ vědomě neodejde. Rozhoduje šablona zprávy, která
+     * pod tím klíčem skutečně odešla, ne aktuální režim, a ne odmítnutí v odchozích zprávách (to by řemeslníkovi
+     * hlásilo falešné „nepovedlo se poslat“).
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {

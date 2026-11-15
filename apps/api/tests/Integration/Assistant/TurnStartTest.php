@@ -36,15 +36,21 @@ it('každý režim začíná startem z registru a jeho fronta má worker', funct
     }
 });
 
-it('joby tahu watcher jdou do fronty watcher, ostatní režimy zůstávají ve frontě assistant', function (AssistantMode $mode, string $queue) {
-    expect((new RunAssistantTurn('company', 'room', 'subject', $mode))->queue)->toBe($queue)
-        ->and((new RecoverAssistantTurn('company', 'room', 'subject', $mode))->queue)->toBe($queue);
-})->with([
-    'watcher' => [AssistantMode::Watcher, 'watcher'],
-    'customer' => [AssistantMode::Customer, 'assistant'],
-    'tradesman' => [AssistantMode::Tradesman, 'assistant'],
-    'drawer_search' => [AssistantMode::DrawerSearch, 'assistant'],
-]);
+it('joby tahu watcher jdou do fronty watcher, ostatní režimy zůstávají ve frontě assistant', function () {
+    $expected = [];
+    $queues = [];
+
+    foreach (app(TurnModes::class)->all() as $mode) {
+        $expected[$mode->name()] = $mode->mode() === AssistantMode::Watcher ? 'watcher' : 'assistant';
+        $queues[$mode->name()] = [
+            (new RunAssistantTurn('company', 'room', 'subject', $mode->mode()))->queue,
+            (new RecoverAssistantTurn('company', 'room', 'subject', $mode->mode()))->queue,
+        ];
+    }
+
+    expect($queues)->toBe(array_map(fn (string $queue) => [$queue, $queue], $expected))
+        ->and(array_keys($queues))->toContain(AssistantMode::Customer->value, AssistantMode::Tradesman->value, AssistantMode::Dictation->value, AssistantMode::DrawerSearch->value, AssistantMode::Watcher->value);
+});
 
 it('start, který vstupy tahu nezabere, ukončí tah bez volání modelu', function () {
     $a = Companies::create('Hájek instalatérství');

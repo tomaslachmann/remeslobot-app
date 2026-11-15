@@ -59,6 +59,8 @@ final readonly class AssistantTurns
     public function run(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
     {
         $subject = $this->subjects->get($subjectType);
+        // Převzatý tah může být jiného režimu a doběhne ve frontě jobu, který ho převzal (s jejím
+        // timeoutem a backoffem). TODO(#1093): rozhodnout v části B, až Hlídač začne volat model.
         $turn = $this->journal->running($companyId, $subjectType, $subjectId) ?? $this->start($companyId, $subject, $subjectId, $mode);
 
         if ($turn !== null) {

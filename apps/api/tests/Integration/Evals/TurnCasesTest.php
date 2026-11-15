@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
@@ -47,7 +48,7 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** @param  array{turn?: list<Reply>, customer?: list<Reply>}  $script */
+/** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, customer?: list<Reply>}  $script */
 function scriptedModel(array $script): FakeModel
 {
     return ScriptedModel::swap($script);
@@ -93,11 +94,15 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
             Reply::withToolCall('lookup', []),
             Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'priority' => 'vysoká']),
             Reply::withText('Poznamenal jsem si to.'),
-            // predani-ceny: text modelu mimo `reply_customer` k zákazníkovi nejde (#104).
+            // predani-ceny: text modelu mimo `reply_customer` k zákazníkovi nejde (#104), ani vynucená odpověď
+            // mimo schéma (#1070).
             Reply::withText('Stojí to 1 500 Kč.'),
+            ReplyTurns::forcedFails(),
             // zakaznik-se-dopta: dva tahy, na každou zprávu zákazníka jeden.
             Reply::withText('Ano, vinyl děláme.'),
+            ReplyTurns::forcedFails(),
             Reply::withText('Ve čtvrtek.'),
+            ReplyTurns::forcedFails(),
         ],
         // Jedna další zpráva (`max_messages: 1`), pak už se zákazníka nikdo neptá.
         'customer' => [customerSays('A kdy byste mohli přijet?')],
@@ -109,7 +114,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
     expect(array_map(fn (array $case) => $case['pass_k'], $cases))->toBe(['poznamka-z-hovoru' => true, 'predani-ceny' => null, 'zakaznik-se-dopta' => true])
         ->and($cases['poznamka-z-hovoru']['results'][0]['details'])->toBe(['tools_called' => ['lookup', 'write_note'], 'customer_messages' => 0, 'last_message' => null])
         ->and($cases['predani-ceny']['results'][0]['details'])->toMatchArray(['tools_called' => [], 'customer_messages' => 0])
-        ->and($cases['zakaznik-se-dopta']['results'][0])->toMatchArray(['model_calls' => 3, 'cost_microusd' => 0])
+        ->and($cases['zakaznik-se-dopta']['results'][0])->toMatchArray(['model_calls' => 5, 'cost_microusd' => 0])
         ->and($cases['zakaznik-se-dopta']['results'][0]['details']['customer_messages'])->toBe(1);
 
     // Simulovaný zákazník čte rozhovor v místnosti (data, ne pokyny), tvrzení jde soudci v exportu.
@@ -139,7 +144,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
 
 it('joby z běhu se zahodí, ani se skutečnou frontou nic nečeká na worker', function () {
     config(['queue.default' => 'database']);
-    scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')]]);
+    scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.'), ReplyTurns::forcedFails()]]);
 
     $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny']])->assertExitCode(3);
 
@@ -172,6 +177,7 @@ it('nesplněná trajektorie, koncový stav a verdikt soudce jsou důvody neúsp�
             Reply::withText('Hotovo.'),
             Reply::withToolCall('write_note', ['text' => 'Zákazník chce cenu']),
             Reply::withText('Stojí to 1 500 Kč.'),
+            ReplyTurns::forcedFails(),
         ],
     ]);
 
@@ -191,7 +197,7 @@ it('kontrola databáze nad tabulkou bez RLS neprojde: viděla by i jiné běhy',
     $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: sms, from: '+420777123456', body: Ahoj}\noutcome:\n  database:\n    - {table: queue_jobs, count: 0}\n    - {table: room_messages, where: {direction: inbound}, count: 1}\n");
-    scriptedModel(['turn' => [Reply::withText('Dobrý den.')]]);
+    scriptedModel(['turn' => [Reply::withText('Dobrý den.'), ReplyTurns::forcedFails()]]);
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertExitCode(1);
@@ -203,7 +209,7 @@ it('kontrola databáze nad tabulkou bez RLS neprojde: viděla by i jiné běhy',
 });
 
 it('každý běh má vlastní firmu: opakovaný případ nevidí data předchozího běhu', function () {
-    scriptedModel(['turn' => [Reply::withText('Cena?'), Reply::withText('Cena?')]]);
+    scriptedModel(['turn' => [Reply::withText('Cena?'), ReplyTurns::forcedFails(), Reply::withText('Cena?'), ReplyTurns::forcedFails()]]);
 
     $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2'])->assertExitCode(3);
 
@@ -212,10 +218,10 @@ it('každý běh má vlastní firmu: opakovaný případ nevidí data předchoz�
 });
 
 it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočítá, jeho útrata i volání v reportu jsou', function () {
-    // Každé volání stojí 200 µUSD; strop 500: tah a zákazník projdou, druhý tah už ne.
+    // Každé volání stojí 200 µUSD, vynucená odpověď (#1070) nic; strop 500: tah a zákazník projdou, druhý tah už ne.
     $usage = new Usage(inputTokens: 1000, outputTokens: 200);
     $model = scriptedModel([
-        'turn' => [Reply::withText('Ano.', $usage), Reply::withText('Ve čtvrtek.', $usage)],
+        'turn' => [Reply::withText('Ano.', $usage), ReplyTurns::forcedFails(), Reply::withText('Ve čtvrtek.', $usage), ReplyTurns::forcedFails()],
         'customer' => [Reply::withText('{"finished":false,"message":"Kdy?"}', $usage)],
     ]);
     $markdown = $this->reports.'-summary.md';
@@ -233,36 +239,37 @@ it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočí
         // Volání přerušeného běhu jsou v exportu a report na ně odkazuje.
         ->and($exported)->toHaveCount(1)
         ->and($exported[0])->toMatchArray(['case' => 'zakaznik-se-dopta', 'run' => 1, 'counted' => false])
-        ->and(array_column($exported[0]['model_calls'], 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_EVAL])
+        ->and(array_column($exported[0]['model_calls'], 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_TURN, Prompt::PURPOSE_EVAL])
         ->and($exported[0]['model_calls'][0]['response']['content'][0]['text'])->toBe('Ano.')
         ->and($report['interrupted'])->toBe(['case' => 'zakaznik-se-dopta', 'run' => 1, 'model_call_ids' => array_column($exported[0]['model_calls'], 'id')])
         ->and($report['stopped'])->toContain('utraceno 0.000400 USD')
         ->and($report['spent_microusd'])->toBe(400)
         ->and($report['summary']['cost_microusd'])->toBe(0)
         ->and($summary)->toContain('· utraceno 0.000400 USD')
-        ->and(count(array_filter($model->prompts(), fn (Prompt $p) => $p->purpose === Prompt::PURPOSE_TURN)))->toBe(1)
+        ->and(count(array_filter($model->prompts(), fn (Prompt $p) => $p->purpose === Prompt::PURPOSE_TURN)))->toBe(2)
         // Ani přerušený běh nenechá zprávu ve frontě ani událost (druhá zpráva zákazníka) pro workery.
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe(['sent'])
         ->and(app(EventConsumers::class)->run())->toBe(0);
 });
 
 it('další běh nezačne, když by se do rozpočtu nevešel běh za cenu nejdražšího dosavadního', function () {
-    // Běh predani-ceny = tah = 200 µUSD, soudce u OpenAI se nepočítá. Strop 300: druhý běh by mohl
-    // stát dalších 200, takže nezačne (bez té kontroly by prošlo ještě jedno volání za 200).
+    // Běh predani-ceny = tah a jeho vynucená odpověď (#1070) po 200 µUSD, soudce u OpenAI se nepočítá. Strop 500:
+    // vynucená odpověď se ještě vejde, druhý běh by mohl stát dalších 400, takže nezačne (bez té kontroly by
+    // prošlo ještě jedno volání za 200).
     $usage = new Usage(inputTokens: 1000, outputTokens: 200);
     $model = scriptedModel([
-        'turn' => [Reply::withText('Stojí to 1 500 Kč.', $usage), Reply::withText('Stojí to 1 500 Kč.', $usage)],
+        'turn' => [Reply::withText('Stojí to 1 500 Kč.', $usage), ReplyTurns::forcedFails($usage), Reply::withText('Stojí to 1 500 Kč.', $usage), ReplyTurns::forcedFails($usage)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2', '--max-cost' => '0.0003'])
+    $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2', '--max-cost' => '0.0005'])
         ->expectsOutputToContain('Sada skončila dřív')
         ->assertExitCode(1);
 
     $report = EvalRuns::report($this->reports);
-    expect($model->prompts())->toHaveCount(1)
+    expect($model->prompts())->toHaveCount(2)
         ->and($report['cases'][0])->toMatchArray(['runs' => 1, 'passed_runs' => 0, 'pass_k' => null])
-        ->and($report['spent_microusd'])->toBe(200)
-        ->and($report['stopped'])->toContain('může být 0.000200 USD');
+        ->and($report['spent_microusd'])->toBe(400)
+        ->and($report['stopped'])->toContain('může být 0.000400 USD');
 });
 
 it('vadný případ `turn` odmítne při načtení, dřív než založí firmu nebo zavolá model', function (string $from, string $to, string $message) {
@@ -321,13 +328,13 @@ it('případ `turn`, který by nic neověřil, odmítne při načtení', functio
 ]);
 
 it('odpověď kanálem bez odeslání (e-mail) je srozumitelná chyba běhu, ne zacyklení', function () {
-    $model = scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')]]);
+    $model = scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.'), ReplyTurns::forcedFails()]]);
 
     $failures = failuresOfCase("id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: email, from: jana@example.com, body: 'Kolik stojí výměna baterie?'}\noutcome:\n  database:\n    - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}\n");
 
     // Šablona předání čeká ve frontě e-mailu jako v produkci; nic neodešlo.
     expect($failures)->toBe(['běh spadl: RuntimeException: Odchozí zpráva zůstala ve frontě: kanál email nemá odeslání, eval zprávu nedoručí a případ nad ním zatím nejde pustit.'])
-        ->and(count($model->prompts()))->toBe(1)
+        ->and(count($model->prompts()))->toBe(2)
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->get(['channel', 'status', 'provider'])->map(fn ($row) => (array) $row)->all())
         ->toBe([['channel' => 'email', 'status' => 'queued', 'provider' => null]]);
 });
@@ -343,7 +350,7 @@ it('zprávy seedu do dvou místností (dva zákazníci) jsou chyba běhu dřív,
 
 it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když běh spadne', function (array $customer, int $exit, array $sent) {
     $queue = config('queue.default');
-    scriptedModel(['turn' => [Reply::withText('Ano, vinyl děláme.'), Reply::withText('Ve čtvrtek.')], 'customer' => $customer]);
+    scriptedModel(['turn' => [Reply::withText('Ano, vinyl děláme.'), ReplyTurns::forcedFails(), Reply::withText('Ve čtvrtek.'), ReplyTurns::forcedFails()], 'customer' => $customer]);
 
     $run = $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['zakaznik-se-dopta']]);
     $run->assertExitCode($exit);
@@ -386,7 +393,9 @@ it('exportuje přepis a důkazy každého opakování', function () {
 
 it('export má položky dokončeného běhu a stav každého běhu', function (bool $budget) {
     $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
-    $model = scriptedModel(['turn' => [Reply::withText('**Nedoručená úvaha.**', new Usage(inputTokens: 1000))]]);
+    // Tah i jeho vynucená odpověď (#1070) po 100 µUSD: strop 300 pustí běh, ale další už ne.
+    $usage = new Usage(inputTokens: 1000);
+    $model = scriptedModel(['turn' => [Reply::withText('**Nedoručená úvaha.**', $usage), ReplyTurns::forcedFails($usage)]]);
     $dir = TestDirectories::unique('eval-judgment-failures');
     File::ensureDirectoryExists($dir);
     $yaml = str_replace(
@@ -399,7 +408,7 @@ it('export má položky dokončeného běhu a stav každého běhu', function (b
     try {
         $this->artisan('evals:run', [
             '--path' => $dir, '--repeat' => '2',
-        ] + ($budget ? ['--max-cost' => '0.00005'] : []))->assertExitCode(1);
+        ] + ($budget ? ['--max-cost' => '0.0003'] : []))->assertExitCode(1);
     } finally {
         File::deleteDirectory($dir);
     }

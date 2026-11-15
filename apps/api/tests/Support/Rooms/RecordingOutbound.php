@@ -62,7 +62,7 @@ final class RecordingOutbound implements OutboundMessages
 
         return app(Actions::class)->run(
             $actor,
-            new WriteOutbound($message->roomId, $message->channel, $body, $message->initiatedBy->value, $rejected ? self::$rejectWith : null),
+            new WriteOutbound($message->roomId, $message->channel, $body, $message->initiatedBy->value, $rejected ? self::$rejectWith : null, idempotencyKey: $idempotencyKey, template: self::template($message)),
             $idempotencyKey,
         );
     }

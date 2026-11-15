@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -103,7 +104,7 @@ function simulatorWrites(): array
 
 it('zpráva z příkazu je v místnosti nového člověka se správným kanálem a Bára na ni spustí tah', function () {
     Queue::fake();
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     $people = People::count($this->company);
 
     [$code, $output] = simulate($this->company, '+420 731 000 222');
@@ -175,7 +176,7 @@ it('neplatný odesílatel SMS má jako u webhooku každou zprávu v místnosti b
 
 it('--follow ukáže odpověď Báry včetně původu a pak každou změnu jejího stavu jednou', function () {
     Queue::fake();
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     simulate($this->company, '+420731000222');
     [$input] = simulatedInbound($this->company);
     Sleep::fake(syncWithCarbon: true);

@@ -141,7 +141,7 @@ it('případ 1: odpověď, která už Janě odešla, se neopakuje', function () 
 });
 
 it('případ 1: opakované zpracování po pádu konzumenta nic nezdvojí', function () {
-    FakeModel::swap([Reply::withText('Nevím.'), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([Reply::withText('Nevím.'), ReplyTurns::forcedFails(), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
     Turns::run($this->company, $this->jana->roomId);
     app(EventConsumers::class)->run();
     RoomReturnScene::undo($this);
@@ -160,7 +160,7 @@ it('případ 1: opakované zpracování po pádu konzumenta nic nezdvojí', func
 });
 
 it('případ 2: karta z vrácené zprávy zmizí, řemeslník v rozhovoru vidí proč a Jana se o ní nedozví', function () {
-    $model = FakeModel::swap([Reply::withText('Nevím, předám to.'), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([Reply::withText('Nevím, předám to.'), ReplyTurns::forcedFails(), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
     Turns::run($this->company, $this->jana->roomId);
     app(EventConsumers::class)->run();
     [$card] = RoomReturnScene::cards($this, 'question');
@@ -180,7 +180,7 @@ it('případ 2: karta z vrácené zprávy zmizí, řemeslník v rozhovoru vidí 
 });
 
 it('případ 2: karta, na kterou řemeslník stihl odpovědět dřív, zůstane rozhodnutá a věta nevznikne', function () {
-    FakeModel::swap([Reply::withText('Nevím, předám to.')]);
+    FakeModel::swap([Reply::withText('Nevím, předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($this->company, $this->jana->roomId);
     app(EventConsumers::class)->run();
     [$card] = RoomReturnScene::cards($this, 'question');

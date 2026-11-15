@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -201,7 +202,7 @@ it('když selže i úklid, poslední pojistka čeká na zámek subjektu a pak ta
 it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_failed se stopou a další vstup založí nový tah', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
-    $model = FakeModel::swap([Reply::withText('Předám to.'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails(), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts('proposals');
     Log::spy();
 
@@ -219,7 +220,8 @@ it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_f
 
     expect($runs)->toBe(AssistantTurns::HANDOFF_ATTEMPTS)
         ->and($turn)->state->toBe('failed')->error->toBe(AssistantTurns::HANDOFF_FAILED)
-        ->and($model->remaining())->toBe(1)
+        // Na další tah zbývá jeho odpověď i vynucená odpověď (#1070): obnova po selhaném vynucení model nevolá.
+        ->and($model->remaining())->toBe(2)
         ->and(Turns::handoffs($a))->toBe([]);
     Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => $context['company_id'] === $a->id && $context['turn_id'] === $turn->id);
 
@@ -234,7 +236,7 @@ it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_f
 it('na stropu tah, jehož předání vzniklo a spadla až šablona, končí důvodem zálohy, ne handoff_failed', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     app()->instance(OutboundMessages::class, new class implements OutboundMessages
     {
         public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
@@ -301,7 +303,7 @@ it('úklid bez tahu, který selže, nechá stopu i pokračování: critical s fi
 
     // Předání je informace, ne podmínka odpovědi: další job vstup zpracuje běžným tahem.
     Turns::repairInserts();
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     expect(Turns::run($a, $room))->toBeFalse()
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });

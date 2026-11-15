@@ -100,7 +100,7 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
             'tool_call_id' => 'call_enquiry',
         ]])
         ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']))))
-        // Tah skončil textem bez `reply_customer`, proto předání zůstává (vynucené volání #216).
+        // Tah skončil textem bez `reply_customer` a vynucená odpověď (#1070) neprošla, proto předání zůstává.
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 

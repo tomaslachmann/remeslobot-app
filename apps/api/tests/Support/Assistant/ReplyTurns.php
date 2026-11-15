@@ -7,7 +7,10 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\Usage;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use Closure;
@@ -42,14 +45,26 @@ final class ReplyTurns
 
     /**
      * Vynucená odpověď mimo schéma (#1070): volání selže, neopakuje se a tah skončí zálohou, jako by se
-     * nevynucovalo. Pro testy, které po textu bez nástroje v zákaznickém tahu hlídají zálohu. Dokud zákaznický
-     * režim vynucenou odpověď nechce (#1070), zůstane nevyzvednutá.
+     * nevynucovalo. Pro testy, které po textu bez nástroje v zákaznickém tahu hlídají zálohu; s `$usage`
+     * pro testy útraty.
      *
      * @return Closure(Prompt): Reply
      */
-    public static function forcedFails(): Closure
+    public static function forcedFails(?Usage $usage = null): Closure
     {
-        return self::forcedOnly(Reply::withText('Tohle není JSON.'));
+        return self::forcedOnly(Reply::withText('Tohle není JSON.', $usage));
+    }
+
+    /**
+     * Vynucená odpověď mimo schéma pro tah v režimu `$mode`, jen když ho jádro vynutí: režim odpovídá zákazníkovi
+     * přes `reply_customer` (zákazník i testovací hovor). Ostatním režimům nic nepřidá, takže kdyby je jádro
+     * vynutilo, scénář modelu dojde a test spadne.
+     *
+     * @return list<Closure(Prompt): Reply>
+     */
+    public static function forcedFailsFor(AssistantMode $mode): array
+    {
+        return app(TurnModes::class)->of($mode)->answerTool() === ReplyCustomerTool::NAME ? [self::forcedFails()] : [];
     }
 
     /** @return Closure(Prompt): Reply */

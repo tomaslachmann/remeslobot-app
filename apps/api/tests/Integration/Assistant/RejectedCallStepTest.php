@@ -14,6 +14,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
@@ -73,10 +74,13 @@ function rejectedCallEntries(mixed $test): array
         ->get()->map(fn (object $entry) => [$entry->user_id, $entry->turn_id])->all();
 }
 
-/** Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. */
+/**
+ * Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. Vynucenou odpověď (#1070) dostane jen vynucovaný
+ * režim ({@see ReplyTurns::forcedFailsFor()}); kdyby ji chtěl tah řemeslníka, scénář modelu dojde a test spadne.
+ */
 function rejectedCallTurn(mixed $test, string $note, AssistantMode $mode): void
 {
-    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.')]);
+    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.'), ...ReplyTurns::forcedFailsFor($mode)]);
     Turns::run($test->firm, $test->room, $mode);
 }
 

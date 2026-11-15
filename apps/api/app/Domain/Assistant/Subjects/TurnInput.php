@@ -2,16 +2,21 @@
 
 namespace App\Domain\Assistant\Subjects;
 
+use App\Domain\Quarantine\Extraction;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
  * Jeden vstup tahu (zpráva, později diktát nebo událost). Obsah od zákazníka je nedůvěryhodný:
- * model ho dostane jen v obalu `{source, received_at, body}` (návrh §1.2, vrstva 6).
+ * model ho dostane jen v obalu `{source, received_at, body}` (návrh §1.2, vrstva 6). Zpráva, která
+ * prošla karanténou (#105), nese v obalu i to, co z ní karanténa vzala (`quarantine`); nepřečtená
+ * zpráva text v obalu nemá ({@see Extraction::envelope()}).
+ *
+ * @phpstan-import-type Stored from Extraction
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
- * @phpstan-type InputEnvelope array{source: string, received_at: string, body: string, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type InputEnvelope array{source: string, received_at: string, body?: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
  */
 final readonly class TurnInput
 {
@@ -35,6 +40,8 @@ final readonly class TurnInput
         public ?array $inReplyTo = null,
         /** Od koho vstup je, když to není zákazník ({@see self::FROM_TRADESMAN}); `source` je pak kanál, kterým Bára odpoví. */
         public ?string $from = null,
+        /** Co ze zprávy vzala karanténa; `null` u vstupu, který karanténou nešel. */
+        public ?Extraction $quarantine = null,
     ) {}
 
     /**
@@ -47,7 +54,7 @@ final readonly class TurnInput
         return [
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),
-            'body' => $this->body,
+            ...Extraction::envelope($this->quarantine, $this->body),
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
             ...($this->from === null ? [] : ['from' => $this->from]),
         ];

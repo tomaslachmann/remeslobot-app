@@ -44,6 +44,18 @@ return [
         'enabled' => (bool) env('AI_CONVERSATION_SUMMARY', true),
     ],
 
+    // Karanténa mailu, SMS a sdílení (#105, návrh §5): samostatné volání bez nástrojů a bez dat firmy,
+    // které zprávu přečte, než na ni odpoví tah. Vypnutá = zpráva jde do tahu bez karantény jako
+    // z výlohy; jen pro testy (jinak by každá SMS v cizím testu volala model), v provozu zapnutá.
+    // Model podle návrhu (§1.6: karanténa na Sonnetu 5.5); ovladač bez řádku jede na `ai.model`.
+    // Přemýšlení (`off`, `minimal`, `adaptive`) a úsilí prázdné = výchozí hodnota portu.
+    'quarantine' => [
+        'enabled' => (bool) env('AI_QUARANTINE', true),
+        'model' => env('AI_QUARANTINE_MODEL') ?: (['anthropic' => 'claude-sonnet-5-5'][env('AI_DRIVER', 'anthropic')] ?? null),
+        'thinking' => env('AI_QUARANTINE_THINKING') ?: null,
+        'effort' => env('AI_QUARANTINE_EFFORT') ?: null,
+    ],
+
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
     // do záznamu volání jde jen odkaz a otisk.
     'images' => [

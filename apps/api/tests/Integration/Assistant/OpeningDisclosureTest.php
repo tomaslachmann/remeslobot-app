@@ -17,6 +17,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -45,7 +46,7 @@ const OPENING_PHONE = '+420777123456';
 /** Prompt prvního volání modelu v tahu nad místností; model skončí textem, zákazník dostane šablonu. */
 function openingPrompt(Company $company, string $roomId, AssistantMode $mode = AssistantMode::Customer): Prompt
 {
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $roomId, $mode);
 
     return $model->prompts()[0];

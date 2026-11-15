@@ -14,6 +14,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -55,7 +56,7 @@ it('brána, která pustí nástroj bez stropu: nástroj jedná pod nejpřísněj
     });
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Potvrďte mi to.')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -72,7 +73,7 @@ it('krok tahu uložený bez stropu: obnovený tah jedná pod nejpřísnějším 
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;
     expect(fn () => Turns::run($scene->company, $room))->toThrow(RuntimeException::class, 'po rozhodnutí brány');
 

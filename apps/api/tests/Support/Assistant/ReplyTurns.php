@@ -10,6 +10,8 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
+use Closure;
+use LogicException;
 use Tests\Support\Rooms;
 
 /** Odpovědi fake modelu a pohled na výsledky pro testy `reply_customer`. */
@@ -24,6 +26,42 @@ final class ReplyTurns
     public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
     {
         return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => $claims], id: $id);
+    }
+
+    /**
+     * Vynucená odpověď (#1070): JSON podle schématu `reply_customer`, jak ho vrátí model, kterému tah zakázal
+     * volat nástroje. Na jiné než vynucené volání selže, ať test pozná, že odpověď stojí na špatném místě.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return Closure(Prompt): Reply
+     */
+    public static function forced(string $text, array $claims = []): Closure
+    {
+        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => $claims], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+    }
+
+    /**
+     * Vynucená odpověď mimo schéma (#1070): volání selže, neopakuje se a tah skončí zálohou, jako by se
+     * nevynucovalo. Pro testy, které po textu bez nástroje v zákaznickém tahu hlídají zálohu. Dokud zákaznický
+     * režim vynucenou odpověď nechce (#1070), zůstane nevyzvednutá.
+     *
+     * @return Closure(Prompt): Reply
+     */
+    public static function forcedFails(): Closure
+    {
+        return self::forcedOnly(Reply::withText('Tohle není JSON.'));
+    }
+
+    /** @return Closure(Prompt): Reply */
+    private static function forcedOnly(Reply $reply): Closure
+    {
+        return function (Prompt $prompt) use ($reply): Reply {
+            if ($prompt->outputSchema === null) {
+                throw new LogicException('Vynucená odpověď v testu přišla na volání, které vynucené není.');
+            }
+
+            return $reply;
+        };
     }
 
     public static function checkPasses(): Reply

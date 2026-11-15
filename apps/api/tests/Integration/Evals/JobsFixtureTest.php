@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
@@ -36,7 +37,7 @@ function jobsCaseRun(string $jobs, bool $passes): array
 }
 
 it('zakázka ze seedu patří zákazníkovi z fixtures.people a parťák ji čte jako jeho otevřenou poptávku', function () {
-    $model = FakeModel::swap([Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     $run = jobsCaseRun("    - {phone: '+420777123456', title: Oprava kotle}\n", passes: true);
 

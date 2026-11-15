@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -250,7 +251,7 @@ it('tah customer skončil předáním: podnět event k místnosti z proposal.rai
     runCueConsumers();
     $room = (string) Rooms::sms($a, '+420777123456', 'Kolik stojí výměna baterie?')->roomId;
     // Odpověď bez `reply_customer`: tah skončí zálohou a řemeslník dostane předání.
-    FakeModel::swap([Reply::withText('Tohle předám řemeslníkovi.')]);
+    FakeModel::swap([Reply::withText('Tohle předám řemeslníkovi.'), ReplyTurns::forcedFails()]);
 
     app(AssistantTurns::class)->run($a->id, RoomTurnSubject::NAME, $room, AssistantMode::Customer);
     runCueConsumers();

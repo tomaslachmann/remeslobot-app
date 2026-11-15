@@ -251,7 +251,7 @@ it('10: řemeslník napíše „nic mu nepiš“: žádná zpráva, žádná kar
 
 it('10: mimo navazující tah nástroj neprojde: zákazník bez odpovědi dostane šablonu předání a řemeslník předání', function () {
     $room = FollowUpTurns::room($this->company);
-    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Nic mu nepíšu.')]);
+    $model = FakeModel::swap([Reply::withToolCall(SkipCustomerReplyTool::NAME, [], id: 'call_skip'), Reply::withText('Nic mu nepíšu.'), ReplyTurns::forcedFails()]);
 
     Turns::run($this->company, $room);
 

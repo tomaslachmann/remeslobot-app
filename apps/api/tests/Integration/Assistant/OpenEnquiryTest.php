@@ -19,6 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -58,7 +59,7 @@ function enquiryNotices(Company $company): array
 function enquiryTurn(Company $company, ?string $from, array $input): array
 {
     $message = Rooms::sms($company, $from, 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.');
-    $model = FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, $input, id: 'call_enquiry'), Reply::withText('Vyřídím.')]);
+    $model = FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, $input, id: 'call_enquiry'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::run($company, (string) $message->roomId);
 
     return [$message, $model];
@@ -68,7 +69,7 @@ function enquiryTurn(Company $company, ?string $from, array $input): array
 function enquiryRecovery(Company $company, string $table, ?string $kind = null): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
-    FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie'], id: 'call_enquiry'), Reply::withText('Vyřídím.')]);
+    FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie'], id: 'call_enquiry'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
@@ -140,7 +141,7 @@ it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru
     $a = Companies::create('Hájek instalatérství');
     [$message] = enquiryTurn($a, '+420777123456', ['title' => 'Výměna baterie v koupelně']);
 
-    FakeModel::swap([Reply::withToolCall('list_open_jobs', [], id: 'call_jobs'), Reply::withText('Vyřídím.')]);
+    FakeModel::swap([Reply::withToolCall('list_open_jobs', [], id: 'call_jobs'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Rooms::sms($a, '+420777123456', 'A k té baterii, stačí vám fotka?');
     Turns::run($a, (string) $message->roomId);
 

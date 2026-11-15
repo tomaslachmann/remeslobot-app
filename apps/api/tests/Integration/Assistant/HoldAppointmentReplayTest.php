@@ -11,6 +11,7 @@ use App\Domain\Jobs\JobStatus;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -45,7 +46,7 @@ afterEach(fn () => HoldTurns::repair());
 function holdCrashed(Appointments $scene, array $input, string $table, ?string $kind = null, ?Closure $meanwhile = null): ToolOutcome
 {
     $room = HoldTurns::room($scene);
-    $model = FakeModel::swap([HoldTurns::call($input), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([HoldTurns::call($input), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($scene->company, $room))->toThrow(TurnFailed::class);
@@ -168,6 +169,7 @@ it('souběh po založení poptávky: model dostane její ID a další pokus v ta
         HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny')),
         HoldTurns::retry(fn (array $facts) => HoldTurns::input(Appointments::slot('2026-11-11 13:00'), $facts['new_enquiry_job_id'] ?? null, 'Zaměření koupelny'), fn () => HoldTurns::repair()),
         Reply::withText('Hotovo.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($scene->company, HoldTurns::room($scene));

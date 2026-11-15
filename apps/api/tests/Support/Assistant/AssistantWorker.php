@@ -37,13 +37,13 @@ final class AssistantWorker
         Tests\Support\Assistant\LookupTool::$killOnce = $scenario === 'kill';
         App\Domain\Ai\FakeModel::swap(match ($scenario) {
             'kill' => [App\Domain\Ai\Reply::withToolCall('lookup', [], id: 'call_lookup')],
-            'finish' => [App\Domain\Ai\Reply::withText('Předám to.')],
+            'finish' => [App\Domain\Ai\Reply::withText('Předám to.'), Tests\Support\Assistant\ReplyTurns::forcedFails()],
             'blocking' => [function () {
                 Illuminate\Support\Facades\DB::select('select pg_advisory_lock(?)', [Tests\Support\Assistant\AssistantWorker::MODEL_LOCK]);
                 Illuminate\Support\Facades\DB::select('select pg_advisory_unlock(?)', [Tests\Support\Assistant\AssistantWorker::MODEL_LOCK]);
 
                 return App\Domain\Ai\Reply::withText('Předám to.');
-            }],
+            }, Tests\Support\Assistant\ReplyTurns::forcedFails()],
             'idle' => [],
         });
         if ($held === '1') {

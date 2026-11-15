@@ -14,6 +14,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -54,7 +55,7 @@ function customerNotes(Company $company): array
 function noteTurn(Company $company, array $input): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Až přijedete, zvoňte dvakrát.')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall(NoteFromCustomerTool::NAME, $input, id: 'call_note'), Reply::withText('Vyřídím.')]);
+    $model = FakeModel::swap([Reply::withToolCall(NoteFromCustomerTool::NAME, $input, id: 'call_note'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return [$room, $model];

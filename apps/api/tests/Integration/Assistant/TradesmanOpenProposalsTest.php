@@ -19,6 +19,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Quarantine\QuarantineReplies;
 use Tests\Support\Rooms;
 
 /*
@@ -79,7 +80,7 @@ it('na kartu předání se řemeslník zeptá „S čím si nevíš rady?“ a t
         ])
         // Text zákazníka jde do modelu jen jako data se zdrojem: kanál, kterým zpráva přišla.
         ->and($conversation['open_proposals'][0]['customer_message'])
-        ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Kape mi baterie, můžete přijít ještě tento týden?'])
+        ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Kape mi baterie, můžete přijít ještě tento týden?', 'quarantine' => QuarantineReplies::fixedFlags()])
         ->and($conversation['open_proposals'][0]['payload']['kind'])->toBe('handoff')
         ->and($conversation)->not->toHaveKey('open_proposals_not_listed');
 });
@@ -93,7 +94,7 @@ it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpov
     ]]);
 
     expect(openProposalsAsk($scene)['open_proposals'][0]['customer_message'])
-        ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?']);
+        ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?', 'quarantine' => QuarantineReplies::fixedFlags()]);
 });
 
 it('čekající oznámení o návratu zákazníka nese zprávu, kterou se ozval, jiné oznámení ne (#856)', function () {
@@ -107,7 +108,7 @@ it('čekající oznámení o návratu zákazníka nese zprávu, kterou se ozval,
 
     expect($open->firstWhere('payload.text', TurnQuestion::CUSTOMER_BACK))->toMatchArray([
         'type' => 'notice',
-        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?'],
+        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?', 'quarantine' => QuarantineReplies::fixedFlags()],
     ])->and($open->firstWhere('payload.text', 'Provedeno bez ptaní.'))->not->toHaveKey('customer_message');
 });
 

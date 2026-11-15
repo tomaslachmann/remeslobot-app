@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\CustomerMessages;
 
+use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Text\Shortened;
 use Carbon\CarbonImmutable;
@@ -35,12 +36,13 @@ final readonly class CustomerMessages
             ->leftJoin('persons as p', 'p.id', '=', DB::raw('coalesce(r.person_id, m.author_person_id)'))
             ->whereIn('m.id', $ids)
             ->where('m.direction', MessageDirection::Inbound->value)
-            ->get(['m.id', 'm.room_id', 'm.origin_room_id', 'm.channel', 'm.created_at', 'm.body', 'p.display_name', 'p.short_name']);
+            ->get(['m.id', 'm.room_id', 'm.origin_room_id', 'm.channel', 'm.created_at', 'm.body', 'm.quarantine', 'p.display_name', 'p.short_name']);
         $messages = [];
         foreach ($rows as $row) {
-            /** @var object{id: string, room_id: string, origin_room_id: string|null, channel: string, created_at: string, body: string, display_name: string|null, short_name: string|null} $row */
+            /** @var object{id: string, room_id: string, origin_room_id: string|null, channel: string, created_at: string, body: string, quarantine: string|null, display_name: string|null, short_name: string|null} $row */
             $text = self::shortened($row->body);
-            $messages[$row->id] = new CustomerMessage($row->room_id, $row->origin_room_id, $row->display_name, $row->short_name, $text, $text !== $row->body, $row->channel, CarbonImmutable::parse($row->created_at));
+            $quarantine = $row->quarantine === null ? null : json_decode($row->quarantine, true);
+            $messages[$row->id] = new CustomerMessage($row->room_id, $row->origin_room_id, $row->display_name, $row->short_name, $text, $text !== $row->body, $row->channel, CarbonImmutable::parse($row->created_at), Extraction::fromStored(is_array($quarantine) ? $quarantine : null));
         }
 
         return $messages;

@@ -27,10 +27,13 @@ final class FollowUpTurns
 
     public const string ASKED = 'Dostanu slevu?';
 
-    /** Zákazník napsal a Bára si nevěděla rady: šablona předání a otázka řemeslníkovi; vrátí ID předání. */
+    /**
+     * Zákazník napsal a Bára si nevěděla rady ani ve vynucené odpovědi (#1070): šablona předání a otázka
+     * řemeslníkovi; vrátí ID předání.
+     */
     public static function handoff(Company $company, string $room): string
     {
-        FakeModel::swap([Reply::withText('Tohle nevím.')]);
+        FakeModel::swap([Reply::withText('Tohle nevím.'), ReplyTurns::forcedFails()]);
         Turns::run($company, $room);
 
         return CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->orderByDesc('created_at')->firstOrFail()->id);
@@ -63,13 +66,13 @@ final class FollowUpTurns
         Queue::assertNotPushed(RunFollowUpTurn::class);
     }
 
-    /** @param  list<Reply>  $replies */
+    /** @param  list<Reply|Closure(Prompt): Reply>  $replies */
     public static function fake(array $replies): FakeModel
     {
         return FakeModel::swap($replies);
     }
 
-    /** @param  list<Reply>  $replies */
+    /** @param  list<Reply|Closure(Prompt): Reply>  $replies */
     public static function run(RunFollowUpTurn $job, array $replies): FakeModel
     {
         $model = FakeModel::swap($replies);

@@ -2,12 +2,12 @@
 
 namespace App\Domain\Rooms\Channels\Sms;
 
-use App\Domain\Rooms\Channels\Channel;
+use App\Domain\Rooms\Channels\QuarantinedChannel;
 
 /**
  * SMS: odesílatele označí telefonní číslo od poskytovatele.
  */
-final class SmsChannel implements Channel
+final class SmsChannel implements QuarantinedChannel
 {
     public function name(): string
     {

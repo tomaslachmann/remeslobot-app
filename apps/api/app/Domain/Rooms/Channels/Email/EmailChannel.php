@@ -2,12 +2,12 @@
 
 namespace App\Domain\Rooms\Channels\Email;
 
-use App\Domain\Rooms\Channels\Channel;
+use App\Domain\Rooms\Channels\QuarantinedChannel;
 
 /**
  * E-mail parťáka: odesílatele označí adresa od poskytovatele.
  */
-final class EmailChannel implements Channel
+final class EmailChannel implements QuarantinedChannel
 {
     public function name(): string
     {

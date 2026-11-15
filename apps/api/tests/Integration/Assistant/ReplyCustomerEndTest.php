@@ -144,6 +144,7 @@ it('neúspěšná odpověď z rozpočtu ostatních nástrojů neubírá', functi
         ...otherCalls(1),
         ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkFinds('Přijedeme zítra'),
         Reply::withText('Předám to.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($a, $room);
@@ -205,7 +206,7 @@ it('jiný nástroj po stropu: brána ho odmítne, model se už nevolá a tah kon
 it('po stropu bez odpovědi: zákazník dostane šablonu a řemeslník předání s důvodem, že odpověď nepadla', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    FakeModel::swap([...otherCalls(5), Reply::withText('Předám to.')]);
+    FakeModel::swap([...otherCalls(5), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -291,7 +292,7 @@ it('kontrola: otázka, na kterou tah odkázal, je v podkladu v podobě, jakou sm
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $question = 'Kolik bude stát výměna baterie?';
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question], id: 'call_first'), Reply::withText('Zeptám se.')]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question], id: 'call_first'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($a, $room);
     $waiting = (string) CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
     if (! $fromCustomerTurn) {
@@ -360,7 +361,7 @@ it('kontrola: odkaz na čekající otázku nepřinese otázku jiného druhu ani 
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $question = 'Kolik bude stát výměna baterie?';
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question], id: 'call_first'), Reply::withText('Zeptám se.')]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question], id: 'call_first'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($a, $room);
     $note = Proposals::id(Proposals::send($a, new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'customer_note', 'text' => 'Slíbili jste mi slevu 20 %.'], (string) Str::uuid7(), toolCallId: 'call_seed')));
     Rooms::sms($a, '+420777123456', 'Tak co, už něco víte?');

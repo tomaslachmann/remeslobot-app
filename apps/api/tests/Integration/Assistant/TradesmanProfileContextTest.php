@@ -21,6 +21,7 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -89,7 +90,7 @@ function profileBrief(Company $company): string
 function profileCustomerPrompt(Company $company, string $phone = '+420777123456'): Prompt
 {
     $room = (string) Rooms::sms($company, $phone, 'Děláte i podlahy?')->roomId;
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return $model->prompts()[0];
@@ -314,7 +315,7 @@ it('jméno model jen zná: odchozí zpráva zákazníkovi ho z kódu nenese', fu
     $owner = profileUser($company, name: 'Josef Novák');
     profileSet($company->id, $owner->id);
     $room = Rooms::sms($company, '+420777123456', 'Kdo ke mně přijede?');
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
 
     Turns::run($company, (string) $room->roomId);
 

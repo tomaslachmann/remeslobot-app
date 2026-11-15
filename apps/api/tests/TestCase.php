@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use App\Domain\Quarantine\FixedQuarantine;
+use App\Domain\Quarantine\Quarantine;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Connection;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -37,6 +39,11 @@ abstract class TestCase extends BaseTestCase
 
         // Testy nikdy nevolají síť; HTTP jen přes Http::fake.
         Http::preventStrayRequests();
+
+        // Karanténa mailu, SMS a sdílení je zapnutá i v cizích testech, jen bez modelu (#105): jinak by
+        // každá zpráva vzala odpověď fake modelu určenou tahu. Testy karantény si vezmou skutečnou.
+        // Vazba, ne instance: `FixedTurnOrigins::allow` zapomíná sdílené instance tříd z `App\`.
+        $this->app->bind(Quarantine::class, FixedQuarantine::class);
 
         // Spojení skončené aplikace se jinak zavřou až úklidem paměti a sada by vyčerpala
         // `max_connections` (každý test otevírá až čtyři spojení, ADR 0035).

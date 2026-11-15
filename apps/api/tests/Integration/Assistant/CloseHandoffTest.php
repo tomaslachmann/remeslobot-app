@@ -65,7 +65,7 @@ const TRADESMAN_SAID = 'Řekni mu, že slevu dám, pošlu mu nabídku.';
 function raisedHandoff(Appointments $scene): string
 {
     $room = (string) Rooms::sms($scene->company, '+420602111222', 'Dostanu slevu?')->roomId;
-    FakeModel::swap([Reply::withText('Tohle nevím.')]);
+    FakeModel::swap([Reply::withText('Tohle nevím.'), ReplyTurns::forcedFails()]);
     Turns::run($scene->company, $room);
     $proposal = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->sole());
 

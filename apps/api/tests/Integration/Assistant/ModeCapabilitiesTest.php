@@ -126,6 +126,14 @@ it('nastavení věty o změnách, které její model neumí, odmítne start apli
         ->and($output)->toContain('AI_CHANGE_SENTENCE_THINKING');
 });
 
+it('nastavení karantény, které její model neumí, odmítne start aplikace s radou opravit AI_QUARANTINE_*', function () {
+    [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_QUARANTINE_MODEL' => 'claude-sonnet-5-5', 'AI_QUARANTINE_THINKING' => 'off']));
+
+    expect($started)->toBeFalse()
+        ->and($output)->toContain('Karanténa: Model `claude-sonnet-5-5` neumí přemýšlení `off`.')
+        ->and($output)->toContain('AI_QUARANTINE_THINKING');
+});
+
 it('neznámé úsilí z konfigurace odmítne start jako chyba konfigurace; platné, které režim přebije vlastním, start nezastaví', function () {
     // Zákaznický režim má vlastní úsilí `low`, výchozí `max` z konfigurace se ho netýká.
     [$unknown, $output] = startWithModel('claude-haiku-5-5', 'nejvic');

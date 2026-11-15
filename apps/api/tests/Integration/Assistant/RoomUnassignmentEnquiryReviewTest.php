@@ -42,6 +42,7 @@ use Tests\Support\Assistant\AddressTurns;
 use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\RoomReturnScene;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -75,7 +76,7 @@ afterEach(fn () => Turns::repairInserts());
 /** Tah nad Janinou místností, ve kterém model zavolá `$tool` se vstupem `$input`. */
 function reviewTurn(mixed $test, string $tool, array $input): void
 {
-    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_mixed'), Reply::withText('Vyřídím.')]);
+    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_mixed'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::run($test->company, $test->jana->roomId);
 }
 
@@ -102,7 +103,7 @@ function reviewCards(mixed $test): array
 function reviewRead(mixed $test, string $tool, array $input = []): ToolOutcome
 {
     Rooms::sms($test->company, '+420731000111', 'Jak to vypadá?');
-    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_read'), Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_read'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($test->company, $test->jana->roomId);
 
     return RecordingDecision::output('call_read');
@@ -231,6 +232,7 @@ it('případ 1: dvě poptávky v jednom smíšeném tahu dostanou každá svou k
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna kotle'], id: 'call_first'),
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava kohoutku'], id: 'call_second'),
         Reply::withText('Vyřídím.'),
+        ReplyTurns::forcedFails(),
     ]);
     Turns::run($this->company, $this->jana->roomId);
     reviewUndo($this);
@@ -285,7 +287,7 @@ it('případ 7: paměť zakázky ke kontrole zákazník neslyší, po rozhodnut�
     expect(Memories::remember($this->company, 'Klíč je u sousedky.', 'job', $held['id'], actor: Actor::tradesman($this->company->id, $this->owner->id))->ok())->toBeTrue();
     $heard = function () {
         Rooms::sms($this->company, '+420731000111', 'Jak to vypadá?');
-        $model = FakeModel::swap([Reply::withText('Předám to.')]);
+        $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
         Turns::run($this->company, $this->jana->roomId);
 
         return RoomReturnScene::wholePrompt($model->prompts()[0]);

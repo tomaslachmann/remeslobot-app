@@ -38,6 +38,26 @@ final class IdentifierTypes extends NamedRegistry
             : $identifier;
     }
 
+    /**
+     * Je celé `$value` platný identifikátor některého druhu (e-mail, telefon)? Text kolem hodnoty
+     * neprojde, identifikátor se z věty nevytahuje. Telefon bez předvolby čte region firmy, proto
+     * jen v `CompanyContext::run()`.
+     */
+    public function matchesAny(string $value): bool
+    {
+        foreach ($this->all() as $type) {
+            try {
+                Identifier::of($type, $value);
+
+                return true;
+            } catch (InvalidIdentifier) {
+                continue;
+            }
+        }
+
+        return false;
+    }
+
     protected function kind(): string
     {
         return 'Druh identifikátoru';

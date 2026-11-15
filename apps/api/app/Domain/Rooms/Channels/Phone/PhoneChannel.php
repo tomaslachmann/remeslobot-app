@@ -6,6 +6,9 @@ use App\Domain\Rooms\Channels\Channel;
 
 /**
  * Telefon: hovor nebo vzkaz z něj (#45); volajícího označí číslo, skryté číslo je neplatné.
+ * Sériově karanténou nejde, zdrželo by to odpověď v hovoru (ADR 0041).
+ *
+ * TODO(#45): obsah vzkazu z hovoru (`take_message`) má jít přes `Quarantine::extract` nad přepisem.
  */
 final class PhoneChannel implements Channel
 {

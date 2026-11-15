@@ -6,7 +6,10 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Quarantine\Extraction;
+use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\Channels\QuarantinedChannel;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Senders\Sender;
@@ -28,6 +31,10 @@ use LogicException;
  * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). Pak dva samostatné
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
+ *
+ * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení) mezi kontrolou
+ * a zápisem přečte karanténa ({@see Quarantine}) a výsledek se uloží u zprávy; tah ho dostane
+ * vedle textu. Když karanténa selže, zpráva se uloží taky a tah ji dostane s příznakem.
  */
 final readonly class Inbox
 {
@@ -35,7 +42,17 @@ final readonly class Inbox
         private Actions $actions,
         private SenderIdentification $senders,
         private PersonLookup $people,
+        private Quarantine $quarantine,
     ) {}
+
+    /**
+     * Týž příjem s jinou karanténou: pro seed eval sady (karanténa bez modelu, výsledek je pevný,
+     * ne změřený). Adaptér kanálu karanténu nevybírá.
+     */
+    public function screenedBy(Quarantine $quarantine): self
+    {
+        return new self($this->actions, $this->senders, $this->people, $quarantine);
+    }
 
     /**
      * @param  Actor|null  $actor  kdo zprávu do místnosti vkládá; výchozí systém firmy (webhook poskytovatele)
@@ -52,12 +69,13 @@ final readonly class Inbox
 
         try {
             $checked = CompanyContext::run($companyId, fn () => $this->check($companyId, $message));
+            if ($checked instanceof ReceivedMessage) {
+                return $checked;
+            }
+            // Až po kontrolách: odmítnutá, vyřazená ani opakovaná zpráva model nevolá.
+            $extraction = $this->extraction($companyId, $message);
         } catch (MessageRejected $rejection) {
             return ReceivedMessage::rejected($rejection);
-        }
-
-        if ($checked instanceof ReceivedMessage) {
-            return $checked;
         }
 
         $author = $this->senders->personId($actor, $checked, $message->roomPersonId === null ? PersonRole::Customer : null);
@@ -71,7 +89,27 @@ final readonly class Inbox
             roomPersonId: $message->roomPersonId,
             conversationKey: $message->conversationKey,
             authorKind: $message->authorKind,
+            quarantine: $extraction?->toArray(),
         )));
+    }
+
+    /**
+     * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá. Volání modelu je
+     * mimo transakci za firmu.
+     *
+     * TODO(#16): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
+     * má běžet až v jobu před tahem (zpráva uložená jako čekající na karanténu), jinak model může přetáhnout
+     * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka.
+     *
+     * @throws MessageRejected neznámý kanál (kontrola ho odmítla už dřív)
+     */
+    private function extraction(string $companyId, IncomingMessage $message): ?Extraction
+    {
+        $channel = InboundChecks::channel($message->channel);
+
+        return $channel instanceof QuarantinedChannel
+            ? CompanyContext::actingFor($companyId, fn (): Extraction => $this->quarantine->extract($message->body, $channel->name()))
+            : null;
     }
 
     /**

@@ -16,6 +16,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -39,7 +40,7 @@ function personaTurnPrompt(?Company $company = null): Prompt
 {
     $company ??= Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($company, '+420777123456', 'Můžete mi při výměně kotle odvézt i ten starý?')->roomId;
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
 
     Turns::run($company, $room);
 
@@ -132,6 +133,7 @@ it('výsledek posledního nástroje odpovědi nese, kolik volání v tahu zbýv�
         Reply::withToolCall('lookup', [], id: 'call_1'),
         Reply::withToolCall('lookup', [], id: 'call_2'),
         Reply::withText('Předám to.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($a, $room);

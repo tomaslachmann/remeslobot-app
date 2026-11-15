@@ -11,6 +11,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Dictation\Passes\DictationContext;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -42,7 +43,7 @@ function companyNameRename(Company $company, string $name): void
 function companyNameTurnLayer(Company $company): string
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Děláte i podlahy?')->roomId;
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return $model->prompts()[0]->stablePrefix[2]->text;

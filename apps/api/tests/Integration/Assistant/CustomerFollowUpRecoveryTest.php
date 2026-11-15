@@ -77,7 +77,7 @@ it('běží jiný tah: job ho dokončí a navazující tah zkusí znovu', functi
     $input = Rooms::sms($company, '+420602111222', 'A kdy?');
     app(TurnJournal::class)->start($company->id, AssistantMode::Customer, 'room', $room, null, (string) $input->messageId, 'v');
 
-    FollowUpTurns::run(FollowUpTurns::job(), [Reply::withText('Předám.')]);
+    FollowUpTurns::run(FollowUpTurns::job(), [Reply::withText('Předám.'), ReplyTurns::forcedFails()]);
 
     expect(FollowUpTurns::turns($company))->toBe([])
         ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(2);

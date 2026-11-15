@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
@@ -52,6 +53,7 @@ function seedCaseRun(string $case, string $tool, Closure $input, bool $passes): 
         Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
         fn (Prompt $prompt) => Reply::withToolCall($tool, $input(foundJob($prompt)), id: 'call_seeded'),
         Reply::withText('Předám to řemeslníkovi.'),
+        ReplyTurns::forcedFails(),
     ]);
     $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);

@@ -266,7 +266,7 @@ it('termín podržený v dřívějším tahu: Bára odkáže na čekající otá
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
-    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.')]);
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     Turns::run($scene->company, $room);
     $sentBefore = count(Turns::outbound($scene->company, $room));
     $appointment = HoldTurns::appointments($scene)[0]->id;

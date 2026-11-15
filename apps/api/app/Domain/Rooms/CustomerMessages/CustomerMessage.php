@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\CustomerMessages;
 
+use App\Domain\Quarantine\Extraction;
 use Carbon\CarbonImmutable;
 
 /**
@@ -22,13 +23,16 @@ final readonly class CustomerMessage
         public bool $truncated,
         public string $channel,
         public CarbonImmutable $receivedAt,
+        /** Co ze zprávy vzala karanténa (#105); `null` u kanálu bez karantény. */
+        public ?Extraction $quarantine = null,
     ) {}
 
     /**
      * Kdo a co chtěl jako data pro model se zdrojem (kanál), stejně jako historie místnosti: text
      * zákazníka je nedůvěryhodný obsah, do modelu jde jen takhle (čekající i vyřízené karty, #644, #805).
+     * Zpráva z karantény nese její příznak (přečtená, podezření), bez údajů z textu (#105).
      *
-     * @return array{source: string, customer?: string, text: string, truncated?: true}
+     * @return array{source: string, customer?: string, text: string, truncated?: true, quarantine?: array{status: string, injection_suspected?: bool}}
      */
     public function forModel(): array
     {
@@ -37,6 +41,7 @@ final readonly class CustomerMessage
             ...($this->customer === null ? [] : ['customer' => $this->customer]),
             'text' => $this->text,
             ...($this->truncated ? ['truncated' => true] : []),
+            ...($this->quarantine === null ? [] : ['quarantine' => $this->quarantine->flags()]),
         ];
     }
 

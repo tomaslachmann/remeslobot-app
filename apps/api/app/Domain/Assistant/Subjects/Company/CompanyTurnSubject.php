@@ -3,8 +3,10 @@
 namespace App\Domain\Assistant\Subjects\Company;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use LogicException;
 
@@ -13,11 +15,17 @@ use LogicException;
  *
  * TODO(#263): složka a chování porady. Skutečný myslící tah a převzetí podnětů zapojí #224.
  */
-final readonly class CompanyTurnSubject implements TurnSubject
+final readonly class CompanyTurnSubject implements ExistingSubject, TurnSubject
 {
     public function name(): string
     {
         return CueSubject::COMPANY;
+    }
+
+    /** Subjektem porady je firma sama. */
+    public function existsInCompany(string $subjectId): bool
+    {
+        return $subjectId === Company::current()->id;
     }
 
     public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null, bool $resume = false): TurnInputs

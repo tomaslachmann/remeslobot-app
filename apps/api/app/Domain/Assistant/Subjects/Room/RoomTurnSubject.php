@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -32,7 +33,7 @@ use Illuminate\Support\Str;
  * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
  * se nepřeskočí; přesunuté zprávy jsou jen historií cíle.
  */
-final readonly class RoomTurnSubject implements TurnSubject
+final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
 {
     public const string NAME = 'room';
 
@@ -55,6 +56,11 @@ final readonly class RoomTurnSubject implements TurnSubject
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function existsInCompany(string $subjectId): bool
+    {
+        return Str::isUuid($subjectId) && Room::query()->whereKey($subjectId)->exists();
     }
 
     public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null, bool $resume = false): TurnInputs

@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -102,6 +103,18 @@ final readonly class WatcherMode implements TurnMode
     public function sources(): array
     {
         return [];
+    }
+
+    /** Zatím jako běžný tah, takže bez zdrojů nezačne; TODO(#1093): start z podnětů (druhá část). */
+    public function startsFrom(): string
+    {
+        return TurnJournal::MESSAGE;
+    }
+
+    /** Myšlení má vlastního workera, ať nezdrží odpověď zákazníkovi. */
+    public function queue(): string
+    {
+        return 'watcher';
     }
 
     /** Co parťák z myšlení navrhne, zahájil sám. */

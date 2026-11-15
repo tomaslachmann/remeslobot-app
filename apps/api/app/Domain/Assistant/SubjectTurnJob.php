@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant;
 
 /**
- * Job fronty `assistant`, který běží pod zámkem subjektu ({@see SubjectLock}): když zámek nedostane,
+ * Job tahu (ve frontě režimu, `TurnMode::queue()`), který běží pod zámkem subjektu ({@see SubjectLock}): když zámek nedostane,
  * vrátí se do fronty. Nový job tahu implementuje tohle rozhraní, zámek se na konkrétní joby neptá.
  */
 interface SubjectTurnJob

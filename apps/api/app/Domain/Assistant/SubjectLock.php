@@ -7,10 +7,11 @@ use App\Support\Queue\QueueWorkers;
 use Closure;
 
 /**
- * Zámek subjektu tahu pro joby fronty `assistant` (souběh H4, #118): na jednom subjektu firmy
- * běží nejvýš jeden job ({@see SubjectTurnJob}: tah, navazující tah nebo úklid), všechny
- * pod stejným klíčem. Zámek je ve sdílené databázové
- * cache ({@see SharedLocks}), jinak by dva workery vzaly tentýž tah zároveň.
+ * Zámek subjektu pro joby tahu (souběh H4, #118), ve kterékoli frontě (fronta podle režimu,
+ * `TurnMode::queue()`: `assistant` i `watcher`): na jednom subjektu firmy běží nejvýš jeden job
+ * ({@see SubjectTurnJob}: tah, navazující tah nebo úklid), všechny pod stejným klíčem bez ohledu
+ * na režim. Zámek je ve sdílené databázové cache ({@see SharedLocks}), jinak by dva workery vzaly
+ * tentýž tah zároveň.
  *
  * Job, který zámek nedostane, se vrátí do fronty a zkusí to znovu, nezahodí se. Zámek vyprší
  * po `retry_after` fronty (delší než timeout tahu), takže po pádu workeru nezůstane viset déle,

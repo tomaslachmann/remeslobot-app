@@ -2,27 +2,25 @@
 
 namespace App\Domain\Assistant;
 
-use App\Domain\Assistant\Context\TurnContext;
-use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Starts\TurnStart;
+use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Support\Tenancy\CompanyContext;
 use Closure;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 use Throwable;
 
 /**
  * Tahy parťáka nad subjektem (návrh §1.3, souběh H4). Na subjektu běží nejvýš jeden tah:
- * rozpracovaný (i po pádu workeru) se dokončí, jinak nový vezme nezodpovězené vstupy subjektu.
- * Po tahu řekne, jestli zůstaly další; nový tah na ně spustí volající. Souběžné běhy pro tentýž
- * subjekt drží od sebe zámek jobu ({@see SubjectLock}) a v databázi unikátní index běžícího tahu.
+ * rozpracovaný (i po pádu workeru) se dokončí, jinak začne nový. Jak začíná a co vezme, říká start
+ * režimu ({@see TurnStart}, #1093). Po tahu řekne, jestli zůstaly další vstupy; nový tah na ně
+ * spustí volající. Souběžné běhy pro tentýž subjekt drží od sebe zámek jobu ({@see SubjectLock})
+ * a v databázi unikátní index běžícího tahu.
  *
  * Tah nikdy nezůstane `running` navždy: úklid po jobu ({@see RecoverAssistantTurn}) ukončí
  * selhaný tah zálohou s předáním řemeslníkovi, a kdyby se ztratil, ukončí ho další job po
@@ -46,21 +44,23 @@ final readonly class AssistantTurns
     public function __construct(
         private TurnSubjects $subjects,
         private TurnJournal $journal,
-        private TurnCursor $cursor,
         private TurnModes $modes,
-        private TurnContext $context,
+        private TurnStarts $starts,
         private TurnLoop $loop,
         private TurnHandoff $handoff,
     ) {}
 
     /**
-     * Dokončí rozpracovaný tah subjektu (nad stropem převzetí ho ukončí zálohou), nebo odpoví
-     * na nezodpovězené vstupy novým tahem v režimu `$mode`. Vrátí, jestli zůstaly nezodpovězené
-     * vstupy. Selhání tahu vyhodí jako {@see TurnFailed} s ID tahu a pokusem.
+     * Dokončí rozpracovaný tah subjektu (nad stropem převzetí ho ukončí zálohou), nebo začne nový
+     * tah v režimu `$mode` startem režimu. Tah, který po zabrání vstupů nemá nad čím pracovat
+     * ({@see TurnStart::take()}), skončí bez modelu. Vrátí, jestli na další tah čekají vstupy.
+     * Selhání tahu vyhodí jako {@see TurnFailed} s ID tahu a pokusem.
      */
     public function run(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
     {
         $subject = $this->subjects->get($subjectType);
+        // Převzatý tah může být jiného režimu a doběhne ve frontě jobu, který ho převzal (s jejím
+        // timeoutem a backoffem). TODO(#1093): rozhodnout v části B, až Hlídač začne volat model.
         $turn = $this->journal->running($companyId, $subjectType, $subjectId) ?? $this->start($companyId, $subject, $subjectId, $mode);
 
         if ($turn !== null) {
@@ -69,8 +69,10 @@ final readonly class AssistantTurns
             try {
                 if ($attempt > self::MAX_ATTEMPTS) {
                     $this->end($turn, $attempt, FallbackReason::ResumeLimit, fn () => $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit));
-                } else {
+                } elseif ($this->take($turn)) {
                     $this->loop->run($turn, $subject);
+                } else {
+                    $this->journal->finish($turn, TurnState::Done);
                 }
             } catch (Throwable $e) {
                 throw new TurnFailed($turn->id, $attempt, $e);
@@ -128,9 +130,9 @@ final readonly class AssistantTurns
      */
     public function unansweredRange(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): array
     {
-        [$after, $inputs] = $this->unanswered($companyId, $this->subjects->get($subjectType), $subjectId, $mode);
+        $module = $this->modes->of($mode);
 
-        return ['after_input_id' => $after, 'last_input_id' => $inputs->isEmpty() ? null : $inputs->last()->id];
+        return $this->starts->of($module)->range($companyId, $this->subjects->get($subjectType), $subjectId, $module);
     }
 
     /**
@@ -213,33 +215,24 @@ final readonly class AssistantTurns
 
     private function start(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode, ?string $untilInputId = null): ?AssistantTurn
     {
-        [$after, $inputs] = $this->unanswered($companyId, $subject, $subjectId, $mode, $untilInputId);
+        $module = $this->modes->of($mode);
 
-        if ($inputs->isEmpty()) {
-            return null;
-        }
+        return $this->starts->of($module)->open($companyId, $subject, $subjectId, $module, $untilInputId);
+    }
 
-        return $this->journal->start(
-            $companyId, $mode, $subject->name(), $subjectId, $after, $inputs->last()->id, $this->context->agentVersion($mode),
-        ) ?? throw new RuntimeException("Na subjektu {$subject->name()} {$subjectId} mezitím začal jiný tah.");
+    /**
+     * Zabere vstupy tahu startem jeho podnětu. Tah, jehož podnět nezačíná startem (navazující tah),
+     * má vstupy od založení.
+     */
+    private function take(AssistantTurn $turn): bool
+    {
+        return $this->starts->find($turn->trigger)?->take($turn) ?? true;
     }
 
     private function pending(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode): bool
     {
-        return ! $this->unanswered($companyId, $subject, $subjectId, $mode)[1]->isEmpty();
-    }
+        $module = $this->modes->of($mode);
 
-    /**
-     * Vstupy subjektu pro režim po posledním, na který už tah režimu odpověděl (do
-     * `$untilInputId` včetně, bez něj do konce), a ta pozice.
-     *
-     * @return array{?string, TurnInputs}
-     */
-    private function unanswered(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode, ?string $untilInputId = null): array
-    {
-        $after = $this->cursor->answeredUntil($companyId, $mode, $subject->name(), $subjectId);
-        $sources = $this->modes->of($mode)->sources();
-
-        return [$after, CompanyContext::run($companyId, fn () => $subject->inputs($subjectId, $sources, $after, $untilInputId))];
+        return $this->starts->of($module)->waiting($companyId, $subject, $subjectId, $module);
     }
 }

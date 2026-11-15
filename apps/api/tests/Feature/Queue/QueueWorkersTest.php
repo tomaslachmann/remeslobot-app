@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Support\Queue\QueueWorkers;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\Events\JobProcessing;
@@ -32,8 +33,12 @@ it('job s timeoutem 0 (bez limitu) test odmítne', function () {
     expect(JobTimeouts::violations([$unlimited]))->toHaveKey($unlimited);
 });
 
-it('volání modelu skončí timeoutem dřív než tah, ve kterém běží', function () {
-    expect(config()->integer('ai.anthropic.timeout'))->toBeLessThan(app(QueueWorkers::class)->worker('assistant')->timeout);
+it('volání modelu skončí timeoutem dřív než tah, ve kterém běží, ve frontě každého režimu', function () {
+    $workers = app(QueueWorkers::class);
+
+    foreach (app(TurnModes::class)->all() as $mode) {
+        expect(config()->integer('ai.anthropic.timeout'))->toBeLessThan($workers->worker($mode->queue())->timeout, "Fronta {$mode->queue()} režimu {$mode->name()}");
+    }
 });
 
 it('worker každé fronty má timeout s rezervou kratší než retry_after', function () {

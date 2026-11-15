@@ -2,6 +2,8 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -9,14 +11,14 @@ use Illuminate\Queue\Attributes\MaxExceptions;
 use Throwable;
 
 /**
- * Job tahu parťáka nad subjektem ve frontě `assistant` (návrh §1.3, souběh H4; #118).
+ * Job tahu parťáka nad subjektem ve frontě režimu ({@see TurnMode::queue()}; návrh §1.3, souběh H4; #118).
  *
  * - Pro jeden subjekt firmy běží nejvýš jeden job ({@see SubjectLock}). Druhý podnět čeká:
  *   job se vrátí do fronty a zkusí to znovu, nezahodí se.
  * - Opakuje se podle `retryUntil()`, ne podle počtu pokusů: pád workeru (SIGKILL, OOM) pokus
  *   spotřebuje, ale tah má pokračovat. Výjimky (selhání modelu) drží `#[MaxExceptions]`
  *   a backoff fronty, aby se placené volání neopakovalo dokola.
- * - Vlastní timeout nemá, platí timeout fronty `assistant`. Bez `#[FailOnTimeout]`: tah, který
+ * - Vlastní timeout nemá, platí timeout fronty režimu. Bez `#[FailOnTimeout]`: tah, který
  *   timeout přerušil, další pokus obnoví od posledního kroku.
  * - Po vyčerpání pokusů ({@see failed()}) uklidí job {@see RecoverAssistantTurn} pod stejným
  *   zámkem: selhaný tah (z {@see TurnFailed}) ukončí zálohou jen tento a jen v tomtéž pokusu;
@@ -45,7 +47,7 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
         /** Hranice vstupů z prvního vypršení ({@see RecoverAssistantTurn}); nový podnět ji nemá. */
         public ?string $untilInputId = null,
     ) {
-        $this->onQueue('assistant');
+        $this->onQueue(app(TurnModes::class)->of($mode)->queue());
     }
 
     /**

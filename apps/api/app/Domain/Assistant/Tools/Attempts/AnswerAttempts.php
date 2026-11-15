@@ -20,7 +20,7 @@ final readonly class AnswerAttempts
 {
     /**
      * @param  string  $tool  jméno nástroje, jehož volání se počítají
-     * @param  int  $limit  kolik neúspěšných volání tah unese; tím posledním končí
+     * @param  int  $limit  kolik neúspěšných volání tah unese; tím posledním pokusy došly
      * @param  string  $exhausted  co Bára dostane, když pokusy došly
      * @param  bool  $endsTurn  končí tah tím, že pokusy došly?
      */
@@ -40,9 +40,9 @@ final readonly class AnswerAttempts
     }
 
     /**
-     * Volání právě neprošlo: s dalším pokusem dostane Bára `$retry`. Bez něj tah končí a výsledek
-     * nese jen `$reason`, bez výzvy, kterou by už nikdo neplnil. `$limit` je přísnější strop
-     * pro tenhle druh neúspěchu.
+     * Volání právě neprošlo: s dalším pokusem dostane Bára `$retry`. S posledním dostane `$exhausted`
+     * a `$reason`, bez výzvy, kterou by už nikdo neplnil; tah tím končí podle `$endsTurn`. `$limit` je
+     * přísnější strop pro tenhle druh neúspěchu.
      */
     public function failed(AssistantTurn $turn, string $retry, ?string $reason = null, ?int $limit = null): ToolOutcome
     {

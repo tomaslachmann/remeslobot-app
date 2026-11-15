@@ -314,21 +314,42 @@ it('selhání kontroly je zavřené: karta nevznikne, tah spadne a job ho zopaku
     'useknutá odpověď i s úplným JSON' => [fn (Prompt $prompt): Reply => new Reply([new Text('{"unsupported_claims":false,"found":[]}')], StopReason::MaxTokens)],
 ]);
 
-it('obnovený tah po zamítnuté zprávě: kontrola se neopakuje, pokus se nepočítá dvakrát a karta nevznikne', function () {
+it('obnovený tah po druhém zamítnutí: kontrola se neopakuje, pokus se nepočítá dvakrát a třetí volání kontrolu ještě zavolá', function () {
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => SAID_INSTRUCTION]);
     $wrong = fn (string $id) => saidCall(saidClaims($this->scene), 'Pan Hájek přijde zítra.', $id);
-    $model = FakeModel::swap([$wrong('call_1'), ReplyTurns::checkFinds('zítra'), fn (Prompt $prompt): Reply => throw ModelFailed::because('Výpadek poskytovatele.')]);
+    $model = FakeModel::swap([
+        $wrong('call_1'), ReplyTurns::checkFinds('zítra'),
+        $wrong('call_2'), ReplyTurns::checkFinds('zítra'),
+        fn (Prompt $prompt): Reply => throw ModelFailed::because('Výpadek poskytovatele.'),
+    ]);
 
     expect(fn () => TradesmanTurns::run($this->scene))->toThrow(TurnFailed::class);
 
-    $model->push($wrong('call_2'), ReplyTurns::checkFinds('zítra'), Reply::withText('Nesedí mi to.'));
+    $model->push($wrong('call_3'), ReplyTurns::checkFinds('zítra'), Reply::withText('Nesedí mi to.'));
     TradesmanTurns::run($this->scene);
     $results = array_column(ReplyTurns::results($model), 0);
 
-    // Druhý neúspěch v tahu: Bára má ještě pokus. Kdyby obnova počítala první volání dvakrát, dostala by pokyn to nezkoušet.
-    expect(saidChecks($model))->toHaveCount(2)
-        ->and($results[0])->toStartWith(DictationCheck::NOT_DRAFTED)
-        ->and($results[1])->toStartWith('Karta nevznikla. Tohle ve zprávě řemeslník neřekl: zítra. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.')
+    // Přehrané druhé volání je už započítané: s dalším neúspěchem by pokusy došly a Bára by dostala GAVE_UP o pokus dřív.
+    expect(saidChecks($model))->toHaveCount(3)
+        ->and($results[1])->toStartWith(DictationCheck::NOT_DRAFTED)
+        ->and($results[2])->toStartWith(DictationCheck::GAVE_UP.' Tohle ve zprávě řemeslník neřekl: zítra.')
         ->and($model->remaining())->toBe(0)
         ->and(saidCards($this->scene))->toBe([]);
+});
+
+it('meze tvrzení: stejné tvrzení dvakrát dá kontrole jednu oporu, víc než deset tvrzení odmítne schéma a kontrola neběží', function () {
+    $twice = fn () => [...TradesmanTurns::saidClaims($this->scene), ...TradesmanTurns::saidClaims($this->scene)];
+    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [saidCall($twice), ReplyTurns::checkPasses(), Reply::withText('Máš to ke schválení.')]);
+    saidDrain();
+
+    expect(saidChecks($model)[0]['dictation'])->toBe([['said' => SAID_INSTRUCTION]])
+        ->and(saidCards($this->scene))->toHaveCount(1);
+
+    $eleven = fn () => array_merge(...array_fill(0, 11, TradesmanTurns::saidClaims($this->scene)));
+    $model = TradesmanTurns::ask($this->scene, 'A Novákové ještě, že přijdu v úterý v devět.', [saidCall($eleven), Reply::withText('Nejde to.')]);
+    saidDrain();
+
+    expect(saidResults($model)[0])->toStartWith('Vstup nástroje neodpovídá schématu, nic se neprovedlo.')
+        ->and(saidChecks($model))->toBe([])
+        ->and(saidCards($this->scene))->toHaveCount(1);
 });

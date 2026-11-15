@@ -61,6 +61,7 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
         if (! is_string($id) || ! Str::isUuid($id) || $owner === null) {
             return null;
         }
+        // `where user_id` je pojistka: totéž hlídá v databázi RLS `company_user_owner`, test ho proto bez vypnutí RLS neodliší.
         $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $owner)->whereIn('kind', $this->entries->writtenBy(EntryAuthor::Tradesman))->first();
         $said = $entry === null ? null : $this->entries->stored($entry->kind)->view($entry)->text;
         if ($entry === null || $said === null || trim($said) === '') {

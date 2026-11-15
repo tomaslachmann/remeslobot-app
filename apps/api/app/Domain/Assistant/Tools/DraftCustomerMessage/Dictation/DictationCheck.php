@@ -41,8 +41,11 @@ final readonly class DictationCheck
 
     public const string GAVE_UP = 'Karta nevznikla a znovu to nezkoušej: řekni řemeslníkovi, co ze zprávy nešlo opřít o jeho slova, a zeptej se ho, co tam chce.';
 
-    /** Obnovený tah: důvod předchozího neúspěchu kroky neukládají. */
-    public const string NOT_DRAFTED = 'Karta nevznikla. Oprav zprávu, ať říká jen to, co řemeslník řekl, a zavolej nástroj znovu, nebo se ho zeptej.';
+    /**
+     * Obnovený tah: důvod předchozího neúspěchu kroky neukládají (zpráva, opora tvrzení i založení karty),
+     * proto text žádný nehádá.
+     */
+    public const string NOT_DRAFTED = 'Karta nevznikla. Zkontroluj, že zpráva říká jen to, co řemeslník řekl, a že každé tvrzení má id jeho zprávy, a zavolej nástroj znovu, nebo se ho zeptej.';
 
     public function __construct(private ClaimKinds $kinds, private ClaimCheck $check, private TurnJournal $journal, private GateDecisions $decisions) {}
 

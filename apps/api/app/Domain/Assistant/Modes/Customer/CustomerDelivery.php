@@ -18,6 +18,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
@@ -134,13 +135,19 @@ final readonly class CustomerDelivery
      * zákazník v tahu nejvýš jednu odpověď), i když odchozí zprávy šablonu odmítnou: druhá odpověď by
      * šla mimo kartu. Pak tah skončí zálohou a karta se stáhne (rozhodnutí zakladatele 9. 11. 2026
      * k #796: „Kartu stáhnout, jen předání (Recommended)“): zákazníkovi zůstane „řekne vám to
-     * řemeslník“ a řemeslník má jednu věc k vyřízení, předání.
+     * řemeslník“ a řemeslník má jednu věc k vyřízení, předání. V režimu „mluvím jen já“ Bára slibovat, že se
+     * ozve, nesmí: zákazník dostane šablonu předání, jedinou zprávu tahu (invariant §1.3, #1071).
      *
      * TODO(#1072): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
+     * Když pod klíčem karty ({@see TurnKey::pending()}) odešla šablona předání („mluvím jen já“, #1071), šablona
+     * „ozve se vám sám“ po zamítnutí, stažení ani „neprovedeno“ vědomě neodejde. Rozhoduje šablona zprávy, která
+     * pod tím klíčem skutečně odešla, ne aktuální režim, a ne odmítnutí v odchozích zprávách (to by řemeslníkovi
+     * hlásilo falešné „nepovedlo se poslat“).
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $result = $this->send($actor, $turn, ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInputId);
+        $silent = CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::silent($turn->subjectId));
+        $result = $this->send($actor, $turn, $silent ? HandoffTemplate::NAME : ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInputId);
 
         if (! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);

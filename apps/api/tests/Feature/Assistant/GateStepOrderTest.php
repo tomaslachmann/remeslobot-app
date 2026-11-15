@@ -13,10 +13,12 @@ use App\Domain\Assistant\Gate\GateSteps;
  * - `customer_scope` před třídou rizika: povolení oblasti se hledá jen v rozsahu zákazníka tahu,
  *   o cizím zákazníkovi se brána na povolení vůbec neptá (#344);
  * - `risk_class` před tvrzeními: rozhoduje o volání, které ostatní kroky pustily;
- * - `claims` poslední (#625): scénář se čte a tvrzení se ptají na povolení oblasti jen u odpovědi,
- *   kterou brána už pustila v režimu, se vstupem podle schématu a v rozsahu zákazníka tahu.
+ * - `claims` po nich (#625): scénář se čte a tvrzení se ptají na povolení oblasti jen u odpovědi,
+ *   kterou brána už pustila v režimu, se vstupem podle schématu a v rozsahu zákazníka tahu;
+ * - `silent_customer` poslední (#1071): „mluvím jen já“ odpověď jen pošle na kartu, nic neodmítá, takže na pořadí
+ *   proti kroku tvrzení nezáleží (platí přísnější) a odpověď, kterou dřívější krok odmítl, se na něj neptá.
  */
 
-it('kroky brány se ptají v pořadí allowlist režimu, zdroj tahu, vstup, rozsah zákazníka, třída rizika, tvrzení', function () {
-    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'customer_scope', 'risk_class', 'claims']);
+it('kroky brány se ptají v pořadí allowlist režimu, zdroj tahu, vstup, rozsah zákazníka, třída rizika, tvrzení, mluvím jen já', function () {
+    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'customer_scope', 'risk_class', 'claims', 'silent_customer']);
 });

@@ -22,6 +22,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -169,16 +170,19 @@ it('odkaz waiting_for na čekající otázku vynucení nebrání: zákazník dos
         ->and($turn->state)->toBe('done');
 });
 
-it('v režimu „mluvím jen já“ se nevynucuje: odpověď by neodešla, zákazník dostane šablonu předání bez dalšího volání', function () {
+it('v režimu „mluvím jen já“ se vynucuje: odpověď jde řemeslníkovi na kartu, zákazník dostane jen šablonu předání (#1071)', function () {
     $company = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($company);
     Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
-    $model = FakeModel::swap([Reply::withText('Pošlete fotku.')]);
+    $model = FakeModel::swap([Reply::withText('Pošlete fotku.'), ReplyTurns::forced('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
-    expect($model->prompts())->toHaveCount(1)
-        ->and(Turns::handoffs($company))->toHaveCount(1);
+    expect($model->remaining())->toBe(0)
+        ->and(forcedTurnCalls($model))->toHaveCount(2)
+        ->and(forcedOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1)
+        ->and(Turns::handoffs($company))->toBe([]);
 });
 
 it('po předání s odmítnutou šablonou režim volání nevynutí, ani když tah končí textem', function (int $turns) {

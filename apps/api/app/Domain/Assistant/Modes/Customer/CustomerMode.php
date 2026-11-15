@@ -220,21 +220,21 @@ final readonly class CustomerMode implements ScriptedMode
      * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly
      * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení
      * (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím tahu: schéma odpovědi
-     * neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne tam, kam
-     * text modelu nesmí (místnost bez člověka, „mluvím jen já“): volání by zaplatilo odpověď, která neodejde.
+     * neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne v místnosti
+     * bez člověka: volání by zaplatilo odpověď, která neodejde. V režimu „mluvím jen já“ se vynucuje: odpověď
+     * z vynuceného volání jde řemeslníkovi na kartu jako každá jiná (#1071).
      * Výjimky pro předání a odkaz `reply_customer` jsou druhá linie: tah, který skončil voláním, jádro nevynucuje
      * samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu, karta z jiného nástroje).
      * Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
      *
-     * TODO(#1071): v „mluvím jen já“ půjde odpověď řemeslníkovi jako návrh; výjimka pak zmizí a tah dostane
-     * vynucené volání. TODO(#478): u místnosti bez člověka se Bára zeptá, kdo píše; výjimku pak přehodnotit.
+     * TODO(#478): u místnosti bez člověka se Bára zeptá, kdo píše; výjimku pak přehodnotit.
      */
     private function forcesAnswer(AssistantTurn $turn): bool
     {
         return ! app(TurnSources::class)->of($turn)->followsUp()
             && ! app(TurnHandoff::class)->exists($turn)
             && $this->journal->steps($turn)->pendingQuestions(ReplyCustomerTool::NAME) === []
-            && CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::reachable($turn->subjectId)
+            && CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::of($turn->subjectId) !== null
                 && ! Proposal::query()->where('turn_id', $turn->id)->where('type', ApprovalType::NAME)->exists());
     }
 

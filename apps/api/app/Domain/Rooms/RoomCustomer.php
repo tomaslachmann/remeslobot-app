@@ -32,7 +32,25 @@ final class RoomCustomer
     {
         $personId = self::of($roomId);
 
-        return $personId !== null && Person::query()->findOrFail($personId)->reply_mode !== ReplyMode::Silent;
+        return $personId !== null && ! self::silentPerson($personId);
+    }
+
+    /**
+     * Je zákazník místnosti v režimu „mluvím jen já“: dostane jen šablonu předání a odpověď Báry jde
+     * řemeslníkovi jako návrh (invariant §1.3, #1071). Místnost bez člověka v režimu není.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function silent(string $roomId): bool
+    {
+        $personId = self::of($roomId);
+
+        return $personId !== null && self::silentPerson($personId);
+    }
+
+    private static function silentPerson(string $personId): bool
+    {
+        return Person::query()->findOrFail($personId)->reply_mode === ReplyMode::Silent;
     }
 
     /**

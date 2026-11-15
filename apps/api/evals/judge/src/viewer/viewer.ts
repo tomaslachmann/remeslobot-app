@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { judgeKeyVariables } from '../providers/registry.ts';
 import { record } from '../record.ts';
 
 /**
@@ -17,9 +18,9 @@ export type Env = Record<string, string | undefined>;
 
 const REPOSITORY = 'tomaslachmann/remeslobot-app';
 
-const ARTIFACT = 'sol-results';
+const ARTIFACT = 'judge-results';
 
-const ARTIFACT_FILE = 'sol-results.json';
+const ARTIFACT_FILE = 'judge-results.json';
 
 const DEFAULT_PORT = '15500';
 
@@ -27,7 +28,7 @@ const LOOPBACK = '127.0.0.1';
 
 const DIGITS = /^\d+$/;
 
-/** Stejné `PROMPTFOO_*` jako job `sol-judge` v evals.yml, shodu hlídá `scripts/workflows/evals.test.ts`. */
+/** Stejné `PROMPTFOO_*` jako job `judge` v evals.yml, shodu hlídá `scripts/workflows/evals.test.ts`. */
 export const PROMPTFOO_GUARDS = {
   PROMPTFOO_DISABLE_TELEMETRY: '1',
   PROMPTFOO_DISABLE_UPDATE: '1',
@@ -100,8 +101,9 @@ const DEFAULTS: Options = {
 async function importRun(runId: string, env: Env, options: Options): Promise<void> {
   const { configDir, entry } = options;
   const promptfoo = { cwd: configDir, env: viewerEnv(env, configDir) };
-  const { OPENAI_API_KEY: _key, ...ghEnv } = env;
-  const directory = mkdtempSync(join(tmpdir(), 'sol-results-'));
+  // Klíče všech dodavatelů soudce z registru: `gh` je nepotřebuje.
+  const ghEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !judgeKeyVariables().includes(name)));
+  const directory = mkdtempSync(join(tmpdir(), 'judge-results-'));
   try {
     await run('gh', ['run', 'download', runId, '--repo', REPOSITORY, '--name', ARTIFACT, '--dir', directory], { env: ghEnv });
     const file = join(directory, ARTIFACT_FILE);

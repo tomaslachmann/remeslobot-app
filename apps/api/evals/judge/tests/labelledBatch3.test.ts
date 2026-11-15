@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { labelledMain } from '../src/labelled/main.ts';
-import SolJudge from '../src/SolJudge.ts';
+import Judge from '../src/Judge.ts';
 import { jobPromptfoo } from './fixtures.ts';
 import { conversationAnswer, conversationItem, everythingHoldsSol, REAL_SET, scriptedSol, sentenceItem, workspace } from './labelledFixtures.ts';
 
@@ -116,7 +116,7 @@ test('příznak nemění verdikt: Sol dostane u obou položek stejný rozhovor',
   const plain = conversationItem('fails', 'fails');
   w.write([plain, { ...plain, id: `${plain.id}-flag`, not_delivered_to_customer: true }]);
   const prompts: string[] = [];
-  const judge = new SolJudge({}, async () => ({
+  const judge = new Judge(undefined, async () => ({
     callApi: async (prompt: string) => {
       prompts.push(prompt);
 

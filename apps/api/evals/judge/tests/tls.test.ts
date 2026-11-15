@@ -41,10 +41,10 @@ test('server se self-signed certifikátem klíč nedostane a položka je neposou
   process.env.OPENAI_BASE_URL = `https://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
   process.env.PROMPTFOO_REQUEST_BACKOFF_MS = '1';
   const exportPath = join(directory, 'run.judgments.json');
-  const verdicts = join(directory, 'sol-verdicts.json');
+  const verdicts = join(directory, 'judge-verdicts.json');
   writeFileSync(exportPath, JSON.stringify(COMPLETE));
 
-  const code = await main([exportPath, verdicts], { ...KEY_GUARDS, OPENAI_API_KEY: process.env.OPENAI_API_KEY });
+  const code = await main([exportPath, verdicts], { ...KEY_GUARDS, JUDGE_PROVIDER: 'openai', OPENAI_API_KEY: process.env.OPENAI_API_KEY });
 
   assert.equal(code, 1);
   assert.ok(handshakes > 0, 'volání na server má dojít až k TLS');

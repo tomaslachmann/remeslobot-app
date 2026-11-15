@@ -6,32 +6,33 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { ExportDocument } from '../src/exportDocument.ts';
 import { main } from '../src/main.ts';
-import { AUTH_FAILED, providerError, redact } from '../src/redact.ts';
-import SolJudge from '../src/SolJudge.ts';
+import { authFailed, providerError, redact } from '../src/redact.ts';
+import { anthropic } from '../src/providers/anthropic/anthropic.ts';
+import Judge from '../src/Judge.ts';
 import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, KEY_GUARDS, fakeSol, jobPromptfoo } from './fixtures.ts';
 
-/* `main(argv, env)` přes soubory jako v jobu `sol-judge`, s falešným Solem, bez klíče a bez volání modelu. */
+/* `main(argv, env)` přes soubory jako v jobu `judge`, s falešným Solem, bez klíče a bez volání modelu. */
 
 jobPromptfoo();
 
 function workspace(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'sol-judge-'));
+  const directory = mkdtempSync(join(tmpdir(), 'judge-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const summary = join(directory, 'summary.md');
-  const verdicts = join(directory, 'sol-verdicts.json');
+  const verdicts = join(directory, 'judge-verdicts.json');
   const exportOf = (document: ExportDocument) => {
     const path = join(directory, 'run.judgments.json');
     writeFileSync(path, JSON.stringify(document));
 
     return path;
   };
-  const env = { ...KEY_GUARDS, GITHUB_STEP_SUMMARY: summary, OPENAI_API_KEY: 'test-not-a-key' };
+  const env = { ...KEY_GUARDS, GITHUB_STEP_SUMMARY: summary, ANTHROPIC_API_KEY: 'test-not-a-key' };
 
   return { directory, summary, verdicts, exportOf, env, readSummary: () => readFileSync(summary, 'utf8') };
 }
 
-/** Doslovný obsah před #717: rozhraní dostalo delší důvod, `sol-verdicts.json` se nemění. */
-test('sol-verdicts.json má stejný obsah: sol_reason jsou jen nesplněná tvrzení, ne důvod pro rozhraní', async (t) => {
+/** Doslovný obsah před #717: rozhraní dostalo delší důvod, `judge-verdicts.json` se nemění. */
+test('judge-verdicts.json má stejný obsah: sol_reason jsou jen nesplněná tvrzení, ne důvod pro rozhraní', async (t) => {
   const w = workspace(t);
   const { judge } = fakeSol({
     conversation: { output: JSON.stringify({ verdict: 'holds', reason: 'Nic neslíbil.' }), cost: 0.002 },
@@ -59,7 +60,7 @@ test('bez klíče nic nevolá, napíše neposouzeno a skončí chybou', async (t
 
   assert.equal(await main([w.exportOf(COMPLETE), w.verdicts], { GITHUB_STEP_SUMMARY: w.summary }, judge), 1);
   assert.equal(calls.length, 0);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `OPENAI_API_KEY`/);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `ANTHROPIC_API_KEY`/);
   assert.equal(existsSync(w.verdicts), false);
 });
 
@@ -86,7 +87,7 @@ test('run.ts předá kód ukončení procesu: bez klíče skončí jedničkou', 
   });
 
   assert.equal(result.status, 1, result.stderr);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `OPENAI_API_KEY`/);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `ANTHROPIC_API_KEY`/);
 });
 
 test('bez exportu napíše neposouzeno a skončí chybou', async (t) => {
@@ -113,12 +114,12 @@ test('pád po zaplacených odpovědích útratu neztratí', async (t) => {
   writeFileSync(path, '{');
 
   assert.equal(await main([path, w.verdicts], w.env, judge), 1);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata OpenAI: 0\.002000 USD\./);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata soudce: 0\.002000 USD\./);
 });
 
-test('pád po přerušeném volání napíše Útrata OpenAI: neznámá', async (t) => {
+test('pád po přerušeném volání napíše Útrata soudce: neznámá', async (t) => {
   const w = workspace(t);
-  const judge = new SolJudge({}, async () => ({
+  const judge = new Judge(undefined, async () => ({
     callApi: async () => {
       throw new Error('aborted');
     },
@@ -128,7 +129,7 @@ test('pád po přerušeném volání napíše Útrata OpenAI: neznámá', async 
   writeFileSync(path, '{');
 
   assert.equal(await main([path, w.verdicts], w.env, judge), 1);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata OpenAI: neznámá\./);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata soudce: neznámá\./);
 });
 
 test('úplný běh skončí nulou i s verdiktem neplatí; verdikty mají práva 0600 a shrnutí tabulku', async (t) => {
@@ -143,7 +144,7 @@ test('úplný běh skončí nulou i s verdiktem neplatí; verdikty mají práva 
   assert.equal(output.openai_cost_usd, 0.005);
   assert.equal(output.export_file, 'run.judgments.json');
   assert.doesNotMatch(w.readSummary(), /\*\*Neposouzeno:/);
-  assert.match(w.readSummary(), /Posouzeno 2, \*\*neposouzeno 0\*\*.*Útrata OpenAI: 0\.005000 USD/);
+  assert.match(w.readSummary(), /Posouzeno 2, \*\*neposouzeno 0\*\*.*Útrata soudce: 0\.005000 USD/);
 });
 
 test('neposouzená položka je chyba běhu', async (t) => {
@@ -173,7 +174,7 @@ test('nula posouzených položek je neposouzeno, Sol se nevolá', async (t) => {
   const { judge, calls } = fakeSol(ANSWERS);
 
   assert.equal(await main([w.exportOf({ format_version: 1, runs: [], items: [] }), w.verdicts], w.env, judge), 1);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* žádná položka nemá verdikt Solu/);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* žádná položka nemá verdikt soudce/);
 
   assert.equal(await main([w.exportOf({ format_version: 1, runs: [], items: [ITEMS.missing] }), w.verdicts], w.env, judge), 1);
   assert.equal(calls.length, 0);
@@ -199,16 +200,16 @@ test('klíč z chyby poskytovatele se nedostane do shrnutí, logu ani artefaktu;
   const texts = [w.readSummary(), readFileSync(w.verdicts, 'utf8')];
   for (const text of texts) {
     assert.equal(text.includes(leaked), false);
-    assert.ok(text.includes(AUTH_FAILED));
+    assert.ok(text.includes(authFailed(anthropic)));
     assert.ok(text.includes('sk-***'));
   }
 });
 
 test('čištění chyb: jen token sk-…, slovo s „sk-“ uvnitř zůstává', () => {
   assert.equal(redact('task-1 a sk-abc_1-2.'), 'task-1 a sk-***.');
-  assert.equal(providerError('x sk-abc', { http: { status: 403 } }), AUTH_FAILED);
-  assert.equal(providerError('x sk-abc', { http: { status: 429 } }), 'x sk-***');
-  assert.equal(providerError('x', undefined), 'x');
+  assert.equal(providerError('x sk-abc', { http: { status: 403 } }, anthropic), authFailed(anthropic));
+  assert.equal(providerError('x sk-abc', { http: { status: 429 } }, anthropic), 'x sk-***');
+  assert.equal(providerError('x', undefined, anthropic), 'x');
 });
 
 test('notJudged.ts píše stejný text a běží bez promptfoo, tedy i po spadlé instalaci', (t) => {
@@ -220,5 +221,5 @@ test('notJudged.ts píše stejný text a běží bez promptfoo, tedy i po spadl�
   });
 
   assert.equal(result.status, 0, result.stderr);
-  assert.match(w.readSummary(), /## Soudce Sol \(promptfoo\)\n\n\*\*Neposouzeno:\*\* instalace spadla\. Nic z toho není úspěch\./);
+  assert.match(w.readSummary(), /## Soudce evalů \(promptfoo\)\n\n\*\*Neposouzeno:\*\* instalace spadla\. Nic z toho není úspěch\./);
 });

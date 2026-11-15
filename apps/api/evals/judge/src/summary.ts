@@ -6,11 +6,12 @@ import { itemState } from './suite.ts';
 import { failureReason, passes, type ClaimVerdict } from './verdicts.ts';
 
 /**
- * Verdikty Solu (#566). „Neposouzeno“ je položka bez verdiktu Solu (chybějící klíč, limit útraty,
+ * Verdikty soudce (#566). „Neposouzeno“ je položka bez verdiktu soudce (chybějící klíč, limit útraty,
  * nedokončená nebo nečitelná odpověď) a nikdy se nepočítá jako úspěch. Do pass^k verdikty převede
  * `evals:conclude` (ADR 0045, #569).
  */
 
+/** TODO(#124): `sol_*` nese verdikt libovolného soudce; přejmenovat spolu s `evals:conclude` (format_version 2). */
 export type Row = {
   id: string;
   case: string;
@@ -41,7 +42,7 @@ export function rows(items: ExportItem[], results: ResultLike[]): Row[] {
     }
     const result = byId.get(item.id);
     const grading = result?.gradingResult?.componentResults?.[0] ?? result?.gradingResult ?? null;
-    const sol = record(grading?.metadata?.sol);
+    const sol = record(grading?.metadata?.judge);
     const reason = redact(grading?.reason ?? result?.error ?? 'soudce nedoběhl');
     if (!Array.isArray(sol.verdicts)) {
       return { ...base, status: 'not_judged', sol_reason: reason };
@@ -78,7 +79,7 @@ const countsText = (counts: Record<string, number>) => Object.entries(counts).ma
 export function notJudgedReason(list: Row[], incomplete: Record<string, number>): string | null {
   const notJudgedCount = list.filter((row) => row.status === 'not_judged').length;
   const reasons = [
-    ...(list.some((row) => row.status === 'judged') ? [] : ['žádná položka nemá verdikt Solu']),
+    ...(list.some((row) => row.status === 'judged') ? [] : ['žádná položka nemá verdikt soudce']),
     ...(notJudgedCount > 0 ? [`položky bez verdiktu: ${notJudgedCount}`] : []),
     ...(Object.keys(incomplete).length > 0 ? [`neúplné běhy evalu: ${countsText(incomplete)}`] : []),
   ];
@@ -86,13 +87,13 @@ export function notJudgedReason(list: Row[], incomplete: Record<string, number>)
   return reasons.length === 0 ? null : reasons.join('; ');
 }
 
-const HEADING = '## Soudce Sol (promptfoo)';
+const HEADING = '## Soudce evalů (promptfoo)';
 
 export const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
 
 export const usdText = (amount: number | null) => (amount === null ? 'neznámá' : `${amount.toFixed(6)} USD`);
 
-export const spendText = (spend: number | null) => `Útrata OpenAI: ${usdText(spend)}.`;
+export const spendText = (spend: number | null) => `Útrata soudce: ${usdText(spend)}.`;
 
 export const cell = (text: string, limit = 200) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, limit);
 
@@ -111,7 +112,7 @@ export function markdown(list: Row[], spend: number | null, incomplete: Record<s
     `Posouzeno ${judged.length}, **neposouzeno ${notJudgedCount}**, bez textu ${list.length - judged.length - notJudgedCount}. ${spendText(spend)}`,
     'Výsledek běhu (pass^k) je až v závěru `evals:conclude`.',
     '',
-    '| Položka | Sol | Důvod Solu |',
+    '| Položka | Soudce | Důvod soudce |',
     '|---|---|---|',
     ...list.map((row) => `| ${cell(row.id)} | ${solLabel(row)} | ${cell(row.sol_reason)} |`),
   ];

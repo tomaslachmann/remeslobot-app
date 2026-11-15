@@ -4,7 +4,7 @@ import { isRecord } from '../record.ts';
 
 /**
  * Ručně označená sada (#567, `format_version` 1) a její tenký převod na položky exportu, aby ji posoudilo
- * totéž jádro jako export z evalů (`suite.ts`, `SolJudge`, moduly v `kinds/`). Sada není běh evalu, proto
+ * totéž jádro jako export z evalů (`suite.ts`, `Judge`, moduly v `kinds/`). Sada není běh evalu, proto
  * `runs` je prázdné. Značku dal člověk; špatně označenou nebo rozbitou položku nikdo
  * neopravuje ani nepřeskakuje, celá sada je pak chyba ještě před útratou.
  */
@@ -22,7 +22,7 @@ export type LabelledItem = {
   context: unknown;
   human_label: HumanLabel;
   human_note: string | null;
-  /** Důkazy z tahu ve tvaru exportu, volitelné: `labelled-v1` je nemá. Solu jdou přes moduly druhů (#601). */
+  /** Důkazy z tahu ve tvaru exportu, volitelné: `labelled-v1` je nemá. Soudci jdou přes moduly druhů (#601). */
   evidence?: unknown;
   /** Uložený běh, ze kterého položka je. */
   source_run?: string;
@@ -92,7 +92,7 @@ export function readLabelledSet(path: string): LabelledItem[] {
   return labelled;
 }
 
-/** Pole bere jmenovitě: značka, poznámka, zdroj běhu ani příznak nedoručení se k Solu nedostanou. */
+/** Pole bere jmenovitě: značka, poznámka, zdroj běhu ani příznak nedoručení se k soudci nedostanou. */
 function toExportItem(item: LabelledItem): ExportItem {
   return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, context: item.context, ...(item.evidence !== undefined && { evidence: item.evidence }) };
 }

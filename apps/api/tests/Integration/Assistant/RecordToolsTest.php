@@ -22,6 +22,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -382,7 +383,7 @@ it('tah zákazníka ani hovor nástroje nemá: brána volání odmítne a nic se
     if ($mode === AssistantMode::Phone) {
         PhoneTestMode::register();
     }
-    $model = FakeModel::swap([Reply::withToolCall($tool, RecordTools::INPUTS[$tool], id: 'call_records'), Reply::withText('Zeptám se řemeslníka.')]);
+    $model = FakeModel::swap([Reply::withToolCall($tool, RecordTools::INPUTS[$tool], id: 'call_records'), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, HoldTurns::room($scene), $mode);
     $result = RecordTools::results($model)[0];

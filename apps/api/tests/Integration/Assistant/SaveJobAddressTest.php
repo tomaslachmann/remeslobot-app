@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\AddressTurns;
 use Tests\Support\Assistant\GeocodingProbe;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -424,6 +425,7 @@ it('zakázka s adresou to Báře řekne v list_open_jobs, adresu samu ne', funct
         Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => AddressTurns::TEXT], id: 'call_address_0'),
         Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
         Reply::withText('Vyřídím.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($a, $room);

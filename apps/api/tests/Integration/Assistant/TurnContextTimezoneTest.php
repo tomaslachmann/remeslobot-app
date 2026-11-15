@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -37,7 +38,7 @@ function timezoneRoomTurn(Company $company, string $text): array
     $received = Rooms::sms($company, '+420777123456', $text);
     DB::connection(Connections::OWNER)->table('room_messages')->where('id', $received->messageId)->update(['created_at' => CarbonImmutable::now()]);
     $room = (string) $received->roomId;
-    $model = FakeModel::swap([Reply::withText('Dobrý den, podívám se na to.')]);
+    $model = FakeModel::swap([Reply::withText('Dobrý den, podívám se na to.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return [$room, $model];

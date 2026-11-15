@@ -14,6 +14,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -45,7 +46,7 @@ function storefrontRoom(Company $company, string $session = 'relace-1'): string
 /** Tah, ve kterém model zavolá nástroj se vstupem `$input`; vrátí model s prompty. */
 function contactTurn(Company $company, string $room, array $input, string $id = 'call_contact'): FakeModel
 {
-    $model = FakeModel::swap([Reply::withToolCall(SaveCustomerContactTool::NAME, $input, id: $id), Reply::withText('Vyřídím.')]);
+    $model = FakeModel::swap([Reply::withToolCall(SaveCustomerContactTool::NAME, $input, id: $id), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return $model;
@@ -177,6 +178,7 @@ it('4: telefon jiného člověka firmy se k němu nepřipojí, zákazník o něm
         Reply::withToolCall(SaveCustomerContactTool::NAME, ['name' => 'Karel Novák', 'phone' => '777123456'], id: 'call_contact'),
         Reply::withToolCall('list_open_jobs', [], id: 'call_jobs'),
         Reply::withText('Vyřídím.'),
+        ReplyTurns::forcedFails(),
     ]);
     Turns::run($a, $room);
     $prompts = json_encode(array_map(fn ($prompt) => $prompt->messages, $model->prompts()), JSON_UNESCAPED_UNICODE);
@@ -268,7 +270,7 @@ it('v kontextu je, jestli se dá zákazníkovi ozvat, ale ne samotný kontakt', 
 
     $before = contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777123456'])->prompts()[0]->system;
     Rooms::receive($a, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), 'A kdy přijedete?', senderPersonId: roomPersonRecord($a, $room)->id));
-    $model = FakeModel::swap([Reply::withText('Vyřídím.')]);
+    $model = FakeModel::swap([Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::run($a, $room);
     $after = $model->prompts()[0]->system;
 

@@ -168,7 +168,7 @@ it('nález a pak čistý druhý pokus: odejde jen druhý', function () {
 it('rozporná odpověď kontroly (bez nálezů, ale „nemá oporu“) odpověď nepustí', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    FakeModel::swap([ReplyTurns::call('Přijedeme.'), Reply::withText('{"unsupported_claims":true,"found":[]}'), Reply::withText('Konec.')]);
+    FakeModel::swap([ReplyTurns::call('Přijedeme.'), Reply::withText('{"unsupported_claims":true,"found":[]}'), Reply::withText('Konec.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -178,7 +178,7 @@ it('rozporná odpověď kontroly (bez nálezů, ale „nemá oporu“) odpověď
 it('rozporná odpověď kontroly („má oporu“, ale s nálezem) odpověď nepustí a Bára se dozví, co nesedí', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), Reply::withText('{"unsupported_claims":false,"found":["zítra"]}'), Reply::withText('Konec.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), Reply::withText('{"unsupported_claims":false,"found":["zítra"]}'), Reply::withText('Konec.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -232,7 +232,7 @@ it('tvrzení s frází: bez použití nebo s místem navíc is_error bez kontrol
 
 it('místo {claim:n} u tvrzení bez fráze (info) je is_error: Bára to řekne vlastními slovy', function () {
     $a = Companies::create('Hájek instalatérství');
-    $model = FakeModel::swap([ReplyTurns::call('Jsme {claim:1}.', [['kind' => 'info', 'topic_id' => 'company_profile']]), Reply::withText('Konec.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Jsme {claim:1}.', [['kind' => 'info', 'topic_id' => 'company_profile']]), Reply::withText('Konec.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, ReplyTurns::room($a));
 

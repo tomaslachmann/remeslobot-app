@@ -28,6 +28,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -97,6 +98,7 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
     boilerTurn($company, 'Odvezete starý kotel?', [
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']]),
         Reply::withText('Zeptám se.'),
+        ReplyTurns::forcedFails(),
     ]);
     $prior = boilerProposals($company)[1];
     $this->travel(30)->minutes();
@@ -104,6 +106,7 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
     $model = boilerTurn($company, 'Je to Junkers, asi 20 let.', [
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel Junkers, asi 20 let?', 'replaces' => $prior->id]),
         Reply::withText('Doplnila jsem to.'),
+        ReplyTurns::forcedFails(),
     ]);
     $context = $model->prompts()[0]->system;
     expect($context)->toContain($prior->id, 'Odvezeš starý kotel?', '2026-11-09T09:00:00+01:00')
@@ -113,6 +116,7 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
     $waiting = boilerTurn($company, 'Tak co, už víte něco?', [
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $next->id]),
         Reply::withText('Pořád čekám na odpověď.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     [, $old, $new] = boilerProposals($company);
@@ -177,7 +181,7 @@ it('kontext tahu zákazníka nese text jen z otázek tahů zákazníka, bez mož
         questionFrom($company, $room, ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3], null),
     ];
 
-    $context = pendingContext(boilerTurn($company, 'Tak co?', [Reply::withText('Zatím nic.')]));
+    $context = pendingContext(boilerTurn($company, 'Tak co?', [Reply::withText('Zatím nic.'), ReplyTurns::forcedFails()]));
     $pending = json_decode($context, true, flags: JSON_THROW_ON_ERROR)['room']['pending_questions'];
 
     expect($pending)->toHaveCount(8)
@@ -215,6 +219,7 @@ it('waiting_for na jakoukoli čekající otázku nezaloží novou otázku ani p�
     boilerTurn($company, 'Tak co?', [
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
         Reply::withText('Čekám.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     $questions = array_values(array_filter(boilerProposals($company), fn (Proposal $proposal) => $proposal->type === 'question'));
@@ -234,6 +239,7 @@ it('tah s waiting_for nechá řemeslníkovi oznámení o místnosti, jedno, doku
     $back = fn (string $text) => boilerTurn($company, $text, [
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
         Reply::withText('Čekám.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     // Model nesouvisející dotaz přehlédl a nic dalšího nepoložil: řemeslník se to přesto dozví.
@@ -275,6 +281,7 @@ it('smíšená zpráva: po waiting_for model slyší, že další rozhodnutí m�
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Kolik bude stát montáž?']),
         Reply::withText('Zeptám se.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     $questions = array_values(array_filter(boilerProposals($company), fn (Proposal $proposal) => $proposal->type === 'question'));

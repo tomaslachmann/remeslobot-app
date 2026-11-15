@@ -13,6 +13,7 @@ use Tests\Support\Actions\ReturnData;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -73,7 +74,7 @@ it('nástroj, který bráně tvrdí volný typ a provede závazek: akce je pří
     $a = Companies::create('Hájek instalatérství');
     $message = Rooms::sms($a, '+420777123456', 'Potvrďte mi to.');
     $room = (string) $message->roomId;
-    $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -95,7 +96,7 @@ it('povolení v rozsahu zákazníka: parťák potvrdí termín zákazníka A v j
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     $room = ceilingRoom($scene->company, $customers[$speaker]);
     Rooms::sms($scene->company, $speaker === 'A' ? '777123456' : '602111222', 'Týká se to pana Nováka, potvrďte mu ten termín.');
-    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, $room);
 
@@ -119,7 +120,7 @@ it('po pádu po rozhodnutí brány se strop vezme z kroku: termín se potvrdí p
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
-    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;
     $room = ceilingRoom($scene->company, $scene->customerId);
 

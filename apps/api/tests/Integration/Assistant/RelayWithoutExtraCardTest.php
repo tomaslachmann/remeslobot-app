@@ -79,7 +79,7 @@ function relayQuestions(Company $company): int
 function relayTapped(Appointments $scene, string $option): string
 {
     $room = FollowUpTurns::room($scene->company);
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš suť?', 'options' => [$option, 'Ne']], id: 'call_ask'), Reply::withText('Zeptám se.')]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš suť?', 'options' => [$option, 'Ne']], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($scene->company, $room);
     $card = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->firstOrFail()->id);
     Proposals::answer($scene->company, $scene->workerId, $card, ['option' => $option]);
@@ -212,7 +212,7 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
 it('7: tvrzení z jeho slov mimo navazující tah oporu nemá, neodejde a karta nevznikne', function (array $claim) {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
-    $model = FakeModel::swap([ReplyTurns::call(RELAY_PRICE, [$claim]), Reply::withText('Nemám co dodat.')]);
+    $model = FakeModel::swap([ReplyTurns::call(RELAY_PRICE, [$claim]), Reply::withText('Nemám co dodat.'), ReplyTurns::forcedFails()]);
 
     Turns::run($company, $room);
 
@@ -298,7 +298,7 @@ it('10: vedle jiného tvrzení karta předání se slevou po ask_tradesman taky 
 it('10: odkaz na čekající otázku přes waiting_for slevu z předání neztratí', function () {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
-    FakeModel::swap([relayAsk(), Reply::withText('Zeptám se.')]);
+    FakeModel::swap([relayAsk(), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
     $waiting = CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->firstOrFail()->id);
     Rooms::sms($company, '+420602111222', 'A dáte mi slevu 20 %?');
@@ -313,7 +313,7 @@ it('10: odkaz na čekající otázku přes waiting_for slevu z předání neztra
 it('9: po odkazu přes waiting_for téma other bez slevy nové předání nezaloží', function () {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
-    FakeModel::swap([relayAsk(), Reply::withText('Zeptám se.')]);
+    FakeModel::swap([relayAsk(), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
     $waiting = CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->firstOrFail()->id);
     Rooms::sms($company, '+420602111222', 'Tak jak to vypadá?');

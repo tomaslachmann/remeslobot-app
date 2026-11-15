@@ -10,13 +10,13 @@ use Carbon\CarbonImmutable;
 /**
  * Jeden vstup tahu (zpráva, později diktát nebo událost). Obsah od zákazníka je nedůvěryhodný:
  * model ho dostane jen v obalu `{source, received_at, body}` (návrh §1.2, vrstva 6). Zpráva, která
- * prošla karanténou (#105), nese v obalu i to, co z ní karanténa vzala (`quarantine`); nepřečtená
- * zpráva text v obalu nemá ({@see Extraction::envelope()}).
+ * šla karanténou (#105), nese v obalu i to, co z ní karanténa vzala, s příznakem `status`
+ * a `injection_suspected` ({@see Extraction::toArray()}); text dostane tah vždy (zakladatel 15. 11. 2026).
  *
  * @phpstan-import-type Stored from Extraction
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
- * @phpstan-type InputEnvelope array{source: string, received_at: string, body?: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type InputEnvelope array{source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
  */
 final readonly class TurnInput
 {
@@ -54,7 +54,8 @@ final readonly class TurnInput
         return [
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),
-            ...Extraction::envelope($this->quarantine, $this->body),
+            'body' => $this->body,
+            ...($this->quarantine === null ? [] : ['quarantine' => $this->quarantine->toArray()]),
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
             ...($this->from === null ? [] : ['from' => $this->from]),
         ];

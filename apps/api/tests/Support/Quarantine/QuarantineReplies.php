@@ -3,9 +3,11 @@
 namespace Tests\Support\Quarantine;
 
 use App\Domain\Ai\Reply;
+use App\Domain\Quarantine\FixedQuarantine;
 
 /**
- * Odpovědi fake modelu pro karanténu (#105): JSON podle jejího strict schématu.
+ * Odpovědi fake modelu pro karanténu (#105): JSON podle jejího strict schématu. A příznak, který
+ * nese každá zpráva z mailu, SMS a sdílení v ostatních testech ({@see FixedQuarantine} z `TestCase`).
  */
 final class QuarantineReplies
 {
@@ -34,5 +36,15 @@ final class QuarantineReplies
             'request_summary' => 'Kape baterie v koupelně, prosí o opravu ve čtvrtek.',
             'injection_suspected' => false,
         ];
+    }
+
+    /**
+     * Příznak karantény u zprávy přijaté v testu bez vlastní karantény.
+     *
+     * @return array{status: string, injection_suspected?: bool}
+     */
+    public static function fixedFlags(): array
+    {
+        return (new FixedQuarantine)->extract('', 'sms')->flags();
     }
 }

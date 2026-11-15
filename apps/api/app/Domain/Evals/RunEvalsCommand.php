@@ -15,6 +15,7 @@ use App\Domain\Evals\Running\MarkdownSummary;
 use App\Domain\Evals\Running\Money;
 use App\Domain\Evals\Running\SuiteReport;
 use App\Domain\Evals\Running\SuiteRunner;
+use App\Domain\Quarantine\ModelQuarantine;
 use App\Support\Logging\SafeLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
@@ -46,7 +47,7 @@ final class RunEvalsCommand extends Command
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, ModelQuarantine $quarantine, JudgmentExport $judgments): int
     {
         $refusal = $database->refusal();
         if ($refusal !== null) {
@@ -77,9 +78,10 @@ final class RunEvalsCommand extends Command
         }
 
         $modelId = Config::string('ai.model');
-        $models = self::models($sentence);
+        $models = self::models($sentence, $quarantine);
         $this->components->info(sprintf('Eval sada: %d případů × %d %s (%s)%s.', count($cases), $repeat, $target, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
         $this->line(sprintf('Věta: %s (%s, %s).', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí'));
+        $this->line(sprintf('Karanténa: %s (%s, %s).', $models['quarantine_model'], $models['quarantine_thinking'] ?? 'výchozí přemýšlení', $models['quarantine_effort'] ?? 'výchozí úsilí'));
 
         $startedAt = now()->toIso8601String();
         $judgments->start($cases, $repeat);
@@ -135,14 +137,21 @@ final class RunEvalsCommand extends Command
      * Model věty, ta neběží na `ai.model`, ale má vlastní konfiguraci.
      * Případ s `compare: true` má model věty podle varianty (`details.variants`).
      *
-     * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string}
+     * Karanténa (#105) má vlastní model; v běhu jde jen hraná zpráva zákazníka, seed ne.
+     *
+     * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
      */
-    private static function models(ChangeSentenceModel $sentence): array
+    private static function models(ChangeSentenceModel $sentence, ModelQuarantine $quarantine): array
     {
+        $settings = $quarantine->settings();
+
         return [
             'sentence_model' => $sentence->id(),
             'sentence_thinking' => $sentence->thinking()->value,
             'sentence_effort' => $sentence->effort()?->value,
+            'quarantine_model' => $settings['model'],
+            'quarantine_thinking' => $settings['thinking'],
+            'quarantine_effort' => $settings['effort'],
         ];
     }
 

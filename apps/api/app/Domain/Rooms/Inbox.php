@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Quarantine\Extraction;
+use App\Domain\Quarantine\FixedQuarantine;
 use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\Channels\QuarantinedChannel;
@@ -19,7 +20,6 @@ use App\Support\Database\Jsonb;
 use App\Support\Database\NulInJsonb;
 use App\Support\Database\OutsideTransaction;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\Config;
 use LogicException;
 
 /**
@@ -35,7 +35,7 @@ use LogicException;
  *
  * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení) mezi kontrolou
  * a zápisem přečte karanténa ({@see Quarantine}) a výsledek se uloží u zprávy; tah ho dostane
- * vedle textu. Když karanténa selže, zpráva se uloží taky, jen tah její text nedostane.
+ * vedle textu. Když karanténa selže, zpráva se uloží taky a tah ji dostane s příznakem.
  */
 final readonly class Inbox
 {
@@ -45,6 +45,15 @@ final readonly class Inbox
         private PersonLookup $people,
         private Quarantine $quarantine,
     ) {}
+
+    /**
+     * Týž příjem s jinou karanténou. Jen pro zprávy, které nejsou předmětem měření (seed eval sady
+     * s {@see FixedQuarantine}); adaptér kanálu karanténu nevybírá.
+     */
+    public function screenedBy(Quarantine $quarantine): self
+    {
+        return new self($this->actions, $this->senders, $this->people, $quarantine);
+    }
 
     /**
      * @param  Actor|null  $actor  kdo zprávu do místnosti vkládá; výchozí systém firmy (webhook poskytovatele)
@@ -86,8 +95,12 @@ final readonly class Inbox
     }
 
     /**
-     * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá, nebo je vypnutá
-     * (`ai.quarantine.enabled`, jen testy). Volání modelu je mimo transakci za firmu.
+     * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá. Volání modelu je
+     * mimo transakci za firmu.
+     *
+     * TODO(#16): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
+     * má běžet až v jobu před tahem (zpráva uložená jako čekající na karanténu), jinak model může přetáhnout
+     * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka.
      *
      * @throws MessageRejected neznámý kanál (kontrola ho odmítla už dřív)
      */
@@ -95,7 +108,7 @@ final readonly class Inbox
     {
         $channel = InboundChecks::channel($message->channel);
 
-        return $channel instanceof QuarantinedChannel && Config::boolean('ai.quarantine.enabled')
+        return $channel instanceof QuarantinedChannel
             ? CompanyContext::actingFor($companyId, fn (): Extraction => $this->quarantine->extract($message->body, $channel->name()))
             : null;
     }

@@ -11,7 +11,8 @@ use App\Domain\Ai\StopReason;
  * to, co model vrátil, bez kontaktů, kterými by šlo někomu psát ({@see Quarantine}).
  *
  * Nepřečtená zpráva ({@see self::failed()}) je karanténa, která selhala (výpadek modelu,
- * odpověď mimo schéma): tah pak text zprávy nedostane vůbec, jen to, že přečtená nebyla.
+ * odpověď mimo schéma). Tah dostane text zprávy vždy a vedle něj tento příznak, aby odpověděl
+ * opatrně (rozhodnutí zakladatele 15. 11. 2026, #105: „S textem a varováním“).
  *
  * @phpstan-type Stored array{status: string, intent?: string, dates?: list<string>, amounts?: list<string>, addresses?: list<string>, request_summary?: string, injection_suspected?: bool}
  */
@@ -38,7 +39,7 @@ final readonly class Extraction
 
     /**
      * Přečtená zpráva. Při podezření na injekci z textu nic dál nejde jako údaj: data, částky
-     * ani adresy zůstanou prázdné, zůstane jen záměr a shrnutí od modelu.
+     * ani adresy zůstanou prázdné, zůstane jen záměr a shrnutí od modelu. Text zprávy jde tahu dál.
      *
      * @param  list<string>  $dates
      * @param  list<string>  $amounts
@@ -57,7 +58,7 @@ final readonly class Extraction
         return new self(true, injectionSuspected: true);
     }
 
-    /** Karanténa selhala: zpráva zůstane v místnosti, tah její text nedostane. */
+    /** Karanténa selhala: zpráva zůstane v místnosti a tah ji dostane s příznakem `failed`. */
     public static function failed(): self
     {
         return new self(false);
@@ -81,20 +82,14 @@ final readonly class Extraction
     }
 
     /**
-     * Obal zprávy pro model (vstup i historie tahu): text a vedle něj, co z něj vzala karanténa.
-     * Nepřečtená zpráva text nemá. Bez karantény (výloha, telefon) jen text.
+     * Jen příznak pro model, bez údajů z textu: přečtená, nebo ne, a podezření. Pro místa, kde text
+     * zprávy vidí řemeslníkův parťák (karty, shrnutí rozhovoru), ne tah zákazníka.
      *
-     * @return array{body?: string, quarantine?: Stored}
+     * @return array{status: string, injection_suspected?: bool}
      */
-    public static function envelope(?self $extraction, string $body): array
+    public function flags(): array
     {
-        if ($extraction === null) {
-            return ['body' => $body];
-        }
-
-        return $extraction->read
-            ? ['body' => $body, 'quarantine' => $extraction->toArray()]
-            : ['quarantine' => $extraction->toArray()];
+        return $this->read ? ['status' => self::READ, 'injection_suspected' => $this->injectionSuspected] : ['status' => self::FAILED];
     }
 
     /**
@@ -121,7 +116,7 @@ final readonly class Extraction
 
     /**
      * Z uloženého tvaru; `null` = zpráva karanténou nešla. Uložený tvar, který nejde přečíst, je
-     * nepřečtená zpráva: tah pak text nedostane, místo aby ho dostal bez karantény.
+     * nepřečtená zpráva, ne zpráva bez karantény.
      *
      * @param  array<mixed>|null  $stored
      */

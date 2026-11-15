@@ -19,6 +19,7 @@ use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Quarantine\QuarantineServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Routing\RoutingServiceProvider;
 use App\Domain\Rules\RulesServiceProvider;
@@ -52,6 +53,8 @@ return [
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
+    // Po asistentovi: chybu celé konfigurace modelu (ovladač, AI_EFFORT) nahlásí kontrola režimů.
+    QuarantineServiceProvider::class,
     CrystallizationServiceProvider::class,
     SmsServiceProvider::class,
     UsersServiceProvider::class,

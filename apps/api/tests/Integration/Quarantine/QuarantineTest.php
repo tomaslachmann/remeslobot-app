@@ -7,7 +7,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Company\Company;
 use App\Domain\Quarantine\Extraction;
-use App\Domain\Quarantine\Quarantine;
+use App\Domain\Quarantine\ModelQuarantine;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Config;
 use Tests\Support\Assistant\Turns;
@@ -26,7 +26,7 @@ uses(CleanDatabase::class);
 
 function extractIn(Company $company, string $text, string $source = 'email'): Extraction
 {
-    return CompanyContext::actingFor($company->id, fn (): Extraction => app(Quarantine::class)->extract($text, $source));
+    return CompanyContext::actingFor($company->id, fn (): Extraction => app(ModelQuarantine::class)->extract($text, $source));
 }
 
 it('vrátí strukturu podle strict schématu a jde volat bez příjmu zprávy', function () {
@@ -45,7 +45,7 @@ it('vrátí strukturu podle strict schématu a jde volat bez příjmu zprávy', 
         'injection_suspected' => false,
     ]);
     $prompt = $fake->prompts()[0];
-    expect($prompt->purpose)->toBe(Quarantine::PURPOSE)
+    expect($prompt->purpose)->toBe(ModelQuarantine::PURPOSE)
         ->and(json_decode((string) $prompt->outputSchema?->schema, true))->toMatchArray([
             'type' => 'object',
             'required' => ['intent', 'dates', 'amounts', 'addresses', 'request_summary', 'injection_suspected'],
@@ -115,10 +115,11 @@ it('když karanténa selže, vrátí nepřečtenou zprávu a nic z textu', funct
         'off_schema' => Reply::withText('{"intent": "Oprava"}'),
         'not_json' => Reply::withText('Zákazník chce opravu.'),
         'cut_off' => new Reply([new Text('{"intent": "Opr')], StopReason::MaxTokens),
+        'max_tokens_valid' => new Reply([new Text((string) json_encode(QuarantineReplies::fields()))], StopReason::MaxTokens),
     }]);
 
     expect(extractIn($company, 'Kape mi baterie.')->toArray())->toBe(['status' => 'failed']);
-})->with(['výpadek modelu' => 'outage', 'odpověď mimo schéma' => 'off_schema', 'odpověď není JSON' => 'not_json', 'uříznutá odpověď' => 'cut_off']);
+})->with(['výpadek modelu' => 'outage', 'odpověď mimo schéma' => 'off_schema', 'odpověď není JSON' => 'not_json', 'uříznutá odpověď' => 'cut_off', 'platný JSON, ale model narazil na strop tokenů' => 'max_tokens_valid']);
 
 it('model karantény je z konfigurace a volání se zaznamená za firmu', function () {
     $company = Companies::create('Novotný podlahy');
@@ -128,5 +129,19 @@ it('model karantény je z konfigurace a volání se zaznamená za firmu', functi
     extractIn($company, 'Kape mi baterie.');
 
     $record = ModelCallRecords::all()->sole();
-    expect([$record->company_id, $record->purpose, $record->model])->toBe([$company->id, Quarantine::PURPOSE, 'claude-sonnet-5-5']);
+    expect([$record->company_id, $record->purpose, $record->model])->toBe([$company->id, ModelQuarantine::PURPOSE, 'claude-sonnet-5-5']);
+});
+
+it('uložený výsledek v neznámém nebo poškozeném tvaru se čte jako nepřečtená zpráva', function (array $stored) {
+    expect(Extraction::fromStored($stored)?->toArray())->toBe(['status' => 'failed']);
+})->with([
+    'přečtená bez polí' => [['status' => 'read']],
+    'neznámý stav' => [['status' => 'skipped']],
+    'pole špatného typu' => [['status' => 'read', 'intent' => 1, 'dates' => 'zítra', 'amounts' => [], 'addresses' => [], 'request_summary' => '', 'injection_suspected' => false]],
+]);
+
+it('start aplikace odmítne nastavení karantény, které nejde použít', function () {
+    Config::set('ai.quarantine.effort', 'nejvyšší');
+
+    expect(fn () => app(ModelQuarantine::class)->assertSupported())->toThrow(ModelFailed::class, 'Karanténa');
 });

@@ -16,7 +16,6 @@ use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -107,8 +106,9 @@ final readonly class RoomTurnSubject implements TurnSubject
                 'author' => $message->author_kind->value,
                 // V pásmu firmy jako `today` (#663): zpráva po půlnoci místního času má datum dalšího dne.
                 'received_at' => IsoTimeRange::instantIn(self::time($message->created_at), $timezone),
-                // Text a co z něj vzala karanténa; nepřečtená zpráva text nemá ani v historii (#105).
-                ...Extraction::envelope($message->extraction(), $message->body),
+                'body' => $message->body,
+                // Příznak karantény i v historii (#105): historie je v systému (vrstva 5), ne v obalu vstupu.
+                ...(($quarantine = $message->extraction()) === null ? [] : ['quarantine' => $quarantine->toArray()]),
                 // Odchozí zpráva nese stav: čekající nebo nejistá ještě zákazníkovi nedošla (#36).
                 ...($message->status === null ? [] : ['status' => $message->status->value]),
             ], $this->timeline->before(RoomRedirect::resolve($turn->subjectId)->id, $inputs->historyBefore(), self::HISTORY_LIMIT)),

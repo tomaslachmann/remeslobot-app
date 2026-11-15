@@ -10,6 +10,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Quarantine\FixedQuarantine;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use Illuminate\Support\Str;
@@ -52,7 +53,8 @@ final readonly class ProposalSeeds
 
     private function room(TurnWorld $world, string $phone): string
     {
-        $received = $this->inbox->receive($world->companyId, new IncomingMessage(channel: 'sms', provider: TurnWorld::PROVIDER, providerMessageId: (string) Str::uuid7(), body: 'Dobrý den, přijedete?', senderAddress: $phone));
+        // Zpráva jen kvůli místnosti: karanténa bez modelu (#105).
+        $received = $this->inbox->screenedBy(new FixedQuarantine)->receive($world->companyId, new IncomingMessage(channel: 'sms', provider: TurnWorld::PROVIDER, providerMessageId: (string) Str::uuid7(), body: 'Dobrý den, přijedete?', senderAddress: $phone));
 
         return $received->roomId ?? throw new RuntimeException("Místnost pro návrh ze seedu nevznikla: {$received->rejected}");
     }

@@ -43,7 +43,7 @@ final readonly class CloseHandoffTool implements TurnTool
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpověděl na věc od zákazníka, která na něj čekala (mezi open_proposals s kind handoff, je u ní, co zákazník chtěl). '
         .'Věc se tím u něj vyřídí a zákazníkovi to pak samostatně napíšeš, pokud v tell_customer neřekneš, že ne; výsledek ti řekne, co bude dál. '
         .'Posuď, jestli je to opravdu odpověď na tuhle věc: když se jen ptá, přemýšlí nahlas nebo mluví o něčem jiném, nevolej to. '
-        .'Jiné věci než handoff si vyřizuje sám ťuknutím, ty takhle zavřít nejde.';
+        .'Jiné věci než handoff si vyřizuje sám, ty tímhle nástrojem zavřít nejde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID té věci z open_proposals.';
 
@@ -64,7 +64,7 @@ final readonly class CloseHandoffTool implements TurnTool
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 
-    public const string NOT_CLOSABLE = 'Tohle se takhle nevyřizuje, o tom rozhodne on sám ťuknutím.';
+    public const string NOT_CLOSABLE = 'Tohle se takhle nevyřizuje, o tom rozhodne on sám.';
 
     /** Nejkratší slova, která jde brát jako odpověď: jeden znak se v jeho zprávě najde skoro vždycky. */
     private const int MIN_SAID_LENGTH = 2;

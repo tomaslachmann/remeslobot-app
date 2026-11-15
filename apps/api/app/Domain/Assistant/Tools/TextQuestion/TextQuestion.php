@@ -27,7 +27,7 @@ final readonly class TextQuestion
     public const int MAX_OPTION_LENGTH = 80;
 
     /** Možnosti jsou tlačítka odpovědi řemeslníka (#398, #399). */
-    private const string OPTIONS_DESCRIPTION = 'Odpovědi, ze kterých řemeslník vybere ťuknutím. Každá je jeho odpověď v 1. osobě, '
+    private const string OPTIONS_DESCRIPTION = 'Odpovědi, ze kterých řemeslník vybírá. Každá je jeho odpověď v 1. osobě, '
         .'jak by ji řekl on sám (třeba „Ano, ve čtvrtek můžu“, „Ne“), a odpovídá na celou otázku. '
         .'Možnosti nikdy neskládej z odpovědí na různé dotazy (třeba „Ano a kartou“, „Ano a hotově“, „Ne a kartou“): '
         .'otázka na víc rozhodnutí je bez možností. '

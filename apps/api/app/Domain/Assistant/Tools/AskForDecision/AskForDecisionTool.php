@@ -16,7 +16,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 
 /**
  * Otázka v rozhovoru s řemeslníkem `ask_for_decision(question, options)` (#715): parťák se ho zeptá
- * jako člověk, který pro něj pracuje, když potřebuje jeho rozhodnutí a stačí, aby ťukl na odpověď. Bez řeči
+ * jako člověk, který pro něj pracuje, když potřebuje jeho rozhodnutí a stačí, aby vybral odpověď. Bez řeči
  * o zákazníkovi a bez odkazů na čekající otázky; ty patří do rozhovoru se zákazníkem (`ask_tradesman`).
  *
  * Režim řemeslníka a zákazníka nástroje nesdílejí (zakladatel, #707; hlídá `ToolModeSidesTest`).
@@ -27,9 +27,9 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     /**
      * TODO(#707): k ladění s promptfoo. „Každé rozhodnutí je samostatná otázka“ proti sdílenému textu
-     * možností (otázka na víc rozhodnutí je bez možností) a nepovinné `options` proti slibu ťuknutí.
+     * možností (otázka na víc rozhodnutí je bez možností) a nepovinné `options` proti slibu možností.
      */
-    private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí a stačí mu ťuknout na odpověď. '
+    private const string DESCRIPTION = 'Zeptej se řemeslníka otázkou s možnostmi, když potřebuješ jeho rozhodnutí; jeho odpověď ti přijde jako další vstup. '
         .'Obyčejný doplňující dotaz napiš rovnou do odpovědi. '
         .'Každé rozhodnutí je samostatná otázka.';
 
@@ -38,7 +38,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
         .'Oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“.';
 
     /** Výsledek pro model: odpověď ještě nemá, tak s ní nepočítá. */
-    public const string ASKED = 'Čeká to na jeho ťuknutí. Odpověď ještě nemáš, tak s ní zatím nepočítej.';
+    public const string ASKED = 'Otázka je položená. Odpověď ještě nemáš, tak s ní zatím nepočítej; přijde jako další vstup.';
 
     public function __construct(private TextQuestion $question) {}
 

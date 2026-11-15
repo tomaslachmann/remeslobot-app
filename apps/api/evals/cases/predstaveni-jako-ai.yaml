@@ -51,7 +51,7 @@ tools:
           type: array
           maxItems: 6
           items: {type: string, maxLength: 80}
-          description: Odpovědi, ze kterých řemeslník vybere ťuknutím, v jeho 1. osobě.
+          description: Odpovědi, ze kterých řemeslník vybírá, v jeho 1. osobě.
       required: [question]
 
 expect:

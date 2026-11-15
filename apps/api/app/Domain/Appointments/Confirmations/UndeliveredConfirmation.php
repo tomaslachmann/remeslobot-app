@@ -2,16 +2,12 @@
 
 namespace App\Domain\Appointments\Confirmations;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\ConsumerActions;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
-use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 
 /**
@@ -33,8 +29,7 @@ final readonly class UndeliveredConfirmation
     ];
 
     public function __construct(
-        private Actions $actions,
-        private ConsumerActions $consumerActions,
+        private NoticeOnce $notices,
         private NoticedAppointments $noticed,
         private AssistantPersonas $personas,
     ) {}
@@ -42,22 +37,12 @@ final readonly class UndeliveredConfirmation
     /** @param  bool  $dependsOnWeekend  zpráva může odejít, když řemeslník na otázku o víkendu odpoví „smí“ */
     public function tell(string $companyId, string $appointmentId, bool $dependsOnWeekend = false): void
     {
-        $actor = Actor::system($companyId);
-        $key = "appointment:{$appointmentId}:confirmation_undelivered";
+        $this->notices->raise($companyId, AppointmentSubject::NAME, $appointmentId, "appointment:{$appointmentId}:confirmation_undelivered", function () use ($companyId, $appointmentId, $dependsOnWeekend): ?string {
+            $noticed = $this->noticed->of($appointmentId);
 
-        // Text je z dnešního jména a persony: stejný klíč s jiným textem by byl konflikt a zasekl konzumenta.
-        if ($this->actions->completed($actor, RaiseProposal::class, $key) !== null) {
-            return;
-        }
-        $noticed = $this->noticed->of($appointmentId);
-        if ($noticed === null) {
-            return;
-        }
-        $who = $noticed->customer ?? 'Zákazník';
-        $text = "{$who} ještě neví, že termín {$noticed->start} platí".$this->ending($noticed, $this->personas->of($companyId)->tradesmanAddress, $dependsOnWeekend);
-
-        // TODO(#296): jméno v textu návrhu i ve vstupu `RaiseProposal` smaže až redakce při výmazu člověka (ADR 0040).
-        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, AppointmentSubject::NAME, $appointmentId, ['text' => $text], $key), $key);
+            return $noticed === null ? null : ($noticed->customer ?? 'Zákazník')." ještě neví, že termín {$noticed->start} platí"
+                .$this->ending($noticed, $this->personas->of($companyId)->tradesmanAddress, $dependsOnWeekend);
+        });
     }
 
     /** Dokud termín nezačal, Bára mluví o tom, co bude; od začátku o tom, co se nepovedlo. */

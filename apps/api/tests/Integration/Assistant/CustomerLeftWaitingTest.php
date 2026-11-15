@@ -15,7 +15,9 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Foundation\Testing\Wormhole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -218,6 +220,18 @@ it('mluvím jen já: zákazník ke kartě dostal šablonu předání, po zamítn
     'neprovedeno' => ['approve', true, SettlementOutcome::Failed],
 ]);
 
+it('šablona předání v tahu karty se stáhla nebo nedošla: nepočítá se, hranice šablonu nepustí a řemeslník se to dozví', function (OutboundStatus $status) {
+    $card = waitingCustomerCard($this, ['text' => 'Vinyl stojí 400 Kč za metr.']);
+    Outbound::silent($this->company, (string) Outbound::roomPerson($this->company, $this->room));
+    $handoff = Outbound::send($this->company, $this->room, new HandoffTemplate, InitiatedBy::Reply, waitingInput($this), TurnKey::pending(Proposals::load($this->company, $card)->idempotency_key));
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $handoff->data['message_id'])->update(['status' => $status->value]);
+
+    waitingDecide($this, $card, 'decline');
+
+    expect(willReplies($this->company))->toBe([])
+        ->and(CardAnswers::notices($this->company))->toBe(['Zákazník se ode mě nedozví, že se ozveš ty: zprávu teď poslat nešlo. Napiš nebo zavolej, ať to ví.']);
+})->with([OutboundStatus::Withdrawn, OutboundStatus::Failed]);
+
 it('řemeslník přepnul na „mluvím jen já“ až po šabloně k odpovědi: rozhoduje, co odešlo, hranice šablonu nepustí a řemeslník se to dozví', function () {
     $card = waitingCard($this);
     Outbound::silent($this->company, (string) Outbound::roomPerson($this->company, $this->room));
@@ -241,17 +255,17 @@ it('odchozí zprávy šablonu odmítnou (Bára nesmí zahajovat): řemeslník do
         ->and($notices)->toBe(['Zákazník se ode mě nedozví, že se ozveš ty: zprávu teď poslat nešlo. Napiš nebo zavolej, ať to ví.']);
 });
 
-it('karta z tahu řemeslníka ani karta bez tahu šablonu nepošle; stejná karta z tahu zákazníka ano', function (?AssistantMode $mode, int $expected) {
-    $command = ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Vinyl stojí 400 Kč za metr.'], 'reply_to_input_id' => waitingInput($this)]];
-    $card = $mode === null
-        ? Proposals::id(Proposals::send($this->company, Proposals::make('approval', ['command' => $command], $this->room)))
-        : waitingCustomerCard($this, ['text' => 'Vinyl stojí 400 Kč za metr.'], $mode);
+it('šablonu pošle jen karta s odpovědí na zprávu zákazníka z tahu zákazníka', function (Closure $raise, int $expected) {
+    $card = $raise($this);
 
     waitingDecide($this, $card, 'decline');
 
-    expect(willReplies($this->company))->toHaveCount($expected);
+    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Declined)
+        ->and(willReplies($this->company))->toHaveCount($expected);
 })->with([
-    'tah řemeslníka' => [AssistantMode::Tradesman, 0],
-    'bez tahu' => [null, 0],
-    'tah zákazníka' => [AssistantMode::Customer, 1],
+    'tah zákazníka' => [fn (mixed $test) => waitingCustomerCard($test, ['text' => 'Vinyl stojí 400 Kč za metr.']), 1],
+    'tah řemeslníka' => [fn (mixed $test) => waitingCustomerCard($test, ['text' => 'Vinyl stojí 400 Kč za metr.'], AssistantMode::Tradesman), 0],
+    'bez tahu' => [fn (mixed $test) => Proposals::id(Proposals::send($test->company, Proposals::make('approval', ['command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Vinyl stojí 400 Kč za metr.'], 'reply_to_input_id' => waitingInput($test)]]], $test->room))), 0],
+    'tah zákazníka, příkaz bez odpovědi zákazníkovi' => [fn (mixed $test) => Proposals::id(Proposals::send($test->company, Proposals::make('approval', ['command' => ['type' => 'test_command', 'input' => []]], $test->room, turnId: Turns::finished($test->company, AssistantMode::Customer, $test->room)))), 0],
+    'tah zákazníka, odpověď bez zprávy zákazníka' => [fn (mixed $test) => Proposals::id(Proposals::send($test->company, Proposals::make('approval', ['command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Vinyl stojí 400 Kč za metr.'], 'reply_to_input_id' => null]]], $test->room, turnId: Turns::finished($test->company, AssistantMode::Customer, $test->room)))), 0],
 ]);

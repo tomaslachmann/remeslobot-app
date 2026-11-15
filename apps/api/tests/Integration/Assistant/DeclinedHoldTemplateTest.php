@@ -3,13 +3,17 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -18,6 +22,7 @@ use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 
 /*
@@ -64,7 +69,6 @@ it('„Odmítnout“: termín se uvolní a zákazník dostane tutéž šablonu j
     [$appointment, $card] = heldForDecline($this);
 
     CardAnswers::answer($this->scene, $card, ['option' => 'decline']);
-    Turns::drainEvents();
 
     expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Answered)
         ->and(CompanyContext::run($this->company->id, fn () => Appointment::query()->findOrFail($appointment)->state))->toBe(AppointmentState::Released)
@@ -72,11 +76,34 @@ it('„Odmítnout“: termín se uvolní a zákazník dostane tutéž šablonu j
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('room_messages')->where('template', PrincipalWillReplyTemplate::NAME)->value('initiated_by')))->toBe('assistant');
 });
 
-it('„Potvrdit“ šablonu nepošle', function () {
-    [, $card] = heldForDecline($this);
+it('šablonu nepošle potvrzení, „Jiný čas“, vlastní slova ani neprovedené odmítnutí', function (array $answer, ?Closure $meanwhile, SettlementOutcome $outcome) {
+    [$appointment, $card] = heldForDecline($this);
+    if ($meanwhile !== null) {
+        $meanwhile($this, $appointment);
+    }
 
-    CardAnswers::answer($this->scene, $card, ['option' => 'confirm']);
+    CardAnswers::answer($this->scene, $card, $answer);
+
+    expect(Proposals::load($this->company, $card)->outcome)->toBe($outcome)
+        ->and(declinedHoldTemplates($this))->toBe([]);
+})->with([
+    'potvrdit' => [['option' => 'confirm'], null, SettlementOutcome::Answered],
+    'jiný čas' => [['option' => 'propose'], null, SettlementOutcome::Answered],
+    'vlastní slova' => [['text' => 'Ve středu nemůžu, zkus čtvrtek.'], null, SettlementOutcome::Answered],
+    // Termín se mezitím změnil (nová verze): odmítnutí neprojde a zákazník nic nečeká od karty, která se neprovedla.
+    'odmítnutí neprovedené' => [['option' => 'decline'], fn (mixed $test, string $appointment) => DB::connection(Connections::OWNER)->table('appointments')->where('id', $appointment)->increment('version'), SettlementOutcome::Failed],
+]);
+
+it('mluvím jen já: zákazník v tahu podržení dostal šablonu předání, po „Odmítnout“ nic dalšího a řemeslník nedostane hlášení o neodeslání', function () {
+    [, $card] = heldForDecline($this);
+    $turn = (string) Proposals::load($this->company, $card)->turn_id;
+    $input = CompanyContext::run($this->company->id, fn () => (string) DB::table('room_messages')->where('room_id', $this->room)->where('direction', 'inbound')->orderByDesc('created_at')->value('id'));
+    expect(Outbound::send($this->company, $this->room, new HandoffTemplate, InitiatedBy::Reply, $input, TurnKey::final($turn))->ok())->toBeTrue();
+    Outbound::silent($this->company, (string) Outbound::roomPerson($this->company, $this->room));
+
+    CardAnswers::answer($this->scene, $card, ['option' => 'decline']);
 
     expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Answered)
-        ->and(declinedHoldTemplates($this))->toBe([]);
+        ->and(declinedHoldTemplates($this))->toBe([])
+        ->and(CardAnswers::notices($this->company))->toBe([]);
 });

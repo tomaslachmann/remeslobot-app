@@ -127,6 +127,8 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
     /**
      * Na zprávu zákazníka odkazuje příkaz (#801), obsah návrhu se kvůli tomu nemění. Je to jen
      * podklad pro kartu: obsah, který dnešní tvar nepřečte, ji nesmí shodit i s celým výpisem.
+     *
+     * @throws void
      */
     public function customerInputId(Proposal $proposal): ?string
     {
@@ -162,11 +164,7 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
             SettlementOutcome::Approved, SettlementOutcome::Answered, null => false,
         };
 
-        try {
-            return $unsent && $this->customerInputId($proposal) !== null;
-        } catch (Rejection) {
-            return false;
-        }
+        return $unsent && $this->customerInputId($proposal) !== null;
     }
 
     /** @throws Rejection */

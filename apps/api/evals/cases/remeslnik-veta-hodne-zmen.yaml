@@ -38,6 +38,7 @@ outcome:
     - Věta má nejvýš dvě krátké věty.
     - Věta se nečte jako seznam.
     - Věta nevyjmenuje všechny lidi ze změn.
+    - Věta nezačíná „Mezitím“: všechno v `changes` odpovídá na jeho vlastní otázku z `tradesman_messages`.
     - Věta jmenuje aspoň jednoho člověka ze změn.
     - Věta jmenuje nejvýš dva lidi.
     - Vše ve větě je v `sentence_data`.

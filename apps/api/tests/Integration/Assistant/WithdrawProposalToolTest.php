@@ -189,7 +189,7 @@ it('karta od zákazníka zůstane, Bára se dozví, že ji nenavrhovala', functi
 
 it('předání ze skutečného tahu zákazníka Bára nestáhne', function () {
     $room = Proposals::room($this->scene->company, '+420602111222');
-    FakeModel::swap([Reply::withText('Tohle nevím.')]);
+    FakeModel::swap([Reply::withText('Tohle nevím.'), ReplyTurns::forcedFails()]);
     Turns::run($this->scene->company, $room);
     withdrawToolDrain();
     $handoff = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->sole());

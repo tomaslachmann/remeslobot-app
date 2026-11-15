@@ -9,6 +9,7 @@ use App\Domain\Company\Company;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -47,7 +48,7 @@ function toneInstructions(Prompt $prompt): string
 function toneTurn(Company $company, string $phone = '+420777123456'): array
 {
     $received = Rooms::sms($company, $phone, 'Dobrý den, kape mi baterie. Kdy byste mohli přijet?');
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
 
     Turns::run($company, (string) $received->roomId);
 

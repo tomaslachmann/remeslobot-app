@@ -16,6 +16,7 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -54,7 +55,7 @@ function readTurn(Company $company, string $room, string $tool, array|Closure $i
     $call = $input instanceof Closure
         ? fn () => Reply::withToolCall($tool, $input(), id: 'call_read')
         : Reply::withToolCall($tool, $input, id: 'call_read');
-    FakeModel::swap([$call, Reply::withText('Předám to.')]);
+    FakeModel::swap([$call, Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return RecordingDecision::output('call_read');
@@ -198,7 +199,7 @@ it('get_job_status zakázky jiné firmy vrátí NOT_FOUND: RLS ji v tahu firmy n
 
 it('kontext tahu zakázky nenese: model je čte jen nástrojem (zakladatel: „Zakázky jen nástrojem“)', function () {
     $scene = Appointments::scene();
-    $model = FakeModel::swap([Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Rooms::sms($scene->company, '777123456', 'Jak to vypadá s koupelnou?');
 
     Turns::run($scene->company, readRoom($scene->company, $scene->customerId));

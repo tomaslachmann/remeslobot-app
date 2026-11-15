@@ -37,6 +37,8 @@ use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
+use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\GateStep;
@@ -240,7 +242,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         $this->app->bind(SpendingCap::class, NoSpendingCap::class);
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
-        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
         $this->app->tag([AppointmentItems::class, ProposalItems::class], self::OPEN_ITEMS);
@@ -271,7 +273,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -20,7 +21,9 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
@@ -191,6 +194,22 @@ it('případ 2: karta, na kterou řemeslník stihl odpovědět dřív, zůstane 
 
     expect(Proposals::load($this->company, $card->id)->status)->toBe(ProposalStatus::Answered)
         ->and(RoomReturnScene::cards($this, 'notice'))->toBe([]);
+});
+
+it('případ 2: kartu s odpovědí z vrácené zprávy stáhne Bára a šablonu „ozve se vám sám“ nikdo nedostane (#1072)', function () {
+    PriceList::acceptSignatures();
+    GrantedAreas::install(false);
+    $item = PriceList::confirmedItem($this->company);
+    FakeModel::swap([ReplyTurns::call('Pokládka vinylu vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $this->jana->roomId);
+    Turns::drainEvents();
+    [$card] = RoomReturnScene::cards($this, 'approval');
+
+    RoomReturnScene::undo($this);
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->company, $card->id)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('room_messages')->where('template', PrincipalWillReplyTemplate::NAME)->count()))->toBe(0);
 });
 
 it('případ 3: vrácené nezodpovězené zprávy bez zastavené odpovědi dostane Petr jediným tahem', function () {

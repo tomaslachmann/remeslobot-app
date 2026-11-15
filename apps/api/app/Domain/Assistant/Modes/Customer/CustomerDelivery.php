@@ -7,6 +7,7 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
@@ -138,11 +139,11 @@ final readonly class CustomerDelivery
      * řemeslník“ a řemeslník má jednu věc k vyřízení, předání. V režimu „mluvím jen já“ Bára slibovat, že se
      * ozve, nesmí: zákazník dostane šablonu předání, jedinou zprávu tahu (invariant §1.3, #1071).
      *
-     * TODO(#1072): po zamítnutí, stažení nebo „neprovedeno“ Bára zákazníkovi nic nenapíše, přestože slíbila „ozvu se“.
-     * Když pod klíčem karty ({@see TurnKey::pending()}) odešla šablona předání („mluvím jen já“, #1071), šablona
-     * „ozve se vám sám“ po zamítnutí, stažení ani „neprovedeno“ vědomě neodejde. Rozhoduje šablona zprávy, která
-     * pod tím klíčem skutečně odešla, ne aktuální režim, a ne odmítnutí v odchozích zprávách (to by řemeslníkovi
-     * hlásilo falešné „nepovedlo se poslat“).
+     * Když kartu řemeslník zamítne nebo stáhne, nebo schválená neprojde, dostane zákazník šablonu „ozve se vám
+     * sám“ ({@see CustomerLeftWaiting}, #1072). Když v tahu karty kdekoli odešla šablona předání (třeba tady pod
+     * {@see TurnKey::pending()} v režimu „mluvím jen já“), už ji nedostane. Rozhoduje šablona, která v tahu
+     * skutečně odešla, ne aktuální režim, a ne odmítnutí v odchozích zprávách (to by řemeslníkovi hlásilo falešné
+     * „nepovedlo se poslat“).
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {

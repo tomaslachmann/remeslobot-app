@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -33,7 +34,7 @@ use App\Domain\Steps\Steps;
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje.
  */
-final readonly class ApprovalType implements FailureFactsType
+final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFactsType
 {
     public const string NAME = 'approval';
 
@@ -145,6 +146,27 @@ final readonly class ApprovalType implements FailureFactsType
         return ($proposal->answer['decision'] ?? null) === self::APPROVE
             ? new Settlement(SettlementOutcome::Approved, $this->call($proposal->payload))
             : new Settlement(SettlementOutcome::Declined);
+    }
+
+    /**
+     * Karta s odpovědí na zprávu zákazníka (#801), která neodešla: řemeslník ji zamítl nebo stáhl, nebo
+     * schválená neprošla (#1072, zakladatel 14. 11. 2026: „Ano, kromě stažení Bárou (Recommended)“). Kartu,
+     * kterou stáhla Bára (vrácení přiřazení, zastavený tah), zákazník nečeká: dostal šablonu předání. Obsah,
+     * který dnešní tvar nepřečte, šablonu nepošle.
+     */
+    public function leavesCustomerWaiting(Proposal $proposal): bool
+    {
+        $unsent = match ($proposal->outcome) {
+            SettlementOutcome::Declined, SettlementOutcome::Failed => true,
+            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) !== null,
+            SettlementOutcome::Approved, SettlementOutcome::Answered, null => false,
+        };
+
+        try {
+            return $unsent && $this->customerInputId($proposal) !== null;
+        } catch (Rejection) {
+            return false;
+        }
     }
 
     /** @throws Rejection */

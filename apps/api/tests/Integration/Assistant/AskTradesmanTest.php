@@ -9,8 +9,12 @@ use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -57,11 +61,14 @@ function askedQuestions(Company $company): array
         ->values()->all());
 }
 
-/** Tah zákazníka z SMS, ve kterém model zavolá `ask_tradesman` se vstupem `$input`. */
-function askTurn(Company $company, array $input): array
+/**
+ * Tah zákazníka z SMS, ve kterém model zavolá `ask_tradesman` se vstupem `$input` a skončí textem; vynucená
+ * odpověď (#1070) je `$forced`, výchozí mimo schéma, takže tah skončí zálohou.
+ */
+function askTurn(Company $company, array $input, ?Closure $forced = null): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, $input, id: 'call_ask'), Reply::withText('Zeptám se řemeslníka a ozvu se.')]);
+    $model = FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, $input, id: 'call_ask'), Reply::withText('Zeptám se řemeslníka a ozvu se.'), ...($forced === null ? [ReplyTurns::forcedFails()] : [$forced, ReplyTurns::checkPasses()])]);
     Turns::run($company, $room);
 
     return [$room, $model];
@@ -150,12 +157,26 @@ it('příliš dlouhá otázka, moc možností nebo dlouhá možnost se nepolož�
     'možnost nad 80 znaků' => [['question' => 'Kdy?', 'options' => ['Ano', str_repeat('x', 81)]], '/options/1'],
 ]);
 
-it('otázka z nástroje nahrazuje předání: po ask_tradesman záloha předání otázku nepřidá, zákazník šablonu dostane', function () {
+it('po ask_tradesman tah, který skončí textem, dostane vynucené volání a zákazník jeho odpověď, bez předání', function () {
+    $a = Companies::create('Hájek instalatérství');
+    // Odpověď pod klíčem volání hledá režim ve frontě odchozích zpráv; testovací záznamník klíč do místnosti nepíše.
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+
+    [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?'], ReplyTurns::forced('Zeptám se řemeslníka a ozvu se vám.'));
+
+    expect(questionKinds($a))->toBe(['text'])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
+        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Zeptám se řemeslníka a ozvu se vám.')
+        ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('otázka z nástroje nahrazuje předání: když ani vynucené volání neodpoví, záloha předání otázku nepřidá, zákazník šablonu dostane', function () {
     $a = Companies::create('Hájek instalatérství');
 
     [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?']);
 
-    // TODO(#216): tah bez odpovědi dostane vynucené volání, tahle záloha v zákaznickém režimu zmizí.
     expect(questionKinds($a))->toBe(['text'])
         ->and(Turns::handoffs($a))->toBe([])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
@@ -192,7 +213,7 @@ it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže 
     $a = Companies::create('Hájek instalatérství');
     [$room] = askTurn($a, ['question' => 'Můžu nabídnout čtvrtek?']);
     Rooms::sms($a, '+420777123456', 'A šlo by to i v pátek?');
-    FakeModel::swap([Reply::withText('Zeptám se řemeslníka.')]);
+    FakeModel::swap([Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
     [$first, $second] = Turns::all($a);
@@ -209,6 +230,7 @@ it('dvě různá ask_tradesman v jednom tahu zákazníka jsou dvě otázky, kaž
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?', 'options' => ['Ano', 'Ne']], id: 'call_day'),
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeme starý kotel?', 'options' => ['Odvézt', 'Nechat']], id: 'call_boiler'),
         Reply::withText('Zeptám se řemeslníka na obojí a ozvu se.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($a, $room);
@@ -227,6 +249,7 @@ it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předá
     FakeModel::swap([
         ...array_map(fn (string $tool, int $i) => Reply::withToolCall($tool, $inputs[$tool], id: "call_{$i}"), $tools, array_keys($tools)),
         Reply::withText('Napíšu mu to.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($a, $room);
@@ -240,7 +263,7 @@ it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předá
 it('obnovený tah otázku nezdvojí: pád po položení otázky a před výsledkem nástroje, nový běh, pořád jedna otázka', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'), Reply::withText('Zeptám se.')]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
@@ -251,6 +274,6 @@ it('obnovený tah otázku nezdvojí: pád po položení otázky a před výsledk
     Turns::run($a, $room);
 
     expect(questionKinds($a))->toBe(['text'])
-        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply'])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply', 'model_failure'])
         ->and(Turns::all($a)[0]->state)->toBe('done');
 });

@@ -54,12 +54,14 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
     GrantedAreas::install($grant, onlyFor: $scene->customerId);
     [$tool, $input, $id] = $setup($scene);
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_appointment'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_appointment'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, $room);
 
     $appointment = $id === null ? grantedLatest($scene) : $scene->load($id);
-    expect(Turns::steps($scene->company))->toContain('gate_decision:'.($grant ? 'execute_and_notify' : 'propose'))
+    // Po kartě schválení se vynucená odpověď (#1070) nevolá: věc je u řemeslníka; po provedení bez ptaní ano.
+    expect($model->prompts())->toHaveCount($grant ? 3 : 2)
+        ->and(Turns::steps($scene->company))->toContain('gate_decision:'.($grant ? 'execute_and_notify' : 'propose'))
         ->and($appointment?->state)->toBe($grant ? $granted : $asked)
         ->and(grantedProposals($scene))->toBe($grant
             ? [['notice', "Provedeno bez ptaní, oblast je povolená: Test: {$tool}"]]

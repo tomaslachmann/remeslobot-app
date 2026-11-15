@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
@@ -58,7 +59,7 @@ it('první zpráva parťáka v kanálu říká jménem persony, že píše AI as
     $a = Companies::create('Hájek instalatérství');
     $sms = Rooms::sms($a, CUSTOMER_PHONE, 'Kolik stojí výměna baterie?');
     $room = Rooms::room($a, (string) $sms->roomId);
-    FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), Reply::withText('Přijedu zítra.'), Reply::withText('Díky.')]);
+    FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), ReplyTurns::forcedFails(), Reply::withText('Přijedu zítra.'), ReplyTurns::forcedFails(), Reply::withText('Díky.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room->id);
     Rooms::sms($a, CUSTOMER_PHONE, 'A kdy můžete přijet?');
@@ -84,7 +85,7 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
     });
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kolik stojí výměna baterie?')->roomId;
-    FakeModel::swap([Reply::withText('Stojí to 500 Kč.')]);
+    FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -160,7 +161,7 @@ it('když se záznam volání nezapíše, nástroje se neprovedou a další poku
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
     Exceptions::fake();
-    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'nezapsaná odpověď'], id: 'call_note'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'nezapsaná odpověď'], id: 'call_note'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     // Retence nad strop databáze: zápis záznamu volání selže.
     config(['ai.calls.retention_days' => 31]);
 
@@ -172,10 +173,11 @@ it('když se záznam volání nezapíše, nástroje se neprovedou a další poku
     config(['ai.calls.retention_days' => 30]);
     Turns::run($a, $room);
 
-    expect($model->prompts())->toHaveCount(2)
+    // Třetí volání je vynucená odpověď (#1070) po textu bez odpovědi; mimo schéma, takže záloha.
+    expect($model->prompts())->toHaveCount(3)
         ->and($model->prompts()[1]->messages)->toEqual($model->prompts()[0]->messages)
         ->and(WriteNote::$executed)->toBe([])
-        ->and(Turns::steps($a))->toBe(['model_reply', 'proposal'])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'model_failure', 'proposal'])
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 
@@ -237,7 +239,9 @@ it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě po
 
             return Reply::withText('Předám to.');
         },
+        ReplyTurns::forcedFails(),
         Reply::withText('I tohle předám.'),
+        ReplyTurns::forcedFails(),
     ]);
     Queue::fake();
 
@@ -249,7 +253,7 @@ it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě po
     [$first, $second] = Turns::all($a);
 
     expect(Turns::inputsOf($model->prompts()[0]))->toContain('Kape mi baterie.')->not->toContain('kohoutek')
-        ->and(Turns::inputsOf($model->prompts()[1]))->toContain('kohoutek')->not->toContain('Kape')
+        ->and(Turns::inputsOf($model->prompts()[2]))->toContain('kohoutek')->not->toContain('Kape')
         ->and($second->after_input_id)->toBe($first->last_input_id)
         ->and(Queue::pushed(RunAssistantTurn::class))->toHaveCount(1);
 });
@@ -265,15 +269,17 @@ it('zákazník dopíše, zatímco tah čeká na nástroj: tah zprávu nevezme a 
             return Reply::withToolCall('lookup', [], id: 'call_lookup');
         },
         Reply::withText('Předám to.'),
+        ReplyTurns::forcedFails(),
         Reply::withText('I tohle předám.'),
+        ReplyTurns::forcedFails(),
     ]);
     Queue::fake();
 
     app()->call([new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer), 'handle']);
     [$first] = Turns::all($a);
 
-    // Druhé volání po výsledku nástroje nese jen vstup, výzvu k nástroji a jeho výsledek.
-    expect($model->prompts())->toHaveCount(2)
+    // Druhé volání po výsledku nástroje nese jen vstup, výzvu k nástroji a jeho výsledek; třetí je vynucená odpověď.
+    expect($model->prompts())->toHaveCount(3)
         ->and($model->prompts()[1]->messages)->toHaveCount(3)
         ->and(Turns::inputsOf($model->prompts()[1]))->toContain('Kape mi baterie.')->not->toContain('kohoutek')
         ->and($first->last_input_id)->toBe($sms->messageId);
@@ -282,7 +288,7 @@ it('zákazník dopíše, zatímco tah čeká na nástroj: tah zprávu nevezme a 
     app()->call([Queue::pushed(RunAssistantTurn::class)->first(), 'handle']);
     [, $second] = Turns::all($a);
 
-    expect(Turns::inputsOf($model->prompts()[2]))->toContain('kohoutek')->not->toContain('Kape')
+    expect(Turns::inputsOf($model->prompts()[3]))->toContain('kohoutek')->not->toContain('Kape')
         ->and($second->after_input_id)->toBe($sms->messageId);
 });
 
@@ -293,7 +299,7 @@ it('diktát a Hlídač vstupy za běhu tahu neberou (#844)', function (Assistant
 it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instrukce, nástroje a nastavení modelu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    $model = FakeModel::swap([Reply::withText('Rozumím.')]);
+    $model = FakeModel::swap([Reply::withText('Rozumím.'), ReplyTurns::forcedFails()]);
 
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $prompt = $model->prompts()[0];
@@ -309,7 +315,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
 it('firma tah jiné firmy nevidí a nad cizí místností tah nespustí', function () {
     [$a, $b] = Companies::two();
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE)->roomId;
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($a, $room);
 
     expect(Turns::all($a))->toHaveCount(1)

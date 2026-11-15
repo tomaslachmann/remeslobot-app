@@ -33,7 +33,9 @@ it('při opakování tahu započítá částečnou útratu selhání i cenu úsp
     ];
     Http::fakeSequence('https://api.anthropic.com/v1/messages')
         ->push(sse($partial), 200, ['Content-Type' => 'text/event-stream'])
-        ->push(sse(textTurnEvents('Předám to.')), 200, ['Content-Type' => 'text/event-stream']);
+        ->push(sse(textTurnEvents('Předám to.')), 200, ['Content-Type' => 'text/event-stream'])
+        // Vynucená odpověď (#1070) mimo schéma: volání selže a tah skončí zálohou.
+        ->push(sse(textTurnEvents('Tohle není JSON.')), 200, ['Content-Type' => 'text/event-stream']);
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
     expect(Turns::steps($company))->toBe(['model_failure']);
@@ -41,7 +43,7 @@ it('při opakování tahu započítá částečnou útratu selhání i cenu úsp
 
     $calls = ModelCallRecords::all();
     $turn = Turns::all($company)[0];
-    expect($calls)->toHaveCount(2)
+    expect($calls)->toHaveCount(3)
         ->and($turn->input_tokens)->toBe($calls->sum('input_tokens'))
         ->and($turn->output_tokens)->toBe($calls->sum('output_tokens'))
         ->and($turn->cost_microusd)->toBe($calls->sum('cost_microusd'))

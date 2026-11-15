@@ -42,7 +42,9 @@ it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné 
     ];
     Http::fakeSequence('https://api.anthropic.com/v1/messages')
         ->push(sse($partial), 200, ['Content-Type' => 'text/event-stream'])
-        ->push(sse(textTurnEvents('Předám to.')), 200, ['Content-Type' => 'text/event-stream']);
+        ->push(sse(textTurnEvents('Předám to.')), 200, ['Content-Type' => 'text/event-stream'])
+        // Vynucená odpověď (#1070) mimo schéma: volání selže a tah skončí zálohou.
+        ->push(sse(textTurnEvents('Tohle není JSON.')), 200, ['Content-Type' => 'text/event-stream']);
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
     Turns::run($company, $room);
     $owner = DB::connection(Connections::OWNER);
@@ -59,12 +61,12 @@ it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné 
         expect($schema->hasColumn('model_calls', 'usage_state'))->toBeFalse()
             ->and($owner->table('assistant_turn_steps')->where('kind', 'model_failure')->count())->toBe(0)
             ->and($owner->table('assistant_turn_steps')->where('kind', 'model_reply')->count())->toBe(1)
-            ->and($owner->table('model_calls')->count())->toBe(3)
+            ->and($owner->table('model_calls')->count())->toBe(4)
             ->and(Turns::all($company)[0]->cost_microusd)->toBe($cost);
         OwnerMigration::up(PARTIAL_USAGE_MIGRATION);
         $states = $owner->table('model_calls')->select('status', 'response', 'usage_state')->get();
         expect($states->whereNull('response')->sole()->usage_state)->toBe('unknown')
-            ->and($states->whereNotNull('response')->pluck('usage_state')->all())->toBe(['complete', 'complete']);
+            ->and($states->whereNotNull('response')->pluck('usage_state')->all())->toBe(['complete', 'complete', 'complete']);
     } finally {
         if (! $schema->hasColumn('model_calls', 'usage_state')) {
             OwnerMigration::up(PARTIAL_USAGE_MIGRATION);

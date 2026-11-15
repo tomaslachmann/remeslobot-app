@@ -13,6 +13,7 @@ use App\Domain\Rooms\IncomingMessage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -74,7 +75,7 @@ it('odpověď, která strop přesně vyčerpá, model už nevolá a tah skončí
 it('v režimu bez paralelních volání brána odmítne každé další volání téže odpovědi; model dostane výsledek ke každému', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Je volno ve čtvrtek?')->roomId;
-    $model = FakeModel::swap([lookupCalls(2), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([lookupCalls(2), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -84,7 +85,7 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
             new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true),
         ))
         ->and(Turns::steps($a))->toBe([
-            'model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:reject', 'tool_result', 'model_reply', 'proposal',
+            'model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:reject', 'tool_result', 'model_reply', 'model_failure', 'proposal',
         ]);
 });
 
@@ -94,11 +95,12 @@ it('vstupy nad strop tahu se nepřeskočí: tah vezme nejstarší a zbytek dalš
     foreach (range(2, 21) as $i) {
         Rooms::sms($a, LIMITS_PHONE, "Zpráva {$i}");
     }
-    $model = FakeModel::swap([Reply::withText('Předám to.'), Reply::withText('I tohle.')]);
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails(), Reply::withText('I tohle.'), ReplyTurns::forcedFails()]);
 
     expect(Turns::run($a, $room))->toBeTrue()
         ->and(Turns::run($a, $room))->toBeFalse();
-    [$first, $second] = $model->prompts();
+    // Za každým tahem je jeho vynucená odpověď (#1070).
+    [$first, , $second] = $model->prompts();
 
     expect(Turns::inputsOf($first))->toContain('"Zpráva 1"')->toContain('"Zpráva 20"')->not->toContain('"Zpráva 21"')
         ->and(Turns::inputsOf($second))->toContain('"Zpráva 21"')->not->toContain('"Zpráva 20"')
@@ -109,7 +111,8 @@ it('kurzor nezodpovězených vstupů je pro každý režim zvlášť: novější
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Kape mi baterie.')->roomId;
     $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz z hovoru.', senderAddress: LIMITS_PHONE));
-    $model = FakeModel::swap([Reply::withText('Poznamenáno.'), Reply::withText('Předám to.')]);
+    // Tah řemeslníka vynucenou odpověď nedostane, zákaznický ano (#1070).
+    $model = FakeModel::swap([Reply::withText('Poznamenáno.'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     expect($call->roomId)->toBe($room);
 
     Turns::run($a, $room, AssistantMode::Tradesman);
@@ -122,7 +125,7 @@ it('kurzor nezodpovězených vstupů je pro každý režim zvlášť: novější
 it('zámek subjektu tahu je v databázové cache, i když výchozí cache je array: job pod cizím zámkem neběží', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Kape mi baterie.')->roomId;
-    $model = FakeModel::swap([Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     $lock = Cache::store('database')->lock((new SubjectLock($a->id, 'room', $room))->key(), 60);
     expect(config('cache.default'))->toBe('array')
         ->and(config('cache.lock_store'))->toBe('database')

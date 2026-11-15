@@ -21,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -204,7 +205,7 @@ it('tah pro zákazníka má prefix beze změny, tři segmenty: co o něm Bára v
     // Odchozí zprávy zákazníkovi jen do paměti testu; režim zákazníka zůstává skutečný.
     Turns::registerTestModules();
     $room = CompanyContext::run($scene->company->id, fn () => (string) Room::query()->where('person_id', $scene->customerId)->value('id'));
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, $room);
     $prompt = $model->prompts()[0];

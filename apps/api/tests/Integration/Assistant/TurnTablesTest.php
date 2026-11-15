@@ -7,6 +7,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -26,7 +27,7 @@ beforeEach(fn () => Turns::registerTestModules());
 function companyWithTurn(): array
 {
     [$a, $b] = Companies::two();
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($a, (string) Rooms::sms($a, '+420777123456')->roomId);
 
     return [$a, $b];
@@ -39,7 +40,7 @@ it('aplikace nesmaže tah ani krok, ani ve vlastní firmě, a kroky nezmění', 
     expect($inContext(fn ($db) => $db->table('assistant_turn_steps')->delete()))->toThrow(QueryException::class, 'permission denied')
         ->and($inContext(fn ($db) => $db->table('assistant_turns')->delete()))->toThrow(QueryException::class, 'permission denied')
         ->and($inContext(fn ($db) => $db->table('assistant_turn_steps')->update(['is_error' => true])))->toThrow(QueryException::class, 'permission denied')
-        ->and(Turns::steps($a))->toBe(['model_reply', 'proposal']);
+        ->and(Turns::steps($a))->toBe(['model_reply', 'model_failure', 'proposal']);
 });
 
 it('stav tahu mění aplikace jen ve firmě v kontextu, jen sloupce stavu, a tah do jiné firmy nepřesune', function () {
@@ -67,11 +68,11 @@ it('na skončeném tahu se smí jednou zapsat jen znovuotevření, nic jiného s
 
 it('retenční role smaže tahy a kroky napříč firmami', function () {
     [$a, $b] = companyWithTurn();
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($b, (string) Rooms::sms($b, '+420777123456')->roomId);
     $retention = DB::connection(Connections::RETENTION);
 
-    expect($retention->table('assistant_turn_steps')->where('company_id', $a->id)->delete())->toBe(2)
+    expect($retention->table('assistant_turn_steps')->where('company_id', $a->id)->delete())->toBe(3)
         ->and($retention->table('assistant_turns')->where('company_id', $a->id)->delete())->toBe(1)
         ->and(Turns::all($a))->toBe([])
         ->and(Turns::all($b))->toHaveCount(1);

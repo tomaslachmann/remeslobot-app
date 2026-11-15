@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnCursor;
@@ -243,7 +244,8 @@ it('6: zákazník mezitím napsal: tah odpoví jen na to, co řekl řemeslník, 
     expect(array_column(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true), 'body'))->toBe([CardAnswers::OPTION])
         ->and($cursor())->toBe($before);
 
-    FakeModel::swap([ReplyTurns::call('Přijede ve čtvrtek.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+    // Tvrzení bez opory: model dostane chybu a skončí textem, vynucená odpověď (#1070) mimo schéma vede k záloze.
+    FakeModel::swap([ReplyTurns::call('Přijede ve čtvrtek.', [['kind' => 'relayed_terms']]), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
     Turns::run($this->company, $room);
 
     expect(Turns::all($this->company))->toHaveCount(3);

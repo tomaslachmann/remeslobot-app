@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -85,7 +86,7 @@ it('job vyprší ve frontě poprvé: bez předání zkusí jednou nový tah a te
         ->and(Turns::handoffs($a))->toBe([]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 1 && $job->delay === 0 && $job->untilInputId === $call->messageId);
 
-    $model = FakeModel::swap([Reply::withText('Ozvu se mu.')]);
+    $model = FakeModel::swap([Reply::withText('Ozvu se mu.'), ReplyTurns::forcedFails()]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse()
         ->and(Turns::all($a)[0])->state->toBe('done')->error->toBeNull()
         ->and($model->prompts())->toHaveCount(1)
@@ -123,7 +124,7 @@ it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako sk
     expect($next)->error->toBe('not_started')->after_input_id->toBe($first->messageId)->last_input_id->toBe($second->messageId)
         ->and(array_column(array_column(Turns::handoffs($a), 'payload'), 'last_input_id'))->toBe([$first->messageId, $second->messageId]);
 
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     expect(Turns::run($a, $room))->toBeFalse()
         ->and(Turns::all($a))->toHaveCount(2);
 });
@@ -135,7 +136,7 @@ it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení
     $room = (string) $first->roomId;
 
     // Job kola 1 čekal na zámek za dlouhým tahem, který vstup z prvního vypršení mezitím zodpověděl.
-    FakeModel::swap([Reply::withText('Ozvu se mu.')]);
+    FakeModel::swap([Reply::withText('Ozvu se mu.'), ReplyTurns::forcedFails()]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $second = $message('Vzkaz: a ještě kohoutek.');
     Queue::fake();
@@ -146,7 +147,7 @@ it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení
         ->and(Turns::handoffs($a))->toBe([]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 0 && $job->untilInputId === null);
 
-    $model = FakeModel::swap([Reply::withText('Kohoutek mu připomenu.')]);
+    $model = FakeModel::swap([Reply::withText('Kohoutek mu připomenu.'), ReplyTurns::forcedFails()]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     [, $next] = Turns::all($a);
 
@@ -201,7 +202,7 @@ it('když selže i úklid, poslední pojistka čeká na zámek subjektu a pak ta
 it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_failed se stopou a další vstup založí nový tah', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
-    $model = FakeModel::swap([Reply::withText('Předám to.'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails(), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts('proposals');
     Log::spy();
 
@@ -219,7 +220,8 @@ it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_f
 
     expect($runs)->toBe(AssistantTurns::HANDOFF_ATTEMPTS)
         ->and($turn)->state->toBe('failed')->error->toBe(AssistantTurns::HANDOFF_FAILED)
-        ->and($model->remaining())->toBe(1)
+        // Na další tah zbývá jeho odpověď i vynucená odpověď (#1070): obnova po selhaném vynucení model nevolá.
+        ->and($model->remaining())->toBe(2)
         ->and(Turns::handoffs($a))->toBe([]);
     Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => $context['company_id'] === $a->id && $context['turn_id'] === $turn->id);
 
@@ -234,7 +236,7 @@ it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_f
 it('na stropu tah, jehož předání vzniklo a spadla až šablona, končí důvodem zálohy, ne handoff_failed', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     app()->instance(OutboundMessages::class, new class implements OutboundMessages
     {
         public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
@@ -301,7 +303,7 @@ it('úklid bez tahu, který selže, nechá stopu i pokračování: critical s fi
 
     // Předání je informace, ne podmínka odpovědi: další job vstup zpracuje běžným tahem.
     Turns::repairInserts();
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     expect(Turns::run($a, $room))->toBeFalse()
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });

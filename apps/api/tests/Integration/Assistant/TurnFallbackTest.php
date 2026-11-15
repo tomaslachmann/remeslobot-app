@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -59,7 +60,7 @@ it('model trvale selhává: po vyčerpání pokusů skončí tah failed, řemesl
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => FIRST_HANDOFF]]);
 
     Rooms::sms($a, FALLBACK_PHONE, 'Haló?');
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     expect(Turns::run($a, $room))->toBeFalse();
     [, $next] = Turns::all($a);
@@ -71,7 +72,7 @@ it('odchozí zprávy šablonu odmítnou: tah to vezme jako výsledek, zaloguje, 
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
     RecordingOutbound::$rejectWith = 'rejected_hard_limit';
-    $model = FakeModel::swap(array_fill(0, 5, Reply::withText('Předám to.')));
+    $model = FakeModel::swap(array_merge(...array_fill(0, 5, [Reply::withText('Předám to.'), ReplyTurns::forcedFails()])));
     Log::spy();
 
     expect(Turns::run($a, $room))->toBeFalse();
@@ -160,7 +161,7 @@ it('předání pod klíčem tahu vznikne jednou; další pokus s jiným důvodem
 
 it('skončený tah databáze nedovolí změnit ani vrátit do běhu', function () {
     $a = Companies::create('Hájek instalatérství');
-    FakeModel::swap([Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($a, (string) Rooms::sms($a, FALLBACK_PHONE)->roomId);
     $update = fn (array $values) => CompanyContext::run($a->id, fn () => DB::connection(Connections::LOG)->table('assistant_turns')->update($values), Connections::LOG);
 

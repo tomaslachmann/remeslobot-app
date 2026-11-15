@@ -14,6 +14,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
@@ -76,7 +77,7 @@ function rejectedCallEntries(mixed $test): array
 /** Tah, ve kterém Bára zavolá zápis poznámky s textem `$note`. */
 function rejectedCallTurn(mixed $test, string $note, AssistantMode $mode): void
 {
-    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.')]);
+    FakeModel::swap([Reply::withToolCall('write_note', ['text' => $note], id: 'call_note'), Reply::withText('Dám vědět.'), ReplyTurns::forcedFails()]);
     Turns::run($test->firm, $test->room, $mode);
 }
 

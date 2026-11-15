@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\NoteTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
 use Tests\Support\CleanDatabase;
@@ -44,7 +45,7 @@ function toolResultsSeen(FakeModel $model): Message
 it('neplatný vstup nestrict nástroje vrátí modelu porušení schématu a nástroj se neprovede', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_bad'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_bad'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
     [$result] = toolResultsSeen($model)->content;
@@ -60,7 +61,7 @@ it('neplatný vstup nestrict nástroje vrátí modelu porušení schématu a ná
 it('platný vstup téhož nástroje projde bránou a provede se', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
-    FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'zvonit dvakrát'], id: 'call_ok'), Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'zvonit dvakrát'], id: 'call_ok'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -72,7 +73,7 @@ it('nástroj, který režim nemá, dostane se špatným vstupem „tu ho nemáš
     NoteTool::$modes = [AssistantMode::Tradesman];
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_foreign'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_foreign'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -86,7 +87,7 @@ it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než br
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     $calls = new Reply([new ToolCall('call_1', 'lookup', '{}'), new ToolCall('call_2', 'write_note', '{"text":5}')], StopReason::ToolCall);
-    $model = FakeModel::swap([$calls, Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([$calls, Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -99,7 +100,7 @@ it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazn�
     NoteTool::$personFromInput = true;
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'x', 'customer_id' => 5], id: 'call_bad'), Reply::withText('Předám to.')]);
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'x', 'customer_id' => 5], id: 'call_bad'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
     [$result] = toolResultsSeen($model)->content;
@@ -117,6 +118,7 @@ it('NUL v argumentu neprovede nástroj, tah pokračuje a volání se započítá
     $model = FakeModel::swap([
         Reply::withToolCall('write_note', $input, id: 'call_nul', usage: new Usage(inputTokens: 1000, outputTokens: 200)),
         Reply::withText('Předám to.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($company, $room);
@@ -127,7 +129,8 @@ it('NUL v argumentu neprovede nástroj, tah pokračuje a volání se započítá
     expect(Turns::all($company)[0]->state)->toBe('done')
         ->and(WriteNote::$executed)->toBe([])
         ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(4, new ToolResult('call_nul', ToolCalls::UNSAFE_INPUT, true)))
-        ->and(ModelCallRecords::all()->pluck('cost_microusd')->sort()->values()->all())->toBe([0, 200])
+        // Bez útraty je i vynucená odpověď (#1070) mimo schéma.
+        ->and(ModelCallRecords::all()->pluck('cost_microusd')->sort()->values()->all())->toBe([0, 0, 200])
         ->and($restored->inputRejected)->toBeTrue()
         ->and($restored->inputJson)->toBe('{}')
         ->and(CompanySpends::costOf($company))->toBe(200);
@@ -143,6 +146,7 @@ it('lookup s NUL se neprovede ani po obnově tahu před rozhodnutím brány', fu
     $model = FakeModel::swap([
         Reply::withToolCall('lookup', ['query' => "sta\0v"], id: 'lookup_nul'),
         Reply::withText('Předám to.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     if ($resume) {
@@ -159,7 +163,7 @@ it('lookup s NUL se neprovede ani po obnově tahu před rozhodnutím brány', fu
     Turns::run($company, $room);
 
     expect(LookupTool::$runs)->toBe([])
-        ->and($model->prompts())->toHaveCount(2)
+        ->and($model->prompts())->toHaveCount(3)
         ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(4, new ToolResult('lookup_nul', ToolCalls::UNSAFE_INPUT, true)))
         ->and(Turns::all($company)[0]->state)->toBe('done');
 })->with([

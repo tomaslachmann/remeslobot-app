@@ -9,8 +9,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -18,7 +20,10 @@ use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
+use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Memories\MemoryAudience;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
@@ -32,16 +37,22 @@ use Closure;
  *
  * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
  * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá; odpovědí na kartě schválení
- * taky (zákazník mezitím šablonu, #630) a samotným předáním (zákazník šablonu předání, #1069). Tah bez
- * odeslané odpovědi končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
- *
- * TODO(#216): model, který skončí textem bez nástroje, zatím dostane zálohu místo vynuceného volání.
+ * taky (zákazník mezitím šablonu, #630) a samotným předáním (zákazník šablonu předání, #1069). Tah, který
+ * skončí textem bez odpovědi, dostane jedno vynucené volání se schématem `reply_customer` ({@see finish()},
+ * #1070). Tah bez odeslané odpovědi končí až potom zálohou invariantu: zákazník dostane šablonu předání
+ * a řemeslník návrh předání.
  */
 final readonly class CustomerMode implements ScriptedMode
 {
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
-    public function __construct(private CustomerOutbox $outbox, private CustomerDelivery $delivery, private ReplyCustomerTool $reply, private SkipCustomerReplyTool $skip) {}
+    public function __construct(
+        private CustomerOutbox $outbox,
+        private CustomerDelivery $delivery,
+        private ReplyCustomerTool $reply,
+        private SkipCustomerReplyTool $skip,
+        private TurnJournal $journal,
+    ) {}
 
     public function name(): string
     {
@@ -164,9 +175,18 @@ final readonly class CustomerMode implements ScriptedMode
         return $this->delivery->handOver($this->actor($turn), $turn, $callKey, $outcome);
     }
 
+    /**
+     * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá
+     * model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
+     * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see forcesAnswer()}).
+     */
     public function finish(TurnEnd $end): TurnFinish
     {
-        return $this->answered($end->turn) ? TurnFinish::done() : TurnFinish::fallBack(FallbackReason::NoCustomerReply);
+        if ($this->answered($end->turn)) {
+            return TurnFinish::done();
+        }
+
+        return $this->forcesAnswer($end->turn) ? TurnFinish::answer(FallbackReason::NoCustomerReply) : TurnFinish::fallBack(FallbackReason::NoCustomerReply);
     }
 
     /**
@@ -194,6 +214,23 @@ final readonly class CustomerMode implements ScriptedMode
     }
 
     public function afterFallback(AssistantTurn $turn): void {}
+
+    /**
+     * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly
+     * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení
+     * (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím tahu: schéma odpovědi
+     * neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne tam, kam
+     * text modelu nesmí (místnost bez člověka, „mluvím jen já“): volání by zaplatilo odpověď, která neodejde.
+     * Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
+     */
+    private function forcesAnswer(AssistantTurn $turn): bool
+    {
+        return ! app(TurnSources::class)->of($turn)->followsUp()
+            && ! app(TurnHandoff::class)->exists($turn)
+            && $this->journal->steps($turn)->pendingQuestions(ReplyCustomerTool::NAME) === []
+            && CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::reachable($turn->subjectId)
+                && ! Proposal::query()->where('turn_id', $turn->id)->where('type', ApprovalType::NAME)->exists());
+    }
 
     /** Zákazník místnosti tahu; `null` = místnost bez člověka. */
     private function customer(AssistantTurn $turn): ?string

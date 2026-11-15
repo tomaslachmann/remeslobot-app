@@ -22,6 +22,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\PhoneTestMode;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
@@ -88,10 +89,10 @@ function customerMemoryModes(Company $company, string $roomId): array
     }));
 }
 
-/** Tah v režimu nad místností; vrátí prompt, jak ho dostal model. */
+/** Tah v režimu nad místností; vrátí prompt, jak ho dostal model. Zákaznický tah dostane i vynucenou odpověď (#1070). */
 function customerMemoryAsk(Company $company, string $roomId, AssistantMode $mode): Prompt
 {
-    $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
+    $model = FakeModel::swap([Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $roomId, $mode);
 
     return $model->prompts()[0];

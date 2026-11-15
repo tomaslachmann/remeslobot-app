@@ -141,13 +141,15 @@ final readonly class TurnSteps
 
     /**
      * Druhy obsahu otázek řemeslníkovi, které volání tahu zajistila mimo tah
-     * ({@see ToolOutcome::$pendingQuestion}).
+     * ({@see ToolOutcome::$pendingQuestion}); s `$toolName` jen z volání toho nástroje.
      *
      * @return list<string>
      */
-    public function pendingQuestions(): array
+    public function pendingQuestions(?string $toolName = null): array
     {
-        return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->pending_question, $this->of(TurnStepKind::ToolResult))));
+        $results = array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $toolName === null || $step->tool_name === $toolName);
+
+        return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->pending_question, $results)));
     }
 
     /**

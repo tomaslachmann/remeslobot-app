@@ -27,8 +27,10 @@ use Illuminate\Support\Str;
  * Bez `UserContext` (tah zákazníka) oporu nemá nikdy. Strana řemeslníka ({@see ForTradesman}): odpověď
  * zákazníkovi tvrzení nezná.
  *
- * Zpráva z diktátu jde vždy ke schválení (#43): třída `AlwaysConfirm`, i s povolením oblasti; tah za zákazníka
- * ji neprovede vůbec. Fráze nemá: co řemeslník řekl, Bára předá vlastními slovy.
+ * Zpráva z diktátu jde vždy ke schválení (#43). Drží to nástroj, ne tahle třída: `draft_customer_message` má třídu
+ * rizika `RaiseProposal` a nic neodkládá, odešle až schválení karty. Druhy strany řemeslníka brána u tvrzení nečte;
+ * `AlwaysConfirm` je jen pojistka, kdyby se druh dostal na stranu zákazníka. Fráze nemá: co řemeslník řekl, Bára
+ * předá vlastními slovy.
  *
  * TODO(#61): opora segmentem přepisu (`segment_id`), až hlas v rozhovoru přinese segmenty, na které tah řemeslníka
  * vidí; dnes je zná jen tah diktátu, který zprávu zákazníkovi nepíše.
@@ -67,7 +69,8 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
         // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
         $question = app(EntryDigest::class)->answers([$entry])[$entry->id]['in_reply_to']['question'] ?? null;
 
-        return ['conversation_entry_id' => $entry->id, 'said' => $said, ...(is_string($question) ? ['question' => $question] : [])];
+        // Kontrola potřebuje jen slova, ne ID záznamu.
+        return ['said' => $said, ...(is_string($question) ? ['question' => $question] : [])];
     }
 
     /** Fráze nemá: co řemeslník řekl, Bára předá vlastními slovy. */

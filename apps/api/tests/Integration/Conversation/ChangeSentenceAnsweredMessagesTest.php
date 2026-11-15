@@ -56,7 +56,7 @@ it('model dostane zprávu, na kterou změny odpovídají, i z doby před Minule;
         ->and($data['changes_total'])->toBe(1)
         ->and(array_column($data['changes'], 'author'))->toBe(['assistant'])
         ->and(array_column($data['changes'], 'text'))->toBe(['U Novákové jsi byl 28. 10.'])
-        ->and($data['tradesman_messages'])->toBe([['id' => ANSWERED_QUESTION, 'source' => 'app', 'received_at' => '2026-11-09T09:15:00+01:00', 'body' => 'Kdy jsem byl u Novákové?']]);
+        ->and($data['tradesman_messages'])->toBe([['source' => 'app', 'received_at' => '2026-11-09T09:15:00+01:00', 'body' => 'Kdy jsem byl u Novákové?']]);
 });
 
 it('všechny časy v datech věty mají jedno pásmo a tvar: zpráva, Minule i změny (#663)', function () {

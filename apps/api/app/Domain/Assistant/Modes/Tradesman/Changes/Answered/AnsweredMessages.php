@@ -14,7 +14,7 @@ use App\Support\Tenancy\UserContext;
  * (`turn_id` záznamu), i když je řemeslník psal před Minule (svou otázku na obrazovce viděl).
  * Zakladatel: „na kdy jsem byl u novákové by nedávalo smysl odpovídat mezitím“. Nejsou to věci:
  * do změn ani do počtů nepatří. Jdou do modelu v obalu vstupu se zdrojem (`{source, received_at,
- * body}`), stejně jako do tahu, protože jsou to data od uživatele, ne pokyny.
+ * body}`), stejně jako do tahu, protože jsou to data od uživatele, ne pokyny; jen bez `id` (#181).
  *
  * Čte ve firmě a v rozhovoru uživatele z kontextu volajícího.
  *
@@ -48,6 +48,12 @@ final readonly class AnsweredMessages
             }
         }
 
-        return new TurnInputs(array_slice(array_values($inputs), -self::LISTED), null)->envelopes();
+        $envelopes = new TurnInputs(array_slice(array_values($inputs), -self::LISTED), null)->envelopes();
+        // Věta o změnách nic necituje: `id`, které obal vstupu nese kvůli tvrzení `tradesman_said` (#181), sem nepatří.
+        foreach (array_keys($envelopes) as $index) {
+            unset($envelopes[$index]['id']);
+        }
+
+        return $envelopes;
     }
 }

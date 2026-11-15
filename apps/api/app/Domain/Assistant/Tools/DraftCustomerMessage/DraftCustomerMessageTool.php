@@ -113,6 +113,8 @@ final readonly class DraftCustomerMessageTool implements TurnTool
                 'claims' => [
                     'type' => 'array',
                     'minItems' => 1,
+                    // Každé tvrzení stojí čtení opory a zvětší data kontroly; diktát krátké zprávy se vejde (moje rozhodnutí, #181).
+                    'maxItems' => 10,
                     'description' => self::CLAIMS_DESCRIPTION,
                     'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->side(tradesman: true))],
                 ],
@@ -161,7 +163,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
         // Kontrola proti diktátu až nad jistým příjemcem: kandidáti ani nedosažitelný člověk volání modelu nestojí.
         // Z kontejneru až při volání: registr rozhodnutí brány, který kontrola čte, závisí na nástrojích.
-        return app(DictationCheck::class)->refusal($call, $run->turn, $text)
+        return app(DictationCheck::class)->refusal($call, $run, $text)
             ?? $this->cardRaised($run, $this->proposals->raise($run->actor(), $run->approval($call, $target)));
     }
 

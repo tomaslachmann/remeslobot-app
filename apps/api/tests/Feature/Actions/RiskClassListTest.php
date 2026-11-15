@@ -53,6 +53,7 @@ function approvedActionClasses(): array
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue' => $free,
+        'App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision' => $free,
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
         'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
         'App\Domain\Company\Actions\AcceptMembership' => $always,

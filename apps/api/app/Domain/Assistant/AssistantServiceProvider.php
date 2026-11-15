@@ -62,6 +62,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\NoSpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
+use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
@@ -129,10 +130,12 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -197,7 +200,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, RememberTool::class, ForgetMemoryTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, RememberTool::class, ForgetMemoryTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
@@ -238,7 +241,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
         $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
-        $this->app->tag([CueRecorded::class, CueUpdated::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 
     /**

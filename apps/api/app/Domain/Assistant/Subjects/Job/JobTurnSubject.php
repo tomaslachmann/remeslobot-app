@@ -4,10 +4,12 @@ namespace App\Domain\Assistant\Subjects\Job;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\CueSubjectState;
+use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatusPolicy;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -15,7 +17,7 @@ use LogicException;
  * se parťák jen zamýšlí a myšlení zatím vstupy nemá, takže tah nezačne a nic neudělá, stejně jako
  * nad místností. Složku zakázky a kam jde otázka řemeslníkovi přinese TODO(#224).
  */
-final readonly class JobTurnSubject implements CueSubjectState, TurnSubject
+final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject, TurnSubject
 {
     public const string NAME = 'job';
 
@@ -35,6 +37,11 @@ final readonly class JobTurnSubject implements CueSubjectState, TurnSubject
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function existsInCompany(string $subjectId): bool
+    {
+        return Str::isUuid($subjectId) && Job::query()->whereKey($subjectId)->exists();
     }
 
     public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null, bool $resume = false): TurnInputs

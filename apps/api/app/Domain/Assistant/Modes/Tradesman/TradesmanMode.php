@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -128,6 +129,17 @@ final readonly class TradesmanMode implements TurnMode
     public function sources(): array
     {
         return [];
+    }
+
+    /** Nový tah odpoví na nezodpovězené zprávy řemeslníka v rozhovoru. */
+    public function startsFrom(): string
+    {
+        return TurnJournal::MESSAGE;
+    }
+
+    public function queue(): string
+    {
+        return 'assistant';
     }
 
     /** Návrh z rozhovoru s řemeslníkem je na jeho pokyn. */

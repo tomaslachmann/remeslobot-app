@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
@@ -101,6 +102,15 @@ interface TurnMode extends Named
      * @return list<string>
      */
     public function sources(): array;
+
+    /**
+     * Podnět, ze kterého začíná nový tah režimu (`assistant_turns.trigger`): jméno startu v registru
+     * startů ({@see TurnStart}), který říká, s čím tah začne a jestli na další tah něco čeká (#1093).
+     */
+    public function startsFrom(): string;
+
+    /** Fronta workerů (`config/queue.php`), ve které běží joby tahů režimu. */
+    public function queue(): string;
 
     /**
      * Nejvolnější původ odchozí zprávy, který smí nést návrh založený tahem v tomto režimu

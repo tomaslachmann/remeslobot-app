@@ -8,6 +8,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -120,6 +121,16 @@ final readonly class PhoneTestMode implements ScriptedMode
     public function sources(): array
     {
         return $this->customer->sources();
+    }
+
+    public function startsFrom(): string
+    {
+        return TurnJournal::MESSAGE;
+    }
+
+    public function queue(): string
+    {
+        return 'assistant';
     }
 
     public function proposalOrigin(): InitiatedBy

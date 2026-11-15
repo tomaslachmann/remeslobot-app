@@ -18,9 +18,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Ohnisko (`Focus`) říká, kdo to je (`who`, jak to Bára o člověku nebo zakázce ví, ne řádky tabulek),
  * a kde hledat zbytek: místnost se zprávami, kapitolu zakázky, návrhy řemeslníkovi, paměť a dohody.
+ * `subject_ids` jsou všechna ID, pod kterými se o subjektu mohlo rozhodovat (spojené místnosti, #619).
  * Otevřené věci z něj čtou moduly agregátů ({@see OpenItemSource}).
  *
- * @phpstan-type Focus array{who: array<string, mixed>, person_id: string|null, job_id: string|null, room_id: string|null, proposal_subject: SubjectRef|null, memory: list<Touched>, rule_target: RuleTarget}
+ * @phpstan-type Focus array{who: array<string, mixed>, subject_ids: list<string>, person_id: string|null, job_id: string|null, room_id: string|null, proposal_subject: SubjectRef|null, memory: list<Touched>, rule_target: RuleTarget}
  */
 interface DossierSubject extends Named
 {

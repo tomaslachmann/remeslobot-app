@@ -26,9 +26,6 @@ final readonly class DossierClock
     /** Dny týdne podle ISO (1 = pondělí), jak je píše člověk. */
     private const array WEEKDAYS = [1 => 'po', 2 => 'út', 3 => 'st', 4 => 'čt', 5 => 'pá', 6 => 'so', 7 => 'ne'];
 
-    /** Zeď, kterou žádné nastavení nepřebije ({@see QuietHours}). */
-    private const string WALL = '22:00–06:00';
-
     public function __construct(private CompanyCalendar $calendar, private InitiatedLimit $limit) {}
 
     /**
@@ -46,7 +43,8 @@ final readonly class DossierClock
             'working_hours' => $this->workingHours($company, $now),
             'quiet_hours' => [
                 'you_may_write_first' => self::week(InitiationWindow::of($company)),
-                'never_write_first' => self::WALL,
+                // Zeď, kterou žádné nastavení nepřebije: mimo ni Bára sama nepíše nikdy ({@see QuietHours::wall()}).
+                'never_write_first_outside' => self::week(QuietHours::wall($company)),
             ],
             ...($roomId === null ? [] : ['written_first_today' => [
                 'sent' => $this->limit->sentOn($roomId, (string) $timezone->localDate($now)),

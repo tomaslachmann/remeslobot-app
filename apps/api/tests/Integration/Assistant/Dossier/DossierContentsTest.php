@@ -158,16 +158,22 @@ it('kroky deníku k subjektu a dřívější rozhodnutí bez vnitřku příkazů
         ->and($dossier['what_you_decided'][0])->toMatchArray(['kind' => 'revisit', 'reason' => 'waiting_for_customer', 'note' => 'Čeká na fotky.', 'look_again_at' => '2026-12-01T09:00:00+01:00']);
 });
 
-it('paměť a dohody k člověku, samostatnost zatím žádná', function () {
+it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samostatnost zatím žádná', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
     Memories::remember($a->company, 'Má psa, zvonit dvakrát.', 'person', $a->customerId);
+    expect(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe('');
     Rules::id(Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, 'Panu Novákovi sama nepiš.', ['forbids' => true]));
 
     $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
 
     expect($dossier['memory'])->toContain('Má psa, zvonit dvakrát.')
-        ->and($dossier['agreements'])->toBe([['kind' => 'never_initiate', 'sentence' => 'Panu Novákovi sama nepiš.', 'scope' => 'person']])
+        ->and($dossier)->not->toHaveKey('agreements')
+        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Panu Novákovi')
+        ->and(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe(implode("\n", [
+            'Dohody s řemeslníkem, které tu platí (řiď se jimi):',
+            '- (dohoda řemeslníka, rozsah person): „Panu Novákovi sama nepiš.“ Řiď se tím, jak to řemeslník chce.',
+        ]))
         ->and($dossier['autonomy'])->toBe([]);
 });
 
@@ -182,7 +188,7 @@ it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úspor
     $time = Dossiers::of($a->company, CueSubject::ROOM, $room)['time'];
 
     expect($time['working_hours'])->toBe(['po 08:00–16:00', 'út 08:00–16:00', 'st 08:00–16:00', 'čt 08:00–16:00', 'pá 08:00–16:00'])
-        ->and($time['quiet_hours'])->toBe(['you_may_write_first' => ['po 08:00–18:00', 'út 08:00–18:00', 'st 08:00–18:00', 'čt 08:00–18:00', 'pá 08:00–18:00'], 'never_write_first' => '22:00–06:00'])
+        ->and($time['quiet_hours'])->toBe(['you_may_write_first' => ['po 08:00–18:00', 'út 08:00–18:00', 'st 08:00–18:00', 'čt 08:00–18:00', 'pá 08:00–18:00'], 'never_write_first_outside' => ['po 06:00–22:00', 'út 06:00–22:00', 'st 06:00–22:00', 'čt 06:00–22:00', 'pá 06:00–22:00', 'so 06:00–22:00', 'ne 06:00–22:00']])
         ->and($time['written_first_today'])->toBe(['sent' => 1, 'of' => 3])
         ->and($time['company_mode'])->toBe('reduced')
         ->and($time['today'])->toBe($today);

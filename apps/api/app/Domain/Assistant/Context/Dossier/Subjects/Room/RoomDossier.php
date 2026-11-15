@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Context\Dossier\Subjects\Room;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Events\CueSubject;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
@@ -16,14 +17,14 @@ use App\Domain\Rules\RuleTarget;
 
 /**
  * Člověk přes svou místnost: kdo to je a jeho otevřené zakázky, jak je zná řemeslník (i ty, které
- * čekají na jeho kontrolu, #738). Přiřazená místnost se čte jako ta, do které patří (#619).
+ * čekají na jeho kontrolu, #738, s příznakem `under_review`). Přiřazená místnost se čte jako ta, do které patří (#619).
  *
  * TODO(#260): skupina stálý/nový, až bude výpočet skupiny. TODO(#56): oslovení (vokativ), až ho
  * člověk bude mít potvrzené.
  */
 final readonly class RoomDossier implements DossierSubject
 {
-    public function __construct(private CustomerJobs $jobs) {}
+    public function __construct(private CustomerJobs $jobs, private JobsUnderReview $reviews) {}
 
     public function name(): string
     {
@@ -45,8 +46,10 @@ final readonly class RoomDossier implements DossierSubject
                     'reply_mode' => $person->reply_mode->value,
                     'has_contact' => $person->hasContact(),
                 ],
-                'open_jobs' => $this->jobs->forTradesman()->open($person?->id),
+                'open_jobs' => $this->openJobs($person?->id),
             ],
+            // Kroky a rozhodnutí z místností, které řemeslník do této přiřadil (stejně jako návrhy, #619).
+            'subject_ids' => RoomRedirect::merged($room->id),
             'person_id' => $person?->id,
             'job_id' => null,
             'room_id' => $room->id,
@@ -54,5 +57,19 @@ final readonly class RoomDossier implements DossierSubject
             'memory' => $person === null ? [] : [new Touched(MemorySubject::Person, $person->id)],
             'rule_target' => new RuleTarget($person?->id, roles: $roles),
         ];
+    }
+
+    /**
+     * Otevřené zakázky člověka, jak je zná řemeslník; ta, která čeká na jeho kontrolu (#738), to nese,
+     * ať Bára ví, že na ni u zákazníka nenaváže.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function openJobs(?string $personId): array
+    {
+        $jobs = $this->jobs->forTradesman()->open($personId);
+        $held = $this->reviews->among(array_column($jobs, 'id'));
+
+        return array_map(fn (array $job) => [...$job, ...(in_array($job['id'], $held, true) ? ['under_review' => true] : [])], $jobs);
     }
 }

@@ -14,9 +14,11 @@ use Carbon\CarbonImmutable;
 interface DossierDecisions
 {
     /**
-     * Rozhodnutí nad subjektem od `$since`, nejvýš `$limit` nejnovějších, seřazená od nejstaršího.
+     * Rozhodnutí nad subjektem pod kterýmkoli z `$subjectIds` (spojené místnosti) od `$since`, nejvýš
+     * `$limit` nejnovějších, seřazená od nejstaršího.
      *
+     * @param  list<string>  $subjectIds
      * @return list<Decision>
      */
-    public function of(string $subjectType, string $subjectId, CarbonImmutable $since, int $limit): array;
+    public function of(string $subjectType, array $subjectIds, CarbonImmutable $since, int $limit): array;
 }

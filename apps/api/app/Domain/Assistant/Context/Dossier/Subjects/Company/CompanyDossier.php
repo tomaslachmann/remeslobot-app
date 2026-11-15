@@ -29,6 +29,7 @@ final readonly class CompanyDossier implements DossierSubject
 
         return [
             'who' => ['company_name' => $company->name],
+            'subject_ids' => [$company->id],
             'person_id' => null,
             'job_id' => null,
             'room_id' => null,

@@ -13,12 +13,13 @@ use LogicException;
  */
 final readonly class StoredDossierDecisions implements DossierDecisions
 {
-    public function of(string $subjectType, string $subjectId, CarbonImmutable $since, int $limit): array
+    public function of(string $subjectType, array $subjectIds, CarbonImmutable $since, int $limit): array
     {
         $decisions = AssistantDecision::query()
             ->where('subject_type', $subjectType)
-            ->where('subject_id', $subjectId)
-            ->where('created_at', '>=', $since)
+            ->whereIn('subject_id', $subjectIds)
+            // Okamžik s posunem pásma: Carbon bez něj by databáze vzala jako UTC.
+            ->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
             ->orderByDesc('created_at')->orderByDesc('id')
             ->limit($limit)
             ->get();

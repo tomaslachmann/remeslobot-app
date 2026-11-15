@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Context\Dossier\Subjects\Job;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Job;
 use App\Domain\Memories\MemorySubject;
@@ -21,6 +22,8 @@ use App\Domain\Rules\RuleTarget;
  */
 final readonly class JobDossier implements DossierSubject
 {
+    public function __construct(private JobsUnderReview $reviews) {}
+
     public function name(): string
     {
         return CueSubject::JOB;
@@ -34,9 +37,10 @@ final readonly class JobDossier implements DossierSubject
 
         return [
             'who' => [
-                'job_details' => CustomerJobs::facts($job),
+                'job_details' => [...CustomerJobs::facts($job), ...($this->reviews->among([$job->id]) === [] ? [] : ['under_review' => true])],
                 'customer_name' => $customer?->display_name,
             ],
+            'subject_ids' => [$job->id],
             'person_id' => $job->customer_person_id,
             'job_id' => $job->id,
             'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),

@@ -87,8 +87,11 @@ final readonly class QuietHours
         return $validUntil !== null && $validUntil < $opensAt ? $validUntil : $opensAt;
     }
 
-    /** Kdy zahajovaná zpráva mimo zeď smí odejít: denně 06:00–22:00 času firmy, i ve svátek. */
-    private static function wall(Company $company): WorkingHours
+    /**
+     * Kdy zahajovaná zpráva mimo zeď smí odejít: denně 06:00–22:00 času firmy, i ve svátek. Jediné
+     * místo zdi; složka myšlení (#225) ji jen ukazuje.
+     */
+    public static function wall(Company $company): WorkingHours
     {
         return WorkingHours::fromArray($company->timezone, array_fill(1, 7, [['06:00', '22:00']]));
     }

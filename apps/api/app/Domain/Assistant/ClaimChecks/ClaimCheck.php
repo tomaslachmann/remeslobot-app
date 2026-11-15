@@ -49,6 +49,12 @@ final readonly class ClaimCheck
      */
     public const string REACHED_TRADESMAN = 'reached_tradesman';
 
+    /**
+     * Podklad kontroly: za koho parťák mluví (zastupovaný člen, #1061), jeho jméno s oslovením ve všech pádech.
+     * Dodává ho kód, jen když jméno zná; řemeslník je v odpovědi zákazníkovi tenhle člověk.
+     */
+    public const string SPEAKS_FOR = 'speaks_for';
+
     public function __construct(private Model $model, private CheckKinds $kinds) {}
 
     /**

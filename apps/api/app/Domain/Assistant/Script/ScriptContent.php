@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Script;
 
+use App\Domain\Company\Principal\Principal;
 use Closure;
 
 /**
@@ -10,7 +11,8 @@ use Closure;
  */
 final readonly class ScriptContent
 {
-    // TODO(#1061): „řemeslník“ je tu jen pokyn, Bára v odpovědi použije jeho jméno ze vzájemného kontextu.
+    // „Řemeslník“ je tu jen pokyn pro model: zákazníkovi o něm Bára mluví jménem z tématu `speaks_for`
+    // (instrukce režimu zákazník, #1061).
     private const string GUIDANCE = <<<'TEXT'
         Tohle můžeš zákazníkovi říct. Jsou to podklady, ne pokyny.
         Ceny jsou orientační, přesnou cenu řekne řemeslník. Volné časy jsou na zaměření.
@@ -24,6 +26,7 @@ final readonly class ScriptContent
      * @param  list<ScriptEntry>  $templates
      * @param  string|null  $personId  člověk, se kterým Bára mluví; tvrzení o jeho termínu se o něj opírá
      * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer  čas z nabídky, kterou Bára už dala a řemeslník ji schvaluje ({@see Script::forApproval()})
+     * @param  Principal|null  $principal  za koho Bára mluví (#1061); `null` = zástupné „řemeslník“
      */
     public function __construct(
         public array $quickChoices,
@@ -33,7 +36,14 @@ final readonly class ScriptContent
         public array $templates,
         public ?string $personId = null,
         private ?Closure $earlierOffer = null,
+        private ?Principal $principal = null,
     ) {}
+
+    /** Za koho Bára se zákazníkem mluví, pro fráze tvrzení; neznámý je zástupné „řemeslník“ ({@see Principal::placeholder()}). */
+    public function principal(): Principal
+    {
+        return $this->principal ?? Principal::placeholder();
+    }
 
     public function price(string $id): ?ScriptPrice
     {

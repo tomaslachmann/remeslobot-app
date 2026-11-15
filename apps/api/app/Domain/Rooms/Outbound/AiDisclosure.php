@@ -3,13 +3,14 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\People\Names\NameCase;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Oznámení AI (ADR 0033, návrh §6.1): první zpráva parťáka v kanálu místnosti říká, že píše AI
- * asistent nebo asistentka řemeslníka, jménem z persony. Kdy ho zpráva nese, rozhoduje
+ * asistent nebo asistentka zastupovaného člena („pana Hájka“, #1061), jménem z persony. Kdy ho zpráva nese, rozhoduje
  * převzetí odchozí zprávy k odeslání ({@see Actions\ClaimMessage}) pro všechny zprávy parťáka
  * podle pravidla tady; podle téhož pravidla se Bára před odpovědí dozví, že jí představení
  * začne ({@see CustomerOutbox::openingDisclosure()}, #720).
@@ -21,9 +22,11 @@ final class AiDisclosure
 
     public static function text(AssistantPersona $persona): string
     {
+        $of = $persona->principal()->in(NameCase::Genitive);
+
         return $persona->gender->pick(
-            self::GREETING.", jsem {$persona->name}, AI asistentka řemeslníka.",
-            self::GREETING.", jsem {$persona->name}, AI asistent řemeslníka.",
+            self::GREETING.", jsem {$persona->name}, AI asistentka {$of}.",
+            self::GREETING.", jsem {$persona->name}, AI asistent {$of}.",
         );
     }
 

@@ -10,7 +10,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
-use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -148,7 +148,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             // Místnost je zamčená: vrácení přiřazení podle ní pozná, komu zpráva odešla (#479).
             'dispatched_room_id' => $message->room_id,
             ...($disclose ? [
-                'body' => AiDisclosure::text(app(AssistantPersonas::class)->of($message->company_id))." {$message->body}",
+                // Za koho Bára mluví, stejně jako v textu zprávy (#1061).
+                'body' => AiDisclosure::text(app(CustomerPersonas::class)->of($message->company_id))." {$message->body}",
                 'ai_disclosure' => true,
             ] : []),
             ...($greet ? ['body' => AiDisclosure::GREETING.". {$message->body}"] : []),

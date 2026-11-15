@@ -502,9 +502,14 @@ _Avoid_: magic link (v UI), token
 ## Parťák
 
 **Parťák**:
-AI, která za řemeslníka mluví se zákazníky a vede jeho administrativu. Jméno jí dává řemeslník. Zákazníkům se vždy představí jako asistent nebo asistentka řemeslníka a řekne, že je AI. Zákazníkům vyká, řemeslníkovi tyká, pokud si v seznámení nezvolí vykání (mock `docs/design/bara/Remeslobot - Bára.dc.html:2050, 2066`). O sobě mluví v rodě, který má v nastavení asistenta.
+AI, která za řemeslníka mluví se zákazníky a vede jeho administrativu. Jméno jí dává řemeslník. Zákazníkům se vždy představí jako asistent nebo asistentka zastupovaného člena („asistentka pana Hájka“) a řekne, že je AI. Zákazníkům vyká, řemeslníkovi tyká, pokud si v seznámení nezvolí vykání (mock `docs/design/bara/Remeslobot - Bára.dc.html:2050, 2066`). O sobě mluví v rodě, který má v nastavení asistenta.
 _Kód_: Assistant
 _Avoid_: bot, chatbot, agent, AI, Bára (to je jen výchozí jméno)
+
+**Zastupovaný člen**:
+Člen firmy, za kterého parťák mluví se zákazníkem: přiřazený k místnosti nebo zakázce, a když nikdo, vlastník firmy (rozhodnutí zakladatele 14. 11. 2026, #1061). Dokud přiřazení není (#596), je to vždy vlastník. Parťák o něm zákazníkovi mluví jménem s oslovením („zeptám se pana Hájka“, „Tohle vám řekne paní Hájková sama“), ne slovem „řemeslník“. Oslovení vybere rod účtu, tvary jména jsou od modelu nebo z Nastavení. Dokud účet rod nebo tvary jména nemá, parťák jméno nevymýšlí a mluví o řemeslníkovi jako dřív.
+_Kód_: Principal
+_Avoid_: řemeslník (v textech pro zákazníka), majitel
 
 **Návrh**:
 Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho ze tří typů: oznámení (jen informace), otázka (potřebuje odpověď), nebo schválení (potřebuje souhlas, typicky peníze nebo něco pro zákazníka). Návrh odpovědi zákazníkovi není zpráva; zprávou se stane až po schválení. Když dva telefony odpoví zároveň, platí první odpověď a druhý dostane „už vyřízeno“.

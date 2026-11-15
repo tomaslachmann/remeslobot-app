@@ -6,7 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Recipient;
@@ -35,8 +35,9 @@ use LogicException;
  *
  * Oznámení AI tu nerozhoduje: přidá ho odchozí zpráva až při převzetí k odeslání, podle zpráv,
  * které zákazníkovi v kanálu opravdu odešly (ADR 0033). Zpráva z hranice proto nezávisí na
- * stavu dřívějších zpráv a opakované předání po pádu složí stejnou zprávu (stejný klíč, stejný
- * obsah), i když řemeslník mezitím něco vrátil.
+ * stavu dřívějších zpráv a opakované předání po pádu jde pod stejným klíčem, i když řemeslník mezitím
+ * něco vrátil. Text šablony ale skládá persona a zastupovaný člen (tvary jména, #1061), takže se mezi
+ * pokusy smí změnit: šablonu pod klíčem, pod kterým už zpráva je, proto znovu neposílá režim zákazník.
  *
  * Když není kam odpovědět (vstup zmizel, místnost nemá příchozí zprávu), vrátí odmítnutí
  * {@see RefuseOutbound} s kódem, ne výjimku: exekutor návrhů je jeden konzument pro všechny
@@ -47,7 +48,7 @@ final readonly class CustomerOutbox
     public function __construct(
         private Container $container,
         private RoomTimeline $timeline,
-        private AssistantPersonas $personas,
+        private CustomerPersonas $personas,
         private Channels $channels,
         private Transports $transports,
         private Actions $actions,

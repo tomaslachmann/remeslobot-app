@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptEntry;
@@ -8,6 +10,9 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
 use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Company\Company;
+use App\Domain\Users\Actions\RecordAccountGender;
+use App\Models\User;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use Tests\Support\Actions\RunStatement;
@@ -16,6 +21,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
+use Tests\Support\Users\NamedMembers;
 
 /*
  * Scénář přes port `Script` (#28): to, co dostane model, a vyhledání podle `id`, kterým #214 ověří
@@ -284,6 +290,43 @@ it('rychlé volby doslova z návrhu; v hovoru bez „Radši zavolám“', functi
 
     expect(customerScript($company)->quickChoices)->toBe([...$choices, 'Radši zavolám'])
         ->and(customerScript($company, channel: 'phone')->quickChoices)->toBe($choices);
+});
+
+/** Pan Hájek ve všech pádech s oslovením, jak ho model dostane ve scénáři (#1061). */
+const HAJEK_SPEAKS_FOR = ['name' => 'pan Hájek', 'genitive' => 'pana Hájka', 'dative' => 'panu Hájkovi', 'accusative' => 'pana Hájka', 'instrumental' => 'panem Hájkem'];
+
+/** Řemeslník scény dostane rod a tvary jména, jako by je doplnil model (#1060). */
+function namedWorker(Appointments $scene): void
+{
+    $name = (string) UserContext::run($scene->workerId, fn () => User::query()->whereKey($scene->workerId)->value('name'));
+    $actions = app(Actions::class);
+    expect($actions->run(Actor::user($scene->workerId), new RecordAccountGender('male', $name))->data['recorded'] ?? null)->toBeTrue();
+    NamedMembers::correct(UserContext::run($scene->workerId, fn () => User::query()->findOrFail($scene->workerId)), NamedMembers::HAJEK);
+}
+
+it('za pana Hájka (#1061): volba, téma speaks_for, předání i návrat jeho jménem', function () {
+    $scene = Appointments::scene();
+    absentWorker(absence('2026-11-09', '2026-11-13'));
+    namedWorker($scene);
+
+    $script = customerScript($scene->company, $scene->customerId);
+
+    expect($script->quickChoices)->toBe(['Mám problém, potřebuju opravu', 'Chci nabídku na větší práci', 'Kdy má pan Hájek čas', 'Radši zavolám'])
+        ->and($script->topic('speaks_for')?->content)->toBe(HAJEK_SPEAKS_FOR)
+        ->and($script->topic('return_date')?->content['text'])->toBe('Pan Hájek je pryč, zpátky bude: pátek 13. 11.')
+        ->and($script->template('handoff')?->content)->toBe(['text' => 'Tohle vám řekne pan Hájek sám, napíšu mu to.'])
+        // Že mluví za něj, je opora jako ostatní témata bez data.
+        ->and((new InfoClaim)->support(['topic_id' => 'speaks_for'], $script))->toBe(['id' => 'speaks_for', ...HAJEK_SPEAKS_FOR])
+        ->and($script->promptText())->toContain('"id":"speaks_for","name":"pan Hájek","genitive":"pana Hájka","dative":"panu Hájkovi","accusative":"pana Hájka","instrumental":"panem Hájkem"');
+});
+
+it('bez tvarů jména téma speaks_for chybí a jméno se nevymýšlí', function () {
+    $scene = Appointments::scene();
+
+    $script = customerScript($scene->company, $scene->customerId);
+
+    expect($script->topic('speaks_for'))->toBeNull()
+        ->and($script->quickChoices)->toContain('Kdy má řemeslník čas');
 });
 
 it('neznámé ID ve scénáři nic nenajde', function () {

@@ -50,7 +50,7 @@ use App\Support\Tenancy\CompanyContext;
  * nástroje vede k tomu, aby po doptání poslala adresu znovu celou: stejný text se stejnou
  * nabídkou nic nemění a návrhy vrátí, text s upřesněním zákazníka je nové uložení s novou nabídkou.
  * Samotné upřesnění by adresu přepsalo (recenze #883, S1).
- * TODO(#887): evaly zatím geocoding od skutečného poskytovatele neodstřihnou.
+ * Evaly po dobu sady geocoding od skutečného poskytovatele odstřihnou (#887, `Evals\Running\Isolation`).
  */
 final readonly class SaveJobAddressTool implements OpensEnquiry
 {

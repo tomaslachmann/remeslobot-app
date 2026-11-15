@@ -11,7 +11,6 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionReason;
-use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionToolOutcome;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
@@ -30,6 +29,8 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Rooms;
 
 /*
@@ -50,11 +51,11 @@ function watcherTurn(Company $company, string $roomId): AssistantTurn
 }
 
 /** Volání nástroje `$tool` s `$input` v tahu `$turn` za firmu `$as`. */
-function callDecision(object $tool, array $input, AssistantTurn $turn, ?Company $as = null, ?string $key = null): ToolOutcome
+function callDecision(object $tool, array $input, AssistantTurn $turn, ?string $key = null): ToolOutcome
 {
     $call = new ToolCall('call_decision', $tool->name(), json_encode($input, JSON_THROW_ON_ERROR));
 
-    return $tool->run($call, new ToolRun($turn, $key ?? "turn:{$turn->id}:1:0", Actor::assistant($as?->id ?? $turn->companyId)));
+    return $tool->run($call, new ToolRun($turn, $key ?? "turn:{$turn->id}:1:0", Actor::assistant($turn->companyId)));
 }
 
 /** @return list<AssistantDecision> */
@@ -127,25 +128,50 @@ it('stay_silent(waiting_for_customer): rozhodnutí silent, žádný podnět, ž�
         ])
         ->and((string) $decisions[0]->local_date)->toStartWith('2026-11-09')
         ->and(revisitCuesOf($a))->toBe([])
+        // TODO(#1094): s `finish()` ověřit „žádný krok v deníku“ na skutečném tahu; nástroj volaný přímo žádné kroky nezapisuje, takže to dnes platí triviálně.
         ->and(CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->count()))->toBe(0)
         ->and(CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('direction', 'outbound')->count()))->toBe(0);
 });
 
-it('revisit_at nad subjektem jiné firmy: odmítnuto, rozhodnutí ani podnět nevzniknou v žádné z firem', function () {
+/** Subjekt druhu `$type` firmy `$company`: místnost, zakázka, nebo firma sama. */
+function subjectOf(string $type, Company $company): string
+{
+    return match ($type) {
+        'room' => (string) Rooms::sms($company, '+420777123456')->roomId,
+        'job' => Jobs::create($company, People::create($company, 'Petr Svoboda', '+420602333444'), 'Koupelna Svoboda'),
+        'company' => $company->id,
+    };
+}
+
+it('revisit_at i stay_silent nad subjektem jiné firmy: odmítnuto, rozhodnutí ani podnět nevzniknou v žádné z firem', function (string $type) {
     [$a, $b] = Companies::two();
-    $roomOfA = (string) Rooms::sms($a, '+420777123456')->roomId;
-    $forged = watcherTurn($b, $roomOfA);
+    $subjectOfA = subjectOf($type, $a);
+    $turn = fn () => new AssistantTurn((string) Str::uuid7(), $b->id, AssistantMode::Watcher, $type, $subjectOfA, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
 
-    $outcome = callDecision(app(RevisitAtTool::class), ['when' => '2026-11-10T09:00:00+01:00', 'reason' => 'other'], $forged);
-    $silent = callDecision(app(StaySilentTool::class), ['reason' => 'other'], watcherTurn($b, $roomOfA));
+    $revisit = callDecision(app(RevisitAtTool::class), ['when' => '2026-11-10T09:00:00+01:00', 'reason' => 'other'], $turn());
+    $silent = callDecision(app(StaySilentTool::class), ['reason' => 'other'], $turn());
 
-    expect($outcome->isError)->toBeTrue()
+    expect($revisit->isError)->toBeTrue()
         ->and($silent->isError)->toBeTrue()
         ->and(decisionsOf($a))->toBe([])
         ->and(decisionsOf($b))->toBe([])
         ->and(revisitCuesOf($a))->toBe([])
         ->and(revisitCuesOf($b))->toBe([]);
-});
+})->with(['room', 'job', 'company']);
+
+it('nástroje rozhodnutí nad subjektem vlastní firmy projdou, nad neexistujícím ID subjektu jsou odmítnuté', function (string $type) {
+    $a = Companies::create('Hájek podlahy');
+    $own = subjectOf($type, $a);
+    $turn = fn (string $subjectId) => new AssistantTurn((string) Str::uuid7(), $a->id, AssistantMode::Watcher, $type, $subjectId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+
+    $missing = callDecision(app(StaySilentTool::class), ['reason' => 'other'], $turn((string) Str::uuid7()));
+    $found = callDecision(app(StaySilentTool::class), ['reason' => 'other'], $turn($own));
+
+    expect($missing->isError)->toBeTrue()
+        ->and($found->isError)->toBeFalse()
+        ->and(decisionsOf($a))->toHaveCount(1)
+        ->and(decisionsOf($a)[0]->subject_id)->toBe($own);
+})->with(['room', 'job', 'company']);
 
 it('tah má nejvýš jedno rozhodnutí: druhé volání nic nezapíše a nezaloží druhý podnět', function () {
     $a = Companies::create('Hájek podlahy');
@@ -154,14 +180,14 @@ it('tah má nejvýš jedno rozhodnutí: druhé volání nic nezapíše a nezalo�
     callDecision(app(StaySilentTool::class), ['reason' => 'nothing_new'], $turn);
     $second = callDecision(app(RevisitAtTool::class), ['when' => '2026-11-10T09:00:00+01:00', 'reason' => 'other'], $turn, key: "turn:{$turn->id}:2:0");
 
-    expect($second->text)->toBe(DecisionToolOutcome::ALREADY_DECIDED)
+    expect($second->text)->toBe(StaySilentTool::ALREADY_DECIDED)
         ->and($second->endsTurn)->toBeTrue()
         ->and(decisionsOf($a))->toHaveCount(1)
         ->and(decisionsOf($a)[0]->kind)->toBe(DecisionKind::Silent)
         ->and(revisitCuesOf($a))->toBe([]);
 });
 
-it('revisit_at s časem, který nejde přečíst nebo už byl: chyba pro model a nic se nezapíše', function (mixed $when) {
+it('revisit_at s časem, který nejde přečíst: chyba pro model a nic se nezapíše', function (mixed $when) {
     $a = Companies::create('Hájek podlahy');
     $turn = watcherTurn($a, (string) Rooms::sms($a, '+420777123456')->roomId);
 
@@ -172,7 +198,6 @@ it('revisit_at s časem, který nejde přečíst nebo už byl: chyba pro model a
         ->and(decisionsOf($a))->toBe([])
         ->and(revisitCuesOf($a))->toBe([]);
 })->with([
-    'minulost' => '2026-11-09T09:00:00+01:00',
     'bez posunu pásma' => '2026-11-10T09:00:00',
     'slovy' => 'zítra v devět',
     'ne řetězec' => 123,
@@ -226,4 +251,40 @@ it('akce RecordDecision: revisit bez času a čas u silent jsou odmítnuté', fu
     expect($noTime->ok())->toBeFalse()
         ->and($withTime->ok())->toBeFalse()
         ->and(decisionsOf($a))->toBe([]);
+});
+
+it('revisit_at: čas od 5 minut do 90 dní od teď projde, mimo meze je chyba s radou a nic se nezapíše', function (string $when, bool $accepted) {
+    $a = Companies::create('Hájek podlahy');
+    $turn = watcherTurn($a, (string) Rooms::sms($a, '+420777123456')->roomId);
+
+    $outcome = callDecision(app(RevisitAtTool::class), ['when' => $when, 'reason' => 'other'], $turn);
+
+    expect($outcome->isError)->toBe(! $accepted)
+        ->and(decisionsOf($a))->toHaveCount($accepted ? 1 : 0)
+        ->and(revisitCuesOf($a))->toHaveCount($accepted ? 1 : 0);
+    if (! $accepted) {
+        expect($outcome->text)->not->toBe(RevisitAtTool::BAD_TIME)->toContain('Čas „when“');
+    }
+})->with([
+    'minulost' => ['2026-11-09T09:00:00+01:00', false],
+    'za 4 minuty 59 sekund' => ['2026-11-09T10:04:59+01:00', false],
+    'za přesně 5 minut' => ['2026-11-09T10:05:00+01:00', true],
+    'za přesně 90 dní' => ['2027-02-07T10:00:00+01:00', true],
+    'za 90 dní a sekundu' => ['2027-02-07T10:00:01+01:00', false],
+    'rok 9999' => ['9999-01-01T09:00:00+01:00', false],
+]);
+
+it('stay_silent obnovený po půlnoci pod stejným klíčem vrátí uložený výsledek, ne konflikt klíče', function () {
+    $a = Companies::create('Hájek podlahy');
+    $turn = watcherTurn($a, (string) Rooms::sms($a, '+420777123456')->roomId);
+    $this->travelTo(Appointments::at('2026-11-09 23:59'));
+
+    callDecision(app(StaySilentTool::class), ['reason' => 'nothing_new'], $turn);
+    $this->travelTo(Appointments::at('2026-11-10 00:01'));
+    $again = callDecision(app(StaySilentTool::class), ['reason' => 'nothing_new'], $turn);
+
+    expect($again->isError)->toBeFalse()
+        ->and($again->text)->toBe(StaySilentTool::SILENT)
+        ->and(decisionsOf($a))->toHaveCount(1)
+        ->and((string) decisionsOf($a)[0]->local_date)->toStartWith('2026-11-09');
 });

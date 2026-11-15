@@ -23,6 +23,9 @@ use Illuminate\Support\Str;
  *
  * Subjekt musí patřit firmě aktéra, jinak je příkaz odmítnutý a nezapíše se ani rozhodnutí, ani
  * podnět (`RecordCue` samo subjekt neověřuje, review #501).
+ *
+ * `turn_id` akce neověřuje: spoléhá na volajícího (nástroj ho bere z `ToolRun`). TODO(#1094): `finish()` tah čte,
+ * ověří, že existuje ve firmě a patří subjektu.
  */
 final readonly class RecordDecision implements Action, Free
 {

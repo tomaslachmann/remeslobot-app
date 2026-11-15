@@ -2,34 +2,30 @@
 
 namespace App\Domain\Assistant\Tools\RevisitAt;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
+use App\Domain\Assistant\Modes\Watcher\Decisions\DecidesTurn;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionReason;
-use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionToolOutcome;
-use App\Domain\Assistant\Subjects\TurnClock;
-use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
-use Throwable;
+use App\Support\Time\IsoTimeRange;
 
 /**
  * Hlídač se k věci vrátí později (CONTEXT: Rozhodnutí; #1092, ADR 0044): `revisit_at(when, reason)`
  * zapíše rozhodnutí `revisit` a založí podnět `revisit` s časem `when`, nad subjektem tahu. Kdy se
- * vrátit, posoudí Bára; kód čte jen strukturovaný čas (ISO 8601 s posunem pásma firmy), nikdy
- * slova. Čas musí být v budoucnosti. Subjekt je vždy ten tahu, argument ho nemění, a akce navíc
- * ověří, že patří téže firmě ({@see RecordDecision}).
+ * vrátit, posoudí Bára; kód čte jen strukturovaný čas ({@see IsoTimeRange::instant()}), nikdy slova.
+ * Čas musí být od `assistant.revisit.min_minutes` do `assistant.revisit.max_days` od teď (rozhodnutí
+ * orchestrátora 15. 11. 2026): bližší by tah zacyklil, vzdálenější by podnět nechal viset. Subjekt je
+ * vždy ten tahu a akce navíc ověří, že patří téže firmě ({@see RecordDecision}).
  */
 final readonly class RevisitAtTool implements TurnTool
 {
+    use DecidesTurn;
+
     public const string NAME = 'revisit_at';
 
     private const string DESCRIPTION = 'Zavolej, když se teď nikomu ozývat nemáš, ale má smysl se k věci vrátit později '
@@ -37,7 +33,7 @@ final readonly class RevisitAtTool implements TurnTool
 
     public const string RECORDED = 'Zapsáno, k věci se v zadaný čas vrátíš. Nic dalšího nedělej.';
 
-    public const string BAD_TIME = 'Čas „when“ nejde přečíst nebo už byl. Pošli budoucí okamžik ve formátu ISO 8601 s posunem pásma firmy (například 2026-11-10T09:00:00+01:00).';
+    public const string BAD_TIME = 'Čas „when“ nejde přečíst. Pošli budoucí okamžik ve formátu ISO 8601 s posunem pásma firmy (například 2026-11-10T09:00:00+01:00).';
 
     public function name(): string
     {
@@ -47,65 +43,45 @@ final readonly class RevisitAtTool implements TurnTool
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
-            'when' => ['type' => 'string', 'description' => 'Kdy se k věci vrátit: budoucí okamžik v ISO 8601 s posunem pásma firmy, například 2026-11-10T09:00:00+01:00.'],
-            'reason' => ['type' => 'string', 'enum' => DecisionReason::choosable(), 'description' => 'Proč se teď neozýváš: nothing_new, already_handled, waiting_for_customer, waiting_for_tradesman, outside_hours, agreement_forbids, other.'],
+            'when' => ['type' => 'string', 'description' => 'Kdy se k věci vrátit: okamžik v ISO 8601 s posunem pásma firmy, například 2026-11-10T09:00:00+01:00. Nejdřív za '.self::minMinutes().' minut, nejpozději za '.self::maxDays().' dní od teď.'],
+            'reason' => DecisionReason::schemaProperty(),
         ]), StrictSchema::JSON_FLAGS));
-    }
-
-    public function riskType(): string
-    {
-        return RecordDecision::class;
-    }
-
-    public function person(ToolCall $call, AssistantTurn $turn): ?string
-    {
-        return null;
-    }
-
-    public function defer(ToolCall $call, ToolRun $run): ?Deferral
-    {
-        return null;
-    }
-
-    public function modes(): array
-    {
-        return [AssistantMode::Watcher];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // Obnovené volání vezme uložený výsledek dřív, než čas znovu posoudí: mezitím mohl uplynout.
-        $earlier = app(Actions::class)->completed($run->actor(), RecordDecision::class, $run->idempotencyKey);
-        if ($earlier !== null) {
-            return DecisionToolOutcome::of($earlier, self::RECORDED);
-        }
-        $when = self::when($call->input['when'] ?? null);
+        // Obnova vezme uložený výsledek dřív, než čas znovu posoudí: mezitím mohl uplynout.
+        return $this->earlier($run) ?? $this->revisit($call, $run);
+    }
+
+    private function revisit(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        $when = IsoTimeRange::instant($call->input['when'] ?? null);
         if ($when === null) {
             return ToolOutcome::error(self::BAD_TIME);
         }
-        $localDate = CompanyContext::run($run->turn->companyId, fn (): string => $when->setTimezone(TurnClock::timezone()->name)->toDateString());
-        $result = app(Actions::class)->run($run->actor(), new RecordDecision(
-            $run->turn->id, $run->turn->subjectType, $run->turn->subjectId, DecisionKind::Revisit,
-            DecisionReason::fromModel($call->input['reason'] ?? null),
-            $localDate,
-            $when->toIso8601ZuluString('microsecond'),
-        ), $run->idempotencyKey);
+        if ($when < now()->addMinutes(self::minMinutes())) {
+            return ToolOutcome::error('Čas „when“ je příliš brzy nebo už byl. Vrať se nejdřív za '.self::minMinutes().' minut od teď; k tomu, co se děje hned, se nevracej, jen o tom rozhodni teď.');
+        }
+        if ($when > now()->addDays(self::maxDays())) {
+            return ToolOutcome::error('Čas „when“ je příliš daleko. Vrať se nejpozději za '.self::maxDays().' dní od teď; na později se zatím nevracej, mlč přes stay_silent.');
+        }
 
-        return DecisionToolOutcome::of($result, self::RECORDED);
+        return $this->decide($call, $run, DecisionKind::Revisit, $when);
     }
 
-    /** Budoucí okamžik, nebo `null`. Čas s posunem pásma je strukturovaný údaj, ne čeština. */
-    private static function when(mixed $value): ?CarbonImmutable
+    private function recorded(): string
     {
-        if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/', $value) !== 1) {
-            return null;
-        }
-        try {
-            $when = CarbonImmutable::parse($value);
-        } catch (Throwable) {
-            return null;
-        }
+        return self::RECORDED;
+    }
 
-        return $when->isFuture() ? $when : null;
+    private static function minMinutes(): int
+    {
+        return config()->integer('assistant.revisit.min_minutes');
+    }
+
+    private static function maxDays(): int
+    {
+        return config()->integer('assistant.revisit.max_days');
     }
 }

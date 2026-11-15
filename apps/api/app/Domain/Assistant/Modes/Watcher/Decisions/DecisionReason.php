@@ -33,4 +33,14 @@ enum DecisionReason: string
     {
         return is_string($value) && in_array($value, self::choosable(), true) ? self::from($value) : self::Other;
     }
+
+    /**
+     * Pole `reason` ve schématu nástroje rozhodnutí: enum i popis z jednoho místa, ať se nerozejdou.
+     *
+     * @return array{type: 'string', enum: list<string>, description: string}
+     */
+    public static function schemaProperty(): array
+    {
+        return ['type' => 'string', 'enum' => self::choosable(), 'description' => 'Proč se teď neozýváš: '.implode(', ', self::choosable()).'.'];
+    }
 }

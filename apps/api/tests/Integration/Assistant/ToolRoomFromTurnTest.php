@@ -73,12 +73,15 @@ const TOOL_ARGUMENTS = [
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
+    // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
+    'revisit_at' => ['reason', 'when'],
     'save_customer_contact' => ['email', 'name', 'phone'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
+    'stay_silent' => ['reason'],
     'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],

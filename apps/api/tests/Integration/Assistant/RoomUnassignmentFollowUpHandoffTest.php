@@ -22,7 +22,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Rooms;
 
 /*
- * Triáž #792 (chyba potvrzena, neopravuje se v #794): navazující tah nad Janinou vlastní zprávou běží ve chvíli, kdy se vrátí Petrovo přiřazení.
+ * #792: navazující tah nad Janinou vlastní zprávou běží ve chvíli, kdy se vrátí Petrovo přiřazení.
  * Petrovu zprávu ten tah nevzal, takže řemeslník u Petra nemá dostat předání „zákazník se nic nedozvěděl“.
  */
 uses(CleanDatabase::class);
@@ -37,7 +37,7 @@ beforeEach(function () {
     app(EventConsumers::class)->run();
 });
 
-it('navazující tah nad Janinou zprávou při vrácení Petra nezaloží předání do Petrovy místnosti (TODO(#792): dnes předání vznikne)', function () {
+it('navazující tah nad Janinou zprávou při vrácení Petra nezaloží předání do Petrovy místnosti', function () {
     $company = $this->scene->company;
     $jana = FollowUpTurns::room($company, '+420731000111');
     $handoff = FollowUpTurns::handoff($company, $jana);
@@ -59,4 +59,4 @@ it('navazující tah nad Janinou zprávou při vrácení Petra nezaloží před�
 
     $subjects = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->where('idempotency_key', 'like', '%:handoff:last-resort')->pluck('subject_id')->all());
     expect($subjects)->not->toContain($petr->roomId);
-})->todo();
+});

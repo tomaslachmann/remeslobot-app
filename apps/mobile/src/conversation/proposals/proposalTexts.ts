@@ -50,6 +50,13 @@ export const proposalTexts = {
     propose: 'Jiný čas',
     decline: 'Odmítnout',
   },
+  /** Jiný čas podržení, který navrhla Bára (#1073); věta a popisky jsou volby agenta, celé UX patří do fáze 17. */
+  appointmentTime: {
+    sentence: 'Místo podrženého času navrhuju zákazníkovi jiný. Potvrdíš ho, nebo napíšeš jiný?',
+    title: 'Jiný čas',
+    held: 'Teď podrženo:',
+    confirm: 'Potvrdit',
+  },
   appointmentCollision: {
     sentence: {
       appointment_collision: ungendered('Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'),

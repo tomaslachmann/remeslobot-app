@@ -13,6 +13,7 @@ use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\CollisionGuard;
+use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentAccess;
@@ -34,9 +35,13 @@ use App\Support\Time\TimeRange;
  * jak ho vybrat podle dojezdu a ostatních zakázek, řeší {@see AlternativeSlots} (TODO(#143)).
  * Čas, který se kryje s jiným čekajícím termínem pracovníka (podržení i nabídka řemeslníka), parťák
  * nenabídne ({@see CollisionGuard}, `collides_with_hold`): srážku rozhodne řemeslník (review #348, kolo 3).
+ * S `$clearOfPending` neprojde ani řemeslníkovi (`collides_with_pending`): čas z karty „Jiný čas“ potvrdil,
+ * aniž srážku viděl, a po přesunu ji už nic nezachytí (#1073, review #1081, kolo 2, L1).
  */
 final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {
+    public const string COLLIDES = 'Ten čas mezitím drží jiný čekající termín řemeslníka, podržení zůstalo na původním čase. Navrhni řemeslníkovi jiný čas.';
+
     /**
      * @param  list<TimeRange>  $during
      */
@@ -44,6 +49,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         public string $appointmentId,
         public array $during,
         public ?int $expectedVersion = null,
+        public bool $clearOfPending = false,
     ) {}
 
     public function customerId(): string
@@ -59,12 +65,12 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
-        $except = array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id]));
-        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $this->during, $except);
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $this->during, $appointment->ownTimeIds());
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);
             app(CollisionGuard::class)->require($party, $appointment);
+            $this->requireClear($appointment);
 
             return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];
         }
@@ -77,6 +83,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         // za řemeslníka, takže přesun čeká na zákazníka (review #348, kolo 2, B1).
         [$replacement] = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $transition->to, $times, $deadline, $appointment);
         app(CollisionGuard::class)->require($party, $replacement);
+        $this->requireClear($replacement);
 
         return [
             'appointment_id' => $replacement->id,
@@ -84,5 +91,17 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
             'state' => $replacement->state->value,
             'version' => $replacement->version,
         ];
+    }
+
+    /**
+     * Čte se pod zámkem pracovníka, po zápisu částí termínu (jako {@see CollisionGuard}).
+     *
+     * @throws Rejection
+     */
+    private function requireClear(Appointment $appointment): void
+    {
+        if ($this->clearOfPending && app(LostHolds::class)->pendingAgainstAt($appointment, $this->during) !== []) {
+            throw new Rejection('collides_with_pending', self::COLLIDES);
+        }
     }
 }

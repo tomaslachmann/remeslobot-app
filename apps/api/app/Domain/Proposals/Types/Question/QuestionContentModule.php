@@ -59,6 +59,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
+    /** Výchozí: navazující tah dostane totéž znění jako rozhovor. */
+    public function relayedQuestion(array $payload): ?string
+    {
+        return $this->spokenQuestion($payload);
+    }
+
     /** Výchozí: otázka z vrácených zpráv se zavře. */
     public function onRoomReturn(array $payload): RoomReturn
     {

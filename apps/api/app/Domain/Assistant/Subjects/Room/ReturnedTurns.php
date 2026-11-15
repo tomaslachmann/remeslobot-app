@@ -70,6 +70,15 @@ final readonly class ReturnedTurns
             ->when($assignedAt, fn ($bounded) => $bounded->where('created_at', '>=', $assignedAt?->format(self::TIME))));
     }
 
+    /**
+     * Odpovídá tah na zprávu, která po vrácení leží v místnosti `$returnedRoomId`? I vstup, který `covering` neviděl
+     * (přesunutá historie se do tahů nepočítá), ale na který navazující tah slíbil odpověď.
+     */
+    public function answersReturned(AssistantTurn $turn, string $returnedRoomId): bool
+    {
+        return CompanyContext::run($turn->companyId, fn () => RoomMessage::query()->whereKey($turn->lastInputId)->where('room_id', $returnedRoomId)->exists());
+    }
+
     private function latest(CarbonImmutable $at): string
     {
         return ReturnedAssignment::latestOvertaken($at)->format(self::TIME);

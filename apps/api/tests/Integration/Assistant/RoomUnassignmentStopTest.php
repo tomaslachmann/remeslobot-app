@@ -235,6 +235,21 @@ it('S3: otázka k podržení se zavře a podržení se uvolní, nezůstane viset
         ->and($notice->payload['text'])->toContain('tohle už řešit nemusíme');
 });
 
+it('S3: karta s jiným časem k podržení se zavře a podržení se uvolní, nezůstane viset (#1073)', function () {
+    [$scene, $question] = holdWithQuestion($this);
+    expect(Proposals::answer($this->company, $this->owner->id, $question->id, ['option' => 'propose'])->ok())->toBeTrue();
+    app(EventConsumers::class)->run();
+    [$held] = HoldTurns::appointments($scene);
+    $payload = ['kind' => 'appointment_time', 'appointment_id' => $held->id, 'version' => $held->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]];
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', $payload, $this->jana->roomId, key: 'other-time-card', turnId: $question->turn_id)));
+
+    RoomReturnScene::undo($this);
+    app(EventConsumers::class)->run();
+
+    expect(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Released);
+});
+
 it('L1: podržení uvolněné vrácením má vlastní důvod a nikomu se kvůli němu nic nepíše', function () {
     [$scene] = holdWithQuestion($this);
 

@@ -14,7 +14,7 @@ use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
@@ -93,7 +93,11 @@ final readonly class FollowUpSource implements TurnSource
         return $id === null ? null : Proposal::query()->find($id);
     }
 
-    /** Na co se Bára řemeslníka zeptala; předání svou otázku nemá. */
+    /**
+     * Na co se Bára řemeslníka zeptala, jak to říká obsah karty ({@see RelayedAnswerType::relayedQuestion()});
+     * předání svou otázku nemá. Navazující tah vzniká jen z karty, která odpověď předává, nebo ze zavřeného
+     * předání; obojí je takový druh návrhu.
+     */
     private function question(?Proposal $proposal): ?string
     {
         if ($proposal === null) {
@@ -101,6 +105,6 @@ final readonly class FollowUpSource implements TurnSource
         }
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof SpokenAnswerType ? $type->spokenQuestion($proposal) : null;
+        return $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
     }
 }

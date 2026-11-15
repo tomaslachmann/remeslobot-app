@@ -15,7 +15,8 @@ use Closure;
  * jiný čas, nebo odmítne; návrh „smím podržet?“ před ní nevzniká (rozhodnutí manažera G1 k #345
  * podle tabulky #27 schválené zakladatelem: „podržet zaměření ve volném čase | čeká na řemeslníka“).
  * S povolením oblasti se provede jako závazek a řemeslník dostane zprávu (zakladatel 3. 11. 2026 k PR
- * #348: „Rovnou domluvený“).
+ * #348: „Rovnou domluvený“). Rovnou ji parťák provede i jako úkon, o kterém řemeslník už rozhodl:
+ * zákazník přijme čas, který řemeslník sám schválil (ADR 0041, upřesnění z #1083); hranici hlídá akce.
  *
  * Pod stropem brány s povolením jiného typu (`Actor::actsWithGrant()`) bez vlastního povolení se
  * neprovede: modul strany by z ní jinak udělal závazek bez povolení (review #348, kolo 2, L2).

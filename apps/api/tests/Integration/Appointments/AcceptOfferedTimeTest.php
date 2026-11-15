@@ -5,6 +5,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\EndReason;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -110,6 +111,39 @@ it('za zákazníka nepotvrdí nikdo, kdo nestojí na jeho straně', function (Cl
     'systém' => [fn (Appointments $s) => $s->system()],
 ]);
 
+it('Bára bez stropu brány za zákazníka nepotvrdí nic: na zákazníka rozhovoru ji váže jen strop', function () {
+    // Konzument nebo odložený příkaz parťáka by jinak potvrdil čas kteréhokoli zákazníka firmy (review #1089 L2).
+    $id = movedByTradesman($this->scene);
+
+    $result = acceptOffer($this->scene, $this->scene->assistant(), $id);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, AcceptOfferedTime::NOT_OFFERED])
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($this->scene->events('appointment.agreed'))->toBe([]);
+});
+
+it('přesun domluveného termínu řemeslníkem: Bára potvrdí nový čas a původní termín skončí jako nahrazený', function () {
+    $original = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $moved = Appointments::id(Appointments::ok($this->scene->propose($this->scene->tradesman(), $original, Appointments::slot('2026-11-12 09:00'))));
+
+    Appointments::ok(acceptOffer($this->scene, acceptingAssistant($this->scene), $moved));
+
+    expect($this->scene->load($moved)->state)->toBe(AppointmentState::Agreed)
+        ->and([$this->scene->load($original)->state, $this->scene->load($original)->end_reason])->toBe([AppointmentState::Cancelled, EndReason::Superseded]);
+});
+
+it('přesun, jehož původní termín mezitím zrušili, Bára nepotvrdí', function () {
+    $original = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $moved = Appointments::id(Appointments::ok($this->scene->propose($this->scene->tradesman(), $original, Appointments::slot('2026-11-12 09:00'))));
+    Appointments::ok($this->scene->cancel($this->scene->customer(), $original));
+
+    $result = acceptOffer($this->scene, acceptingAssistant($this->scene), $moved);
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'original_cancelled'])
+        ->and($this->scene->load($moved)->state)->not->toBe(AppointmentState::Agreed)
+        ->and(array_column($this->scene->events('appointment.agreed'), 'aggregate_id'))->toBe([$original]);
+});
+
 it('termín, který se od ověřené verze změnil, skončí konfliktem a zůstane čekat', function () {
     $id = movedByTradesman($this->scene);
     $seen = $this->scene->load($id)->version;
@@ -161,8 +195,10 @@ it('domluvu Bárou neoznamuje konzument změn od zákazníka: zprávu řemeslní
     expect($this->scene->proposals('notice'))->toHaveCount($before);
 });
 
-it('cestu do domluveného za zákazníka mimo stranu aktéra volá jen AcceptOfferedTime', function () {
+it('cestu do domluveného za zákazníka mimo stranu aktéra volá jen AcceptOfferedTime a tu zakládá jen nástroj rozhovoru', function () {
     $callers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains(PhpFiles::withoutComments($code), 'AppointmentStates::acceptOffer(')));
+    $creators = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => preg_match('~\bnew\s+AcceptOfferedTime\s*\(~', PhpFiles::withoutComments($code)) === 1));
 
-    expect($callers)->toBe(['app/Domain/Appointments/Actions/AcceptOfferedTime.php']);
+    expect($callers)->toBe(['app/Domain/Appointments/Actions/AcceptOfferedTime.php'])
+        ->and($creators)->toBe(['app/Domain/Assistant/Tools/ConfirmOfferedTime/ConfirmOfferedTimeTool.php']);
 });

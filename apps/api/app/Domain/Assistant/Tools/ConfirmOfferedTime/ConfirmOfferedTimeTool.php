@@ -13,13 +13,14 @@ use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Jobs\Job;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
@@ -37,6 +38,9 @@ use LogicException;
  *
  * Řemeslník dostane zprávu {@see TurnNotice} se stejným textem jako po potvrzení zákazníkem přes odkaz
  * ({@see AppointmentAgreed::noticeText()}); s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem, druhá nevznikne.
+ * Zákazníkovi Bára napíše svými slovy, že je domluveno a na kdy, s časem v tvrzení {@see AcceptedTimeClaim}: to má
+ * oporu jen v termínu domluveném tímhle nástrojem v tomtéž tahu a odejde bez karty (zakladatel 15. 11. 2026: „Bára
+ * svými slovy (Recommended)“).
  * Obnovené volání vezme hotové potvrzení ({@see Actions::completed()}): kontrola před akcí by na domluvený termín
  * už nenarazila. Jen režim zákazník (#707, `ToolModeSidesTest`); navazující tah zápis odmítne.
  *
@@ -53,14 +57,17 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
 
     private const string STARTS_AT = 'Začátek nabídnutého času, ke kterému zákazník řekl ano, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00.';
 
-    public const string AGREED = 'Termín je domluvený a řemeslník dostal zprávu. Řekni to zákazníkovi; čas mu řekni tvrzením appointment s appointment_id.';
+    public const string AGREED = 'Termín je domluvený a řemeslník dostal zprávu. Napiš zákazníkovi svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time s appointment_id.';
+
+    public const string ALREADY_AGREED = 'Tenhle čas už je domluvený termín zákazníka (appointment_id %s). Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
+        .'Že je domluveno, zákazníkovi klidně napiš; čas mu řekni jen tvrzením appointment.';
 
     public const string NOT_OFFERED = 'S tímhle začátkem na zákazníka nečeká žádný čas, který mu řemeslník sám nabídl. Nic se nepotvrdilo. '
         .'Termín, který čeká na řemeslníka, ani čas, který řemeslník neschválil, za zákazníka nepotvrdíš: řekni zákazníkovi, že to ověříš, a zeptej se řemeslníka přes ask_tradesman.';
 
     public const string INVALID_TIME = 'starts_at potřebuje čas v ISO 8601 s posunem. Nic se nepotvrdilo; oprav ho a zavolej nástroj znovu.';
 
-    public function __construct(private Actions $actions, private TurnNotice $notice) {}
+    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerJobs $jobs) {}
 
     public function name(): string
     {
@@ -104,9 +111,9 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
         if ($start === null) {
             return ToolOutcome::error(self::INVALID_TIME);
         }
-        $offer = CompanyContext::run($run->turn->companyId, fn () => $this->offer($run->turn, $start));
+        $offer = $this->startingAt($run->turn, $start, AppointmentState::AwaitingCustomer);
         if ($offer === null) {
-            return ToolOutcome::error(self::NOT_OFFERED);
+            return $this->notOffered($run->turn, $start);
         }
         $result = $this->actions->run($run->actor(), new AcceptOfferedTime($offer->id, $offer->version), $run->idempotencyKey);
         if ($result->ok()) {
@@ -119,22 +126,31 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
     }
 
     /**
-     * Jediný termín zákazníka místnosti, který čeká na zákazníka a začíná v `$start`, nebo `null`. Kdo čas navrhl,
-     * ověří akce pod zámkem. Čte ve firmě tahu.
+     * Na začátek `$start` nečeká žádná nabídka. Když v něm začíná termín zákazníka, který už je domluvený (druhé
+     * „ano“, review #1089 L1), Bára se to dozví a řemeslníka se neptá. Obojí je výsledek s chybou: nic se neprovedlo
+     * a s povolením oblasti by „proveď a oznam“ řemeslníkovi hlásil potvrzení, které nenastalo.
      */
-    private function offer(AssistantTurn $turn, CarbonImmutable $start): ?Appointment
+    private function notOffered(AssistantTurn $turn, CarbonImmutable $start): ToolOutcome
     {
-        $customerId = RoomCustomer::of($turn->subjectId);
-        if ($customerId === null) {
-            return null;
-        }
-        $offers = Appointment::query()
-            ->where('state', AppointmentState::AwaitingCustomer->value)
-            ->whereIn('job_id', Job::query()->where('customer_person_id', $customerId)->select('id'))
-            ->get()
-            ->filter(fn (Appointment $appointment) => $appointment->startsAt()->equalTo($start));
+        $agreed = $this->startingAt($turn, $start, AppointmentState::Agreed);
 
-        return $offers->count() === 1 ? $offers->first() : null;
+        return ToolOutcome::error($agreed === null ? self::NOT_OFFERED : sprintf(self::ALREADY_AGREED, $agreed->id));
+    }
+
+    /**
+     * Jediný termín zákazníka místnosti ve stavu `$state`, který začíná v `$start`, nebo `null`. Jen na otevřených
+     * zakázkách zákazníka, jak je vidí Bára ({@see CustomerJobs}: zakázka ke kontrole řemeslníka, #738, tu není).
+     * Kdo čas navrhl, ověří akce pod zámkem. Čte ve firmě tahu.
+     */
+    private function startingAt(AssistantTurn $turn, CarbonImmutable $start, AppointmentState $state): ?Appointment
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $start, $state): ?Appointment {
+            $jobs = array_column($this->jobs->open(RoomCustomer::of($turn->subjectId)), 'id');
+            $found = Appointment::query()->where('state', $state->value)->whereIn('job_id', $jobs)->get()
+                ->filter(fn (Appointment $appointment) => $appointment->startsAt()->equalTo($start));
+
+            return $found->count() === 1 ? $found->first() : null;
+        });
     }
 
     /** Potvrzené (i obnovené) volání: zpráva řemeslníkovi pod klíčem volání a fakta pro model. */

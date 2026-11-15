@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RestsOnTurn;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -61,8 +62,9 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /**
-     * Předání, které v tahu neplatí ({@see HandsOff::appliesIn()}), nemá oporu: nic se neprovede a dál
-     * rozhoduje druh jako u každého tvrzení bez opory.
+     * Předání, které v tahu neplatí ({@see HandsOff::appliesIn()}), a tvrzení, jehož opora se v tahu nestala
+     * ({@see RestsOnTurn::restsOn()}), nemají oporu: nic se neprovede a dál rozhoduje druh jako u každého
+     * tvrzení bez opory.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved
      * @return list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>
@@ -70,8 +72,17 @@ final readonly class ReplyClaims implements ApprovedClaims
     private function applying(array $resolved, AssistantTurn $turn): array
     {
         $source = $this->sources->of($turn);
+        $applying = [];
 
-        return array_map(fn (array $item): array => $item['kind'] instanceof HandsOff && ! $item['kind']->appliesIn($source) ? [...$item, 'support' => null] : $item, $resolved);
+        foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
+            $applies = $support === null || (
+                (! ($kind instanceof HandsOff) || $kind->appliesIn($source))
+                && (! ($kind instanceof RestsOnTurn) || $kind->restsOn($claim, $turn))
+            );
+            $applying[] = ['claim' => $claim, 'kind' => $kind, 'support' => $applies ? $support : null];
+        }
+
+        return $applying;
     }
 
     /**

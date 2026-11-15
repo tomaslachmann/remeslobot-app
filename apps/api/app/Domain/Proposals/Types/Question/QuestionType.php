@@ -163,6 +163,12 @@ final readonly class QuestionType implements ClosableInConversationType, Relayed
         return $this->contents->tryOf($proposal->payload)?->relaysAnswer($proposal->answer ?? []) === true;
     }
 
+    /** Znění říká obsah otázky; obsah, který registr nezná, znění nemá. */
+    public function relayedQuestion(Proposal $proposal): ?string
+    {
+        return $this->contents->tryOf($proposal->payload)?->relayedQuestion($proposal->payload);
+    }
+
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */
     public function onRoomReturn(Proposal $proposal): RoomReturn
     {

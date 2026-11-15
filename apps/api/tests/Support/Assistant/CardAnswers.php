@@ -67,11 +67,11 @@ final class CardAnswers
         return (string) Rooms::receive($company, new IncomingMessage('sms', 'test', 'ongoing', FollowUpTurns::ASKED, conversationKey: 'test'))->roomId;
     }
 
-    /** Konzument navazujících tahů dostane událost odpovědi na kartu znovu. */
-    public static function redeliver(string $companyId, string $card): void
+    /** Konzument navazujících tahů dostane událost karty znovu (odpověď, nebo vyřízení `proposal.settled`). */
+    public static function redeliver(string $companyId, string $card, string $type = 'proposal.answered'): void
     {
-        CompanyContext::run($companyId, function () use ($card) {
-            $row = DB::table('domain_events')->where('type', 'proposal.answered')->where('aggregate_id', $card)->sole();
+        CompanyContext::run($companyId, function () use ($card, $type) {
+            $row = DB::table('domain_events')->where('type', $type)->where('aggregate_id', $card)->sole();
             app(FollowUpTrigger::class)->handle(StoredEvent::fromRow($row, app(EventTypes::class)));
         });
     }

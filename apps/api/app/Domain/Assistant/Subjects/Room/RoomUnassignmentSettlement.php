@@ -107,7 +107,10 @@ final readonly class RoomUnassignmentSettlement implements Consumer
             $stopped = $this->stopReply($event, $turn, $payload['reopened_input_ids']);
             if (($closed !== [] || $stopped || isset($active[$id])) && ! $this->replyLeft($turn)) {
                 $this->journal->reopenTurn($turn);
-                $this->undelivered->turnStopped($turn, $event->aggregateId);
+                // Předání do vrácené místnosti jen z tahu, který odpovídal na vrácený vstup; tah nad Janinou zprávou Petrovi nic neslíbil (#792).
+                if (isset($covering[$id]) || $this->turns->answersReturned($turn, $event->aggregateId)) {
+                    $this->undelivered->turnStopped($turn, $event->aggregateId);
+                }
                 $modes[$turn->mode->value] = $turn->mode;
             }
         }

@@ -33,7 +33,7 @@ final readonly class HoldRequest
     public static function of(array $input): self|string
     {
         $kind = AppointmentKind::tryFrom(is_string($input['kind'] ?? null) ? $input['kind'] : '');
-        $parts = self::parts($input['parts'] ?? null);
+        $parts = IsoTimeRange::listFromFields($input['parts'] ?? null);
         $jobId = is_string($input['job_id'] ?? null) && $input['job_id'] !== '' ? $input['job_id'] : null;
         $title = TradesmanProfile::clean(is_string($input['title'] ?? null) ? $input['title'] : null) ?? '';
 
@@ -43,23 +43,5 @@ final readonly class HoldRequest
             $jobId === null && $title === '' => 'Nová poptávka potřebuje název (title). Nic se nepodrželo; doplň ho, nebo pošli job_id otevřené zakázky.',
             default => new self($kind, $parts, $jobId, $title === '' ? null : $title),
         };
-    }
-
-    /** @return non-empty-list<TimeRange>|null */
-    private static function parts(mixed $parts): ?array
-    {
-        if (! is_array($parts) || $parts === [] || ! array_is_list($parts)) {
-            return null;
-        }
-        $ranges = [];
-        foreach ($parts as $part) {
-            $range = IsoTimeRange::fromFields($part);
-            if ($range === null) {
-                return null;
-            }
-            $ranges[] = $range;
-        }
-
-        return $ranges;
     }
 }

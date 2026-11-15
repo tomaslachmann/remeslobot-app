@@ -9,4 +9,11 @@ interface RelayedAnswerType extends ProposalType
 {
     /** Má se uložená odpověď předat zákazníkovi? Kdo smí a kam, řeší navazující tah. */
     public function relaysAnswer(Proposal $proposal): bool;
+
+    /**
+     * Na co se Bára řemeslníka zeptala, jak to dostane navazující tah (#1073, review #1081, S2); `null` =
+     * znění nemá. Na rozdíl od {@see SpokenAnswerType::spokenQuestion()} z odpovědi nedělá zprávu
+     * v rozhovoru řemeslníka.
+     */
+    public function relayedQuestion(Proposal $proposal): ?string;
 }

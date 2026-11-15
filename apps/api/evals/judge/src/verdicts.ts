@@ -1,5 +1,5 @@
 /**
- * Verdikt soudce Sol (ADR 0045, #566) a jeho převod na tvar `llm-rubric`.
+ * Verdikt soudce (ADR 0045, #566) a jeho převod na tvar `llm-rubric`.
  * Úspěch je jen `holds`; `fails`, `unsure` i odpověď, kterou nejde přečíst, neprojdou.
  * Promptfoo z odpovědi soudce bere jen `pass`, `score` a `reason`, proto verdikty nese `metadata`.
  */
@@ -28,7 +28,7 @@ export function failureReason(verdicts: readonly ClaimVerdict[]): string {
   return others.length === 0 ? 'holds' : others.join('; ');
 }
 
-/** Důvod pro rozhraní promptfoo: každé tvrzení s důvodem Solu, i u splněného (#717). */
+/** Důvod pro rozhraní promptfoo: každé tvrzení s důvodem soudce, i u splněného (#717). */
 function claimsReason(verdicts: readonly ClaimVerdict[]): string {
   return verdicts.map((v) => `${v.verdict}: ${v.claim}${v.reason === '' ? '' : ` (${v.reason})`}`).join('; ');
 }

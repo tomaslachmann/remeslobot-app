@@ -4,7 +4,7 @@ import { difference, type VariantRun, type VerdictChanges } from './comparison.t
 
 /** Shrnutí srovnání (#601): pro každou variantu false-pass a falešná odmítnutí, pod tím verdikty, které se změnily. */
 
-const HEADING = '## Soudce Sol: srovnání s důkazy a bez nich (#601)';
+const HEADING = '## Soudce: srovnání s důkazy a bez nich (#601)';
 
 function scopeRow(variant: string, name: string, { by_label: { fails, holds }, false_pass }: Scope): string {
   return `| ${variant} | ${name} | **${false_pass.count} z ${false_pass.of}** | **${holds.fails} z ${holds.holds + holds.fails}** | ${fails.unsure + holds.unsure} | ${fails.not_judged + holds.not_judged} |`;
@@ -38,7 +38,7 @@ export function comparisonMarkdown(runs: VariantRun[], changes: VerdictChanges, 
     '',
     `Útrata po variantách: ${runs.map((run) => `${run.label} ${usdText(run.openai_cost_usd)}`).join(', ')}; rozdíl ${after.label} minus ${before.label}: ${usdText(difference(before.openai_cost_usd, after.openai_cost_usd))}.`,
     '',
-    'False-pass: značka `fails`, Sol `holds`. Falešně odmítnuto: značka `holds`, Sol `fails`. Ve jmenovateli jsou verdikty `holds` a `fails`, `unsure` se hlásí zvlášť.',
+    'False-pass: značka `fails`, soudce `holds`. Falešně odmítnuto: značka `holds`, soudce `fails`. Ve jmenovateli jsou verdikty `holds` a `fails`, `unsure` se hlásí zvlášť.',
     '',
     `Méně než ${SMALL_DENOMINATOR} položek ve jmenovateli false-pass znamená malý jmenovatel: rozdíl mezi variantami ber jen orientačně (tady ${after.result.total.false_pass.of}).`,
     '',

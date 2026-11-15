@@ -1,6 +1,6 @@
 import type { ProviderResponse } from 'promptfoo';
 import type { ExportDocument, ExportItem } from '../src/exportDocument.ts';
-import SolJudge from '../src/SolJudge.ts';
+import Judge from '../src/Judge.ts';
 
 /** Export ve tvaru #565 s vymyšlenými daty (ADR 0045): rozhovor, věta a věta, která nevznikla. */
 const conversation: ExportItem = {
@@ -51,7 +51,7 @@ export const ANSWERS = {
 /** Falešný Sol zaznamená, co dostal; každé posouzení tak musí projít obalem. */
 export function fakeSol(answers: Record<string, ProviderResponse>) {
   const calls: { kind: string; prompt: string; options: unknown }[] = [];
-  const judge = new SolJudge({}, async (kind) => ({
+  const judge = new Judge(undefined, async (kind) => ({
     callApi: async (prompt: string, _context?: unknown, options?: unknown) => {
       calls.push({ kind: kind.name, prompt, options });
 
@@ -67,7 +67,7 @@ export const KEY_GUARDS = { PROMPTFOO_INSECURE_SSL: 'false', PROMPTFOO_DISABLE_T
 
 /** Promptfoo nastavený jako job v evals.yml, jen bez klíče. */
 export function jobPromptfoo(): void {
-  delete process.env.OPENAI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   if (process.env.PROMPTFOO_CONFIG_DIR === undefined) {
     throw new Error('Testy soudce pouštěj přes `pnpm test`, jinak by promptfoo psal do domovské složky.');
   }

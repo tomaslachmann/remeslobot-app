@@ -5,7 +5,7 @@ import type { Judged } from '../verdicts.ts';
 
 /**
  * Jeden druh položky exportu: všechno, co se u soudce liší podle druhu. Nový druh je nová složka
- * s modulem a řádek v `registry.ts`; jádro (`SolJudge`, `suite`, `summary`) se podle druhu nevětví.
+ * s modulem a řádek v `registry.ts`; jádro (`Judge`, `suite`, `summary`) se podle druhu nevětví.
  */
 export type JudgeKind = {
   readonly name: string;
@@ -17,7 +17,7 @@ export type JudgeKind = {
   instructions(): string;
   /** Co soudce dostane navíc k instrukcím. */
   vars(item: ExportItem): Record<string, string>;
-  /** Odpověď Solu na verdikt. `null` = nejde přečíst. */
+  /** Odpověď soudce na verdikt. `null` = nejde přečíst. */
   read(claims: string[], answer: unknown): Judged | null;
 };
 

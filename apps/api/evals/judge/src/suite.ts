@@ -10,7 +10,7 @@ import { judgeKind } from './kinds/registry.ts';
  * `llm-rubric` soudcem z `defaultTest.options.provider`. Vlastní soudce tvrzení nemá, takže výchozí
  * soudce promptfoo se nikdy nepoužije.
  *
- * Co Sol dostane a v jakém pořadí zpráv, včetně důkazů (`evidence`, #601), zařizují moduly v `kinds/`.
+ * Co soudce dostane a v jakém pořadí zpráv, včetně důkazů (`evidence`, #601), zařizují moduly v `kinds/`.
  */
 
 /**
@@ -36,7 +36,7 @@ function answerProvider(items: readonly ExportItem[]): ApiProvider {
   };
 }
 
-/** `judge` se posílá Solu; `not_generated` věta nevznikla; `not_judged` položku nejde posoudit. */
+/** `judge` se posílá soudci; `not_generated` věta nevznikla; `not_judged` položku nejde posoudit. */
 export type ItemState = 'judge' | 'not_generated' | 'not_judged';
 
 export function itemState(item: ExportItem): ItemState {
@@ -74,7 +74,7 @@ export function buildSuite(document: ExportDocument, judge: ApiProvider): Evalua
   }
 
   return {
-    description: 'Soudce Sol nad exportem evalů (#566)',
+    description: 'Soudce nad exportem evalů (#566)',
     prompts: ['{{ item_id }}'],
     providers: [answerProvider(document.items)],
     defaultTest: { options: { provider: judge } },

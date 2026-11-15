@@ -63,7 +63,7 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 ## Závěr běhu (`evals:conclude`, #569)
 
 ```bash
-php artisan evals:conclude <report.json> <sol-verdicts.json> [--markdown=soubor]
+php artisan evals:conclude <report.json> <judge-verdicts.json> [--markdown=soubor]
 ```
 
 Od 8. 11. 2026 (#569, rozhodnutí zakladatele „Přepnout na Sola (Recommended)“) evaly posuzuje jen Sol. `evals:run` soudce nevolá, přehraje tahy, spočítá pevné kontroly a vždy zapíše export pro soudce. Kód ukončení: 0 prošlo bez čekání na soudce, 3 sada doběhla bez selhání a čeká na soudce, 1 skutečné selhání, běh zastavený rozpočtem nebo nezapsaný export.
@@ -288,11 +288,24 @@ Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu a
 protože bez exportu nejde posoudit. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
 v `storage/app/evals`. Do gitu ho nepřidávejte.
 
-### Soudce Sol (promptfoo, #566)
+### Soudce (promptfoo, #566, #1097)
 
-Nezávislý soudce od OpenAI podle ADR 0045, od 8. 11. 2026 (#569) jediný: každý běh workflow stojí
-i u OpenAI. Job `sol-judge` posoudí export z `evals:run` soudcem `openai:responses:gpt-6.1-sol` na úsilí
-`medium` a poslední job `evals-conclude` z verdiktů udělá výsledek běhu (`evals:conclude`).
+Soudce podle ADR 0045, od 8. 11. 2026 (#569) jediný: každý běh workflow stojí peníze u dodavatele soudce. Od
+15. 11. 2026 (#1097) je výchozí dodavatel `anthropic` (Opus 5.5, `claude-opus-5-5`, úsilí `medium`); `openai`
+(Sol, `gpt-6.1-sol`) zůstává jako modul. Dodavatel je vstup workflow `judge_provider`, strop útraty na běh vstup
+`judge_max_cost` (výchozí 5.00 USD). Job `judge` posoudí export z `evals:run` a poslední job `evals-conclude` z verdiktů
+udělá výsledek běhu (`evals:conclude`).
+
+- **Dodavatelé:** moduly v `src/providers/<jméno>/` za rozhraním `JudgeProvider` a řádek v `src/providers/registry.ts`;
+  jádro (`Judge`, `main`, `summary`) se podle dodavatele nevětví. Nastavení čte jen `src/settings.ts` z prostředí:
+  `JUDGE_PROVIDER` (výchozí `anthropic`), `JUDGE_MODEL`, `JUDGE_EFFORT`, `JUDGE_MAX_COST_USD` (výchozí 5), `JUDGE_MAX_CALLS` (výchozí 500).
+  Opus 5.5 má přemýšlení stále zapnuté, řídí ho jen `effort`; verdikt jde přes strukturovaný výstup, ne vynucený nástroj.
+- **Strop na běh:** soudce před každým posudkem zkontroluje součet útraty (ze skutečného `usage`, ceník $4 / $20 za milion
+  tokenů počítá promptfoo) a počet posudků. Po dosažení se další posudek neposílá, položka je „neposouzeno“ a běh skončí
+  kódem 1. Posudky, které už běží souběžně (nejvýš 4), se doplatí, takže útrata může strop přesáhnout o jejich cenu.
+  Úspěšná odpověď bez ceny běh zastaví stejně (důvod „cena nezjištěna“, další posudky se neposílají, útrata je ve shrnutí „neznámá“), protože strop útraty by nešlo hlídat. Preflight ověří i platnost `judge_max_cost`, před placeným jobem `evals`. Krok soudce i preflight dostanou jen klíč zvoleného dodavatele.
+- **Shrnutí běhu (`GITHUB_STEP_SUMMARY`):** řádek `Soudce: <dodavatel> <model>, posudků N z M, útrata X z limitu Y USD`
+  a při dosažení stropu `Limit běhu dosažen`.
 
 Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh:
 
@@ -301,17 +314,18 @@ gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repe
 ```
 
 Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá: export je prázdný, job
-`sol-judge` napíše „neposouzeno“ a je červený, ale `evals-conclude` je zelený, protože běh na soudce
+`judge` napíše „neposouzeno“ a je červený, ale `evals-conclude` je zelený, protože běh na soudce
 nečeká a jeho pevné kontroly prošly.
 
 - **Kde:** `apps/api/evals/judge/`, vlastní `package.json`, `.npmrc`, lockfile a `pnpm-workspace.yaml`
   mimo kořenový workspace. Pravidlo dvou týdnů platí i tady s jedinou výjimkou `promptfoo@0.125.1`
   (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“). Instalační
   skripty se nepouštějí, `allowBuilds` je výslovně vypíná. Instaluje se jen v jobech
-  `sol-judge-preflight` a `sol-judge` a v jobu `evals-judge` v `ci.yml` (testy bez klíče a bez volání modelu).
-- **Pořadí:** nejdřív běží `sol-judge-preflight`: ověří, že secret `OPENAI_API_KEY` není prázdný, a bez
+  `judge-preflight` a `judge` a v jobu `evals-judge` v `ci.yml` (testy bez klíče a bez volání modelu).
+- **Pořadí:** nejdřív běží `judge-preflight`: `src/keyCheck.ts` ověří, že secret zvoleného dodavatele
+  (`ANTHROPIC_API_KEY` nebo `OPENAI_API_KEY`) není prázdný, a bez
   klíčů pustí instalaci, typovou kontrolu a testy. Když spadne, placený eval se nepustí.
-- **Co Sol dostane:** totéž co dřívější soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo
+- **Co soudce dostane:** totéž co dřívější soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo
   z `Judge/judge.md` a `ChangeSentence/judge.md` (beze změny), u rozhovoru JSON `{claim, conversation}`,
   u věty `{claims, sentence_data}` a „Věta: …“. Každý druh je modul v `src/kinds/` za jedním rozhraním.
   Věta, která nevznikla (`not_generated`), se neposílá; rozhovor s prázdným textem (Bára mlčela) ano.
@@ -319,21 +333,21 @@ nečeká a jeho pevné kontroly prošly.
   podle proměnné testu (`item_id`, `kind`, `claims`, `instructions`, `judge_input`, `judge_context`)
   promptfoo nahradí její hodnotou. Důkazy (`evidence`) jdou za rozhovorem, nebo za daty věty (#601, zakladatel 7. 11. 2026: „Až po srovnání
   #568 (Recommended)“). Přesnou kopii rozhovoru nebo dat věty z důkazů soudce nedostává a nedostupné důkazy (`null`) se neposílají.
-- **Verdikt:** Sol odpovídá schématem (`verdict` a `reason`, u věty `holds`, `others`,
-  `naturalness`). Tenký obal `src/SolJudge.ts` ho převede na `pass`, `score`, `reason` pro
+- **Verdikt:** soudce odpovídá schématem (`verdict` a `reason`, u věty `holds`, `others`,
+  `naturalness`). Tenký obal `src/Judge.ts` ho převede na `pass`, `score`, `reason` pro
   `llm-rubric` a verdikty nese v `metadata`. Úspěch je jen `holds`: `fails`, `unsure`
   i nečitelná odpověď neprojdou. Výchozí soudce promptfoo se nepoužije, jediný soudce je obal
   v `defaultTest.options.provider` a test to hlídá.
-- **Neposouzeno:** chybějící `OPENAI_API_KEY`, chybějící export, spadlá instalace nebo test, limit
-  útraty v OpenAI, nedokončená odpověď, položka neznámého druhu nebo bez tvrzení, nula posouzených
+- **Neposouzeno:** chybějící klíč zvoleného dodavatele, dosažený strop běhu, chybějící export, spadlá instalace nebo test, limit
+  útraty u dodavatele, nedokončená odpověď, položka neznámého druhu nebo bez tvrzení, nula posouzených
   položek a neúplný běh evalu (`runs` s `not_started`, `failed`, `budget_exhausted` nebo `incomplete`).
   Job pak do shrnutí napíše „neposouzeno“ a skončí chybou. Nikdy to není úspěch. Po neúspěšném evalu
   soudce běží a posoudí, co se stihlo, po zrušení běhu ne.
-- **Výstup:** tabulka ve shrnutí běhu (položka, Sol, důvod) s útratou OpenAI
-  a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní). Tokeny `sk-…` se z chyb
+- **Výstup:** tabulka ve shrnutí běhu (položka, soudce, důvod) s útratou soudce
+  a artefakt `judge-verdicts` (`judge-verdicts.json`, práva 0600, 7 dní). Tokeny `sk-…` se z chyb
   poskytovatele mažou, chyba autentizace má pevnou hlášku.
-- **Útrata:** `--max-cost` OpenAI nehlídá. Tvrdý strop je měsíční limit projektu v OpenAI, který
-  nastavuje zakladatel. Běh dál omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS`
+- **Útrata:** strop na běh viz výš. U OpenAI navíc platí měsíční limit projektu, který
+  nastavuje zakladatel; u Anthropicu strop běhu a celkový rozpočet zakladatele (15. 11. 2026: do $40 celkem do 21. 11.). Běh dál omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS`
   na celý běh. Mezipaměť i telemetrie promptfoo jsou vypnuté. Do součtu jde každá odpověď, i nedokončená;
   když některá cenu nenese, shrnutí napíše „neznámá“, ne nulu.
 - **Data:** k OpenAI jdou jen eval fixtury s vymyšlenými údaji, nikdy skutečné rozhovory (ADR 0045).
@@ -351,7 +365,7 @@ cd apps/api/evals/judge
 pnpm results <id běhu evals.yml> [port]
 ```
 
-Příkaz přes `gh` stáhne artefakt `sol-results`, naimportuje ho do `~/.remeslobot/promptfoo-view` a otevře rozhraní na
+Příkaz přes `gh` stáhne artefakt `judge-results`, naimportuje ho do `~/.remeslobot/promptfoo-view` a otevře rozhraní na
 `http://127.0.0.1:15500`. U položky je odpověď (bez ní „(žádná odpověď)“), tvrzení ve sloupci `claims`, verdikt a důvod
 selhání přímo v buňce; verdikty a důvody všech tvrzení, i splněných, jsou v detailu položky na záložce Evaluation. Běhy v jedné databázi jde filtrovat a porovnávat, znovu otevřený běh se
 neimportuje, aby zůstalo místní hodnocení. Artefakt GitHub drží 7 dní.
@@ -400,7 +414,7 @@ na rozdíl od exportu z evalů, kde se takový rozhovor posílá.
 **Sada se nesmí použít k ladění instrukcí soudce.** Když se podle ní změní `judge.md`, přestane měřit
 poctivě (#567).
 
-Běh stojí peníze u OpenAI, spouští ho zakladatel nebo agent s jeho souhlasem pro ten jeden běh:
+Běh stojí peníze u dodavatele soudce, spouští ho zakladatel nebo agent s jeho souhlasem pro ten jeden běh:
 
 ```bash
 gh workflow run evals.yml -f labelled_set=true
@@ -409,16 +423,16 @@ gh workflow run evals.yml -f labelled_set=true
 **Srovnání s důkazy a bez nich (#601):** `gh workflow run evals.yml -f labelled_set=true -f evidence_comparison=true`
 posoudí `labels/labelled-evidence-v1.json` (29 položek s důkazy, 27 platí a 2 neplatí) dvakrát, bez `evidence` a s ním,
 stejnými instrukcemi. Shrnutí ukáže pro obě varianty false-pass, falešná odmítnutí a útratu, rozdíl útraty a kolik verdiktů důkazy změnily;
-`sol-verdicts.json` má `variants` (každá s `openai_cost_usd`), `spend_difference_usd` a `changes`. Položka bez důkazů je chyba před útratou
-a `evidence_comparison` bez `labelled_set` odmítne `sol-judge-preflight`. Se dvěma značkami `fails` je to orientační.
+`judge-verdicts.json` má `variants` (každá s `openai_cost_usd`), `spend_difference_usd` a `changes`. Položka bez důkazů je chyba před útratou
+a `evidence_comparison` bez `labelled_set` odmítne `judge-preflight`. Se dvěma značkami `fails` je to orientační.
 Kód: `src/labelled/evidence_comparison/`, varianty ve `variants/`.
 
-- **Co běží:** `sol-judge-preflight` a `sol-judge`, stejné joby a stejné nastavení jako běh evalů
+- **Co běží:** `judge-preflight` a `judge`, stejné joby a stejné nastavení jako běh evalů
   (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá
   Anthropic a nedostane jeho klíč. Ostatní vstupy se neuplatní.
 - **Kód:** `src/labelled/`. Tenký převod položek sady na položky exportu, posudek jde stejným jádrem
-  (`suite.ts`, `SolJudge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, včetně důkazů (`evidence`), pokud je položka má.
-- **Výstup:** shrnutí běhu a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní, necommituje se),
+  (`suite.ts`, `Judge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, včetně důkazů (`evidence`), pokud je položka má.
+- **Výstup:** shrnutí běhu a artefakt `judge-verdicts` (`judge-verdicts.json`, práva 0600, 7 dní, necommituje se),
   celkem, zvlášť pro každý druh (`conversation`, `change_sentence`) a jako rozsah „z toho nedoručené
   zákazníkovi“ (`not_delivered_to_customer`, podmnožina celku; ve shrnutí jen když takové položky jsou):
 
@@ -444,4 +458,4 @@ Kód: `src/labelled/evidence_comparison/`, varianty ve `variants/`.
   a běh s ní neskončí zeleně. Test v preflightu navíc hlídá nad skutečnou sadou, že každá odpověď a každé
   tvrzení dojdou do promptu a značka ani poznámka ne. Částečně prázdná data (třeba jen `today`
   u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
-- **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, strop je limit projektu v OpenAI.
+- **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, platí strop soudce na běh (`judge_max_cost`).

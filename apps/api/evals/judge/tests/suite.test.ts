@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { judgeKind } from '../src/kinds/registry.ts';
-import SolJudge, { EFFORT, MAX_OUTPUT_TOKENS, PROVIDER_ID, SOL, solOptions } from '../src/SolJudge.ts';
+import Judge, { PROVIDER_ID } from '../src/Judge.ts';
+import { MAX_OUTPUT_TOKENS } from '../src/providers/JudgeProvider.ts';
+import { openai } from '../src/providers/openai/openai.ts';
+import { anthropic } from '../src/providers/anthropic/anthropic.ts';
 import type { ApiProvider } from 'promptfoo';
 import { ANSWER_PROVIDER_ID, NO_ANSWER, buildSuite, itemState } from '../src/suite.ts';
 import { rows } from '../src/summary.ts';
@@ -13,11 +16,11 @@ import { DOCUMENT, ITEMS } from './fixtures.ts';
 
 const judgeMd = (path: string) => readFileSync(new URL(`../../../app/Domain/Evals/Kinds/Turn/Outcome/${path}/judge.md`, import.meta.url), 'utf8').trim();
 
-test('soudce je pevně gpt-6.1-sol na medium se striktním schématem a stropem výstupu', () => {
-  assert.equal(SOL, 'openai:responses:gpt-6.1-sol');
-  assert.equal(EFFORT, 'medium');
+test('dodavatel openai je gpt-6.1-sol na medium se striktním schématem a stropem výstupu', () => {
+  assert.equal(openai.promptfooId(openai.defaultModel), 'openai:responses:gpt-6.1-sol');
+  assert.equal(openai.defaultEffort, 'medium');
   for (const kind of [conversation, changeSentence]) {
-    assert.deepEqual(solOptions(kind).config, {
+    assert.deepEqual(openai.options(kind, 'medium').config, {
       reasoning: { effort: 'medium' },
       max_output_tokens: MAX_OUTPUT_TOKENS,
       response_format: { type: 'json_schema', name: kind.schema.name, schema: kind.schema.schema, strict: true },
@@ -29,6 +32,17 @@ test('soudce je pevně gpt-6.1-sol na medium se striktním schématem a stropem 
     required: ['verdict', 'reason'],
     additionalProperties: false,
   });
+});
+
+test('dodavatel anthropic je claude-opus-5-5 na medium se strukturovaným výstupem a bez vypnutého přemýšlení', () => {
+  assert.equal(anthropic.promptfooId(anthropic.defaultModel), 'anthropic:messages:claude-opus-5-5');
+  assert.equal(anthropic.defaultEffort, 'medium');
+  for (const kind of [conversation, changeSentence]) {
+    const { config } = anthropic.options(kind, 'medium');
+
+    assert.deepEqual(config, { effort: 'medium', max_tokens: MAX_OUTPUT_TOKENS, output_format: { type: 'json_schema', schema: kind.schema.schema } });
+    assert.equal('thinking' in config, false);
+  }
 });
 
 test('instrukce jsou text judge.md beze změny', () => {
@@ -44,7 +58,7 @@ test('registr najde každý druh podle jména, neznámý druh nezná', () => {
 
 test('výstup je odpověď z položky podle item_id; prázdná i neznámá položka má náhradní text', async () => {
   const silent = { ...ITEMS.conversation, id: 'silent', text: [] };
-  const [provider] = buildSuite({ format_version: 1, runs: [], items: [ITEMS.sentence, silent] }, new SolJudge()).providers as ApiProvider[];
+  const [provider] = buildSuite({ format_version: 1, runs: [], items: [ITEMS.sentence, silent] }, new Judge()).providers as ApiProvider[];
   const answer = async (id: string) => (await provider!.callApi('', { vars: { item_id: id }, prompt: { raw: '', label: '' } }))?.output;
 
   assert.equal(provider!.id(), ANSWER_PROVIDER_ID);
@@ -54,7 +68,7 @@ test('výstup je odpověď z položky podle item_id; prázdná i neznámá polo�
 });
 
 test('jediný soudce je obal Solu v defaultTest; žádné tvrzení nemá vlastního soudce', () => {
-  const judge = new SolJudge();
+  const judge = new Judge();
   const suite = buildSuite(DOCUMENT, judge);
 
   assert.equal(suite.defaultTest && typeof suite.defaultTest === 'object' ? suite.defaultTest.options?.provider : null, judge);
@@ -68,7 +82,7 @@ test('jediný soudce je obal Solu v defaultTest; žádné tvrzení nemá vlastn�
 });
 
 test('věta, která nevznikla, se Solu neposílá; posílá se jen to, co vidí soudce', () => {
-  const tests = buildSuite(DOCUMENT, new SolJudge()).tests as unknown as { description: string; vars: Record<string, unknown> }[];
+  const tests = buildSuite(DOCUMENT, new Judge()).tests as unknown as { description: string; vars: Record<string, unknown> }[];
 
   assert.deepEqual(tests.map((t) => t.description), [ITEMS.conversation.id, ITEMS.sentence.id]);
   assert.equal(tests[0]!.vars.judge_input, JSON.stringify({ claim: ITEMS.conversation.claims[0], conversation: (ITEMS.conversation.context as { conversation: unknown }).conversation }, null, 4));
@@ -113,11 +127,11 @@ test('not_generated jde jen ze stavu; neznámý druh a prázdná tvrzení jsou n
   assert.equal(itemState(noClaims), 'not_judged');
   assert.equal(itemState(silent), 'judge');
   assert.deepEqual(rows([unknownKind, noClaims, ITEMS.missing], []).map((row) => row.status), ['not_judged', 'not_judged', 'not_generated']);
-  assert.deepEqual(buildSuite({ format_version: 1, runs: [], items: [unknownKind, noClaims] }, new SolJudge()).tests, []);
+  assert.deepEqual(buildSuite({ format_version: 1, runs: [], items: [unknownKind, noClaims] }, new Judge()).tests, []);
 });
 
 test('obal položku neznámého druhu ani bez tvrzení Solu nepošle', async () => {
-  const judge = new SolJudge({}, async () => {
+  const judge = new Judge(undefined, async () => {
     throw new Error('Sol se nemá volat');
   });
   const context = (vars: Record<string, string | object>) => ({ vars, prompt: { raw: 'p', label: 'l' } });
@@ -127,6 +141,6 @@ test('obal položku neznámého druhu ani bez tvrzení Solu nepošle', async () 
 });
 
 test('export jiné verze nebo bez runs soudce odmítne', () => {
-  assert.throws(() => buildSuite({ format_version: 2, runs: [], items: [] }, new SolJudge()), /format_version 1/);
-  assert.throws(() => buildSuite({ format_version: 1, items: [] } as never, new SolJudge()), /runs/);
+  assert.throws(() => buildSuite({ format_version: 2, runs: [], items: [] }, new Judge()), /format_version 1/);
+  assert.throws(() => buildSuite({ format_version: 1, items: [] } as never, new Judge()), /runs/);
 });

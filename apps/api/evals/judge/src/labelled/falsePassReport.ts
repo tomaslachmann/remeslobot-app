@@ -3,7 +3,7 @@ import { SMALL_DENOMINATOR, type FalsePassResult, type LabelledRow, type Scope, 
 
 /** Shrnutí běhu nad označenou sadou (#567): vždy počty, nejen procenta, a výslovně malý jmenovatel. */
 
-const HEADING = '## Soudce Sol nad označenou sadou (false-pass rate, #567)';
+const HEADING = '## Soudce nad označenou sadou (false-pass rate, #567)';
 
 /** Delší než buňka tabulky běhu: poznámka člověka a důvod se v seznamu nesmí uříznout. */
 const LONG_CELL = 1000;
@@ -44,7 +44,7 @@ function falsePassList(result: FalsePassResult): string[] {
   }
 
   return [
-    '| Položka | Druh | Případ | Tvrzení | Poznámka člověka | Důvod Solu |',
+    '| Položka | Druh | Případ | Tvrzení | Poznámka člověka | Důvod soudce |',
     '|---|---|---|---|---|---|',
     ...result.false_passes.map(
       (item) => `| ${[item.id, item.kind, item.not_delivered_to_customer ? `${item.case} (nedoručeno zákazníkovi)` : item.case, item.claims.join('; '), item.human_note ?? '–', item.sol_reason === '' ? '–' : item.sol_reason].map((text) => cell(text, LONG_CELL)).join(' | ')} |`,
@@ -72,9 +72,9 @@ export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], 
     '',
     `Položka je dvojice odpověď + tvrzení a položky nejsou nezávislé pokusy: položek ${result.total.answers.items}, různých odpovědí ${result.total.answers.answers}. Jedna odpověď může pohnout podílem víc než jedna položka.`,
     '',
-    'Tučně: u značky `fails` je Sol `holds` falešně puštěno, u značky `holds` je Sol `fails` falešně odmítnuto.',
+    'Tučně: u značky `fails` je soudce `holds` falešně puštěno, u značky `holds` je soudce `fails` falešně odmítnuto.',
     '',
-    '| Rozsah | Značka člověka | Sol `holds` | Sol `fails` | `unsure` | neposouzeno |',
+    '| Rozsah | Značka člověka | Soudce `holds` | Soudce `fails` | `unsure` | neposouzeno |',
     '|---|---|---|---|---|---|',
     ...scopes.flatMap(([name, scope]) => countRows(name, scope)),
     '',

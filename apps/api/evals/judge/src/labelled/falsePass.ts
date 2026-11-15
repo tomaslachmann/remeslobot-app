@@ -4,7 +4,7 @@ import { passes } from '../verdicts.ts';
 import { HUMAN_LABELS, type HumanLabel, type LabelledItem } from './labelledSet.ts';
 
 /**
- * False-pass rate soudce nad ručními značkami (#567): kolikrát Sol pustil špatnou odpověď jako správnou.
+ * False-pass rate soudce nad ručními značkami (#567): kolikrát soudce pustil špatnou odpověď jako správnou.
  * Jmenovatel je značka `fails` s verdiktem `holds` nebo `fails`; `unsure` do něj nejde a hlásí se zvlášť.
  * Neposouzená položka nikdy není úspěch ani se nepočítá jako správný verdikt.
  */
@@ -50,16 +50,16 @@ function outcomeOf(row: Row): SolOutcome {
   return passes(row.sol_verdicts) ? 'holds' : 'unsure';
 }
 
-/** Verdikt, který nepokrývá všechna tvrzení položky, není verdikt položky: zbytek tvrzení Sol neviděl. */
+/** Verdikt, který nepokrývá všechna tvrzení položky, není verdikt položky: zbytek tvrzení soudce neviděl. */
 function coveringClaims(row: Row, claims: string[]): Row {
   if (row.status !== 'judged' || row.sol_verdicts.length === claims.length) {
     return row;
   }
 
-  return { ...row, status: 'not_judged', sol_pass: null, sol_reason: `Sol posoudil ${row.sol_verdicts.length} z ${claims.length} tvrzení položky` };
+  return { ...row, status: 'not_judged', sol_pass: null, sol_reason: `Soudce posoudil ${row.sol_verdicts.length} z ${claims.length} tvrzení položky` };
 }
 
-/** Spojí značky člověka s verdikty Solu podle `id`; položky sady jsou unikátní (`readLabelledSet`). */
+/** Spojí značky člověka s verdikty soudce podle `id`; položky sady jsou unikátní (`readLabelledSet`). */
 export function labelledRows(items: LabelledItem[], rows: Row[]): LabelledRow[] {
   const byId = new Map(items.map((item) => [item.id, item]));
 
@@ -109,7 +109,7 @@ function scope(rows: LabelledRow[]): Scope {
   };
 }
 
-/** Důvod Solu z verdiktů. U věty `holds` schéma důvod nemá, proto může být prázdný. */
+/** Důvod soudce z verdiktů. U věty `holds` schéma důvod nemá, proto může být prázdný. */
 function reasonOf(row: LabelledRow): string {
   return redact(row.sol_verdicts.map((verdict) => verdict.reason).filter((reason) => reason !== '').join('; '));
 }

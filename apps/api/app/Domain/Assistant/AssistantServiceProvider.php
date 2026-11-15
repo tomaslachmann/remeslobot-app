@@ -87,6 +87,7 @@ use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
@@ -110,6 +111,7 @@ use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
 use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -192,12 +194,12 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class, DrawerSearchTurnSubject::class], self::SUBJECTS);
         $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
         $this->app->tag([
-            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class,
+            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, RememberTool::class, ForgetMemoryTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class], self::CLAIM_KINDS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class], self::CLAIM_KINDS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class], self::CHECK_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);

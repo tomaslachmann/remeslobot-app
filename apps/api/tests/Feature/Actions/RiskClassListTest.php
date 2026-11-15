@@ -34,6 +34,8 @@ function approvedActionClasses(): array
     $free = ['free'];
 
     return [
+        // Zákazník přijme čas, který řemeslník sám schválil (#1083, zakladatel 15. 11. 2026: „Odpovědí v rozhovoru (Recommended)“).
+        'App\Domain\Appointments\Actions\AcceptOfferedTime' => ['request_until_granted'],
         'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ConfirmAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,

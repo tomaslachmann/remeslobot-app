@@ -98,11 +98,11 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
 
     /**
      * Termín zákazníka místnosti v jakémkoli stavu; cizí zákazník ani cizí firma ho nenajdou, termín zakázky
-     * ke kontrole řemeslníka taky ne (#738).
+     * ke kontrole řemeslníka taky ne (#738). Podle `appointment_id` tvrzení; čte i tvrzení `accepted_time` (#1083).
      *
      * @param  array<string, mixed>  $claim
      */
-    private function ofCustomer(array $claim, ScriptContent $script): ?Appointment
+    public function ofCustomer(array $claim, ScriptContent $script): ?Appointment
     {
         $id = $claim['appointment_id'] ?? null;
         $appointment = is_string($id) && Str::isUuid($id) ? Appointment::query()->whereKey($id)->first() : null;

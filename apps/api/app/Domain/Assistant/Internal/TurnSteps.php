@@ -205,7 +205,17 @@ final readonly class TurnSteps
     /** Skončilo v tahu aspoň jedno volání nástroje `$toolName` bez chyby? */
     public function succeeded(string $toolName): bool
     {
-        return array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && ! $step->is_error) !== [];
+        return $this->succeededCalls($toolName) !== [];
+    }
+
+    /**
+     * Záznamy příkazů (`action_invocation_id`), které v tahu provedla volání nástroje `$toolName` bez chyby.
+     *
+     * @return list<string>
+     */
+    public function invocations(string $toolName): array
+    {
+        return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->action_invocation_id, $this->succeededCalls($toolName))));
     }
 
     /**
@@ -263,6 +273,12 @@ final readonly class TurnSteps
     /**
      * @return list<TurnStepRecord>
      */
+    private function succeededCalls(string $toolName): array
+    {
+        return array_values(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && ! $step->is_error));
+    }
+
+    /** @return list<TurnStepRecord> */
     private function of(TurnStepKind $kind): array
     {
         return array_values(array_filter($this->steps, fn (TurnStepRecord $step) => $step->kind === $kind));

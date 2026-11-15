@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid;
+
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Str;
+
+/**
+ * Tvrzení `tradesman_said` (návrh §2.2 diktát řemeslníka V2, #181): zpráva zákazníkovi stojí na tom, co řemeslník
+ * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky
+ * ({@see EntryDigest::answers()}), aby „Ano“ něco znamenalo. Kontrolní volání pak porovná zprávu s tímhle
+ * diktátem, ne se scénářem ({@see DraftCustomerMessageTool}).
+ *
+ * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok),
+ * v rozhovoru uživatele, za kterého tah běží (`UserContext` volajícího a jeho firma z RLS). Cizí, podvržené
+ * nebo neexistující ID oporu nemá a všechna dopadnou stejně: model se nedozví, jestli cizí záznam existuje.
+ * Bez `UserContext` (tah zákazníka) oporu nemá nikdy. Strana řemeslníka ({@see ForTradesman}): odpověď
+ * zákazníkovi tvrzení nezná.
+ *
+ * Zpráva z diktátu jde vždy ke schválení (#43): třída `AlwaysConfirm`, i s povolením oblasti; tah za zákazníka
+ * ji neprovede vůbec. Fráze nemá: co řemeslník řekl, Bára předá vlastními slovy.
+ *
+ * TODO(#61): opora segmentem přepisu (`segment_id`), až hlas v rozhovoru přinese segmenty, na které tah řemeslníka
+ * vidí; dnes je zná jen tah diktátu, který zprávu zákazníkovi nepíše.
+ */
+final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, ForTradesman
+{
+    public const string NAME = 'tradesman_said';
+
+    public function __construct(private EntryKinds $entries) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function schema(): array
+    {
+        return StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Co má zákazník dostat, ti řekl řemeslník. Zpráva smí říct jen to, co je v jeho slovech.'],
+            'conversation_entry_id' => ['type' => 'string', 'description' => 'id jeho zprávy (pole id u vstupu nebo v historii), ve které ti to řekl. Řekl-li to ve víc zprávách, dej tvrzení za každou.'],
+        ]);
+    }
+
+    public function support(array $claim, ScriptContent $script): ?array
+    {
+        $id = $claim['conversation_entry_id'] ?? null;
+        $owner = UserContext::current();
+        if (! is_string($id) || ! Str::isUuid($id) || $owner === null) {
+            return null;
+        }
+        $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $owner)->whereIn('kind', $this->entries->writtenBy(EntryAuthor::Tradesman))->first();
+        $said = $entry === null ? null : $this->entries->stored($entry->kind)->view($entry)->text;
+        if ($entry === null || $said === null || trim($said) === '') {
+            return null;
+        }
+        // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
+        $question = app(EntryDigest::class)->answers([$entry])[$entry->id]['in_reply_to']['question'] ?? null;
+
+        return ['conversation_entry_id' => $entry->id, 'said' => $said, ...(is_string($question) ? ['question' => $question] : [])];
+    }
+
+    /** Fráze nemá: co řemeslník řekl, Bára předá vlastními slovy. */
+    public function phrase(array $claim, ScriptContent $script): ?string
+    {
+        return null;
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    /** Záznam mimo jeho rozhovor je omyl modelu: dostane chybu a další pokus, nic nevzniklo. */
+    public function endsTurnWithoutSupport(): bool
+    {
+        return false;
+    }
+}

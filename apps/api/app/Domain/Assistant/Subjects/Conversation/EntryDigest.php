@@ -33,25 +33,28 @@ final readonly class EntryDigest
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
      * Bára napsala před nástrojem; návrh odkazem, krok s tím, co Bára udělala ({@see EntryFacts}). Řemeslníkova odpověď na otázku nese její
      * znění (#703), ať si parťák pamatuje, na co se ptal. Odkaz na vyřízenou kartu nese, jak dopadla
-     * ({@see CardOutcomes}, #805).
+     * ({@see CardOutcomes}, #805). S `$citable` nese zpráva řemeslníka i své `id`, aby se o ni mohlo opřít tvrzení
+     * (`tradesman_said`, #181); jinde (poznámky ze starší části rozhovoru) ID nepotřebují.
      *
      * @param  list<ConversationEntry>  $entries
      * @return list<array<string, mixed>>
      */
-    public function briefs(array $entries, string $timezone): array
+    public function briefs(array $entries, string $timezone, bool $citable = false): array
     {
+        $tradesman = $citable ? $this->kinds->writtenBy(EntryAuthor::Tradesman) : [];
         $proposals = $this->referenced($entries);
         $answers = $this->answersOf($entries, $proposals);
         $outcomes = $this->outcomes->of($proposals);
         $facts = $this->facts($entries);
 
-        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone): array {
+        return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman): array {
             $view = $this->kinds->stored($entry->kind)->view($entry);
             $answer = $answers[$entry->id] ?? null;
             $question = $answer['in_reply_to'] ?? null;
             $proposalId = $question === null ? $entry->proposal_id : null;
 
             return $this->said($entry, $timezone, [
+                'id' => in_array($entry->kind, $tradesman, true) ? $entry->id : null,
                 'thinking' => $view->thinking === null ? null : Shortened::to($view->thinking->text, self::THINKING_LENGTH),
                 'text' => $view->text,
                 'block' => $view->block === null ? null : $this->blocks->brief($view->block)->body(),

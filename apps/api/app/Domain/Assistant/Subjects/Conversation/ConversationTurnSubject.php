@@ -23,7 +23,8 @@ use Illuminate\Support\Str;
  * uživatel, jemuž rozhovor patří. Vstupy jsou záznamy, které napsal řemeslník (podle autora druhu
  * záznamu, ne podle jména druhu), v pořadí `seq`; tah jich najednou vezme nejvýš
  * {@see self::INPUT_LIMIT} nejstarších nezodpovězených (na začátku i při každém dobrání za běhu).
- * Kanály místnosti (`$sources`) se rozhovoru netýkají.
+ * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`, aby
+ * se o ně mohla opřít zpráva zákazníkovi z jeho diktátu (tvrzení `tradesman_said`, #181).
  *
  * Čte v `UserContext` vlastníka rozhovoru (RLS `company_user_owner`) a ve firmě z
  * `CompanyContext::run()` volajícího.
@@ -76,7 +77,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
-                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
+                $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: true,
             ), $entries), null);
         });
     }
@@ -128,7 +129,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $limit = $summary === null ? self::HISTORY_LIMIT : self::HISTORY_AFTER_SUMMARY_LIMIT;
         $slice = $this->window->between($after, $firstSeq, $limit, $limit);
 
-        return [$summary, $this->digest->briefs($slice->entries, $timezone), $slice->omitted()];
+        return [$summary, $this->digest->briefs($slice->entries, $timezone, citable: true), $slice->omitted()];
     }
 
     /** Nic, co by tah předběhlo, tu nevzniká. */

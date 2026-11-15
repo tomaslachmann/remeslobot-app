@@ -10,7 +10,10 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -30,7 +33,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Zpráva zákazníkovi na pokyn řemeslníka `draft_customer_message(name, person_id, text)` (#631):
+ * Zpráva zákazníkovi na pokyn řemeslníka `draft_customer_message(name, person_id, text, claims)` (#631):
  * řemeslník řekne „Napiš Novákové, že přijdu později“, Bára připraví znění, on ho na kartě schválí
  * a ona ho odešle. Nástroj vždy jen založí návrh, zákazníkovi z něj nic neodejde; třída rizika je
  * založení návrhu (invariant §1.3, `TradesmanModeTest`). Po schválení zprávu předá odložený příkaz
@@ -38,9 +41,13 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Příjemce je vždy z databáze: člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets})
  * a jeho místnost; model žádnou adresu ani kanál nedodává a cizí člověk dopadne jako neexistující.
- * Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne. Znění bez tvrzení
- * nejde přes kontrolní volání: řemeslník ho vidí celé a sám rozhodne; kontrolu proti diktátu
- * (`tradesman_said`) přinese #181.
+ * Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne.
+ *
+ * Diktuju (návrh §2.2 V2, #181): je to varianta `reply_customer` pro stranu řemeslníka. Zpráva stojí na tvrzeních
+ * strany řemeslníka (`tradesman_said`: jeho zpráva v rozhovoru) a kontrolní volání ji porovná s tím, co řekl
+ * ({@see DictationCheck}); co neřekl, kartu nezaloží. Kontrola proti scénáři tu neběží (zakladatel 9. 11. 2026
+ * k #631: „Bez kontrolního volání (Recommended)“). Zákazník dostane jen schválený text karty; diktát v kartě ani
+ * v příkazu není, zůstává v rozhovoru řemeslníka.
  *
  * Řemeslník a zákazník nesdílejí nástroje (zakladatel, #707; hlídá `ToolModeSidesTest`), proto
  * samostatný modul vedle `reply_customer`. Tah po založení karty pokračuje a řemeslníkovo
@@ -54,8 +61,9 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     private const int CANDIDATES = 5;
 
     private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
-        .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „pan Hájek dnes přijde asi o hodinu později“: jménem toho, kdo vzkazuje, s oslovením pan nebo paní, když ho znáš. '
-        .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu ani termín, které neřekl. '
+        .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „pan Hájek přijde později“: jménem toho, kdo vzkazuje, s oslovením pan nebo paní, když ho znáš. '
+        .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
+        .'Do claims dej, o co se zpráva opírá: jeho zprávy, ve kterých ti to řekl. Před kartou se zpráva porovná s jeho slovy a co neřekl, kartu nezaloží. '
         .'Začni rovnou věcí, bez pozdravu a bez představování: kdo od tebe v tomhle kanálu ještě nic nedostal, tomu se před zprávu samo přidá „Dobrý den“ a představení. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
         .'Komu to jde, řekni jménem v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova). Celým jménem, číslem nebo person_id to jde rovnou; podle části jména dostaneš kandidáty.';
@@ -65,6 +73,8 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     private const string PERSON_DESCRIPTION = 'ID člověka z předchozího výsledku s kandidáty.';
 
     private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, bez pozdravu a představení. Představení se před ni případně přidá samo, jinak ji dostane přesně takhle.';
+
+    private const string CLAIMS_DESCRIPTION = 'O co se zpráva opírá, aspoň jedno tvrzení.';
 
     public const string READY = 'Karta je u něj. Bez jeho souhlasu zákazníkovi nic neodejde, tak neříkej, že už to odešlo. Řekni mu jednou větou, že to má ke schválení.';
 
@@ -85,7 +95,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private Actions $actions, private Proposals $proposals) {}
+    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $kinds) {}
 
     public function name(): string
     {
@@ -100,8 +110,14 @@ final readonly class DraftCustomerMessageTool implements TurnTool
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
                 'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
+                'claims' => [
+                    'type' => 'array',
+                    'minItems' => 1,
+                    'description' => self::CLAIMS_DESCRIPTION,
+                    'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->side(tradesman: true))],
+                ],
             ],
-            'required' => ['name', 'text'],
+            'required' => ['name', 'text', 'claims'],
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -139,10 +155,14 @@ final readonly class DraftCustomerMessageTool implements TurnTool
             return ToolOutcome::error(self::NO_TEXT);
         }
         $target = CompanyContext::run($run->turn->companyId, fn (): Deferral|ToolOutcome => $this->card($call, $run, $text));
+        if ($target instanceof ToolOutcome) {
+            return $target;
+        }
 
-        return $target instanceof ToolOutcome
-            ? $target
-            : $this->cardRaised($run, $this->proposals->raise($run->actor(), $run->approval($call, $target)));
+        // Kontrola proti diktátu až nad jistým příjemcem: kandidáti ani nedosažitelný člověk volání modelu nestojí.
+        // Z kontejneru až při volání: registr rozhodnutí brány, který kontrola čte, závisí na nástrojích.
+        return app(DictationCheck::class)->refusal($call, $run->turn, $text)
+            ?? $this->cardRaised($run, $this->proposals->raise($run->actor(), $run->approval($call, $target)));
     }
 
     /** Výsledek založení karty, který se týká jejího příjemce; co o něm Bára ví, přiloží jádro tahu (#933). */

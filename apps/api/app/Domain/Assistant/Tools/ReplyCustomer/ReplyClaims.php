@@ -267,7 +267,8 @@ final readonly class ReplyClaims implements ApprovedClaims
     {
         $name = $claim['kind'] ?? null;
 
-        return is_string($name) ? $this->kinds->find($name) : null;
+        // Druh strany řemeslníka (`ForTradesman`) odpověď zákazníkovi nezná, ani když ho model pošle.
+        return is_string($name) ? $this->kinds->onSide($name, tradesman: false) : null;
     }
 
     /** @return list<array<string, mixed>> */

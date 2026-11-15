@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -27,6 +29,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -86,19 +89,27 @@ function novakova(Appointments $scene, string $phone = '+420777555444'): array
     return ['person' => $person, 'room' => $room];
 }
 
-/** @param array<string, string> $input */
-function draftCall(Appointments $scene, array $input = ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT]): FakeModel
+/**
+ * Řemeslník nadiktuje pokyn a Bára připraví kartu. Bez `claims` ve vstupu se zpráva opře o jeho pokyn
+ * (`tradesman_said`); `$checked` = kontrola proti diktátu proběhne a projde (kandidáti a chyby ji nevolají).
+ *
+ * @param  array<string, mixed>  $input
+ */
+function draftCall(Appointments $scene, array $input = ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], bool $checked = true): FakeModel
 {
-    $model = TradesmanTurns::ask($scene, DRAFT_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, $input, id: 'call_draft'), Reply::withText('Máš to na kartě ke schválení.')]);
+    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['claims' => TradesmanTurns::saidClaims($scene), ...$input], id: 'call_draft');
+    $model = TradesmanTurns::ask($scene, DRAFT_INSTRUCTION, [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Máš to na kartě ke schválení.')]);
     draftDrain();
 
     return $model;
 }
 
-/** Výsledek volání nástroje, jak ho dostal model, bez poznámky tahu o zbývajících voláních. */
+/** Výsledek volání nástroje, jak ho dostal model, bez poznámky tahu o zbývajících voláních (kontrola proti diktátu se přeskočí). */
 function draftResult(FakeModel $model): string
 {
-    return explode("\n\nV tomto tahu", array_last($model->prompts()[1]->messages)->content[0]->content)[0];
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== DictatedMessageCheck::NAME));
+
+    return explode("\n\nV tomto tahu", array_last($turn[1]->messages)->content[0]->content)[0];
 }
 
 /** @return list<array<string, mixed>> karty schválení firmy */
@@ -184,7 +195,8 @@ it('obnovený tah po pádu před zápisem výsledku druhou kartu nezaloží', fu
     $target = novakova($this->scene);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
-    expect(fn () => TradesmanTurns::ask($this->scene, DRAFT_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], id: 'call_draft')]))->toThrow(TurnFailed::class);
+    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT, 'claims' => TradesmanTurns::saidClaims($this->scene)], id: 'call_draft');
+    expect(fn () => TradesmanTurns::ask($this->scene, DRAFT_INSTRUCTION, [$call, ReplyTurns::checkPasses()]))->toThrow(TurnFailed::class);
     expect(draftCards($this->scene))->toHaveCount(1);
 
     Turns::repairInserts();
@@ -216,13 +228,13 @@ it('izolace firem: člověk z jiné firmy dopadne jako neexistující, jménem i
     $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
     $foreign = novakova($other);
 
-    $byId = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT]);
+    $byId = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT], checked: false);
 
     expect(draftResult($byId))->toBe(PersonTargets::NOBODY)
         ->and(draftCards($this->scene))->toBe([])
         ->and(draftCards($other))->toBe([]);
 
-    $byName = draftCall($this->scene);
+    $byName = draftCall($this->scene, checked: false);
 
     expect(draftResult($byName))->toBe(PersonTargets::NOBODY)
         ->and(draftCards($this->scene))->toBe([]);
@@ -246,7 +258,7 @@ it('víc lidí stejného jména: karta nevznikne, model dostane kandidáty a s p
     novakova($this->scene);
     $second = novakova($this->scene, '+420602555666');
 
-    $model = draftCall($this->scene);
+    $model = draftCall($this->scene, checked: false);
 
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($second['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
@@ -260,7 +272,7 @@ it('víc lidí stejného jména: karta nevznikne, model dostane kandidáty a s p
 it('člověku, který nikdy nepsal, není kam napsat: karta nevznikne, ať po schválení nepřijde „nešlo to“', function () {
     People::create($this->scene->company, 'Jana Nováková', '+420777555444');
 
-    $model = draftCall($this->scene);
+    $model = draftCall($this->scene, checked: false);
 
     expect(draftResult($model))->toBe(DraftCustomerMessageTool::UNREACHABLE)
         ->and(draftCards($this->scene))->toBe([]);
@@ -269,7 +281,7 @@ it('člověku, který nikdy nepsal, není kam napsat: karta nevznikne, ať po sc
 it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_id ji model založí', function () {
     $target = novakova($this->scene);
 
-    $model = draftCall($this->scene, ['name' => 'Nováková', 'text' => DRAFT_TEXT]);
+    $model = draftCall($this->scene, ['name' => 'Nováková', 'text' => DRAFT_TEXT], checked: false);
 
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($target['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
@@ -302,7 +314,7 @@ it('do místnosti, kde není jak doručit, karta nevznikne', function () {
     $target = novakova($this->scene);
     DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $target['person'])->delete();
 
-    $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT]);
+    $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT], checked: false);
 
     expect(draftResult($model))->toBe(DraftCustomerMessageTool::UNREACHABLE)
         ->and(draftCards($this->scene))->toBe([]);
@@ -345,7 +357,7 @@ it('karta z tahu Hlídače zůstává `assistant`, i když v obsahu tvrdí půvo
 it('prázdné znění kartu nezaloží', function () {
     novakova($this->scene);
 
-    $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'text' => "  \n "]);
+    $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'text' => "  \n "], checked: false);
 
     expect(draftResult($model))->toBe(DraftCustomerMessageTool::NO_TEXT)
         ->and(draftCards($this->scene))->toBe([]);

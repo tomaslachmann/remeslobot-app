@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -390,7 +391,8 @@ it('karta ze skutečného nástroje: po schválení je v rozhovoru jeho zpráva 
     Rooms::sms($scene->company, '+420777555444', 'Kdy dorazíte?');
     cardDrain();
     TradesmanTurns::ask($scene, 'Napiš Novákové, že přijdu později.', [
-        Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Řemeslník přijde později.']),
+        fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Řemeslník přijde později.', 'claims' => TradesmanTurns::saidClaims($scene)]),
+        ReplyTurns::checkPasses(),
         Reply::withText('Máš to na kartě.'),
     ]);
     cardDrain();

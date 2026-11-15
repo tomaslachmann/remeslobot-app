@@ -114,7 +114,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
             'claims' => [
                 'type' => 'array',
                 'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
-                'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->all())],
+                'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->side(tradesman: false))],
             ],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }

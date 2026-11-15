@@ -43,7 +43,7 @@ const TOOL_ARGUMENTS = [
     // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
     'create_enquiry' => ['title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
-    'draft_customer_message' => ['name', 'person_id', 'text'],
+    'draft_customer_message' => ['claims', 'name', 'person_id', 'text'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák

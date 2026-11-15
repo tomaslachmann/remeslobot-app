@@ -12,6 +12,7 @@ use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 
@@ -37,6 +38,7 @@ it('tah se zákazníkem nedostane adresu ani polohu výchozího místa řemesln�
     $model = FakeModel::swap([
         Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-09', 'to' => '2026-11-15'], id: 'call_slots'),
         Reply::withText('Předám to.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($scene->company, $room);
@@ -46,7 +48,8 @@ it('tah se zákazníkem nedostane adresu ani polohu výchozího místa řemesln�
     $seen = print_r($model->prompts(), true).$output->text;
     expect($set->ok())->toBeTrue()
         ->and($output->isError)->toBeFalse()
-        ->and($model->prompts())->toHaveCount(2)
+        // Třetí je vynucená odpověď (#1070): i ta nese, co model v tahu viděl.
+        ->and($model->prompts())->toHaveCount(3)
         ->and($seen)->toContain(FreeSlotsTool::NAME)
         ->not->toContain('Zahradní')
         ->not->toContain('Horní Lhota')

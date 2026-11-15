@@ -18,6 +18,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -313,7 +314,7 @@ it('v tahu zákazníka ani v hovoru paměť přes nástroje nejde: brána volán
         PhoneTestMode::register();
     }
     $input = array_map(fn (mixed $value) => $value === ':address' ? "memories/{$id}" : $value, $input);
-    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_records'), Reply::withText('Zeptám se řemeslníka.')]);
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_records'), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, HoldTurns::room($scene), $mode);
     $result = RecordTools::results($model)[0];

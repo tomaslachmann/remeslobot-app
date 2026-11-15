@@ -212,7 +212,7 @@ function holdWithQuestion(mixed $test): array
     CompanyActions::run($test->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));
     // Řemeslník je jediný člen firmy: druhého by podržení odmítlo, nevědělo by, čí kalendář to je.
     $scene = new Appointments($test->company, $test->owner->id, $test->jana->senderPersonId, Jobs::create($test->company, $test->jana->senderPersonId));
-    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.')]);
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     Turns::run($test->company, $test->jana->roomId, AssistantMode::Customer);
     app(EventConsumers::class)->run();
     [$appointment] = HoldTurns::appointments($scene);
@@ -290,7 +290,7 @@ it('L4: nepovedené uvolnění po zavřené kartě se zapíše s ID návrhu', fu
 it('S4: odešlá šablona není odpověď: po zavřené kartě se Janě odpoví znovu', function () {
     Rooms::sms($this->company, '+420731000111', 'Jana dodává.');
     app(EventConsumers::class)->run();
-    FakeModel::swap([Reply::withText('Nevím, předám to.'), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([Reply::withText('Nevím, předám to.'), ReplyTurns::forcedFails(), ReplyTurns::call('Odpověď jen Janě.'), ReplyTurns::checkPasses()]);
     Turns::run($this->company, $this->jana->roomId);
     app(EventConsumers::class)->run();
     $template = RoomReturnScene::outbound($this)[0];

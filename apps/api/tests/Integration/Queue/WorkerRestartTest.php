@@ -69,11 +69,11 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
     $resumed = AssistantWorker::run('worker-resumed', 'finish', WORKER_TEST_RETRY_AFTER);
     $calls = ModelCallRecords::all();
 
-    // Obnovený tah volá model jen jednou, a to s výsledkem nástroje z rozhovoru prvního volání.
+    // Obnovený tah volá model jednou s výsledkem nástroje z rozhovoru prvního volání a pak jednou vynuceně (#1070).
     expect($resumed->isSuccessful())->toBeTrue(AppProcess::output($resumed))
-        ->and($calls)->toHaveCount(2)
+        ->and($calls)->toHaveCount(3)
         ->and(array_column(json_decode($calls[1]->request, true)['messages'], 'role'))->toBe(['user', 'assistant', 'user'])
-        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply', 'proposal'])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply', 'model_failure', 'proposal'])
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done'])
         ->and(Turns::outbound($a, $room))->toHaveCount(1)
         ->and($queued())->toBe(0)

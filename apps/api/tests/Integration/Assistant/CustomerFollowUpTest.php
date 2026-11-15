@@ -228,9 +228,11 @@ it('když tah selže, zákazník druhou šablonu nedostane a řemeslník ví, ž
     $room = FollowUpTurns::room($company);
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room));
 
-    FollowUpTurns::run(FollowUpTurns::job(), [Reply::withText('Nevím, jak to říct.')]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withText('Nevím, jak to říct.')]);
 
-    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+    // Navazující tah vynucené volání nedělá (#1070): schéma odpovědi neumí `skip_customer_reply`.
+    expect($model->prompts())->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($company))->toHaveCount(2)
         ->and(Turns::handoffs($company)[1]['payload']['customer_notified'])->toBeFalse();
 });

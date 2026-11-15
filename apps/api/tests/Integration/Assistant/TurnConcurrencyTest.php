@@ -48,7 +48,8 @@ it('dva joby jedné místnosti v souběžných workerech: druhý počká ve fron
 
     expect($first->isSuccessful())->toBeTrue(AppProcess::output($first))
         ->and($turn->state)->toBe('done')
-        ->and(ModelCallRecords::questions(ModelCallRecords::all()))->toHaveCount(1)
+        // Jedno volání tahu a jeho vynucená odpověď (#1070) nad týmiž vstupy.
+        ->and(ModelCallRecords::questions(ModelCallRecords::all()))->toHaveCount(2)
         ->and(ModelCallRecords::questions(ModelCallRecords::all())[0])->toContain('Kape mi baterie.')->toContain('kohoutek')
         ->and($queue()->count())->toBe(1);
 

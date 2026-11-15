@@ -39,10 +39,9 @@ use Closure;
  *
  * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
  * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou
- * řemeslník chce poslat, Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) a odejde až
- * po jeho schválení.
+ * řemeslník chce poslat (Diktuju), Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) s tvrzením
+ * `tradesman_said`; kontrolní volání ji porovná s jeho slovy (#181) a odejde až po jeho schválení.
  *
- * TODO(#181): tvrzení `tradesman_said` a kontrola zprávy proti diktátu.
  * TODO(#261): nástroj `propose_rule` (návrh dohody); paměť má režim celou (`remember`,
  * `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
  * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).

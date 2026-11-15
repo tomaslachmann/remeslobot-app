@@ -7,8 +7,10 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Rooms\MessageDirection;
@@ -89,5 +91,30 @@ final class TradesmanTurns
     public static function outbound(Company $company): int
     {
         return CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', MessageDirection::Outbound->value)->count());
+    }
+
+    /** ID poslední zprávy řemeslníka scény v jeho rozhovoru: diktát, o který se opře zpráva zákazníkovi (#181). */
+    public static function lastSaid(Appointments $scene): string
+    {
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => (string) ConversationEntry::query()->where('kind', 'text_user')->orderByDesc('seq')->value('id')));
+    }
+
+    /**
+     * Tvrzení `tradesman_said` o poslední zprávě řemeslníka scény (#181). Volá se až v čase volání nástroje, kdy zpráva je.
+     *
+     * @return list<array{kind: string, conversation_entry_id: string}>
+     */
+    public static function saidClaims(Appointments $scene): array
+    {
+        return [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => self::lastSaid($scene)]];
+    }
+
+    /**
+     * Další odpověď modelu: kontrole proti diktátu (#181) projde, když přijde ona; jinak `$otherwise`. Pro tahy,
+     * ve kterých kontrola podle příjemce proběhnout může i nemusí.
+     */
+    public static function checkPassesOr(Reply $otherwise): Closure
+    {
+        return fn (Prompt $prompt): Reply => $prompt->purpose === DictatedMessageCheck::NAME ? ReplyTurns::checkPasses() : $otherwise;
     }
 }

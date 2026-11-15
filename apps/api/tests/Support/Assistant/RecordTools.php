@@ -9,6 +9,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
@@ -97,7 +98,7 @@ final class RecordTools
             $cut = strpos($result->content, "\n\nV tomto tahu");
 
             return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
-        }, array_slice($model->prompts(), 1));
+        }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== DictatedMessageCheck::NAME)), 1));
     }
 
     /**

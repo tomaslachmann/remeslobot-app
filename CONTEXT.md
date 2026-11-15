@@ -720,7 +720,7 @@ _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka, nebo cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), nebo cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
 
@@ -730,7 +730,7 @@ _Kód_: ClaimCheck
 _Avoid_: validace textu
 
 **Druh kontroly**:
-Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku a odpověď řemeslníkovi v rozhovoru, která nese součet peněz; volání modelu a výstup s nálezy mají všechny druhy společné.
+Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku, odpověď řemeslníkovi v rozhovoru, která nese součet peněz, a zpráva zákazníkovi z diktátu řemeslníka, kterou porovná s tím, co řemeslník řekl, a zastaví, co neřekl; volání modelu a výstup s nálezy mají všechny druhy společné.
 _Kód_: CheckKind
 _Avoid_: typ kontroly, režim kontroly
 

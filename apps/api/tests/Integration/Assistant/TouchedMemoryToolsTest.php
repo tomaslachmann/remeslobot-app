@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -82,7 +83,8 @@ function memoryOnTouchLines(string $result): array
 /** Tah „Napiš Dvořákovi“: výsledek `draft_customer_message`, jak ho dostal model. */
 function memoryOnTouchDraft(Appointments $scene, array $input): string
 {
-    $model = TradesmanTurns::ask($scene, MEMORY_ON_TOUCH_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, $input, id: 'call_draft'), Reply::withText('Máš to ke schválení.')]);
+    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_draft');
+    $model = TradesmanTurns::ask($scene, MEMORY_ON_TOUCH_INSTRUCTION, [$call, TradesmanTurns::checkPassesOr(Reply::withText('Máš to ke schválení.')), Reply::withText('Máš to ke schválení.')]);
 
     return RecordTools::results($model)[0]['text'];
 }
@@ -286,7 +288,8 @@ it('obnovený tah po pádu před zápisem výsledku: příjemce je z karty, pam�
     Memories::remember($this->scene->company, 'Ráno nevolat, spí po noční.', 'person', $dvorak);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
-    expect(fn () => TradesmanTurns::ask($this->scene, MEMORY_ON_TOUCH_INSTRUCTION, [Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jan Dvořák', 'text' => MEMORY_ON_TOUCH_MESSAGE], id: 'call_draft')]))->toThrow(TurnFailed::class);
+    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jan Dvořák', 'text' => MEMORY_ON_TOUCH_MESSAGE, 'claims' => TradesmanTurns::saidClaims($this->scene)], id: 'call_draft');
+    expect(fn () => TradesmanTurns::ask($this->scene, MEMORY_ON_TOUCH_INSTRUCTION, [$call, ReplyTurns::checkPasses()]))->toThrow(TurnFailed::class);
 
     Turns::repairInserts();
     DB::connection(Connections::OWNER)->table('persons')->where('id', $dvorak)->update(['display_name' => 'Jan Svoboda']);

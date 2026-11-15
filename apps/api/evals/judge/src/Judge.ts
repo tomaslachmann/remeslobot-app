@@ -2,7 +2,7 @@ import { loadApiProvider } from 'promptfoo';
 import type { ApiProvider, CallApiContextParams, CallApiOptionsParams, ProviderResponse } from 'promptfoo';
 import type { JudgeKind } from './kinds/JudgeKind.ts';
 import { judgeKind } from './kinds/registry.ts';
-import { providerError } from './redact.ts';
+import { providerError, redact } from './redact.ts';
 import { judgeSettings, type JudgeSettings } from './settings.ts';
 
 /**
@@ -27,8 +27,14 @@ const money = (amount: number) => amount.toFixed(amount < 1 ? 4 : 2);
 
 export type Delegate = (kind: JudgeKind) => Promise<Pick<ApiProvider, 'callApi'>>;
 
-const realDelegate = (settings: JudgeSettings): Delegate => (kind) =>
-  loadApiProvider(settings.provider.promptfooId(settings.model), { options: settings.provider.options(kind, settings.effort) });
+const realDelegate = (settings: JudgeSettings): Delegate => async (kind) => {
+  const provider = await loadApiProvider(settings.provider.promptfooId(settings.model), { options: settings.provider.options(kind, settings.effort) });
+
+  return { callApi: (prompt, context, options) => provider.callApi(settings.provider.prompt(prompt), context, options) };
+};
+
+/** Surová odpověď soudce do ladění (artefakt, chyba): bez klíčů, nejvýš 4000 znaků. */
+const rawAnswer = (output: unknown) => redact(typeof output === 'string' ? output : JSON.stringify(output) ?? '').slice(0, 4000);
 
 function parse(output: unknown): unknown {
   if (typeof output !== 'string') {
@@ -98,13 +104,13 @@ export default class Judge implements ApiProvider {
     }
     const judged = kind.read(claims, parse(response.output));
     if (judged === null) {
-      return { ...usage, error: 'Odpověď soudce nejde přečíst jako verdikt (nedokončená nebo mimo schéma).' };
+      return { ...usage, error: `Odpověď soudce nejde přečíst jako verdikt (nedokončená, mimo schéma, nebo nepokrývá všechna tvrzení). Odpověď: ${rawAnswer(response.output)}` };
     }
 
     return {
       ...usage,
       output: JSON.stringify({ pass: judged.pass, score: judged.score, reason: judged.reason }),
-      metadata: { judge: { provider: this.settings.provider.name, model: this.settings.model, effort: this.settings.effort, verdicts: judged.verdicts, naturalness: judged.naturalness, cost: response.cost ?? null } },
+      metadata: { judge: { provider: this.settings.provider.name, model: this.settings.model, effort: this.settings.effort, verdicts: judged.verdicts, naturalness: judged.naturalness, cost: response.cost ?? null, raw_answer: rawAnswer(response.output) } },
     };
   }
 

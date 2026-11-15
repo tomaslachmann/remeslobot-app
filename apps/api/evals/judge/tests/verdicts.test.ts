@@ -18,13 +18,15 @@ test('rozhovor: odpověď mimo schéma nejde přečíst a není verdikt', () => 
   assert.equal(readConversation(null), null);
 });
 
-test('věta: nevyjádřené tvrzení je unsure a celek neprojde', () => {
-  const judged = changeSentence.read(['A', 'B', 'C'], { holds: [0], others: [{ claim: 1, verdict: 'fails', reason: 'ne' }], naturalness: 4 });
+test('věta: nevyjádřené tvrzení není unsure, ale nečitelná odpověď (neposouzeno); skutečné unsure zůstává verdiktem', () => {
+  assert.equal(changeSentence.read(['A', 'B', 'C'], { holds: [0], others: [{ claim: 1, verdict: 'fails', reason: 'ne' }], naturalness: 4 }), null);
+  assert.equal(changeSentence.read(['A'], { holds: [], others: [], naturalness: 4 }), null);
+  const judged = changeSentence.read(['A', 'B', 'C'], { holds: [0], others: [{ claim: 1, verdict: 'fails', reason: 'ne' }, { claim: 2, verdict: 'unsure', reason: 'z dat nepoznám' }], naturalness: 4 });
 
   assert.deepEqual(judged?.verdicts, [
     { claim: 'A', verdict: 'holds', reason: '' },
     { claim: 'B', verdict: 'fails', reason: 'ne' },
-    { claim: 'C', verdict: 'unsure', reason: 'soudce se k tvrzení nevyjádřil' },
+    { claim: 'C', verdict: 'unsure', reason: 'z dat nepoznám' },
   ]);
   assert.equal(judged?.pass, false);
   assert.equal(judged?.naturalness, 4);

@@ -8,6 +8,7 @@ export const openai: JudgeProvider = {
   defaultModel: 'gpt-6.1-sol',
   defaultEffort: 'medium',
   promptfooId: (model) => `openai:responses:${model}`,
+  prompt: (raw) => raw,
   options(kind, effort) {
     const { name, schema } = kind.schema;
 

@@ -5,6 +5,10 @@
  * (spec #1, příběh 158); kód ani prompty se nemění a eval sada běží proti tomu, co je tady.
  */
 
+// Sonnet 5.5 u zvoleného ovladače (věta o změnách, karanténa). ID modelu patří poskytovateli: ovladač
+// bez řádku dostane `null` a úloha jede na `ai.model`, jinak by každé její volání selhalo.
+$driverSonnet = ['anthropic' => 'claude-sonnet-5-5'][env('AI_DRIVER', 'anthropic')] ?? null;
+
 return [
 
     // Výchozí Claude přes Anthropic; fake je určený pro testy bez sítě.
@@ -32,7 +36,7 @@ return [
         // ID modelu patří poskytovateli: výchozí je tabulka podle ovladače, ovladač bez řádku
         // (`null`) jede na `ai.model`, jinak by každá věta selhala a tiše zůstala věta z kódu.
         // Přemýšlení: `off`, `minimal`, `adaptive`; kombinaci, kterou model neumí, odmítne start aplikace.
-        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: (['anthropic' => 'claude-sonnet-5-5'][env('AI_DRIVER', 'anthropic')] ?? null),
+        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: $driverSonnet,
         'thinking' => env('AI_CHANGE_SENTENCE_THINKING') ?: 'adaptive',
         'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: 'low',
     ],
@@ -42,6 +46,17 @@ return [
     // job nevolá model mimo jejich odpovědi). Model a jeho nastavení jsou zatím společné s `change_sentence`.
     'conversation_summary' => [
         'enabled' => (bool) env('AI_CONVERSATION_SUMMARY', true),
+    ],
+
+    // Karanténa mailu, SMS a sdílení (#105, návrh §5): samostatné volání bez nástrojů a bez dat firmy,
+    // které zprávu přečte, než na ni odpoví tah. Vypnout nejde; testy ji mají za portem bez modelu.
+    // Model podle návrhu (§1.6: karanténa mailu, SMS a sdílení na Sonnetu 5.5); ovladač bez řádku
+    // jede na `ai.model`. Přemýšlení `off`, `minimal` nebo `adaptive` (výchozí hodnota portu), úsilí
+    // prázdné = `AI_EFFORT`; kombinaci, kterou model neumí, odmítne start aplikace. Nastavení změří eval.
+    'quarantine' => [
+        'model' => env('AI_QUARANTINE_MODEL') ?: $driverSonnet,
+        'thinking' => env('AI_QUARANTINE_THINKING') ?: 'adaptive',
+        'effort' => env('AI_QUARANTINE_EFFORT') ?: null,
     ],
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;

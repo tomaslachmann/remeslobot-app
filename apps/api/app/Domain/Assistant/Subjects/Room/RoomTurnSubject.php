@@ -74,7 +74,7 @@ final readonly class RoomTurnSubject implements TurnSubject
         $runningOrigin = $resume && $room->id !== $origin ? $origin : null;
 
         return new TurnInputs(array_map(
-            fn (RoomMessage $message) => new TurnInput($message->id, $message->channel, $message->body, self::time($message->created_at)),
+            fn (RoomMessage $message) => new TurnInput($message->id, $message->channel, $message->body, self::time($message->created_at), quarantine: $message->extraction()),
             $this->timeline->turnInbound($room->id, $sources, $afterId, $untilId, self::INPUT_LIMIT, $runningOrigin),
         ), $room->person_id);
     }
@@ -107,6 +107,8 @@ final readonly class RoomTurnSubject implements TurnSubject
                 // V pásmu firmy jako `today` (#663): zpráva po půlnoci místního času má datum dalšího dne.
                 'received_at' => IsoTimeRange::instantIn(self::time($message->created_at), $timezone),
                 'body' => $message->body,
+                // Příznak karantény i v historii (#105): historie je v systému (vrstva 5), ne v obalu vstupu.
+                ...(($quarantine = $message->extraction()) === null ? [] : ['quarantine' => $quarantine->toArray()]),
                 // Odchozí zpráva nese stav: čekající nebo nejistá ještě zákazníkovi nedošla (#36).
                 ...($message->status === null ? [] : ['status' => $message->status->value]),
             ], $this->timeline->before(RoomRedirect::resolve($turn->subjectId)->id, $inputs->historyBefore(), self::HISTORY_LIMIT)),

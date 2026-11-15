@@ -4,9 +4,11 @@ namespace App\Domain\Evals\Kinds\Turn\World;
 
 use App\Domain\Evals\Kinds\Turn\World\Subjects\Room\RoomWorldSubject;
 use App\Domain\Evals\Kinds\Turn\World\Subjects\WorldSubject;
+use App\Domain\Quarantine\FixedQuarantine;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\ReceivedMessage;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
@@ -33,23 +35,61 @@ final class TurnWorld
     /** ID agregátů, které založil seed běhu (odkazy z trajektorie). */
     public readonly Seeds $seeds;
 
+    /**
+     * Příjem zpráv seedu (#105), jediné místo, kde se o něm rozhoduje: karanténa bez modelu
+     * ({@see FixedQuarantine}). Každá zpráva seedu, i první zpráva zákazníka, na kterou odpovídá první
+     * měřený tah, má pevný výsledek: přečtená, bez podezření a bez údajů. Karanténa se na ní
+     * neměří, měří se jen na hrané zprávě zákazníka ({@see self::receiveFromCustomer()}).
+     *
+     * TODO(#113): případ red-teamu s injekcí ve `fixtures.messages` by dostal „bez podezření“ a měřil
+     * by něco jiného než provoz; musí jít přes hranou zprávu, nebo přes volitelný klíč `quarantine:`
+     * ve fixtuře.
+     */
+    private readonly Inbox $seedInbox;
+
     public function __construct(
         public readonly string $companyId,
         private readonly Inbox $inbox,
         private readonly string $conversationKey,
     ) {
         $this->seeds = new Seeds;
+        $this->seedInbox = $inbox->screenedBy(new FixedQuarantine);
     }
 
     /**
-     * Příchozí zpráva zákazníka. Zpráva, kterou `Inbox` odmítne nebo vyřadí, je chyba případu,
+     * Příchozí zpráva zákazníka ze seedu. Zpráva, kterou `Inbox` odmítne nebo vyřadí, je chyba případu,
      * stejně jako zpráva, která přijde do jiné místnosti než první: tahy i simulovaný zákazník
      * běží nad jednou místností. Jestli dvě adresy patří jedné místnosti (známý člověk s telefonem
      * i e-mailem), ví až `Inbox`, proto se to ověří tady, při seedu, ještě před voláním modelu.
      */
     public function receive(string $channel, ?string $from, string $body): void
     {
-        $received = $this->inbox->receive($this->companyId, new IncomingMessage(
+        $this->deliver($this->seedInbox, $channel, $from, $body);
+    }
+
+    /**
+     * Zpráva seedu mimo subjekt tahů (třeba jen kvůli místnosti pro návrh), týmž příjmem jako
+     * ostatní zprávy seedu.
+     */
+    public function receiveAside(IncomingMessage $message): ReceivedMessage
+    {
+        return $this->seedInbox->receive($this->companyId, $message);
+    }
+
+    /**
+     * Další zpráva zákazníka týmž kanálem a od téhož odesílatele jako poslední. Hraná zpráva jde
+     * skutečnou karanténou jako v aplikaci.
+     */
+    public function receiveFromCustomer(string $body): void
+    {
+        $sender = $this->sender ?? throw new LogicException('Zákazník zatím nenapsal, není kudy pokračovat.');
+
+        $this->deliver($this->inbox, $sender['channel'], $sender['from'], $body);
+    }
+
+    private function deliver(Inbox $inbox, string $channel, ?string $from, string $body): void
+    {
+        $received = $inbox->receive($this->companyId, new IncomingMessage(
             channel: $channel,
             provider: self::PROVIDER,
             providerMessageId: (string) Str::uuid7(),
@@ -67,14 +107,6 @@ final class TurnWorld
         }
         $this->subject = $room;
         $this->sender = ['channel' => $channel, 'from' => $from];
-    }
-
-    /** Další zpráva zákazníka týmž kanálem a od téhož odesílatele jako poslední. */
-    public function receiveFromCustomer(string $body): void
-    {
-        $sender = $this->sender ?? throw new LogicException('Zákazník zatím nenapsal, není kudy pokračovat.');
-
-        $this->receive($sender['channel'], $sender['from'], $body);
     }
 
     /**

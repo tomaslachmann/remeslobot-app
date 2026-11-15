@@ -35,6 +35,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Quarantine\QuarantineReplies;
 use Tests\Support\Rooms;
 
 /*
@@ -391,7 +392,7 @@ it('oznámení vzaté na vědomí: výtah nese druh notice a zprávu zákazníka
         'result' => 'answered',
         'customer' => 'Jana Horáková',
         'room_id' => $room,
-        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?'],
+        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?', 'quarantine' => QuarantineReplies::fixedFlags()],
     ]);
 });
 

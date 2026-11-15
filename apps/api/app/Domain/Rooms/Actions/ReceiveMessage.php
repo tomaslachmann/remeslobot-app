@@ -29,11 +29,16 @@ use App\Support\Database\TransactionLock;
  *   autorovi. Člověk má jednu místnost; chybí-li, vznikne.
  * - Bez autora i bez místnosti (skryté nebo neplatné číslo) jde zpráva do místnosti bez
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
+ * - `quarantine` je, co ze zprávy kanálu s karanténou vzala karanténa (`Extraction::toArray()`);
+ *   opakované doručení ho nemění.
  */
 final readonly class ReceiveMessage implements Action, Free
 {
     private const string LOCK_SCOPE = 'inbound_message';
 
+    /**
+     * @param  array<string, mixed>|null  $quarantine
+     */
     public function __construct(
         public string $channel,
         public string $provider,
@@ -43,6 +48,7 @@ final readonly class ReceiveMessage implements Action, Free
         public ?string $roomPersonId = null,
         public ?string $conversationKey = null,
         public AuthorKind $authorKind = AuthorKind::Customer,
+        public ?array $quarantine = null,
     ) {}
 
     /**
@@ -90,6 +96,7 @@ final readonly class ReceiveMessage implements Action, Free
             'body' => $this->body,
             'provider' => $this->provider,
             'provider_message_id' => $this->providerMessageId,
+            'quarantine' => $this->quarantine,
         ]);
         $context->record(MessageReceived::class, $message->id, ['room_id' => $room->id, 'channel' => $channel]);
 

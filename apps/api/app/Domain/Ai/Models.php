@@ -40,6 +40,17 @@ final readonly class Models
     }
 
     /**
+     * Model úlohy s vlastním blokem v konfiguraci ({@see ConfiguredModel}).
+     *
+     * @param  string  $key  klíč bloku (`ai.quarantine`)
+     * @param  string  $env  předpona jeho proměnných prostředí (`AI_QUARANTINE`)
+     */
+    public function configured(string $key, string $env): ConfiguredModel
+    {
+        return new ConfiguredModel($this, $key, $env);
+    }
+
+    /**
      * Výchozí úsilí z `AI_EFFORT`, nebo chyba, když je neplatné.
      *
      * @return array{0: ?Effort, 1: ?InvalidArgumentException}

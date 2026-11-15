@@ -2,14 +2,14 @@
 
 namespace App\Domain\Rooms\Channels\Share;
 
-use App\Domain\Rooms\Channels\Channel;
+use App\Domain\Rooms\Channels\QuarantinedChannel;
 
 /**
  * Sdílení do parťáka (#85): řemeslník vloží do místnosti, kterou zvolí, obsah od zákazníka
  * z jiné cesty. Zpráva má `author_kind = tradesman` (vložil ji řemeslník) a `author_person_id`
  * toho, kdo skutečně psal. Odesílatele identifikátorem neoznačuje.
  */
-final class ShareChannel implements Channel
+final class ShareChannel implements QuarantinedChannel
 {
     public function name(): string
     {

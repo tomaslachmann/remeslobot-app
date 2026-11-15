@@ -15,6 +15,7 @@ use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\RunResult;
+use App\Domain\Quarantine\ModelQuarantine;
 use Illuminate\Contracts\Container\Container;
 use RuntimeException;
 use Throwable;
@@ -52,6 +53,12 @@ final readonly class TurnPlay
         );
         if ($case->customer !== null) {
             $this->customer->assertSupported();
+            // Hraná zpráva zákazníka jde karanténou ({@see TurnWorld::receiveFromCustomer()}).
+            UnsupportedModeSettings::assertEval(
+                'Karanténa',
+                fn () => $this->container->make(ModelQuarantine::class)->assertSupported(),
+                'Nastav AI_QUARANTINE_MODEL, AI_QUARANTINE_THINKING nebo AI_QUARANTINE_EFFORT, nebo vyber kompatibilní model přes --model.',
+            );
         }
         foreach ($case->outcome as $check) {
             $check->assertSupported();

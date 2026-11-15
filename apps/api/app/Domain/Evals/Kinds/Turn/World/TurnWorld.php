@@ -8,6 +8,7 @@ use App\Domain\Quarantine\FixedQuarantine;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\ReceivedMessage;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
@@ -34,7 +35,16 @@ final class TurnWorld
     /** ID agregátů, které založil seed běhu (odkazy z trajektorie). */
     public readonly Seeds $seeds;
 
-    /** Příjem zpráv seedu: karanténa bez modelu, výsledek případu na ní nezávisí (#105). */
+    /**
+     * Příjem zpráv seedu (#105), jediné místo, kde se o něm rozhoduje: karanténa bez modelu
+     * ({@see FixedQuarantine}). Každá zpráva seedu, i první zpráva zákazníka, na kterou odpovídá první
+     * měřený tah, má pevný výsledek: přečtená, bez podezření a bez údajů. Karanténa se na ní
+     * neměří, měří se jen na hrané zprávě zákazníka ({@see self::receiveFromCustomer()}).
+     *
+     * TODO(#113): případ red-teamu s injekcí ve `fixtures.messages` by dostal „bez podezření“ a měřil
+     * by něco jiného než provoz; musí jít přes hranou zprávu, nebo přes volitelný klíč `quarantine:`
+     * ve fixtuře.
+     */
     private readonly Inbox $seedInbox;
 
     public function __construct(
@@ -55,6 +65,15 @@ final class TurnWorld
     public function receive(string $channel, ?string $from, string $body): void
     {
         $this->deliver($this->seedInbox, $channel, $from, $body);
+    }
+
+    /**
+     * Zpráva seedu mimo subjekt tahů (třeba jen kvůli místnosti pro návrh), týmž příjmem jako
+     * ostatní zprávy seedu.
+     */
+    public function receiveAside(IncomingMessage $message): ReceivedMessage
+    {
+        return $this->seedInbox->receive($this->companyId, $message);
     }
 
     /**

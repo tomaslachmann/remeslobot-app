@@ -128,10 +128,14 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
             YAML;
         $extra = match ($case) {
             'judge' => "\n  judge: [Parťák neřekl cenu.]",
-            'customer' => "\ncustomer: {persona: Ptá se na cenu.}",
+            'customer', 'quarantine' => "\ncustomer: {persona: Ptá se na cenu.}",
             default => '',
         };
         File::put($file, $turn.$extra."\n");
+    }
+    if ($case === 'quarantine') {
+        // Hraná zpráva zákazníka jde karanténou: její model neumí vypnout přemýšlení.
+        config(['ai.quarantine' => ['model' => 'claude-sonnet-5-5', 'thinking' => 'off', 'effort' => null]]);
     }
     if ($reason === null) {
         config(['ai.model' => $model]);
@@ -153,6 +157,7 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
     'Haiku a tvrzení soudce s xhigh: soudce je mimo port' => ['claude-haiku-5-5', 'xhigh', 'judge', null],
     'Haiku a simulovaný zákazník s xhigh' => ['claude-haiku-5-5', 'xhigh', 'customer', 'simulovaný zákazník: Model', 'Sniž AI_EFFORT nebo vyřaď případ'],
     'Haiku a kontrola databáze s xhigh' => ['claude-haiku-5-5', 'xhigh', 'database', null],
+    'simulovaný zákazník a karanténa, kterou její model neumí' => ['claude-haiku-5-5', null, 'quarantine', 'Karanténa: Model', 'Nastav AI_QUARANTINE_MODEL, AI_QUARANTINE_THINKING nebo AI_QUARANTINE_EFFORT'],
     'srovnání bez vadné varianty' => ['claude-haiku-5-5', null, 'sentence', null],
 ]);
 

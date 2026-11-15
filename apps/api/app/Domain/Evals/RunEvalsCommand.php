@@ -137,7 +137,7 @@ final class RunEvalsCommand extends Command
      * Model věty, ta neběží na `ai.model`, ale má vlastní konfiguraci.
      * Případ s `compare: true` má model věty podle varianty (`details.variants`).
      *
-     * Karanténa (#105) má vlastní model; v běhu jde jen hraná zpráva zákazníka, seed ne.
+     * Karanténa (#105) má vlastní model; v běhu jím jde jen hraná zpráva zákazníka, seed má pevný výsledek.
      *
      * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
      */

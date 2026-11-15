@@ -14,12 +14,9 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Thinking;
 use App\Domain\People\Identifiers\IdentifierTypes;
-use App\Support\Database\Jsonb;
-use App\Support\Database\NulInJsonb;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
-use JsonException;
 use LogicException;
 use UnexpectedValueException;
 
@@ -34,7 +31,8 @@ use UnexpectedValueException;
  * text jde tahu dál celý a příjemce zprávy je vždy člověk místnosti z databáze (`Addressee`).
  *
  * Selhání nic neztratí: výpadek modelu, odpověď mimo schéma, uříznutá odpověď i hodnota, kterou
- * nejde uložit (znak NUL), vrátí {@see Extraction::failed()}. Odmítnutí modelem je podezření.
+ * nejde uložit (znak NUL, odmítne ji už {@see Reply::outputObject()}), vrátí {@see Extraction::failed()}.
+ * Odmítnutí modelem je podezření.
  */
 final readonly class ModelQuarantine implements Quarantine
 {
@@ -73,17 +71,16 @@ final readonly class ModelQuarantine implements Quarantine
     }
 
     /**
-     * Start aplikace odmítne nastavení, které model neumí (#345).
+     * Umí model karantény její přemýšlení a úsilí z konfigurace? Pro kontrolu při startu aplikace
+     * ({@see QuarantineServiceProvider}, #345) i před eval sadou: s nastavením, které model neumí,
+     * by každá zpráva z mailu, SMS a sdílení skončila jako nepřečtená.
      *
-     * @throws ModelFailed
+     * @throws ModelFailed model kombinaci neumí
+     * @throws InvalidArgumentException neplatné přemýšlení nebo úsilí v konfiguraci
      */
     public function assertSupported(): void
     {
-        try {
-            $this->model->assertSupports($this->thinking(), $this->model->effort());
-        } catch (InvalidArgumentException $e) {
-            throw ModelFailed::because("Karanténa: {$e->getMessage()} Změňte AI_QUARANTINE_MODEL, AI_QUARANTINE_THINKING nebo AI_QUARANTINE_EFFORT, s tímhle nastavením by každá zpráva z mailu, SMS a sdílení zůstala nepřečtená.", $e);
-        }
+        $this->model->assertSupports($this->thinking(), $this->model->effort());
     }
 
     /**
@@ -133,12 +130,9 @@ final readonly class ModelQuarantine implements Quarantine
         }
 
         try {
-            $extraction = Extraction::fromFields($reply->outputObject()) ?? Extraction::failed();
-            // Co nejde uložit u zprávy (jsonb), by shodilo její příjem: zpráva se nesmí ztratit.
-            Jsonb::encode($extraction->toArray());
-
-            return $extraction;
-        } catch (UnexpectedValueException|NulInJsonb|JsonException) {
+            // `outputObject` odmítne i znak NUL, který by u zprávy nešel uložit (jsonb).
+            return Extraction::fromFields($reply->outputObject()) ?? Extraction::failed();
+        } catch (UnexpectedValueException) {
             return Extraction::failed();
         }
     }

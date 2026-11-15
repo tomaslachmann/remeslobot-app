@@ -7,7 +7,10 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Company\Company;
 use App\Domain\Quarantine\Extraction;
+use App\Domain\Quarantine\FixedQuarantine;
 use App\Domain\Quarantine\ModelQuarantine;
+use App\Domain\Quarantine\Quarantine;
+use App\Domain\Quarantine\QuarantineServiceProvider;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Config;
 use Tests\Support\Assistant\Turns;
@@ -140,8 +143,16 @@ it('uložený výsledek v neznámém nebo poškozeném tvaru se čte jako nepře
     'pole špatného typu' => [['status' => 'read', 'intent' => 1, 'dates' => 'zítra', 'amounts' => [], 'addresses' => [], 'request_summary' => '', 'injection_suspected' => false]],
 ]);
 
-it('start aplikace odmítne nastavení karantény, které nejde použít', function () {
+it('kontrola nastavení odmítne neplatné úsilí karantény', function () {
     Config::set('ai.quarantine.effort', 'nejvyšší');
 
-    expect(fn () => app(ModelQuarantine::class)->assertSupported())->toThrow(ModelFailed::class, 'Karanténa');
+    expect(fn () => app(ModelQuarantine::class)->assertSupported())->toThrow(InvalidArgumentException::class, 'AI_QUARANTINE_EFFORT');
+});
+
+it('aplikace váže port na karanténu modelem; pevná je jen náhrada z TestCase', function () {
+    expect(app(Quarantine::class))->toBeInstanceOf(FixedQuarantine::class);
+
+    app()->register(QuarantineServiceProvider::class, force: true);
+
+    expect(app(Quarantine::class))->toBeInstanceOf(ModelQuarantine::class);
 });

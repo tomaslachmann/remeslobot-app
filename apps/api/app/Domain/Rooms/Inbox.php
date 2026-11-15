@@ -7,7 +7,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Quarantine\Extraction;
-use App\Domain\Quarantine\FixedQuarantine;
 use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\Channels\QuarantinedChannel;
@@ -47,8 +46,8 @@ final readonly class Inbox
     ) {}
 
     /**
-     * Týž příjem s jinou karanténou. Jen pro zprávy, které nejsou předmětem měření (seed eval sady
-     * s {@see FixedQuarantine}); adaptér kanálu karanténu nevybírá.
+     * Týž příjem s jinou karanténou: pro seed eval sady (karanténa bez modelu, výsledek je pevný,
+     * ne změřený). Adaptér kanálu karanténu nevybírá.
      */
     public function screenedBy(Quarantine $quarantine): self
     {

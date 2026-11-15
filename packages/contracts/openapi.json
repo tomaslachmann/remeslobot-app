@@ -6480,6 +6480,53 @@
                                             "kind": {
                                                 "type": "string",
                                                 "enum": [
+                                                    "appointment_time"
+                                                ]
+                                            },
+                                            "appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "parts": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "starts_at": {
+                                                            "type": "string",
+                                                            "format": "date-time"
+                                                        },
+                                                        "ends_at": {
+                                                            "type": "string",
+                                                            "format": "date-time"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "starts_at",
+                                                        "ends_at"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "appointment_id",
+                                            "version",
+                                            "parts"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
                                                     "appointment_collision",
                                                     "appointment_offer_collision"
                                                 ]

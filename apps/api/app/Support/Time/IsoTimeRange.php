@@ -44,6 +44,29 @@ final class IsoTimeRange
         return $start !== null && $end !== null && $start < $end ? new TimeRange($start, $end) : null;
     }
 
+    /**
+     * Neprázdný seznam intervalů z polí `[{"starts_at", "ends_at"}, …]` (části termínu), nebo `null`,
+     * když to seznam není, je prázdný, nebo některé pole neprojde {@see self::fromFields()}.
+     *
+     * @return non-empty-list<TimeRange>|null
+     */
+    public static function listFromFields(mixed $list): ?array
+    {
+        if (! is_array($list) || $list === [] || ! array_is_list($list)) {
+            return null;
+        }
+        $ranges = [];
+        foreach ($list as $fields) {
+            $range = self::fromFields($fields);
+            if ($range === null) {
+                return null;
+            }
+            $ranges[] = $range;
+        }
+
+        return $ranges;
+    }
+
     public static function instant(mixed $value): ?CarbonImmutable
     {
         try {

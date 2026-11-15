@@ -13,12 +13,15 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
+use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 
 /**
  * Zákazník dostane navazující tah, když má Bára předat, co řemeslník řekl: buď předání zavřela podle jeho
  * odpovědi v rozhovoru (#731, událost `AnswerRelayRequested` znamená slib), nebo řemeslník odpověděl na kartu,
- * kterou položila kvůli zákazníkovi, rychlým tlačítkem (#810) nebo vlastními slovy (#827)
+ * kterou položila kvůli zákazníkovi, rychlým tlačítkem (#810) nebo vlastními slovy (#827), u karty s příkazem
+ * až po jeho provedení (potvrzený jiný čas podržení, #1073)
  * ({@see CustomerFollowUp::relaysAnswer()}). Zavření s „nic mu nepiš“ žádný tah nespustí (#616, #731;
  * zakladatel 8. 11. 2026: „Respektovat (Recommended)“).
  *
@@ -52,17 +55,26 @@ final readonly class FollowUpTrigger implements Consumer
                 $this->followUp($event, $room, $proposal);
             }
         } elseif ($event->is(ProposalAnswered::class)) {
-            $this->answered($event);
+            $this->answered($event, settled: false);
+        } elseif ($event->is(ProposalSettled::class)) {
+            $this->answered($event, settled: true);
         }
     }
 
-    /** Odpověď na kartě: tah vznikne jen u odpovědi, kterou karta předává, na otázku kvůli zákazníkovi. */
-    private function answered(StoredEvent $event): void
+    /**
+     * Odpověď na kartě: tah vznikne jen u odpovědi, kterou karta předává, na otázku kvůli zákazníkovi. Karta bez
+     * příkazu hned po odpovědi (`$settled` false), karta s příkazem až po vyřízení, a jen když příkaz prošel
+     * (#1073): neprovedenou kartu řeší podnět z `proposal.settled`.
+     */
+    private function answered(StoredEvent $event, bool $settled): void
     {
         $proposal = Proposal::query()->find($event->aggregateId);
-        $room = $proposal !== null && $this->followUps->relaysAnswer($proposal) ? $this->followUps->room($proposal) : null;
+        if ($proposal === null || ! $this->relayedNow($proposal, $settled)) {
+            return;
+        }
+        $room = $this->followUps->room($proposal);
 
-        if ($proposal === null || $room === null) {
+        if ($room === null) {
             return;
         }
         $obstacle = $this->followUps->obstacle($proposal, AssistantMode::Customer);
@@ -72,6 +84,13 @@ final readonly class FollowUpTrigger implements Consumer
         } else {
             $this->unrelayed->tell($event->companyId, $proposal, $room, $obstacle);
         }
+    }
+
+    /** Předává karta odpověď a je na to teď ta správná chvíle (po odpovědi, nebo po provedení příkazu)? */
+    private function relayedNow(Proposal $proposal, bool $settled): bool
+    {
+        return $this->followUps->relaysAnswer($proposal) && $this->followUps->waitsForCommand($proposal) === $settled
+            && (! $settled || $proposal->outcome === SettlementOutcome::Answered);
     }
 
     private function followUp(StoredEvent $event, string $room, Proposal $proposal): void

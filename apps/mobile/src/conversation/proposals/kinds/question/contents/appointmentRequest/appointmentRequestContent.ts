@@ -11,7 +11,7 @@ const labelOf = labelsFrom({ confirm: texts.confirm, propose: texts.propose, dec
  * Podržení čeká na řemeslníka (28a): věta, karta s tím, kdo a kdy, a Potvrdit, Jiný čas, Odmítnout.
  * TODO(#639): odchylky od 28a: věta (zdroj rezervace a rod), adresa, lhůta, titulek, „podrženo“ nad
  * řádkem místo pod ním a šedá dlaždice místo tmavé.
- * TODO(#216): „Jiný čas“ návrh zavře, ale server `propose` zatím neprovede a nic na to nenavazuje.
+ * TODO(#1084): „Jiný čas“ a vlastní slova spustí na serveru navazující tah (#1073); karta to zatím neukazuje.
  */
 export const appointmentRequestContent: QuestionContent<'appointment_request'> = ({ appointment_id }, { appointments }) => ({
   sentence: texts.sentence,

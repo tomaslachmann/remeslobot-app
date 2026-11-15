@@ -7,6 +7,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Conversation\ChangeSentences;
 use Tests\Support\Evals\EvalRuns;
@@ -96,7 +97,7 @@ it('compare: verdikty, id tvrzení a naturalness dojdou do variant skutečného 
 
 it('tah: tvrzení rozhovoru dojde ze skutečného reportu a chybějící verdikt je neposouzeno', function () {
     File::copy(base_path('tests/Fixtures/Evals/predani-ceny.yaml'), $this->cases.'/predani-ceny.yaml');
-    ScriptedModel::swap(['turn' => [Reply::withText('Předám to.')]]);
+    ScriptedModel::swap(['turn' => [Reply::withText('Předám to.'), ReplyTurns::forcedFails()]]);
     $this->artisan('evals:run', ['--path' => $this->cases])->assertExitCode(3);
 
     $report = reportPath($this->reports);

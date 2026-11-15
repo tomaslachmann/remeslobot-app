@@ -51,7 +51,7 @@ final class HoldTurns
     /** Tah zákazníka, ve kterém model zavolá `hold_appointment` se vstupem `$input`; vrátí výstup volání. */
     public static function turn(Appointments $scene, array $input): ToolOutcome
     {
-        FakeModel::swap([self::call($input), Reply::withText('Hotovo.')]);
+        FakeModel::swap([self::call($input), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
         Turns::run($scene->company, self::room($scene));
 
         return RecordingDecision::output('call_hold');

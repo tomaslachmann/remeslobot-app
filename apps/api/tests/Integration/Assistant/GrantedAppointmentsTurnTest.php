@@ -9,6 +9,7 @@ use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
@@ -53,7 +54,7 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
     GrantedAreas::install($grant, onlyFor: $scene->customerId);
     [$tool, $input, $id] = $setup($scene);
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_appointment'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_appointment'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, $room);
 

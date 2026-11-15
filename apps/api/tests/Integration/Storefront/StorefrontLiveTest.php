@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\Fluent\AssertableJson;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -89,7 +90,7 @@ it('výloha ukáže psaní během tahu a dočte jen celé odeslané zprávy po k
         $this->getJson($path)->assertJson(fn (AssertableJson $json) => liveIdle($json, true));
 
         return Reply::withText('Mezivýsledek modelu.');
-    }]);
+    }, ReplyTurns::forcedFails()]);
     Turns::run($company, $input->room_id);
     app()->bind(OutboundMessages::class, OutboundQueue::class);
 

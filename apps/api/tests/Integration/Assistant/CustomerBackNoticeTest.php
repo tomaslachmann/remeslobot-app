@@ -14,6 +14,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -54,7 +55,7 @@ it('oznámení z tahu nese poslední zprávu tahu a jméno zákazníka', functio
     $waiting = waitingQuestionIn($company, $room);
     Rooms::sms($company, '+420777123456', 'Tak co?');
     $last = Rooms::sms($company, '+420777123456', 'Prosím Vás, ozve se mi někdo?');
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]), Reply::withText('Čekám.')]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]), Reply::withText('Čekám.'), ReplyTurns::forcedFails()]);
 
     Turns::run($company, $room);
 

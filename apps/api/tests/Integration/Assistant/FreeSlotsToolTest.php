@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -50,7 +51,7 @@ function freeSlots(Company $company, string $room, array $input): ToolOutcome
 {
     // Tah odpovídá jen na novou zprávu: výstup z dřívějšího tahu nesmí projít jako výsledek.
     RecordingDecision::forget();
-    FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, $input, id: 'call_slots'), Reply::withText('Předám to.')]);
+    FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, $input, id: 'call_slots'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
     return RecordingDecision::output('call_slots');

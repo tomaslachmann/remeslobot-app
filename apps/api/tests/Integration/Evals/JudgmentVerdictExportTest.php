@@ -5,6 +5,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -23,7 +24,7 @@ it('shodná tvrzení mají vlastní položky a běh čeká na obě', function ()
     $case = File::get(base_path('tests/Fixtures/Evals/predani-ceny.yaml'));
     File::put($cases.'/case.yaml', str_replace("    - $claim", "    - $claim\n    - $claim", $case));
     ScriptedModel::swap([
-        'turn' => [Reply::withText('Předám to.')],
+        'turn' => [Reply::withText('Předám to.'), ReplyTurns::forcedFails()],
     ]);
 
     try {

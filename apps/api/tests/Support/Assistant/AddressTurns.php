@@ -41,7 +41,7 @@ final class AddressTurns
     {
         $inputs = array_values($inputs);
         $calls = array_map(fn (array $input, int $i) => Reply::withToolCall(SaveJobAddressTool::NAME, $input, id: "call_address_{$i}"), $inputs, array_keys($inputs));
-        FakeModel::swap([...$calls, Reply::withText('Vyřídím.')]);
+        FakeModel::swap([...$calls, Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     }
 
     /**

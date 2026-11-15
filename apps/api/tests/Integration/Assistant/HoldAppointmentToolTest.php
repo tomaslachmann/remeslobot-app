@@ -180,6 +180,7 @@ it('firma v jiném pásmu: volné časy i lhůta podržení mají její posun, n
         HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-09 23:00'), $scene->jobId)),
         HoldTurns::retry(fn (array $facts) => ['kind' => 'survey', 'parts' => [$facts['free_slots'][0]], 'job_id' => $scene->jobId, 'title' => null]),
         Reply::withText('Hotovo.'),
+        ReplyTurns::forcedFails(),
     ]);
 
     Turns::run($scene->company, HoldTurns::room($scene));
@@ -345,7 +346,7 @@ it('v hovoru (režim phone) práce bez povolení také čeká na potvrzení řem
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     PhoneTestMode::register();
-    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), $scene->jobId, null, 'work')), Reply::withText('Hotovo.')]);
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), $scene->jobId, null, 'work')), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, HoldTurns::room($scene), AssistantMode::Phone);
     [$appointment] = HoldTurns::appointments($scene);

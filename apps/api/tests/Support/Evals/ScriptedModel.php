@@ -6,6 +6,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceWriter;
+use Closure;
 use LogicException;
 
 /**
@@ -14,7 +15,7 @@ use LogicException;
  */
 final class ScriptedModel
 {
-    /** @param  array{turn?: list<Reply>, customer?: list<Reply>, sentence?: list<Reply>}  $script */
+    /** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, customer?: list<Reply>, sentence?: list<Reply>}  $script */
     public static function swap(array $script): FakeModel
     {
         $queues = $script + ['turn' => [], 'customer' => [], 'sentence' => []];
@@ -26,7 +27,9 @@ final class ScriptedModel
                 default => throw new LogicException('Fake nezná volání: soudce se v evalech přes port nevolá.'),
             };
 
-            return array_shift($queues[$who]) ?? throw new LogicException("Fake nemá další odpověď pro {$who}.");
+            $next = array_shift($queues[$who]) ?? throw new LogicException("Fake nemá další odpověď pro {$who}.");
+
+            return $next instanceof Closure ? $next($prompt) : $next;
         };
 
         return FakeModel::swap(array_fill(0, 100, $answer));

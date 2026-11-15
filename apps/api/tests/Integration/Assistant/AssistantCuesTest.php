@@ -109,7 +109,7 @@ it('událost appointment.requested u Nováka: podnět event k místnosti Nováka
         ->and((string) $cues[0]->local_date)->toBe((string) $event->localDate)
         ->and($cues[0]->due_at->equalTo($event->occurredAt))->toBeTrue()
         ->and(thinkingTurns($novak->company))->toBe([['room', $room]]);
-    Queue::assertPushedOn('assistant', RunAssistantTurn::class);
+    Queue::assertPushedOn('watcher', RunAssistantTurn::class);
 });
 
 /** Podnět z události `$event`. */

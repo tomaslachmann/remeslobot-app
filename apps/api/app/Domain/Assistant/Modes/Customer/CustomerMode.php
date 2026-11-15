@@ -152,6 +152,17 @@ final readonly class CustomerMode implements ScriptedMode
         return ['storefront', 'email', 'sms', 'share'];
     }
 
+    /** Nový tah odpoví na nezodpovězené zprávy zákazníka. */
+    public function startsFrom(): string
+    {
+        return TurnJournal::MESSAGE;
+    }
+
+    public function queue(): string
+    {
+        return 'assistant';
+    }
+
     /** Návrh z rozhovoru se zákazníkem odpovídá na jeho zprávu. */
     public function proposalOrigin(): InitiatedBy
     {

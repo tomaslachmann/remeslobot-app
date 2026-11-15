@@ -73,6 +73,9 @@ use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Sources\Subject\SubjectSource;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Starts\Message\MessageStart;
+use App\Domain\Assistant\Starts\TurnStart;
+use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\Subjects\Company\CompanyTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
@@ -170,6 +173,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Zdroje tahu podle podnětu ({@see TurnSource}). */
     public const string SOURCES = 'assistant.sources';
 
+    /** Starty tahu podle podnětu ({@see TurnStart}). */
+    public const string STARTS = 'assistant.starts';
+
     /** Nástroje parťáka ({@see TurnTool}); katalog v1 přinese #104. */
     public const string TOOLS = 'assistant.tools';
 
@@ -199,6 +205,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class, DrawerSearchMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class, DrawerSearchTurnSubject::class], self::SUBJECTS);
         $this->app->tag([SubjectSource::class, FollowUpSource::class], self::SOURCES);
+        $this->app->tag([MessageStart::class], self::STARTS);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, RememberTool::class, ForgetMemoryTool::class,
@@ -227,6 +234,7 @@ final class AssistantServiceProvider extends ServiceProvider
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         TurnSources::bind($this->app, self::SOURCES);
+        TurnStarts::bind($this->app, self::STARTS);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
         CueGuards::bind($this->app, self::CUE_GUARDS);

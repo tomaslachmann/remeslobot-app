@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Assistant\Modes\TurnModes;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Úklid po jobu tahu, který vyčerpal pokusy (V1 review #157), ve frontě `assistant` pod stejným
+ * Úklid po jobu tahu, který vyčerpal pokusy (V1 review #157), ve frontě režimu pod stejným
  * zámkem subjektu jako {@see RunAssistantTurn}:
  *
  * - selhal tah (`$turnId`, `$attempt` z {@see TurnFailed}): ukončí ho zálohou `retries_exhausted`
@@ -45,7 +46,7 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
         /** Poslední vstup, který čekal při prvním vypršení; `null`, dokud žádný job bez tahu nevypršel. */
         public ?string $untilInputId = null,
     ) {
-        $this->onQueue('assistant');
+        $this->onQueue(app(TurnModes::class)->of($mode)->queue());
     }
 
     /**

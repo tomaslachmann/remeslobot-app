@@ -135,6 +135,17 @@ final readonly class DrawerSearchMode implements TurnMode
         return [];
     }
 
+    /** Nový tah odpoví na nezodpovězené hledání v šuplíku. */
+    public function startsFrom(): string
+    {
+        return TurnJournal::MESSAGE;
+    }
+
+    public function queue(): string
+    {
+        return 'assistant';
+    }
+
     /** Hledání návrhy nezakládá; kdyby někdy vznikl, není to pokyn řemeslníka, jen jeho otázka. */
     public function proposalOrigin(): InitiatedBy
     {

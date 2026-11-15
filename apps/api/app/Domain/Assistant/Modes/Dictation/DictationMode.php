@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\StructuredTurns;
@@ -104,6 +105,17 @@ final readonly class DictationMode implements TurnMode
     public function sources(): array
     {
         return [];
+    }
+
+    /** Diktát běží synchronně přes `StructuredTurns`; job tahu by vzal zprávy jako běžný tah. */
+    public function startsFrom(): string
+    {
+        return TurnJournal::MESSAGE;
+    }
+
+    public function queue(): string
+    {
+        return 'assistant';
     }
 
     /** Návrh z diktátu je pokyn řemeslníka. */

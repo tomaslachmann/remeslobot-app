@@ -3,7 +3,8 @@ name: Eval sada
 # Eval sada volá skutečný model a stojí peníze (měkký strop `max_cost`; tvrdý strop je limit
 # workspace klíče v Anthropic Console). Běží jen ručně (rozhodnutí zakladatele 4. 11. 2026 v PR
 # #361): bez nočního běhu a bez běhu na PR. Běh nad rozpočet, který zakladatel schválil, potřebuje
-# jeho souhlas předem. Posuzuje soudce Sol (ADR 0045, #569, stojí i u OpenAI), úspěšnost pass^k je
+# jeho souhlas předem. Posuzuje soudce (ADR 0045, #569, #1097; výchozí Opus 5.5 na Anthropicu, volitelně Sol u OpenAI, tvrdý
+# strop útraty na běh `judge_max_cost`), úspěšnost pass^k je
 # ve shrnutí jobu evals-conclude. Jednorázová databáze
 # `remeslobot_evals` služby Postgres: příkaz jinou odmítne.
 on:
@@ -41,13 +42,21 @@ on:
         description: "Strop útraty sady v USD (nad schválený rozpočet jen se souhlasem zakladatele)"
         required: false
         default: "1.00"
+      judge_provider:
+        description: "Dodavatel soudce (anthropic = Opus 5.5, openai = Sol); jeho klíč musí být v secretech"
+        required: false
+        default: "anthropic"
+      judge_max_cost:
+        description: "Tvrdý strop útraty soudce na běh v USD; po dosažení se další posudek nepošle"
+        required: false
+        default: "5.00"
       labelled_set:
-        description: "Posoudit soudcem Sol jen označenou sadu (false-pass rate, #567): bez evalů a bez Anthropicu, stojí peníze u OpenAI"
+        description: "Posoudit soudcem jen označenou sadu (false-pass rate, #567): bez evalů, stojí peníze u zvoleného dodavatele soudce"
         type: boolean
         required: false
         default: false
       evidence_comparison:
-        description: "Jen s labelled_set: srovnat soudce s důkazy a bez nich nad sadou s důkazy (#601), Sol posoudí každou položku dvakrát, stojí peníze u OpenAI"
+        description: "Jen s labelled_set: srovnat soudce s důkazy a bez nich nad sadou s důkazy (#601), soudce posoudí každou položku dvakrát, stojí peníze u zvoleného dodavatele"
         type: boolean
         required: false
         default: false
@@ -60,27 +69,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Instalace a testy soudce Sol bez klíčů (ADR 0045, #566): selhání musí předběhnout útratu v jobu evals.
+  # Instalace a testy soudce bez klíčů (ADR 0045, #566): selhání musí předběhnout útratu v jobu evals.
   # Na PR tytéž testy běží v jobu `evals-judge` v ci.yml, tady dál předbíhají útratu.
-  sol-judge-preflight:
+  judge-preflight:
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/api/evals/judge
     steps:
-      # Jen neprázdnost secretu, hodnota se nikam nevypisuje (výjimka v ADR 0045). Chybějící klíč se pozná před útratou.
-      - name: Bez klíče k OpenAI se eval nepouští
-        id: openai-key
-        working-directory: .
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: |
-          if [ -z "$OPENAI_API_KEY" ]; then
-            echo "::error::Chybí secret OPENAI_API_KEY, eval sada se nepustila."
-            echo "Eval sada se nepustila: v GitHubu chybí secret \`OPENAI_API_KEY\`." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
       # Srovnání s důkazy patří k označené sadě (#601); samotné by pustilo celý placený eval.
       - name: Srovnání s důkazy bez označené sady se nepouští
         id: evidence-comparison-input
@@ -98,21 +95,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Jen neprázdnost secretu zvoleného dodavatele, hodnota se nikam nevypisuje (výjimka v ADR 0045); skript nic nenačítá
+      # z promptfoo a běží bez instalace. Chybějící klíč nebo neznámý dodavatel se pozná před útratou.
+      - name: Bez klíče zvoleného dodavatele soudce se eval nepouští
+        id: judge-key
+        env:
+          JUDGE_PROVIDER: ${{ inputs.judge_provider }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node src/keyCheck.ts
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: apps/api/evals/judge/package.json
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
+      # Konfigurace a tvar výstupu s falešným poskytovatelem, bez klíče a bez volání modelu.
       - run: pnpm test
-      - if: failure() && steps.openai-key.outcome != 'failure' && steps.evidence-comparison-input.outcome != 'failure'
+      - if: failure() && steps.judge-key.outcome != 'failure' && steps.evidence-comparison-input.outcome != 'failure'
         run: node src/notJudged.ts "instalace nebo test soudce selhaly před posouzením"
 
   evals:
-    needs: sol-judge-preflight
+    needs: judge-preflight
     # Spadlý preflight evals zastaví. Běh nad označenou sadou (`labelled_set`, #567) evals ani klíč
     # k Anthropicu nikdy nepustí.
-    if: ${{ !inputs.labelled_set && !cancelled() && needs.sol-judge-preflight.result == 'success' }}
+    if: ${{ !inputs.labelled_set && !cancelled() && needs.judge-preflight.result == 'success' }}
     # Self-hosted runner RunsOn v AWS zakladatele, stejně jako ci.yml.
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
@@ -207,14 +213,14 @@ jobs:
           # Report i export volání modelu (*.model-calls.json) obsahují texty promptů a odpovědí modelu.
           retention-days: 7
 
-  # Soudce Sol přes promptfoo nad exportem posudků (ADR 0045, #566, #569). Vlastní instalace mimo
-  # workspace, klíč OpenAI jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“
+  # Soudce přes promptfoo nad exportem posudků (ADR 0045, #566, #569, #1097). Vlastní instalace mimo
+  # workspace, klíč dodavatele jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“
   # a skončí chybou.
   # `!cancelled()`: po neúspěšném evalu běží (posoudí, co se stihlo, a hlásí neúplný běh), po zrušení ne.
   # S `labelled_set` (#567) je evals přeskočený a stejný job posoudí označenou sadu: nastavení je jen tady.
-  sol-judge:
-    needs: [sol-judge-preflight, evals]
-    if: ${{ !cancelled() && needs.sol-judge-preflight.result == 'success' }}
+  judge:
+    needs: [judge-preflight, evals]
+    if: ${{ !cancelled() && needs.judge-preflight.result == 'success' }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
     defaults:
@@ -231,7 +237,7 @@ jobs:
       # Text z exportu se nesmí vykreslit jako šablona, kód ve značce by běžel v procesu s klíčem.
       # `rubricPrompt` soudce se vykreslí dál.
       PROMPTFOO_DISABLE_TEMPLATING: "true"
-      # Celý běh soudce nejvýš 20 minut; útratu tvrdě drží limit projektu v OpenAI (ADR 0045).
+      # Celý běh soudce nejvýš 20 minut; útratu drží strop na běh (`JUDGE_MAX_COST_USD`, kontrola před každým posudkem, ADR 0045).
       PROMPTFOO_MAX_EVAL_TIME_MS: "1200000"
     steps:
       - uses: actions/checkout@v4
@@ -248,21 +254,24 @@ jobs:
         with:
           name: eval-report
           path: apps/api/evals/judge/reports
-      - name: Soudce Sol (promptfoo)
+      - name: Soudce (promptfoo)
         id: judge
         env:
+          JUDGE_PROVIDER: ${{ inputs.judge_provider }}
+          JUDGE_MAX_COST_USD: ${{ inputs.judge_max_cost || '5.00' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           LABELLED_SET: ${{ inputs.labelled_set }}
           EVIDENCE_COMPARISON: ${{ inputs.evidence_comparison }}
         # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.
         run: |
           if [ "$LABELLED_SET" = true ] && [ "$EVIDENCE_COMPARISON" = true ]; then
-            node src/labelled/evidence_comparison/run.ts labels/labelled-evidence-v1.json sol-verdicts.json
+            node src/labelled/evidence_comparison/run.ts labels/labelled-evidence-v1.json judge-verdicts.json
           elif [ "$LABELLED_SET" = true ]; then
-            node src/labelled/run.ts labels/labelled-v1.json sol-verdicts.json
+            node src/labelled/run.ts labels/labelled-v1.json judge-verdicts.json
           else
             export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)
-            node src/run.ts "$export_file" sol-verdicts.json
+            node src/run.ts "$export_file" judge-verdicts.json
           fi
       # Soudce své selhání hlásí sám; tenhle krok je pro spadlou instalaci před ním.
       - if: failure() && steps.judge.outcome != 'failure'
@@ -270,30 +279,30 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sol-verdicts
-          path: apps/api/evals/judge/sol-verdicts.json
+          name: judge-verdicts
+          path: apps/api/evals/judge/judge-verdicts.json
           if-no-files-found: ignore
-          # Verdikty a důvody Solu nad texty z evalů a označené sady s vymyšlenými daty.
+          # Verdikty a důvody soudce nad texty z evalů a označené sady s vymyšlenými daty.
           retention-days: 7
       # Podklad pro prohlížeč promptfoo (#717): bez klíče, z běhu, který už proběhl. Výsledek běhu na něm nezávisí.
       - name: Export pro prohlížeč promptfoo
         if: always()
         continue-on-error: true
-        run: pnpm exec promptfoo export eval latest -o sol-results.json
+        run: pnpm exec promptfoo export eval latest -o judge-results.json
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sol-results
-          path: apps/api/evals/judge/sol-results.json
+          name: judge-results
+          path: apps/api/evals/judge/judge-results.json
           if-no-files-found: ignore
-          # Stejná data jako `sol-verdicts`, po sedmi dnech běh otevřít nejde.
+          # Stejná data jako `judge-verdicts`, po sedmi dnech běh otevřít nejde.
           retention-days: 7
 
-  # Závěr běhu (ADR 0045, #569): verdikty Solu do výsledku a pass^k. Bez klíčů a bez databáze.
+  # Závěr běhu (ADR 0045, #569): verdikty soudce do výsledku a pass^k. Bez klíčů a bez databáze.
   # `!cancelled()`: i po spadlém soudci, chybějící verdikty dají „neposouzeno“, nikdy úspěch.
   # Odmítnuté `evidence_comparison` bez `labelled_set` (#601) žádný běh nemá, není co uzavírat.
   evals-conclude:
-    needs: [evals, sol-judge]
+    needs: [evals, judge]
     if: ${{ !cancelled() && !inputs.labelled_set && !inputs.evidence_comparison }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
@@ -320,13 +329,13 @@ jobs:
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: sol-verdicts
+          name: judge-verdicts
           path: apps/api
       # Prázdná cesta = report chybí, „neposouzeno“ napíše evals:conclude.
       - name: Závěr běhu (pass^k)
         run: |
           report=$(ls storage/app/evals/*.json 2>/dev/null | grep -Ev '\.(judgments|model-calls|concluded)\.json$' | head -n 1)
-          php artisan evals:conclude "$report" sol-verdicts.json --markdown="$GITHUB_STEP_SUMMARY"
+          php artisan evals:conclude "$report" judge-verdicts.json --markdown="$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

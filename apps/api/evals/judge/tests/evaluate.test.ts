@@ -110,14 +110,14 @@ test('útrata počítá i zaplacenou nedokončenou odpověď, která nemá verdi
 
   assert.deepEqual(list.map((r) => r.status), ['judged', 'not_judged']);
   assert.ok(Math.abs(judge.spend()! - 0.012) < 1e-9);
-  assert.match(markdown(list, judge.spend(), {}), /Útrata OpenAI: 0\.012000 USD/);
+  assert.match(markdown(list, judge.spend(), {}), /Útrata soudce: 0\.012000 USD/);
 });
 
 test('když odpověď cenu nenese, útrata je neznámá, ne nula', async () => {
   const { judge, list } = await run({ conversation: ANSWERS.conversation, change_sentence: { error: 'výpadek' } }, COMPLETE);
 
   assert.equal(judge.spend(), null);
-  assert.match(markdown(list, judge.spend(), {}), /Útrata OpenAI: neznámá/);
+  assert.match(markdown(list, judge.spend(), {}), /Útrata soudce: neznámá/);
 });
 
 test('naturalness věty je na řádku verdiktu', async () => {
@@ -185,8 +185,8 @@ test('volání delegátovi předá třetí argument promptfoo (abortSignal)', as
 });
 
 test('přerušené volání dělá útratu neznámou', async () => {
-  const { default: SolJudge } = await import('../src/SolJudge.ts');
-  const judge = new SolJudge({}, async () => ({
+  const { default: Judge } = await import('../src/Judge.ts');
+  const judge = new Judge(undefined, async () => ({
     callApi: async () => {
       throw new Error('aborted');
     },

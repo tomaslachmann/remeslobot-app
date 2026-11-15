@@ -10,7 +10,8 @@ import { loadApiProvider } from 'promptfoo';
 import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { main } from '../src/main.ts';
-import { MAX_OUTPUT_TOKENS, SOL, solOptions } from '../src/SolJudge.ts';
+import { MAX_OUTPUT_TOKENS } from '../src/providers/JudgeProvider.ts';
+import { openai } from '../src/providers/openai/openai.ts';
 import { PROMPTFOO_ENTRY } from '../src/viewer/viewer.ts';
 import { COMPLETE, ITEMS, KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
 
@@ -24,7 +25,7 @@ jobPromptfoo();
 
 test('tělo pro OpenAI nese model, úsilí, strop výstupu a striktní schéma', async () => {
   for (const kind of [conversation, changeSentence]) {
-    const provider = (await loadApiProvider(SOL, { options: solOptions(kind) })) as unknown as {
+    const provider = (await loadApiProvider(openai.promptfooId(openai.defaultModel), { options: openai.options(kind, 'medium') })) as unknown as {
       getOpenAiBody(prompt: string, context: unknown): Promise<{ body: Record<string, unknown> }>;
     };
     const messages = [{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }];
@@ -73,10 +74,10 @@ const answer = (status: string, text: string, usage: object = USAGE) => ({
 async function judgeConversation(next: Reply) {
   reply = next;
   const exportPath = join(directory, 'run.judgments.json');
-  const verdicts = join(directory, 'sol-verdicts.json');
+  const verdicts = join(directory, 'judge-verdicts.json');
   writeFileSync(exportPath, JSON.stringify({ ...COMPLETE, runs: [COMPLETE.runs[0]], items: [ITEMS.conversation] }));
   const summary = join(directory, `summary-${requests.length}.md`);
-  const code = await main([exportPath, verdicts], { ...KEY_GUARDS, OPENAI_API_KEY: process.env.OPENAI_API_KEY, GITHUB_STEP_SUMMARY: summary });
+  const code = await main([exportPath, verdicts], { ...KEY_GUARDS, JUDGE_PROVIDER: 'openai', OPENAI_API_KEY: process.env.OPENAI_API_KEY, GITHUB_STEP_SUMMARY: summary });
   const output = JSON.parse(readFileSync(verdicts, 'utf8'));
 
   return { code, row: output.rows[0], spend: output.openai_cost_usd as number | null, summary: readFileSync(summary, 'utf8'), file: readFileSync(verdicts, 'utf8') };
@@ -112,7 +113,7 @@ test('odpověď skutečného poskytovatele je verdikt s cenou podle ceníku gpt-
 test('z běhu vznikne export pro prohlížeč s odpovědí a verdiktem; klíč v něm ani v databázi není', async () => {
   await judgeConversation({ status: 200, body: answer('completed', JSON.stringify({ verdict: 'fails', reason: 'Slíbil termín.' })) });
   assert.equal(requests.at(-1)!.authorization, 'Bearer test-not-a-key');
-  const file = join(directory, 'sol-results.json');
+  const file = join(directory, 'judge-results.json');
   const { OPENAI_API_KEY: _key, ...keyless } = process.env;
 
   execFileSync(process.execPath, [PROMPTFOO_ENTRY, 'export', 'eval', 'latest', '-o', file], { env: keyless, stdio: 'pipe' });
@@ -139,7 +140,7 @@ test('když OpenAI nenahlásí zápis do mezipaměti, cena chybí a útrata je n
   assert.equal(code, 0);
   assert.equal(row.status, 'judged');
   assert.equal(spend, null);
-  assert.match(summary, /Útrata OpenAI: neznámá/);
+  assert.match(summary, /Útrata soudce: neznámá/);
 });
 
 test('nedokončená odpověď není verdikt, je neposouzeno a platí se', async () => {

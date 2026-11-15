@@ -32,7 +32,7 @@ function ghStub(t: TestContext, artifact: string) {
   const directory = temporary(t, 'gh-stub-');
   const argsFile = join(directory, 'args');
   const stub = join(directory, 'gh');
-  writeFileSync(stub, `#!/bin/sh\necho "$@" > '${argsFile}'\nwhile [ $# -gt 0 ]; do [ "$1" = --dir ] && dir=$2; shift; done\ncp '${artifact}' "$dir/sol-results.json"\n`);
+  writeFileSync(stub, `#!/bin/sh\necho "$@" > '${argsFile}'\nwhile [ $# -gt 0 ]; do [ "$1" = --dir ] && dir=$2; shift; done\ncp '${artifact}' "$dir/judge-results.json"\n`);
   chmodSync(stub, 0o755);
 
   return { argsFile, env: { PATH: `${directory}${delimiter}${process.env.PATH}`, HOME: process.env.HOME } };
@@ -120,7 +120,7 @@ test('skutečný promptfoo: stáhne běh, naimportuje ho, poslouchá jen na 127.
     assert.deepEqual(found.ids, [evalId]);
     assert.notEqual(found.network, true);
   }
-  assert.equal(readFileSync(argsFile, 'utf8').trim(), `run download 123456 --repo tomaslachmann/remeslobot-app --name sol-results --dir ${readFileSync(argsFile, 'utf8').trim().split(' ').at(-1)}`);
+  assert.equal(readFileSync(argsFile, 'utf8').trim(), `run download 123456 --repo tomaslachmann/remeslobot-app --name judge-results --dir ${readFileSync(argsFile, 'utf8').trim().split(' ').at(-1)}`);
 });
 
 async function refused(t: TestContext, view: string): Promise<void> {

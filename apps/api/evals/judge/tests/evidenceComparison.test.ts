@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { evidenceComparisonMain } from '../src/labelled/evidence_comparison/main.ts';
-import SolJudge from '../src/SolJudge.ts';
+import Judge from '../src/Judge.ts';
 import { conversationAnswer, conversationItem, everythingHoldsSol, scriptedSol, sentenceItem, workspace, type Answer } from './labelledFixtures.ts';
 
 const REAL_EVIDENCE_SET = new URL('../labels/labelled-evidence-v1.json', import.meta.url).pathname;
@@ -14,7 +14,7 @@ const withEvidence = <T extends object>(item: T, marker?: string) => ({ ...item,
 
 /** Sol, kterému všechno platí; cenu odpovědi určí podle toho, jestli viděl důkazy. `undefined` = odpověď bez ceny. */
 function pricedSol(withoutEvidence: number | undefined, withIt: number | undefined) {
-  return new SolJudge({}, async () => ({
+  return new Judge(undefined, async () => ({
     callApi: async (prompt: string) => {
       const cost = prompt.includes('důkaz-z-tahu') ? withIt : withoutEvidence;
 
@@ -163,7 +163,7 @@ test('srovnání: bez klíče nic nevolá', async (t) => {
   w.write([withEvidence(conversationItem('holds', 'holds'))]);
   const { judge, calls } = everythingHoldsSol();
 
-  assert.equal(await evidenceComparisonMain([w.set, w.verdicts], { ...w.env, OPENAI_API_KEY: undefined }, judge), 1);
+  assert.equal(await evidenceComparisonMain([w.set, w.verdicts], { ...w.env, ANTHROPIC_API_KEY: undefined }, judge), 1);
 
   assert.equal(calls.length, 0);
 });
@@ -185,7 +185,7 @@ test('srovnání: chyba jen v běhu bez důkazů není změna verdiktu a běh sk
   const w = workspace(t);
   const failing = withEvidence(conversationItem('holds', 'holds'));
   w.write([failing, withEvidence(conversationItem('holds', 'holds'))]);
-  const judge = new SolJudge({}, async () => ({
+  const judge = new Judge(undefined, async () => ({
     callApi: async (prompt: string) => conversationAnswer(prompt.includes(failing.id) && !prompt.includes('důkaz-z-tahu') ? 'error' : 'holds'),
   }));
 

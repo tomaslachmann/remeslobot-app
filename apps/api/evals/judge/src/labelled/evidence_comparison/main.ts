@@ -1,5 +1,5 @@
 import { guardedMain, judgeRows, writeVerdicts, type Env } from '../../main.ts';
-import SolJudge from '../../SolJudge.ts';
+import Judge from '../../Judge.ts';
 import { notJudged, notJudgedReason, report } from '../../summary.ts';
 import { falsePassResult, labelledRows, SMALL_DENOMINATOR } from '../falsePass.ts';
 import { readLabelledSet, toExportDocument, type LabelledItem } from '../labelledSet.ts';
@@ -13,7 +13,7 @@ import { EVIDENCE_VARIANTS } from './variants/registry.ts';
  * Sada, kde některá položka důkazy nemá, by srovnávala nesrovnatelné: chyba ještě před útratou.
  */
 
-async function judgeVariant(variant: EvidenceVariant, items: LabelledItem[], judge: SolJudge): Promise<VariantRun> {
+async function judgeVariant(variant: EvidenceVariant, items: LabelledItem[], judge: Judge): Promise<VariantRun> {
   const variantItems = variant.items(items);
   const spentBefore = judge.spend();
   const rows = labelledRows(variantItems, await judgeRows(toExportDocument(variantItems), judge));
@@ -21,7 +21,7 @@ async function judgeVariant(variant: EvidenceVariant, items: LabelledItem[], jud
   return { name: variant.name, label: variant.label, openai_cost_usd: difference(spentBefore, judge.spend()), result: falsePassResult(rows), rows };
 }
 
-async function compareSet(setPath: string, verdictsPath: string, judge: SolJudge, summaryFile: string | undefined): Promise<number> {
+async function compareSet(setPath: string, verdictsPath: string, judge: Judge, summaryFile: string | undefined): Promise<number> {
   const items = readLabelledSet(setPath);
   const missing = items.filter((item) => item.evidence === undefined);
   if (missing.length > 0) {
@@ -38,13 +38,13 @@ async function compareSet(setPath: string, verdictsPath: string, judge: SolJudge
   const changes = changedVerdicts(before.rows, after.rows);
   const reason = notJudgedReason(runs.flatMap((run) => run.rows), {});
   const spend = judge.spend();
-  writeVerdicts(verdictsPath, spend, { small_denominator_below: SMALL_DENOMINATOR, spend_difference_usd: difference(before.openai_cost_usd, after.openai_cost_usd), variants: runs, changes });
+  writeVerdicts(verdictsPath, judge, spend, { small_denominator_below: SMALL_DENOMINATOR, spend_difference_usd: difference(before.openai_cost_usd, after.openai_cost_usd), variants: runs, changes });
   report(comparisonMarkdown(runs, changes, spend, reason), summaryFile);
 
   return reason === null ? 0 : 1;
 }
 
-/** Vrací kód ukončení. `judge` jen pro test s falešným Solem. */
-export function evidenceComparisonMain(argv: string[], env: Env, judge: SolJudge = new SolJudge()): Promise<number> {
+/** Vrací kód ukončení. `judge` jen pro test s falešným poskytovatelem. */
+export function evidenceComparisonMain(argv: string[], env: Env, judge?: Judge): Promise<number> {
   return guardedMain(argv, env, judge, 'chybí cesta k označené sadě s důkazy', compareSet);
 }

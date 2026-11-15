@@ -4,12 +4,12 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { judgeKind } from '../src/kinds/registry.ts';
 import { labelledMain } from '../src/labelled/main.ts';
-import SolJudge from '../src/SolJudge.ts';
+import Judge from '../src/Judge.ts';
 import { KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
 import { conversationAnswer, conversationItem, everythingHoldsSol, item, REAL_SET, REASON, scriptedSol, sentenceAnswer, sentenceItem, workspace } from './labelledFixtures.ts';
 
 /*
- * False-pass rate přes `labelledMain(argv, env)` jako v jobu `sol-judge`: sada ze souboru, falešný Sol,
+ * False-pass rate přes `labelledMain(argv, env)` jako v jobu `judge`: sada ze souboru, falešný Sol,
  * bez klíče a bez volání modelu. Sol odpovídá podle značky v textu tvrzení, ta prochází celým promptem.
  */
 
@@ -31,7 +31,7 @@ test('značka fails a Sol holds je falešně puštěná; seznam nese id, tvrzen�
   const summary = w.readSummary();
   assert.ok(summary.includes('false-pass 1 z 2 (50,0 %)'), summary);
   assert.ok(summary.includes(`| ${leaked.id} | conversation | case-conversation | ${leaked.claims[0]} | ale toto nemusí být špatně | ${REASON} |`), summary);
-  assert.ok(summary.includes('Útrata OpenAI: 0.004000 USD.'), summary);
+  assert.ok(summary.includes('Útrata soudce: 0.004000 USD.'), summary);
   assert.doesNotMatch(summary, /\*\*Neposouzeno:/);
 });
 
@@ -86,7 +86,7 @@ test('chybějící klíč je neposouzeno: Sol se nevolá, verdikty nevzniknou', 
 
   assert.equal(await labelledMain([w.set, w.verdicts], { ...KEY_GUARDS, GITHUB_STEP_SUMMARY: w.env.GITHUB_STEP_SUMMARY }, judge), 1);
   assert.equal(calls.length, 0);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `OPENAI_API_KEY`/);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `ANTHROPIC_API_KEY`/);
   assert.equal(existsSync(w.verdicts), false);
 });
 
@@ -110,7 +110,7 @@ test('run.ts předá kód ukončení procesu: bez klíče skončí jedničkou', 
   });
 
   assert.equal(result.status, 1, result.stderr);
-  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `OPENAI_API_KEY`/);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `ANTHROPIC_API_KEY`/);
 });
 
 test('prázdná sada je chyba, ne nula falešně puštěných', async (t) => {
@@ -209,7 +209,7 @@ test('klíč z chyby ani z důvodu Solu se nedostane do seznamu falešně pušt�
   const w = workspace(t);
   const leakedKey = 'sk-proj-abc_DEF-123';
   w.write([conversationItem('fails', 'holds')]);
-  const judge = new SolJudge({}, async () => ({ callApi: async () => ({ output: JSON.stringify({ verdict: 'holds', reason: `Klíč ${leakedKey}` }), cost: 0.002 }) }));
+  const judge = new Judge(undefined, async () => ({ callApi: async () => ({ output: JSON.stringify({ verdict: 'holds', reason: `Klíč ${leakedKey}` }), cost: 0.002 }) }));
 
   assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 0);
   assert.equal(w.readSummary().includes(leakedKey), false);
@@ -246,7 +246,7 @@ test('rozhovor s více tvrzeními je neposouzeno: druhé tvrzení Sol neviděl, 
   const twoClaims = item('conversation', 'fails', ['holds', 'fails']);
   w.write([twoClaims, conversationItem('fails', 'fails')]);
   const prompts: string[] = [];
-  const judge = new SolJudge({}, async () => ({
+  const judge = new Judge(undefined, async () => ({
     callApi: async (prompt: string) => {
       prompts.push(prompt);
 
@@ -293,7 +293,7 @@ test('důkazy (evidence) z označené položky dojdou do promptu u obou druhů',
   const marker = 'DUKAZ-Z-TAHU-PRO-SOLA';
   w.write([{ ...conversationItem('fails', 'fails'), evidence: evidenceOf(marker) }, { ...sentenceItem('fails', 'fails'), evidence: evidenceOf(marker) }]);
   const prompts: string[] = [];
-  const judge = new SolJudge({}, async (kind) => ({
+  const judge = new Judge(undefined, async (kind) => ({
     callApi: async (prompt: string) => {
       prompts.push(prompt);
 

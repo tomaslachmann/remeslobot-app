@@ -1,3 +1,3 @@
-# Výstupy soudce Sol: stažený export a verdikty, do gitu nepatří.
+# Výstupy soudce: stažený export a verdikty, do gitu nepatří.
 reports/
-sol-verdicts.json
+judge-verdicts.json

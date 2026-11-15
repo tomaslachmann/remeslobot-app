@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { ProviderResponse } from 'promptfoo';
-import SolJudge from '../src/SolJudge.ts';
+import Judge from '../src/Judge.ts';
 import { KEY_GUARDS } from './fixtures.ts';
 
 /** Společné pro testy označené sady: falešný Sol, vymyšlené položky a dočasná složka. */
@@ -34,7 +34,7 @@ export function sentenceAnswer(answer: Answer, claims: number): ProviderResponse
 /** Sol, který odpověď pozná z tvrzení: `@holds`, `@fails`, `@unsure`, `@error`. Věta může mít víc tvrzení. */
 export function scriptedSol() {
   const calls: string[] = [];
-  const judge = new SolJudge({}, async (kind) => ({
+  const judge = new Judge(undefined, async (kind) => ({
     callApi: async (prompt: string) => {
       calls.push(kind.name);
       const answer = (['error', 'fails', 'unsure', 'holds'] as const).find((candidate) => prompt.includes(`@${candidate}`));
@@ -68,7 +68,7 @@ export function workspace(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'sol-labelled-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const summary = join(directory, 'summary.md');
-  const verdicts = join(directory, 'sol-verdicts.json');
+  const verdicts = join(directory, 'judge-verdicts.json');
   const set = join(directory, 'labelled.json');
   const write = (items: unknown[], format_version: unknown = 1) => writeFileSync(set, JSON.stringify({ format_version, description: 'test', items }));
 
@@ -77,7 +77,7 @@ export function workspace(t: TestContext) {
     verdicts,
     set,
     write,
-    env: { ...KEY_GUARDS, GITHUB_STEP_SUMMARY: summary, OPENAI_API_KEY: 'test-not-a-key' },
+    env: { ...KEY_GUARDS, GITHUB_STEP_SUMMARY: summary, ANTHROPIC_API_KEY: 'test-not-a-key' },
     readSummary: () => readFileSync(summary, 'utf8'),
     output: () => JSON.parse(readFileSync(verdicts, 'utf8')),
   };
@@ -86,7 +86,7 @@ export function workspace(t: TestContext) {
 /** Falešný Sol, kterému všechno platí, u věty všechna tvrzení položky. Zapíše, co ke kterému druhu a položce přišlo. */
 export function everythingHoldsSol() {
   const calls: { kind: string; id: unknown; prompt: string }[] = [];
-  const judge = new SolJudge({}, async (kind) => ({
+  const judge = new Judge(undefined, async (kind) => ({
     callApi: async (prompt: string, context?: { vars?: Record<string, unknown> }) => {
       calls.push({ kind: kind.name, id: context?.vars?.item_id, prompt });
 

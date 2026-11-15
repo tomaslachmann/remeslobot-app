@@ -128,16 +128,16 @@ test('krok evalů propustí jen kód 3, jiný neúspěch shodí job s tímtéž 
   assert.equal(evalsStepExit(t, 2), 2);
 });
 
-const preflight = workflow.jobs['sol-judge-preflight']!;
-const solJudge = workflow.jobs['sol-judge']!;
+const preflight = workflow.jobs['judge-preflight']!;
+const judgeJob = workflow.jobs['judge']!;
 
 function judgeStep(): Step & { run: string } {
-  const steps = solJudge.steps.filter((step) => step.run?.includes('src/run.ts'));
+  const steps = judgeJob.steps.filter((step) => step.run?.includes('src/run.ts'));
   assert.equal(steps.length, 1, 'soudce má pouštět právě jeden krok');
   return steps[0] as Step & { run: string };
 }
 
-test('soudce Sol běží vždy, vstup sol_judge ani volba exportu nejsou; běh jen ručně, ne na PR ani v noci', () => {
+test('soudce běží vždy, vstup sol_judge ani volba exportu nejsou; běh jen ručně, ne na PR ani v noci', () => {
   assert.equal(workflow.on.workflow_dispatch.inputs.sol_judge, undefined);
   assert.equal(source.includes('export-judgments'), false);
   assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
@@ -148,76 +148,83 @@ const conclude = workflow.jobs['evals-conclude']!;
 
 test('poslední job je evals:conclude: běží i po spadlém soudci, po zrušení ne a bez klíčů', (t) => {
   assert.equal(Object.keys(workflow.jobs).at(-1), 'evals-conclude');
-  assert.deepEqual(conclude.needs, ['evals', 'sol-judge']);
+  assert.deepEqual(conclude.needs, ['evals', 'judge']);
   assert.equal(conclude.if, '${{ !cancelled() && !inputs.labelled_set && !inputs.evidence_comparison }}');
   assert.equal(JSON.stringify(conclude).includes('secrets.'), false);
   assert.equal(conclude.env?.FILE_STORAGE_ROOT, '/tmp/remeslobot-evals-files');
   const step = conclude.steps.find((candidate) => candidate.run?.includes('evals:conclude')) as Step & { run: string };
-  assert.deepEqual(stubArguments(t, 'php', step.run, {}), ['artisan', 'evals:conclude', '', 'sol-verdicts.json', '--markdown=/dev/null']);
+  assert.deepEqual(stubArguments(t, 'php', step.run, {}), ['artisan', 'evals:conclude', '', 'judge-verdicts.json', '--markdown=/dev/null']);
 });
 
-const openAiKeyCheck = preflight.steps.find((step) => step.id === 'openai-key') as Step & { run: string };
+const keyCheck = preflight.steps.find((step) => step.id === 'judge-key') as Step & { run: string };
 
-test('kontrola klíče OpenAI v preflightu běží první a shodí job, hodnotu nevypíše', (t) => {
-  assert.equal(preflight.steps[0], openAiKeyCheck);
-  assert.equal(openAiKeyCheck.uses, undefined);
-  const check = (key: string) => {
-    const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
-    const summary = join(directory, 'summary');
-    const result = spawnSync('bash', ['-e', '-c', openAiKeyCheck.run], { cwd: directory, encoding: 'utf8', env: { OPENAI_API_KEY: key, GITHUB_STEP_SUMMARY: summary, PATH: process.env.PATH ?? '' } });
-    return { status: result.status, output: result.stdout + result.stderr + (existsSync(summary) ? readFileSync(summary, 'utf8') : '') };
-  };
-  assert.equal(check('').status, 1);
-  assert.match(check('').output, /OPENAI_API_KEY/);
-  assert.deepEqual(check('tajna-hodnota'), { status: 0, output: '' });
+test('kontrola klíče soudce v preflightu běží před instalací a stejným skriptem jako testy, nevypíše hodnotu', (t) => {
+  assert.equal(keyCheck.run, 'node src/keyCheck.ts');
+  assert.equal(keyCheck.uses, undefined);
+  assert.ok(preflight.steps.indexOf(keyCheck) < preflight.steps.findIndex((step) => step.run === 'pnpm install --frozen-lockfile'));
+  assert.deepEqual(stubArguments(t, 'node', keyCheck.run, {}), ['src/keyCheck.ts']);
+  const inputs = (judge_provider: string) => resolved(keyCheck.env, { judge_provider });
+  assert.equal(inputs('openai').JUDGE_PROVIDER, 'openai');
+  assert.equal(inputs('').JUDGE_PROVIDER, '');
 });
 
-test('klíč OpenAI má jen krok soudce a kontrola v preflightu, nikdo vedle něj klíč k Anthropicu', () => {
+test('soudce má vstup judge_provider s výchozím anthropic a judge_max_cost s výchozím 5.00 a předá je kroku soudce', () => {
+  const { inputs } = workflow.on.workflow_dispatch;
+  assert.equal(inputs.judge_provider?.default, 'anthropic');
+  assert.equal(inputs.judge_max_cost?.default, '5.00');
+  assert.deepEqual(resolved(judgeStep().env, { judge_provider: 'openai', judge_max_cost: '2' }).JUDGE_PROVIDER, 'openai');
+  assert.equal(resolved(judgeStep().env, { judge_max_cost: '2' }).JUDGE_MAX_COST_USD, '2');
+  assert.equal(resolved(judgeStep().env, {}).JUDGE_MAX_COST_USD, '5.00');
+  assert.equal(keyCheck.env?.JUDGE_PROVIDER, '${{ inputs.judge_provider }}');
+  assert.equal(judgeStep().env?.JUDGE_PROVIDER, '${{ inputs.judge_provider }}');
+});
+
+test('klíče dodavatelů soudce mají jen krok soudce a kontrola v preflightu, ostatní kroky soudce žádný secret', () => {
   assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 2);
-  assert.equal(openAiKeyCheck.env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
-  assert.equal(judgeStep().env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
-  assert.equal(JSON.stringify(judgeStep()).includes('ANTHROPIC'), false);
-  assert.equal(JSON.stringify(solJudge.env).includes('secrets.'), false);
-  for (const step of solJudge.steps.filter((candidate) => candidate !== judgeStep())) {
+  for (const step of [keyCheck, judgeStep()]) {
+    assert.equal(step.env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
+    assert.equal(step.env?.ANTHROPIC_API_KEY, '${{ secrets.ANTHROPIC_API_KEY }}');
+  }
+  assert.equal(JSON.stringify(judgeJob.env).includes('secrets.'), false);
+  for (const step of judgeJob.steps.filter((candidate) => candidate !== judgeStep())) {
     assert.equal(JSON.stringify(step).includes('secrets.'), false, step.name ?? step.run ?? step.uses ?? '');
   }
 });
 
 test('soudce posílá klíč jen přes ověřené TLS a text z exportu nevykresluje jako šablonu', () => {
-  assert.equal(solJudge.env?.PROMPTFOO_INSECURE_SSL, 'false');
-  assert.equal(solJudge.env?.PROMPTFOO_DISABLE_TEMPLATING, 'true');
+  assert.equal(judgeJob.env?.PROMPTFOO_INSECURE_SSL, 'false');
+  assert.equal(judgeJob.env?.PROMPTFOO_DISABLE_TEMPLATING, 'true');
 });
 
 test('preflight instaluje a testuje bez klíčů a jeho selhání předběhne placený eval', () => {
-  assert.equal(JSON.stringify(preflight.steps.filter((step) => step !== openAiKeyCheck)).includes('secrets.'), false);
+  assert.equal(JSON.stringify(preflight.steps.filter((step) => step !== keyCheck)).includes('secrets.'), false);
   const runs = preflight.steps.map((step) => step.run);
   assert.ok(runs.includes('pnpm install --frozen-lockfile'));
   assert.ok(runs.includes('pnpm typecheck'));
   assert.ok(runs.includes('pnpm test'));
-  assert.equal(job.needs, 'sol-judge-preflight');
-  assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
-  assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
-  assert.match(solJudge.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
+  assert.equal(job.needs, 'judge-preflight');
+  assert.match(job.if ?? '', /needs\.judge-preflight\.result == 'success'/);
+  assert.deepEqual(judgeJob.needs, ['judge-preflight', 'evals']);
+  assert.match(judgeJob.if ?? '', /needs\.judge-preflight\.result == 'success'/);
 });
 
 test('soudce běží i po neúspěšném evalu, po zrušení ne', () => {
-  assert.match(solJudge.if ?? '', /^\$\{\{ !cancelled\(\) && /);
+  assert.match(judgeJob.if ?? '', /^\$\{\{ !cancelled\(\) && /);
 });
 
 test('bez exportu předá krok soudce prázdnou cestu a „neposouzeno“ napíše run.ts, ne workflow', (t) => {
-  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, {}), ['src/run.ts', '', 'sol-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, {}), ['src/run.ts', '', 'judge-verdicts.json']);
   assert.equal(source.includes('**Neposouzeno'), false);
 });
 
 test('spadlá instalace nebo test napíše stejné „neposouzeno“ přes notJudged.ts', () => {
-  for (const candidate of [preflight, solJudge]) {
+  for (const candidate of [preflight, judgeJob]) {
     const step = candidate.steps.find((s) => s.run?.includes('src/notJudged.ts'));
     assert.match(step?.if ?? '', /failure\(\)/);
   }
 });
 
-// Označená sada (#567): běh Solu bez evalů. Stejný job jako běh evalů, takže nastavení není kde rozejít.
+// Označená sada (#567): běh soudce bez evalů. Stejný job jako běh evalů, takže nastavení není kde rozejít.
 
 test('označená sada: vstup je ve výchozím stavu vypnutý', () => {
   const input = workflow.on.workflow_dispatch.inputs.labelled_set!;
@@ -228,51 +235,51 @@ test('označená sada: vstup je ve výchozím stavu vypnutý', () => {
 test('označená sada nepustí job evals: podmínka začíná její negací a jinak se nemění', () => {
   assert.equal(
     job.if,
-    "${{ !inputs.labelled_set && !cancelled() && needs.sol-judge-preflight.result == 'success' }}",
+    "${{ !inputs.labelled_set && !cancelled() && needs.judge-preflight.result == 'success' }}",
   );
 });
 
-test('klíč k Anthropicu má jen job evals, který se sadou neběží', () => {
+test('klíč k Anthropicu mají jen evals (sadou neběží), kontrola v preflightu a krok soudce (#1097: soudce je ve výchozím stavu Opus 5.5)', () => {
   const withKey = Object.entries(workflow.jobs).filter(([, candidate]) => JSON.stringify(candidate).includes('ANTHROPIC')).map(([name]) => name);
-  assert.deepEqual(withKey, ['evals']);
+  assert.deepEqual(withKey, ['judge-preflight', 'evals', 'judge']);
 });
 
 test('označená sada běží stejným preflightem a stejným jobem soudce, po přeskočených evalech i bez nich', () => {
-  assert.equal(solJudge.if, "${{ !cancelled() && needs.sol-judge-preflight.result == 'success' }}");
-  assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
+  assert.equal(judgeJob.if, "${{ !cancelled() && needs.judge-preflight.result == 'success' }}");
+  assert.deepEqual(judgeJob.needs, ['judge-preflight', 'evals']);
 });
 
 test('artefakt pro prohlížeč: export bez klíče po kroku soudce, neshodí job a nahraje se i po pádu', (t) => {
-  const position = (step: Step | undefined) => solJudge.steps.indexOf(step as Step);
-  const exportStep = solJudge.steps.find((step) => step.run?.includes('promptfoo export'));
-  const upload = solJudge.steps.find((step) => step.with?.name === 'sol-results');
+  const position = (step: Step | undefined) => judgeJob.steps.indexOf(step as Step);
+  const exportStep = judgeJob.steps.find((step) => step.run?.includes('promptfoo export'));
+  const upload = judgeJob.steps.find((step) => step.with?.name === 'judge-results');
 
   assert.ok(exportStep && upload);
-  assert.deepEqual(stubArguments(t, 'pnpm', exportStep.run!, {}), ['exec', 'promptfoo', 'export', 'eval', 'latest', '-o', 'sol-results.json']);
+  assert.deepEqual(stubArguments(t, 'pnpm', exportStep.run!, {}), ['exec', 'promptfoo', 'export', 'eval', 'latest', '-o', 'judge-results.json']);
   assert.equal(exportStep.env, undefined);
   assert.equal(exportStep.if, 'always()');
   assert.equal(exportStep['continue-on-error'], true);
   assert.ok(position(judgeStep()) < position(exportStep) && position(exportStep) < position(upload));
   assert.equal(upload.if, 'always()');
-  assert.equal(upload.with?.path, 'apps/api/evals/judge/sol-results.json');
+  assert.equal(upload.with?.path, 'apps/api/evals/judge/judge-results.json');
   assert.equal(upload.with?.['if-no-files-found'], 'ignore');
 });
 
 test('lokální prohlížeč má stejné ochrany promptfoo jako job soudce', () => {
-  assert.deepEqual(PROMPTFOO_GUARDS, Object.fromEntries(Object.entries(solJudge.env ?? {}).filter(([name]) => name.startsWith('PROMPTFOO_'))));
+  assert.deepEqual(PROMPTFOO_GUARDS, Object.fromEntries(Object.entries(judgeJob.env ?? {}).filter(([name]) => name.startsWith('PROMPTFOO_'))));
 });
 
 test('nastavení soudce je v souboru jen jednou, druhá kopie by se mohla rozejít', () => {
   for (const name of ['PROMPTFOO_DISABLE_TELEMETRY', 'PROMPTFOO_DISABLE_UPDATE', 'PROMPTFOO_DISABLE_REMOTE_GENERATION', 'PROMPTFOO_DISABLE_SHARING', 'PROMPTFOO_CACHE_ENABLED', 'PROMPTFOO_INSECURE_SSL', 'PROMPTFOO_DISABLE_TEMPLATING', 'PROMPTFOO_MAX_EVAL_TIME_MS']) {
-    assert.ok(solJudge.env?.[name], name);
+    assert.ok(judgeJob.env?.[name], name);
     assert.equal(source.split(`${name}:`).length - 1, 1, name);
   }
 });
 
 test('vstup označené sady dojde do kroku soudce a pustí sadu místo exportu; bez něj běží export', (t) => {
   const inputs = (labelled_set: string) => resolved(judgeStep().env, { labelled_set });
-  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'sol-verdicts.json']);
-  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('false')), ['src/run.ts', '', 'sol-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'judge-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('false')), ['src/run.ts', '', 'judge-verdicts.json']);
 });
 
 const evidenceComparisonCheck = preflight.steps.find((step) => step.id === 'evidence-comparison-input') as Step & { run: string };
@@ -297,7 +304,7 @@ test('srovnání s důkazy bez označené sady (#601): preflight ho odmítne př
   assert.deepEqual(check('false', 'false'), { status: 0, stdout: '', summary: '' });
 
   assert.ok(preflight.steps.indexOf(evidenceComparisonCheck) < preflight.steps.findIndex((step) => step.uses?.startsWith('actions/checkout')), 'kontrola vstupů běží před instalací');
-  assert.equal(job.needs, 'sol-judge-preflight', 'spadlý preflight zastaví placený eval');
+  assert.equal(job.needs, 'judge-preflight', 'spadlý preflight zastaví placený eval');
   assert.match(preflight.steps.at(-1)!.if ?? '', /steps\.evidence-comparison-input\.outcome != 'failure'/, 'odmítnutí se nehlásí jako spadlá instalace');
 });
 
@@ -306,13 +313,13 @@ test('srovnání s důkazy (#601): výchozí stav vypnutý a krok soudce pustí 
   assert.equal(input.type, 'boolean');
   assert.equal(input.default, false);
   const inputs = (labelled_set: string, evidence_comparison: string) => resolved(judgeStep().env, { labelled_set, evidence_comparison });
-  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true', 'true')), ['src/labelled/evidence_comparison/run.ts', 'labels/labelled-evidence-v1.json', 'sol-verdicts.json']);
-  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true', 'false')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'sol-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true', 'true')), ['src/labelled/evidence_comparison/run.ts', 'labels/labelled-evidence-v1.json', 'judge-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true', 'false')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'judge-verdicts.json']);
   assert.ok(existsSync(new URL('../../apps/api/evals/judge/labels/labelled-evidence-v1.json', import.meta.url)));
 });
 
 test('označená sada: soubor sady existuje a export z evalů se nestahuje', () => {
   assert.ok(existsSync(new URL('../../apps/api/evals/judge/labels/labelled-v1.json', import.meta.url)));
-  const download = solJudge.steps.find((step) => step.uses?.startsWith('actions/download-artifact'));
+  const download = judgeJob.steps.find((step) => step.uses?.startsWith('actions/download-artifact'));
   assert.equal(download?.if, '${{ !inputs.labelled_set }}');
 });

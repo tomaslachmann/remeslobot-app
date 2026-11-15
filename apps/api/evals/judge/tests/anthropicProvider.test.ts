@@ -20,6 +20,7 @@ jobPromptfoo();
 
 const requests: { key: string | string[] | undefined; body: Record<string, unknown> }[] = [];
 let directory: string;
+let answerText = JSON.stringify({ verdict: 'holds', reason: 'Ano.' });
 
 const read = async (request: IncomingMessage) => {
   let text = '';
@@ -37,7 +38,7 @@ const server = createServer(async (request, response) => {
     type: 'message',
     role: 'assistant',
     model: 'claude-opus-5-5',
-    content: [{ type: 'text', text: JSON.stringify({ verdict: 'holds', reason: 'Ano.' }) }],
+    content: [{ type: 'text', text: answerText }],
     stop_reason: 'end_turn',
     stop_sequence: null,
     usage: { input_tokens: 1000, output_tokens: 100 },
@@ -80,4 +81,45 @@ test('výchozí soudce pošle Opusu 5.5 úsilí, strop výstupu a strukturovaný
   // 1000 vstupních po 4 USD a 100 výstupních po 20 USD za milion tokenů.
   assert.ok(Math.abs(output.openai_cost_usd - 0.006) < 1e-9, String(output.openai_cost_usd));
   assert.match(readFileSync(summary, 'utf8'), /Soudce: anthropic claude-opus-5-5, posudků 1 z 500, útrata 0\.0060 z limitu 5\.00 USD/);
+});
+
+type Block = { type: string; text: string };
+
+/** Posoudí větu skutečným poskytovatelem a vrátí tělo požadavku a řádek verdiktu. */
+async function judgeSentence(text: string) {
+  answerText = text;
+  const exportPath = join(directory, 'sentence.judgments.json');
+  const verdicts = join(directory, 'sentence-verdicts.json');
+  writeFileSync(exportPath, JSON.stringify({ ...COMPLETE, runs: [COMPLETE.runs[1]], items: [ITEMS.sentence] }));
+  const code = await main([exportPath, verdicts], { ...KEY_GUARDS, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, GITHUB_STEP_SUMMARY: join(directory, 'sentence-summary.md') });
+
+  return { code, body: requests.at(-1)!.body, row: JSON.parse(readFileSync(verdicts, 'utf8')).rows[0] };
+}
+
+test('věta: obě zprávy system (instrukce i data s tvrzeními) dojdou Opusu, promptfoo druhou nezahodí', async () => {
+  const { code, body, row } = await judgeSentence(JSON.stringify({ holds: [0, 1], others: [], naturalness: 4 }));
+
+  const system = body.system as Block[];
+  assert.equal(system.length, 2);
+  assert.match(system[0]!.text, /Posuzuješ jednu větu/);
+  assert.deepEqual(JSON.parse(system[1]!.text).claims, ITEMS.sentence.claims.map((claim, index) => ({ claim: index, text: claim })));
+  assert.match(system[1]!.text, /sentence_data/);
+  assert.deepEqual((body.messages as { role: string }[]).map((message) => message.role), ['user']);
+  assert.deepEqual([code, row.status, row.sol_pass, row.naturalness], [0, 'judged', true, 4]);
+});
+
+test('věta: odpověď s prázdnými poli, jak ji Opus vracel bez dat, je neposouzeno s odpovědí v důvodu, ne unsure', async () => {
+  const { code, row } = await judgeSentence(JSON.stringify({ holds: [], others: [], naturalness: 4 }));
+
+  assert.equal(code, 1);
+  assert.equal(row.status, 'not_judged');
+  assert.deepEqual(row.sol_verdicts, []);
+  assert.match(row.sol_reason, /nepokrývá všechna tvrzení.*"holds":\[\]/);
+});
+
+test('věta: verdikty fails a unsure z others zůstávají verdikty', async () => {
+  const { row } = await judgeSentence(JSON.stringify({ holds: [0], others: [{ claim: 1, reason: 'Pozdravila.', verdict: 'fails' }], naturalness: 3 }));
+
+  assert.deepEqual(row.sol_verdicts.map((verdict: { verdict: string }) => verdict.verdict), ['holds', 'fails']);
+  assert.equal(row.sol_pass, false);
 });

@@ -25,20 +25,26 @@ export const changeSentence: JudgeKind = {
     judge_context: JSON.stringify({ claims: item.claims.map((text, claim) => ({ claim, text })), sentence_data: item.context, ...evidenceField(item, 'sentence_data', item.context) }),
     judge_input: `Věta: ${JSON.stringify(item.text[0] ?? '')}`,
   }),
-  /** Tvrzení, ke kterému se soudce nevyjádřil, je `unsure`, ne splněné. */
+  /**
+   * Každé tvrzení musí být v `holds` nebo v `others`. Tvrzení, ke kterému se soudce nevyjádřil, není verdikt `unsure`
+   * (ten je vyjádření „z dat to nepoznám“), ale odpověď, která nejde přečíst: položka je „neposouzeno“ (#1097).
+   */
   read(claims, answer) {
     if (!isRecord(answer) || !Array.isArray(answer.holds) || !Array.isArray(answer.others)) {
       return null;
     }
     const holds: unknown[] = answer.holds;
     const others = new Map(answer.others.filter(isRecord).map((other) => [other.claim, other]));
+    if (!claims.every((_claim, index) => others.has(index) || holds.includes(index))) {
+      return null;
+    }
     const verdicts = claims.map((claim, index): ClaimVerdict => {
       const other = others.get(index);
       if (other !== undefined) {
         return { claim, verdict: isVerdict(other.verdict) ? other.verdict : 'unsure', reason: typeof other.reason === 'string' ? other.reason : '' };
       }
 
-      return holds.includes(index) ? { claim, verdict: 'holds', reason: '' } : { claim, verdict: 'unsure', reason: 'soudce se k tvrzení nevyjádřil' };
+      return { claim, verdict: 'holds', reason: '' };
     });
 
     return summarize(verdicts, typeof answer.naturalness === 'number' ? answer.naturalness : null);

@@ -16,6 +16,8 @@ export type JudgeProvider = {
   readonly defaultEffort: string;
   /** Id poskytovatele pro `loadApiProvider`. */
   promptfooId(model: string): string;
+  /** Úprava promptu (JSON zpráv z `rubricPrompt`) do tvaru, který poskytovatel promptfoo přečte celý. */
+  prompt(raw: string): string;
   /** Volba poskytovatele promptfoo pro druh položky: úsilí, strop výstupu a striktní schéma verdiktu. */
   options(kind: JudgeKind, effort: string): { config: Record<string, unknown> };
 };

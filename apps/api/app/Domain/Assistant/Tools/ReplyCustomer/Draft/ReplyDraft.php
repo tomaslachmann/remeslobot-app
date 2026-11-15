@@ -100,7 +100,8 @@ final readonly class ReplyDraft
         $delivered = array_column($facts, 'kind');
 
         foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
-            // Tvrzení s `rests_on` platí jen v tahu, který ten podklad doopravdy dostal.
+            // Tvrzení s `rests_on` platí jen v tahu, který ten druh podkladu doopravdy dostal. Konkrétní věc z tahu
+            // (třeba termín, který Bára v tahu potvrdila) hlídá schopnost druhu `HappenedInTurn` už v `ReplyClaims`.
             if ($kind === null || $support === null || ! in_array($support['rests_on'] ?? null, [null, ...$delivered], true)) {
                 $advice = $kind instanceof GuidesRetry ? CompanyContext::run($turn->companyId, fn () => $kind->retryAdvice($claim, $script)) : null;
 

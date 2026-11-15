@@ -104,31 +104,89 @@ it('na „ano“ zákazníka Bára potvrdí čas, který řemeslník sám schvá
         ->and($this->scene->proposals('approval'))->toBe([]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('čas termínu domluveného jinak než v tomto tahu tvrzení accepted_time neřekne: Bára dostane radu a nic s ním neodejde', function (Closure $before) {
-    $id = $this->scene->agreed(Appointments::slot('2026-11-13 09:00'));
-    HoldTurns::consumers();
+it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, nemá oporu: rada podle stavu a nic s ním neodejde', function (Closure $setup, string $advice) {
+    [$replies, $appointment] = $setup($this);
+    $sentBefore = count(Turns::outbound($this->scene->company, $this->room));
     $model = FakeModel::swap([
-        ...$before($this),
-        ReplyTurns::call('Máme domluveno {claim:1}.', [['kind' => AcceptedTimeClaim::NAME, 'appointment_id' => $id]]),
-        ReplyTurns::call('Máte to domluvené.', [], 'call_second'),
+        ...$replies,
+        fn () => ReplyTurns::call('Máme domluveno {claim:1}.', [['kind' => AcceptedTimeClaim::NAME, 'appointment_id' => $appointment()]]),
+        ReplyTurns::call('Ozvu se vám.', [], 'call_second'),
         ReplyTurns::checkPasses(),
     ]);
 
     Turns::run($this->scene->company, $this->room);
-    [$advice, $isError] = array_slice(ReplyTurns::results($model), -1)[0];
+    [$text, $isError] = array_slice(ReplyTurns::results($model), -1)[0];
 
-    expect($advice)->toContain(AcceptedTimeClaim::OTHER_APPOINTMENT)
+    expect($text)->toContain($advice)
         ->and($isError)->toBeTrue()
-        ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toBe(['Máte to domluvené.'])
+        ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), $sentBefore))->toBe(['Ozvu se vám.'])
         ->and($this->scene->proposals('approval'))->toBe([]);
 })->with([
-    'v tahu nic nepotvrdila' => [fn () => []],
+    'domluvený jinou cestou' => [function (mixed $test): array {
+        $id = $test->scene->agreed(Appointments::slot('2026-11-13 09:00'));
+        HoldTurns::consumers();
+
+        return [[], fn () => $id];
+    }, AcceptedTimeClaim::OTHER_APPOINTMENT],
     'v tahu potvrdila jiný termín' => [function (mixed $test): array {
+        $id = $test->scene->agreed(Appointments::slot('2026-11-13 09:00'));
+        HoldTurns::consumers();
         offeredByTradesman($test->scene);
 
-        return [Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept')];
-    }],
+        return [[Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept')], fn () => $id];
+    }, AcceptedTimeClaim::OTHER_APPOINTMENT],
+    'potvrdila v dřívějším tahu' => [function (mixed $test): array {
+        $id = offeredByTradesman($test->scene);
+        acceptedInTurn($test);
+        Rooms::sms($test->scene->company, '777123456', 'A ještě jedna věc.');
+
+        return [[], fn () => $id];
+    }, AcceptedTimeClaim::OTHER_APPOINTMENT],
+    'domluvený podržením s povolením oblasti v témž tahu' => [function (mixed $test): array {
+        GrantedAreas::install(true, onlyFor: $test->scene->customerId);
+
+        return [
+            [HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $test->scene->jobId))],
+            fn () => tap(HoldTurns::appointments($test->scene)[0], fn ($held) => expect($held->state)->toBe(AppointmentState::Agreed))->id,
+        ];
+    }, AcceptedTimeClaim::OTHER_APPOINTMENT],
+    'zákazník termín zrušil mezi potvrzením a odpovědí' => [function (mixed $test): array {
+        $id = offeredByTradesman($test->scene);
+
+        return [
+            [Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept')],
+            fn () => tap($id, fn () => Appointments::ok($test->scene->cancel($test->scene->customer(), $id))),
+        ];
+    }, AcceptedTimeClaim::NOT_AGREED],
 ]);
+
+it('druhé volání v témž tahu: Bára se dozví, že termín už potvrdila, a čas řekne tvrzením accepted_time', function () {
+    $id = offeredByTradesman($this->scene);
+    FakeModel::swap([
+        Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept'),
+        Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_again'),
+        Reply::withText('Hotovo.'),
+    ]);
+
+    Turns::run($this->scene->company, $this->room);
+    HoldTurns::consumers();
+
+    expect(RecordingDecision::output('call_again')->text)->toBe(sprintf(ConfirmOfferedTimeTool::AGREED_IN_TURN, $id))
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and(acceptedNotices($this))->toHaveCount(1);
+});
+
+it('dvě nabídky téhož zákazníka se stejným začátkem: Bára nehádá a nic se nepotvrdí', function () {
+    $first = offeredByTradesman($this->scene);
+    $second = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 11:00'));
+    Appointments::ok($this->scene->propose($this->scene->tradesman(), $second, Appointments::slot('2026-11-12 09:00')));
+
+    $result = acceptedInTurn($this);
+
+    expect($result->text)->toBe(ConfirmOfferedTimeTool::NOT_OFFERED)
+        ->and([$this->scene->load($first)->state, $this->scene->load($second)->state])->toBe([AppointmentState::AwaitingCustomer, AppointmentState::AwaitingCustomer])
+        ->and(acceptedNotices($this))->toBe([]);
+});
 
 it('druhé „ano“ po domluvě: Bára se dozví, že je domluveno, nic dalšího nepotvrdí a řemeslník druhou zprávu nedostane', function () {
     $id = offeredByTradesman($this->scene);

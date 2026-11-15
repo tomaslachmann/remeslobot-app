@@ -13,7 +13,7 @@ use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RestsOnTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
@@ -30,11 +30,13 @@ use App\Support\Time\SpokenTime;
  * Třída rizika volná: o čase rozhodl řemeslník, když ho nabídl, a zprávu o domluvě dostal od nástroje, takže
  * odpověď odejde bez karty a bez druhé zprávy řemeslníkovi. Čas do věty doplní kód.
  */
-final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, RestsOnTurn
+final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, HappenedInTurn
 {
     public const string NAME = 'accepted_time';
 
     public const string OTHER_APPOINTMENT = 'Tvrzení accepted_time platí jen pro termín, který jsi v tomto tahu potvrdila přes confirm_offered_time. Nic neodešlo. Čas jiného termínu řekni tvrzením appointment.';
+
+    public const string NOT_AGREED = 'Tenhle termín domluvený není. Nic neodešlo. Domluvu ani čas zákazníkovi neříkej; když confirm_offered_time nic nepotvrdil, řiď se jeho výsledkem.';
 
     public function __construct(private AppointmentClaim $appointments, private EventLog $events, private TurnJournal $journal) {}
 
@@ -63,7 +65,7 @@ final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, 
         return $appointment === null ? null : SpokenTime::on($appointment->startsAt(), Company::current()->timezone);
     }
 
-    public function restsOn(array $claim, AssistantTurn $turn): bool
+    public function happenedIn(array $claim, AssistantTurn $turn): bool
     {
         $id = $claim['appointment_id'] ?? null;
         $agreement = is_string($id) ? $this->events->latest(AppointmentAgreed::class, strtolower($id)) : null;
@@ -73,7 +75,15 @@ final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, 
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
-        return $this->appointments->ofCustomer($claim, $script) === null ? null : self::OTHER_APPOINTMENT;
+        $appointment = $this->appointments->ofCustomer($claim, $script);
+
+        // Rada k tvrzení `appointment` jen u domluveného termínu (review #1089, kolo 2 L2): nabídku, která čeká, by
+        // podepřelo a vznikla by karta s „ověřím“, i když nástroj radil zeptat se řemeslníka.
+        return match ($appointment?->state) {
+            null => null,
+            AppointmentState::Agreed => self::OTHER_APPOINTMENT,
+            default => self::NOT_AGREED,
+        };
     }
 
     public function riskType(): string

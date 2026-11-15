@@ -59,15 +59,18 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
 
     public const string AGREED = 'Termín je domluvený a řemeslník dostal zprávu. Napiš zákazníkovi svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time s appointment_id.';
 
-    public const string ALREADY_AGREED = 'Tenhle čas už je domluvený termín zákazníka (appointment_id %s). Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
-        .'Že je domluveno, zákazníkovi klidně napiš; čas mu řekni jen tvrzením appointment.';
+    public const string AGREED_IN_TURN = 'Tenhle termín jsi v tomto tahu už potvrdila (appointment_id %s). Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
+        .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time s appointment_id.';
+
+    public const string ALREADY_AGREED = 'Tenhle čas je termín zákazníka (appointment_id %s), který už byl domluvený dřív. Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
+        .'Zákazník už ví, že je domluveno a na kdy: čas znovu neříkej a odpověz jen na to, co ještě chce. Když se na čas sám ptá, řekni mu ho tvrzením appointment.';
 
     public const string NOT_OFFERED = 'S tímhle začátkem na zákazníka nečeká žádný čas, který mu řemeslník sám nabídl. Nic se nepotvrdilo. '
         .'Termín, který čeká na řemeslníka, ani čas, který řemeslník neschválil, za zákazníka nepotvrdíš: řekni zákazníkovi, že to ověříš, a zeptej se řemeslníka přes ask_tradesman.';
 
     public const string INVALID_TIME = 'starts_at potřebuje čas v ISO 8601 s posunem. Nic se nepotvrdilo; oprav ho a zavolej nástroj znovu.';
 
-    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerJobs $jobs) {}
+    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerJobs $jobs, private AcceptedTimeClaim $acceptedTime) {}
 
     public function name(): string
     {
@@ -127,14 +130,19 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
 
     /**
      * Na začátek `$start` nečeká žádná nabídka. Když v něm začíná termín zákazníka, který už je domluvený (druhé
-     * „ano“, review #1089 L1), Bára se to dozví a řemeslníka se neptá. Obojí je výsledek s chybou: nic se neprovedlo
-     * a s povolením oblasti by „proveď a oznam“ řemeslníkovi hlásil potvrzení, které nenastalo.
+     * „ano“, review #1089 L1), Bára se to dozví a řemeslníka se neptá: termín, který domluvila v tomto tahu, říká tvrzení
+     * `accepted_time`, dřívější domluvu zákazník zná (review #1089, kolo 2 L3). Všechno je výsledek s chybou: nic se
+     * neprovedlo a s povolením oblasti by „proveď a oznam“ řemeslníkovi hlásil potvrzení, které nenastalo.
      */
     private function notOffered(AssistantTurn $turn, CarbonImmutable $start): ToolOutcome
     {
         $agreed = $this->startingAt($turn, $start, AppointmentState::Agreed);
+        if ($agreed === null) {
+            return ToolOutcome::error(self::NOT_OFFERED);
+        }
+        $inTurn = CompanyContext::run($turn->companyId, fn (): bool => $this->acceptedTime->happenedIn(['appointment_id' => $agreed->id], $turn));
 
-        return ToolOutcome::error($agreed === null ? self::NOT_OFFERED : sprintf(self::ALREADY_AGREED, $agreed->id));
+        return ToolOutcome::error(sprintf($inTurn ? self::AGREED_IN_TURN : self::ALREADY_AGREED, $agreed->id));
     }
 
     /**

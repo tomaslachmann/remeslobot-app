@@ -18,8 +18,8 @@ use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RestsOnTurn;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -63,7 +63,7 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Předání, které v tahu neplatí ({@see HandsOff::appliesIn()}), a tvrzení, jehož opora se v tahu nestala
-     * ({@see RestsOnTurn::restsOn()}), nemají oporu: nic se neprovede a dál rozhoduje druh jako u každého
+     * ({@see HappenedInTurn::happenedIn()}), nemají oporu: nic se neprovede a dál rozhoduje druh jako u každého
      * tvrzení bez opory.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved
@@ -77,7 +77,7 @@ final readonly class ReplyClaims implements ApprovedClaims
         foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             $applies = $support === null || (
                 (! ($kind instanceof HandsOff) || $kind->appliesIn($source))
-                && (! ($kind instanceof RestsOnTurn) || $kind->restsOn($claim, $turn))
+                && (! ($kind instanceof HappenedInTurn) || $kind->happenedIn($claim, $turn))
             );
             $applying[] = ['claim' => $claim, 'kind' => $kind, 'support' => $applies ? $support : null];
         }

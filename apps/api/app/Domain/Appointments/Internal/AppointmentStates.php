@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
@@ -56,8 +57,9 @@ final class AppointmentStates
      * řemeslníka s povolením oblasti), takhle domluvit nejde. Jediná cesta do domluveného, kde stranu neurčuje
      * modul aktéra; volá ji jen {@see AcceptOfferedTime}.
      *
-     * Parťák jedná jen pod stropem brány: rozsah zákazníka rozhovoru hlídá strop, akce sama zákazníka nezná, takže
-     * parťák bez stropu (konzument, odložený příkaz) by potvrdil čas kteréhokoli zákazníka firmy (review #1089 L2).
+     * Parťák jedná jen pod stropem brány s rozsahem zákazníka (`scoped`): rozsah zákazníka rozhovoru hlídá strop, akce
+     * sama zákazníka nezná, takže parťák bez stropu (konzument) nebo pod stropem bez rozsahu (schválený odložený příkaz,
+     * {@see VerdictCeiling::explicit()}) by potvrdil čas kteréhokoli zákazníka firmy (review #1089 L2, kolo 2 L1).
      * Zákazník přes odkaz jedná sám za sebe.
      *
      * TODO(#58): s povolením oblasti zapíše parťák za uživatele (`Actor::assistantFor`) čas, který vybral sám, jako
@@ -71,7 +73,7 @@ final class AppointmentStates
     {
         $transition = Lifecycle::transition(Command::Confirm, $appointment->state, Side::Customer);
         $actor = $context->actor;
-        $bound = $actor->ceiling !== null || $actor->kind === ActorKind::CustomerLink;
+        $bound = $actor->ceiling?->scoped === true || $actor->kind === ActorKind::CustomerLink;
         if (! $actor->actsForCustomer() || ! $bound || $appointment->proposed_by !== Proposer::Tradesman) {
             throw new Rejection(AcceptOfferedTime::NOT_OFFERED, 'Za zákazníka jde potvrdit jen čas, který řemeslník sám schválil.');
         }

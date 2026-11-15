@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
@@ -111,16 +112,19 @@ it('za zákazníka nepotvrdí nikdo, kdo nestojí na jeho straně', function (Cl
     'systém' => [fn (Appointments $s) => $s->system()],
 ]);
 
-it('Bára bez stropu brány za zákazníka nepotvrdí nic: na zákazníka rozhovoru ji váže jen strop', function () {
-    // Konzument nebo odložený příkaz parťáka by jinak potvrdil čas kteréhokoli zákazníka firmy (review #1089 L2).
+it('Bára bez stropu brány s rozsahem za zákazníka nepotvrdí nic: na zákazníka rozhovoru ji váže jen strop', function (Closure $actor) {
+    // Konzument nebo schválený odložený příkaz parťáka by jinak potvrdil čas kteréhokoli zákazníka firmy (review #1089 L2, kolo 2 L1).
     $id = movedByTradesman($this->scene);
 
-    $result = acceptOffer($this->scene, $this->scene->assistant(), $id);
+    $result = acceptOffer($this->scene, $actor($this->scene), $id);
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, AcceptOfferedTime::NOT_OFFERED])
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($this->scene->events('appointment.agreed'))->toBe([]);
-});
+})->with([
+    'bez stropu' => [fn (Appointments $s) => $s->assistant()],
+    'strop bez rozsahu' => [fn (Appointments $s) => $s->assistant()->under(VerdictCeiling::explicit())],
+]);
 
 it('přesun domluveného termínu řemeslníkem: Bára potvrdí nový čas a původní termín skončí jako nahrazený', function () {
     $original = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));

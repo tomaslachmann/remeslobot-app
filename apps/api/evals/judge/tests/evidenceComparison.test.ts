@@ -53,11 +53,11 @@ test('srovnání: neznámá cena u varianty dá neznámý rozdíl, známá varia
   assert.ok(w.readSummary().includes('bez důkazů 0.002000 USD, s důkazy neznámá; rozdíl s důkazy minus bez důkazů: neznámá.'));
 });
 
-test('srovnání: neznámá cena v první variantě se nevydává za známou u druhé', async (t) => {
+test('srovnání: odpověď bez ceny v první variantě zastaví běh, druhá varianta se neposuzuje a cena se nevydává za známou', async (t) => {
   const w = workspace(t);
   w.write([withEvidence(conversationItem('holds', 'holds'))]);
 
-  assert.equal(await evidenceComparisonMain([w.set, w.verdicts], w.env, pricedSol(undefined, 0.005)), 0);
+  assert.equal(await evidenceComparisonMain([w.set, w.verdicts], w.env, pricedSol(undefined, 0.005)), 1);
 
   const output = w.output();
   assert.deepEqual((output.variants as { openai_cost_usd: unknown }[]).map((variant) => variant.openai_cost_usd), [null, null]);

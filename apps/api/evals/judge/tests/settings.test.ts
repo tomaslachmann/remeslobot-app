@@ -75,3 +75,13 @@ test('neznámý dodavatel v preflightu eval nepustí', () => {
   assert.equal(result.status, 1);
   assert.match(result.summary, /neznámý dodavatel soudce/);
 });
+
+test('neplatný strop útraty shodí preflight, ať se neplatí eval, který by soudce stejně odmítl', () => {
+  for (const bad of ['5,00', 'abc', '-1']) {
+    const result = keyCheck({ ANTHROPIC_API_KEY: 'k', JUDGE_MAX_COST_USD: bad });
+
+    assert.equal(result.status, 1, bad);
+    assert.match(result.summary, /JUDGE_MAX_COST_USD/);
+  }
+  assert.equal(keyCheck({ ANTHROPIC_API_KEY: 'k', JUDGE_MAX_COST_USD: '5.00' }).status, 0);
+});

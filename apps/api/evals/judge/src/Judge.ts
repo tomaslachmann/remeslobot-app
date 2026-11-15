@@ -17,9 +17,13 @@ import { judgeSettings, type JudgeSettings } from './settings.ts';
  *
  * Tvrdý strop na běh se kontroluje před každým posudkem, ne až po běhu: po překročení útraty nebo počtu posudků
  * další posudek nevznikne (vrátí chybu bez volání modelu). Posudky, které už běží souběžně, se doplatí.
+ * Úspěšná odpověď bez ceny (nebo zahozené volání) běh zastaví stejně: bez ceny se strop útraty hlídat nedá.
  */
 
 export const PROVIDER_ID = 'remeslobot:judge';
+
+/** Částka do souhrnu: pod 1 USD na čtyři místa, aby malý strop nevyšel jako „0.00“. */
+const money = (amount: number) => amount.toFixed(amount < 1 ? 4 : 2);
 
 export type Delegate = (kind: JudgeKind) => Promise<Pick<ApiProvider, 'callApi'>>;
 
@@ -71,7 +75,7 @@ export default class Judge implements ApiProvider {
   summaryLine(): string {
     const { provider, model, maxCostUsd, maxCalls } = this.settings;
     const spend = this.spend();
-    const base = `Soudce: ${provider.name} ${model}, posudků ${this.calls} z ${maxCalls}, útrata ${spend === null ? 'neznámá' : spend.toFixed(6)} z limitu ${maxCostUsd.toFixed(2)} USD.`;
+    const base = `Soudce: ${provider.name} ${model}, posudků ${this.calls} z ${maxCalls}, útrata ${spend === null ? 'neznámá' : money(spend)} z limitu ${money(maxCostUsd)} USD.`;
 
     return this.stopped === null ? base : `${base} **Limit běhu dosažen** (${this.stopped}): zbylé položky jsou neposouzené, nic dalšího se neposlalo.`;
   }
@@ -107,7 +111,7 @@ export default class Judge implements ApiProvider {
   /** Důvod, proč se další posudek nesmí poslat; `null` = strop nezabral. Jednou dosažený strop platí do konce běhu. */
   private limitReached(): string | null {
     if (this.stopped === null && this.cost >= this.settings.maxCostUsd) {
-      this.stopped = `útrata ${this.cost.toFixed(2)} USD z ${this.settings.maxCostUsd.toFixed(2)} USD`;
+      this.stopped = `útrata ${money(this.cost)} USD z ${money(this.settings.maxCostUsd)} USD`;
     }
     if (this.stopped === null && this.calls >= this.settings.maxCalls) {
       this.stopped = `počet posudků ${this.calls} z ${this.settings.maxCalls}`;
@@ -123,21 +127,26 @@ export default class Judge implements ApiProvider {
     }
     try {
       const response = await (await this.delegates.get(kind.name)!).callApi(prompt, context, options);
-      this.add(response.cost);
+      this.add(response.cost, response.error === undefined);
 
       return response;
     } catch (error) {
       // Přerušené volání mohlo být zaplacené, cenu už nikdo neřekne.
-      this.add(undefined);
+      this.add(undefined, true);
       throw error;
     }
   }
 
-  private add(cost: number | undefined): void {
+  /** `mustPriced`: úspěšná odpověď nebo zahozené volání bez ceny zastaví běh; chyba poskytovatele bez ceny jen zneznámní součet. */
+  private add(cost: number | undefined, mustPriced: boolean): void {
     if (typeof cost === 'number') {
       this.cost += cost;
-    } else {
-      this.costKnown = false;
+
+      return;
+    }
+    this.costKnown = false;
+    if (mustPriced) {
+      this.stopped ??= 'cena nezjištěna, strop útraty nejde hlídat';
     }
   }
 }

@@ -79,5 +79,5 @@ test('výchozí soudce pošle Opusu 5.5 úsilí, strop výstupu a strukturovaný
   assert.deepEqual([output.judge, output.provider, output.rows[0].status], ['claude-opus-5-5', 'anthropic', 'judged']);
   // 1000 vstupních po 4 USD a 100 výstupních po 20 USD za milion tokenů.
   assert.ok(Math.abs(output.openai_cost_usd - 0.006) < 1e-9, String(output.openai_cost_usd));
-  assert.match(readFileSync(summary, 'utf8'), /Soudce: anthropic claude-opus-5-5, posudků 1 z 500, útrata 0\.006000 z limitu 5\.00 USD/);
+  assert.match(readFileSync(summary, 'utf8'), /Soudce: anthropic claude-opus-5-5, posudků 1 z 500, útrata 0\.0060 z limitu 5\.00 USD/);
 });

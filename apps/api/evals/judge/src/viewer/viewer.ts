@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { judgeKeyVariables } from '../providers/registry.ts';
 import { record } from '../record.ts';
 
 /**
@@ -100,7 +101,8 @@ const DEFAULTS: Options = {
 async function importRun(runId: string, env: Env, options: Options): Promise<void> {
   const { configDir, entry } = options;
   const promptfoo = { cwd: configDir, env: viewerEnv(env, configDir) };
-  const { OPENAI_API_KEY: _key, ...ghEnv } = env;
+  // Klíče všech dodavatelů soudce z registru: `gh` je nepotřebuje.
+  const ghEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !judgeKeyVariables().includes(name)));
   const directory = mkdtempSync(join(tmpdir(), 'judge-results-'));
   try {
     await run('gh', ['run', 'download', runId, '--repo', REPOSITORY, '--name', ARTIFACT, '--dir', directory], { env: ghEnv });

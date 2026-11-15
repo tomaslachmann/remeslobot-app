@@ -36,14 +36,14 @@ test('po překročení útraty se další posudek nepošle a vrátí chybu', asy
   assert.equal((await ask(judge)).error, undefined);
   const stopped = await ask(judge);
 
-  assert.match(stopped.error ?? '', /Limit běhu dosažen \(útrata 0\.00 USD z 0\.00 USD\)/);
+  assert.match(stopped.error ?? '', /Limit běhu dosažen \(útrata 0\.0040 USD z 0\.0040 USD\)/);
   assert.equal(calls.length, 2);
   assert.match(judge.summaryLine(), /\*\*Limit běhu dosažen\*\*.*nic dalšího se neposlalo/);
-  assert.match(judge.summaryLine(), /anthropic claude-opus-5-5, posudků 2 z 500, útrata 0\.004000 z limitu 0\.00 USD/);
+  assert.match(judge.summaryLine(), /anthropic claude-opus-5-5, posudků 2 z 500, útrata 0\.0040 z limitu 0\.0040 USD/);
 });
 
-test('strop počtu posudků drží i bez ceny a jednou dosažený strop platí do konce běhu', async () => {
-  const { judge, calls } = judgeWith({ JUDGE_MAX_CALLS: '2' }, null);
+test('strop počtu posudků: po dosažení se další nepošle a strop platí do konce běhu', async () => {
+  const { judge, calls } = judgeWith({ JUDGE_MAX_CALLS: '2' });
 
   await ask(judge);
   await ask(judge);
@@ -51,15 +51,58 @@ test('strop počtu posudků drží i bez ceny a jednou dosažený strop platí d
   assert.match((await ask(judge)).error ?? '', /počet posudků 2 z 2/);
   assert.match((await ask(judge)).error ?? '', /Limit běhu dosažen/);
   assert.equal(calls.length, 2);
-  assert.match(judge.summaryLine(), /útrata neznámá/);
 });
 
-test('bez dosaženého stropu souhrn limit nehlásí', async () => {
+test('odpověď bez ceny běh zastaví: další posudky se neposílají, součet je neznámý, důvod je cena nezjištěna', async () => {
+  const { judge, calls } = judgeWith({}, null);
+
+  assert.equal((await ask(judge)).error, undefined);
+  const stopped = await ask(judge);
+
+  assert.match(stopped.error ?? '', /Limit běhu dosažen \(cena nezjištěna/);
+  assert.equal(calls.length, 1);
+  assert.equal(judge.spend(), null);
+  assert.match(judge.summaryLine(), /útrata neznámá.*cena nezjištěna/);
+});
+
+test('chyba poskytovatele bez ceny běh nezastaví, jen zneznámní součet', async () => {
+  const judge = new Judge(judgeSettings({}), async () => ({ callApi: async () => ({ error: 'výpadek' }) }));
+
+  assert.equal((await ask(judge)).error, 'výpadek');
+  assert.equal((await ask(judge)).error, 'výpadek');
+  assert.equal(judge.spend(), null);
+  assert.equal(judge.summaryLine().includes('Limit běhu dosažen'), false);
+});
+
+test('souběh: šest posudků naráz se stropem počtu 4 pošle nejvýš 4', async () => {
+  const { judge, calls } = judgeWith({ JUDGE_MAX_CALLS: '4' });
+
+  const results = await Promise.all(Array.from({ length: 6 }, () => ask(judge)));
+
+  assert.equal(calls.length, 4);
+  assert.equal(results.filter((result) => result.error === undefined).length, 4);
+  assert.equal(results.filter((result) => /počet posudků 4 z 4/.test(result.error ?? '')).length, 2);
+});
+
+test('souběh: strop útraty po dvou posudcích nezastaví ty, co už běží; další vlna se nepošle', async () => {
+  const { judge, calls } = judgeWith({ JUDGE_MAX_COST_USD: '0.004' });
+
+  // První vlna: všechny čtyři startují dřív, než kterákoli vrátí cenu, a doplatí se.
+  const first = await Promise.all(Array.from({ length: 4 }, () => ask(judge)));
+  const second = await Promise.all(Array.from({ length: 4 }, () => ask(judge)));
+
+  assert.equal(first.every((result) => result.error === undefined), true);
+  assert.equal(calls.length, 4);
+  assert.equal(second.every((result) => /Limit běhu dosažen/.test(result.error ?? '')), true);
+  assert.ok(judge.spend()! > 0.004, 'souběžné posudky strop přečerpají; to je zdokumentované');
+});
+
+test('bez dosaženého stropu souhrn limit nehlásí a malé částky nejsou 0.00', async () => {
   const { judge } = judgeWith({});
   await ask(judge);
 
   assert.equal(judge.summaryLine().includes('Limit běhu dosažen'), false);
-  assert.match(judge.summaryLine(), /posudků 1 z 500, útrata 0\.002000 z limitu 5\.00 USD/);
+  assert.match(judge.summaryLine(), /posudků 1 z 500, útrata 0\.0020 z limitu 5\.00 USD/);
 });
 
 function workspace(t: TestContext) {

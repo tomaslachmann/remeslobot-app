@@ -36,7 +36,7 @@ function evalsStep(): Step & { run: string } {
 // Hodnoty dostanou jen deklarované vstupy, nedeklarovaný je v Actions prázdný. Neznámý výraz je chyba.
 function resolved(env: Env | undefined, inputs: Env): Env {
   const value = (_match: string, expression: string) => {
-    if (expression.startsWith('secrets.')) return '';
+    if (expression.includes('secrets.')) return '';
     const [, name, fallback] = INPUT.exec(expression) ?? [];
     if (name === undefined) throw new Error(`Neznámý výraz: ${expression}`);
     return inputs[name] || (fallback ?? '');
@@ -181,10 +181,12 @@ test('soudce má vstup judge_provider s výchozím anthropic a judge_max_cost s 
 
 test('klíče dodavatelů soudce mají jen krok soudce a kontrola v preflightu, ostatní kroky soudce žádný secret', () => {
   assert.equal(source.match(/secrets\.OPENAI_API_KEY/g)?.length, 2);
+  // Každý krok dostane jen klíč zvoleného dodavatele; druhý secret se do jeho prostředí nedostane.
   for (const step of [keyCheck, judgeStep()]) {
-    assert.equal(step.env?.OPENAI_API_KEY, '${{ secrets.OPENAI_API_KEY }}');
-    assert.equal(step.env?.ANTHROPIC_API_KEY, '${{ secrets.ANTHROPIC_API_KEY }}');
+    assert.equal(step.env?.OPENAI_API_KEY, "${{ inputs.judge_provider == 'openai' && secrets.OPENAI_API_KEY || '' }}");
+    assert.equal(step.env?.ANTHROPIC_API_KEY, "${{ inputs.judge_provider != 'openai' && secrets.ANTHROPIC_API_KEY || '' }}");
   }
+  assert.equal(keyCheck.env?.JUDGE_MAX_COST_USD, "${{ inputs.judge_max_cost || '5.00' }}", 'neplatný strop se pozná před placeným jobem evals');
   assert.equal(JSON.stringify(judgeJob.env).includes('secrets.'), false);
   for (const step of judgeJob.steps.filter((candidate) => candidate !== judgeStep())) {
     assert.equal(JSON.stringify(step).includes('secrets.'), false, step.name ?? step.run ?? step.uses ?? '');

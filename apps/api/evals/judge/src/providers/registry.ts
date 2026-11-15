@@ -7,6 +7,9 @@ const PROVIDERS = new Map<string, JudgeProvider>([anthropic, openai].map((provid
 /** Výchozí dodavatel soudce (rozhodnutí zakladatele 15. 11. 2026). */
 export const DEFAULT_PROVIDER = anthropic.name;
 
+/** Proměnné s klíči všech dodavatelů, třeba k odstranění z prostředí procesů, které je nepotřebují. */
+export const judgeKeyVariables = (): string[] => [...PROVIDERS.values()].map((provider) => provider.keyVariable);
+
 export const providerNames = (): string[] => [...PROVIDERS.keys()];
 
 /** Dodavatel podle jména; prázdné jméno = výchozí. `undefined` = neznámý. */

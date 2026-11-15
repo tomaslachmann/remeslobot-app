@@ -11,6 +11,7 @@ import { failureReason, passes, type ClaimVerdict } from './verdicts.ts';
  * `evals:conclude` (ADR 0045, #569).
  */
 
+/** TODO(#124): `sol_*` nese verdikt libovolného soudce; přejmenovat spolu s `evals:conclude` (format_version 2). */
 export type Row = {
   id: string;
   case: string;

@@ -303,7 +303,7 @@ udělá výsledek běhu (`evals:conclude`).
 - **Strop na běh:** soudce před každým posudkem zkontroluje součet útraty (ze skutečného `usage`, ceník $4 / $20 za milion
   tokenů počítá promptfoo) a počet posudků. Po dosažení se další posudek neposílá, položka je „neposouzeno“ a běh skončí
   kódem 1. Posudky, které už běží souběžně (nejvýš 4), se doplatí, takže útrata může strop přesáhnout o jejich cenu.
-  Odpověď bez ceny strop útraty nezvedá (ten pak drží jen počet posudků) a útrata je ve shrnutí „neznámá“.
+  Úspěšná odpověď bez ceny běh zastaví stejně (důvod „cena nezjištěna“, další posudky se neposílají, útrata je ve shrnutí „neznámá“), protože strop útraty by nešlo hlídat. Preflight ověří i platnost `judge_max_cost`, před placeným jobem `evals`. Krok soudce i preflight dostanou jen klíč zvoleného dodavatele.
 - **Shrnutí běhu (`GITHUB_STEP_SUMMARY`):** řádek `Soudce: <dodavatel> <model>, posudků N z M, útrata X z limitu Y USD`
   a při dosažení stropu `Limit běhu dosažen`.
 

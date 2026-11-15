@@ -241,7 +241,7 @@ test('částečný běh: podíl se neuvádí, zůstanou počty a kolik je neposo
   assert.doesNotMatch(summary, /100,0 %/);
 });
 
-test('rozhovor s více tvrzeními je neposouzeno: druhé tvrzení Sol neviděl, nesmí vyjít holds ani falešně puštěno', async (t) => {
+test('rozhovor s více tvrzeními je neposouzeno: druhé tvrzení soudce neviděl, nesmí vyjít holds ani falešně puštěno', async (t) => {
   const w = workspace(t);
   const twoClaims = item('conversation', 'fails', ['holds', 'fails']);
   w.write([twoClaims, conversationItem('fails', 'fails')]);
@@ -263,7 +263,7 @@ test('rozhovor s více tvrzeními je neposouzeno: druhé tvrzení Sol neviděl, 
   assert.equal(total.by_label.fails.not_judged, 1);
   const summary = w.readSummary();
   assert.match(summary, /\*\*Neposouzeno:\*\* položky bez verdiktu: 1/);
-  assert.ok(summary.includes(`- ${twoClaims.id}: Sol posoudil 1 z 2 tvrzení položky`), summary);
+  assert.ok(summary.includes(`- ${twoClaims.id}: Soudce posoudil 1 z 2 tvrzení položky`), summary);
 });
 
 test('položka je dvojice odpověď + tvrzení: různé odpovědi se počítají z textu, celkem, po druzích i u fails', async (t) => {

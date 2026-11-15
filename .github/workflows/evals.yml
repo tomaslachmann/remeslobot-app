@@ -101,8 +101,11 @@ jobs:
         id: judge-key
         env:
           JUDGE_PROVIDER: ${{ inputs.judge_provider }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Neplatný strop se pozná tady, ne až po placeném jobu evals.
+          JUDGE_MAX_COST_USD: ${{ inputs.judge_max_cost || '5.00' }}
+          # Jen klíč zvoleného dodavatele (jiný je prázdný), ať secret nikdo nenačte zbytečně.
+          ANTHROPIC_API_KEY: ${{ inputs.judge_provider != 'openai' && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ inputs.judge_provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
         run: node src/keyCheck.ts
       - uses: pnpm/action-setup@v4
         with:
@@ -259,8 +262,8 @@ jobs:
         env:
           JUDGE_PROVIDER: ${{ inputs.judge_provider }}
           JUDGE_MAX_COST_USD: ${{ inputs.judge_max_cost || '5.00' }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ inputs.judge_provider != 'openai' && secrets.ANTHROPIC_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ inputs.judge_provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
           LABELLED_SET: ${{ inputs.labelled_set }}
           EVIDENCE_COMPARISON: ${{ inputs.evidence_comparison }}
         # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.

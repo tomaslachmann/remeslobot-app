@@ -31,6 +31,8 @@ export async function judgeRows(document: ExportDocument, judge: Judge): Promise
  * Verdikty do artefaktu. Hlavička je jediná: kterým soudcem a za kolik se měřilo (ADR 0045). `openai_cost_usd` a řádky
  * `sol_*` jsou pojmenování formátu 1, které čte `evals:conclude`; po přechodu na Anthropic nesou útratu a verdikty
  * zvoleného soudce, `provider` říká čí.
+ * TODO(#124): přejmenovat `openai_cost_usd` a `sol_*` na neutrální názvy spolu s `evals:conclude` (format_version 2),
+ * protože po přechodu na Anthropic zavádějí.
  */
 export function writeVerdicts(path: string, judge: Judge, spend: number | null, rest: object): void {
   const output = { format_version: 1, judge: judge.settings.model, provider: judge.settings.provider.name, openai_cost_usd: spend, ...rest };

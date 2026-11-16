@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
@@ -22,6 +23,12 @@ final class TurnModes extends NamedRegistry
 {
     /** @var array<string, TurnMode> režim podle kanálu místnosti, který ho spouští */
     private array $bySource = [];
+
+    /** Přepsání přemýšlení všech režimů (jen běh evalů); `null` = jako v režimu. */
+    private ?Thinking $thinkingOverride = null;
+
+    /** Přepsání úsilí všech režimů (jen běh evalů); `null` = jako v režimu. */
+    private ?Effort $effortOverride = null;
 
     /**
      * @param  iterable<mixed>  $modes
@@ -71,8 +78,38 @@ final class TurnModes extends NamedRegistry
     /** @throws UnsupportedModeSettings */
     public function assertModeSupportedBy(AssistantMode $mode, Model $model): void
     {
-        $settings = $this->of($mode);
-        UnsupportedModeSettings::assertMode($model, $settings->name(), $settings->thinking(), $settings->effort());
+        UnsupportedModeSettings::assertMode($model, $mode->value, $this->thinkingOf($mode), $this->effortOf($mode));
+    }
+
+    /**
+     * Přepíše přemýšlení a úsilí všech režimů, aby šel porovnat model tahu (`evals:run --thinking --effort`).
+     * Aplikace to nevolá; `null` nechá nastavení režimu.
+     */
+    public function override(?Thinking $thinking, ?Effort $effort): void
+    {
+        [$this->thinkingOverride, $this->effortOverride] = [$thinking, $effort];
+    }
+
+    public function thinkingOverride(): ?Thinking
+    {
+        return $this->thinkingOverride;
+    }
+
+    public function effortOverride(): ?Effort
+    {
+        return $this->effortOverride;
+    }
+
+    /** Přemýšlení tahu v režimu: přepsání, jinak nastavení režimu. */
+    public function thinkingOf(AssistantMode $mode): Thinking
+    {
+        return $this->thinkingOverride ?? $this->of($mode)->thinking();
+    }
+
+    /** Úsilí tahu v režimu: přepsání, jinak `$raised` (zvýšení volajícího), jinak nastavení režimu. */
+    public function effortOf(AssistantMode $mode, ?Effort $raised = null): ?Effort
+    {
+        return $this->effortOverride ?? $raised ?? $this->of($mode)->effort();
     }
 
     public function of(AssistantMode $mode): TurnMode

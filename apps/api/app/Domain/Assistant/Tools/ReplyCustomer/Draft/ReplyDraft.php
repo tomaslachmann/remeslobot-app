@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -40,6 +41,7 @@ final readonly class ReplyDraft
         private ClaimCheck $check,
         private CheckFacts $facts,
         private ReplyHandoff $handoff,
+        private CustomerOutbox $outbox,
     ) {}
 
     /**
@@ -65,7 +67,7 @@ final readonly class ReplyDraft
     /**
      * Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. Odpověď, která odejde
      * hned, potřebuje zákazníka, kterému Bára smí psát; odpověď na kartu jen člověka v místnosti: v režimu
-     * „mluvím jen já“ ji schvaluje řemeslník (#1071).
+     * „mluvím jen já“ ji schvaluje řemeslník (#1071). Místnost bez člověka potřebuje, kudy odepsat (#478).
      */
     private function refusal(AssistantTurn $turn, bool $sends): ?ToolOutcome
     {
@@ -85,11 +87,14 @@ final readonly class ReplyDraft
     /**
      * Smí text modelu do místnosti: má člověka, a když odpověď odejde hned, není v režimu „mluvím jen já“
      * (invariant §1.3). Tam ji brána pošle na kartu (`SilentCustomerStep`); kdyby se režim zapnul mezi bránou
-     * a nástrojem, odpověď neodejde a nezaplatí kontrolu.
+     * a nástrojem, odpověď neodejde a nezaplatí kontrolu. Místnost bez člověka v režimu není: text do ní smí,
+     * když má kudy odepsat (#478, zakladatel: „Zeptá se, pak navrhne“), jinak jede záloha.
      */
     private function reachable(AssistantTurn $turn, bool $sends): bool
     {
-        return CompanyContext::run($turn->companyId, fn (): bool => $sends ? RoomCustomer::reachable($turn->subjectId) : RoomCustomer::of($turn->subjectId) !== null);
+        return CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::of($turn->subjectId) === null
+            ? $this->outbox->answersUnknown($turn->subjectId)
+            : ! $sends || RoomCustomer::reachable($turn->subjectId));
     }
 
     /**

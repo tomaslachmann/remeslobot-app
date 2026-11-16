@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\File;
  */
 final class MarkdownSummary
 {
-    public static function of(SuiteReport $report, string $model, ?JudgeVerdicts $judge = null): string
+    public static function of(SuiteReport $report, string $model, ?JudgeVerdicts $judge = null, ?string $turn = null): string
     {
         $summary = $report->summary();
         $lines = [
@@ -25,6 +25,7 @@ final class MarkdownSummary
                 $summary['k'], $summary['cases_pass_k'], $summary['cases'],
                 self::percent($summary['pass_1']), self::cost($report->spentMicroUsd),
             ),
+            ...($turn === null ? [] : ['', "Nastavení tahu: {$turn}"]),
             ...self::judgeLines($summary['awaiting_judge'], $summary['not_judged'], $judge),
         ];
 
@@ -53,6 +54,16 @@ final class MarkdownSummary
         }
 
         return implode("\n", $lines)."\n";
+    }
+
+    /**
+     * Přemýšlení a úsilí tahu pro výpis a souhrn; `null` = podle režimu.
+     *
+     * @param  array<string, string|null>  $models
+     */
+    public static function turn(array $models): string
+    {
+        return sprintf('%s, %s', $models['turn_thinking'] ?? 'přemýšlení podle režimu', $models['turn_effort'] ?? 'úsilí podle režimu');
     }
 
     /** Na konec `$target` připíše souhrn; bez cíle nic (lokální běh bez `--markdown`). */

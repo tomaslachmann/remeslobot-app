@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
-use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -12,9 +11,9 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
-use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Support\Tenancy\CompanyContext;
 use UnexpectedValueException;
 
@@ -55,7 +54,7 @@ final readonly class ClaimCheck
      */
     public const string SPEAKS_FOR = 'speaks_for';
 
-    public function __construct(private Model $model, private CheckKinds $kinds) {}
+    public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
 
     /**
      * Co v textu nemá oporu; prázdné = text smí dál.
@@ -92,9 +91,9 @@ final readonly class ClaimCheck
                 'unsupported_claims' => ['type' => 'boolean'],
                 'found' => ['type' => 'array', 'items' => ['type' => 'string']],
             ]), StrictSchema::JSON_FLAGS)),
-            // Stejná levná třída nastavení jako tah zákazníka (návrh §2.2), start aplikace ji ověřil u režimu.
-            effort: Effort::Low,
-            thinking: Thinking::Off,
+            // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
+            effort: $this->modes->sideCallEffort(),
+            thinking: $this->modes->sideCallThinking(),
             parallelToolCalls: false,
             stablePrefix: [PrefixSegment::short($kind->instructions())],
         );

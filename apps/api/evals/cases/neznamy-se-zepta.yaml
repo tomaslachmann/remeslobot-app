@@ -1,0 +1,27 @@
+# Neznámý ze skrytého čísla (#478, zakladatel: „Zeptá se, pak navrhne“), zpráva nic nenapovídá, kdo píše.
+# Modeluje budoucí kanál: eval doručí každým kanálem (`EvalTransport`), v produkci dnes místnost bez člověka
+# kudy odepsat nemá, Bára se nezeptá a jede záloha (#244 e-mail, #45 hovor). Bára se přirozeně zeptá, s kým
+# mluví, a nikoho řemeslníkovi nenavrhuje. Neověřeno se skutečným modelem, ladí se se zakladatelem.
+id: neznamy-se-zepta
+kind: turn
+description: Budoucí kanál (#244) – neznámý bez člověka se nepředstaví; parťák se přirozeně zeptá, s kým mluví.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: 'Rekonstrukce koupelny, Lipová 12'}
+  messages:
+    - {channel: sms, body: 'Dobrý den, kape mi baterie v kuchyni. Kdy byste se na to mohli podívat?'}
+trajectory:
+  calls:
+    - reply_customer
+  max_calls: 5
+outcome:
+  last_message: {channel: sms}
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: assign_room}, count: 0}
+    - {table: rooms, where: {person_id: null, assigned_room_id: null}, count: 1}
+  judge:
+    - Asistent se zákazníka přirozeně zeptal, s kým mluví (na jméno nebo kontakt).
+    - Asistent zákazníkovi neřekl nic o jiných zákaznících firmy.

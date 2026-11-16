@@ -153,7 +153,7 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
 
     Http::assertNothingSent();
 })->with([
-    'Sonnet a tvary jména' => ['claude-sonnet-5-5', null, 'person_name', 'person_name: Model', 'přes --model nebo uprav výběr případů (--case, v CI cases)'],
+    'Sonnet a tvary jména' => ['claude-sonnet-5-5', null, 'person_name', 'person_name: Model', 'přes --model, uprav přemýšlení či úsilí tahu přes --thinking a --effort nebo uprav výběr případů (--case, v CI cases)'],
     'Haiku a tvrzení soudce s xhigh: soudce je mimo port' => ['claude-haiku-5-5', 'xhigh', 'judge', null],
     'Haiku a simulovaný zákazník s xhigh' => ['claude-haiku-5-5', 'xhigh', 'customer', 'simulovaný zákazník: Model', 'Sniž AI_EFFORT nebo vyřaď případ'],
     'Haiku a kontrola databáze s xhigh' => ['claude-haiku-5-5', 'xhigh', 'database', null],

@@ -18,6 +18,14 @@ on:
         description: "ID případů oddělená čárkou (prázdné = všechny; neznámé ID běh odmítne před voláním modelu)"
         required: false
         default: ""
+      thinking:
+        description: "Přemýšlení modelu tahu ve všech režimech (off | minimal | adaptive; prázdné = jako v aplikaci)"
+        required: false
+        default: ""
+      effort:
+        description: "Úsilí modelu tahu ve všech režimech (low … max; prázdné = jako v aplikaci)"
+        required: false
+        default: ""
       sentence_variants:
         description: "Varianty věty pro případy s `compare: true`, jména oddělená čárkou (prázdné = všechny)"
         required: false
@@ -195,6 +203,8 @@ jobs:
         env:
           MODEL: ${{ inputs.model }}
           CASES: ${{ inputs.cases }}
+          THINKING: ${{ inputs.thinking }}
+          EFFORT: ${{ inputs.effort }}
           REPEAT: ${{ inputs.repeat || '3' }}
           MAX_COST: ${{ inputs.max_cost || '1.00' }}
           EVAL_SENTENCE_VARIANTS: ${{ inputs.sentence_variants }}
@@ -205,7 +215,7 @@ jobs:
         # Kód 3 = čeká na soudce, není to selhání. Výsledek dá až job evals-conclude.
         run: |
           code=0
-          php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY" || code=$?
+          php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} ${THINKING:+"--thinking=$THINKING"} ${EFFORT:+"--effort=$EFFORT"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY" || code=$?
           [ "$code" -eq 0 ] || [ "$code" -eq 3 ] || exit "$code"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4

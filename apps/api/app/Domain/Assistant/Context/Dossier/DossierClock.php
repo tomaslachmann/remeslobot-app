@@ -10,6 +10,7 @@ use App\Domain\Company\Membership;
 use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Domain\Rooms\RoomTimeline;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use App\Support\Time\WorkingHours;
@@ -47,7 +48,8 @@ final readonly class DossierClock
                 'never_write_first_outside' => self::week(QuietHours::wall($company)),
             ],
             ...($roomId === null ? [] : ['written_first_today' => [
-                'sent' => $this->limit->sentOn($roomId, (string) $timezone->localDate($now)),
+                // Den stropu na hodinách databáze, jako ho počítá převzetí (#756 A5).
+                'sent' => $this->limit->sentOn($roomId, (string) $timezone->localDate(app(RoomTimeline::class)->clock())),
                 'of' => InitiatedLimit::PER_DAY,
             ]]),
             // Stav firmy vůči předplatnému; `reduced` je úsporný režim.

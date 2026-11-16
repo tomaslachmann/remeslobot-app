@@ -124,6 +124,19 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Má místnost bez člověka kudy odepsat (#478, zakladatel: „Zeptá se, pak navrhne“): výchozí kanál odpovědi
+     * jde teď doručit ({@see self::offer()}). Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * Dnes to v produkci nenastane: místnost bez člověka vzniká ze skrytého nebo neplatného čísla, SMS potřebuje
+     * číslo člověka a hovor je mluvený; relace výlohy člověka má vždy. Bára se proto neptá, jede záloha s předáním
+     * a funguje jen návrh přiřazení. TODO(#244): s odesíláním e-mailu (nebo s hovorem, #45) začne „zeptá se“ platit.
+     */
+    public function answersUnknown(string $roomId): bool
+    {
+        return $this->offer($roomId)->replyChannel !== null;
+    }
+
+    /**
      * Nabídka kanálů místnosti `$roomId` (#180, rozhodnutí manažera k PR #463), jediný zdroj
      * pro řemeslníka, který píše sám. Kanál v ní je, jen když jím jde zprávu teď doručit
      * ({@see self::reaches()}), v pořadí registru. Výchozí kanál je ten, kterým by zpráva bez

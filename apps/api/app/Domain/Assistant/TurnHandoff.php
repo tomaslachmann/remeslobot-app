@@ -143,6 +143,10 @@ final readonly class TurnHandoff
     }
 
     /**
+     * Odkazy předání. Obsah předání vstup ze zprávy vyžaduje (`HandoffContent`), tah z podnětů ho
+     * nemá: TODO(#1093): žádná záloha tahu `event` sem nesmí (předání nezaloží); `lastInput()` tu
+     * ne, výjimka v záloze by nechala tah bez konce.
+     *
      * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
      * @return array<string, mixed>
      */

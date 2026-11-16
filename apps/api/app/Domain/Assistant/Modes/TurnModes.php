@@ -100,6 +100,21 @@ final class TurnModes extends NamedRegistry
         return $this->effortOverride;
     }
 
+    /**
+     * Přemýšlení levného volání stranou (kontrola tvrzení, shoda pisatele #478; návrh §2.2): bez přemýšlení. V evalech
+     * platí přepsání (`evals:run --thinking`), jinak by model, který `off` neumí, padal ve volání stranou.
+     */
+    public function sideCallThinking(): Thinking
+    {
+        return $this->thinkingOverride ?? Thinking::Off;
+    }
+
+    /** Úsilí levného volání stranou ({@see sideCallThinking()}): nízké, v evalech přepsání (`evals:run --effort`). */
+    public function sideCallEffort(): Effort
+    {
+        return $this->effortOverride ?? Effort::Low;
+    }
+
     /** Přemýšlení tahu v režimu: přepsání, jinak nastavení režimu. */
     public function thinkingOf(AssistantMode $mode): Thinking
     {

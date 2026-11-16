@@ -1,8 +1,11 @@
 <?php
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\RoomAssignmentMatch;
 use App\Domain\Company\Company;
@@ -242,4 +245,16 @@ it('karta po ručním přiřazení místnost nepřeřadí: schválení skončí 
     expect(Rooms::room($this->company, $this->room)->assigned_room_id)->toBe($assigned)
         ->and(Rooms::room($this->company, $assigned)->person_id)->toBe($svoboda)
         ->and($card->outcome)->toBe('failed');
+});
+
+it('kontrola stranou je levné volání stranou: v aplikaci off a low, v evalu přepsání tahu', function () {
+    $model = new FakeModel([Reply::withText('{"person":"nobody"}'), Reply::withText('{"person":"nobody"}')]);
+    $match = app(RoomAssignmentMatch::class, ['model' => $model]);
+
+    $match->candidate($this->company->id, 'píše o koupelně v Lipové');
+    app(TurnModes::class)->override(Thinking::Adaptive, Effort::Medium);
+    $match->candidate($this->company->id, 'píše o koupelně v Lipové');
+
+    expect(array_map(fn (Prompt $prompt) => [$prompt->thinking, $prompt->effort], $model->prompts()))
+        ->toBe([[Thinking::Off, Effort::Low], [Thinking::Adaptive, Effort::Medium]]);
 });

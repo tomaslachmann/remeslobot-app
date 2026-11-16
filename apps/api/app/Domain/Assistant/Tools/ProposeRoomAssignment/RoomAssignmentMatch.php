@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeRoomAssignment;
 
-use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -11,7 +10,6 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
-use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
@@ -110,9 +108,9 @@ final readonly class RoomAssignmentMatch
             outputSchema: new OutputSchema(self::PURPOSE, json_encode(StrictSchema::object([
                 'person' => ['type' => 'string', 'enum' => [...array_map(strval(...), array_keys($people)), self::NOBODY], 'description' => self::DESCRIPTION],
             ]), StrictSchema::JSON_FLAGS)),
-            // Levná třída jako kontrola tvrzení; přepsání z evalu i tady, jinak by model, který `off` neumí, padal tady.
-            effort: $this->modes->effortOverride() ?? Effort::Low,
-            thinking: $this->modes->thinkingOverride() ?? Thinking::Off,
+            // Levná třída jako kontrola tvrzení: jen vybírá z nabídky.
+            effort: $this->modes->sideCallEffort(),
+            thinking: $this->modes->sideCallThinking(),
         );
     }
 }

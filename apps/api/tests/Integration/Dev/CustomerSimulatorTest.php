@@ -19,6 +19,7 @@ use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\DatabaseClock;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -188,12 +189,19 @@ it('--follow ukáže odpověď Báry včetně původu a pak každou změnu její
         }
         if ($sleeps === 1) {
             $this->travel(UndoWindow::SECONDS + 1)->seconds();
+            // Dispečer čte zralost z hodin databáze (#756 A5).
+            DatabaseClock::freeze(now());
             app(Dispatcher::class)->dispatchQueued($this->company->id, Outbound::outgoing($this->company, $input->room_id)[0]->id);
         }
         $sleeps++;
     });
 
-    $output = outboundFeed($this->company, ['--follow' => true, '--seconds' => 3]);
+    try {
+        $output = outboundFeed($this->company, ['--follow' => true, '--seconds' => 3]);
+    } finally {
+        // Zastavené hodiny databáze platí na celé sezení spojení (#756 A5).
+        Outbound::resetClock();
+    }
 
     [$reply] = Outbound::outgoing($this->company, $input->room_id);
     expect($reply->status)->toBe(OutboundStatus::Sent)

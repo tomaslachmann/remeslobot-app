@@ -99,7 +99,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         }
 
         $company = Company::current();
-        $now = now()->toImmutable();
+        // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
+        $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
         $opensAt = app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
             ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.')

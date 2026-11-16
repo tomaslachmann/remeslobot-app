@@ -43,9 +43,7 @@ it('dvě souběžná převzetí nad posledním místem ve stropu: odejde jedna z
     $processes = [];
     try {
         $script = <<<'PHP'
-            $now = Carbon\CarbonImmutable::parse('2026-11-03 10:05', 'Europe/Prague');
-            Carbon\Carbon::setTestNow($now);
-            Carbon\CarbonImmutable::setTestNow($now);
+            Tests\Support\Outbound::at('2026-11-03 10:05');
             Illuminate\Support\Facades\DB::statement("set application_name = 'outbound_limit_test'");
             app(App\Domain\Rooms\Outbound\Dispatch\Dispatcher::class)->dispatchQueued($argv[1], $argv[2]);
             PHP;

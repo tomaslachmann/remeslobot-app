@@ -23,6 +23,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
@@ -55,6 +56,8 @@ function queueReplyDuringAssignment(mixed $test): string
         },
         ReplyTurns::checkPasses(),
         ReplyTurns::call('Odpověď znovu ve správné místnosti.'),
+        // Kontrola odpovědi v místnosti bez člověka, kam jde odepsat (e-mail); skrytá SMS ji nezavolá.
+        ReplyTurns::checkPasses(),
     ]);
     Turns::run($test->company, $test->source->roomId);
     $reply = CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('reply_to_id', $test->source->messageId)->first());
@@ -79,7 +82,11 @@ function reanswerJobs(Company $company): array
         ->map(fn (RunAssistantTurn $job) => $job->subjectId)->values()->all();
 }
 
-it('zastavená odpověď spustí právě jeden tah nad původní místností a ten odpoví znovu', function () {
+it('zastavená odpověď spustí právě jeden tah nad původní místností a ten odpoví znovu', function (string $channel, string $body) {
+    if ($channel === 'email') {
+        Outbound::registerTestModules();
+        $this->source = Rooms::receive($this->company, new IncomingMessage('email', 'test', 'first-email', 'Původní dotaz.', conversationKey: 'test-email'));
+    }
     app(EventConsumers::class)->run();
     $stopped = queueReplyDuringAssignment($this);
     app(EventConsumers::class)->run();
@@ -95,12 +102,16 @@ it('zastavená odpověď spustí právě jeden tah nad původní místností a t
         ->and($turns[1]->last_input_id)->toBe($this->source->messageId)
         ->and($replies)->toHaveCount(1)
         ->and($replies[0]->room_id)->toBe($this->source->roomId)
-        // TODO(#478): v místnosti bez člověka text modelu neodejde a jede záloha, s #478 tu bude text Báry.
-        ->and($replies[0]->body)->toBe(ReplyTurns::HANDOFF_TEXT)
+        ->and($replies[0]->body)->toBe($body)
         ->and(Rooms::message($this->company, $stopped)->status)->toBe(OutboundStatus::Withdrawn)
         ->and(Turns::run($this->company, $this->source->roomId))->toBeFalse()
         ->and(Turns::all($this->company))->toHaveCount(2);
-});
+})->with([
+    // Skryté číslo: SMS neznámému nedojde, jede záloha s předáním (dnešní produkce).
+    'skrytá SMS' => ['sms', ReplyTurns::HANDOFF_TEXT],
+    // Kanál, který místnost bez člověka doručí (e-mail v testu vždy, #244): Bára odpoví znovu sama (#478).
+    'e-mail' => ['email', 'Odpověď znovu ve správné místnosti.'],
+]);
 
 it('druhý cyklus přiřazení a vrácení otevře jen nový tah, první zůstane beze změny', function () {
     app(EventConsumers::class)->run();

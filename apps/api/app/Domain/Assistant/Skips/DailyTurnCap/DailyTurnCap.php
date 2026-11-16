@@ -76,9 +76,7 @@ final readonly class DailyTurnCap implements TurnSkip
      */
     private function counted(string $subjectType, string $subjectId, CarbonImmutable $at): Builder
     {
-        $timezone = Company::current()->timezone;
-        $date = $timezone->localDate($at);
-        $day = $timezone->days($date, $date);
+        $day = Company::current()->dayOf($at);
 
         return TurnRecord::query()
             ->where(['subject_type' => $subjectType, 'subject_id' => $subjectId])

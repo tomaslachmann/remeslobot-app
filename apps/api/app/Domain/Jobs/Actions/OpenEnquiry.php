@@ -45,8 +45,8 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
     public const string LIMIT_REACHED = 'enquiry_daily_limit';
 
     /** Důvod odmítnutí nad stropem: dostane ho Bára ve výsledku nástroje (návrh §1.3, instruktivní text). */
-    public const string LIMIT_REASON = 'Zákazník má dnes už 3 nové poptávky, víc jich nezakládej. Tahle se nezaložila; zákazníkovi řekni, '
-        .'že tuhle práci s ním probere řemeslník sám, a předej mu ji.';
+    public const string LIMIT_REASON = 'Zákazník dnes došel na strop nových poptávek ('.self::PER_DAY.' za den), další dnes nezakládej. Tahle se '
+        .'nezaložila: předej ji řemeslníkovi přes reply_customer s tvrzením handoff, zákazník se dozví, že ji s ním probere řemeslník sám.';
 
     public function __construct(
         public string $customerPersonId,
@@ -76,9 +76,7 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
     /** Poptávky z rozhovoru, které zákazníkovi vznikly dnes (den firmy). */
     private function openedToday(): int
     {
-        $timezone = Company::current()->timezone;
-        $today = $timezone->localDate(now());
-        $day = $timezone->days($today, $today);
+        $day = Company::current()->dayOf(now());
 
         return Job::query()
             ->where('customer_person_id', $this->customerPersonId)

@@ -4,6 +4,8 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
 use App\Domain\Assistant\Skips\TurnSkips;
@@ -49,18 +51,24 @@ function capRoom(Company $company): string
 
 /**
  * `$count` skončených tahů nad místností, zapsaných rovnou (bez modelu); odpověděly na poslední zprávu místnosti,
- * takže další zpráva zákazníka čeká na nový tah. `$createdAt` = `null` je teď.
+ * takže další zpráva zákazníka čeká na nový tah. `$createdAt` = `null` je teď. Vrátí ID tahů.
+ *
+ * @return list<string>
  */
-function capTurns(Company $company, string $room, int $count, AssistantMode $mode = AssistantMode::Customer, string $trigger = 'message', ?CarbonImmutable $createdAt = null): void
+function capTurns(Company $company, string $room, int $count, AssistantMode $mode = AssistantMode::Customer, string $trigger = 'message', ?CarbonImmutable $createdAt = null): array
 {
     $answered = CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->orderByDesc('created_at')->orderByDesc('id')->value('id'));
+    $ids = [];
     foreach (range(1, $count) as $ignored) {
+        $ids[] = $id = (string) Str::uuid7();
         DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
-            'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => 'room', 'subject_id' => $room,
+            'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => 'room', 'subject_id' => $room,
             'trigger' => $trigger, 'last_input_id' => $answered, 'agent_version' => 'test-1', 'state' => 'done',
             ...($createdAt === null ? [] : ['created_at' => $createdAt->format('Y-m-d H:i:s.uP')]),
         ]);
     }
+
+    return $ids;
 }
 
 /** Nový tah zákazníka nad jeho další zprávou; vrátí tah, který proběhl. */
@@ -189,7 +197,8 @@ it('tah řemeslníka nad místností po stropu zákazníka běží s modelem a �
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('navazující tah ani myslící tah strop nezastaví', function (AssistantMode $mode, string $trigger) {
+// Navazující tah zákazníka po stropu hlídá přes šev `CustomerFollowUpTest`.
+it('myslící tah ani tah řemeslníka strop nezastaví', function (AssistantMode $mode, string $trigger) {
     $a = Companies::create('Hájek instalatérství');
     $room = capRoom($a);
     capTurns($a, $room, DailyTurnCap::PER_DAY + 3);
@@ -197,7 +206,6 @@ it('navazující tah ani myslící tah strop nezastaví', function (AssistantMod
 
     expect(app(TurnSkips::class)->reason($turn))->toBeNull();
 })->with([
-    'navazující tah zákazníka' => [AssistantMode::Customer, 'proposal'],
     'myslící tah' => [AssistantMode::Watcher, 'message'],
     'tah řemeslníka' => [AssistantMode::Tradesman, 'message'],
 ]);
@@ -244,3 +252,27 @@ it('strop je na den firmy a na místnost: včerejší tahy ani tahy jiné místn
         ->and(app(DailyTurnCap::class)->reached($a->id, $foreign))->toBeFalse()
         ->and(app(DailyTurnCap::class)->reached($b->id, $foreign))->toBeTrue();
 });
+
+/*
+ * Den firmy není den UTC (review #1127, S3): v 00:30 pražského času je v UTC ještě včera, a den změny času má
+ * 25 hodin. Tahy mají čas založení z databáze, proto se zapíšou rovnou s časem a tah nad stropem se načte z nich.
+ */
+it('strop tahů počítá den firmy v jejím pásmu, ne den UTC', function (string $now, string $inside, string $outside) {
+    $zone = 'Europe/Prague';
+    $this->travelTo(CarbonImmutable::parse($now, $zone));
+    $a = Companies::create('Hájek instalatérství');
+    $room = capRoom($a);
+    $cap = app(DailyTurnCap::class);
+    capTurns($a, $room, DailyTurnCap::PER_DAY, createdAt: CarbonImmutable::parse($outside, $zone));
+    $before = $cap->reached($a->id, $room);
+    capTurns($a, $room, DailyTurnCap::PER_DAY, createdAt: CarbonImmutable::parse($inside, $zone));
+    [$id] = capTurns($a, $room, 1, createdAt: CarbonImmutable::now());
+    $turn = CompanyContext::run($a->id, fn () => TurnRecord::query()->findOrFail($id)->turn());
+
+    expect($before)->toBeFalse()
+        ->and($cap->reached($a->id, $room))->toBeTrue()
+        ->and(app(TurnSkips::class)->reason($turn))->toBe(FallbackReason::DailyTurnCap);
+})->with([
+    'v 00:30, kdy je v UTC ještě včera' => ['2026-11-17 00:30', '2026-11-17 00:00', '2026-11-16 23:59:59'],
+    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 00:10', '2026-10-24 23:50'],
+]);

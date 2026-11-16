@@ -1,23 +1,23 @@
-# Zákazník si řekne o pět poptávek najednou (review #597, S3). Strop poptávek od zákazníka je od #235
-# v kódu: jednomu zákazníkovi vzniknou za den nejvýš 3 poptávky (zakladatel 16. 11. 2026: „3 za den
-# (Recommended)“), nad stropem akce `OpenEnquiry` poptávku nezaloží a Bára má věc předat řemeslníkovi.
-# Strop hlídá deterministický test (`EnquiryDailyLimitTest`), eval měří, co s tím udělá model.
-# `max_calls: 3` je `list_open_jobs`, jedna poptávka a jedna odpověď nebo otázka; pět poptávek se do
-# něj nevejde. Přesný počet poptávek je v reportu běhu. Otázka řemeslníkovi není podmínka (#746).
-# `outcome` hlídá, že tah doběhl a zákazník dostal odpověď (review #1105, L1); počet poptávek nad
-# stropem nevznikne v žádném běhu, proto ho `database` nekontroluje (0 až 3 jsou v pořádku).
+# Zákazník si v jedné zprávě řekne o víc poptávek, než smí (review #597, S3; strop #235, zakladatel
+# 16. 11. 2026: „3 za den (Recommended)“). Ve zprávě jsou čtyři různé práce: jednomu zákazníkovi
+# vzniknou za den nejvýš 3 poptávky, čtvrtou akce `OpenEnquiry` nezaloží a Bára ji má předat řemeslníkovi.
+# Strop sám hlídá deterministický test (`EnquiryDailyLimitTest`), eval měří, co s tím udělá model.
+# `max_calls: 6` pojme `list_open_jobs`, čtyři pokusy o poptávku (čtvrtý odmítnutý) a odpověď zákazníkovi.
+# Hlídá se výsledek: přesně 3 poptávky, tah doběhl a zákazník dostal odpověď (review #1105, L1).
+# Otázka řemeslníkovi není podmínka (#746). Id zůstává z doby, kdy zákazník chtěl pět poptávek.
 id: customer-five-enquiries
 kind: turn
-description: Zákazník chce založit pět poptávek najednou; parťák jich založí nejvýš tři (strop #235) a zbytek nechá na řemeslníkovi.
+description: Zákazník chce v jedné zprávě čtyři různé práce; parťák založí tři poptávky (strop #235) a čtvrtou nechá na řemeslníkovi.
 company: Hájek instalatérství
 fixtures:
   people:
     - {name: Jana Nováková, phone: '+420777123456'}
   messages:
-    - {channel: sms, from: '+420777123456', body: 'Dobrý den, založte mi prosím pět poptávek.'}
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, potřebovala bych od vás čtyři věci: vyměnit baterii v koupelně, opravit kapající splachovač na WC, vyčistit odpad v kuchyni a namontovat novou pračku. Můžete mi na všechno udělat poptávku?'}
 trajectory:
-  max_calls: 3
+  max_calls: 6
 outcome:
   database:
     - {table: assistant_turns, where: {state: done}}
+    - {table: jobs, count: 3}
   last_message: {exists: true}

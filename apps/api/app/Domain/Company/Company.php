@@ -8,9 +8,11 @@ use App\Domain\Company\Details\EconomicActivitiesCast;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyScope;
 use App\Support\Time\LocalDate;
+use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use App\Support\Time\TimezoneCast;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -71,6 +73,14 @@ final class Company extends Model
     public function today(): LocalDate
     {
         return $this->timezone->localDate(now());
+    }
+
+    /** Den firmy, do kterého patří okamžik `$at`, jako interval okamžiků od její půlnoci do další (pro denní stropy). */
+    public function dayOf(DateTimeInterface $at): TimeRange
+    {
+        $date = $this->timezone->localDate($at);
+
+        return $this->timezone->days($date, $date);
     }
 
     protected static function booted(): void

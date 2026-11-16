@@ -31,10 +31,10 @@ use App\Support\Database\TransactionLock;
  *
  * Strop poptávek od zákazníka (rozhodnutí zakladatele 16. 11. 2026 k #235: „3 za den (Recommended)“): jednomu
  * zákazníkovi (člověku, tedy jednomu číslu) vzniknou z rozhovoru nejvýš {@see self::PER_DAY} poptávky za den firmy.
- * Nad stropem akce poptávku nezaloží a výsledek řekne Báře, ať věc předá řemeslníkovi; hlídá to tahle akce, takže
- * platí pro každý nástroj, který poptávku zakládá. Poptávky z rozhovoru jsou zakázky zákazníka se zdrojem z kanálu
- * ({@see JobSources}), ruční zakázky řemeslníka se nepočítají. Souběžná založení pro téhož zákazníka (dvě místnosti)
- * jdou za sebou pod zámkem zákazníka.
+ * Nad stropem akce poptávku nezaloží a výsledek řekne Báře jen fakt, že o práci rozhodne řemeslník (jak to předat, říká
+ * cesta tahu, ne akce); hlídá to tahle akce, takže platí pro každý nástroj, který poptávku zakládá. Poptávky
+ * z rozhovoru jsou zakázky zákazníka se zdrojem z kanálu ({@see JobSources}), ruční zakázky řemeslníka se nepočítají.
+ * Souběžná založení pro téhož zákazníka (dvě místnosti) jdou za sebou pod zámkem zákazníka.
  */
 final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
 {
@@ -46,7 +46,7 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
 
     /** Důvod odmítnutí nad stropem: dostane ho Bára ve výsledku nástroje (návrh §1.3, instruktivní text). */
     public const string LIMIT_REASON = 'Zákazník dnes došel na strop nových poptávek ('.self::PER_DAY.' za den), další dnes nezakládej. Tahle se '
-        .'nezaložila: předej ji řemeslníkovi přes reply_customer s tvrzením handoff, zákazník se dozví, že ji s ním probere řemeslník sám.';
+        .'nezaložila a o téhle práci musí rozhodnout řemeslník; zákazníkovi neříkej, že je zapsaná.';
 
     public function __construct(
         public string $customerPersonId,

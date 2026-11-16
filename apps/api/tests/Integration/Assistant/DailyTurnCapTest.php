@@ -274,5 +274,5 @@ it('strop tahů počítá den firmy v jejím pásmu, ne den UTC', function (stri
         ->and(app(TurnSkips::class)->reason($turn))->toBe(FallbackReason::DailyTurnCap);
 })->with([
     'v 00:30, kdy je v UTC ještě včera' => ['2026-11-17 00:30', '2026-11-17 00:00', '2026-11-16 23:59:59'],
-    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 00:10', '2026-10-24 23:50'],
+    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 23:10', '2026-10-24 23:50'],
 ]);

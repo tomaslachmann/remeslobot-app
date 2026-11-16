@@ -7,6 +7,8 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\StructuredTurns;
 use Illuminate\Support\Facades\Artisan;
@@ -14,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 
@@ -141,4 +144,18 @@ it('souhrn pro CI jmenuje nastavení tahu', function () {
     Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--thinking' => 'minimal', '--markdown' => $summary]);
 
     expect(File::get($summary))->toContain('Nastavení tahu: minimal, úsilí podle režimu');
+});
+
+it('kontrola tvrzení bere přemýšlení a úsilí zákaznického režimu: v aplikaci off a low, v evalu přepsání', function () {
+    $model = new FakeModel([Reply::withText('{"unsupported_claims":false,"found":[]}'), Reply::withText('{"unsupported_claims":false,"found":[]}')]);
+    $check = app(ClaimCheck::class, ['model' => $model]);
+    $company = Companies::create('Hájek instalatérství');
+    $subject = ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []];
+
+    $check->findings($company->id, CustomerReplyCheck::NAME, $subject);
+    app(TurnModes::class)->override(Thinking::Adaptive, null);
+    $check->findings($company->id, CustomerReplyCheck::NAME, $subject);
+
+    expect(array_map(fn (Prompt $prompt) => [$prompt->thinking, $prompt->effort], $model->prompts()))
+        ->toBe([[Thinking::Off, Effort::Low], [Thinking::Adaptive, Effort::Low]]);
 });

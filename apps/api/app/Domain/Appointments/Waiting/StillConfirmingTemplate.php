@@ -19,6 +19,10 @@ use Carbon\CarbonImmutable;
  * Drží se okna firmy (výchozí): zpráva, kterou parťák zahajuje, v noci počká na ráno (#41: „čeká na
  * konec tichých hodin, st 8:00“). Platí do lhůty na potvrzení: po ní se termín uvolní a „ještě
  * ověřuju“ už neplatí. Termín čekající na řemeslníka lhůtu má vždy; bez ní šablona čas neslibuje.
+ *
+ * TODO(#231): slib „Ozvu se vám nejpozději …“ musí držet myslící tah: po odeslané šabloně
+ * `appointment.released(expired)` zákazníkovi napíše, ne „nic“, i když `AlternativeSlots`
+ * nevrátí dva jiné časy pro `apology_two_slots`; co poslat pak, rozhodne #231.
  */
 final readonly class StillConfirmingTemplate extends MessageTemplate
 {

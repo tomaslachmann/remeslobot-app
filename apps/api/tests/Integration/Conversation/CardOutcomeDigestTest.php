@@ -165,7 +165,7 @@ it('termín v pátek nese hotový údaj „pátek“', function () {
 
     digestDecide($scene, $card, ['option' => 'propose']);
 
-    expect(digestOutcome($scene, $card)['appointments'][0]['from'])->toBe('pátek 13. 11. v 13:00');
+    expect(digestOutcome($scene, $card)['appointments'][0]['from'])->toBe('pátek 13. 11. ve 13:00');
 });
 
 it('firma v New Yorku: pozdě večer je den podle pásma firmy, ne podle UTC ani Prahy', function () {
@@ -178,7 +178,7 @@ it('firma v New Yorku: pozdě večer je den podle pásma firmy, ne podle UTC ani
     digestDecide($scene, $card, ['option' => 'propose']);
 
     expect(digestOutcome($scene, $card)['appointments'][0])
-        ->toMatchArray(['from' => 'čtvrtek 12. 11. v 23:00', 'until' => 'pátek 13. 11. v 0:00'])
+        ->toMatchArray(['from' => 'čtvrtek 12. 11. ve 23:00', 'until' => 'pátek 13. 11. v 0:00'])
         ->not->toHaveKey('start')->not->toHaveKey('end');
 });
 

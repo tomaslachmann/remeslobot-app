@@ -22,6 +22,9 @@ use Carbon\CarbonImmutable;
  * TODO(#227): zařazení neutrální/slibující nese modul šablony; až ho #227 zavede, tahle je neutrální.
  *
  * Drží se okna firmy (výchozí) a platí do začátku dřívějšího z nabízených časů.
+ *
+ * TODO(#231): `AlternativeSlots` vrací 0–2 časy; co zákazníkovi poslat, když dva jiné časy nejsou
+ * (hlavně po slibu ze `still_confirming`), rozhodne #231.
  */
 final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
 {

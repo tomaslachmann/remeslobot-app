@@ -19,9 +19,10 @@ final class SpokenTime
     /** Hodiny, před kterými se říká „ve“ („ve dvě“, „ve čtrnáct“, „ve dvacet“). */
     private const array HOURS_WITH_VE = [2, 3, 4, 12, 13, 14, 20, 21, 22, 23];
 
+    /** Den s datem a hodina s předložkou, jak ji řekne člověk („úterý 10. 11. v 10:00“, „středa 11. 11. ve 12:00“). */
     public static function of(CarbonImmutable $at, Timezone $timezone): string
     {
-        return self::formatted($at->toDateTimeImmutable(), $timezone, "EEEE d. M. 'v' H:mm");
+        return self::formatted($at->toDateTimeImmutable(), $timezone, 'EEEE d. M.').' '.self::atHour($at, $timezone);
     }
 
     /** Den v týdnu česky („čtvrtek“) v pásmu, které okamžik nese. */

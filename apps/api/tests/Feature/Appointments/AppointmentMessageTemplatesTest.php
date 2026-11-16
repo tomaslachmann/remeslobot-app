@@ -85,12 +85,22 @@ it('omluva se dvěma časy: uvolněný čas a oba nabízené časy z tvrzení, n
         ->and($template->sendWindow())->toBe(CompanyWindow::NAME);
 });
 
-it('omluva platí do dřívějšího z nabízených časů, i když přijdou v opačném pořadí', function () {
+it('omluva čte nabízené časy popořadě a platí do dřívějšího, i když přijdou v opačném pořadí', function () {
+    $a = Companies::create('Hájek podlahy');
     $later = new TimeRange(pragueTime('2026-11-13 13:00'), pragueTime('2026-11-13 15:00'));
     $earlier = new TimeRange(pragueTime('2026-11-12 08:00'), pragueTime('2026-11-12 10:00'));
-    $times = AlternativeTimes::in(Timezone::fromName('Europe/Prague'), $later, $earlier);
+    $template = Outbound::rendered(ApologyTwoSlotsTemplate::NAME, AlternativeTimes::in(Timezone::fromName('Europe/Prague'), $later, $earlier), appointmentClaim());
 
-    expect(Outbound::rendered(ApologyTwoSlotsTemplate::NAME, $times, appointmentClaim())->validUntil()?->equalTo(pragueTime('2026-11-12 08:00')))->toBeTrue();
+    expect($template->text(app(CustomerPersonas::class)->of($a->id)))
+        ->toContain('jiný čas: ve čtvrtek 12. listopadu v 8:00, nebo v pátek 13. listopadu ve 13:00.')
+        ->and($template->validUntil()?->equalTo(pragueTime('2026-11-12 08:00')))->toBeTrue();
+});
+
+it('dva stejné začátky nejsou nabídka dvou časů', function () {
+    $slot = new TimeRange(pragueTime('2026-11-12 08:00'), pragueTime('2026-11-12 10:00'));
+    $sameStart = new TimeRange(pragueTime('2026-11-12 08:00'), pragueTime('2026-11-12 09:00'));
+
+    expect(fn () => AlternativeTimes::in(Timezone::fromName('Europe/Prague'), $slot, $sameStart))->toThrow(LogicException::class);
 });
 
 it('termín den předem: den a čas místo „zítra“, smí i o víkendu, platí do začátku', function () {
@@ -103,12 +113,9 @@ it('termín den předem: den a čas místo „zítra“, smí i o víkendu, plat
         ->and($template->sendWindow())->toBe(WeekendWindow::NAME);
 });
 
-it('připomínka k potvrzení je v registru jako confirm_reminder', function () {
-    $a = Companies::create('Hájek podlahy');
-
+it('připomínka k potvrzení má stálé id confirm_reminder (`room_messages.template`)', function () {
     expect(ReminderTemplate::NAME)->toBe('confirm_reminder')
-        ->and(Outbound::rendered('confirm_reminder', appointmentClaim())->text(app(CustomerPersonas::class)->of($a->id)))
-        ->toBe('Připomínám nabídnutý termín středa 11. 11. v 8:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.');
+        ->and(Outbound::rendered('confirm_reminder', appointmentClaim())->references())->toBe(['template' => 'confirm_reminder']);
 });
 
 it('šablona termínu odmítne jiná tvrzení, než vyžaduje', function (string $template, Closure $claims) {

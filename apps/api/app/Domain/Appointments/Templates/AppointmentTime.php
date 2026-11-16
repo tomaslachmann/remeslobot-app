@@ -19,7 +19,7 @@ final readonly class AppointmentTime implements TemplateClaim
     ) {}
 
     /**
-     * @param  CarbonImmutable|null  $confirmBy  lhůta, do které má zákazník termín potvrdit; `null` = termín lhůtu nemá
+     * @param  CarbonImmutable|null  $confirmBy  lhůta na potvrzení termínu (`hold_expires_at`) té strany, na kterou termín čeká (zákazník u připomínky, řemeslník u „ještě ověřuju“); `null` = termín lhůtu nemá
      */
     public static function in(Timezone $timezone, CarbonImmutable $startsAt, ?CarbonImmutable $confirmBy = null): self
     {

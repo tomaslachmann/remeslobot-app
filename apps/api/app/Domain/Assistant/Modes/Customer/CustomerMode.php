@@ -121,9 +121,14 @@ final readonly class CustomerMode implements ScriptedMode
         return $disclosure === null ? null : sprintf(self::OPENING, $disclosure);
     }
 
+    /**
+     * Rozhodnutí zakladatele 16. 11. 2026: „Haiku s přemýšlením, Sonnet po zítřku (Recommended)“.
+     * Srovnání na šesti dřív padajících případech (#221): Haiku bez přemýšlení 8/18, s přemýšlením
+     * 12/18 za stejnou cenu a dobu tahu.
+     */
     public function thinking(): Thinking
     {
-        return Thinking::Off;
+        return Thinking::Adaptive;
     }
 
     public function effort(): Effort

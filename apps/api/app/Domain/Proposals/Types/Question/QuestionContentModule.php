@@ -59,6 +59,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
+    /** Výchozí: odpověď zákazníka čekat nenechá (#1072). */
+    public function leavesCustomerWaiting(array $answer): bool
+    {
+        return false;
+    }
+
     /** Výchozí: navazující tah dostane totéž znění jako rozhovor. */
     public function relayedQuestion(array $payload): ?string
     {

@@ -9,7 +9,6 @@ use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswer
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
-use App\Domain\Assistant\Context\Dossier\DossierDecisions;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
@@ -37,6 +36,8 @@ use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
+use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\GateStep;
@@ -59,23 +60,8 @@ use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryTrigger;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
-use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
-use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
-use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ClosedSubject\ClosedSubjectGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\MissedBriefing\MissedBriefingGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\NoSpendingCap;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
-use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
-use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
+use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Script\CompanyScript;
@@ -170,8 +156,8 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
  * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti, ze zpráv řemeslníka
- * v rozhovoru (#219) a z podnětů (#222) se strážemi (#223), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy
- * kontextu, které nahradí #28 (scénář) a #69 (paměť).
+ * v rozhovoru (#219), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy kontextu, které nahradí #28
+ * (scénář) a #69 (paměť). Podněty, stráže a rozhodnutí Hlídače registruje {@see WatcherServiceProvider}.
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -208,9 +194,6 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Důvody zálohy ({@see TurnFallback}). */
     public const string FALLBACKS = 'assistant.fallbacks';
 
-    /** Stráže podnětů ({@see CueGuard}); pořadí registrace je pořadí, ve kterém se ptají. */
-    public const string CUE_GUARDS = 'assistant.cue_guards';
-
     /** Subjekty složky myslícího tahu ({@see DossierSubject}). */
     public const string DOSSIER_SUBJECTS = 'assistant.dossier_subjects';
 
@@ -238,14 +221,11 @@ final class AssistantServiceProvider extends ServiceProvider
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
         ], self::FALLBACKS);
 
-        $this->app->bind(SpendingCap::class, NoSpendingCap::class);
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
-        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
         $this->app->tag([AppointmentItems::class, ProposalItems::class], self::OPEN_ITEMS);
-        $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
-        $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
@@ -259,7 +239,6 @@ final class AssistantServiceProvider extends ServiceProvider
         TurnStarts::bind($this->app, self::STARTS);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
-        CueGuards::bind($this->app, self::CUE_GUARDS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
         $this->app->bind(ToolGate::class, GateTable::class);
@@ -271,8 +250,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
-        $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 
     /**
@@ -283,10 +261,6 @@ final class AssistantServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        if ($this->app->runningInConsole()) {
-            $this->commands([CuesCommand::class]);
-        }
-
         $this->app->booted(function (Application $app): void {
             if (MaintenanceCommands::running($app)) {
                 return;

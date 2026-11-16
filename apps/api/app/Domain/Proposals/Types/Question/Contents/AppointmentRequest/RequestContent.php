@@ -23,9 +23,9 @@ use App\Domain\Proposals\Types\RoomReturn;
  * `confirm` termín potvrdí za řemeslníka, `decline` ho odmítne. `propose` ani vlastní slova kód neprovede:
  * spustí navazující tah, ve kterém Bára z rozhovoru a z kalendáře vybere jiný čas a dá ho řemeslníkovi na
  * kartu ({@see TimeContent}; #1073, zakladatel 14. 11. 2026: „Bára navrhne čas sama (Recommended)“), nebo
- * slova řemeslníka zákazníkovi předá jako u jiných karet (#810, review #1081, S3).
- *
- * TODO(#1072): `decline` má zákazníkovi poslat šablonu „ozve se vám sám“ (sdílený modul z #1072).
+ * slova řemeslníka zákazníkovi předá jako u jiných karet (#810, review #1081, S3). Po provedeném `decline`
+ * dostane zákazník šablonu „ozve se vám sám“ stejnou cestou jako po zamítnuté kartě s odpovědí
+ * ({@see self::leavesCustomerWaiting()}; #1073, zakladatel 14. 11. 2026: „Šablona „ozve se vám sám“ (Recommended)“).
  */
 final readonly class RequestContent extends QuestionContentModule
 {
@@ -85,7 +85,7 @@ final readonly class RequestContent extends QuestionContentModule
     }
 
     /**
-     * „Jiný čas“ a vlastní slova předá Báře (#1073, #810); potvrzení a odmítnutí mají vlastní cestu (#673, #1072).
+     * „Jiný čas“ a vlastní slova předá Báře (#1073, #810); potvrzení a odmítnutí mají vlastní cestu (#673, {@see self::leavesCustomerWaiting()}).
      *
      * TODO(#1047): podržení z hovoru (`phone`) navazující tah nemá, karta odpověď nepředá ({@see TurnOrigins::fromCustomer()}).
      */
@@ -94,6 +94,12 @@ final readonly class RequestContent extends QuestionContentModule
         $option = $answer['option'] ?? null;
 
         return $option === null ? Answer::wordsOf($answer) !== null : $option === self::PROPOSE;
+    }
+
+    /** Odmítnuté podržení: zákazník čeká na termín, který nebude, a řemeslník se mu ozve sám (#1073). */
+    public function leavesCustomerWaiting(array $answer): bool
+    {
+        return ($answer['option'] ?? null) === self::DECLINE;
     }
 
     /**

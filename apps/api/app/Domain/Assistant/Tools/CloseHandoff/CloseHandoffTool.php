@@ -64,6 +64,9 @@ final readonly class CloseHandoffTool implements TurnTool
 
     public const string NOT_WAITING = 'Tahle věc už na něj nečeká, znovu ji neřeš.';
 
+    /** Tah zákazníka věc mezitím nahradil upřesněnou otázkou (#221): odpověď k ní nedošla. */
+    public const string REPLACED = 'Zákazník to mezitím upřesnil a věc teď čeká jako nová otázka na kartě; tahle odpověď k ní nedošla a zákazník nic nedostane. Řekni mu to po pravdě a ať odpoví na kartě, kde vidí, co zákazník doplnil.';
+
     public const string NOT_CLOSABLE = 'Tohle se takhle nevyřizuje, o tom rozhodne on sám.';
 
     /** Nejkratší slova, která jde brát jako odpověď: jeden znak se v jeho zprávě najde skoro vždycky. */
@@ -131,7 +134,7 @@ final readonly class CloseHandoffTool implements TurnTool
         }
 
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
-            return ToolOutcome::error(self::NOT_WAITING);
+            return ToolOutcome::error(is_string($id) ? $this->notWaiting($run, strtolower($id)) : self::NOT_WAITING);
         }
         $message = $this->hisMessages($run, trim($said));
         if ($message === null) {
@@ -150,7 +153,16 @@ final readonly class CloseHandoffTool implements TurnTool
             return ToolOutcome::fromAction($result, $this->closed($run, $id, $tell, $obstacle));
         }
 
-        return ToolOutcome::fromAction($result, $result->rejectionCode('') === 'not_closable_in_conversation' ? self::NOT_CLOSABLE : self::NOT_WAITING);
+        return ToolOutcome::fromAction($result, $result->rejectionCode('') === 'not_closable_in_conversation' ? self::NOT_CLOSABLE : $this->notWaiting($run, $id));
+    }
+
+    /** Proč věc nečeká: nahradil ji tah zákazníka (odpověď patří na kartu nástupce), nebo je vyřízená. */
+    private function notWaiting(ToolRun $run, string $id): string
+    {
+        $owner = $run->actor()->id ?? '';
+        $replaced = Str::isUuid($id) && CompanyContext::run($run->turn->companyId, fn (): bool => UserContext::run($owner, fn (): bool => $this->proposals->openReplacement($id) !== null));
+
+        return $replaced ? self::REPLACED : self::NOT_WAITING;
     }
 
     /** Věta po zavření: komu to Bára předá. */

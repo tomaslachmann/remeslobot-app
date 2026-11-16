@@ -62,8 +62,8 @@ interface QuestionContent extends Named
 
     /**
      * Smí otázku s tímto obsahem nahradit nová otázka (CONTEXT: Nahrazení otázky, #397)? Výchozí
-     * `false`: obsah s příkazem nebo s rozsahem zpráv stojí dál vedle nové otázky. Rozhoduje modul
-     * podle uloženého obsahu, ať jeden obsah může mít nahraditelnou i nenahraditelnou podobu (#221).
+     * `false`: obsah s příkazem stojí dál vedle nové otázky. U obsahu s rozsahem zpráv rozhoduje modul
+     * podle uloženého obsahu (předání z tvrzení ano, záloha tahu ne, #221).
      *
      * @param  array<string, mixed>  $payload  uložený obsah
      */

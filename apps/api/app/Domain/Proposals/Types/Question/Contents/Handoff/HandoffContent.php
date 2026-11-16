@@ -131,6 +131,9 @@ final readonly class HandoffContent extends QuestionContentModule
      * zákazníka jako textová otázka: řemeslník uvidí upřesněné znění místo starého, stejně jako
      * u `ask_tradesman` (zakladatel 16. 11. 2026, #221: „Ano, jako textová otázka (Recommended)“).
      * Záloha tahu téma nemá a nese čekající nástroje, co se mělo stát; ta stojí dál vedle nové otázky.
+     *
+     * TODO(#712): nástupce je textová otázka, takže karta po nahrazení neukáže téma, slevu
+     * (`requested_discount_bp`) ani rozsah zpráv jako pole, jen ve větě Báry.
      */
     public function supersedable(array $payload): bool
     {

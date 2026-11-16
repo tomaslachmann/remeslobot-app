@@ -105,6 +105,18 @@ final readonly class Proposals
     }
 
     /**
+     * Otevřený nástupce, který staženou otázku `$id` nahradil (CONTEXT: Nahrazení otázky, #221), ve firmě
+     * z kontextu a jen ze stejného výběru jako {@see open()}; `null`, když nahrazená není nebo nástupce už
+     * nečeká.
+     */
+    public function openReplacement(string $id): ?string
+    {
+        $latest = $this->visible()->whereKey($id)->where('status', ProposalStatus::Withdrawn)->first()?->latestSuccessorId();
+
+        return $latest !== null && $this->open()->whereKey($latest)->exists() ? $latest : null;
+    }
+
+    /**
      * Návrhy firmy z kontextu kromě těch ze soukromého rozhovoru jiného uživatele než z `UserContext`.
      *
      * @return Builder<Proposal>

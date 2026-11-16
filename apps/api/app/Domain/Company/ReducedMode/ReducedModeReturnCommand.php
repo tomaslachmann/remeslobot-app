@@ -62,10 +62,10 @@ final class ReducedModeReturnCommand extends Command
         if ($company->mode_reason === null || $company->mode_reason_at === null) {
             return null;
         }
-        $since = $company->timezone->localDate($company->mode_reason_at);
-        $today = $company->timezone->localDate($now);
+        $since = $company->timezone->localDate($company->mode_reason_at)->firstOfMonth();
+        $month = $company->timezone->localDate($now)->firstOfMonth();
 
-        return [$since->year, $since->month] < [$today->year, $today->month]
+        return $since->compare($month) < 0
             ? SwitchReducedMode::leave($company->mode_reason, $company->mode_reason_at)
             : null;
     }

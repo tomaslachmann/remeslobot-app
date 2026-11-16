@@ -118,14 +118,17 @@ it('úsporný režim z jiného důvodu nad tvrdým stropem tvrdý strop nevrací
     expect(capState($this->company))->toBe(SpendingCapState::Soft);
 })->with([TrialEndReason::NAME, PaymentFailedReason::NAME]);
 
-it('bez kurzu je firma pod stropem a provozovatel dostane alarm', function () {
+it('bez kurzu je firma nad měkkým stropem a provozovatel dostane alarm', function (int $microUsd) {
     DB::connection(Connections::OWNER)->table('usd_exchange_rates')->delete();
-    spent($this->company, '2026-11-20', 1000 * MICRO_USD_PER_CROWN);
+    spent($this->company, '2026-11-20', $microUsd);
     $alarms = CompanySpends::captureAlarms();
 
-    expect(capState($this->company))->toBe(SpendingCapState::Below)
+    expect(capState($this->company))->toBe(SpendingCapState::Soft)
         ->and(array_column((array) $alarms, 1))->toBe([['day' => '2026-11-20']]);
-});
+})->with([
+    'útrata pod měkkým stropem' => [1],
+    'útrata nad tvrdým stropem' => [1000 * MICRO_USD_PER_CROWN],
+]);
 
 function capCueFor(Company $company): AssistantCue
 {

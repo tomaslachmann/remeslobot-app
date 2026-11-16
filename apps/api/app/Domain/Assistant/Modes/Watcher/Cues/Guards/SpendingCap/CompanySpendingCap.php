@@ -15,8 +15,12 @@ use Illuminate\Support\Facades\Config;
  *
  * Úsporný režim z útraty je `Hard` i s nulovou útratou nového měsíce, dokud se firma nevrátí.
  * V úsporném režimu z jiného důvodu útrata nad tvrdým stropem dá jen `Soft` (#662): tvrdý strop by
- * podnět pustil do ranní porady. Chybějící kurz ({@see ExchangeRateMissing}) stav nezná: firma
- * zůstane pod stropem, zákazník kvůli chybě provozu nepřijde o odpověď a provozovateli už odešel alarm.
+ * podnět pustil do ranní porady.
+ *
+ * Chybějící kurz ({@see ExchangeRateMissing}) nastane jen pro dny před prvním uloženým kurzem
+ * (nové prostředí, než provozovatel doplní `ai:fetch-usd-rate --day`); výpadek ČNB kryje poslední
+ * známý kurz. Útrata je pak neznámá, proto stav `Soft`: kód šetří, zákazník ale odpověď dostane
+ * a nic nespadne. Alarm provozovateli už odeslal převod (#1117). Rozhodnutí manažera v review #1129.
  */
 final readonly class CompanySpendingCap implements SpendingCap
 {
@@ -39,7 +43,7 @@ final readonly class CompanySpendingCap implements SpendingCap
         try {
             $hellers = $this->spend->hellers($company->id, $company->today());
         } catch (ExchangeRateMissing) {
-            return SpendingCapState::Below;
+            return SpendingCapState::Soft;
         }
 
         return match (true) {

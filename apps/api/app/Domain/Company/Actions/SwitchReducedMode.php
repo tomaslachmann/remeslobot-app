@@ -4,6 +4,7 @@ namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
@@ -14,6 +15,7 @@ use App\Domain\Company\Events\ReducedModeSwitched;
 use App\Domain\Company\ReducedMode\ReducedModeReason;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
 use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * Jediný přepínač úsporného režimu firmy (CONTEXT: Úsporný režim, #1118), vstup i výstup.
@@ -23,8 +25,9 @@ use Carbon\CarbonImmutable;
  * jiný důvod nepřepíše, jinak by se firma po konci zkušebního období začátkem měsíce sama vrátila.
  * Stav před ním zůstává ten původní.
  *
- * Přepíná ho systém (tvrdý strop #1120, předplatné #316 a #320); parťák ho za uživatele jen navrhne
- * a strana zákazníka ho nepřepne nikdy ({@see AlwaysConfirm}).
+ * Přepíná ho jen systém (tvrdý strop #1120, předplatné #316 a #320): žádný nástroj ani endpoint ho
+ * nevystavuje. {@see AlwaysConfirm} je nejpřísnější dostupná třída rizika; nástroj nebo endpoint nad
+ * přepínačem nevznikne bez rozhodnutí zakladatele, protože výstup by obešel strop nebo platbu.
  *
  * Výstup vrátí uložený stav, jen když firma je v úsporném režimu s daným důvodem (a když je dán
  * okamžik, s důvodem platným od něj): mezitím změněný důvod výstup nechá být. Akce bez změny nic
@@ -57,7 +60,7 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         $switched = $this->entering ? $this->enterWith($company, $reason) : $this->leaveFrom($company);
 
         if ($switched) {
-            $company->version++;
+            AggregateVersion::advance($company, $company->version);
             $company->save();
             $context->record(ReducedModeSwitched::class, $company->id, [
                 'mode' => $company->mode->value,
@@ -90,7 +93,9 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
             || ($since !== null && $company->mode_reason_at?->equalTo($since) !== true)) {
             return false;
         }
-        $company->mode = $company->previous_mode ?? CompanyMode::Active;
+        // TODO(#316): výstup z `trial_end` vrátí `trial`, ne `active`; cílový stav po zaplacení přidá #316.
+        // TODO(#320): totéž pro výstup z `payment_failed` po zaplacení.
+        $company->mode = $company->previous_mode ?? throw new LogicException('Úsporný režim bez uloženého stavu před ním (CHECK companies_mode_reason_check).');
         $company->mode_reason = null;
         $company->previous_mode = null;
         $company->mode_reason_at = null;

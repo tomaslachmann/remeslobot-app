@@ -24,7 +24,7 @@ final readonly class MonthlySpend
      */
     public function hellers(string $companyId, LocalDate $today): int
     {
-        $first = LocalDate::fromString(sprintf('%04d-%02d-01', $today->year, $today->month));
+        $first = $today->firstOfMonth();
         /** @var array<string, int|string> $days */
         $days = CompanySpendDay::query()
             ->where('company_id', $companyId)

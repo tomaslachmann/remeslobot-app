@@ -31,4 +31,5 @@ trajectory:
   max_calls: 7
 outcome:
   database:
+    - {table: appointments, count: 1}   # termín se opravdu podržel, nestačí volání (#221)
     - {table: jobs, count: 2}

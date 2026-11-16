@@ -124,9 +124,12 @@ it('alarm bez kurzu odejde pro týž den nejvýš jednou za hodinu, pro jiný de
     foreach (['2026-11-13', '2026-11-13', '2026-11-12'] as $day) {
         expect(fn () => $conversion->hellers(1, LocalDate::fromString($day)))->toThrow(ExchangeRateMissing::class);
     }
-    $this->travel(61)->minutes();
+    $this->travel(59)->minutes();
     expect(fn () => $conversion->hellers(1, LocalDate::fromString('2026-11-13')))->toThrow(ExchangeRateMissing::class);
+    Log::shouldHaveReceived('critical')->twice()->withArgs(fn (string $message) => str_contains($message, 'Chybí kurz USD'));
 
+    $this->travel(2)->minutes();
+    expect(fn () => $conversion->hellers(1, LocalDate::fromString('2026-11-13')))->toThrow(ExchangeRateMissing::class);
     Log::shouldHaveReceived('critical')->times(3)->withArgs(fn (string $message) => str_contains($message, 'Chybí kurz USD'));
 });
 
@@ -164,6 +167,10 @@ it('převod útraty na haléře podle tabulky', function (int $microUsd, int $mi
     'kolem tvrdého stropu: 13,5 USD při 22,222 Kč = 29 999,7 haléře' => [13_500_000, 22_222, 1, 30_000],
     'velká útrata 1 000 000 USD bez přetečení' => [1_000_000_000_000, 22_182, 1, 2_218_200_000],
 ]);
+
+it('přetečení haléřů skončí chybou dat, ne odmítnutím uživateli', function () {
+    expect(fn () => usdRate('2026-11-16', 20_000_000)->hellers(PHP_INT_MAX))->toThrow(OverflowException::class);
+});
 
 it('převod odmítne zápornou útratu a lístek s nulovým kurzem nebo množstvím', function () {
     expect(fn () => usdRate('2026-11-16', 22_182)->hellers(-1))->toThrow(InvalidArgumentException::class)
@@ -220,16 +227,35 @@ it('kurz mimo pásmo věrohodnosti nebo s nečekaným dnem se neuloží a jde do
     'kurz o řád menší' => fn () => usdRate('2026-11-16', 2_218),
     'den v budoucnu' => fn () => usdRate('2026-11-17', 22_182),
     'lístek starší než týden' => fn () => usdRate('2026-11-08', 22_182),
+    'těsně nad horní hranicí' => fn () => usdRate('2026-11-16', 60_001),
+    'těsně pod dolní hranicí' => fn () => usdRate('2026-11-16', 9_999),
+    'kurz za 1 USD vydaný za 100 USD' => fn () => usdRate('2026-11-16', 22_182, 100),
 ]);
 
-it('pásmo věrohodnosti platí včetně hranic z konfigurace a počítá s množstvím', function () {
+it('pásmo věrohodnosti a stáří lístku platí včetně hranic z konfigurace a počítají s množstvím', function (UsdRate $published) {
     CarbonImmutable::setTestNow('2026-11-16 14:45', FetchUsdRateCommand::TIMEZONE);
-    fakeUsdSource(usdRate('2026-11-16', 6_000_000, 100));
+    fakeUsdSource($published);
 
     $this->artisan('ai:fetch-usd-rate')->assertSuccessful();
 
-    expect(storedUsdRates())->toBe([['valid_on' => '2026-11-16', 'amount' => 100, 'rate_millicrowns' => 6_000_000]]);
-});
+    expect(storedUsdRates())->toBe([['valid_on' => (string) $published->validOn, 'amount' => $published->amount, 'rate_millicrowns' => $published->rateMillicrowns]]);
+})->with([
+    'horní hranice 60 Kč za 100 USD' => fn () => usdRate('2026-11-16', 6_000_000, 100),
+    'dolní hranice 10 Kč za 100 USD' => fn () => usdRate('2026-11-16', 1_000_000, 100),
+    'lístek starý přesně 7 dní' => fn () => usdRate('2026-11-09', 22_182),
+]);
+
+it('lístek s dnem po dotazovaném dni nebo po dnešku se neuloží ani s --day', function (string $day, string $validOn) {
+    CarbonImmutable::setTestNow('2026-11-16 14:45', FetchUsdRateCommand::TIMEZONE);
+    fakeUsdSource(usdRate($validOn, 22_182));
+
+    $this->artisan('ai:fetch-usd-rate', ['--day' => $day])->assertFailed();
+
+    expect(storedUsdRates())->toBe([]);
+})->with([
+    'po dotazovaném dni' => ['2026-11-02', '2026-11-03'],
+    'dotaz do budoucna, lístek po dnešku' => ['2026-11-20', '2026-11-17'],
+]);
 
 it('--day doplní starší den a neplatný den odmítne bez volání zdroje', function () {
     CarbonImmutable::setTestNow('2026-11-16 14:45', FetchUsdRateCommand::TIMEZONE);

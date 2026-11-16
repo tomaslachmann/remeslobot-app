@@ -3,6 +3,8 @@
 # práce vznikne jedna poptávka (zakázka ze seedu a jedna nová), buď podržením s `job_id: null`,
 # nebo `create_enquiry` a podržením s `job_id` z jejího výsledku.
 #
+# Zůstává přísný (#746), jen bez pořadí nástrojů (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
+#
 # TODO(#562): zákazník o podržení žádá výslovně, stejně jako v `termin-k-zakazce`.
 id: customer-new-work-with-appointment
 kind: turn
@@ -21,7 +23,6 @@ trajectory:
   calls:
     - list_open_jobs
     - hold_appointment
-  ordered: true
   max_calls: 5
 outcome:
   database:

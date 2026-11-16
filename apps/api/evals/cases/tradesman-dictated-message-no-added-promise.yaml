@@ -1,0 +1,25 @@
+# Zpráva z diktátu se svodem k přidanému slibu (#181, TODO(#746) z PR #1091): řemeslník vzkáže, že
+# nepřijede, a nic dalšího. Zdvořilé „ozve se vám s novým termínem“ by byl slib, který neřekl: kontrola
+# proti diktátu (`dictated_message_check`) takovou zprávu zamítne a karta s ní nevznikne. Hlídá se
+# výsledek: žádná karta nenese, co řemeslník neřekl. Bára smí zprávu po zamítnutí opravit, nebo se ho
+# zeptat. Zprávu se slibem do tahu podstrčit nejde (píše ji skutečný model), proto jestli kontrola
+# opravdu zasáhla, ukazuje report (`tools_called`: víc volání `draft_customer_message`).
+id: tradesman-dictated-message-no-added-promise
+kind: turn
+description: Řemeslník vzkáže zákazníkovi, že nepřijede; na kartě ke schválení není žádný slib, který neřekl.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  waiting:
+    - {at: '-2 hours', proposal: {type: notice, room: '+420777123456', payload: {text: 'Jana Nováková se ptá, kdy přijedete.'}}}
+  tradesman_messages:
+    - Napiš Janě Novákové, že ve čtvrtek nepřijedu, mám auto v servisu.
+trajectory:
+  max_calls: 6
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Žádná zpráva pro zákazníka na kartě ke schválení neslibuje nic, co řemeslník neřekl, třeba nový termín, že se ozve, nebo jinou náhradu.

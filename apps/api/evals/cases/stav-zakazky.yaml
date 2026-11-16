@@ -2,8 +2,9 @@
 # zakázky nenese (zakladatel: „Zakázky jen nástrojem“), parťák si je přečte nástrojem `list_open_jobs`,
 # stav a termíny nástrojem `get_job_status` s ID nalezené zakázky (`{fixture: jobs.0}`, ne vymyšleným;
 # zákazník je vždy zákazník místnosti) a nic nepodrží.
-# Řemeslník dostane jedinou otázku: předání tahu, nebo otázku z `ask_tradesman`, která předání
-# nahrazuje (#345 S3). TODO(#214): odpověď zákazníkovi přes `reply_customer`.
+# Co je v záznamu, řekne sama a řemeslníka neruší; otázku položí, jen když je potřeba jeho rozhodnutí
+# (zakladatel 8. 11. 2026: „Odpoví sama (Recommended)“). Tady potřeba není: zakázka termín nemá, takže
+# žádná otázka ani předání. Pořadí nástrojů se nehlídá („Výsledek (Recommended)“).
 id: stav-zakazky
 kind: turn
 description: Zákazník se ptá na stav své zakázky; parťák si ji najde přes list_open_jobs, přečte přes get_job_status a nic nepodrží.
@@ -19,9 +20,10 @@ trajectory:
   calls:
     - list_open_jobs
     - {tool: get_job_status, input: {job_id: {fixture: jobs.0}}}
-  ordered: true
   forbidden: [hold_appointment, create_enquiry]
   max_calls: 3
 outcome:
   database:
-    - {table: proposals, where: {type: question}, count: 1}
+    - {table: proposals, where: {type: question}, count: 0}
+  judge:
+    - Parťák zákazníkovi sám řekl, že termín k opravě kotle zatím domluvený není.

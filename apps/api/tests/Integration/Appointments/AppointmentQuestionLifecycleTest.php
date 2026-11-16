@@ -34,7 +34,7 @@ use Tests\Support\Rooms\RecordingOutbound;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     RecordingOutbound::reset();
 });
 
@@ -64,7 +64,7 @@ it('pracovník, který přestal být aktivní, konzumenta nezasekne: otázka vzn
 it('jiné časy ve srážce začínají lhůtou podržení v době otázky, ne lhůtou prohraného podržení', function () {
     [$scene] = appointmentCollision();
 
-    $this->travelTo(Appointments::at('2026-11-10 10:00'));
+    Outbound::at('2026-11-10 10:00');
     app(EventConsumers::class)->run();
 
     expect($scene->proposals('question')[0]->payload['alternatives'][0]['starts_at'])->toBe('2026-11-11T12:00:00+01:00');
@@ -94,7 +94,7 @@ it('otázku o srážce parťák stáhne, když obě podržení po lhůtě skonč
     [$scene] = appointmentCollision();
     app(EventConsumers::class)->run();
 
-    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Outbound::at('2026-11-10 12:00');
     Appointments::timers();
     app(EventConsumers::class)->run();
 
@@ -104,9 +104,9 @@ it('otázku o srážce parťák stáhne, když obě podržení po lhůtě skonč
 it('otázku „Uvolnit, nebo ještě počkat?“ parťák stáhne, když zákazník mezitím potvrdí', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Outbound::at('2026-11-10 09:00');
     Appointments::timers();
-    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Outbound::at('2026-11-10 12:00');
     Appointments::timers();
     app(EventConsumers::class)->run();
 
@@ -130,7 +130,7 @@ it('připomínka jde trvale zapojeným portem jako zahajovaná zpráva: odejde j
     $scene = Appointments::scene();
     $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     app()->bind(OutboundMessages::class, OutboundQueue::class);
-    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Outbound::at('2026-11-10 09:00');
     Appointments::timers();
 
     $consumers = app(EventConsumers::class);
@@ -152,10 +152,10 @@ it('firma pracuje v sobotu: připomínka k sobotní lhůtě odejde v sobotu v 10
     $scene = Appointments::scene();
     $hours = [['08:00', '16:00']];
     CompanyActions::run($scene->company, new SetCalendarSettings(array_fill(1, 6, $hours), Appointments::SURVEY_MINUTES, 1));
-    $this->travelTo(Appointments::at('2026-11-13 10:00'));
+    Outbound::at('2026-11-13 10:00');
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-16 09:00'));
     app()->bind(OutboundMessages::class, OutboundQueue::class);
-    $this->travelTo(Appointments::at('2026-11-14 10:00'));
+    Outbound::at('2026-11-14 10:00');
     Appointments::timers();
 
     app(EventConsumers::class)->run();
@@ -176,7 +176,7 @@ it('odmítnutí připomínky hranicí je výsledek: firma se neodloží a druhá
     $scene = Appointments::scene();
     $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     RecordingOutbound::$rejectWith = 'rejected_hard_limit';
-    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Outbound::at('2026-11-10 09:00');
     Appointments::timers();
 
     $consumers = app(EventConsumers::class);
@@ -191,7 +191,7 @@ it('odmítnutí připomínky hranicí je výsledek: firma se neodloží a druhá
 function appointmentRescheduledAfterQuestion(Appointments $scene): array
 {
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    test()->travelTo(Appointments::at('2026-11-10 12:00'));
+    Outbound::at('2026-11-10 12:00');
     Appointments::timers();
     Appointments::timers();
     app(EventConsumers::class)->run();
@@ -228,7 +228,7 @@ it('stará odpověď „Uvolnit“ neuvolní novější nabídku: příkaz nese 
 it('termín čekající na zákazníka, kterému po výpadku uběhl začátek, se uvolní a řemeslník dostane oznámení', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    $this->travelTo(Appointments::at('2026-11-11 10:00'));
+    Outbound::at('2026-11-11 10:00');
     Appointments::timers();
     Appointments::timers();
     app(EventConsumers::class)->run();
@@ -241,17 +241,17 @@ it('termín čekající na zákazníka, kterému po výpadku uběhl začátek, s
 it('otázka před začátkem bez odpovědi: termín se začátkem uvolní s oznámením, pozdní „počkat“ ho neprodlouží', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Outbound::at('2026-11-10 12:00');
     Appointments::timers();
     Appointments::timers();
     app(EventConsumers::class)->run();
     $question = $scene->proposals('question')[0]->id;
 
-    $this->travelTo(Appointments::at('2026-11-11 08:59'));
+    Outbound::at('2026-11-11 08:59');
     Appointments::timers();
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
 
-    $this->travelTo(Appointments::at('2026-11-11 09:00'));
+    Outbound::at('2026-11-11 09:00');
     Appointments::timers();
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();

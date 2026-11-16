@@ -1,9 +1,11 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Evals\Kinds\Turn\Background\OutboundDelivery;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
 use App\Domain\Users\SignIn\SignIn;
 use App\Domain\Users\SignIn\VerifiedIdentity;
+use App\Support\Time\DatabaseClock;
 use Tests\Support\Arch\PhpFiles;
 
 /*
@@ -57,6 +59,18 @@ test('ověřenou identitu pro zápis označuje jen přihlášení', function () 
 
     expect(array_values(array_diff($using, $allowed)))->toBe([]);
 });
+
+// Zastavené hodiny databáze (`app.clock`, #756 A5) jsou jen pro simulovaný čas (testy, běh evalů): v provozu
+// by `created_at` zpráv přestal růst a kurzor tahu by se o pořadí místnosti nemohl opřít.
+test('hodiny databáze zastavuje jen DatabaseClock', function () {
+    $using = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'app.clock')));
+
+    expect($using)->toBe(['app/Support/Time/DatabaseClock.php']);
+});
+
+arch('DatabaseClock používá jen doručení zpráv v evalu a testy')
+    ->expect(DatabaseClock::class)
+    ->toOnlyBeUsedIn([OutboundDelivery::class, 'Tests']);
 
 // Příznak nastavuje jen VerifiedIdentity; používá ji přihlášení a seed řemeslníka eval sady (#219),
 // který běží jen nad databází evalu (pojistka v TurnWorlds). Kontrola podle tříd, ne podle textu

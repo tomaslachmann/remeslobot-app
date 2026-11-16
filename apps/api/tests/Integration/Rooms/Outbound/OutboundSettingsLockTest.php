@@ -65,9 +65,7 @@ it('zařazení počká na změnu nastavení: připomínka v sobotu po souběžn�
     $customer = Outbound::customer($a, 'sms');
 
     $process = whileSettingsChange($a, <<<'PHP'
-        $now = Carbon\CarbonImmutable::parse('2026-11-07 10:00', 'Europe/Prague');
-        Carbon\Carbon::setTestNow($now);
-        Carbon\CarbonImmutable::setTestNow($now);
+        Tests\Support\Outbound::at('2026-11-07 10:00');
         Illuminate\Support\Facades\DB::statement("set application_name = 'outbound_settings_lock_test'");
         $result = app(App\Domain\Rooms\Outbound\CustomerOutbox::class)->send(
             App\Domain\Actions\Actor::assistant($argv[1]), $argv[2], Tests\Support\Outbound::appointmentReminder('2026-11-07 12:00'),
@@ -88,9 +86,7 @@ it('převzetí počká na změnu nastavení: zpráva zdržená až při převzet
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::appointmentReminder('2026-11-07 12:00'), InitiatedBy::Assistant));
 
     whileSettingsChange($a, <<<'PHP'
-        $now = Carbon\CarbonImmutable::parse('2026-11-06 18:01', 'Europe/Prague');
-        Carbon\Carbon::setTestNow($now);
-        Carbon\CarbonImmutable::setTestNow($now);
+        Tests\Support\Outbound::at('2026-11-06 18:01');
         Illuminate\Support\Facades\DB::statement("set application_name = 'outbound_settings_lock_test'");
         app(App\Domain\Rooms\Outbound\Dispatch\Dispatcher::class)->dispatchQueued($argv[1], $argv[2]);
         PHP, [$a->id, $message->id]);

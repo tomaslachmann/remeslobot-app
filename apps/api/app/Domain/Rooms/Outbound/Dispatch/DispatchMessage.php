@@ -4,9 +4,11 @@ namespace App\Domain\Rooms\Outbound\Dispatch;
 
 use App\Domain\Actions\Result;
 use App\Domain\Rooms\RoomMessage;
-use Carbon\CarbonImmutable;
+use App\Domain\Rooms\RoomTimeline;
+use App\Support\Time\DatabaseTime;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 
 /**
  * Odeslání jedné zprávy ve frontě hned po konci okna na vrácení, ať odpověď ve výloze nečeká
@@ -46,7 +48,9 @@ final class DispatchMessage implements ShouldQueue
 
     /**
      * Po commitu zařazení pošle job, který zprávu odešle po konci okna na vrácení; zadrženou
-     * zprávu nechá plánovači.
+     * zprávu nechá plánovači. Zpoždění je relativní k hodinám databáze, ze kterých je `dispatch_after`
+     * i převzetí (#756 A5), zaokrouhlené nahoru: job nepřijde dřív, než je zpráva zralá, ať odpověď
+     * nečeká na minutový plánovač.
      *
      * @param  array<string, mixed>  $queued  výsledek zařazení (`message_id`, `dispatch_after`, `held_until`)
      */
@@ -55,7 +59,8 @@ final class DispatchMessage implements ShouldQueue
         if ($queued['held_until'] !== null || ! is_string($queued['message_id']) || ! is_string($queued['dispatch_after'])) {
             return;
         }
-        dispatch(new self($companyId, $queued['message_id']))->afterCommit()->delay(CarbonImmutable::parse($queued['dispatch_after']));
+        $wait = DatabaseTime::secondsUntil(Carbon::parse($queued['dispatch_after']), app(RoomTimeline::class)->clock());
+        dispatch(new self($companyId, $queued['message_id']))->afterCommit()->delay(max(0, $wait));
     }
 
     public function handle(Dispatcher $dispatcher): void

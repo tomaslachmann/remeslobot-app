@@ -15,6 +15,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -78,7 +79,8 @@ final readonly class Dispatcher
 
     private function expire(RoomMessage $message): void
     {
-        if ($message->updated_at !== null && $message->updated_at->lt(now()->subMinutes(self::STALE_MINUTES))) {
+        // `updated_at` zprávy i teď jsou na hodinách databáze (#756 A5).
+        if ($message->updated_at !== null && $message->updated_at->lt(app(RoomTimeline::class)->clock()->subMinutes(self::STALE_MINUTES))) {
             $this->record($message, DispatchResult::unknown(), 'stale');
         }
     }

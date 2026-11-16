@@ -59,6 +59,26 @@ return [
         'effort' => env('AI_QUARANTINE_EFFORT') ?: null,
     ],
 
+    // Denní kurz USD z ČNB pro převod útraty na koruny (#1117, rozhodnutí zakladatele 16. 11. 2026:
+    // „Denní kurz ČNB“). Veřejné API bez klíče; odchozí HTTPS na api.cnb.cz je nárok na server (#119).
+    'exchange_rate' => [
+        'cnb' => [
+            'base_url' => env('AI_CNB_BASE_URL', 'https://api.cnb.cz/cnbapi/'),
+            // Sekundy. Stahuje plánovaná úloha, nikdo na ni nečeká.
+            'connect_timeout' => (int) env('AI_CNB_CONNECT_TIMEOUT', 5),
+            'timeout' => (int) env('AI_CNB_TIMEOUT', 15),
+        ],
+        // Pásmo věrohodnosti kurzu v korunách za USD (návrh §1.6 počítá s 21,8–23,5). Uložený kurz
+        // aplikace už nezmění, proto se kurz mimo pásmo neuloží a jde do alarmu.
+        'crowns_per_usd' => [
+            'min' => (int) env('AI_USD_RATE_MIN_CROWNS', 10),
+            'max' => (int) env('AI_USD_RATE_MAX_CROWNS', 60),
+        ],
+        // Lístek starší o víc dní, než kolik je tady, se neuloží: ČNB vrací poslední lístek před
+        // dotazovaným dnem a nejdelší pauza (Vánoce) je pár dní.
+        'max_age_days' => (int) env('AI_USD_RATE_MAX_AGE_DAYS', 7),
+    ],
+
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
     // do záznamu volání jde jen odkaz a otisk.
     'images' => [

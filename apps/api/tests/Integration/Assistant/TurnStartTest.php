@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -16,6 +17,7 @@ use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Support\Queue\QueueWorkers;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -145,3 +147,18 @@ it('skončený tah z podnětů kurzor zpráv nevrátí na začátek: nezodpověz
     expect(app(AssistantTurns::class)->unansweredRange($a->id, 'room', $room, AssistantMode::Customer))
         ->toBe(['after_input_id' => $first->messageId, 'last_input_id' => $second->messageId]);
 });
+
+it('selhaný tah ze zpráv ani navazující tah další job nezdrží: čekající zprávy začnou řetěz od kola 0', function (string $trigger) {
+    Queue::fake();
+    $a = Companies::create('Hájek instalatérství');
+    $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $room = (string) $first->roomId;
+    $journal = app(TurnJournal::class);
+    $turn = $journal->start($a->id, AssistantMode::Customer, 'room', $room, null, $first->messageId, 'test-1', $trigger) ?? throw new LogicException('tah nevznikl');
+    $journal->finish($turn, TurnState::Failed, 'retries_exhausted');
+    Rooms::sms($a, '+420777123456', 'A ještě ten kohoutek.');
+
+    (new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: 2))->next();
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->round, $job->delay] === [0, 0]);
+})->with([TurnJournal::MESSAGE, TurnFollowUps::TRIGGER]);

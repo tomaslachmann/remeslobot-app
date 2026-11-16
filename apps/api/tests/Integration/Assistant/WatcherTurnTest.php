@@ -26,6 +26,7 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Support\Queue\QueueWorkers;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\DB;
@@ -399,6 +400,47 @@ it('plánovač nebudí podnět, který poslední tah nezabral, dokud běží jeh
     'tah selhal před zabráním' => [TurnState::Failed, false],
     'prázdné zabrání (tah done)' => [TurnState::Done, true],
 ]);
+
+it('tah watcher, jehož job se vrací po backoffu fronty watcher, je pořád v mezi: job customer ho nepřevezme', function () {
+    [$a, $room] = roomWithCue();
+    $orphan = app(TurnJournal::class)->start($a->id, AssistantMode::Watcher, 'room', $room, null, null, 'test-1', CueStart::TRIGGER);
+    // Déle než `retry_after`, ale kratší než `retry_after` + nejdelší backoff fronty `watcher`.
+    $age = app(QueueWorkers::class)->retryAfter() + 60;
+    CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('id', $orphan?->id)->update(['updated_at' => DB::raw("now() - make_interval(secs => {$age})")]));
+    $model = FakeModel::swap([]);
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer))->assertReleased(SubjectLock::WAIT);
+
+    expect([Turns::all($a)[0]->state, Turns::all($a)[0]->attempts])->toBe(['running', 0])
+        ->and($model->prompts())->toBe([]);
+});
+
+it('job po tahu, který nad stropem převzetí skončil bez zabrání podnětů, pošle další kolo se zpožděním, ne kolo 0', function () {
+    [$a, $room] = roomWithCue();
+    $journal = app(TurnJournal::class);
+    $turn = $journal->start($a->id, AssistantMode::Watcher, 'room', $room, null, null, 'test-1', CueStart::TRIGGER) ?? throw new LogicException('tah nevznikl');
+    foreach (range(1, AssistantTurns::MAX_ATTEMPTS) as $ignored) {
+        $journal->attempt($turn);
+    }
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher, 2))->assertNotReleased();
+
+    expect([Turns::all($a)[0]->state, Turns::all($a)[0]->error])->toBe(['failed', 'resume_limit']);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->mode, $job->round, $job->delay] === [AssistantMode::Watcher, 3, RecoverAssistantTurn::delayAfter(3)]);
+});
+
+it('záloha tahu watcher zapíše mlčení na den firmy, kdy tah začal, i když skončí až po půlnoci', function () {
+    [$a, $room] = roomWithCue();
+    $start = app(CueStart::class);
+    $turn = $start->open($a->id, app(TurnSubjects::class)->get('room'), $room, app(TurnModes::class)->of(AssistantMode::Watcher)) ?? throw new LogicException('tah nevznikl');
+    $this->travel(1)->days();
+
+    app(AssistantTurns::class)->abandon($a->id, 'room', $room, AssistantMode::Watcher, $turn->id, 0, FallbackReason::RetriesExhausted);
+
+    $day = CompanyContext::run($a->id, fn () => (string) Company::current()->timezone->localDate($turn->startedAt));
+    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_decisions')->where('turn_id', $turn->id)->value('local_date')))->toBe($day)
+        ->and($day)->not->toBe(CompanyContext::run($a->id, fn () => (string) Company::current()->today()));
+});
 
 it('podnět jiné firmy tah nezačne, ani nad stejným subjektem', function () {
     [, $room] = roomWithCue();

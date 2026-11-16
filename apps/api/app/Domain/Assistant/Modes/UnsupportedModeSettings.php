@@ -43,7 +43,7 @@ final class UnsupportedModeSettings extends LogicException
 
     private static function ofEval(string $label, Throwable $reason, ?string $fix): self
     {
-        $fix ??= 'Pro eval vyber kompatibilní model přes --model nebo uprav výběr případů (--case, v CI cases).';
+        $fix ??= 'Pro eval vyber kompatibilní model přes --model, uprav přemýšlení či úsilí tahu přes --thinking a --effort nebo uprav výběr případů (--case, v CI cases).';
 
         return new self("{$label}: {$reason->getMessage()} {$fix}", previous: $reason);
     }

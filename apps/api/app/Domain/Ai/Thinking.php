@@ -26,15 +26,17 @@ enum Thinking: string
     /**
      * Přemýšlení z konfigurace; prázdné = žádné.
      *
+     * @param  string|null  $setting  co hodnotu nastavuje (`--thinking`), aby chybová hláška radila správně
+     *
      * @throws InvalidArgumentException když hodnotu doména nezná
      */
-    public static function fromConfig(mixed $value): ?self
+    public static function fromConfig(mixed $value, ?string $setting = null): ?self
     {
         if ($value === null || $value === '') {
             return null;
         }
 
         return (is_string($value) ? self::tryFrom($value) : null)
-            ?? throw new InvalidArgumentException(sprintf('Neznámé přemýšlení modelu `%s`.', is_scalar($value) ? $value : get_debug_type($value)));
+            ?? throw new InvalidArgumentException(sprintf('Neznámé přemýšlení modelu `%s`%s.', is_scalar($value) ? $value : get_debug_type($value), $setting === null ? '' : " ({$setting})"));
     }
 }

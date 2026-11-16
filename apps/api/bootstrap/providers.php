@@ -4,6 +4,7 @@ use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
@@ -53,6 +54,7 @@ return [
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
+    WatcherServiceProvider::class,
     // Po asistentovi: chybu celé konfigurace modelu (ovladač, AI_EFFORT) nahlásí kontrola režimů.
     QuarantineServiceProvider::class,
     CrystallizationServiceProvider::class,

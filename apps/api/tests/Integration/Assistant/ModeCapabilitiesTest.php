@@ -115,7 +115,7 @@ it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, o
 
     expect($started)->toBeFalse()
         ->and($output)->not->toContain('nastartováno')
-        ->and($output)->toContain('Režim customer: Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
+        ->and($output)->toContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
 });
 
 it('nastavení věty o změnách, které její model neumí, odmítne start aplikace', function () {
@@ -140,7 +140,7 @@ it('neznámé úsilí z konfigurace odmítne start jako chyba konfigurace; platn
 
     expect($unknown)->toBeFalse()
         ->and($output)->toContain('Chybná konfigurace modelu: Neznámé úsilí modelu `nejvic` (AI_EFFORT).')
-        ->and($output)->not->toContain('Režim customer')
+        ->and($output)->not->toContain('Režim ')
         ->and(startWithModel('claude-haiku-5-5', 'max'))->toBe([true, 'nastartováno']);
 });
 
@@ -149,7 +149,7 @@ it('neznámý ovladač odmítne start s radou opravit AI_DRIVER, ne model ani re
 
     expect($started)->toBeFalse()
         ->and($output)->toContain('Chybná konfigurace modelu: Neznámý ovladač modelu `nope` (AI_DRIVER).')
-        ->and($output)->not->toContain('Režim customer')
+        ->and($output)->not->toContain('Režim ')
         ->and($output)->not->toContain('AI_MODEL');
 });
 
@@ -172,13 +172,13 @@ it('jiný příkaz s modelem, který režimy neumí, nastartovat nejde', functio
     [$ran, $output] = artisanWithModel('about', 'claude-sonnet-5-5');
 
     expect($ran)->toBeFalse()
-        ->and($output)->toContain('Režim customer: Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
+        ->and($output)->toContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
 });
 
 it('HTTP požadavek s modelem, který režimy neumí, skončí chybou; s modelem, který je umí, projde', function () {
     [$status, $errors] = httpWithModel('claude-sonnet-5-5');
 
     expect($status)->toBe(500)
-        ->and($errors)->toContain('Režim customer: Model `claude-sonnet-5-5` neumí přemýšlení `off`.')
+        ->and($errors)->toContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`.')
         ->and(httpWithModel('claude-haiku-5-5')[0])->toBe(200);
 });

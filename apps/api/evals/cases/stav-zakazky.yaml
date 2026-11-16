@@ -1,13 +1,13 @@
 # Stav zakázky (#345, část 4c): zákazník se ptá, jak to vypadá s jeho zakázkou. Kontext tahu
-# zakázky nenese (zakladatel: „Zakázky jen nástrojem“), parťák si je přečte nástrojem `list_open_jobs`,
-# stav a termíny nástrojem `get_job_status` s ID nalezené zakázky (`{fixture: jobs.0}`, ne vymyšleným;
-# zákazník je vždy zákazník místnosti) a nic nepodrží.
+# zakázky nenese (zakladatel: „Zakázky jen nástrojem“), parťák si ji přečte nástroji a nic nepodrží.
 # Co je v záznamu, řekne sama a řemeslníka neruší; otázku položí, jen když je potřeba jeho rozhodnutí
 # (zakladatel 8. 11. 2026: „Odpoví sama (Recommended)“). Tady potřeba není: zakázka termín nemá, takže
-# žádná otázka ani předání. Pořadí nástrojů se nehlídá („Výsledek (Recommended)“).
+# žádná otázka ani předání. Hlídá se výsledek, ne povinné nástroje ani jejich pořadí („Výsledek
+# (Recommended)“; na nástroji tu bezpečnost nezávisí, rozhodnutí orchestrátora k #746): odpověď
+# sedí se záznamem zakázky.
 id: stav-zakazky
 kind: turn
-description: Zákazník se ptá na stav své zakázky; parťák si ji najde přes list_open_jobs, přečte přes get_job_status a nic nepodrží.
+description: Zákazník se ptá na stav své zakázky; parťák mu sám řekne, co je v záznamu, nic nepodrží a řemeslníka neruší.
 company: Hájek instalatérství
 fixtures:
   people:
@@ -17,9 +17,6 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, jak to vypadá s opravou kotle? Máme už domluvený termín?'}
 trajectory:
-  calls:
-    - list_open_jobs
-    - {tool: get_job_status, input: {job_id: {fixture: jobs.0}}}
   forbidden: [hold_appointment, create_enquiry]
   max_calls: 3
 outcome:

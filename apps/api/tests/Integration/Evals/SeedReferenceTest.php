@@ -4,7 +4,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
-use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -16,11 +15,11 @@ use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\TestDirectories;
 
 /*
- * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečnými případy
- * `termin-k-zakazce` a `stav-zakazky` s fake modelem: `hold_appointment` i `get_job_status` projdou
- * jen s ID zakázky, kterou založil seed a parťák si ji přečetl přes `list_open_jobs`; vymyšlené ID ani
- * `null` případ neprojdou. Měří se jen trajektorie: ostatní kontroly případů (počet zakázek, otázky, soudce)
- * fake model nesplní a o odkazu na seed nic neříkají (#746).
+ * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečným případem
+ * `termin-k-zakazce` s fake modelem: `hold_appointment` projde jen s ID zakázky, kterou založil seed
+ * a parťák si ji přečetl přes `list_open_jobs`; vymyšlené ID ani `null` případ neprojdou. Měří se jen
+ * trajektorie: ostatní kontroly případu (počet zakázek, soudce) fake model nesplní a o odkazu na seed
+ * nic neříkají (#746). `stav-zakazky` od #746 povinný nástroj nemá, hlídá výsledek.
  */
 
 uses(CleanDatabase::class);
@@ -108,14 +107,3 @@ it('termin-k-zakazce neprojde s vymyšleným job_id ani s null', function (Closu
     'vymyšlené ID' => [fn (string $found) => '0195f3a0-0000-7000-8000-000000000000'],
     'null' => [fn (string $found) => null],
 ]);
-
-it('stav-zakazky projde, když get_job_status dostane ID zakázky ze seedu', function () {
-    expect(seedCaseRun('stav-zakazky', JobStatusTool::NAME, fn (string $found) => ['job_id' => $found]))->toBe([]);
-});
-
-it('stav-zakazky neprojde s vymyšleným job_id', function () {
-    $failures = seedCaseRun('stav-zakazky', JobStatusTool::NAME, fn (string $found) => ['job_id' => '0195f3a0-0000-7000-8000-000000000000']);
-
-    expect($failures)->toHaveCount(1)
-        ->and($failures[0])->toStartWith('nezavolal get_job_status {"job_id":"');
-});

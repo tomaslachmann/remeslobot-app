@@ -749,6 +749,15 @@ Parťák řekne zákazníkovi, že věc vyřeší řemeslník sám, a řemeslní
 _Kód_: Handoff
 _Avoid_: eskalace, předávací protokol (to je předání hotové práce)
 
+**Denní strop tahů**:
+Pojistka proti rozhovoru se zákazníkem bez konce: parťák témuž zákazníkovi za den odpoví nejvýš ve 40 tazích, celý hovor je jeden tah. Počítají se jen tahy, které začal zákazník; tahy řemeslníka a myšlení ne. Nad stropem se model nevolá: první zpráva zákazníka téhož dne dostane šablonu předání, další už nic, a řemeslník dostane předání.
+_Kód_: DailyTurnCap (pojistka tahu bez modelu, TurnSkip)
+_Avoid_: strop zpráv (ten drží jen zprávy, které parťák zahajuje sám)
+
+**Strop poptávek**:
+Z rozhovoru vzniknou jednomu zákazníkovi nejvýš 3 nové poptávky za den. Další parťák nezaloží a nechá je na řemeslníkovi.
+_Kód_: OpenEnquiry::PER_DAY
+
 **Karanténa**:
 Bezpečné přečtení zprávy od cizího odesílatele, ze které se vezme jen to podstatné. Projde jí zpráva z mailu, SMS a sdílení dřív, než na ni parťák odpoví, a přepis hovoru, když z něj vzniká vzkaz.
 _Kód_: Quarantine

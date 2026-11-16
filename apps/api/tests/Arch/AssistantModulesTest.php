@@ -6,12 +6,12 @@ use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
 
 /*
- * Režimy, subjekty, nástroje, rozhodnutí brány, vázaná brána i důvody zálohy jsou moduly
+ * Režimy, subjekty, nástroje, rozhodnutí brány, vázaná brána, důvody zálohy i pojistky tahu bez modelu jsou moduly
  * v podsložkách (CLAUDE.md: varianty jako moduly, ne if/else). Jádro tahu (smyčka, deník kroků,
  * kontext, joby, spouštěč) se podle nich nevětví: nezná jejich jména ani třídy; moduly zná jen
  * service provider, který je registruje. Hodnoty režimů a důvodů znají jen jejich enumy.
  */
-const ASSISTANT_MODULES = ['Modes', 'Subjects', 'Tools', 'Decisions', 'Gate', 'Fallbacks'];
+const ASSISTANT_MODULES = ['Modes', 'Subjects', 'Tools', 'Decisions', 'Gate', 'Fallbacks', 'Skips'];
 
 const ASSISTANT_DIR = 'app/Domain/Assistant';
 

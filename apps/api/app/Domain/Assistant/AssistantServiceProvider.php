@@ -26,9 +26,11 @@ use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
+use App\Domain\Assistant\Fallbacks\DailyTurnCap\DailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
 use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
+use App\Domain\Assistant\Fallbacks\OverDailyTurnCap\OverDailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\ResumeLimit\ResumeLimitFallback;
 use App\Domain\Assistant\Fallbacks\RetriesExhausted\RetriesExhaustedFallback;
 use App\Domain\Assistant\Fallbacks\RetryLimit\RetryLimitFallback;
@@ -66,6 +68,9 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
+use App\Domain\Assistant\Skips\TurnSkip;
+use App\Domain\Assistant\Skips\TurnSkips;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Sources\Subject\SubjectSource;
 use App\Domain\Assistant\Sources\TurnSource;
@@ -194,6 +199,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Důvody zálohy ({@see TurnFallback}). */
     public const string FALLBACKS = 'assistant.fallbacks';
 
+    /** Pojistky tahu bez modelu ({@see TurnSkip}). */
+    public const string SKIPS = 'assistant.skips';
+
     /** Subjekty složky myslícího tahu ({@see DossierSubject}). */
     public const string DOSSIER_SUBJECTS = 'assistant.dossier_subjects';
 
@@ -219,7 +227,9 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
+            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class,
         ], self::FALLBACKS);
+        $this->app->tag([DailyTurnCap::class], self::SKIPS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class], RoomsServiceProvider::TEMPLATES);
@@ -237,6 +247,7 @@ final class AssistantServiceProvider extends ServiceProvider
         OpenItems::bind($this->app, self::OPEN_ITEMS);
         TurnSources::bind($this->app, self::SOURCES);
         TurnStarts::bind($this->app, self::STARTS);
+        TurnSkips::bind($this->app, self::SKIPS);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));

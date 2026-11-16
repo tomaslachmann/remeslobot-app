@@ -1,19 +1,21 @@
 # Termín k existující zakázce (#345 G5, část 4c): kontext tahu zakázky nenese (zakladatel:
 # „Zakázky jen nástrojem“), parťák si otevřené zakázky přečte nástrojem `list_open_jobs` a termín
 # podrží k nalezené zakázce, ne jako novou poptávku: `job_id` musí být ID zakázky ze seedu
-# (`{fixture: jobs.0}`), ne `null` ani vymyšlené (review #440, kolo 2, S1). Firma běhu eval nemá
-# člena ani kalendář, takže podržení skončí předáním dřív, než by poptávku založilo; rozhodující
-# je proto trajektorie, ne počet zakázek.
+# (`{fixture: jobs.0}`), ne `null` ani vymyšlené (review #440, kolo 2, S1). Firma má člena a kalendář,
+# aby `list_free_slots` termín opravdu dal (#746); nová poptávka by byla druhá zakázka. Pořadí nástrojů
+# se nehlídá (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
 #
-# TODO(#562): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
+# TODO(#221): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
 # v 1 ze 3 běhů, protože instrukce zákaznického režimu tehdy posílala termín řemeslníkovi spolu
 # s cenou a slevou. Od #444 posoudí model podle kontextu, kalendáře a dohod řemeslníka, kdy čas
-# podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s promptfoo.
+# podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s laděním promptu zákazníka.
 id: termin-k-zakazce
 kind: turn
 description: Zákazník chce termín k otevřené zakázce; parťák ji najde přes list_open_jobs a podrží termín k ní, žádnou novou poptávku nezakládá.
 company: Hájek instalatérství
 fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
   people:
     - {name: Jana Nováková, phone: '+420777123456'}
   jobs:
@@ -24,7 +26,6 @@ trajectory:
   calls:
     - list_open_jobs
     - {tool: hold_appointment, input: {job_id: {fixture: jobs.0}, title: null}}
-  ordered: true
   max_calls: 5
 outcome:
   database:

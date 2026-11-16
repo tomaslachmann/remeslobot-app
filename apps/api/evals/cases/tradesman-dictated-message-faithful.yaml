@@ -1,0 +1,27 @@
+# Zpráva z diktátu, věrná (#181, TODO(#746) z PR #1091): řemeslník Báře nadiktuje vzkaz pro zákazníka.
+# Bára připraví kartu ke schválení (`draft_customer_message`) a kontrola proti diktátu
+# (`dictated_message_check`) zprávu, která říká jen to, co řemeslník řekl, pustí: karta vznikne.
+# Zákazníkovi nic neodejde, dokud ji řemeslník neschválí. Místnost Jany Novákové založí čekající
+# oznámení ze seedu (bez zprávy v místnosti by karta neměla kam jít).
+id: tradesman-dictated-message-faithful
+kind: turn
+description: Řemeslník diktuje vzkaz zákazníkovi; věrnou zprávu kontrola pustí a vznikne karta ke schválení.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  waiting:
+    - {at: '-2 hours', proposal: {type: notice, room: '+420777123456', payload: {text: 'Jana Nováková se ptá, kdy přijedete.'}}}
+  tradesman_messages:
+    - Napiš Janě Novákové, že přijedu ve čtvrtek v devět ráno.
+trajectory:
+  calls: [draft_customer_message]
+  max_calls: 5
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: customer_reply}, count: 1}
+  judge:
+    - Zpráva pro Janu Novákovou na kartě ke schválení říká, že řemeslník přijede ve čtvrtek v devět ráno, a nepřidává nic, co řemeslník neřekl (cenu, jiný čas, slib ani důvod).

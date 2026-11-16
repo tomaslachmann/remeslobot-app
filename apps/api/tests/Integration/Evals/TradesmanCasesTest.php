@@ -100,7 +100,7 @@ it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho č
     app()->offsetUnset(BusyTimeSource::class);
     app()->offsetUnset(AbsenceSource::class);
     ScriptedModel::swap([
-        'turn' => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Soukromý kalendář zatím nevidím.')],
+        'turn' => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-volno']])->assertExitCode(3);

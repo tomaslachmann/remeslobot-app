@@ -5,6 +5,7 @@ use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Sms\SmsChannel;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Screening\SenderScreens;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,7 @@ it('hodnoty v kódu a CHECK v databázi se shodují', function (string $constrai
     'kanál' => fn () => ['room_messages_channel_check', app(Channels::class)->names()],
     'směr' => fn () => ['room_messages_direction_check', array_column(MessageDirection::cases(), 'value')],
     'autor' => fn () => ['room_messages_author_kind_check', array_column(AuthorKind::cases(), 'value')],
+    'původ' => fn () => ['room_messages_initiated_by_check', array_column(InitiatedBy::cases(), 'value')],
 ]);
 
 it('registr kanálů odmítne dva kanály se stejným jménem', function () {

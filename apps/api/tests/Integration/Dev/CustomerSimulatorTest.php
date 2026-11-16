@@ -205,8 +205,8 @@ it('--follow ukáže odpověď Báry včetně původu a pak každou změnu její
 
     [$reply] = Outbound::outgoing($this->company, $input->room_id);
     expect($reply->status)->toBe(OutboundStatus::Sent)
-        ->and(substr_count($output, 'sms → bez jména <+420 731 000 222>  [queued · reply · šablona handoff]'))->toBe(1)
-        ->and(substr_count($output, 'sms → bez jména <+420 731 000 222>  [sent · reply · šablona handoff]'))->toBe(1)
+        ->and(substr_count($output, 'sms → bez jména <+420 731 000 222>  [queued · handoff · šablona handoff]'))->toBe(1)
+        ->and(substr_count($output, 'sms → bez jména <+420 731 000 222>  [sent · handoff · šablona handoff]'))->toBe(1)
         ->and(strpos($output, '[queued'))->toBeLessThan(strpos($output, '[sent'))
         ->and($output)->toContain(str_replace("\n", "\n    ", $reply->body))
         ->and(Outbound::sms())->toHaveCount(1);
@@ -219,7 +219,7 @@ it('vypíše šablonu i schválenou odpověď reply_customer s kontaktem kanálu
     ]));
     $sms = Rooms::sms($this->company, '+420731000111');
     $customer = ['room' => (string) $sms->roomId, 'input' => (string) $sms->messageId];
-    Outbound::queued($this->company, Outbound::send($this->company, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::queued($this->company, Outbound::send($this->company, $customer['room'], new HandoffTemplate, InitiatedBy::Handoff, $customer['input']));
     $proposal = Proposals::approval($this->company, $customer['room'], ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => ['text' => 'Přijdu ve čtvrtek v 9. <info>zelená</info>'], 'reply_to_input_id' => $customer['input'],
     ]]);
@@ -228,7 +228,7 @@ it('vypíše šablonu i schválenou odpověď reply_customer s kontaktem kanálu
 
     $output = outboundFeed($this->company);
 
-    expect($output)->toContain('sms → Jan Novák <+420 731 000 111>  [queued · reply · šablona handoff]')
+    expect($output)->toContain('sms → Jan Novák <+420 731 000 111>  [queued · handoff · šablona handoff]')
         ->and($output)->toContain("sms → Jan Novák <+420 731 000 111>  [queued · reply · reply_customer z návrhu {$proposal}]\n    Přijdu ve čtvrtek v 9. <info>zelená</info>")
         ->and($output)->not->toContain('jan@example.cz')
         ->and(strpos($output, 'šablona handoff'))->toBeLessThan(strpos($output, 'reply_customer'))

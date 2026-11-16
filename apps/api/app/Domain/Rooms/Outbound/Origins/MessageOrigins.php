@@ -40,10 +40,26 @@ final class MessageOrigins extends NamedRegistry
      */
     public function limited(): array
     {
-        return array_values(array_map(
-            fn (MessageOrigin $origin) => $origin->name(),
-            array_filter($this->all(), fn (MessageOrigin $origin) => $origin->countsTowardLimit()),
-        ));
+        return $this->namesWhere(fn (MessageOrigin $origin) => $origin->countsTowardLimit());
+    }
+
+    /**
+     * Původy, které kryjí starší zprávy zákazníka ({@see MessageOrigin::answersCustomer()}).
+     *
+     * @return list<string>
+     */
+    public function answering(): array
+    {
+        return $this->namesWhere(fn (MessageOrigin $origin) => $origin->answersCustomer());
+    }
+
+    /**
+     * @param  callable(MessageOrigin): bool  $filter
+     * @return list<string>
+     */
+    private function namesWhere(callable $filter): array
+    {
+        return array_values(array_map(fn (MessageOrigin $origin) => $origin->name(), array_filter($this->all(), $filter)));
     }
 
     protected function kind(): string

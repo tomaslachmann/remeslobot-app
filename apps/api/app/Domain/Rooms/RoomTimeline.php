@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -153,8 +154,8 @@ final readonly class RoomTimeline
 
     /**
      * Počet zpráv viditelných v historii a příchozí zprávy po poslední doručené odpovědi. Odpověď
-     * je zpráva s původem `reply` nebo `tradesman` (i diktát řemeslníka) a kryje všechny starší
-     * zprávy, ať odpovídá na kteroukoli; připomínka parťáka (`assistant`) odpovědí není.
+     * je zpráva s původem, který kryje zprávy zákazníka ({@see MessageOrigins::answering()}), a kryje
+     * všechny starší zprávy, ať odpovídá na kteroukoli; připomínka ani šablona předání odpovědí není.
      *
      * @return array{moved_count: int, unanswered_ids: list<string>}
      */
@@ -163,8 +164,7 @@ final readonly class RoomTimeline
         $count = $this->without($this->messages($roomId), OutboundStatus::retracted())->count();
         $reply = $this->messages($roomId)->where('direction', MessageDirection::Outbound)
             ->whereIn('status', self::values(OutboundStatus::reached()))
-            // TODO(#529): výčet do registru původů; šablona předání (dnes původ reply) odpovědí není.
-            ->whereIn('initiated_by', [InitiatedBy::Reply, InitiatedBy::Tradesman])
+            ->whereIn('initiated_by', app(MessageOrigins::class)->answering())
             ->orderByDesc('created_at')->orderByDesc('id')->first();
         $unanswered = $this->messages($roomId)->where('direction', MessageDirection::Inbound)
             ->where('author_kind', AuthorKind::Customer);

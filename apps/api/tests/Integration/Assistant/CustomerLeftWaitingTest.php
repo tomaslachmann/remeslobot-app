@@ -232,6 +232,17 @@ it('šablona předání v tahu karty se stáhla nebo nedošla: nepočítá se, h
         ->and(CardAnswers::notices($this->company))->toBe(['Zákazník se ode mě nedozví, že se ozveš ty: zprávu teď poslat nešlo. Napiš nebo zavolej, ať to ví.']);
 })->with([OutboundStatus::Withdrawn, OutboundStatus::Failed]);
 
+it('šablona předání z jiného tahu téže místnosti šablonu „ozve se“ nepotlačí', function () {
+    $card = waitingCustomerCard($this, ['text' => 'Vinyl stojí 400 Kč za metr.']);
+    // Včerejší tah k jiné věci skončil předáním; s kartou nemá nic společného.
+    expect(Outbound::send($this->company, $this->room, new HandoffTemplate, InitiatedBy::Reply, waitingInput($this), TurnKey::final((string) Str::uuid7()))->ok())->toBeTrue();
+
+    waitingDecide($this, $card, 'decline');
+
+    expect(array_column(willReplies($this->company), 'body'))->toBe([WILL_REPLY])
+        ->and(CardAnswers::notices($this->company))->toBe([]);
+});
+
 it('řemeslník přepnul na „mluvím jen já“ až po šabloně k odpovědi: rozhoduje, co odešlo, hranice šablonu nepustí a řemeslník se to dozví', function () {
     $card = waitingCard($this);
     Outbound::silent($this->company, (string) Outbound::roomPerson($this->company, $this->room));

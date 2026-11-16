@@ -30,6 +30,8 @@ final readonly class MonthlySpend
             ->where('company_id', $companyId)
             ->whereBetween('local_date', [(string) $first, (string) $today])
             ->groupBy('local_date')
+            // Den s nulovou útratou (třeba volání bez usage) kurz nepotřebuje: bez kurzu by jinak vyhodil chybu.
+            ->havingRaw('sum(cost_microusd) > 0')
             ->selectRaw('local_date, sum(cost_microusd) as cost_microusd')
             ->pluck('cost_microusd', 'local_date')
             ->all();

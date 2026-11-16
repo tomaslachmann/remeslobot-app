@@ -130,6 +130,13 @@ it('bez kurzu je firma nad měkkým stropem a provozovatel dostane alarm', funct
     'útrata nad tvrdým stropem' => [1000 * MICRO_USD_PER_CROWN],
 ]);
 
+it('den s nulovou útratou kurz nepotřebuje', function () {
+    DB::connection(Connections::OWNER)->table('usd_exchange_rates')->delete();
+    spent($this->company, '2026-11-20', 0);
+
+    expect(capState($this->company))->toBe(SpendingCapState::Below);
+});
+
 function capCueFor(Company $company): AssistantCue
 {
     $id = CompanyActions::run($company, new RecordCue('room', (string) Str::uuid7(), CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())))->data['cue_id'];

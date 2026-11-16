@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\Spending;
 
 use App\Support\Logging\SafeLog;
+use App\Support\Time\LocalDate;
 use Throwable;
 
 /**
@@ -20,6 +21,23 @@ final class SpendAlarms
             'company_id' => $companyId,
             'model' => $model,
             'purpose' => mb_substr($purpose, 0, 64),
+        ]);
+    }
+
+    /** Útratu nejde převést na koruny: žádný kurz ČNB do toho dne (#1117). Stropy útraty bez něj nefungují. */
+    public static function exchangeRateMissing(LocalDate $day): void
+    {
+        SafeLog::critical('Chybí kurz USD z ČNB: útratu nejde převést na koruny, stáhni kurz přes `php artisan ai:fetch-usd-rate`.', [
+            'day' => (string) $day,
+        ]);
+    }
+
+    /** Denní kurz se nestáhl; převod útraty do té doby bere poslední známý (#1117). */
+    public static function exchangeRateNotFetched(LocalDate $day, Throwable $e): void
+    {
+        SafeLog::critical('Kurz USD z ČNB se nestáhl, převod útraty bere poslední známý kurz.', [
+            'day' => (string) $day,
+            'failure' => $e::class,
         ]);
     }
 

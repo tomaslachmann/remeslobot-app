@@ -253,19 +253,15 @@ it('poslední pojistka u tahu watcher: tah skončí failed bez předání', func
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('rozpracovaný tah jiného režimu job nepřevezme: pošle job jeho režimu do jeho fronty a sám počká', function (AssistantMode $running, AssistantMode $job, string $queue) {
+it('rozpracovaný tah jiného režimu, o který se stará jeho job, job nepřevezme ani nic nepošle: jen počká', function (AssistantMode $running, AssistantMode $job) {
     [$a, $room] = roomWithCue();
     $journal = app(TurnJournal::class);
     $event = $running === AssistantMode::Watcher;
     $orphan = $journal->start($a->id, $running, 'room', $room, null, $event ? null : (string) Str::uuid7(), 'test-1', $event ? CueStart::TRIGGER : TurnJournal::MESSAGE);
     $model = FakeModel::swap([]);
-
-    workerRuns(new RunAssistantTurn($a->id, 'room', $room, $job))->assertReleased(SubjectLock::WAIT);
-
-    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $pushed) => [$pushed->subjectId, $pushed->mode, $pushed->queue] === [$room, $running, $queue]);
     $pushed = Queue::pushed(RunAssistantTurn::class)->count();
 
-    // Job jeho režimu pošle jen jednou za život jobu; další návraty jen čekají.
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, $job))->assertReleased(SubjectLock::WAIT);
     workerRuns(new RunAssistantTurn($a->id, 'room', $room, $job), attempt: 2)->assertReleased(SubjectLock::WAIT);
 
     expect(Queue::pushed(RunAssistantTurn::class)->count())->toBe($pushed)
@@ -273,8 +269,8 @@ it('rozpracovaný tah jiného režimu job nepřevezme: pošle job jeho režimu d
         ->and([Turns::all($a)[0]->id, Turns::all($a)[0]->attempts, Turns::all($a)[0]->state])->toBe([$orphan?->id, 0, 'running'])
         ->and($model->prompts())->toBe([]);
 })->with([
-    'job watcher, běží tah customer' => [AssistantMode::Customer, AssistantMode::Watcher, 'assistant'],
-    'job customer, běží tah watcher' => [AssistantMode::Watcher, AssistantMode::Customer, 'watcher'],
+    'job watcher, běží tah customer' => [AssistantMode::Customer, AssistantMode::Watcher],
+    'job customer, běží tah watcher' => [AssistantMode::Watcher, AssistantMode::Customer],
 ]);
 
 it('tah jiného režimu, o který se jeho job déle nestará, job převezme jako dřív: odpověď nečeká na worker Hlídače', function () {
@@ -298,9 +294,13 @@ it('job watcher nepřevezme tah customer, který čeká v backoffu po chybě mod
     $model = FakeModel::swap([fn () => throw new RuntimeException('model spadl')]);
     expect(fn () => workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer)))->toThrow(TurnFailed::class);
 
+    $pushed = Queue::pushed(RunAssistantTurn::class)->count();
+
     workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher))->assertReleased(SubjectLock::WAIT);
 
-    expect(Turns::all($a))->toHaveCount(1)
+    // Žádný nový job: job `customer` v backoffu existuje a tah vezme sám; pokus se nespotřebuje.
+    expect(Queue::pushed(RunAssistantTurn::class)->count())->toBe($pushed)
+        ->and(Turns::all($a))->toHaveCount(1)
         ->and([Turns::all($a)[0]->mode, Turns::all($a)[0]->state, Turns::all($a)[0]->attempts])->toBe(['customer', 'running', 1])
         ->and($model->prompts())->toHaveCount(1)
         ->and(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending);

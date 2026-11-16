@@ -31,9 +31,10 @@ use Throwable;
  * další kolo řetězu).
  *
  * Rozpracovaný tah jiného režimu, o který se stará jeho job ({@see AssistantTurns::foreignRunning()}),
- * job nepřebírá, ať doběhne ve frontě svého režimu s jejím timeoutem a backoffem (#1093): jednou
- * za život jobu pošle job jeho režimu a sám se vrací do fronty jako při obsazeném zámku. Tah, jehož
- * job se déle nevrátil, převezme jako dřív, ať odpověď zákazníkovi nezávisí na workeru Hlídače.
+ * job nepřebírá ani nic neposílá, ať doběhne ve frontě svého režimu s jejím timeoutem a backoffem
+ * (#1093): job toho režimu už existuje a vezme ho sám, tenhle se jen vrací do fronty jako při
+ * obsazeném zámku. Tah, jehož job se déle nevrátil, převezme jako dřív, ať odpověď zákazníkovi
+ * nezávisí na workeru Hlídače.
  */
 #[MaxExceptions(3)]
 final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
@@ -71,12 +72,7 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
 
     public function handle(AssistantTurns $turns): void
     {
-        $foreign = $turns->foreignRunning($this->companyId, $this->subjectType, $this->subjectId, $this->mode);
-
-        if ($foreign !== null) {
-            if ($this->attempts() === 1) {
-                dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $foreign));
-            }
+        if ($turns->foreignRunning($this->companyId, $this->subjectType, $this->subjectId, $this->mode) !== null) {
             $this->release(SubjectLock::WAIT);
 
             return;

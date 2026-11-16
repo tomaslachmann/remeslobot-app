@@ -128,14 +128,14 @@ final class Outbound
     }
 
     /**
-     * Odchozí zprávy místnosti od nejstarší.
+     * Odchozí zprávy místnosti od nejstarší; při zastavených hodinách databáze mají stejné `created_at`, rozhodne `id` jako v `RoomTimeline` (#756 A5).
      *
      * @return list<RoomMessage>
      */
     public static function outgoing(Company $company, string $roomId): array
     {
         return CompanyContext::run($company->id, fn () => array_values(RoomMessage::query()
-            ->where('room_id', $roomId)->where('direction', 'outbound')->orderBy('created_at')->get()->all()));
+            ->where('room_id', $roomId)->where('direction', 'outbound')->orderBy('created_at')->orderBy('id')->get()->all()));
     }
 
     /** Šablona `$template` vykreslená registrem, stejnou cestou jako v aplikaci. */

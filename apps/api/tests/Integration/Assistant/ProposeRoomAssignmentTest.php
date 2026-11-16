@@ -1,13 +1,16 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\RoomAssignmentMatch;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
@@ -220,7 +223,8 @@ it('shoda i neshoda skončí pro neznámého stejně: stejný výsledek volání
     'skrytá SMS, nikdo' => ['sms', false, ['Dobrý den, jsem Bára, AI asistentka řemeslníka. '.ReplyTurns::HANDOFF_TEXT]],
 ]);
 
-it('člověk s otevřenou zakázkou je v nabídce i za stovkou novějších lidí bez jména (relace výlohy)', function () {
+it('člověk s otevřenou zakázkou i člověk se jménem jsou v nabídce i za stovkou novějších lidí bez jména (relace výlohy)', function () {
+    $svoboda = People::create($this->company, 'Karel Svoboda', '+420602111222');
     foreach (range(1, RoomAssignmentMatch::MAX_CANDIDATES) as $i) {
         People::create($this->company, null, sprintf('+42073100%04d', $i));
     }
@@ -229,7 +233,10 @@ it('člověk s otevřenou zakázkou je v nabídce i za stovkou novějších lid�
     [$match] = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === RoomAssignmentMatch::PURPOSE));
 
     expect(json_decode(ReplyTurns::firstMessage($match), true, flags: JSON_THROW_ON_ERROR)['people'])
-        ->toBe([['id' => $this->novakova, 'name' => 'Jana Nováková', 'open_jobs' => [['title' => 'Rekonstrukce koupelny', 'address' => 'Lipová 12, Brno']]]]);
+        ->toBe([
+            ['id' => $this->novakova, 'name' => 'Jana Nováková', 'open_jobs' => [['title' => 'Rekonstrukce koupelny', 'address' => 'Lipová 12, Brno']]],
+            ['id' => $svoboda, 'name' => 'Karel Svoboda', 'open_jobs' => []],
+        ]);
 });
 
 it('karta po ručním přiřazení místnost nepřeřadí: schválení skončí neprovedeno a místnost zůstane u ručně přiřazeného', function () {
@@ -257,4 +264,18 @@ it('kontrola stranou je levné volání stranou: v aplikaci off a low, v evalu p
 
     expect(array_map(fn (Prompt $prompt) => [$prompt->thinking, $prompt->effort], $model->prompts()))
         ->toBe([[Thinking::Off, Effort::Low], [Thinking::Adaptive, Effort::Medium]]);
+});
+
+it('obnovené volání po pádu vrátí týž výsledek, druhou kartu nezaloží a kontrolu stranou znovu nezaplatí', function () {
+    proposeTurn($this->company, $this->room, $this->novakova);
+    $turn = Turns::first($this->company);
+    $key = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('id', assignmentCards($this->company)[0]['id'])->value('idempotency_key'));
+    $model = FakeModel::swap([]);
+
+    $outcome = app(ProposeRoomAssignmentTool::class)->run(new ToolCall('call_propose', ProposeRoomAssignmentTool::NAME, json_encode(['clues' => 'píše o koupelně v Lipové'], JSON_THROW_ON_ERROR)), new ToolRun($turn, $key, Actor::assistant($this->company->id)));
+
+    expect([$outcome->text, $outcome->isError])->toBe([ProposeRoomAssignmentTool::HANDED_OVER, false])
+        ->and($outcome->proposalId)->toBe(assignmentCards($this->company)[0]['id'])
+        ->and(assignmentCards($this->company))->toHaveCount(1)
+        ->and($model->prompts())->toBe([]);
 });

@@ -13,7 +13,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\MissedBriefing\MissedBriefingGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\NoSpendingCap;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\CompanySpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
@@ -34,7 +34,7 @@ final class WatcherServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(SpendingCap::class, NoSpendingCap::class);
+        $this->app->bind(SpendingCap::class, CompanySpendingCap::class);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);

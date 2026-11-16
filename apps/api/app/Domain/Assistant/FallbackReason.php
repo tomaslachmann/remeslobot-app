@@ -28,4 +28,8 @@ enum FallbackReason: string
     case InputsGone = 'inputs_gone';
     /** Tah ani nezačal: job vypršel ve frontě dřív, než tah založil; vstupy dostane řemeslník bez volání modelu. */
     case NotStarted = 'not_started';
+    /** Zákazník došel na denní strop tahů (K10, #235): první jeho tah nad stropem bez modelu, zákazník dostane šablonu předání. */
+    case DailyTurnCap = 'daily_turn_cap';
+    /** Další tah zákazníka nad denním stropem téhož dne (#235): bez modelu a bez zprávy zákazníkovi. */
+    case OverDailyTurnCap = 'over_daily_turn_cap';
 }

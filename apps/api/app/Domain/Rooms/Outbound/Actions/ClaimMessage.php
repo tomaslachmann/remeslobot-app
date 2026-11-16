@@ -132,7 +132,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($stopped !== null) {
             return $this->withdraw($context, $message, ...$stopped, localDate: $today);
         }
-        // TODO(#235): obecný kód důvodu, který souhlas promíjí, místo sloupce pro každý strop.
+        // TODO(#1128): obecný kód důvodu, který souhlas promíjí, místo sloupce pro každý strop.
         if (! $message->initiated_limit_override && app(InitiatedLimit::class)->reached($message, $today)) {
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }

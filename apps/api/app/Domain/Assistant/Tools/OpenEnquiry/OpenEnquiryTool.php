@@ -32,7 +32,8 @@ use App\Support\Tenancy\CompanyContext;
  * Obnovené volání (stejný klíč) poptávku ani zprávu nezaloží podruhé. Název pochází od zákazníka přes
  * model, proto do zakázky i do zprávy jde jen na jednom řádku bez řídicích znaků.
  *
- * TODO(#235): strop poptávek od zákazníka; nástroj dnes založí tolik poptávek, kolik model zavolá.
+ * Strop poptávek od zákazníka (3 za den, #235) hlídá akce {@see OpenEnquiry}: nad stropem poptávku nezaloží
+ * a model dostane v chybě, ať věc předá řemeslníkovi.
  * TODO(#245): zprávu o nové poptávce telefon zatím nedostane jako oznámení.
  */
 final readonly class OpenEnquiryTool implements OpensEnquiry

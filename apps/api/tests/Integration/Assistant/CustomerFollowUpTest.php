@@ -16,6 +16,7 @@ use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -35,6 +36,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -430,4 +432,27 @@ it('stažená odpověď navazujícího tahu původní tah znovu neotevře', func
     app(TurnCursor::class)->reopen($company->id, AssistantMode::Customer, 'room', $room, [$turns[0]->last_input_id]);
 
     expect(array_filter(array_column(Turns::all($company), 'reopened_at')))->toBe([]);
+});
+
+// Denní strop tahů (#235, review #1127 L4): navazující tah se slovy řemeslníka strop nezastaví, i když na něm zákazník je.
+it('po stropu tahů zákazníka navazující tah s odpovědí řemeslníka model zavolá a odpověď odejde', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    $answered = CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->orderByDesc('created_at')->orderByDesc('id')->value('id'));
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert(array_map(fn () => [
+        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'mode' => 'customer', 'subject_type' => 'room', 'subject_id' => $room,
+        'trigger' => 'message', 'last_input_id' => $answered, 'agent_version' => 'test-1', 'state' => 'done',
+    ], range(1, DailyTurnCap::PER_DAY)));
+    Rooms::sms($company, '+420602111222', FollowUpTurns::ASKED);
+    $capped = FakeModel::swap([]);
+    Turns::run($company, $room);
+    $handoff = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('subject_id', $room)->where('type', 'question')->value('id'));
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník si to projde a ozve se vám.'), ReplyTurns::checkPasses()]);
+
+    expect($capped->prompts())->toBe([])
+        ->and($model->prompts())->not->toBe([])
+        ->and(Turns::handoffs($company)[0]['payload']['reason'])->toBe('daily_turn_cap')
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník si to projde a ozve se vám.']);
 });

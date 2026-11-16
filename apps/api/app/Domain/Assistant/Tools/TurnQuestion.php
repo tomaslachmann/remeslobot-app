@@ -135,7 +135,7 @@ final readonly class TurnQuestion
      * Co tah řemeslníkovi doopravdy položil, jako fakta pro kontrolu odpovědi (rozhodnutí manažera
      * k #626), se stejným kritériem jako {@see askedIn()}: poznámka zákazníka předání nenahrazuje, takže
      * sem její věta nepatří. Všechno v podobě, jakou smí tah znát ({@see PendingQuestions::view()}), bez
-     * možností: ty by v kontrole mohly podepřít cenu nebo termín. Krok nese jen druh odkazu, proto
+     * příznaku `replaceable` a bez možností: ty by v kontrole mohly podepřít cenu nebo termín. Krok nese jen druh odkazu, proto
      * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
      * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
      *
@@ -152,7 +152,8 @@ final readonly class TurnQuestion
             $asked = [...$asked, ...($waiting === [] ? [[]] : $waiting)];
         }
 
-        return $asked;
+        // Příznak nahrazení je pokyn pro tah (#221), kontrole odpovědi nic nedokládá.
+        return array_map(fn (array $question) => array_diff_key($question, ['replaceable' => true]), $asked);
     }
 
     /**

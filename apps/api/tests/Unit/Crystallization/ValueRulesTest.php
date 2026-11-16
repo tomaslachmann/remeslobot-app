@@ -112,7 +112,7 @@ test('čas termínu v minulosti je nejasný; minulost se počítá v pásmu firm
 
 test('otázka na čas v minulosti říká den i čas česky', function () {
     expect(afterWindow('appointment', 'time', timeValue('2026-11-02', '14:00'))->question?->text)
-        ->toBe('Pondělí 2. 11. v 14:00 je už pryč. Na kdy to mám dát?');
+        ->toBe('Pondělí 2. 11. ve 14:00 je už pryč. Na kdy to mám dát?');
 });
 
 test('den bez času od dneška dál je kandidát, v začátku i konci', function (string $slot, string $day) {

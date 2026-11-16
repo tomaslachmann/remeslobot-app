@@ -7,6 +7,8 @@ use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Skips\TurnSkip;
+use App\Domain\Assistant\Skips\TurnSkips;
 use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -50,12 +52,15 @@ final readonly class AssistantTurns
         private TurnLoop $loop,
         private TurnHandoff $handoff,
         private QueueWorkers $workers,
+        private TurnSkips $skips,
     ) {}
 
     /**
      * Dokončí rozpracovaný tah subjektu (nad stropem převzetí ho ukončí zálohou), nebo začne nový
      * tah v režimu `$mode` startem režimu. Tah, který po zabrání vstupů nemá nad čím pracovat
-     * ({@see TurnStart::take()}), skončí bez modelu. Vrátí, jestli na další tah čekají vstupy.
+     * ({@see TurnStart::take()}), skončí bez modelu; tah, kterému pojistka model nedovolí ({@see TurnSkip},
+     * třeba denní strop tahů na zákazníka), skončí bez modelu zálohou s jejím důvodem. Vrátí, jestli na další
+     * tah čekají vstupy.
      * Selhání tahu vyhodí jako {@see TurnFailed} s ID tahu a pokusem.
      */
     public function run(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
@@ -71,10 +76,12 @@ final readonly class AssistantTurns
             try {
                 if ($attempt > self::MAX_ATTEMPTS) {
                     $this->end($turn, $attempt, FallbackReason::ResumeLimit, fn () => $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit));
-                } elseif ($this->take($turn)) {
-                    $this->loop->run($turn, $subject);
-                } else {
+                } elseif (! $this->take($turn)) {
                     $this->journal->finish($turn, TurnState::Done);
+                } elseif (($skip = $this->skips->reason($turn)) !== null) {
+                    $this->loop->abandon($turn, $subject, $skip);
+                } else {
+                    $this->loop->run($turn, $subject);
                 }
             } catch (Throwable $e) {
                 throw new TurnFailed($turn->id, $attempt, $e);

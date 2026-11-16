@@ -20,6 +20,7 @@ use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Starts\TurnStart;
+use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
 use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\SubjectLock;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -45,7 +46,7 @@ use Tests\Support\Rooms\RecordingOutbound;
 /*
  * Myslící tah z podnětů (#1093), šev 3 s fake modelem: tah `watcher` začne z čekajících podnětů
  * subjektu, nejdřív se založí tah, pak se zaberou podněty. Řádky tabulky #224 o zámku subjektu
- * a stropu tahů na zákazníka; řádky slučování z #223 se skutečným tahem jsou v `CueMergingTest`.
+ * a denním stropu tahů na zákazníka (#235); řádky slučování z #223 se skutečným tahem jsou v `CueMergingTest`.
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -214,17 +215,25 @@ it('tah watcher nad subjektem, nad kterým běží tah customer: čeká na záme
         ->and(Turns::inputsOf($model->prompts()[2]))->toContain('"source":"cue"');
 });
 
-it('tah watcher a strop 40 tahů na zákazníka: nepočítá se', function () {
-    // TODO(#235): denní strop tahů na zákazníka ještě není; tenhle test hlídá, že ho myšlení nespotřebuje ani nezastaví.
+it('tah watcher a denní strop tahů na zákazníka: myšlení se do stropu nepočítá a strop ho nezastaví', function () {
+    // Strop počítá den firmy podle hodin databáze, kterými se zapisují tahy; bez posunu času testu.
+    $this->travelBack();
     [$a, $room] = roomWithCue();
-    foreach (range(1, 40) as $ignored) {
+    foreach (range(1, DailyTurnCap::PER_DAY - 1) as $ignored) {
         Turns::finished($a, AssistantMode::Customer, $room);
     }
-    $model = FakeModel::swap([Reply::withText('Nic nového.')]);
+    $model = FakeModel::swap([Reply::withText('Nic nového.'), Reply::withText('Pořád nic.')]);
 
     expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
-        ->and($model->prompts())->toHaveCount(1)
-        ->and(array_count_values(array_column(Turns::all($a), 'mode')))->toBe(['customer' => 40, 'watcher' => 1]);
+        ->and(app(DailyTurnCap::class)->reached($a->id, $room))->toBeFalse();
+
+    Turns::finished($a, AssistantMode::Customer, $room);
+    CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) now()->toDateString()));
+
+    expect(app(DailyTurnCap::class)->reached($a->id, $room))->toBeTrue()
+        ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
+        ->and($model->prompts())->toHaveCount(2)
+        ->and(array_column(Turns::all($a), 'error'))->not->toContain('daily_turn_cap');
 });
 
 it('tah watcher skončí zálohou: řemeslník nedostane předání, zákazník nic a zapíše se mlčení no_decision', function (FallbackReason $reason) {

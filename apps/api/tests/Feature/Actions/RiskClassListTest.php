@@ -65,6 +65,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
+        // Přepínač úsporného režimu (#1118): přepíná systém, parťák ho jen navrhne, zákazník nikdy.
+        'App\Domain\Company\Actions\SwitchReducedMode' => $always,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
         // Přemýšlení k bloku (#760): stejně jako záznam, strana zákazníka do rozhovoru nesahá.

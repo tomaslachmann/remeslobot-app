@@ -8,7 +8,6 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
-use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\Events\ReducedModeSwitched;
@@ -24,11 +23,14 @@ use Carbon\CarbonImmutable;
  * jiný důvod nepřepíše, jinak by se firma po konci zkušebního období začátkem měsíce sama vrátila.
  * Stav před ním zůstává ten původní.
  *
+ * Přepíná ho systém (tvrdý strop #1120, předplatné #316 a #320); parťák ho za uživatele jen navrhne
+ * a strana zákazníka ho nepřepne nikdy ({@see AlwaysConfirm}).
+ *
  * Výstup vrátí uložený stav, jen když firma je v úsporném režimu s daným důvodem (a když je dán
  * okamžik, s důvodem platným od něj): mezitím změněný důvod výstup nechá být. Akce bez změny nic
  * nezapíše a vrátí `switched: false`.
  */
-final readonly class SwitchReducedMode implements Action, AlwaysConfirm, ConcernsNoCustomer, CustomerNever
+final readonly class SwitchReducedMode implements Action, AlwaysConfirm, ConcernsNoCustomer
 {
     private function __construct(
         public string $reason,

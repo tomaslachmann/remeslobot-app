@@ -113,7 +113,7 @@ final class Turns
     }
 
     /**
-     * @return list<object{id: string, mode: string, state: string, after_input_id: string|null, last_input_id: string, error: string|null, agent_version: string, model: string|null, attempts: int}>
+     * @return list<object{id: string, mode: string, state: string, after_input_id: string|null, last_input_id: string|null, error: string|null, agent_version: string, model: string|null, attempts: int}>
      */
     public static function all(Company $company): array
     {

@@ -3,7 +3,9 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RecoverAssistantTurn;
@@ -122,4 +124,19 @@ it('vstup ze zpráv přečte jen tah, který ho má; u tahu z podnětů je to ch
 
     expect($message?->lastInput())->toBe($last)
         ->and(fn () => $cues?->lastInput())->toThrow(LogicException::class, 'nebere vstupy ze zpráv');
+});
+
+it('skončený tah z podnětů kurzor zpráv nevrátí na začátek: nezodpovězené jsou dál jen zprávy po posledním tahu ze zpráv', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $room = (string) $first->roomId;
+    $journal = app(TurnJournal::class);
+    $answered = $journal->start($a->id, AssistantMode::Customer, 'room', $room, null, (string) $first->messageId, 'test-1');
+    $journal->finish($answered ?? throw new LogicException('Tah nevznikl.'), TurnState::Done);
+    $second = Rooms::sms($a, '+420777123456', 'A ještě kohoutek.');
+    $cues = $journal->start($a->id, AssistantMode::Customer, 'room', $room, null, null, 'test-1', 'event');
+    $journal->finish($cues ?? throw new LogicException('Tah nevznikl.'), TurnState::Done);
+
+    expect(app(AssistantTurns::class)->unansweredRange($a->id, 'room', $room, AssistantMode::Customer))
+        ->toBe(['after_input_id' => $first->messageId, 'last_input_id' => $second->messageId]);
 });

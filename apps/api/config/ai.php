@@ -68,6 +68,15 @@ return [
             'connect_timeout' => (int) env('AI_CNB_CONNECT_TIMEOUT', 5),
             'timeout' => (int) env('AI_CNB_TIMEOUT', 15),
         ],
+        // Pásmo věrohodnosti kurzu v korunách za USD (návrh §1.6 počítá s 21,8–23,5). Uložený kurz
+        // aplikace už nezmění, proto se kurz mimo pásmo neuloží a jde do alarmu.
+        'crowns_per_usd' => [
+            'min' => (int) env('AI_USD_RATE_MIN_CROWNS', 10),
+            'max' => (int) env('AI_USD_RATE_MAX_CROWNS', 60),
+        ],
+        // Lístek starší o víc dní, než kolik je tady, se neuloží: ČNB vrací poslední lístek před
+        // dotazovaným dnem a nejdelší pauza (Vánoce) je pár dní.
+        'max_age_days' => (int) env('AI_USD_RATE_MAX_AGE_DAYS', 7),
     ],
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;

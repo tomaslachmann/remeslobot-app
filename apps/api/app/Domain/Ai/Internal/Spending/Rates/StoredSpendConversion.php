@@ -12,7 +12,7 @@ final readonly class StoredSpendConversion implements SpendConversion
 {
     public function __construct(private UsdRates $rates) {}
 
-    public function halers(int $microUsd, LocalDate $day): int
+    public function hellers(int $microUsd, LocalDate $day): int
     {
         $rate = $this->rates->effectiveOn($day);
         if ($rate === null) {
@@ -21,6 +21,6 @@ final readonly class StoredSpendConversion implements SpendConversion
             throw ExchangeRateMissing::on($day);
         }
 
-        return $rate->halers($microUsd);
+        return $rate->hellers($microUsd);
     }
 }

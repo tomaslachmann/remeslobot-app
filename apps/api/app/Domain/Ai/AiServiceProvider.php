@@ -60,8 +60,11 @@ final class AiServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // Každou hodinu: záznam zmizí nejvýš hodinu po konci retence (ADR 0040).
             $schedule->command('model:prune', ['--model' => [ModelCall::class]])->hourlyAt(10);
-            // Jednou denně po vyhlášení lístku ČNB (pracovní dny po 14:30 pražského času, #1117).
-            $schedule->command(FetchUsdRateCommand::class)->dailyAt('14:45')->timezone(FetchUsdRateCommand::TIMEZONE)->onOneServer()->withoutOverlapping(10);
+            // Po vyhlášení lístku ČNB (pracovní dny po 14:30 pražského času, #1117) a ještě jednou
+            // později pro zpožděný lístek; druhé stažení téhož lístku nic nezdvojí.
+            foreach (['14:45', '16:30'] as $time) {
+                $schedule->command(FetchUsdRateCommand::class)->dailyAt($time)->timezone(FetchUsdRateCommand::TIMEZONE)->onOneServer()->withoutOverlapping(10);
+            }
         });
 
         if ($this->app->runningInConsole()) {

@@ -9,7 +9,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Tests\Support\Assistant\WatcherJobsQueue;
+use Tests\Support\Assistant\WatcherJobsDeferred;
 use Tests\Support\Database\ParallelDatabase;
 
 abstract class TestCase extends BaseTestCase
@@ -46,9 +46,9 @@ abstract class TestCase extends BaseTestCase
         // Vazba, ne instance: `FixedTurnOrigins::allow` zapomíná sdílené instance tříd z `App\`.
         $this->app->bind(Quarantine::class, FixedQuarantine::class);
 
-        // Joby myšlení (`watcher`) se v testech jen zapíšou, jako na databázové frontě, kde je vezme
-        // až worker: na `sync` by tah běžel uvnitř akce, která ho poslala ({@see WatcherJobsQueue}).
-        WatcherJobsQueue::install();
+        // Joby myšlení (`watcher`) z fronty v testech nic neudělají: na `sync` by tah běžel uvnitř
+        // akce, která job poslala, na databázové frontě ho vezme až worker ({@see WatcherJobsDeferred}).
+        WatcherJobsDeferred::install();
 
         // Spojení skončené aplikace se jinak zavřou až úklidem paměti a sada by vyčerpala
         // `max_connections` (každý test otevírá až čtyři spojení, ADR 0035).

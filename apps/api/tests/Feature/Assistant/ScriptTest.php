@@ -76,7 +76,7 @@ it('zákazník chce vinyl: scénář nese potvrzenou sazbu od 350 Kč/m² s ID',
         ->and($script->promptText())->toContain($id, 'od 350 Kč/m²')->not->toContain($foreign, 'Jiná pokládka')
         ->and($script->topic('company_profile')?->content)->toBe(['company_name' => 'Hájek podlahy', 'vat_payer' => false])
         ->and($script->topic('work_intake')?->content['questions'])->toHaveCount(3)
-        ->and($script->template('appointment_reminder')?->content)->toBe(['requires' => 'appointment_id']);
+        ->and($script->template('confirm_reminder')?->content)->toBe(['requires' => 'appointment_id']);
 });
 
 it('zákazník uvede plochu: orientační rozpětí z potvrzené pokládky, dolů a +30 %, bez materiálu', function (string $quantity, string $estimate) {

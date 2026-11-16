@@ -19,7 +19,8 @@ final readonly class TurnCursor
     /**
      * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
      * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:
-     * vstupy jiného režimu (jiné kanály) nepřeskočí.
+     * vstupy jiného režimu (jiné kanály) nepřeskočí. Tah, který vstupy ze zpráv nebere (z podnětů,
+     * bez `last_input_id`), kurzor zpráv nemá a nepočítá se.
      */
     public function answeredUntil(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?string
     {
@@ -28,6 +29,7 @@ final readonly class TurnCursor
             ->where('state', '<>', TurnState::Running)
             ->whereNotIn('trigger', $this->sources->followingUp())
             ->whereNull('reopened_at')
+            ->whereNotNull('last_input_id')
             ->orderByDesc('created_at')->orderByDesc('id')
             ->first()?->last_input_id);
     }

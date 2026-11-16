@@ -85,9 +85,10 @@ final class TurnJournal
 
     /**
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
-     * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.
+     * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát. Bez
+     * `$lastInputId` jen tah, který vstupy ze zpráv nebere (podnět `event`, CHECK `assistant_turns_last_input_check`).
      */
-    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion, string $trigger = self::MESSAGE): ?AssistantTurn
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, ?string $lastInputId, string $agentVersion, string $trigger = self::MESSAGE): ?AssistantTurn
     {
         try {
             return $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)->create([

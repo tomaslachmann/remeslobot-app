@@ -13,7 +13,8 @@ use Carbon\CarbonImmutable;
 /**
  * Šablona připomínky termínu, který čeká na zákazníka (CONTEXT: Šablona zprávy): pevný text
  * z kódu, čas termínu z tvrzení {@see AppointmentTime} česky v pásmu firmy ({@see SpokenTime},
- * „úterý 10. 11. v 10:00“).
+ * „úterý 10. 11. v 10:00“). Je to `confirm_reminder` z #230 a #231 (dřív `appointment_reminder`):
+ * stejná připomínka, kterou po #231 pošle myslící tah místo dočasného konzumenta.
  *
  * Smí odejít i o víkendu v běžných denních hodinách (rozhodnutí zakladatele 3. 11. 2026: „podle
  * mě v normalnich hodinach o vikendu poslat pripominku je ok“) a platí do lhůty na potvrzení:
@@ -22,7 +23,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ReminderTemplate extends MessageTemplate
 {
-    public const string NAME = 'appointment_reminder';
+    public const string NAME = 'confirm_reminder';
 
     public function name(): string
     {

@@ -126,6 +126,17 @@ final readonly class HandoffContent extends QuestionContentModule
         return null;
     }
 
+    /**
+     * Předání, které Bára dala sama tvrzením `handoff` (nese `topic_kind`, #629), nahradí upřesnění
+     * zákazníka jako textová otázka: řemeslník uvidí upřesněné znění místo starého, stejně jako
+     * u `ask_tradesman` (zakladatel 16. 11. 2026, #221: „Ano, jako textová otázka (Recommended)“).
+     * Záloha tahu téma nemá a nese čekající nástroje, co se mělo stát; ta stojí dál vedle nové otázky.
+     */
+    public function supersedable(array $payload): bool
+    {
+        return array_key_exists('topic_kind', $payload);
+    }
+
     /** Bára pozná odpověď v rozhovoru a předání sama zavře (zakladatel 7. 11. 2026, #616). */
     public function closesInConversation(): bool
     {

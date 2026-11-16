@@ -59,7 +59,7 @@ final readonly class TurnQuestion
 
         $predecessor = strtolower($replaces);
         if (CompanyContext::run($run->turn->companyId, fn () => $this->pending->refusesReplacing($run->turn, $subject, $predecessor))) {
-            return ToolOutcome::error('Tuhle otázku nahradit nejde, čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
+            return ToolOutcome::error('Tuhle otázku nahradit nejde (nemá replaceable), čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
         }
 
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));

@@ -15,9 +15,10 @@ use Illuminate\Support\Str;
 /**
  * Čekající otázky řemeslníkovi k subjektu, jak je smí znát tah (čte v kontextu firmy volajícího).
  * Co model má, to může prozradit i přes zákaz, a zákazník je cizí člověk, proto kontext nese jen
- * `id` a čas (zakladatel 7. 11. 2026: „Text jen z tahů zákazníka“). Text dostane jen otázka, kterou
- * položil tah téhož režimu a kterou jde nahradit: je to věta parťáka k tomuto rozhovoru. Bez záznamu
- * tahu text není (fail-closed). Možnosti ani druh obsahu se neposílají, druh prozrazuje pravidla firmy.
+ * `id` a čas (zakladatel 7. 11. 2026: „Text jen z tahů zákazníka“). Otázka, kterou položil tah téhož
+ * režimu a kterou jde nahradit, má navíc `replaceable` a svůj text, když nějaký má: je to věta parťáka
+ * k tomuto rozhovoru. Předání z tvrzení `handoff` text nemá, nahradit ho ale jde (#221). Bez záznamu
+ * tahu nic z toho není (fail-closed). Možnosti ani druh obsahu se neposílají, druh prozrazuje pravidla firmy.
  *
  * Člověk ví, na co se už ptal, i když řemeslník mezitím místnost přiřadil (#619): čte se i ze spojených
  * subjektů. Text navíc jen z tahu nad některým z nich, ať po vrácení přiřazení nejde do cizího rozhovoru.
@@ -29,7 +30,7 @@ final readonly class PendingQuestions
         private QuestionType $questions,
     ) {}
 
-    /** @return list<array{id: string, created_at: string, text?: string}> */
+    /** @return list<array{id: string, created_at: string, text?: string, replaceable?: true}> */
     public function of(AssistantTurn $turn, SubjectRef $subject): array
     {
         return $this->view($turn, $this->pending($subject));
@@ -38,7 +39,7 @@ final readonly class PendingQuestions
     /**
      * Čekající otázky s druhem obsahu `$kind`, ve stejné podobě jako {@see of()}: druh se nevrací.
      *
-     * @return list<array{id: string, created_at: string, text?: string}>
+     * @return list<array{id: string, created_at: string, text?: string, replaceable?: true}>
      */
     public function ofKind(AssistantTurn $turn, SubjectRef $subject, string $kind): array
     {
@@ -68,7 +69,7 @@ final readonly class PendingQuestions
         $questions = $this->pending($subject);
         $listed = array_filter($questions, fn (Proposal $question) => $question->id === $id) !== [];
 
-        return $listed && ! isset($this->readable($turn, $questions)[$id]);
+        return $listed && ! array_key_exists($id, $this->replaceable($turn, $questions));
     }
 
     /**
@@ -86,24 +87,25 @@ final readonly class PendingQuestions
     }
 
     /**
-     * Otázky v jediné podobě, jakou smí tah znát: `id`, čas s posunem pásma firmy ({@see TurnClock}, #663)
-     * a text, když ho smí číst. Bez možností a druhu.
+     * Otázky v jediné podobě, jakou smí tah znát: `id`, čas s posunem pásma firmy ({@see TurnClock}, #663),
+     * u otázky, kterou smí nahradit, `replaceable` a text, když nějaký má. Bez možností a druhu.
      *
      * @param  list<Proposal>  $questions
-     * @return list<array{id: string, created_at: string, text?: string}>
+     * @return list<array{id: string, created_at: string, text?: string, replaceable?: true}>
      */
     public function view(AssistantTurn $turn, array $questions): array
     {
         if ($questions === []) {
             return [];
         }
-        $readable = $this->readable($turn, $questions);
+        $replaceable = $this->replaceable($turn, $questions);
         $timezone = TurnClock::timezone();
 
         return array_map(fn (Proposal $question) => [
             'id' => $question->id,
             'created_at' => $question->created_at === null ? '' : IsoTimeRange::instantIn($question->created_at, $timezone),
-            ...(isset($readable[$question->id]) ? ['text' => $readable[$question->id]] : []),
+            ...(isset($replaceable[$question->id]) ? ['text' => $replaceable[$question->id]] : []),
+            ...(array_key_exists($question->id, $replaceable) ? ['replaceable' => true] : []),
         ], $questions);
     }
 
@@ -114,28 +116,29 @@ final readonly class PendingQuestions
     }
 
     /**
-     * Text podle ID otázky u těch, které smí tah číst a tím pádem i nahradit.
+     * Otázky, které smí tah nahradit, podle ID; hodnota je jejich text, který smí číst, nebo `null`,
+     * když obsah text nemá (předání z tvrzení `handoff`, #221).
      *
      * @param  list<Proposal>  $questions
-     * @return array<string, string>
+     * @return array<string, ?string>
      */
-    private function readable(AssistantTurn $turn, array $questions): array
+    private function replaceable(AssistantTurn $turn, array $questions): array
     {
         $turnIds = array_values(array_filter(array_map(fn (Proposal $question) => $question->turn_id, $questions)));
         $askedOver = TurnRecord::query()->whereIn('id', $turnIds)->where('mode', $turn->mode)->pluck('subject_id', 'id')->all();
-        $texts = [];
+        $replaceable = [];
         $merged = [];
         foreach ($questions as $question) {
-            $text = $question->payload['text'] ?? null;
-            if (! is_string($text) || ! isset($askedOver[(string) $question->turn_id]) || ! $this->questions->canSupersede($question->payload)) {
+            if (! isset($askedOver[(string) $question->turn_id]) || ! $this->questions->canSupersede($question->payload)) {
                 continue;
             }
             $merged[$question->subject_id] ??= $this->proposals->mergedIds(new SubjectRef($question->subject_type, $question->subject_id));
             if (in_array($askedOver[(string) $question->turn_id], $merged[$question->subject_id], true)) {
-                $texts[$question->id] = $text;
+                $text = $question->payload['text'] ?? null;
+                $replaceable[$question->id] = is_string($text) ? $text : null;
             }
         }
 
-        return $texts;
+        return $replaceable;
     }
 }

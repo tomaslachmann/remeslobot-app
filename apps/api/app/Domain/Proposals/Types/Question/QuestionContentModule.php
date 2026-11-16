@@ -24,7 +24,7 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
-    public function supersedable(): bool
+    public function supersedable(array $payload): bool
     {
         return false;
     }

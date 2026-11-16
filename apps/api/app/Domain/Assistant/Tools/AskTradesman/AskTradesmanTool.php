@@ -36,7 +36,8 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * možnosti jsou odpovědi řemeslníka v 1. osobě na celou otázku, místo kombinací otázka bez možností.
  *
  * Čekající otázky (#397): `replaces` a `waiting_for` odkazují na otázku z kontextu tahu. Smí je jen
- * režim, který čekající otázky vidí ({@see TurnModes}). Co s nimi, řeší {@see TurnQuestion}.
+ * režim, který čekající otázky vidí ({@see TurnModes}). Co s nimi, řeší {@see TurnQuestion}. Nahradit jde
+ * i předání z tvrzení `handoff`: řemeslník pak uvidí textovou otázku s upřesněním místo předání (#221).
  *
  * TODO(#30): případy v eval sadě (runner trajektorie už je): „Můžete mi při výměně kotle odvézt
  * i ten starý?“ → otázka řemeslníkovi tyká, parťák mluví ve svém rodě a možnosti jsou odpovědi
@@ -69,7 +70,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.';
 
     /** Odkazy na čekající otázku (#397), jen v rozhovoru se zákazníkem. */
-    private const string PENDING_PROPERTIES = '"replaces":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, u které vidíš její text: tu nová otázka nahradí. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové. Otázku bez textu nahradit nejde a jiná věc je samostatná otázka."},'
+    private const string PENDING_PROPERTIES = '"replaces":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions s replaceable: tu nová otázka nahradí a řemeslník uvidí jen ji. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové; u otázky bez textu (tvoje předání) to vezmi z rozhovoru. Otázku bez replaceable nahradit nejde a jiná věc je samostatná otázka."},'
         .'"waiting_for":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions, na kterou se zákazník jen ptá a nic nového nepřinesl. Pošli samostatně, bez question a replaces."}';
 
     /** Stejná věta v popisu i ve výsledcích: odkaz na čekající otázku nesmí spolknout další dotaz (#397). */

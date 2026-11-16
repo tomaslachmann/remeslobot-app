@@ -63,7 +63,7 @@ final readonly class TextContent extends QuestionContentModule
         return true;
     }
 
-    public function supersedable(): bool
+    public function supersedable(array $payload): bool
     {
         return true;
     }

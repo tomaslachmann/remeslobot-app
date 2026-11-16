@@ -107,6 +107,22 @@ it('opakovaný vstup se stejným důvodem a výstup s jiným důvodem nebo jiný
         ->and(CompanyActions::run($this->company, SwitchReducedMode::leave(HardCapReason::NAME, $since))->data['switched'])->toBeTrue();
 });
 
+it('opakovaný vstup s trvalým důvodem nezmění okamžik ani nevyrobí událost', function () {
+    CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+    $this->travel(1)->days();
+
+    expect(CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME))->data['switched'])->toBeFalse()
+        ->and(reducedState($this->company)[3])->toBe('2026-11-20T09:00:00+00:00')
+        ->and(switchEvents($this->company))->toHaveCount(1);
+});
+
+it('nový důvod u firmy ze zkušebního období ponechá uložené zkušební období', function () {
+    CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));
+    CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+
+    expect(reducedState($this->company)[2])->toBe(CompanyMode::Trial);
+});
+
 it('výstup firmy mimo úsporný režim nic nezmění', function () {
     expect(CompanyActions::run($this->company, SwitchReducedMode::leave(HardCapReason::NAME))->data)
         ->toMatchArray(['switched' => false, 'mode' => 'trial', 'reason' => null])

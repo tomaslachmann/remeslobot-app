@@ -90,6 +90,17 @@ it('druhý běh v novém měsíci nic nezdvojí', function () {
     expect(CompanyActions::events($company, 'company.reduced_mode_switched'))->toHaveCount(2);
 });
 
+it('návrat nese okamžik důvodu, takže mezitím změněný důvod nepřepíše', function () {
+    test()->travelTo(CarbonImmutable::parse('2026-11-20 10:00Z'));
+    $company = reducedCompany('Hájek podlahy', HardCapReason::NAME);
+
+    returnAt('2026-12-01 12:00Z');
+
+    $input = json_decode((string) DB::connection(Connections::OWNER)->table('action_invocations')
+        ->where('company_id', $company->id)->where('idempotency_key', 'like', 'reduced-mode-return:%')->value('input'), true);
+    expect($input)->toMatchArray(['reason' => 'hard_cap', 'entering' => false, 'reasonSince' => '2026-11-20T10:00:00.000000Z']);
+});
+
 it('plánovač pouští návrat každou hodinu na jednom serveru', function () {
     $events = array_values(array_filter(
         app(Schedule::class)->events(),

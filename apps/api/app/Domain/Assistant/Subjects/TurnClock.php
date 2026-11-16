@@ -15,6 +15,9 @@ use Carbon\CarbonImmutable;
  */
 final class TurnClock
 {
+    /** Na kolik dní dopředu (dnešek včetně) kontext tahu dává kalendář: dva týdny. */
+    public const int CALENDAR_DAYS = 14;
+
     /** Teď v pásmu firmy. */
     public static function now(): CarbonImmutable
     {
@@ -28,13 +31,30 @@ final class TurnClock
     }
 
     /**
-     * Den okamžiku `$now` pro model: datum a den v týdnu česky.
+     * Den okamžiku `$now` pro model: datum, den v týdnu česky a kalendář dnů dopředu.
      *
-     * @return array{today: string, weekday: string}
+     * @return array{today: string, weekday: string, calendar: list<array{date: string, weekday: string}>}
      */
     public static function day(CarbonImmutable $now): array
     {
-        return ['today' => $now->format('Y-m-d'), 'weekday' => self::weekday($now)];
+        return ['today' => $now->format('Y-m-d'), 'weekday' => self::weekday($now), 'calendar' => self::calendar($now)];
+    }
+
+    /**
+     * Data a dny v týdnu na {@see CALENDAR_DAYS} dní od dneška včetně, v pásmu `$now`: model nepočítá
+     * „příští středu“ z dne v týdnu, najde ji v seznamu (#221). Kód dává jen data, porozumění je na modelu.
+     *
+     * @return list<array{date: string, weekday: string}>
+     */
+    public static function calendar(CarbonImmutable $now): array
+    {
+        $days = [];
+        for ($offset = 0; $offset < self::CALENDAR_DAYS; $offset++) {
+            $day = $now->addDays($offset);
+            $days[] = ['date' => $day->format('Y-m-d'), 'weekday' => self::weekday($day)];
+        }
+
+        return $days;
     }
 
     /** Den v týdnu česky (pro model, aby „zítra“ a „ve čtvrtek“ přepočítal na data). */

@@ -32,6 +32,7 @@ use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -100,7 +101,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
             RoomRecords::lock($context, AggregateLookup::find(Room::class, $currentRoomId));
         }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
-        $now = now()->toImmutable();
+        // Hodiny databáze jako při zařazení (#756 A5): zralost, tiché hodiny, stáří i den stropu z jednoho okamžiku.
+        $now = app(RoomTimeline::class)->clock();
 
         if ($message->status !== OutboundStatus::Queued || $message->dueAt() > $now) {
             return ['outcome' => 'skipped', 'status' => $message->status?->value];

@@ -79,10 +79,12 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         if (! self::resendable($message, $reason)) {
             throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla, nebo kterou dispečer stáhl s otázkou.', ['status' => $message->status?->value]);
         }
+        // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
+        $now = app(RoomTimeline::class)->clock();
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
-            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, now()->toImmutable()),
+            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, $now),
             'held_until' => null,
             // Stáří nového pokusu se počítá od jeho okna, ne od dřívějšího „Poslat i tak“ u stropu.
             'age_since' => null,
@@ -90,23 +92,23 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             // zprávě, ne pokusu: drží i přes stažení a další „Poslat znovu“ či „Poslat i tak“.
             'retries_unknown' => $message->retries_unknown || $message->status === OutboundStatus::Unknown,
             'status_reason' => null,
-            'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt(),
+            'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt($now),
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }
 
     /**
-     * Okamžik souhlasu: dřívější z odpovědi řemeslníka a hodin databáze teď. Provedení může přijít
-     * o minuty později (worker stojí) a co zákazník mezitím napsal, musí zprávu zastavit; dřívější
-     * hranice nejvýš přidá otázku, nikdy nepustí zprávu bez kontroly.
+     * Okamžik souhlasu: dřívější z odpovědi řemeslníka a teď (`$now`). Obojí je na hodinách databáze
+     * jako `created_at` zpráv (#756 A5). Provedení může přijít o minuty později (worker stojí) a co
+     * zákazník mezitím napsal, musí zprávu zastavit; dřívější hranice nejvýš přidá otázku, nikdy
+     * nepustí zprávu bez kontroly.
      */
-    private function confirmedAt(): CarbonImmutable
+    private function confirmedAt(CarbonImmutable $now): CarbonImmutable
     {
-        $clock = app(RoomTimeline::class)->clock();
         $answeredAt = app(Proposals::class)->answeredAt($this->proposalId);
 
-        return $answeredAt !== null && $answeredAt->lt($clock) ? $answeredAt : $clock;
+        return $answeredAt !== null && $answeredAt->lt($now) ? $answeredAt : $now;
     }
 
     /**

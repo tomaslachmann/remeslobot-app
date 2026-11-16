@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * Zpráva v místnosti (CONTEXT: Zpráva), kořen agregátu. Vždy s autorem a kanálem.
@@ -62,11 +63,20 @@ final class RoomMessage extends Model
 
     /**
      * Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). Při zápisu ho
-     * přepíše trigger časem databáze (`clock_timestamp()`), i když ho volající zadá; čas od
+     * přepíše trigger časem databáze (`app_clock()`), i když ho volající zadá; čas od
      * poskytovatele patří do vlastního sloupce. Po zápisu se čas načte z databáze, aby model
      * nedržel čas PHP.
      */
     protected $dateFormat = 'Y-m-d H:i:s.uO';
+
+    /**
+     * Čas zápisu (`updated_at`) ze stejných hodin databáze jako `created_at` (#756 A5): podle něj
+     * dispečer pozná zaseknuté odesílání a porovnává ho s hodinami databáze ({@see RoomTimeline::clock()}).
+     */
+    public function freshTimestamp(): Carbon
+    {
+        return Carbon::instance(app(RoomTimeline::class)->clock());
+    }
 
     protected static function booted(): void
     {

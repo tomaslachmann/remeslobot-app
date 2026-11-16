@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Dispatch;
 
 use App\Domain\Rooms\Channels\Transports;
+use App\Domain\Rooms\RoomTimeline;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -22,10 +23,12 @@ final class DispatchCommand extends Command
 
     public function handle(Dispatcher $dispatcher, Transports $transports): int
     {
+        // Zralost a stáří odesílání na hodinách databáze, jako je zapisují akce zpráv (#756 A5).
+        $now = app(RoomTimeline::class)->clock();
         /** @var list<object{company_id: string, id: string}> $due */
         $due = DB::select('select company_id, id from outbound_messages_due(?, ?, ?, ?, ?)', [
-            now(),
-            now()->subMinutes(Dispatcher::STALE_MINUTES),
+            $now,
+            $now->subMinutes(Dispatcher::STALE_MINUTES),
             Dispatcher::LOOKUPS,
             '{'.implode(',', $transports->names()).'}',
             (int) $this->option('limit'),

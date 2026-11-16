@@ -82,8 +82,8 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi.
-_Kód_: ReducedMode
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`), SwitchReducedMode
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
@@ -688,6 +688,11 @@ _Avoid_: kanál (to je cesta zprávy), samostatnost
 Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu. Drží jen čísla a id volání dopsaných z fronty, žádný obsah ani odkaz na člověka, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu, přerušené volání tím, co se stihlo vyúčtovat.
 _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
+
+**Strop útraty**:
+Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří, od tvrdého je firma v úsporném režimu.
+_Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`
+_Avoid_: limit tarifu (to jsou minuty hovorů)
 
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.

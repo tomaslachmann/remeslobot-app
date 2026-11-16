@@ -79,6 +79,14 @@ return [
         'max_age_days' => (int) env('AI_USD_RATE_MAX_AGE_DAYS', 7),
     ],
 
+    // Stropy útraty firmy za model v korunách za kalendářní měsíc v pásmu firmy (návrh §1.6, K6,
+    // #1118): útrata firmy po dnech převedená denním kurzem ČNB. Od měkkého stropu kód degraduje
+    // (ADR 0042), od tvrdého je firma v úsporném režimu s důvodem `hard_cap`.
+    'spending_caps' => [
+        'soft_crowns' => (int) env('AI_SPENDING_CAP_SOFT_CROWNS', 100),
+        'hard_crowns' => (int) env('AI_SPENDING_CAP_HARD_CROWNS', 300),
+    ],
+
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
     // do záznamu volání jde jen odkaz a otisk.
     'images' => [

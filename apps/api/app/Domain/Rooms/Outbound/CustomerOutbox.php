@@ -124,6 +124,16 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Má místnost bez člověka kudy odepsat (#478, zakladatel: „Zeptá se, pak navrhne“): výchozí kanál odpovědi
+     * jde teď doručit ({@see self::offer()}). Skryté číslo autora nemá, takže SMS na něj nedojde; doručit jde
+     * třeba do rozhovoru ve výloze. Čte ve firmě z `CompanyContext::run()` volajícího.
+     */
+    public function answersUnknown(string $roomId): bool
+    {
+        return $this->offer($roomId)->replyChannel !== null;
+    }
+
+    /**
      * Nabídka kanálů místnosti `$roomId` (#180, rozhodnutí manažera k PR #463), jediný zdroj
      * pro řemeslníka, který píše sám. Kanál v ní je, jen když jím jde zprávu teď doručit
      * ({@see self::reaches()}), v pořadí registru. Výchozí kanál je ten, kterým by zpráva bez

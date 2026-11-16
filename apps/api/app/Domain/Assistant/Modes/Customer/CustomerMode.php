@@ -232,20 +232,19 @@ final readonly class CustomerMode implements ScriptedMode
      * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení
      * (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím tahu: schéma odpovědi
      * neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne v místnosti
-     * bez člověka: volání by zaplatilo odpověď, která neodejde. V režimu „mluvím jen já“ se vynucuje: odpověď
+     * bez člověka, která nemá kudy odepsat: volání by zaplatilo odpověď, která neodejde. Kudy odepsat má, vynucuje se:
+     * Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak navrhne“). V režimu „mluvím jen já“ se vynucuje: odpověď
      * z vynuceného volání jde řemeslníkovi na kartu jako každá jiná (#1071).
      * Výjimky pro předání a odkaz `reply_customer` jsou druhá linie: tah, který skončil voláním, jádro nevynucuje
      * samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu, karta z jiného nástroje).
      * Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
-     *
-     * TODO(#478): u místnosti bez člověka se Bára zeptá, kdo píše; výjimku pak přehodnotit.
      */
     private function forcesAnswer(AssistantTurn $turn): bool
     {
         return ! app(TurnSources::class)->of($turn)->followsUp()
             && ! app(TurnHandoff::class)->exists($turn)
             && $this->journal->steps($turn)->pendingQuestions(ReplyCustomerTool::NAME) === []
-            && CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::of($turn->subjectId) !== null
+            && CompanyContext::run($turn->companyId, fn (): bool => (RoomCustomer::of($turn->subjectId) !== null || $this->outbox->answersUnknown($turn->subjectId))
                 && ! Proposal::query()->where('turn_id', $turn->id)->where('type', ApprovalType::NAME)->exists());
     }
 

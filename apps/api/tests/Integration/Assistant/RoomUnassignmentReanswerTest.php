@@ -23,6 +23,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
@@ -41,7 +42,9 @@ beforeEach(function () {
     $this->owner = Companies::user();
     Companies::addMember($this->company, $this->owner);
     $this->person = People::create($this->company, 'Jana', '+420731000111');
-    $this->source = Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'first', 'Původní dotaz.', conversationKey: 'test'));
+    // Místnost bez člověka, která má kudy odepsat (e-mail v testu doručí vždy): po vrácení v ní Bára odpoví znovu (#478).
+    Outbound::registerTestModules();
+    $this->source = Rooms::receive($this->company, new IncomingMessage('email', 'test', 'first', 'Původní dotaz.', conversationKey: 'test'));
 });
 
 /** Běžící tah původní místnosti, přiřazení přijde během něj: odpověď se zařadí k Janě. */
@@ -55,6 +58,7 @@ function queueReplyDuringAssignment(mixed $test): string
         },
         ReplyTurns::checkPasses(),
         ReplyTurns::call('Odpověď znovu ve správné místnosti.'),
+        ReplyTurns::checkPasses(),
     ]);
     Turns::run($test->company, $test->source->roomId);
     $reply = CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('reply_to_id', $test->source->messageId)->first());
@@ -95,8 +99,7 @@ it('zastavená odpověď spustí právě jeden tah nad původní místností a t
         ->and($turns[1]->last_input_id)->toBe($this->source->messageId)
         ->and($replies)->toHaveCount(1)
         ->and($replies[0]->room_id)->toBe($this->source->roomId)
-        // TODO(#478): v místnosti bez člověka text modelu neodejde a jede záloha, s #478 tu bude text Báry.
-        ->and($replies[0]->body)->toBe(ReplyTurns::HANDOFF_TEXT)
+        ->and($replies[0]->body)->toBe('Odpověď znovu ve správné místnosti.')
         ->and(Rooms::message($this->company, $stopped)->status)->toBe(OutboundStatus::Withdrawn)
         ->and(Turns::run($this->company, $this->source->roomId))->toBeFalse()
         ->and(Turns::all($this->company))->toHaveCount(2);
@@ -116,6 +119,7 @@ it('druhý cyklus přiřazení a vrácení otevře jen nový tah, první zůstan
         },
         ReplyTurns::checkPasses(),
         ReplyTurns::call('Odpověď po druhém vrácení.'),
+        ReplyTurns::checkPasses(),
     ]);
     Turns::run($this->company, $this->source->roomId);
     app(EventConsumers::class)->run();

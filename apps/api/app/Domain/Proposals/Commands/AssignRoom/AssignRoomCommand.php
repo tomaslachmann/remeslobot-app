@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Domain\Proposals\Commands\AssignRoom;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+use App\Domain\People\Person;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Room;
+
+/**
+ * Řemeslník schválil, že místnost bez člověka patří člověku `{person_id}` (#478, zakladatel: „Zeptá se,
+ * pak navrhne“; návrh zakládá nástroj parťáka `propose_room_assignment`). Místnost je subjekt návrhu, nikdy vstup:
+ * přiřadí se jen ta, ve které Bára návrh položila. Přiřazení dělá stejná akce jako ruční přiřazení
+ * v aplikaci ({@see AssignRoom}) a běží za řemeslníka, který souhlasil: parťák v rozhovoru se zákazníkem
+ * ji provést nesmí (`CustomerNever`), takže Bára sama nikdy nepřiřadí.
+ *
+ * Místnost, kterou mezitím přiřadil někdo jiný, akce odmítne (`room_already_assigned`) a návrh skončí
+ * „neprovedeno“; při vzniku návrhu ji odmítne už {@see validate()} (`invalid_subject`).
+ */
+final readonly class AssignRoomCommand implements DeferredCommand
+{
+    public const string NAME = 'assign_room';
+
+    public function __construct(private Actions $actions) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function validate(array $input, SubjectRef $subject): void
+    {
+        PayloadFields::only($input, ['person_id'], [], 'invalid_payload');
+        $personId = (string) PayloadFields::id($input, 'person_id', 'invalid_payload');
+        if ($subject->type !== RoomSubject::NAME) {
+            throw new Rejection('invalid_subject', 'Přiřazení patří do místnosti bez člověka.');
+        }
+        $room = AggregateLookup::find(Room::class, $subject->id);
+        if ($room->person_id !== null || $room->assigned_room_id !== null) {
+            throw new Rejection('invalid_subject', 'Tato místnost už má přiřazeného člověka.');
+        }
+        // Člověk jiné firmy pod RLS neexistuje.
+        if (! AggregateLookup::exists(Person::class, $personId)) {
+            throw new Rejection('invalid_payload', 'Člověk, kterému má místnost patřit, ve firmě není.');
+        }
+    }
+
+    public function requiresSignature(): bool
+    {
+        return false;
+    }
+
+    public function actor(ApprovedCommand $command): Actor
+    {
+        return Actor::tradesman($command->companyId, $command->approvedBy);
+    }
+
+    public function execute(Actor $actor, ApprovedCommand $command): Result
+    {
+        /** @var array{person_id: string} $input */
+        $input = $command->input;
+
+        return $this->actions->run($actor, new AssignRoom($command->subject->id, $input['person_id']), $command->idempotencyKey);
+    }
+}

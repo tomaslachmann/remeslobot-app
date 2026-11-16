@@ -7,7 +7,7 @@ use DateTimeImmutable;
 use IntlDateFormatter;
 
 /**
- * Okamžik česky pro text člověku, v pásmu firmy („úterý 10. 11. v 10:00“, ICU), den bez času
+ * Okamžik česky pro text člověku, v pásmu firmy („úterý 10. 11. v 10:00“: den ICU, hodina s předložkou), den bez času
  * („pondělí 2. 11.“): jediné místo těch formátů pro šablony zpráv i zprávy řemeslníkovi. Do věty
  * s předložkou, jak ho řekne člověk, jdou {@see on()} a {@see onDay()}.
  */

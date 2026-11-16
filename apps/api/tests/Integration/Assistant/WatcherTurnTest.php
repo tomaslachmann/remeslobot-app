@@ -17,7 +17,6 @@ use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\SubjectLock;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Company\Company;
-use App\Domain\Events\EventConsumers;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;

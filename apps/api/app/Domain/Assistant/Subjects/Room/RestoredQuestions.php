@@ -57,18 +57,13 @@ final readonly class RestoredQuestions
      */
     private function original(Proposal $card, array $returnedTurnIds): ?Proposal
     {
-        for ($prior = $this->predecessorOf($card); $prior !== null; $prior = $this->predecessorOf($prior)) {
+        for ($prior = $card->predecessor(); $prior !== null; $prior = $prior->predecessor()) {
             if (! in_array($prior->turn_id, $returnedTurnIds, true)) {
                 return $prior;
             }
         }
 
         return null;
-    }
-
-    private function predecessorOf(Proposal $card): ?Proposal
-    {
-        return $card->supersedes_id === null ? null : Proposal::query()->find($card->supersedes_id);
     }
 
     private function successorOf(Proposal $original): Proposal

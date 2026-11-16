@@ -46,14 +46,12 @@ final readonly class PendingQuestions
         return $this->view($turn, array_values(array_filter($this->pending($subject), fn (Proposal $question) => ($question->payload['kind'] ?? null) === $kind)));
     }
 
-    /** Druh obsahu čekající otázky `$id` k subjektu; `null`, když taková otázka nečeká. */
-    public function kindOf(SubjectRef $subject, string $id): ?string
+    /** Čekající otázka `$id` k subjektu; `null`, když taková otázka nečeká. */
+    public function find(SubjectRef $subject, string $id): ?Proposal
     {
         foreach ($this->pending($subject) as $question) {
             if ($question->id === $id) {
-                $kind = $question->payload['kind'] ?? null;
-
-                return is_string($kind) ? $kind : null;
+                return $question;
             }
         }
 

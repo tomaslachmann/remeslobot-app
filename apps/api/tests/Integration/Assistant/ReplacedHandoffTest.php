@@ -1,13 +1,22 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\FollowUpTurns;
@@ -72,6 +81,11 @@ function replacedHandoffQuestions(Company $company): array
     return CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'question')->orderBy('created_at')->orderBy('id')->get()->all());
 }
 
+function replacedHandoffNotices(Company $company): int
+{
+    return CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'notice')->count());
+}
+
 /** @return list<string> druhy obsahu čekajících otázek */
 function replacedHandoffPendingKinds(Company $company): array
 {
@@ -86,7 +100,9 @@ it('tvrzení handoff ve stejném tahu jako nahrazení druhou kartu nezaloží', 
 
     replacedHandoffTurn($company, $room, 'Jsem u vás už potřetí.', [replacedHandoffReplace($handoff), ReplyTurns::call('Zeptám se.', [replacedHandoffClaim($topic, $discount)])]);
 
+    // Nástupce řemeslník právě dostal: oznámení „Znovu píše zákazník.“ by byl jen šum.
     expect(replacedHandoffPendingKinds($company))->toBe(['text'])
+        ->and(replacedHandoffNotices($company))->toBe(0)
         ->and(Proposals::load($company, $handoff)->status)->toBe(ProposalStatus::Withdrawn)
         ->and(Turns::handoffs($company))->toHaveCount(1)
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT]);
@@ -103,11 +119,10 @@ it('tvrzení handoff v dalším tahu najde nástupce: řemeslník dostane jen oz
 
     replacedHandoffTurn($company, $room, 'Tak co ta sleva?', [ReplyTurns::call('Zeptám se.', [replacedHandoffClaim($topic, $discount)])]);
 
-    $notices = CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'notice')->count());
     expect(replacedHandoffPendingKinds($company))->toBe(['text'])
         ->and(Proposals::load($company, $successor->id)->status)->toBe(ProposalStatus::Pending)
         ->and(Turns::handoffs($company))->toHaveCount(1)
-        ->and($notices)->toBe(1)
+        ->and(replacedHandoffNotices($company))->toBe(1)
         ->and(array_slice(FollowUpTurns::outbound($company, $room), -1))->toBe([ReplyTurns::HANDOFF_TEXT]);
 })->with([
     'sleva' => ['discount', 1000],
@@ -154,4 +169,28 @@ it('na nahrazené předání, jehož nástupce je vyřízený, dostane Bára jen
     ]);
 
     expect(explode("\n\n", ReplyTurns::results($model)[0][0])[0])->toBe(CloseHandoffTool::NOT_WAITING);
+});
+
+it('tah zákazníka nahradí předání během zavírání v rozhovoru: Bára dostane větu o nové otázce, ne „nečeká“', function () {
+    $company = $this->scene->company;
+    [$room, $handoff] = replacedHandoffRaised($company, 'discount', 1000);
+    TradesmanTurns::ask($this->scene, 'Promyslím to.', [Reply::withText('Dobře.')]);
+    $replaced = false;
+    // Nahrazení přijde až po kontrole, že předání čeká: mezi `waiting()` a akcí zavření.
+    DB::listen(function (QueryExecuted $query) use (&$replaced, $company, $handoff, $room) {
+        if (! $replaced && str_contains($query->sql, 'conversation_entries')) {
+            $replaced = true;
+            app(DomainProposals::class)->supersede(Actor::assistant($company->id), $handoff, Proposals::make('question', ['kind' => 'text', 'text' => 'Zákazník chce slevu 10 %, je tu potřetí.'], $room));
+        }
+    });
+    $turn = collect(Turns::all($company))->last();
+    $record = CompanyContext::run($company->id, fn () => TurnRecord::query()->findOrFail($turn->id))->turn();
+    $actor = Actor::assistantFor($company->id, $this->scene->workerId)->under(VerdictCeiling::explicit());
+
+    $outcome = app(CloseHandoffTool::class)->run(new ToolCall('call_close', CloseHandoffTool::NAME, json_encode(['proposal_id' => $handoff, 'said' => 'Promyslím to.', 'tell_customer' => true], JSON_THROW_ON_ERROR)), new ToolRun($record, TurnKey::call($record->id, 1, 0), $actor));
+
+    expect($replaced)->toBeTrue()
+        ->and($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toBe(CloseHandoffTool::REPLACED)
+        ->and(Proposals::load($company, $handoff)->status)->toBe(ProposalStatus::Withdrawn);
 });

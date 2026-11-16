@@ -62,6 +62,9 @@ final readonly class TurnHandoff
      *
      * Nahrazené předání čeká dál v podobě svého nástupce (#221): rozhoduje předání, kterým řetěz
      * nahrazení začal, a vrátí se ID čekajícího nástupce, ať řemeslník nedostane druhou kartu téže věci.
+     * Shoda slevy se bere z toho předání na začátku řetězu: když zákazník slevu změnil a Bára to vepsala do
+     * nástupce (text kód nečte), nové tvrzení se změněnou částkou založí novou kartu (rozhodnutí
+     * orchestrátora v review #1107: okraj, nechat).
      *
      * @param  array<string, mixed>  $topic
      */
@@ -88,7 +91,7 @@ final readonly class TurnHandoff
     private function origin(Proposal $question): Proposal
     {
         $origin = $question;
-        while ($origin->supersedes_id !== null && ($prior = Proposal::query()->find($origin->supersedes_id)) !== null) {
+        while (($prior = $origin->predecessor()) !== null) {
             $origin = $prior;
         }
 

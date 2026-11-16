@@ -9,6 +9,7 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 use App\Support\Time\DatabaseClock;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -86,18 +87,19 @@ final readonly class OutboundDelivery
      */
     private static function at(?CarbonImmutable $due, Closure $work): void
     {
-        $previous = Carbon::getTestNow();
+        // Zralost na ose databáze, ze které je `dispatch_after` i převzetí (#756 A5).
+        if ($due === null || $due <= app(RoomTimeline::class)->clock()) {
+            $work();
 
-        if ($due !== null && $due->isFuture()) {
-            Carbon::setTestNow($due);
-            DatabaseClock::freeze($due);
+            return;
         }
+        $previous = Carbon::getTestNow();
+        Carbon::setTestNow($due);
 
         try {
-            $work();
+            DatabaseClock::during($due, $work);
         } finally {
             Carbon::setTestNow($previous);
-            DatabaseClock::follow($previous);
         }
     }
 }

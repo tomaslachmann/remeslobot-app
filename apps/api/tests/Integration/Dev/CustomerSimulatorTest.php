@@ -196,7 +196,12 @@ it('--follow ukáže odpověď Báry včetně původu a pak každou změnu její
         $sleeps++;
     });
 
-    $output = outboundFeed($this->company, ['--follow' => true, '--seconds' => 3]);
+    try {
+        $output = outboundFeed($this->company, ['--follow' => true, '--seconds' => 3]);
+    } finally {
+        // Zastavené hodiny databáze platí na celé sezení spojení (#756 A5).
+        Outbound::resetClock();
+    }
 
     [$reply] = Outbound::outgoing($this->company, $input->room_id);
     expect($reply->status)->toBe(OutboundStatus::Sent)

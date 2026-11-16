@@ -199,6 +199,16 @@ it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úspor
         ->and($time['calendar'][0]['date'])->toBe($today);
 });
 
+it('zahajované zprávy dnes počítá podle dne z hodin databáze, jako strop při převzetí (#756 A5)', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    dossierOutgoing($a->company, $room, 'sent', '2026-11-10');
+    Outbound::skewed('2026-11-10 00:00:30', '2026-11-09 23:59:30');
+
+    expect(Dossiers::of($a->company, CueSubject::ROOM, $room)['time']['written_first_today'])->toBe(['sent' => 1, 'of' => 3]);
+    Outbound::resetClock();
+});
+
 it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma jako kostra', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);

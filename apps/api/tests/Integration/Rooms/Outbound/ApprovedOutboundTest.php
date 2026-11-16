@@ -7,6 +7,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -239,10 +240,10 @@ it('„Pošli znovu“, ale zákazník mezitím napsal: kód zprávu tiše nezah
         ->and(TestTransport::$sent)->toHaveCount(2);
 });
 
-/** Job odeslání zprávy `$messageId` naplánovaný na `$at` (UTC na minuty), jako po prvním zařazení. */
-function dispatchPlannedAt(string $messageId, string $at): bool
+/** Job odeslání zprávy `$messageId` naplánovaný za `$seconds` sekund podle hodin databáze (#756 A5), jako po prvním zařazení. */
+function dispatchPlannedIn(string $messageId, int $seconds): bool
 {
-    return Queue::pushed(DispatchMessage::class, fn (DispatchMessage $job) => $job->messageId === $messageId && Outbound::zulu($job->delay) === $at)->isNotEmpty();
+    return Queue::pushed(DispatchMessage::class, fn (DispatchMessage $job) => $job->messageId === $messageId && $job->delay === $seconds)->isNotEmpty();
 }
 
 it('nový pokus po „Poslat znovu“ i „Poslat i tak“ po stropu se naplánuje na konec okna na vrácení', function () {
@@ -263,9 +264,22 @@ it('nový pokus po „Poslat znovu“ i „Poslat i tak“ po stropu se naplánu
     Proposals::answer($a, Proposals::tradesman($a), $limit->id, ['option' => 'send_anyway']);
     settleOutbound();
 
-    expect(dispatchPlannedAt($message, '2026-11-03 09:11'))->toBeTrue()
+    expect(dispatchPlannedIn($message, UndoWindow::SECONDS))->toBeTrue()
         ->and($limit->payload['withdrawal']['message_id'])->toBe($sends[3]->id)
-        ->and(dispatchPlannedAt($sends[3]->id, '2026-11-03 09:31'))->toBeTrue();
+        ->and(dispatchPlannedIn($sends[3]->id, UndoWindow::SECONDS))->toBeTrue();
+});
+
+it('job nového pokusu čeká na konec okna podle hodin databáze, i když hodiny PHP jdou napřed (#756 A5)', function () {
+    Queue::fake([DispatchMessage::class]);
+    $a = Companies::create('Hájek podlahy');
+    [$message, $proposal] = unknownDelivery($a);
+    // Počítá se jen job nového pokusu, ne job prvního zařazení téže zprávy.
+    Queue::fake([DispatchMessage::class]);
+    Outbound::skewed('2026-11-03 10:10', '2026-11-03 10:10:45');
+    Proposals::answer($a, Proposals::tradesman($a), $proposal, ['decision' => 'approve']);
+    settleOutbound();
+
+    expect(dispatchPlannedIn($message, UndoWindow::SECONDS))->toBeTrue();
 });
 
 it('„Poslat znovu“ po stažení nový pokus nenese starý `held_until` ani `age_since`', function () {

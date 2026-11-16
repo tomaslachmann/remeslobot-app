@@ -80,7 +80,8 @@ final class Outbound
 
     /**
      * Hodiny databáze v místním čase `$database`, hodiny PHP jinde (`$php`): server aplikace má jiný čas
-     * než databáze (ADR 0043). Odchozí zprávy a rozhodnutí o návrzích se řídí hodinami databáze (#756 A5).
+     * než databáze (víc serverů, migrace `room_messages_database_clock`). Odchozí zprávy a rozhodnutí
+     * o návrzích se řídí hodinami databáze (#756 A5).
      */
     public static function skewed(string $database, string $php): void
     {

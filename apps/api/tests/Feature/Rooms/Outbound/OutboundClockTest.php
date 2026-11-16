@@ -6,7 +6,10 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\UndoWindow;
+use App\Domain\Rooms\RoomTimeline;
+use App\Support\Time\DatabaseClock;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -15,7 +18,7 @@ use Tests\Support\TickingClock;
 
 /*
  * Jedny hodiny pro odchozí zprávy a rozhodnutí o návrzích (#756 A5, #405): hodiny databáze, stejné jako
- * `created_at` zpráv místnosti. Server aplikace může mít jiný čas než databáze (ADR 0043); zařazení,
+ * `created_at` zpráv místnosti. Server aplikace může mít jiný čas než databáze (víc serverů, N10 review #157); zařazení,
  * převzetí, stáří odesílání ani okamžik souhlasu se podle hodin PHP neřídí.
  */
 
@@ -105,4 +108,27 @@ it('souhlas „Poslat znovu“ platí od odpovědi na hodinách databáze: co z�
 
     expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('customer_wrote')->attempt->toBe(2)
         ->and(Outbound::zulu(Outbound::message($a, $message->id)->confirmed_at))->toBe('2026-11-04 09:10');
+});
+
+it('hodiny databáze v provozu zastavit nejde', function () {
+    app()->instance('env', 'production');
+
+    try {
+        expect(fn () => DatabaseClock::freeze(CarbonImmutable::now()))->toThrow(LogicException::class);
+    } finally {
+        app()->instance('env', 'testing');
+    }
+    expect(DB::scalar("select coalesce(current_setting('app.clock', true), '')"))->toBe('');
+});
+
+it('DatabaseClock::during vrátí hodiny databáze přesně do předchozího stavu, ne podle hodin PHP', function () {
+    Outbound::skewed('2026-11-03 10:00', '2026-11-03 10:05');
+    $during = DatabaseClock::during(CarbonImmutable::parse('2026-11-03 11:00', 'Europe/Prague'), fn () => app(RoomTimeline::class)->clock());
+    $after = app(RoomTimeline::class)->clock();
+    DatabaseClock::reset();
+    DatabaseClock::during(CarbonImmutable::parse('2026-11-03 11:00', 'Europe/Prague'), fn () => null);
+
+    expect(Outbound::zulu($during))->toBe('2026-11-03 10:00')
+        ->and(Outbound::zulu($after))->toBe('2026-11-03 09:00')
+        ->and(DB::scalar("select coalesce(current_setting('app.clock', true), '')"))->toBe('');
 });

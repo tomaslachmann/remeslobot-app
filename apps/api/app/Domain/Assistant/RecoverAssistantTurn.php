@@ -25,7 +25,8 @@ use Throwable;
  *
  * Řetěz selhání počítá `$round` (Run → Recover → Run …): každé další kolo čeká déle
  * ({@see delayAfter()}) a od {@see self::ROUNDS} se nový job už neposílá, zůstane `critical`
- * s firmou, subjektem a rozsahem vstupů. Další podnět začne od nuly.
+ * s firmou, subjektem a rozsahem vstupů. Další podnět začne od nuly; vstupy, které skončený tah
+ * nezabral, ne ({@see next()}).
  */
 #[MaxExceptions(3)]
 final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
@@ -66,7 +67,7 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
     {
         if ($this->turnId !== null) {
             if ($turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->turnId, (int) $this->attempt, FallbackReason::RetriesExhausted)) {
-                $this->rerun(0, 0);
+                $this->next();
             }
 
             return;
@@ -85,7 +86,7 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
             return;
         }
         if ($turns->recover($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->untilInputId)) {
-            $this->rerun(0, 0);
+            $this->next();
         }
     }
 
@@ -125,6 +126,23 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
         if (! $locked) {
             $this->rerun($next, SubjectLock::WAIT, $this->untilInputId);
         } elseif ($pending) {
+            $this->next();
+        }
+    }
+
+    /**
+     * Po skončeném tahu čekají vstupy: nové (tah svoje zabral) začnou řetěz od nuly, tytéž, které
+     * tah nezabral ({@see AssistantTurns::retrying()}, #1093), pokračují dalším kolem se zpožděním,
+     * ať řetěz nad vstupy, které nejde zabrat, má strop {@see self::ROUNDS}. Volá i
+     * {@see RunAssistantTurn} po svém tahu.
+     */
+    public function next(): void
+    {
+        $next = $this->round + 1;
+
+        if (app(AssistantTurns::class)->retrying($this->companyId, $this->subjectType, $this->subjectId, $this->mode)) {
+            $this->rerun($next, self::delayAfter($next), $this->untilInputId);
+        } else {
             $this->rerun(0, 0);
         }
     }

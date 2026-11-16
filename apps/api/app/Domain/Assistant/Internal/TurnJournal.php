@@ -52,6 +52,16 @@ final class TurnJournal
             ->exists());
     }
 
+    /** Naposledy založený skončený tah režimu `$mode` nad subjektem, nebo `null`. */
+    public function lastEnded(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?AssistantTurn
+    {
+        return CompanyContext::run($companyId, fn () => TurnRecord::query()
+            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
+            ->where('state', '!=', TurnState::Running)
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->first()?->turn());
+    }
+
     /** Tah přestane platit jako odpověď a jeho vstupy zase čekají (vrácení přiřazení, #692). */
     public function reopenTurn(AssistantTurn $turn): void
     {

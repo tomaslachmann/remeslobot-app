@@ -14,11 +14,11 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionReason;
 use App\Domain\Assistant\Starts\Cue\CueStart;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
-use App\Domain\Company\Company;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
@@ -176,7 +176,8 @@ final readonly class WatcherMode implements ThinkingMode
      */
     public function afterFallback(AssistantTurn $turn): void
     {
-        $localDate = CompanyContext::run($turn->companyId, fn () => (string) Company::current()->timezone->localDate(now()));
+        // Den firmy ze začátku tahu, ne z „teď“: opakovaná záloha přes půlnoc má týž vstup pod týmž klíčem.
+        $localDate = CompanyContext::run($turn->companyId, fn () => (string) TurnClock::timezone()->localDate($turn->startedAt));
 
         app(Actions::class)->run($this->actor($turn), new RecordDecision(
             $turn->id, $turn->subjectType, $turn->subjectId, DecisionKind::Silent, DecisionReason::NoDecision, $localDate,

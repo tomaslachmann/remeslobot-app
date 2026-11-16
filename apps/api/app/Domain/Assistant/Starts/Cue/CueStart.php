@@ -63,6 +63,11 @@ final readonly class CueStart implements TurnStart
         return ($result->data['cue_ids'] ?? []) !== [];
     }
 
+    public function took(AssistantTurn $turn): bool
+    {
+        return CompanyContext::run($turn->companyId, fn () => AssistantCue::query()->where('turn_id', $turn->id)->exists());
+    }
+
     public function waiting(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): bool
     {
         return CompanyContext::run($companyId, fn () => AssistantCue::awaitingTurn($subject->name(), $subjectId, now())->exists());

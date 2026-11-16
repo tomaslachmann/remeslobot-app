@@ -46,8 +46,8 @@ abstract class TestCase extends BaseTestCase
         // Vazba, ne instance: `FixedTurnOrigins::allow` zapomíná sdílené instance tříd z `App\`.
         $this->app->bind(Quarantine::class, FixedQuarantine::class);
 
-        // Joby myšlení (`watcher`) z fronty v testech nic neudělají: na `sync` by tah běžel uvnitř
-        // akce, která job poslala, na databázové frontě ho vezme až worker ({@see WatcherJobsDeferred}).
+        // Joby myšlení (`watcher`) z fronty se v testech jen zapíšou: na `sync` by tah běžel uvnitř akce,
+        // která job poslala (vnořená akce s klíčem), na databázové frontě ho vezme až worker ({@see WatcherJobsDeferred}).
         WatcherJobsDeferred::install();
 
         // Spojení skončené aplikace se jinak zavřou až úklidem paměti a sada by vyčerpala

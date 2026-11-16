@@ -81,6 +81,11 @@ it('start, který vstupy tahu nezabere, ukončí tah bez volání modelu', funct
             return false;
         }
 
+        public function took(AssistantTurn $turn): bool
+        {
+            return $this->messages->took($turn);
+        }
+
         public function waiting(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): bool
         {
             return $this->messages->waiting($companyId, $subject, $subjectId, $mode);

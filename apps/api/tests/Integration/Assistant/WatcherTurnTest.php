@@ -4,21 +4,30 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
+use App\Domain\Assistant\Starts\TurnStart;
+use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\SubjectLock;
+use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -61,10 +70,12 @@ function watchedCues(Company $company, string $room): array
     return CompanyContext::run($company->id, fn () => array_values(AssistantCue::ofSubject('room', $room)->orderBy('created_at')->orderBy('id')->get()->all()));
 }
 
-/** Job tahu, jak ho pustí worker: pod zámkem subjektu a s falešnou frontou (návrat, smazání). */
-function workerRuns(RunAssistantTurn $job): RunAssistantTurn
+/** Job tahu, jak ho pustí worker v pokusu `$attempt`: pod zámkem subjektu a s falešnou frontou (návrat, smazání). */
+function workerRuns(RunAssistantTurn $job, int $attempt = 1): RunAssistantTurn
 {
-    $job->withFakeQueueInteractions();
+    $fake = new FakeJob;
+    $fake->attempts = $attempt;
+    $job->setJob($fake);
     (new SubjectLock($job->companyId, $job->subjectType, $job->subjectId))->handle($job, fn (RunAssistantTurn $job) => $job->handle(app(AssistantTurns::class)));
 
     return $job;
@@ -252,13 +263,118 @@ it('rozpracovaný tah jiného režimu job nepřevezme: pošle job jeho režimu d
     workerRuns(new RunAssistantTurn($a->id, 'room', $room, $job))->assertReleased(SubjectLock::WAIT);
 
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $pushed) => [$pushed->subjectId, $pushed->mode, $pushed->queue] === [$room, $running, $queue]);
-    expect(Turns::all($a))->toHaveCount(1)
+    $pushed = Queue::pushed(RunAssistantTurn::class)->count();
+
+    // Job jeho režimu pošle jen jednou za život jobu; další návraty jen čekají.
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, $job), attempt: 2)->assertReleased(SubjectLock::WAIT);
+
+    expect(Queue::pushed(RunAssistantTurn::class)->count())->toBe($pushed)
+        ->and(Turns::all($a))->toHaveCount(1)
         ->and([Turns::all($a)[0]->id, Turns::all($a)[0]->attempts, Turns::all($a)[0]->state])->toBe([$orphan?->id, 0, 'running'])
         ->and($model->prompts())->toBe([]);
 })->with([
     'job watcher, běží tah customer' => [AssistantMode::Customer, AssistantMode::Watcher, 'assistant'],
     'job customer, běží tah watcher' => [AssistantMode::Watcher, AssistantMode::Customer, 'watcher'],
 ]);
+
+it('tah jiného režimu, o který se jeho job déle nestará, job převezme jako dřív: odpověď nečeká na worker Hlídače', function () {
+    [$a, $room] = roomWithCue();
+    $orphan = app(TurnJournal::class)->start($a->id, AssistantMode::Watcher, 'room', $room, null, null, 'test-1', CueStart::TRIGGER);
+    // Déle než `retry_after` a nejdelší backoff fronty `watcher`: jeho job se už nevrátí.
+    CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('id', $orphan?->id)->update(['updated_at' => now()->subHour()]));
+    $model = FakeModel::swap([Reply::withText('Nic nového.')]);
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer))->assertNotReleased();
+
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and([Turns::all($a)[0]->id, Turns::all($a)[0]->mode, Turns::all($a)[0]->state, Turns::all($a)[0]->attempts])->toBe([$orphan?->id, 'watcher', 'done', 1])
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(watchedCues($a, $room)[0]->turn_id)->toBe($orphan?->id);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->mode, $job->round] === [AssistantMode::Customer, 0]);
+});
+
+it('job watcher nepřevezme tah customer, který čeká v backoffu po chybě modelu: nechá ho jeho jobu', function () {
+    [$a, $room] = roomWithCue();
+    $model = FakeModel::swap([fn () => throw new RuntimeException('model spadl')]);
+    expect(fn () => workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer)))->toThrow(TurnFailed::class);
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher))->assertReleased(SubjectLock::WAIT);
+
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and([Turns::all($a)[0]->mode, Turns::all($a)[0]->state, Turns::all($a)[0]->attempts])->toBe(['customer', 'running', 1])
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending);
+});
+
+it('tah z podnětů, který podněty nezabere: řetěz jobů jde po kolech se zpožděním a na stropu kol skončí', function () {
+    [$a, $room] = roomWithCue();
+    $cues = app(CueStart::class);
+    // Zabrání trvale padá (třeba odmítnutá akce); tah skončí zálohou dřív, než podnět vezme.
+    app()->instance(TurnStarts::class, new TurnStarts([new readonly class($cues) implements TurnStart
+    {
+        public function __construct(private CueStart $cues) {}
+
+        public function name(): string
+        {
+            return $this->cues->name();
+        }
+
+        public function open(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode, ?string $untilInputId = null): ?AssistantTurn
+        {
+            return $this->cues->open($companyId, $subject, $subjectId, $mode, $untilInputId);
+        }
+
+        public function take(AssistantTurn $turn): bool
+        {
+            throw new RuntimeException('zabrání podnětů spadlo');
+        }
+
+        public function took(AssistantTurn $turn): bool
+        {
+            return $this->cues->took($turn);
+        }
+
+        public function waiting(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): bool
+        {
+            return $this->cues->waiting($companyId, $subject, $subjectId, $mode);
+        }
+
+        public function range(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): array
+        {
+            return $this->cues->range($companyId, $subject, $subjectId, $mode);
+        }
+    }]));
+    Log::spy();
+    $round = 0;
+    $chain = [];
+
+    while (count($chain) < 20) {
+        Queue::fake();
+        $run = new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher, $round);
+        try {
+            app()->call([$run, 'handle']);
+        } catch (TurnFailed $e) {
+            $run->failed($e);
+        }
+        $recover = Queue::pushed(RecoverAssistantTurn::class)->first();
+        assert($recover instanceof RecoverAssistantTurn);
+        Queue::fake();
+        app()->call([$recover, 'handle']);
+        $next = Queue::pushed(RunAssistantTurn::class)->first();
+
+        if ($next === null) {
+            break;
+        }
+        $chain[] = [$next->round, $next->delay];
+        $round = $next->round;
+    }
+
+    expect($chain)->toBe(array_map(fn (int $r) => [$r, RecoverAssistantTurn::delayAfter($r)], range(1, RecoverAssistantTurn::ROUNDS - 1)))
+        ->and(Turns::all($a))->toHaveCount(RecoverAssistantTurn::ROUNDS)
+        ->and(array_column(Turns::all($a), 'state'))->not->toContain('running')
+        ->and(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending);
+    Log::shouldHaveReceived('critical')->withArgs(fn (string $text, array $context) => str_contains($text, 'strop kol') && $context['subject_id'] === $room);
+});
 
 it('podnět jiné firmy tah nezačne, ani nad stejným subjektem', function () {
     [, $room] = roomWithCue();

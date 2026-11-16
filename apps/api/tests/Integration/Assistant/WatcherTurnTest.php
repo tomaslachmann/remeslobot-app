@@ -213,20 +213,33 @@ it('tah watcher a strop 40 tahů na zákazníka: nepočítá se', function () {
         ->and(array_count_values(array_column(Turns::all($a), 'mode')))->toBe(['customer' => 40, 'watcher' => 1]);
 });
 
-it('tah watcher skončí zálohou: řemeslník nedostane předání, zákazník nic a zapíše se mlčení no_decision', function () {
+it('tah watcher skončí zálohou: řemeslník nedostane předání, zákazník nic a zapíše se mlčení no_decision', function (FallbackReason $reason) {
     [$a, $room] = roomWithCue();
     $start = app(CueStart::class);
     $turn = $start->open($a->id, app(TurnSubjects::class)->get('room'), $room, app(TurnModes::class)->of(AssistantMode::Watcher));
     expect($turn)->not->toBeNull()
         ->and($start->take($turn))->toBeTrue();
 
-    expect(app(AssistantTurns::class)->abandon($a->id, 'room', $room, AssistantMode::Watcher, (string) $turn?->id, 0, FallbackReason::RetriesExhausted))->toBeFalse();
+    expect(app(AssistantTurns::class)->abandon($a->id, 'room', $room, AssistantMode::Watcher, (string) $turn?->id, 0, $reason))->toBeFalse();
     [$ended] = Turns::all($a);
 
     expect($ended->state)->not->toBe('running')
         ->and(Turns::handoffs($a))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(array_map(fn (object $d) => [$d->kind, $d->reason, $d->turn_id], watcherTurnDecisions($a)))->toBe([['silent', 'no_decision', $turn?->id]]);
+})->with([FallbackReason::RetriesExhausted, FallbackReason::ToolLimit]);
+
+it('poslední pojistka u tahu watcher: tah skončí failed bez předání', function () {
+    [$a, $room] = roomWithCue();
+    $start = app(CueStart::class);
+    $turn = $start->open($a->id, app(TurnSubjects::class)->get('room'), $room, app(TurnModes::class)->of(AssistantMode::Watcher));
+    expect($turn)->not->toBeNull()
+        ->and($start->take($turn))->toBeTrue();
+
+    app(AssistantTurns::class)->lastResort($a->id, 'room', $room, AssistantMode::Watcher, (string) $turn?->id, 0, FallbackReason::RetriesExhausted);
+
+    expect([Turns::all($a)[0]->state, Turns::all($a)[0]->error])->toBe(['failed', 'retries_exhausted'])
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('rozpracovaný tah jiného režimu job nepřevezme: pošle job jeho režimu do jeho fronty a sám počká', function (AssistantMode $running, AssistantMode $job, string $queue) {

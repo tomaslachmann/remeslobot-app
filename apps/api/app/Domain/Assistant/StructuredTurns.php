@@ -93,8 +93,8 @@ final readonly class StructuredTurns
             messages: [Message::user($message)],
             purpose: Prompt::PURPOSE_TURN,
             outputSchema: $schema,
-            effort: $effort ?? $module->effort(),
-            thinking: $module->thinking(),
+            effort: $this->modes->effortOf($mode, $effort),
+            thinking: $this->modes->thinkingOf($mode),
             parallelToolCalls: false,
             stablePrefix: [PrefixSegment::short($module->instructions()), PrefixSegment::long($company)],
         );

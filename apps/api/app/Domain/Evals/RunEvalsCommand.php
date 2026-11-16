@@ -3,7 +3,10 @@
 namespace App\Domain\Evals;
 
 use App\Domain\Ai\Calls\MicroUsd;
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Cases\EvalCase;
@@ -36,6 +39,8 @@ final class RunEvalsCommand extends Command
 {
     protected $signature = 'evals:run
         {--model= : ID modelu místo ai.model z konfigurace}
+        {--thinking= : přemýšlení modelu tahu ve všech režimech (off | minimal | adaptive; prázdné = jako v aplikaci)}
+        {--effort= : úsilí modelu tahu ve všech režimech (low … max; prázdné = jako v aplikaci)}
         {--case=* : pustit jen tyto případy (id, v jedné hodnotě i víc oddělených čárkou)}
         {--path= : složka s případy místo ai.evals.cases}
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
@@ -47,7 +52,7 @@ final class RunEvalsCommand extends Command
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, ModelQuarantine $quarantine, JudgmentExport $judgments): int
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, ModelQuarantine $quarantine, TurnModes $turnModes, JudgmentExport $judgments): int
     {
         $refusal = $database->refusal();
         if ($refusal !== null) {
@@ -64,6 +69,7 @@ final class RunEvalsCommand extends Command
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
+            $turnModes->override(Thinking::fromConfig($this->option('thinking')), Effort::fromConfig($this->option('effort'), '--effort'));
             $cases = $loader->load($path, $this->selectedCases());
             $target = self::target($cases, $repeat);
         } catch (InvalidArgumentException $e) {
@@ -78,8 +84,9 @@ final class RunEvalsCommand extends Command
         }
 
         $modelId = Config::string('ai.model');
-        $models = self::models($sentence, $quarantine);
+        $models = self::models($sentence, $quarantine, $turnModes);
         $this->components->info(sprintf('Eval sada: %d případů × %d %s (%s)%s.', count($cases), $repeat, $target, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
+        $this->line(sprintf('Tah: %s (%s, %s).', $modelId, $models['turn_thinking'] ?? 'přemýšlení podle režimu', $models['turn_effort'] ?? 'úsilí podle režimu'));
         $this->line(sprintf('Věta: %s (%s, %s).', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí'));
         $this->line(sprintf('Karanténa: %s (%s, %s).', $models['quarantine_model'], $models['quarantine_thinking'] ?? 'výchozí přemýšlení', $models['quarantine_effort'] ?? 'výchozí úsilí'));
 
@@ -139,13 +146,17 @@ final class RunEvalsCommand extends Command
      *
      * Karanténa (#105) má vlastní model; v běhu jím jde jen hraná zpráva zákazníka, seed má pevný výsledek.
      *
-     * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
+     * Přemýšlení a úsilí tahu jsou přepsání z `--thinking` a `--effort`; `null` = jako v aplikaci, podle režimu.
+     *
+     * @return array{turn_thinking: ?string, turn_effort: ?string, sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
      */
-    private static function models(ChangeSentenceModel $sentence, ModelQuarantine $quarantine): array
+    private static function models(ChangeSentenceModel $sentence, ModelQuarantine $quarantine, TurnModes $turnModes): array
     {
         $settings = $quarantine->settings();
 
         return [
+            'turn_thinking' => $turnModes->thinkingOverride()?->value,
+            'turn_effort' => $turnModes->effortOverride()?->value,
             'sentence_model' => $sentence->id(),
             'sentence_thinking' => $sentence->thinking()->value,
             'sentence_effort' => $sentence->effort()?->value,

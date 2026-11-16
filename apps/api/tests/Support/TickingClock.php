@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Support\Tenancy\Connections;
+use App\Support\Time\DatabaseClock;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Closure;

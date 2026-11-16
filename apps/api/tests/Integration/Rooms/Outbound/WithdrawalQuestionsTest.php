@@ -102,16 +102,20 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
 
 it('hodiny PHP napřed před databází: zpráva zákazníka po provedení souhlasu „Poslat i tak?“ zprávu zastaví', function () {
     $a = Companies::create('Hájek podlahy');
-    Outbound::at('2030-11-05 10:00');
+    Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
-    Outbound::dispatch('2030-11-06 10:05');
+    Outbound::dispatch('2026-11-04 10:05');
     settleWithdrawals();
     $asked = Outbound::proposals($a)[0];
+    $tradesman = Proposals::tradesman($a);
 
-    expect(Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    // Hodiny PHP jdou dvě minuty napřed před databází (#756 A5): souhlas i zpráva zákazníka jsou na hodinách databáze.
+    Outbound::skewed('2026-11-04 10:05:10', '2026-11-04 10:07:10');
+    expect(Proposals::answer($a, $tradesman, $asked->id, ['decision' => 'approve'])->ok())->toBeTrue();
     settleWithdrawals();
+    Outbound::skewed('2026-11-04 10:05:30', '2026-11-04 10:07:30');
     Outbound::write($a, ['room' => $message->room_id, 'input' => '', 'person' => (string) Outbound::roomPerson($a, $message->room_id)], 'email');
-    Outbound::dispatch('2030-11-06 10:06');
+    Outbound::dispatch('2026-11-04 10:06:10');
 
     expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('customer_wrote')->attempt->toBe(2)
         ->and(TestTransport::$sent)->toHaveCount(0);

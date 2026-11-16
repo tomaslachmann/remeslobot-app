@@ -11,8 +11,9 @@ use Illuminate\Support\Facades\DB;
  * den firmy, okamžik souhlasu i stáří odesílání tak leží na stejné ose, i když má každý server
  * aplikace jiné hodiny (ADR 0043).
  *
- * Nastavení spojení `app.clock` hodiny zastaví v daném okamžiku. Je jen pro testy: ty tak ovládají
- * hodiny databáze stejně jako Carbon. Aplikace ho nenastavuje (hlídá arch test `ModuleBoundariesTest`).
+ * Nastavení spojení `app.clock` hodiny zastaví v daném okamžiku. Je jen pro simulovaný čas (testy, běh
+ * evalů) přes `App\Support\Time\DatabaseClock`; aplikace v provozu ho nenastavuje (hlídá arch test
+ * `ModuleBoundariesTest`).
  */
 return new class extends Migration
 {

@@ -9,6 +9,7 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Support\Time\DatabaseClock;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Container\Container;
@@ -21,8 +22,8 @@ use Illuminate\Support\Carbon;
  * co by zákazník dostal.
  *
  * Každou zprávu dispečer vezme ve chvíli, kdy by odešla v produkci (konec okna na vrácení,
- * tichých hodin). Eval na ni nečeká: hodiny aplikace posune na tu chvíli jen po dobu převzetí
- * a odeslání téže zprávy.
+ * tichých hodin). Eval na ni nečeká: hodiny aplikace (PHP i databáze, {@see DatabaseClock}) posune
+ * na tu chvíli jen po dobu převzetí a odeslání téže zprávy.
  */
 final readonly class OutboundDelivery
 {
@@ -89,12 +90,14 @@ final readonly class OutboundDelivery
 
         if ($due !== null && $due->isFuture()) {
             Carbon::setTestNow($due);
+            DatabaseClock::freeze($due);
         }
 
         try {
             $work();
         } finally {
             Carbon::setTestNow($previous);
+            DatabaseClock::follow($previous);
         }
     }
 }

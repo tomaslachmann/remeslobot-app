@@ -189,7 +189,7 @@ final readonly class DrawerSearchMode implements TurnMode
             }
 
             try {
-                $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInputId, $turn->id, $status));
+                $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInput(), $turn->id, $status));
             } catch (Throwable $e) {
                 Log::warning('Stav hledání v šuplíku se nezapsal.', ['turn_id' => $turn->id, 'exception' => $e]);
             }
@@ -207,7 +207,7 @@ final readonly class DrawerSearchMode implements TurnMode
         if ($answer?->type === AnswerSearchTool::ANSWER) {
             /** @var array{sentence: string, records: list<array<string, mixed>>} $slots tvar z `AnswerSearchTool::run()` */
             $slots = $answer->slots;
-            $this->advance($turn, AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $slots['sentence'], $slots['records']));
+            $this->advance($turn, AdvanceDrawerSearch::answered($turn->lastInput(), $turn->id, $slots['sentence'], $slots['records']));
         }
 
         return $outcome;
@@ -224,7 +224,7 @@ final readonly class DrawerSearchMode implements TurnMode
     {
         $turn = $end->turn;
         $sentence = $end->reply->toolCalls() === [] && ! $this->unchecked($turn) ? trim($end->reply->text()) : '';
-        $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id) : AdvanceDrawerSearch::answered($turn->lastInputId, $turn->id, $sentence));
+        $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInput(), $turn->id) : AdvanceDrawerSearch::answered($turn->lastInput(), $turn->id, $sentence));
 
         return TurnFinish::done();
     }
@@ -252,10 +252,10 @@ final readonly class DrawerSearchMode implements TurnMode
     public function afterFallback(AssistantTurn $turn): void
     {
         $owner = ConversationOwner::active($turn->companyId, $turn->subjectId);
-        $exists = $owner !== null && UserContext::run($owner, fn () => CompanyContext::run($turn->companyId, fn () => AggregateLookup::exists(DrawerSearch::class, $turn->lastInputId)));
+        $exists = $owner !== null && UserContext::run($owner, fn () => CompanyContext::run($turn->companyId, fn () => AggregateLookup::exists(DrawerSearch::class, $turn->lastInput())));
 
         if ($exists) {
-            $this->advance($turn, AdvanceDrawerSearch::failed($turn->lastInputId, $turn->id));
+            $this->advance($turn, AdvanceDrawerSearch::failed($turn->lastInput(), $turn->id));
         }
     }
 

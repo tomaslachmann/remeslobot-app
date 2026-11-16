@@ -33,7 +33,7 @@ final readonly class UndeliveredFollowUps
     public function replyWithdrawn(string $companyId, AssistantMode $mode, string $roomId, array $inputIds): void
     {
         foreach ($this->followUps->answering($companyId, $mode, $inputIds) as $turn) {
-            if ($this->outbox->withdrawnSince($turn->lastInputId, $turn->id)) {
+            if ($this->outbox->withdrawnSince($turn->lastInput(), $turn->id)) {
                 $this->handOver($turn, $roomId);
             }
         }

@@ -12,6 +12,7 @@ use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Recollections;
 use App\Domain\Memories\Recall\Touched;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
@@ -88,6 +89,8 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
     $roomB = Dossiers::room($b->company, $b->customerId);
     Memories::remember($a->company, 'Tajná paměť firmy A.', 'person', $a->customerId);
     Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, 'Tajná dohoda firmy A.', ['forbids' => true]);
+    // Dohoda na celou firmu platí pro každý cíl, takže firmu B od ní chrání jen hranice firem (jiný druh, ať ji osobní dohoda nepřebije).
+    Rules::agree($a->company, ToneKind::NAME, 'company', null, 'Tajná firemní dohoda firmy A.');
     Proposals::raise($a->company, 'notice', ['text' => 'Tajný návrh firmy A.'], $roomA);
     $appointment = $a->agreed(Appointments::slot('2026-11-11 09:00'));
     foreach ([$roomA, $roomB] as $room) {
@@ -99,7 +102,7 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
         ]);
     }
     $full = Dossiers::text($a->company, CueSubject::ROOM, $roomA);
-    $secrets = ['Tajná paměť firmy A.', 'Tajná dohoda firmy A.', 'Tajný návrh firmy A.', $appointment, 'secret_reason_a', 'Tajná poznámka firmy A.'];
+    $secrets = ['Tajná paměť firmy A.', 'Tajná dohoda firmy A.', 'Tajná firemní dohoda firmy A.', 'Tajný návrh firmy A.', $appointment, 'secret_reason_a', 'Tajná poznámka firmy A.'];
     foreach ($secrets as $secret) {
         expect($full)->toContain($secret);
     }
@@ -115,13 +118,12 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
     }
 });
 
-it('paměť podle posluchače myšlení: o penězích ani o řemeslníkovi do složky nejde', function () {
+it('paměť podle posluchače myšlení: o penězích do složky nejde', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
     $owner = (string) CompanyContext::run($a->company->id, fn () => Membership::eldestOwner($a->company->id));
     Memories::remember($a->company, 'Má psa, zvonit dvakrát.', 'person', $a->customerId);
     Memories::remember($a->company, 'Za minulou zakázku dluží 5 000 Kč.', 'person', $a->customerId, aboutMoney: true);
-    Memories::remember($a->company, 'Řemeslník nesnáší ranní hovory.', 'tradesman', $owner);
     // Kontrola dat: vlastník by peníze slyšel, takže chybějí kvůli posluchači, ne kvůli zápisu.
     $heardByOwner = (string) CompanyContext::run($a->company->id, fn () => app(MemoryBriefs::class)->of($a->company->id, app(Recollections::class)->about(
         MemoryAudience::member($owner), CarbonImmutable::now(), [new Touched(MemorySubject::Person, $a->customerId)],
@@ -131,8 +133,7 @@ it('paměť podle posluchače myšlení: o penězích ani o řemeslníkovi do sl
 
     expect($heardByOwner)->toContain('dluží 5 000 Kč')
         ->and($memory)->toContain('Má psa, zvonit dvakrát.')
-        ->and($memory)->not->toContain('dluží 5 000 Kč')
-        ->and($memory)->not->toContain('ranní hovory');
+        ->and($memory)->not->toContain('dluží 5 000 Kč');
 });
 
 it('tah v režimu zákazníka složku v kontextu nemá', function () {

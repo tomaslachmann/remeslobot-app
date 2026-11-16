@@ -6,8 +6,10 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
@@ -21,6 +23,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -210,4 +213,18 @@ it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma jako k
         ->and($company['recent_messages'])->toBe([])
         ->and($company['time'])->not->toHaveKey('written_first_today')
         ->and(Dossiers::text($a->company, CueSubject::ROOM, $room))->toStartWith('Složka:');
+});
+
+it('zakázka čekající na kontrolu řemeslníka (#738) je ve složce označená, běžná ne', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    $plain = Jobs::create($a->company, $a->customerId);
+    Proposals::send($a->company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($a->jobId)));
+
+    $jobs = array_column(Dossiers::of($a->company, CueSubject::ROOM, $room)['who']['open_jobs'], null, 'id');
+
+    expect($jobs[$a->jobId]['under_review'] ?? null)->toBeTrue()
+        ->and($jobs[$plain])->not->toHaveKey('under_review')
+        ->and(Dossiers::of($a->company, CueSubject::JOB, $a->jobId)['who']['job_details']['under_review'] ?? null)->toBeTrue()
+        ->and(Dossiers::of($a->company, CueSubject::JOB, $plain)['who']['job_details'])->not->toHaveKey('under_review');
 });

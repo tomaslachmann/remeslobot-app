@@ -4,7 +4,6 @@ namespace App\Domain\Assistant;
 
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\MaxExceptions;
@@ -40,6 +39,7 @@ use Throwable;
 final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
 {
     use Queueable;
+    use RetriesAfterDelay;
 
     /** Jak dlouho od odeslání smí job čekat a opakovat se. */
     public const int RETRY_MINUTES = 10;
@@ -63,11 +63,6 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
     public function middleware(): array
     {
         return [new SubjectLock($this->companyId, $this->subjectType, $this->subjectId)];
-    }
-
-    public function retryUntil(): DateTimeInterface
-    {
-        return now()->addMinutes(self::RETRY_MINUTES);
     }
 
     public function handle(AssistantTurns $turns): void

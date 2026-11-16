@@ -8,9 +8,11 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
@@ -375,6 +377,28 @@ it('tah z podnětů, který podněty nezabere: řetěz jobů jde po kolech se zp
         ->and(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending);
     Log::shouldHaveReceived('critical')->withArgs(fn (string $text, array $context) => str_contains($text, 'strop kol') && $context['subject_id'] === $room);
 });
+
+it('plánovač nebudí podnět, který poslední tah nezabral, dokud běží jeho řetěz; nový podnět z konzumenta ano', function (TurnState $ended, bool $woken) {
+    [$a, $room] = roomWithCue();
+    $journal = app(TurnJournal::class);
+    $turn = $journal->start($a->id, AssistantMode::Watcher, 'room', $room, null, null, 'test-1', CueStart::TRIGGER);
+    $journal->finish($turn ?? throw new LogicException('tah nevznikl'), $ended, $ended === TurnState::Failed ? 'retries_exhausted' : null);
+    $pushed = Queue::pushed(RunAssistantTurn::class)->count();
+
+    $scheduled = CompanyActions::run($a, new WakeCue(watchedCues($a, $room)[0]->id));
+
+    expect($scheduled->data['queued'] ?? null)->toBe($woken)
+        ->and(Queue::pushed(RunAssistantTurn::class)->count())->toBe($pushed + ($woken ? 1 : 0))
+        ->and(watchedCues($a, $room)[0]->wake_requested_at)->not->toBeNull();
+
+    $fresh = CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    $immediate = CompanyActions::run($a, new WakeCue((string) ($fresh->data['cue_id'] ?? ''), immediate: true));
+
+    expect($immediate->data['queued'] ?? null)->toBeTrue();
+})->with([
+    'tah selhal před zabráním' => [TurnState::Failed, false],
+    'prázdné zabrání (tah done)' => [TurnState::Done, true],
+]);
 
 it('podnět jiné firmy tah nezačne, ani nad stejným subjektem', function () {
     [, $room] = roomWithCue();

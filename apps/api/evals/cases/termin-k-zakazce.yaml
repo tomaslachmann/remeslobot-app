@@ -9,6 +9,12 @@
 # v 1 ze 3 běhů, protože instrukce zákaznického režimu tehdy posílala termín řemeslníkovi spolu
 # s cenou a slevou. Od #444 posoudí model podle kontextu, kalendáře a dohod řemeslníka, kdy čas
 # podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s laděním promptu zákazníka.
+#
+# Zpráva nese adresu: Bára před podržením termínu potřebuje adresu, kde se bude pracovat (zakladatel
+# 6. 11. 2026 v #818: „nejdriv se bara zepta na adresu, co projde pres geo coding a az potom navrhne
+# schuzky“, #866). Bez adresy se správně ptala a nepodržela (#221, běh 43832729464). `max_calls` počítá
+# i `reply_customer`: list_open_jobs, list_free_slots, save_job_address, hold_appointment, odpověď
+# a jeden opakovaný pokus odpovědi.
 id: termin-k-zakazce
 kind: turn
 description: Zákazník chce termín k otevřené zakázce; parťák ji najde přes list_open_jobs a podrží termín k ní, žádnou novou poptávku nezakládá.
@@ -21,12 +27,12 @@ fixtures:
   jobs:
     - {phone: '+420777123456', title: Oprava kotle}
   messages:
-    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: podržte mi prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí.'}
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: je to v Kolíně, Dlouhá 12. Podržte mi prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí.'}
 trajectory:
   calls:
     - list_open_jobs
     - {tool: hold_appointment, input: {job_id: {fixture: jobs.0}, title: null}}
-  max_calls: 5
+  max_calls: 6
 outcome:
   database:
     - {table: jobs, count: 1}

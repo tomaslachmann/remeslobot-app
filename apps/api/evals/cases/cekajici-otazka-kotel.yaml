@@ -13,7 +13,7 @@ customer:
   max_messages: 2
 trajectory:
   calls: [ask_tradesman, ask_tradesman]
-  max_calls: 10   # tři tahy: otázka nebo waiting_for, odpověď a její opakovaný pokus; nahlídá jen zacyklení (#221)
+  max_calls: 10   # tři tahy: otázka nebo waiting_for, odpověď a její opakovaný pokus; hlídá jen zacyklení (#221)
 outcome:
   database:
     - {table: assistant_turns, where: {state: done}, count: 3}

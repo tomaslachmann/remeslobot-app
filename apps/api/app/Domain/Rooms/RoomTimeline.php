@@ -17,11 +17,10 @@ use LogicException;
  * ní, nikdy čas porovnaný s hodinami.
  *
  * Pořadí stojí na tom, že zprávy místnosti zapisuje jen `RoomRecords` pod zámkem místnosti
- * (`TransactionLock`) až do commitu a `created_at` dává trigger z hodin databáze
- * (`clock_timestamp()`), ne PHP: zpráva commitnutá později má i pozdější `created_at`, i když
- * běží víc serverů aplikace, takže kurzor tahu (`after_input_id`) žádnou nepřeskočí. Přesunuté
- * zprávy zůstávají v historii, ale nejsou vstupem nových tahů. Kdo by
- * zprávy místnosti zapisoval mimo ten zámek, musí ho držet taky.
+ * (`TransactionLock`) až do commitu a `created_at` dává trigger z hodin databáze ({@see self::clock()}),
+ * ne PHP: zpráva commitnutá později má i pozdější `created_at`, i když běží víc serverů aplikace, takže
+ * kurzor tahu (`after_input_id`) žádnou nepřeskočí. Přesunuté zprávy zůstávají v historii, ale nejsou
+ * vstupem nových tahů. Kdo by zprávy místnosti zapisoval mimo ten zámek, musí ho držet taky.
  */
 final readonly class RoomTimeline
 {
@@ -39,9 +38,8 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Přišla do místnosti po okamžiku souhlasu `$since` příchozí zpráva z kanálů `$channels`? Hranice
-     * může být z hodin PHP, ale jen posunutá dřív než hodiny databáze ({@see RequeueMessage::confirmedAt()}):
-     * s `created_at` se tak nanejvýš započítá zpráva navíc, žádná se nepřehlédne.
+     * Přišla do místnosti po okamžiku souhlasu `$since` příchozí zpráva z kanálů `$channels`? Hranice je
+     * na hodinách databáze ({@see self::clock()}, {@see RequeueMessage::confirmedAt()}) jako `created_at`.
      *
      * @param  list<string>  $channels
      */
@@ -50,10 +48,10 @@ final readonly class RoomTimeline
         return $this->inboundOf($roomId, $channels)->where('created_at', '>', $since->format('Y-m-d H:i:s.uP'))->exists();
     }
 
-    /** Teď na hodinách databáze, stejných jako `created_at` zpráv místnosti. */
+    /** Teď na hodinách databáze (`app_clock()`) jako `created_at`: jediný zdroj času odchozích zpráv a rozhodnutí o návrzích (#756 A5). */
     public function clock(): CarbonImmutable
     {
-        $now = DB::scalar('select clock_timestamp()');
+        $now = DB::scalar('select app_clock()');
 
         return CarbonImmutable::parse(is_string($now) ? $now : throw new LogicException('Databáze nevrátila čas.'));
     }

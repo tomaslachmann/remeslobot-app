@@ -12,6 +12,8 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rooms\RoomTimeline;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -77,10 +79,11 @@ final class Decisions
             throw new Rejection('payload_changed', 'Podepsaný obsah neodpovídá návrhu.');
         }
 
-        self::decide($proposal, ProposalStatus::open(), ProposalStatus::Answered, [
+        $now = self::clock();
+        self::decide($proposal, ProposalStatus::open(), ProposalStatus::Answered, $now, [
             'answer' => json_encode((object) [...$accepted->value, ...$beside], JSON_THROW_ON_ERROR),
             'answered_by' => $context->actor->id,
-            'answered_at' => now(),
+            'answered_at' => $now,
             'signature' => $signature,
         ]);
         $context->record(ProposalAnswered::class, $proposal->id, ['answered_by' => $context->actor->id]);
@@ -100,7 +103,8 @@ final class Decisions
     {
         self::actor($context, $by, 'withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.');
         $proposal = self::load($context, $proposalId);
-        self::decide($proposal, is_array($from) ? $from : [$from], ProposalStatus::Withdrawn, ['withdrawn_at' => now()]);
+        $now = self::clock();
+        self::decide($proposal, is_array($from) ? $from : [$from], ProposalStatus::Withdrawn, $now, ['withdrawn_at' => $now]);
         $context->record(ProposalWithdrawn::class, $proposal->id);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Withdrawn->value];
@@ -115,6 +119,15 @@ final class Decisions
     }
 
     /**
+     * Okamžik rozhodnutí na hodinách databáze, stejných jako `created_at` zpráv místnosti (#756 A5): s ním
+     * se porovnává, co zákazník napsal po souhlasu ({@see RoomTimeline::inboundSince()}).
+     */
+    private static function clock(): CarbonImmutable
+    {
+        return app(RoomTimeline::class)->clock();
+    }
+
+    /**
      * Podmíněný zápis rozhodnutí: projde, jen když návrh pořád stojí v některém ze stavů `$from`.
      * Rozhodnutý návrh je `already_decided`; otevřený v jiném stavu `withdraw_not_allowed`.
      *
@@ -123,7 +136,7 @@ final class Decisions
      *
      * @throws Rejection
      */
-    private static function decide(Proposal $proposal, array $from, ProposalStatus $status, array $changes): void
+    private static function decide(Proposal $proposal, array $from, ProposalStatus $status, CarbonImmutable $at, array $changes): void
     {
         $decided = Proposal::query()
             ->whereKey($proposal->id)
@@ -134,7 +147,7 @@ final class Decisions
                 // Rozhodnutý návrh už žádný navazující krok nemá.
                 'follow_up_at' => null,
                 'version' => DB::raw('version + 1'),
-                'updated_at' => now(),
+                'updated_at' => $at,
             ]);
 
         if ($decided !== 1) {

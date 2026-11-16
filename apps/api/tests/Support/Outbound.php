@@ -58,21 +58,35 @@ final class Outbound
         PaidRecheck::$paid = [];
     }
 
-    /** Vrátí hodiny do skutečného času. */
+    /** Vrátí hodiny PHP i databáze do skutečného času. */
     public static function resetClock(): void
     {
         Carbon::setTestNow();
         CarbonImmutable::setTestNow();
+        DatabaseClock::reset();
     }
 
-    /** Místní čas firmy v Praze (`2026-11-03 20:00`, úterý). */
+    /** Místní čas firmy v Praze (`2026-11-03 20:00`, úterý), na hodinách PHP i databáze (#756 A5). */
     public static function at(string $local): CarbonImmutable
     {
         $now = CarbonImmutable::parse($local, 'Europe/Prague');
         Carbon::setTestNow($now);
         CarbonImmutable::setTestNow($now);
+        DatabaseClock::freeze($now);
 
         return $now;
+    }
+
+    /**
+     * Hodiny databáze v místním čase `$database`, hodiny PHP jinde (`$php`): server aplikace má jiný čas
+     * než databáze (ADR 0043). Odchozí zprávy a rozhodnutí o návrzích se řídí hodinami databáze (#756 A5).
+     */
+    public static function skewed(string $database, string $php): void
+    {
+        self::at($database);
+        $now = CarbonImmutable::parse($php, 'Europe/Prague');
+        Carbon::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
     }
 
     /**

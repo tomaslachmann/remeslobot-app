@@ -58,6 +58,14 @@ test('ověřenou identitu pro zápis označuje jen přihlášení', function () 
     expect(array_values(array_diff($using, $allowed)))->toBe([]);
 });
 
+// Zastavené hodiny databáze (`app.clock`, #756 A5) jsou jen pro testy: aplikace je nenastavuje, jinak by
+// `created_at` zpráv přestal růst a kurzor tahu by se o pořadí místnosti nemohl opřít.
+test('zastavené hodiny databáze aplikace nenastavuje', function () {
+    $using = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'app.clock')));
+
+    expect($using)->toBe([]);
+});
+
 // Příznak nastavuje jen VerifiedIdentity; používá ji přihlášení a seed řemeslníka eval sady (#219),
 // který běží jen nad databází evalu (pojistka v TurnWorlds). Kontrola podle tříd, ne podle textu
 // volání, aby ji neobešel alias ani jiný zápis.

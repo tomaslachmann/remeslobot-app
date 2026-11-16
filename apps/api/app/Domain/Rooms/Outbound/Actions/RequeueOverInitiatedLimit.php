@@ -18,6 +18,7 @@ use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Zařadí jediný schválený pokus po stropu. Odesílá až dispečer se zbývajícími kontrolami, mail a SMS
@@ -50,7 +51,7 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
-            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, now()->toImmutable()),
+            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, app(RoomTimeline::class)->clock()),
             // Dřívější tiché hodiny už uplynuly (stažení stropem přichází až při převzetí); znovu je ověří převzetí.
             'held_until' => null,
             'age_since' => $message->ageSince(),

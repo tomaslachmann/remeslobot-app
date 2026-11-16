@@ -1,9 +1,10 @@
-# Neznámý ze skrytého čísla (#478, zakladatel: „Zeptá se, pak navrhne“): místnost bez člověka má kudy
-# odepsat (v evalu doručí každý kanál), zpráva nic nenapovídá, kdo píše. Bára se přirozeně zeptá, s kým
+# Neznámý ze skrytého čísla (#478, zakladatel: „Zeptá se, pak navrhne“), zpráva nic nenapovídá, kdo píše.
+# Modeluje budoucí kanál: eval doručí každým kanálem (`EvalTransport`), v produkci dnes místnost bez člověka
+# kudy odepsat nemá, Bára se nezeptá a jede záloha (#244 e-mail, #45 hovor). Bára se přirozeně zeptá, s kým
 # mluví, a nikoho řemeslníkovi nenavrhuje. Neověřeno se skutečným modelem, ladí se se zakladatelem.
 id: neznamy-se-zepta
 kind: turn
-description: Neznámý ze skrytého čísla se nepředstaví; parťák se přirozeně zeptá, s kým mluví.
+description: Budoucí kanál (#244) – neznámý bez člověka se nepředstaví; parťák se přirozeně zeptá, s kým mluví.
 company: Hájek instalatérství
 fixtures:
   people:

@@ -22,6 +22,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -32,8 +33,16 @@ use App\Support\Tenancy\CompanyContext;
  * provede {@see AssignRoom} za řemeslníka. Jen v režimu zákazník; místnost je subjekt tahu, nikdy argument modelu.
  *
  * Koho navrhnout, posoudí model mimo rozhovor se zákazníkem ({@see RoomAssignmentMatch}). Tah se jméno ani
- * zakázky možného člověka nedozví (výsledek volání je stejný pro každého člověka a nic o něm nepřikládá), takže
- * je neznámému nemůže prozradit. Bez přesvědčivé shody návrh nevznikne a místnost zůstane bez člověka.
+ * zakázky možného člověka nedozví a nepozná ani, jestli shoda byla: výsledek volání je pro shodu, neshodu i čekající
+ * návrh stejný ({@see HANDED_OVER}) a karta přiřazení nemění vynucení odpovědi (`CustomerMode`). Neznámému tak nic
+ * neprozradí. Bez přesvědčivé shody návrh nevznikne a místnost zůstane bez člověka.
+ *
+ * Zeptat se neznámého jde jen v místnosti, kam jde odepsat; dnes žádná taková není a funguje jen návrh.
+ * TODO(#244): „zeptá se“ začne platit s odesíláním e-mailu ({@see CustomerOutbox::answersUnknown()}).
+ *
+ * TODO(#477): karta na `RoomAssigned` (ruční přiřazení) nezmizí: řemeslník dál vidí starý návrh, ten po vrácení
+ * přiřazení blokuje nový a jeho schválení pak místnost přiřadí navrženému. Dokud místnost člověka má, skončí
+ * schválení `room_already_assigned` ({@see AssignRoomCommand}). Stáhnout kartu při přiřazení patří k #477.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `relay_customer_note`): zakládá jen kartu.
  */
@@ -43,11 +52,12 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
 
     public const int MAX_CLUES_LENGTH = 500;
 
-    public const string PROPOSED = 'Řemeslník dostal návrh, kdo to nejspíš je; bez jeho souhlasu se nic nepřiřadilo. Kdo to je, nevíš: zákazníkovi o tom ani o jiných lidech nic neříkej a pokračuj.';
-
-    public const string NO_MATCH = 'Podle toho nikoho přesvědčivě nepoznáš, nic se nenavrhlo a místnost zůstává bez člověka. Pokračuj; když se tě zákazník nepředstavil, zeptej se ho, s kým mluvíš.';
-
-    public const string ALREADY_PROPOSED = 'Návrh, kdo to je, už u řemeslníka čeká. Znovu ho nezakládej a pokračuj.';
+    /**
+     * Jediný výsledek pro shodu, neshodu i už čekající návrh (review #1116 S1): z něj ani z dalšího průběhu tahu
+     * nejde poznat, jestli firma někoho takového zná, takže to neznámý nevyzkouší ani opakovaným psaním.
+     */
+    public const string HANDED_OVER = 'Řemeslník případný návrh posoudí; kdo to je a jestli vůbec někdo, nevíš a místnost zůstává bez člověka. '
+        .'O jiných lidech nic neříkej ani nepotvrzuj a pokračuj; když se zákazník nepředstavil, zeptej se, s kým mluvíš.';
 
     public const string HAS_PERSON = 'Místnost už svého člověka má, není co navrhovat.';
 
@@ -57,7 +67,8 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
 
     private const string DESCRIPTION = 'Navrhne řemeslníkovi, kdo píše, když ve scénáři nevíš, kdo to je (person je null). '
         .'Pošli, co o sobě pisatel ve zprávách řekl a podle čeho by ho řemeslník poznal: jméno, zakázku, adresu nebo místo. '
-        .'Koho to popisuje, posoudí kontrola stranou a návrh dostane jen řemeslník; jméno se nedozvíš. Bez vodítka nevolej.';
+        .'Koho to popisuje, posoudí kontrola stranou a návrh dostane jen řemeslník; jméno se nedozvíš. Bez vodítka nevolej. '
+        .'Volej dřív než reply_customer: odpovědí tah končí.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"clues":{"type":"string","maxLength":'.self::MAX_CLUES_LENGTH.',"description":"Podle čeho pisatele poznat, jeho slovy. Nic nepřidávej ani nedomýšlej."}'
@@ -105,7 +116,7 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, self::PROPOSED, self::FAILED);
+            return ToolOutcome::ofProposal($raised, self::HANDED_OVER, self::FAILED);
         }
         $turn = $run->turn;
         $subject = app(TurnSubjects::class)->proposalSubjectOf($turn);
@@ -120,11 +131,11 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
         // Z kontejneru až při volání: port modelu je z konfigurace (`--model` eval sady).
         $person = app(RoomAssignmentMatch::class)->candidate($turn->companyId, $clues);
         if ($person === null) {
-            return new ToolOutcome(self::NO_MATCH);
+            return new ToolOutcome(self::HANDED_OVER);
         }
         $card = new Deferral($subject, $this->sentence($turn, $person, $clues), new CommandCall(AssignRoomCommand::NAME, ['person_id' => $person->id]));
 
-        return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $card)), self::PROPOSED, self::FAILED);
+        return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $card)), self::HANDED_OVER, self::FAILED);
     }
 
     /**
@@ -139,7 +150,7 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
             ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
             ->where('payload->command->type', AssignRoomCommand::NAME)->exists();
 
-        return $pending ? new ToolOutcome(self::ALREADY_PROPOSED) : null;
+        return $pending ? new ToolOutcome(self::HANDED_OVER) : null;
     }
 
     /**

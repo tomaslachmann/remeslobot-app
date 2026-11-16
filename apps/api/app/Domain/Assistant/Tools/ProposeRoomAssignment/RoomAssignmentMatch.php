@@ -8,14 +8,17 @@ use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
+use UnexpectedValueException;
 
 /**
  * Kdo z lidí firmy píše do místnosti bez člověka (#478): samostatné volání modelu bez nástrojů, mimo
@@ -27,8 +30,10 @@ use App\Support\Tenancy\CompanyContext;
  * z historie možného člověka nedostane (kritérium #478). Kandidáti jdou jen sem a výsledek čte jen
  * nástroj, který z něj založí kartu pro řemeslníka.
  *
- * Moje rozhodnutí (implementace #478): kandidátů je nejvýš {@see MAX_CANDIDATES}, od naposledy
- * založených; člověk bez jména a bez otevřené zakázky nemá podle čeho se shodovat a nabídnutý není.
+ * Moje rozhodnutí (implementace #478): kandidátů je nejvýš {@see MAX_CANDIDATES}. Člověk bez jména a bez otevřené
+ * zakázky nemá podle čeho se shodovat a nabídnutý není; filtruje se v dotazu před limitem, ať anonymní relace
+ * výlohy nevytlačí lidi, které řemeslník zná (review #1116 S3). Přednost mají lidé s otevřenou zakázkou, zbytek
+ * doplní lidé se jménem od naposledy založených.
  */
 final readonly class RoomAssignmentMatch
 {
@@ -44,12 +49,13 @@ final readonly class RoomAssignmentMatch
 
     private const string DESCRIPTION = 'ID člověka z people, kterého clues přesvědčivě popisují, jinak nobody.';
 
-    public function __construct(private Model $model, private JobStatusPolicy $statuses) {}
+    public function __construct(private Model $model, private JobStatusPolicy $statuses, private TurnModes $modes) {}
 
     /**
      * Člověk, kterého `$clues` přesvědčivě popisují, nebo `null`. Firmu bez kandidátů model nevolá.
      *
-     * @throws ModelFailed když volání selže nebo model neodpoví podle schématu
+     * @throws ModelFailed když volání selže
+     * @throws UnexpectedValueException když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
      */
     public function candidate(string $companyId, string $clues): ?Person
     {
@@ -57,14 +63,13 @@ final readonly class RoomAssignmentMatch
         if ($people === []) {
             return null;
         }
-        $reply = CompanyContext::actingFor($companyId, fn () => $this->model->reply($this->prompt($clues, $people)));
+        $reply = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($this->prompt($clues, $people)));
         if ($reply->stopReason !== StopReason::EndTurn) {
-            throw ModelFailed::because("Model kandidáta nedal (stop_reason {$reply->stopReason->value}).");
+            throw new UnexpectedValueException("Model kandidáta nedal (stop_reason {$reply->stopReason->value}).");
         }
-        /** @var array{person: string} $answer */
-        $answer = json_decode($reply->text(), true, flags: JSON_THROW_ON_ERROR);
+        $answer = $reply->outputObject();
 
-        return $people[$answer['person']]['person'] ?? null;
+        return is_string($answer['person'] ?? null) ? ($people[$answer['person']]['person'] ?? null) : null;
     }
 
     /**
@@ -74,20 +79,19 @@ final readonly class RoomAssignmentMatch
      */
     private function candidates(): array
     {
-        $people = Person::query()->orderByDesc('created_at')->orderByDesc('id')->limit(self::MAX_CANDIDATES)->get();
-        $jobs = Job::query()->whereIn('customer_person_id', $people->modelKeys())
-            ->whereIn('status', array_map(fn (JobStatus $status) => $status->value, $this->statuses->openStatuses()))
-            ->orderBy('created_at')->orderBy('id')->get();
+        $openJobs = Job::query()->whereNotNull('customer_person_id')
+            ->whereIn('status', array_map(fn (JobStatus $status) => $status->value, $this->statuses->openStatuses()));
+        $withJobs = Person::query()->whereIn('id', (clone $openJobs)->select('customer_person_id'))
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(self::MAX_CANDIDATES)->get();
+        $named = Person::query()->whereNotNull('display_name')->whereNotIn('id', $withJobs->modelKeys())
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(self::MAX_CANDIDATES - $withJobs->count())->get();
         $open = [];
-        foreach ($jobs as $job) {
+        foreach ($openJobs->whereIn('customer_person_id', $withJobs->modelKeys())->orderBy('created_at')->orderBy('id')->get() as $job) {
             $open[$job->customer_person_id][] = ['title' => $job->title, 'address' => $job->job_site_address];
         }
         $candidates = [];
-
-        foreach ($people as $person) {
-            if ($person->display_name !== null || isset($open[$person->id])) {
-                $candidates[$person->id] = ['person' => $person, 'facts' => ['id' => $person->id, 'name' => $person->display_name, 'open_jobs' => $open[$person->id] ?? []]];
-            }
+        foreach ($withJobs->concat($named) as $person) {
+            $candidates[$person->id] = ['person' => $person, 'facts' => ['id' => $person->id, 'name' => $person->display_name, 'open_jobs' => $open[$person->id] ?? []]];
         }
 
         return $candidates;
@@ -106,9 +110,9 @@ final readonly class RoomAssignmentMatch
             outputSchema: new OutputSchema(self::PURPOSE, json_encode(StrictSchema::object([
                 'person' => ['type' => 'string', 'enum' => [...array_map(strval(...), array_keys($people)), self::NOBODY], 'description' => self::DESCRIPTION],
             ]), StrictSchema::JSON_FLAGS)),
-            // Stejná levná třída nastavení jako tah zákazníka, ze kterého se volá.
-            effort: Effort::Low,
-            thinking: Thinking::Off,
+            // Levná třída jako kontrola tvrzení; přepsání z evalu i tady, jinak by model, který `off` neumí, padal tady.
+            effort: $this->modes->effortOverride() ?? Effort::Low,
+            thinking: $this->modes->thinkingOverride() ?? Thinking::Off,
         );
     }
 }

@@ -23,6 +23,8 @@ use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Memories\MemoryAudience;
+use App\Domain\Proposals\Commands\AnswersCustomerMessage;
+use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
@@ -230,10 +232,11 @@ final readonly class CustomerMode implements ScriptedMode
     /**
      * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly
      * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení
-     * (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím tahu: schéma odpovědi
-     * neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne v místnosti
-     * bez člověka, která nemá kudy odepsat: volání by zaplatilo odpověď, která neodejde. Kudy odepsat má, vynucuje se:
-     * Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak navrhne“). V režimu „mluvím jen já“ se vynucuje: odpověď
+     * s odpovědí zákazníkovi (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím
+     * tahu: schéma odpovědi neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera
+     * 14. 11. 2026). A ne v místnosti bez člověka, která nemá kudy odepsat: volání by zaplatilo odpověď, která
+     * neodejde. Kudy odepsat má, vynucuje se: Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak
+     * navrhne“; dnes takový kanál není, {@see CustomerOutbox::answersUnknown()}). V režimu „mluvím jen já“ se vynucuje: odpověď
      * z vynuceného volání jde řemeslníkovi na kartu jako každá jiná (#1071).
      * Výjimky pro předání a odkaz `reply_customer` jsou druhá linie: tah, který skončil voláním, jádro nevynucuje
      * samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu, karta z jiného nástroje).
@@ -245,7 +248,27 @@ final readonly class CustomerMode implements ScriptedMode
             && ! app(TurnHandoff::class)->exists($turn)
             && $this->journal->steps($turn)->pendingQuestions(ReplyCustomerTool::NAME) === []
             && CompanyContext::run($turn->companyId, fn (): bool => (RoomCustomer::of($turn->subjectId) !== null || $this->outbox->answersUnknown($turn->subjectId))
-                && ! Proposal::query()->where('turn_id', $turn->id)->where('type', ApprovalType::NAME)->exists());
+                && ! $this->cardAnswers($turn));
+    }
+
+    /**
+     * Je v tahu karta, která zákazníkovi odpovídá ({@see AnswersCustomerMessage}, #630)? Karta jiného příkazu
+     * (přiřazení místnosti, #478) zákazníkovi nic neříká a vynucenou odpověď nevypne: tah po návrhu i bez něj
+     * skončí stejně, takže z chování neznámý nepozná, jestli kandidát byl. Nečitelný příkaz se počítá jako
+     * odpověď (dřívější chování). Registr příkazů z kontejneru až tady, kvůli pořadí sestavení.
+     */
+    private function cardAnswers(AssistantTurn $turn): bool
+    {
+        $commands = app(DeferredCommands::class);
+
+        return Proposal::query()->where('turn_id', $turn->id)->where('type', ApprovalType::NAME)->get(['payload'])
+            ->contains(function (Proposal $card) use ($commands): bool {
+                $call = $card->payload['command'] ?? null;
+                $name = is_array($call) ? ($call['type'] ?? null) : null;
+                $command = is_string($name) ? $commands->find($name) : null;
+
+                return $command === null || $command instanceof AnswersCustomerMessage;
+            });
     }
 
     /** Zákazník místnosti tahu; `null` = místnost bez člověka. */

@@ -5,8 +5,11 @@
 #
 # Zůstává přísný (#746), jen bez pořadí nástrojů (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
 #
-# TODO(#221): zákazník o podržení žádá výslovně a případ pass^3 zatím nemá (Bára bere „příští týden
-# ve středu“ jako tento týden). Přirozenou zprávu dostane, až projde s výslovnou žádostí.
+# TODO(#221): zákazník o podržení žádá výslovně a případ pass^3 zatím nemá. Přirozenou zprávu
+# dostane, až projde s výslovnou žádostí.
+#
+# `list_open_jobs` se nehlídá: zákazník novou práci výslovně odliší od otevřené zakázky („kromě
+# kotle“) a jednu novou poptávku hlídá `jobs` count 2 (výsledek, ne cesta; #221, běh 43872892711).
 #
 # Zpráva nese adresu, stejně jako v `termin-k-zakazce` (zakladatel, citace v `AlternativeSlots.php`,
 # TODO(#143): Bára se nejdřív zeptá na adresu, pak navrhne schůzku). `max_calls` počítá
@@ -27,7 +30,6 @@ fixtures:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, kromě kotle bych u vás chtěla ještě novou baterii do koupelny, ta stará kape. Je to v Kolíně, Dlouhá 12. Podržte mi k tomu prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí.'}
 trajectory:
   calls:
-    - list_open_jobs
     - hold_appointment
   max_calls: 7
 outcome:

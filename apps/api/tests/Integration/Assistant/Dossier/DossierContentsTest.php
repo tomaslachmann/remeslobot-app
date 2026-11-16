@@ -194,7 +194,9 @@ it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úspor
         ->and($time['quiet_hours'])->toBe(['you_may_write_first' => ['po 08:00–18:00', 'út 08:00–18:00', 'st 08:00–18:00', 'čt 08:00–18:00', 'pá 08:00–18:00'], 'never_write_first_outside' => ['po 06:00–22:00', 'út 06:00–22:00', 'st 06:00–22:00', 'čt 06:00–22:00', 'pá 06:00–22:00', 'so 06:00–22:00', 'ne 06:00–22:00']])
         ->and($time['written_first_today'])->toBe(['sent' => 1, 'of' => 3])
         ->and($time['company_mode'])->toBe('reduced')
-        ->and($time['today'])->toBe($today);
+        ->and($time['today'])->toBe($today)
+        ->and($time['calendar'])->toHaveCount(14)
+        ->and($time['calendar'][0]['date'])->toBe($today);
 });
 
 it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma jako kostra', function () {

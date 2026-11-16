@@ -207,14 +207,14 @@ it('firma bez údajů má kontext po bajtech stejný jako dřív ve všech třec
     expect(profileBrief($company))->toBe($brief)
         ->and($customer->stablePrefix[2]->text)->toStartWith($brief."\n\n")
         // Místnost nese od #444 dnešek a den v týdnu v pásmu firmy; rozhovor od #591 prázdnou paměť nenese.
-        ->and(array_keys(profileSubject($customer, 'room')))->toBe(['today', 'weekday', 'person', 'pending_questions', 'memory', 'history']);
+        ->and(array_keys(profileSubject($customer, 'room')))->toBe(['today', 'weekday', 'calendar', 'person', 'pending_questions', 'memory', 'history']);
 
     $scene = Appointments::scene(Companies::create('Hájek'));
     profileNameless($scene->workerId);
     $brief = "Firma: Hájek\n\n".PersonaBrief::of(app(AssistantPersonas::class)->of($scene->company->id));
     $conversation = profileConversationPrompt($scene, $scene->workerId);
     expect($conversation->stablePrefix[2]->text)->toStartWith($brief."\n\n")
-        ->and(array_keys(profileSubject($conversation, 'conversation')))->toBe(['today', 'weekday', 'now', 'history']);
+        ->and(array_keys(profileSubject($conversation, 'conversation')))->toBe(['today', 'weekday', 'calendar', 'now', 'history']);
 
     $sentence = profileSentencePrompt($scene->company, $scene->workerId);
     expect($sentence->stablePrefix[3]->text)->toBe($brief)
@@ -227,7 +227,7 @@ it('vlastník bez jména: místnost žádné jméno nenese a člen ho nenahradí
     profileNameless(profileUser($company)->id);
     profileUser($company, 'member', 'Karel Člen');
 
-    expect(array_keys(profileSubject(profileCustomerPrompt($company), 'room')))->toBe(['today', 'weekday', 'person', 'pending_questions', 'memory', 'history']);
+    expect(array_keys(profileSubject(profileCustomerPrompt($company), 'room')))->toBe(['today', 'weekday', 'calendar', 'person', 'pending_questions', 'memory', 'history']);
 });
 
 it('chybějící obor nebo region se vynechá a druhý zůstane', function (?string $trade, ?string $region, string $lines) {

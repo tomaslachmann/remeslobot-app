@@ -140,6 +140,20 @@ final readonly class RoomTimeline
     }
 
     /**
+     * Posledních `$limit` zpráv obou směrů od okamžiku `$since` (s `$jobId` jen té kapitoly zakázky), od
+     * nejstarší, ve všech stavech: složka myšlení (#225) ukáže i vrácenou a staženou zprávu se stavem.
+     *
+     * @return list<RoomMessage>
+     */
+    public function since(string $roomId, ?string $jobId, CarbonImmutable $since, int $limit): array
+    {
+        $query = $this->messages($roomId)->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
+            ->when($jobId !== null, fn (Builder $chapter) => $chapter->where('job_id', $jobId));
+
+        return array_reverse($this->newestFirst($query, $limit));
+    }
+
+    /**
      * Počet zpráv viditelných v historii a příchozí zprávy po poslední doručené odpovědi. Odpověď
      * je zpráva s původem `reply` nebo `tradesman` (i diktát řemeslníka) a kryje všechny starší
      * zprávy, ať odpovídá na kteroukoli; připomínka parťáka (`assistant`) odpovědí není.

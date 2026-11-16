@@ -10,6 +10,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
+use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -25,7 +26,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
-final readonly class QuestionType implements ClosableInConversationType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements ClosableInConversationType, CustomerLeftWaitingType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -161,6 +162,13 @@ final readonly class QuestionType implements ClosableInConversationType, Relayed
     public function relaysAnswer(Proposal $proposal): bool
     {
         return $this->contents->tryOf($proposal->payload)?->relaysAnswer($proposal->answer ?? []) === true;
+    }
+
+    /** Říká obsah otázky podle odpovědi, jen když se odpověď provedla; obsah, který registr nezná, šablonu nepošle. */
+    public function leavesCustomerWaiting(Proposal $proposal): bool
+    {
+        return $proposal->outcome === SettlementOutcome::Answered
+            && $this->contents->tryOf($proposal->payload)?->leavesCustomerWaiting($proposal->answer ?? []) === true;
     }
 
     /** Znění říká obsah otázky; obsah, který registr nezná, znění nemá. */

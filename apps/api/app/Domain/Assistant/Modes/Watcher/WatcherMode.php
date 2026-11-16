@@ -8,7 +8,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -25,7 +25,7 @@ use Closure;
  * neudělá, kromě převzetí rozpracovaného tahu po pádu workeru, což je totéž jako mlčet. Podněty
  * jako vstup, instrukce a rozhodnutí přinese TODO(#224).
  */
-final readonly class WatcherMode implements TurnMode
+final readonly class WatcherMode implements ThinkingMode
 {
     public function name(): string
     {

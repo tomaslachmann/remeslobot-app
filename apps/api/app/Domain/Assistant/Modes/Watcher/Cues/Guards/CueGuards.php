@@ -4,17 +4,17 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
-use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
+use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Support\Database\TransactionLock;
 use App\Support\Registry\NamedRegistry;
 use Carbon\CarbonImmutable;
 
 /**
- * Registr stráží podnětů (pod {@see AssistantServiceProvider::CUE_GUARDS}). Ptají se v pořadí
+ * Registr stráží podnětů (pod {@see WatcherServiceProvider::CUE_GUARDS}). Ptají se v pořadí
  * registrace a první, která podnět nepustí, rozhodne, co s ním. Platí před odesláním jobu
  * ({@see RecordCue}) i na začátku tahu ({@see TakeCues}).
  *

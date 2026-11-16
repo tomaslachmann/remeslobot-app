@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
@@ -315,11 +316,12 @@ it('vrácená zpráva: výtah nese stav undone, ne že odešla', function () {
         ->and(digestOutcome($this->scene, $reply['card'])['message']['status'])->toBe('undone');
 });
 
-it('zamítnutá karta: výtah nese výsledek, zákazníka, místnost a slova zákazníka, zpráva není', function () {
+it('zamítnutá karta: výtah nese výsledek, zákazníka, místnost a slova zákazníka, zpráva karty není', function () {
     $reply = CustomerReplyCards::decided($this->scene->company, $this->scene->workerId, DIGEST_ASKED, DIGEST_REPLY, 'decline');
 
+    // Zákazník má jen šablonu „ozve se vám sám“ (#1072): není to zpráva karty, výtah ji nenese.
     expect(digestOutcome($this->scene, $reply['card']))->toBe(['type' => 'approval', 'result' => 'declined', 'customer' => 'Jan Novák', 'room_id' => $reply['room'], 'customer_message' => DIGEST_ASKED_DATA])
-        ->and(Outbound::outgoing($this->scene->company, $reply['room']))->toBe([]);
+        ->and(array_map(fn (RoomMessage $message) => $message->template, Outbound::outgoing($this->scene->company, $reply['room'])))->toBe([PrincipalWillReplyTemplate::NAME]);
 });
 
 it('stažená karta (řemeslník potvrdil zrušení): výtah nese withdrawn, zpráva není', function () {

@@ -1,0 +1,113 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Company\Company;
+use App\Domain\Events\CueSubject;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Steps\Actions\RecordStep;
+use App\Domain\Steps\StepKind;
+use App\Domain\Steps\Steps;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms;
+
+/*
+ * Kam složka (#225) sahá: přes spojené místnosti (anonymní místnost přiřazená člověku), přes
+ * návrhy k subjektu, přesně 14 dní zpátky i pro čas v jiném pásmu a u zakázky jen její termíny.
+ */
+
+uses(CleanDatabase::class);
+
+/** Krok deníku k tahu nebo k návrhu; `$at` ho posune v čase. */
+function dossierStep(Company $company, string $reason, ?string $turnId = null, ?string $proposalId = null, ?CarbonImmutable $at = null): void
+{
+    $key = 'test:'.Str::uuid7();
+    app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Discarded, $proposalId, result: ['tool' => 'hold_appointment', 'reason' => $reason], turnId: $turnId), $key);
+    if ($at !== null) {
+        DB::connection(Connections::OWNER)->table('assistant_steps')->where('result->reason', $reason)->update(['created_at' => $at->format('Y-m-d H:i:s.uP')]);
+    }
+}
+
+/** Rozhodnutí myšlení o místnosti `$room`, volitelně v čase `$at`. */
+function dossierDecision(Company $company, string $room, string $note, ?CarbonImmutable $at = null): void
+{
+    DB::connection(Connections::OWNER)->table('assistant_decisions')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'turn_id' => (string) Str::uuid7(), 'subject_type' => CueSubject::ROOM,
+        'subject_id' => $room, 'kind' => 'silent', 'reason' => 'waiting_for_customer', 'note' => $note,
+        'local_date' => ($at ?? CarbonImmutable::now())->toDateString(), ...($at === null ? [] : ['created_at' => $at->format('Y-m-d H:i:s.uP')]),
+    ]);
+}
+
+it('po přiřazení anonymní místnosti člověku vidí jeho složka i kroky, rozhodnutí a návrhy z ní', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana', '+420731000111');
+    $jana = (string) Rooms::sms($company, '+420731000111', 'Zpráva Jany.')->roomId;
+    $anonymous = (string) Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'První dotaz z neznámého čísla.', conversationKey: 'petr'))->roomId;
+    dossierStep($company, 'from_anonymous_turn', Turns::finished($company, AssistantMode::Watcher, $anonymous));
+    dossierStep($company, 'from_anonymous_proposal', proposalId: Proposals::id(Proposals::raise($company, 'notice', ['text' => 'Ptá se na cenu.'], $anonymous)));
+    dossierDecision($company, $anonymous, 'Rozhodnuto ještě v anonymní místnosti.');
+    expect(Dossiers::of($company, CueSubject::ROOM, $jana)['what_you_decided'])->toBe([]);
+
+    expect(CompanyActions::run($company, new AssignRoom($anonymous, $person))->ok())->toBeTrue();
+    $dossier = Dossiers::of($company, CueSubject::ROOM, $jana);
+
+    expect(array_column($dossier['what_you_did'], 'reason'))->toBe(['from_anonymous_turn', 'from_anonymous_proposal'])
+        ->and(array_column($dossier['what_you_decided'], 'note'))->toBe(['Rozhodnuto ještě v anonymní místnosti.'])
+        ->and(array_column($dossier['open_items']['waiting_for_tradesman'], 'text'))->toBe(['Ptá se na cenu.']);
+});
+
+it('krok k návrhu subjektu je ve složce i bez tahu, krok k cizímu návrhu ne', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    $other = Dossiers::room($a->company, $a->otherCustomer()->customerId);
+    dossierStep($a->company, 'own_proposal', proposalId: Proposals::id(Proposals::raise($a->company, 'notice', ['text' => 'Chce fakturu.'], $room)));
+    dossierStep($a->company, 'foreign_proposal', proposalId: Proposals::id(Proposals::raise($a->company, 'notice', ['text' => 'Jiný zákazník.'], $other)));
+
+    expect(array_column(Dossiers::of($a->company, CueSubject::ROOM, $room)['what_you_did'], 'reason'))->toBe(['own_proposal']);
+});
+
+it('okno 14 dní platí přesně i pro tah začatý v pásmu firmy: zprávy, kroky i rozhodnutí', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    $startedAt = CarbonImmutable::now('Europe/Prague');
+    $edge = $startedAt->utc()->subDays(Dossier::DAYS);
+    $turn = Turns::finished($a->company, AssistantMode::Watcher, $room);
+    foreach (['inside' => $edge->addMinutes(30), 'outside' => $edge->subMinutes(30)] as $side => $at) {
+        $message = (string) Rooms::sms($a->company, '777123456', "Zpráva {$side}")->messageId;
+        Dossiers::patchMessage($message, ['created_at' => $at->format('Y-m-d H:i:s.uP')]);
+        dossierStep($a->company, "step_{$side}", $turn, at: $at);
+        dossierDecision($a->company, $room, "Rozhodnutí {$side}", $at);
+    }
+
+    $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room, $startedAt);
+
+    expect(array_column($dossier['recent_messages'], 'body'))->toContain('Zpráva inside')->not->toContain('Zpráva outside')
+        ->and(array_column($dossier['what_you_did'], 'reason'))->toBe(['step_inside'])
+        ->and(array_column($dossier['what_you_decided'], 'note'))->toBe(['Rozhodnutí inside']);
+});
+
+it('zakázka: otevřené termíny jen té zakázky', function () {
+    $this->travelTo(Appointments::at('2026-11-09 08:00'));
+    $a = Appointments::scene();
+    $other = $a->otherCustomer();
+    $own = $a->agreed(Appointments::slot('2026-11-11 09:00'));
+    $foreign = $other->agreed(Appointments::slot('2026-11-12 09:00'));
+
+    $open = Dossiers::of($a->company, CueSubject::JOB, $a->jobId)['open_items'];
+
+    expect(array_column($open['appointments'], 'id'))->toBe([$own])
+        ->and(json_encode($open, JSON_THROW_ON_ERROR))->not->toContain($foreign);
+});

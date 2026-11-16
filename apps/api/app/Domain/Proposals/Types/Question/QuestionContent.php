@@ -108,6 +108,14 @@ interface QuestionContent extends Named
     public function relaysAnswer(array $answer): bool;
 
     /**
+     * Zůstane zákazník po odpovědi `$answer` bez slíbené odpovědi, takže dostane šablonu „ozve se vám sám“
+     * (#1072)? Výchozí `false`: odpověď většiny otázek zákazníkovi nic neslibuje.
+     *
+     * @param  array<string, mixed>  $answer  uložená odpověď
+     */
+    public function leavesCustomerWaiting(array $answer): bool;
+
+    /**
      * Znění otázky jen pro navazující tah (#1073): obsah, jehož odpověď zprávou v rozhovoru není,
      * ho říká tady, ne v {@see spokenQuestion()}. Výchozí je {@see spokenQuestion()}.
      *

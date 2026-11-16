@@ -66,8 +66,13 @@ final readonly class CustomerFollowUp
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal)
-            && $proposal->turn_id !== null && $this->origins->fromCustomer($proposal->turn_id);
+        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
+    }
+
+    /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */
+    public function fromCustomerTurn(Proposal $proposal): bool
+    {
+        return $proposal->turn_id !== null && $this->origins->fromCustomer($proposal->turn_id);
     }
 
     /**

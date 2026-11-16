@@ -2,15 +2,11 @@
 
 namespace App\Domain\Assistant\FollowUp;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\ConsumerActions;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\Notice\NoticeOnce;
 
 /**
  * Řemeslník odpověděl na kartu (tlačítkem #810 nebo vlastními slovy #827), ale Bára to zákazníkovi předat
@@ -32,22 +28,12 @@ final readonly class UnrelayedAnswer
     /** Překážka, kterou věty výše neznají: řemeslník se dozví aspoň, že to neodešlo. */
     private const array UNKNOWN = ['teď mu napsat nešlo. Napiš nebo zavolej, ať to ví.', 'teď mu napsat nešlo. Napište nebo zavolejte, ať to ví.'];
 
-    public function __construct(private Actions $actions, private ConsumerActions $consumerActions, private AssistantPersonas $personas, private CustomerFollowUp $followUps) {}
+    public function __construct(private NoticeOnce $notices, private AssistantPersonas $personas, private CustomerFollowUp $followUps) {}
 
     /** Řekne řemeslníkovi do místnosti `$roomId`, že odpověď na kartu `$proposal` zákazníkovi nepředala kvůli `$obstacle`. */
     public function tell(string $companyId, Proposal $proposal, string $roomId, string $obstacle): void
     {
-        $actor = Actor::system($companyId);
-        $key = "proposal:{$proposal->id}:answer_not_relayed";
-
-        // Text je z dnešního jména a persony: stejný klíč s jiným textem by byl konflikt a zasekl konzumenta.
-        if ($this->actions->completed($actor, RaiseProposal::class, $key) !== null) {
-            return;
-        }
-        $text = $this->text($proposal, $obstacle, $this->personas->of($companyId)->tradesmanAddress);
-
-        // TODO(#296): jméno v textu návrhu i ve vstupu `RaiseProposal` smaže až redakce při výmazu člověka (ADR 0040).
-        $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $roomId, ['text' => $text], $key), $key);
+        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:answer_not_relayed", fn (): string => $this->text($proposal, $obstacle, $this->personas->of($companyId)->tradesmanAddress));
     }
 
     private function text(Proposal $proposal, string $obstacle, TradesmanAddress $address): string

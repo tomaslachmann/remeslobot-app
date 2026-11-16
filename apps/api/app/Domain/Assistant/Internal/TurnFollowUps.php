@@ -49,7 +49,8 @@ final readonly class TurnFollowUps
     }
 
     /**
-     * Rozsah vstupů tahu `$turnId`; `null` = tah neznámý. Čte ve firmě z `CompanyContext::run()` volajícího.
+     * Rozsah vstupů tahu `$turnId`; `null` = tah neznámý, nebo vstupy ze zpráv nebere (tah z podnětů,
+     * #1093). Čte ve firmě z `CompanyContext::run()` volajícího.
      *
      * @return array{after: ?string, last: string}|null
      */
@@ -57,7 +58,7 @@ final readonly class TurnFollowUps
     {
         $turn = TurnRecord::query()->whereKey($turnId)->first(['after_input_id', 'last_input_id']);
 
-        return $turn === null ? null : ['after' => $turn->after_input_id, 'last' => $turn->last_input_id];
+        return $turn?->last_input_id === null ? null : ['after' => $turn->after_input_id, 'last' => $turn->last_input_id];
     }
 
     /** Návrh, na který tah navazuje; `null` = běžný tah, nebo vazba chybí. */

@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RecoverAssistantTurn;
@@ -12,6 +13,8 @@ use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Support\Queue\QueueWorkers;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -20,6 +23,7 @@ use Tests\Support\Rooms;
 /*
  * Šev startu tahu (#1093, část A): režim říká, ze kterého startu tah začíná a ve které frontě běží
  * jeho joby; `AssistantTurns` se podle režimu nevětví. Chování běžného tahu se nemění.
+ * Část B1: tah z podnětů (`event`) nemá `last_input_id`, každý jiný ho mít musí.
  */
 
 uses(CleanDatabase::class);
@@ -96,4 +100,26 @@ it('start, který vstupy tahu nezabere, ukončí tah bez volání modelu', funct
         ->and($turn->model)->toBeNull()
         ->and(Turns::steps($a))->toBe([])
         ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('tah z podnětů jde založit bez vstupu ze zpráv, jiný tah bez něj ani tah z podnětů s ním ne', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $journal = app(TurnJournal::class);
+    $start = fn (string $trigger, ?string $lastInputId) => $journal->start($a->id, AssistantMode::Watcher, 'room', (string) Str::uuid7(), null, $lastInputId, 'test-1', $trigger);
+
+    $cues = $start('event', null);
+
+    expect($cues?->lastInputId)->toBeNull()
+        ->and($cues?->trigger)->toBe('event')
+        ->and(fn () => $start('message', null))->toThrow(QueryException::class, 'assistant_turns_last_input_check')
+        ->and(fn () => $start('event', (string) Str::uuid7()))->toThrow(QueryException::class, 'assistant_turns_last_input_check');
+});
+
+it('vstup ze zpráv přečte jen tah, který ho má; u tahu z podnětů je to chyba programu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $message = app(TurnJournal::class)->start($a->id, AssistantMode::Customer, 'room', (string) Str::uuid7(), null, $last = (string) Str::uuid7(), 'test-1');
+    $cues = app(TurnJournal::class)->start($a->id, AssistantMode::Watcher, 'room', (string) Str::uuid7(), null, null, 'test-1', 'event');
+
+    expect($message?->lastInput())->toBe($last)
+        ->and(fn () => $cues?->lastInput())->toThrow(LogicException::class, 'nebere vstupy ze zpráv');
 });

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -11,7 +12,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
-use App\Domain\Assistant\AssistantMode;
+use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -92,10 +93,10 @@ final readonly class ClaimCheck
                 'unsupported_claims' => ['type' => 'boolean'],
                 'found' => ['type' => 'array', 'items' => ['type' => 'string']],
             ]), StrictSchema::JSON_FLAGS)),
-            // Stejné nastavení jako tah zákazníka (návrh §2.2, v aplikaci levné), start aplikace ho ověřil u režimu;
+            // Stejná levná třída nastavení jako tah zákazníka (návrh §2.2), start aplikace ji ověřil u režimu;
             // v evalech platí přepsání (`evals:run --thinking --effort`), jinak by model, který `off` neumí, padal tady.
-            effort: $this->modes->effortOf(AssistantMode::Customer),
-            thinking: $this->modes->thinkingOf(AssistantMode::Customer),
+            effort: $this->modes->effortOverride() ?? Effort::Low,
+            thinking: $this->modes->thinkingOverride() ?? Thinking::Off,
             parallelToolCalls: false,
             stablePrefix: [PrefixSegment::short($kind->instructions())],
         );

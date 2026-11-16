@@ -146,7 +146,7 @@ it('souhrn pro CI jmenuje nastavení tahu', function () {
     expect(File::get($summary))->toContain('Nastavení tahu: minimal, úsilí podle režimu');
 });
 
-it('kontrola tvrzení bere přemýšlení a úsilí zákaznického režimu: v aplikaci off a low, v evalu přepsání', function () {
+it('kontrola tvrzení: v aplikaci off a low, v evalu přepsání tahu', function () {
     $model = new FakeModel([Reply::withText('{"unsupported_claims":false,"found":[]}'), Reply::withText('{"unsupported_claims":false,"found":[]}')]);
     $check = app(ClaimCheck::class, ['model' => $model]);
     $company = Companies::create('Hájek instalatérství');

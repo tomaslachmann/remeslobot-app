@@ -23,8 +23,8 @@ use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Memories\MemoryAudience;
-use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\InternalCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
@@ -231,8 +231,8 @@ final readonly class CustomerMode implements ScriptedMode
 
     /**
      * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly
-     * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení
-     * s odpovědí zákazníkovi (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím
+     * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení,
+     * na kterou zákazník čeká (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím
      * tahu: schéma odpovědi neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera
      * 14. 11. 2026). A ne v místnosti bez člověka, která nemá kudy odepsat: volání by zaplatilo odpověď, která
      * neodejde. Kudy odepsat má, vynucuje se: Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak
@@ -252,10 +252,10 @@ final readonly class CustomerMode implements ScriptedMode
     }
 
     /**
-     * Je v tahu karta, která zákazníkovi odpovídá ({@see AnswersCustomerMessage}, #630)? Karta jiného příkazu
-     * (přiřazení místnosti, #478) zákazníkovi nic neříká a vynucenou odpověď nevypne: tah po návrhu i bez něj
-     * skončí stejně, takže z chování neznámý nepozná, jestli kandidát byl. Nečitelný příkaz se počítá jako
-     * odpověď (dřívější chování). Registr příkazů z kontejneru až tady, kvůli pořadí sestavení.
+     * Je v tahu karta, na kterou zákazník čeká (#630)? Karta s příkazem, o kterém zákazník neví ({@see InternalCommand},
+     * přiřazení místnosti, #478), vynucenou odpověď nevypne: tah po návrhu i bez něj skončí stejně, takže z chování
+     * neznámý nepozná, jestli kandidát byl. Nečitelný příkaz se počítá jako karta, na kterou čeká (dřívější chování).
+     * Registr příkazů z kontejneru až tady, kvůli pořadí sestavení.
      */
     private function cardAnswers(AssistantTurn $turn): bool
     {
@@ -267,7 +267,7 @@ final readonly class CustomerMode implements ScriptedMode
                 $name = is_array($call) ? ($call['type'] ?? null) : null;
                 $command = is_string($name) ? $commands->find($name) : null;
 
-                return $command === null || $command instanceof AnswersCustomerMessage;
+                return ! $command instanceof InternalCommand;
             });
     }
 

@@ -19,6 +19,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\DatabaseClock;
 use App\Support\Time\TimeRange;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -50,7 +51,7 @@ beforeEach(function () {
     Outbound::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     GrantedAreas::install(false);
     app(EventConsumers::class)->run();
 });
@@ -211,10 +212,10 @@ it('čekající přesun zastaví potvrzení původního času', function () {
 });
 
 it('sobotní potvrzení termínu na pondělí 8:00 odejde hned v sobotu', function () {
-    $this->travelTo(Appointments::at('2026-11-12 10:00'));
+    Outbound::at('2026-11-12 10:00');
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-16 08:00'));
-    $this->travelTo(Appointments::at('2026-11-14 10:00'));
+    Outbound::at('2026-11-14 10:00');
 
     confirmOnCard($scene);
     [$confirmation] = confirmations($scene);
@@ -232,7 +233,7 @@ it('potvrzení, které do začátku termínu odejít nemůže: řemeslník to v�
     heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
     // Okno otevře až v pátek, termín začíná ve čtvrtek ráno.
     Outbound::window($scene->company, [5 => [['08:00', '18:00']], 6 => [], 7 => []], $scene->tradesman());
-    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+    Outbound::at('2026-11-09 19:00');
 
     confirmOnCard($scene);
     [$confirmation] = confirmations($scene);
@@ -254,7 +255,7 @@ it('změna jména mezi zařazením a stažením nezasekne konzumenta a zpráva �
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
     Outbound::window($scene->company, [5 => [['08:00', '18:00']], 6 => [], 7 => []], $scene->tradesman());
-    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+    Outbound::at('2026-11-09 19:00');
     confirmOnCard($scene);
     expect(undeliveredNotices($scene))->toHaveCount(1);
 
@@ -267,12 +268,12 @@ it('změna jména mezi zařazením a stažením nezasekne konzumenta a zpráva �
 });
 
 it('zakázaný víkend: řemeslník se to dozví hned a Bára mu nic neslíbí napevno', function () {
-    $this->travelTo(Appointments::at('2026-11-12 10:00'));
+    Outbound::at('2026-11-12 10:00');
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-16 08:00'));
     $hours = [['08:00', '18:00']];
     Outbound::window($scene->company, [1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours, 6 => [], 7 => []], $scene->tradesman());
-    $this->travelTo(Appointments::at('2026-11-14 10:00'));
+    Outbound::at('2026-11-14 10:00');
 
     confirmOnCard($scene);
 
@@ -340,7 +341,7 @@ it('potvrzení ve 17:59 na zítřek 8:00: okno se zavře během vrácení a řem
     heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
     $hours = [['08:00', '18:00']];
     Outbound::window($scene->company, [1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours, 6 => [], 7 => []], $scene->tradesman());
-    $this->travelTo(Appointments::at('2026-11-11 17:59'));
+    Outbound::at('2026-11-11 17:59');
 
     confirmOnCard($scene);
 
@@ -366,7 +367,7 @@ it('opakovaný pokus po zrušení termínu se řemeslníka na „Poslat i tak?�
 it('okno se změnilo až ve frontě: řemeslník se to dozví při stažení', function () {
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
-    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+    Outbound::at('2026-11-09 19:00');
     confirmOnCard($scene);
     [$confirmation] = confirmations($scene);
     expect(undeliveredNotices($scene))->toBe([]);
@@ -382,7 +383,7 @@ it('okno se změnilo až ve frontě: řemeslník se to dozví při stažení', f
 it('termín zrušený ve frontě řemeslníkovi nedoručitelnost nehlásí', function () {
     $scene = Appointments::scene();
     $id = heldByBara($scene, Appointments::slot('2026-11-12 08:00'));
-    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+    Outbound::at('2026-11-09 19:00');
     confirmOnCard($scene);
     Appointments::ok($scene->cancel($scene->tradesman(), $id));
 
@@ -396,7 +397,7 @@ it('termín zrušený ve frontě řemeslníkovi nedoručitelnost nehlásí', fun
 it('potvrzení v tichých hodinách čeká na ráno', function () {
     $scene = Appointments::scene();
     heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
-    $this->travelTo(Appointments::at('2026-11-09 19:00'));
+    Outbound::at('2026-11-09 19:00');
 
     confirmOnCard($scene);
 
@@ -427,6 +428,9 @@ it('místnost přiřazená mezi podržením a potvrzením: potvrzení jde do mí
 });
 
 it('vrácené přiřazení uvolní podržení a zákazník potvrzení nedostane', function () {
+    // Vrácení porovná čas tahu (`created_at` z `now()` databáze) se svým okamžikem (`app_clock()`); zastavené
+    // hodiny databáze (#756 A5) sledují jen `app_clock()`, proto tu běží obě.
+    DatabaseClock::reset();
     $scene = Appointments::scene();
     $hidden = Rooms::receive($scene->company, new IncomingMessage('sms', 'test', 'first', 'Jen se ptám.', conversationKey: 'hidden'));
     expect(CompanyActions::run($scene->company, new AssignRoom((string) $hidden->roomId, $scene->customerId))->ok())->toBeTrue();

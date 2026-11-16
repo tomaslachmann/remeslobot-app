@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Dev;
 
+use App\Domain\Rooms\RoomTimeline;
 use Illuminate\Support\Sleep;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
@@ -47,11 +48,13 @@ final class CustomerMessagesCommand extends DevCommand
 
         $until = $seconds === null ? null : now()->toImmutable()->addSeconds($seconds);
         $this->comment('Sleduju odchozí zprávy, Ctrl-C ukončí.');
-        $since = now()->toImmutable()->subSeconds(OutboundFeed::OVERLAP_SECONDS);
+        // `updated_at` zpráv je z hodin databáze (#756 A5): odkdy číst, se počítá na téže ose.
+        $timeline = app(RoomTimeline::class);
+        $since = $timeline->clock()->subSeconds(OutboundFeed::OVERLAP_SECONDS);
 
         while ($until === null || now()->lt($until)) {
             Sleep::for(self::POLL_SECONDS)->seconds();
-            $checked = now()->toImmutable();
+            $checked = $timeline->clock();
             $this->show($feed->changedSince($companyId, $since));
             $since = $checked->subSeconds(OutboundFeed::OVERLAP_SECONDS);
         }

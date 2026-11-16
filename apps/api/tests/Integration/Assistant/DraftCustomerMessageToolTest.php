@@ -58,7 +58,7 @@ afterEach(function () {
 beforeEach(function () {
     TradesmanTurns::install();
     Outbound::registerTestModules();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     Queue::fake();
     $this->scene = Appointments::scene();
     draftDrain();
@@ -322,7 +322,7 @@ it('do místnosti, kde není jak doručit, karta nevznikne', function () {
 
 it('tichá noc na pokyn řemeslníka neplatí: schválená karta ve 23:00 nečeká do rána', function () {
     novakova($this->scene);
-    $this->travelTo(Appointments::at('2026-11-09 23:00'));
+    Outbound::at('2026-11-09 23:00');
     draftCall($this->scene);
     draftAnswer($this->scene, 'approve');
 

@@ -69,8 +69,8 @@ final readonly class TurnContext
             messages: [$this->inputs($inputs)],
             purpose: Prompt::PURPOSE_TURN,
             tools: $this->definitions($turn->mode),
-            effort: $mode->effort(),
-            thinking: $mode->thinking(),
+            effort: $this->modes->effortOf($turn->mode),
+            thinking: $this->modes->thinkingOf($turn->mode),
             parallelToolCalls: $mode->parallelToolCalls(),
             stablePrefix: [
                 PrefixSegment::short(self::constitution()),

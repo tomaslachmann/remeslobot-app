@@ -164,6 +164,12 @@ node scripts/ci-local.ts 402 --job api    # jen vybrané joby (--job jde opakova
 - **Mez:** `fetch-depth` z `actions/checkout` se nerespektuje, checkout má vždy celou historii repa. Krok, který na Actions bez `fetch-depth: 0` potřebuje historii (`git log`, `git merge-base`), lokálně projde, ale na Actions by padl.
 - Celý běh trvá kolem 6 minut, nejdéle `api`; první běh na počítači déle (postaví image runneru a naplní store pnpm). Až bude server (#119), poběží skript tam.
 
+## Útrata za model a kurz ČNB (#1117)
+
+- Stropy útraty jsou v korunách, útrata v mikro-USD. Převádí ji denní kurz ČNB z tabulky `usd_exchange_rates`, kterou plní `php artisan ai:fetch-usd-rate` (scheduler ve 14:45 a 16:30 pražského času). Den bez kurzu bere poslední známý; bez jakéhokoli kurzu jde alarm.
+- **Po nasazení na nové prostředí** jednou ručně stáhni kurz a doplň dny od začátku měsíce: `php artisan ai:fetch-usd-rate`, pak `php artisan ai:fetch-usd-rate --day=YYYY-MM-01` (víkendový den uloží páteční lístek). Odchozí HTTPS na `api.cnb.cz` je nárok na server (#119).
+- Kurz mimo pásmo `ai.exchange_rate.crowns_per_usd` nebo se starým či budoucím dnem se neuloží a jde do alarmu. Aplikace uložený řádek nezmění ani nesmaže; chybný řádek smaže vlastník schématu (`psql` pod rolí vlastníka, spojení `pgsql_owner`: `delete from usd_exchange_rates where valid_on = 'YYYY-MM-DD'`) a pak se den znovu stáhne přes `--day`.
+
 ## Databáze a oddělení firem
 
 - Aplikace se připojuje jako `remeslobot_app`, role bez `BYPASSRLS`. Vlastník schématu musí být superuser nebo mít `BYPASSRLS` (kvůli `FORCE ROW LEVEL SECURITY`), jinak by datové migrace neviděly žádné řádky. Migrace běží jako vlastník schématu `remeslobot` přes připojení `pgsql_owner` (`php artisan migrate --database=pgsql_owner`). Kdyby aplikace běžela pod superuserem, RLS by nechránila nic.

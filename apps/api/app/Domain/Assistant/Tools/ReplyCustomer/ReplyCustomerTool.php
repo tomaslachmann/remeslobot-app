@@ -51,8 +51,8 @@ use App\Support\Tenancy\CompanyContext;
  * mu otázku ({@see ReplyHandoff::handedOff()}): samotné předání končí tah a šablonu předání zákazníkovi
  * pošle režim z výsledku volání (#1069), vedle jiných tvrzení odpověď pokračuje a otázka vznikne vedle ní.
  *
- * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
- * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
+ * V místnosti bez člověka odpověď odejde, jen když má kudy odepsat: Bára se zeptá, s kým mluví (#478,
+ * zakladatel: „Zeptá se, pak navrhne“); jinak jede záloha ({@see ReplyDraft}).
  */
 final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 {

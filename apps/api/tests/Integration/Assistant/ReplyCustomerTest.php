@@ -9,16 +9,19 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -195,7 +198,7 @@ it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
 
     expect(Turns::outbound($a, $room))->toBe([])
-        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')]), app(CheckKinds::class)))->findings($a->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []]))->not->toBe([]);
+        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')]), app(CheckKinds::class), app(TurnModes::class)))->findings($a->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []]))->not->toBe([]);
 });
 
 it('odpověď kontroly bez seznamu nálezů nebo úplně prázdná odpověď nepustí', function (string $answer) {
@@ -240,7 +243,7 @@ it('místo {claim:n} u tvrzení bez fráze (info) je is_error: Bára to řekne v
         ->and(ReplyTurns::checkCalls($model))->toBe([]);
 });
 
-it('místnost bez člověka: text modelu neodejde, bez kontrolního volání, model se znovu nevolá a jede záloha', function () {
+it('místnost bez člověka, která nemá kudy odepsat (skryté číslo, SMS): text modelu neodejde, bez kontrolního volání, model se znovu nevolá a jede záloha', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, null, 'Kolik to stojí?')->roomId;
     $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), Reply::withText('Tohle se už nezavolá.')]);
@@ -251,6 +254,22 @@ it('místnost bez člověka: text modelu neodejde, bez kontrolního volání, mo
         ->and(ReplyTurns::checkCalls($model))->toBe([])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff(Turns::all($a)[0], FallbackReason::NoCustomerReply->value, true)]);
+});
+
+// #478 (zakladatel: „Zeptá se, pak navrhne“): místnost bez člověka, kam jde odepsat, dostane text Báry po kontrole.
+it('místnost bez člověka, která má kudy odepsat: text Báry odejde po kontrole, šablona ani předání nevznikne', function () {
+    Outbound::registerTestModules();
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::receive($a, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Kolik stojí oprava baterie?'))->roomId;
+    $model = FakeModel::swap([ReplyTurns::call('Rádi pomůžeme. S kým mluvím a kde se oprava bude dělat?'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, $room);
+
+    expect(Rooms::room($a, $room)->person_id)->toBeNull()
+        ->and($model->remaining())->toBe(0)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Rádi pomůžeme. S kým mluvím a kde se oprava bude dělat?'])
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('„mluvím jen já“: text modelu zákazníkovi neodejde, jde po kontrole na kartu a zákazník dostane šablonu předání (#1071)', function () {
@@ -287,7 +306,7 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         }
     };
     $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc')]);
-    $check = new ClaimCheck($model, new CheckKinds([$kind]));
+    $check = new ClaimCheck($model, new CheckKinds([$kind]), app(TurnModes::class));
 
     expect($check->findings($a->id, 'test_check', ['sentence' => 'Dluží ti pět tisíc.']))->toBe(['pět tisíc']);
     [$prompt] = $model->prompts();

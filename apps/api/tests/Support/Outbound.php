@@ -27,6 +27,7 @@ use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\DatabaseClock;
 use App\Support\Time\Timezone;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -58,21 +59,36 @@ final class Outbound
         PaidRecheck::$paid = [];
     }
 
-    /** Vrátí hodiny do skutečného času. */
+    /** Vrátí hodiny PHP i databáze do skutečného času. */
     public static function resetClock(): void
     {
         Carbon::setTestNow();
         CarbonImmutable::setTestNow();
+        DatabaseClock::reset();
     }
 
-    /** Místní čas firmy v Praze (`2026-11-03 20:00`, úterý). */
+    /** Místní čas firmy v Praze (`2026-11-03 20:00`, úterý), na hodinách PHP i databáze (#756 A5). */
     public static function at(string $local): CarbonImmutable
     {
         $now = CarbonImmutable::parse($local, 'Europe/Prague');
         Carbon::setTestNow($now);
         CarbonImmutable::setTestNow($now);
+        DatabaseClock::freeze($now);
 
         return $now;
+    }
+
+    /**
+     * Hodiny databáze v místním čase `$database`, hodiny PHP jinde (`$php`): server aplikace má jiný čas
+     * než databáze (víc serverů, migrace `room_messages_database_clock`). Odchozí zprávy a rozhodnutí
+     * o návrzích se řídí hodinami databáze (#756 A5).
+     */
+    public static function skewed(string $database, string $php): void
+    {
+        self::at($database);
+        $now = CarbonImmutable::parse($php, 'Europe/Prague');
+        Carbon::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
     }
 
     /**
@@ -112,14 +128,14 @@ final class Outbound
     }
 
     /**
-     * Odchozí zprávy místnosti od nejstarší.
+     * Odchozí zprávy místnosti od nejstarší; při zastavených hodinách databáze mají stejné `created_at`, rozhodne `id` jako v `RoomTimeline` (#756 A5).
      *
      * @return list<RoomMessage>
      */
     public static function outgoing(Company $company, string $roomId): array
     {
         return CompanyContext::run($company->id, fn () => array_values(RoomMessage::query()
-            ->where('room_id', $roomId)->where('direction', 'outbound')->orderBy('created_at')->get()->all()));
+            ->where('room_id', $roomId)->where('direction', 'outbound')->orderBy('created_at')->orderBy('id')->get()->all()));
     }
 
     /** Šablona `$template` vykreslená registrem, stejnou cestou jako v aplikaci. */

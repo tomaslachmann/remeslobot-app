@@ -2,9 +2,14 @@
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\StructuredTurns;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Assistant\Turns;
@@ -98,6 +103,42 @@ it('neznámé přemýšlení nebo úsilí běh odmítne dřív, než zavolá mod
 
     expect($model->prompts())->toBe([]);
 })->with([
-    'přemýšlení' => [['--thinking' => 'hodne'], 'Neznámé přemýšlení modelu `hodne`.'],
+    'přemýšlení' => [['--thinking' => 'hodne'], 'Neznámé přemýšlení modelu `hodne` (--thinking).'],
     'úsilí' => [['--effort' => 'hodne'], 'Neznámé úsilí modelu `hodne` (--effort).'],
 ]);
+
+it('kompatibilní přemýšlení projde kontrolou modelu: běh není odmítnut', function () {
+    Http::fake();
+    config(['ai.driver' => 'anthropic', 'ai.anthropic.api_key' => 'test-key']);
+
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--model' => 'claude-sonnet-5-5', '--thinking' => 'adaptive'])
+        ->doesntExpectOutputToContain('Eval sada odmítnuta před prvním voláním modelu');
+});
+
+it('přepsání nepřežije běh: další běh bez voleb má nastavení režimu', function () {
+    ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
+    Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--thinking' => 'off', '--effort' => 'max']);
+
+    $modes = app(TurnModes::class);
+    expect($modes->thinkingOverride())->toBeNull()->and($modes->effortOverride())->toBeNull();
+});
+
+it('`--effort` přebíjí i zvýšené úsilí volajícího (finální průchod diktátu), bez voleb zvýšení platí', function () {
+    $schema = new OutputSchema('x', '{"type":"object","properties":{},"additionalProperties":false}');
+    $effortOf = fn () => app(StructuredTurns::class)->prompt(AssistantMode::Dictation, 'firma', 'systém', 'zpráva', $schema, Effort::High)->effort;
+
+    expect($effortOf())->toBe(Effort::High);
+
+    app(TurnModes::class)->override(null, Effort::Low);
+
+    expect($effortOf())->toBe(Effort::Low);
+});
+
+it('souhrn pro CI jmenuje nastavení tahu', function () {
+    ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
+    $summary = $this->reports.'/summary.md';
+
+    Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--thinking' => 'minimal', '--markdown' => $summary]);
+
+    expect(File::get($summary))->toContain('Nastavení tahu: minimal, úsilí podle režimu');
+});

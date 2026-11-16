@@ -54,6 +54,15 @@ final class RunEvalsCommand extends Command
 
     public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, ModelQuarantine $quarantine, TurnModes $turnModes, JudgmentExport $judgments): int
     {
+        try {
+            return $this->runSuite($loader, $runner, $database, $isolation, $sentence, $quarantine, $turnModes, $judgments);
+        } finally {
+            $turnModes->override(null, null);
+        }
+    }
+
+    private function runSuite(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, ModelQuarantine $quarantine, TurnModes $turnModes, JudgmentExport $judgments): int
+    {
         $refusal = $database->refusal();
         if ($refusal !== null) {
             $this->components->error($refusal);
@@ -69,7 +78,7 @@ final class RunEvalsCommand extends Command
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
-            $turnModes->override(Thinking::fromConfig($this->option('thinking')), Effort::fromConfig($this->option('effort'), '--effort'));
+            $turnModes->override(Thinking::fromConfig($this->option('thinking'), '--thinking'), Effort::fromConfig($this->option('effort'), '--effort'));
             $cases = $loader->load($path, $this->selectedCases());
             $target = self::target($cases, $repeat);
         } catch (InvalidArgumentException $e) {
@@ -86,7 +95,7 @@ final class RunEvalsCommand extends Command
         $modelId = Config::string('ai.model');
         $models = self::models($sentence, $quarantine, $turnModes);
         $this->components->info(sprintf('Eval sada: %d případů × %d %s (%s)%s.', count($cases), $repeat, $target, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
-        $this->line(sprintf('Tah: %s (%s, %s).', $modelId, $models['turn_thinking'] ?? 'přemýšlení podle režimu', $models['turn_effort'] ?? 'úsilí podle režimu'));
+        $this->line(sprintf('Tah: %s (%s).', $modelId, MarkdownSummary::turn($models)));
         $this->line(sprintf('Věta: %s (%s, %s).', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí'));
         $this->line(sprintf('Karanténa: %s (%s, %s).', $models['quarantine_model'], $models['quarantine_thinking'] ?? 'výchozí přemýšlení', $models['quarantine_effort'] ?? 'výchozí úsilí'));
 
@@ -111,7 +120,7 @@ final class RunEvalsCommand extends Command
             $this->printReport($report);
             $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
             $warning = $this->writeJudgments($judgments, SuiteReport::judgmentsFile($reportPath));
-            $this->appendMarkdown(MarkdownSummary::of($report, $modelId).$warning);
+            $this->appendMarkdown(MarkdownSummary::of($report, $modelId, turn: MarkdownSummary::turn($models)).$warning);
         } finally {
             $judgments->reset();
         }
@@ -144,9 +153,7 @@ final class RunEvalsCommand extends Command
      * Model věty, ta neběží na `ai.model`, ale má vlastní konfiguraci.
      * Případ s `compare: true` má model věty podle varianty (`details.variants`).
      *
-     * Karanténa (#105) má vlastní model; v běhu jím jde jen hraná zpráva zákazníka, seed má pevný výsledek.
-     *
-     * Přemýšlení a úsilí tahu jsou přepsání z `--thinking` a `--effort`; `null` = jako v aplikaci, podle režimu.
+     * Tah: přepsání z `--thinking` a `--effort`, `null` = podle režimu. Karanténa (#105) má vlastní model; v běhu jím jde jen hraná zpráva zákazníka, seed má pevný výsledek.
      *
      * @return array{turn_thinking: ?string, turn_effort: ?string, sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
      */

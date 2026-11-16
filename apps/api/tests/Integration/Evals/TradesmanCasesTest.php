@@ -94,6 +94,8 @@ it('bez odeslání: jen tvrdé kontroly, nic nečeká na soudce a zákazníkovi 
 });
 
 it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho čte', function () {
+    // Zítřek nesmí být státní svátek (17. 11. je a svátek volná okna nemá): čas stojí ve středu.
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 10:00', 'Europe/Prague'));
     // Aplikace zdroje napojuje (#603); stav bez zdroje se zkouší bez nich.
     app()->offsetUnset(BusyTimeSource::class);
     app()->offsetUnset(AbsenceSource::class);

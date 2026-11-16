@@ -9,6 +9,16 @@ use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswer
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
+use App\Domain\Assistant\Context\Dossier\DossierDecisions;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
+use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
+use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
+use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
@@ -64,6 +74,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
+use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
@@ -200,6 +211,12 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Stráže podnětů ({@see CueGuard}); pořadí registrace je pořadí, ve kterém se ptají. */
     public const string CUE_GUARDS = 'assistant.cue_guards';
 
+    /** Subjekty složky myslícího tahu ({@see DossierSubject}). */
+    public const string DOSSIER_SUBJECTS = 'assistant.dossier_subjects';
+
+    /** Zdroje otevřených věcí složky ({@see OpenItemSource}). */
+    public const string OPEN_ITEMS = 'assistant.open_items';
+
     public function register(): void
     {
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class, DrawerSearchMode::class], self::MODES);
@@ -225,6 +242,9 @@ final class AssistantServiceProvider extends ServiceProvider
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
+        $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
+        $this->app->tag([AppointmentItems::class, ProposalItems::class], self::OPEN_ITEMS);
+        $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
@@ -233,6 +253,8 @@ final class AssistantServiceProvider extends ServiceProvider
         ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
+        DossierSubjects::bind($this->app, self::DOSSIER_SUBJECTS);
+        OpenItems::bind($this->app, self::OPEN_ITEMS);
         TurnSources::bind($this->app, self::SOURCES);
         TurnStarts::bind($this->app, self::STARTS);
         GateDecisions::bind($this->app, self::DECISIONS);

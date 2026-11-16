@@ -11,7 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
-use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
@@ -41,7 +41,7 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
         if (($input['message_id'] ?? null) !== $message->id || ($input['attempt'] ?? null) !== $this->withdrawnAttempt) {
             throw new Rejection('not_approved', 'Odeslání mimo strop vyžaduje výslovný souhlas k tomuto pokusu.');
         }
-        if ($message->status !== OutboundStatus::Withdrawn || $message->status_reason !== InitiatedLimit::REASON || $message->attempt !== $this->withdrawnAttempt) {
+        if ($message->status !== OutboundStatus::Withdrawn || $message->status_reason !== InitiatedLimit::NAME || $message->attempt !== $this->withdrawnAttempt) {
             throw new Rejection('not_resendable', 'Zpráva už nečeká na toto rozhodnutí o stropu.');
         }
 
@@ -56,7 +56,7 @@ final readonly class RequeueOverInitiatedLimit implements Action, ConcernsCustom
             'held_until' => null,
             'age_since' => $message->ageSince(),
             'status_reason' => null,
-            'initiated_limit_override' => true,
+            'limit_waiver' => InitiatedLimit::NAME,
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];

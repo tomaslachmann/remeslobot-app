@@ -1,11 +1,13 @@
 <?php
 
-namespace App\Domain\Rooms\Outbound\Limits;
+namespace App\Domain\Rooms\Outbound\Limits\Initiated;
 
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -20,14 +22,24 @@ use App\Domain\Rooms\RoomMessage;
  * rozhodnutí (implementace): za odeslanou se bere i zpráva, která se právě odesílá nebo
  * o které se neví, jestli došla (`dispatching`, `unknown`), ať strop nepřekročí ani nejistota.
  */
-final readonly class InitiatedLimit
+final readonly class InitiatedLimit implements OutboundLimit
 {
     public const int PER_DAY = 3;
 
     /** Důvod stažení zprávy nad stropem (`status_reason`). */
-    public const string REASON = 'initiated_limit';
+    public const string NAME = 'initiated_limit';
 
     public function __construct(private MessageOrigins $origins) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function question(): string
+    {
+        return LimitQuestion::NAME;
+    }
 
     /** Odešlo by `$message` dnes (`$localDate`, den firmy) zákazníkovi nad strop? Volá se pod zámkem místnosti. */
     public function reached(RoomMessage $message, string $localDate): bool

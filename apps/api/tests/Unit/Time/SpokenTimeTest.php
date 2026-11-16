@@ -22,10 +22,11 @@ it('okamžik do věty má předložku podle dne', function (string $at, string $
     'neděle' => ['2026-11-15 19:00', 'v neděli 15. listopadu v 19:00'],
 ]);
 
-it('před hodinou se říká „ve“, kde to člověk řekne', function (int $hour, string $preposition) {
+it('před hodinou se říká „ve“, kde to člověk řekne, ve větě i u dne s datem', function (int $hour, string $preposition) {
     $at = CarbonImmutable::parse('2026-11-11', 'Europe/Prague')->setTime($hour, 0);
 
-    expect(SpokenTime::on($at, Timezone::fromName('Europe/Prague')))->toBe("ve středu 11. listopadu {$preposition} {$hour}:00");
+    expect(SpokenTime::on($at, Timezone::fromName('Europe/Prague')))->toBe("ve středu 11. listopadu {$preposition} {$hour}:00")
+        ->and(SpokenTime::of($at, Timezone::fromName('Europe/Prague')))->toBe("středa 11. 11. {$preposition} {$hour}:00");
 })->with([
     [1, 'v'], [2, 've'], [3, 've'], [4, 've'], [5, 'v'], [11, 'v'],
     [12, 've'], [13, 've'], [14, 've'], [15, 'v'], [19, 'v'], [20, 've'], [21, 've'], [22, 've'], [23, 've'],

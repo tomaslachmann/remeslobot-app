@@ -13,6 +13,7 @@ use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
 use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
+use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Appointments\Events\AppointmentEnded;
@@ -34,6 +35,7 @@ use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
 use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
+use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\EndAppointment\EndAppointment;
@@ -42,6 +44,7 @@ use App\Domain\Appointments\Timers\ExpireHold\ExpireHold;
 use App\Domain\Appointments\Timers\HoldExpiring\HoldExpiring;
 use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Appointments\Timers\Timer;
+use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -87,7 +90,10 @@ final class AppointmentsServiceProvider extends ServiceProvider
         ], EventsServiceProvider::CONSUMERS);
         $this->app->tag([StillAgreedRecheck::class], RoomsServiceProvider::RECHECKS);
         // Šablony zpráv k termínům jsou moduly registru odchozích zpráv (#215).
-        $this->app->tag([ReminderTemplate::class, AppointmentConfirmedTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([
+            ReminderTemplate::class, AppointmentConfirmedTemplate::class, StillConfirmingTemplate::class,
+            ApologyTwoSlotsTemplate::class, TomorrowConfirmTemplate::class,
+        ], RoomsServiceProvider::TEMPLATES);
     }
 
     public function boot(): void

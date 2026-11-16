@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $subject_id
  * @property string $trigger
  * @property string|null $after_input_id
- * @property string $last_input_id
+ * @property string|null $last_input_id prázdné jen u tahu z podnětů (`trigger = event`, CHECK)
  * @property string $agent_version
  * @property string|null $model
  * @property int $input_tokens

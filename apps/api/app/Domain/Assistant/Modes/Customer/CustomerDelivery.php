@@ -63,7 +63,7 @@ final readonly class CustomerDelivery
         $reply = $outcome->reply;
         $sender = $actor->under(VerdictCeiling::explicit());
         $result = CompanyContext::run($turn->companyId, function () use ($turn, $callKey, $reply, $sender): Result {
-            $sent = $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+            $sent = $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput());
             app(ReplyClaims::class)->recordOffers($turn, $reply->claims, $sent, "{$callKey}:offers");
 
             return $sent;
@@ -105,7 +105,7 @@ final readonly class CustomerDelivery
         if (app(TurnStop::class)->applies($turn)) {
             return $outcome;
         }
-        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInputId);
+        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput());
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
@@ -148,7 +148,7 @@ final readonly class CustomerDelivery
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         $silent = CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::silent($turn->subjectId));
-        $result = $this->send($actor, $turn, $silent ? HandoffTemplate::NAME : ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInputId);
+        $result = $this->send($actor, $turn, $silent ? HandoffTemplate::NAME : ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInput());
 
         if (! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);

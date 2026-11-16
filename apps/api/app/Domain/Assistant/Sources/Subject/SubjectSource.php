@@ -19,12 +19,12 @@ final readonly class SubjectSource implements TurnSource
 
     public function inputs(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs
     {
-        return $subject->inputs($turn->subjectId, $channels, $turn->afterInputId, $turn->lastInputId, resume: true);
+        return $subject->inputs($turn->subjectId, $channels, $turn->afterInputId, $turn->lastInput(), resume: true);
     }
 
     public function arrived(AssistantTurn $turn, TurnSubject $subject, array $channels): TurnInputs
     {
-        return $subject->inputs($turn->subjectId, $channels, $turn->lastInputId);
+        return $subject->inputs($turn->subjectId, $channels, $turn->lastInput());
     }
 
     public function checkFacts(AssistantTurn $turn): array

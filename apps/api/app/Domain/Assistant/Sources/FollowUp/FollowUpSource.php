@@ -41,11 +41,11 @@ final readonly class FollowUpSource implements TurnSource
     {
         $proposal = $this->proposal($turn);
         $said = $proposal?->answerWords();
-        $channel = RoomMessage::query()->whereKey($turn->lastInputId)->value('channel');
+        $channel = RoomMessage::query()->whereKey($turn->lastInput())->value('channel');
         $question = $this->question($proposal);
 
         return $said !== null && is_string($channel)
-            ? new TurnInputs([new TurnInput($turn->lastInputId, $channel, $said, $proposal->answered_at ?? CarbonImmutable::now(), $question === null ? null : ['question' => $question, 'asked_at' => null], TurnInput::FROM_TRADESMAN)], RoomCustomer::of($turn->subjectId), historyToEnd: true)
+            ? new TurnInputs([new TurnInput($turn->lastInput(), $channel, $said, $proposal->answered_at ?? CarbonImmutable::now(), $question === null ? null : ['question' => $question, 'asked_at' => null], TurnInput::FROM_TRADESMAN)], RoomCustomer::of($turn->subjectId), historyToEnd: true)
             : new TurnInputs([], null);
     }
 

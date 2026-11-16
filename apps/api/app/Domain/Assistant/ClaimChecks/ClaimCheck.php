@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
-use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -12,7 +11,6 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
-use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -93,10 +91,9 @@ final readonly class ClaimCheck
                 'unsupported_claims' => ['type' => 'boolean'],
                 'found' => ['type' => 'array', 'items' => ['type' => 'string']],
             ]), StrictSchema::JSON_FLAGS)),
-            // Levná třída nastavení (návrh §2.2): kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje;
-            // v evalech platí přepsání (`evals:run --thinking --effort`), jinak by model, který `off` neumí, padal tady.
-            effort: $this->modes->effortOverride() ?? Effort::Low,
-            thinking: $this->modes->thinkingOverride() ?? Thinking::Off,
+            // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
+            effort: $this->modes->sideCallEffort(),
+            thinking: $this->modes->sideCallThinking(),
             parallelToolCalls: false,
             stablePrefix: [PrefixSegment::short($kind->instructions())],
         );

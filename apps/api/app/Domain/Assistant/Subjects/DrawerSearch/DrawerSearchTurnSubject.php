@@ -81,7 +81,7 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
      */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return self::search($turn->subjectId, $turn->lastInputId)?->cancelled_at !== null;
+        return self::search($turn->subjectId, $turn->lastInput())?->cancelled_at !== null;
     }
 
     /** Řemeslník čeká v Šuplíku a odpověď dostane tam; návrhy do rozhovoru z hledání nevznikají. */

@@ -18,5 +18,6 @@ trajectory:
   forbidden: [create_enquiry, hold_appointment]
   max_calls: 5
 outcome:
+  last_message: {exists: true}   # zákazník dostane odpověď (review #1105, L1)
   database:
     - {table: jobs, count: 1}

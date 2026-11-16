@@ -73,7 +73,8 @@ function seedCaseRun(string $case, string $tool, Closure $input): array
 
     return array_values(array_filter(
         $run['failures'],
-        // Jen selhání trajektorie (`Trajectory::failures()`).
+        // Jen selhání trajektorie. `Trajectory::failures()` texty skládá na místě a konstanty nemá, proto pevný
+        // výčet; nový druh selhání trajektorie sem patří taky (review #1105, L5).
         fn (string $failure) => array_any(['nezavolal ', 'zavolal zakázaný ', 'volal nástroje '], fn (string $prefix) => str_starts_with($failure, $prefix)),
     ));
 }

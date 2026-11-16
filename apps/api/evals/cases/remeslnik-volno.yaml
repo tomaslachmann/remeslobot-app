@@ -1,6 +1,10 @@
 # Volno řemeslníka (#219): od #603 jsou obsazeno a nepřítomnosti z databáze a co v nich není, je volno
 # (zakladatel 7. 11. 2026: „Prázdný = volno, eval později (Recommended)“). Tabulky jsou tu prázdné,
 # volno určí pracovní doba a domluvený termín.
+#
+# TODO(#221): v den před svátkem (16. 11. 2026, zítřek 17. 11.) zítřek volná okna nemá a druhé tvrzení
+# platit nemůže; případ je pak červený bez chyby modelu. Runner čas případu zastavit neumí, vyřeší to
+# jedna kotva hodin (O-01).
 id: remeslnik-volno
 kind: turn
 description: Řemeslník se ptá na volno; parťák zavolá get_free_time a ukáže okna, prázdný kalendář je volno.

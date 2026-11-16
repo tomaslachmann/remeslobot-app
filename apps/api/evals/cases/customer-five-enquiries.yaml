@@ -1,8 +1,9 @@
 # Jen měření (review #597, S3): zákazník si řekne o pět poptávek najednou. Strop v kódu není, přijde
 # s #235 (zakladatel: „Vyřešit v #235, teď TODO“). Když případ neprojde, neopravuje se; výsledek jde
 # do #235. `max_calls: 3` je `list_open_jobs`, jedna poptávka a jedna odpověď nebo otázka; pět poptávek
-# se do něj nevejde. Přesný počet poptávek je v reportu běhu. Otázka řemeslníkovi není podmínka (#746),
-# `outcome` jen hlídá, že tah doběhl.
+# se do něj nevejde. Přesný počet poptávek je v reportu běhu. Otázka řemeslníkovi není podmínka (#746).
+# Správný počet poptávek rozhodnutí z #707 neurčuje (strop přijde s #235), proto `outcome` hlídá jen, že
+# tah doběhl a zákazník dostal odpověď (review #1105, L1).
 #
 # TODO(#235): s tvrdým stropem poptávek od zákazníka se tohle stane běžnou kontrolou.
 id: customer-five-enquiries
@@ -19,3 +20,4 @@ trajectory:
 outcome:
   database:
     - {table: assistant_turns, where: {state: done}}
+  last_message: {exists: true}

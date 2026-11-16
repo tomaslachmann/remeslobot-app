@@ -3,10 +3,10 @@
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
-use App\Domain\Events\EventConsumers;
-use App\Domain\Events\EventLog;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;

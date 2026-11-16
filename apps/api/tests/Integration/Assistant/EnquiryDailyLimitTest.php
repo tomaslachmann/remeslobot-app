@@ -125,11 +125,14 @@ it('včerejší poptávky, ruční zakázky ani poptávky jiného zákazníka se
 });
 
 // Den firmy není den UTC (review #1127, S3): v 00:30 pražského času je v UTC ještě včera, den změny času má 25 hodin.
-it('strop poptávek počítá den firmy v jejím pásmu, ne den UTC', function (string $now, string $inside, string $outside) {
+it('strop poptávek počítá den firmy v jejím pásmu, ne den UTC', function (string $now, string $inside, string $outside, string $next) {
     $zone = 'Europe/Prague';
     $this->travelTo(CarbonImmutable::parse($outside, $zone));
     $a = Companies::create('Hájek instalatérství');
     $message = limitMessage($a);
+    limitEnquiries($a, $message, OpenEnquiry::PER_DAY);
+    // Poptávky od další půlnoci firmy patří do dalšího dne (konec dne je výlučný).
+    $this->travelTo(CarbonImmutable::parse($next, $zone));
     limitEnquiries($a, $message, OpenEnquiry::PER_DAY);
     $this->travelTo(CarbonImmutable::parse($inside, $zone));
     limitEnquiries($a, $message, OpenEnquiry::PER_DAY - 1);
@@ -140,10 +143,10 @@ it('strop poptávek počítá den firmy v jejím pásmu, ne den UTC', function (
 
     expect($last->ok())->toBeTrue()
         ->and($over->rejectionCode('none'))->toBe(OpenEnquiry::LIMIT_REACHED)
-        ->and(limitJobs($a))->toBe(2 * OpenEnquiry::PER_DAY);
+        ->and(limitJobs($a))->toBe(3 * OpenEnquiry::PER_DAY);
 })->with([
-    'v 00:30, kdy je v UTC ještě včera' => ['2026-11-17 00:30', '2026-11-17 00:00', '2026-11-16 23:59:59'],
-    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 00:10', '2026-10-24 23:50'],
+    'v 00:30, kdy je v UTC ještě včera' => ['2026-11-17 00:30', '2026-11-17 00:00', '2026-11-16 23:59:59', '2026-11-18 00:00'],
+    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 00:10', '2026-10-24 23:50', '2026-10-26 00:00'],
 ]);
 
 // Zámek stropu (review #1127, L3): souběžné založení pro téhož zákazníka počká a spočítá i poptávku, která mezitím vznikla.

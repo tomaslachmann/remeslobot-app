@@ -257,13 +257,15 @@ it('strop je na den firmy a na místnost: včerejší tahy ani tahy jiné místn
  * Den firmy není den UTC (review #1127, S3): v 00:30 pražského času je v UTC ještě včera, a den změny času má
  * 25 hodin. Tahy mají čas založení z databáze, proto se zapíšou rovnou s časem a tah nad stropem se načte z nich.
  */
-it('strop tahů počítá den firmy v jejím pásmu, ne den UTC', function (string $now, string $inside, string $outside) {
+it('strop tahů počítá den firmy v jejím pásmu, ne den UTC', function (string $now, string $inside, string $outside, string $next) {
     $zone = 'Europe/Prague';
     $this->travelTo(CarbonImmutable::parse($now, $zone));
     $a = Companies::create('Hájek instalatérství');
     $room = capRoom($a);
     $cap = app(DailyTurnCap::class);
     capTurns($a, $room, DailyTurnCap::PER_DAY, createdAt: CarbonImmutable::parse($outside, $zone));
+    // Tahy od další půlnoci firmy patří do dalšího dne (konec dne je výlučný).
+    capTurns($a, $room, DailyTurnCap::PER_DAY, createdAt: CarbonImmutable::parse($next, $zone));
     $before = $cap->reached($a->id, $room);
     capTurns($a, $room, DailyTurnCap::PER_DAY, createdAt: CarbonImmutable::parse($inside, $zone));
     [$id] = capTurns($a, $room, 1, createdAt: CarbonImmutable::now());
@@ -273,6 +275,6 @@ it('strop tahů počítá den firmy v jejím pásmu, ne den UTC', function (stri
         ->and($cap->reached($a->id, $room))->toBeTrue()
         ->and(app(TurnSkips::class)->reason($turn))->toBe(FallbackReason::DailyTurnCap);
 })->with([
-    'v 00:30, kdy je v UTC ještě včera' => ['2026-11-17 00:30', '2026-11-17 00:00', '2026-11-16 23:59:59'],
-    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 23:10', '2026-10-24 23:50'],
+    'v 00:30, kdy je v UTC ještě včera' => ['2026-11-17 00:30', '2026-11-17 00:00', '2026-11-16 23:59:59', '2026-11-18 00:00'],
+    'den změny času má 25 hodin' => ['2026-10-25 23:30', '2026-10-25 23:10', '2026-10-24 23:50', '2026-10-26 00:00'],
 ]);

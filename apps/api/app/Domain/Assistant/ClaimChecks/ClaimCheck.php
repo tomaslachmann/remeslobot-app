@@ -15,6 +15,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Support\Tenancy\CompanyContext;
 use UnexpectedValueException;
 
@@ -55,7 +56,7 @@ final readonly class ClaimCheck
      */
     public const string SPEAKS_FOR = 'speaks_for';
 
-    public function __construct(private Model $model, private CheckKinds $kinds) {}
+    public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
 
     /**
      * Co v textu nemá oporu; prázdné = text smí dál.
@@ -92,9 +93,10 @@ final readonly class ClaimCheck
                 'unsupported_claims' => ['type' => 'boolean'],
                 'found' => ['type' => 'array', 'items' => ['type' => 'string']],
             ]), StrictSchema::JSON_FLAGS)),
-            // Stejná levná třída nastavení jako tah zákazníka (návrh §2.2), start aplikace ji ověřil u režimu.
-            effort: Effort::Low,
-            thinking: Thinking::Off,
+            // Stejná levná třída nastavení jako tah zákazníka (návrh §2.2), start aplikace ji ověřil u režimu;
+            // v evalech platí přepsání (`evals:run --thinking --effort`), jinak by model, který `off` neumí, padal tady.
+            effort: $this->modes->effortOverride() ?? Effort::Low,
+            thinking: $this->modes->thinkingOverride() ?? Thinking::Off,
             parallelToolCalls: false,
             stablePrefix: [PrefixSegment::short($kind->instructions())],
         );

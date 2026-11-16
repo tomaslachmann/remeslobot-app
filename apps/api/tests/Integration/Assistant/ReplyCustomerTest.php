@@ -9,6 +9,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -195,7 +196,7 @@ it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
 
     expect(Turns::outbound($a, $room))->toBe([])
-        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')]), app(CheckKinds::class)))->findings($a->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []]))->not->toBe([]);
+        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')]), app(CheckKinds::class), app(TurnModes::class)))->findings($a->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []]))->not->toBe([]);
 });
 
 it('odpověď kontroly bez seznamu nálezů nebo úplně prázdná odpověď nepustí', function (string $answer) {
@@ -287,7 +288,7 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         }
     };
     $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc')]);
-    $check = new ClaimCheck($model, new CheckKinds([$kind]));
+    $check = new ClaimCheck($model, new CheckKinds([$kind]), app(TurnModes::class));
 
     expect($check->findings($a->id, 'test_check', ['sentence' => 'Dluží ti pět tisíc.']))->toBe(['pět tisíc']);
     [$prompt] = $model->prompts();

@@ -28,6 +28,11 @@ use Throwable;
  *
  * Jeden job je jeden tah. Když po něm zůstaly nezodpovězené vstupy (přišly během tahu),
  * odešle job pro další tah.
+ *
+ * Rozpracovaný tah jiného režimu (po pádu workeru) job nepřebírá, ať doběhne ve frontě svého režimu
+ * s jejím timeoutem a backoffem (#1093): pošle job jeho režimu a sám se vrátí do fronty jako při
+ * obsazeném zámku. Dokud cizí tah neskončí, pošle ho tak při každém návratu; nadbytečné joby
+ * po jeho konci najdou subjekt volný a jen odpoví na čekající vstupy svého režimu.
  */
 #[MaxExceptions(3)]
 final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
@@ -65,6 +70,14 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
 
     public function handle(AssistantTurns $turns): void
     {
+        $running = $turns->runningMode($this->companyId, $this->subjectType, $this->subjectId);
+
+        if ($running !== null && $running !== $this->mode) {
+            dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $running));
+            $this->release(SubjectLock::WAIT);
+
+            return;
+        }
         if ($turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode)) {
             dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $this->mode));
         }

@@ -1,0 +1,259 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Starts\Cue\CueStart;
+use App\Domain\Assistant\SubjectLock;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Myslící tah z podnětů (#1093), šev 3 s fake modelem: tah `watcher` začne z čekajících podnětů
+ * subjektu, nejdřív se založí tah, pak se zaberou podněty. Řádky tabulky #224 o zámku subjektu
+ * a stropu tahů na zákazníka; řádky slučování z #223 se skutečným tahem jsou v `CueMergingTest`.
+ * „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake([RunAssistantTurn::class]);
+    RecordingOutbound::reset();
+});
+
+/** @return array{Company, string} firma a místnost, nad kterou čeká jeden podnět */
+function roomWithCue(): array
+{
+    $company = Companies::create('Hájek podlahy');
+    $room = (string) Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
+    CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+
+    return [$company, $room];
+}
+
+/** @return list<AssistantCue> */
+function watchedCues(Company $company, string $room): array
+{
+    return CompanyContext::run($company->id, fn () => array_values(AssistantCue::ofSubject('room', $room)->orderBy('created_at')->orderBy('id')->get()->all()));
+}
+
+/** Job tahu, jak ho pustí worker: pod zámkem subjektu a s falešnou frontou (návrat, smazání). */
+function workerRuns(RunAssistantTurn $job): RunAssistantTurn
+{
+    $job->withFakeQueueInteractions();
+    (new SubjectLock($job->companyId, $job->subjectType, $job->subjectId))->handle($job, fn (RunAssistantTurn $job) => $job->handle(app(AssistantTurns::class)));
+
+    return $job;
+}
+
+/** @return list<object{kind: string, reason: string, turn_id: string}> */
+function decisionsOf(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('assistant_decisions')->get(['kind', 'reason', 'turn_id'])->all());
+}
+
+it('tah watcher začne z podnětu: tah bez vstupu ze zpráv, podnět vezme a model ho dostane; zákazník nic', function () {
+    [$a, $room] = roomWithCue();
+    $model = FakeModel::swap([Reply::withText('Nic nového, nechám to být.')]);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
+    [$turn] = Turns::all($a);
+    [$cue] = watchedCues($a, $room);
+
+    expect([$turn->mode, $turn->trigger, $turn->state, $turn->last_input_id, $turn->after_input_id])->toBe(['watcher', 'event', 'done', null, null])
+        ->and($cue->status)->toBe(CueStatus::Thought)
+        ->and($cue->turn_id)->toBe($turn->id)
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(json_decode(Turns::inputsOf($model->prompts()[0]), true))->toEqual([['source' => 'cue', 'received_at' => '2026-11-09T10:00:00+01:00', 'body' => 'event']])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('bez čekajícího podnětu tah nezačne a model se nevolá', function () {
+    $a = Companies::create('Hájek podlahy');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
+    $model = FakeModel::swap([]);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
+        ->and(Turns::all($a))->toBe([])
+        ->and($model->prompts())->toBe([]);
+});
+
+it('prázdné zabrání: podnět, který stráž na začátku tahu nepustí, tah nevezme a tah skončí bez modelu', function () {
+    [$a, $room] = roomWithCue();
+    config(['assistant.cues.subject_daily_turns' => 0]);
+    $model = FakeModel::swap([]);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
+    [$turn] = Turns::all($a);
+    [$cue] = watchedCues($a, $room);
+
+    expect([$turn->state, $turn->error, $turn->model])->toBe(['done', null, null])
+        ->and($model->prompts())->toBe([])
+        ->and(Turns::steps($a))->toBe([])
+        ->and($cue->status)->toBe(CueStatus::Pending)
+        ->and($cue->turn_id)->toBeNull()
+        ->and($cue->batched_at)->not->toBeNull();
+});
+
+it('pád mezi založením tahu a zabráním podnět neztratí: převzatý tah ho zabere a odpoví', function () {
+    [$a, $room] = roomWithCue();
+    $mode = app(TurnModes::class)->of(AssistantMode::Watcher);
+    $opened = app(CueStart::class)->open($a->id, app(TurnSubjects::class)->get('room'), $room, $mode);
+    FakeModel::swap([Reply::withText('Nic nového.')]);
+
+    expect(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending)
+        ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
+    [$turn] = Turns::all($a);
+
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and([$turn->id, $turn->state, $turn->attempts])->toBe([$opened?->id, 'done', 1])
+        ->and(watchedCues($a, $room)[0]->turn_id)->toBe($opened?->id);
+});
+
+it('pád po zabrání: převzatý tah dostane tytéž podněty, novější počká na další tah', function () {
+    [$a, $room] = roomWithCue();
+    $start = app(CueStart::class);
+    $opened = $start->open($a->id, app(TurnSubjects::class)->get('room'), $room, app(TurnModes::class)->of(AssistantMode::Watcher));
+    expect($opened)->not->toBeNull()
+        ->and($start->take($opened))->toBeTrue();
+    CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    $model = FakeModel::swap([Reply::withText('Nic nového.'), Reply::withText('Ani tohle.')]);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeTrue();
+    [$first, $newer] = watchedCues($a, $room);
+
+    expect(substr_count(Turns::inputsOf($model->prompts()[0]), '"source":"cue"'))->toBe(1)
+        ->and($first->turn_id)->toBe($opened?->id)
+        ->and($newer->status)->toBe(CueStatus::Pending);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
+    [, $next] = Turns::all($a);
+
+    expect(watchedCues($a, $room)[1]->turn_id)->toBe($next->id)
+        ->and($model->prompts())->toHaveCount(2);
+});
+
+it('job watcher po tahu pošle další job, když čekají další podněty', function () {
+    [$a, $room] = roomWithCue();
+    FakeModel::swap([function (Prompt $prompt) use ($a, $room) {
+        CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+
+        return Reply::withText('Nic nového.');
+    }]);
+    $before = Queue::pushed(RunAssistantTurn::class)->count();
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher))->assertNotReleased();
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode, $job->queue] === [$room, AssistantMode::Watcher, 'watcher']);
+    expect(Queue::pushed(RunAssistantTurn::class)->count())->toBe($before + 1);
+});
+
+it('tah watcher nad subjektem, nad kterým běží tah customer: čeká na zámek subjektu, pak běží', function () {
+    [$a, $room] = roomWithCue();
+    $watcher = null;
+    $model = FakeModel::swap([
+        function (Prompt $prompt) use ($a, $room, &$watcher) {
+            // Během tahu customer drží zámek subjektu jeho job; job watcher se vrátí do fronty.
+            $watcher = workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher));
+
+            return Reply::withText('Předám to.');
+        },
+        ReplyTurns::forcedFails(),
+        Reply::withText('Nic nového.'),
+    ]);
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer));
+
+    $watcher?->assertReleased(SubjectLock::WAIT);
+    expect(array_column(Turns::all($a), 'mode'))->toBe(['customer'])
+        ->and(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending);
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher))->assertNotReleased();
+
+    expect(array_column(Turns::all($a), 'mode'))->toBe(['customer', 'watcher'])
+        ->and(Turns::all($a)[1]->state)->toBe('done')
+        ->and(Turns::inputsOf($model->prompts()[2]))->toContain('"source":"cue"');
+});
+
+it('tah watcher a strop 40 tahů na zákazníka: nepočítá se', function () {
+    // TODO(#235): denní strop tahů na zákazníka ještě není; tenhle test hlídá, že ho myšlení nespotřebuje ani nezastaví.
+    [$a, $room] = roomWithCue();
+    foreach (range(1, 40) as $ignored) {
+        Turns::finished($a, AssistantMode::Customer, $room);
+    }
+    $model = FakeModel::swap([Reply::withText('Nic nového.')]);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(array_count_values(array_column(Turns::all($a), 'mode')))->toBe(['customer' => 40, 'watcher' => 1]);
+});
+
+it('tah watcher skončí zálohou: řemeslník nedostane předání, zákazník nic a zapíše se mlčení no_decision', function () {
+    [$a, $room] = roomWithCue();
+    $start = app(CueStart::class);
+    $turn = $start->open($a->id, app(TurnSubjects::class)->get('room'), $room, app(TurnModes::class)->of(AssistantMode::Watcher));
+    expect($turn)->not->toBeNull()
+        ->and($start->take($turn))->toBeTrue();
+
+    expect(app(AssistantTurns::class)->abandon($a->id, 'room', $room, AssistantMode::Watcher, (string) $turn?->id, 0, FallbackReason::RetriesExhausted))->toBeFalse();
+    [$ended] = Turns::all($a);
+
+    expect($ended->state)->not->toBe('running')
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and(array_map(fn (object $d) => [$d->kind, $d->reason, $d->turn_id], decisionsOf($a)))->toBe([['silent', 'no_decision', $turn?->id]]);
+});
+
+it('rozpracovaný tah jiného režimu job nepřevezme: pošle job jeho režimu do jeho fronty a sám počká', function (AssistantMode $running, AssistantMode $job, string $queue) {
+    [$a, $room] = roomWithCue();
+    $journal = app(TurnJournal::class);
+    $event = $running === AssistantMode::Watcher;
+    $orphan = $journal->start($a->id, $running, 'room', $room, null, $event ? null : (string) Str::uuid7(), 'test-1', $event ? CueStart::TRIGGER : TurnJournal::MESSAGE);
+    $model = FakeModel::swap([]);
+
+    workerRuns(new RunAssistantTurn($a->id, 'room', $room, $job))->assertReleased(SubjectLock::WAIT);
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $pushed) => [$pushed->subjectId, $pushed->mode, $pushed->queue] === [$room, $running, $queue]);
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and([Turns::all($a)[0]->id, Turns::all($a)[0]->attempts, Turns::all($a)[0]->state])->toBe([$orphan?->id, 0, 'running'])
+        ->and($model->prompts())->toBe([]);
+})->with([
+    'job watcher, běží tah customer' => [AssistantMode::Customer, AssistantMode::Watcher, 'assistant'],
+    'job customer, běží tah watcher' => [AssistantMode::Watcher, AssistantMode::Customer, 'watcher'],
+]);
+
+it('podnět jiné firmy tah nezačne, ani nad stejným subjektem', function () {
+    [, $room] = roomWithCue();
+    $b = Companies::create('Novák instalace');
+    $model = FakeModel::swap([]);
+
+    expect(Turns::run($b, $room, AssistantMode::Watcher))->toBeFalse()
+        ->and(Turns::all($b))->toBe([])
+        ->and($model->prompts())->toBe([]);
+});

@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
@@ -17,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -27,7 +31,7 @@ use Tests\Support\Rooms;
 /*
  * Tabulka testů #223, slučování: podněty slučuje jen zámek subjektu, tah vezme všechny čekající a
  * každá událost budí hned. Šev podnětů: `RecordCue` a konzument na vstupu, `TakeCues` na začátku tahu.
- * Tah `watcher` zatím nezačíná; TODO(#224): tytéž řádky ověřit skutečným tahem s fake modelem.
+ * Řádky „tři události“ a „událost během tahu“ jsou i se skutečným tahem `watcher` a fake modelem (#1093).
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -123,13 +127,59 @@ it('událost k Novákovi během běžícího tahu watcher: zůstane pending, po 
         ->and($during->turn_id)->toBeNull()
         ->and(watcherJobs($room))->toBe(2);
 
-    // Po tahu job pozná, že čeká další podnět. TODO(#224): napojit na `AssistantTurns::run`.
+    // Po tahu job pozná, že čeká další podnět (se skutečným tahem níž).
     expect(roomAwaitsTurn($a, $room))->toBeTrue();
     $next = (string) Str::uuid7();
     expect(turnTakesCues($a, $room, $next))->toBe([$during->id])
         ->and(cuesOfRoom($a, $room)[0]->turn_id)->toBe($running)
         ->and(cuesOfRoom($a, $room)[1]->turn_id)->toBe($next)
         ->and($first)->toHaveCount(1);
+});
+
+it('tři události k Novákovi, skutečný tah watcher: jedno volání modelu se všemi třemi, další joby tah nezaloží', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    novakWrites($a, 'Kohoutek kape.');
+    novakWrites($a, 'A ještě sifon.');
+    novakWrites($a, 'Doma jsem po páté.');
+    $model = FakeModel::swap([Reply::withText('Nic nového.')]);
+
+    expect(watcherJobs($room))->toBe(3)
+        ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
+        ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
+        ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
+    [$turn] = Turns::all($a);
+
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(substr_count(Turns::inputsOf($model->prompts()[0]), '"source":"cue"'))->toBe(3)
+        ->and(array_map(fn (AssistantCue $cue) => [$cue->status, $cue->turn_id, $cue->merged_into], cuesOfRoom($a, $room)))
+        ->toBe(array_fill(0, 3, [CueStatus::Thought, $turn->id, null]));
+});
+
+it('událost k Novákovi během běžícího tahu watcher, skutečný tah: zůstane pending a vezme ji další tah', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    novakWrites($a, 'Kohoutek kape.');
+    $model = FakeModel::swap([
+        function (Prompt $prompt) use ($a) {
+            novakWrites($a, 'A ještě sifon.');
+
+            return Reply::withText('Nic nového.');
+        },
+        Reply::withText('Ani teď nic.'),
+    ]);
+
+    expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeTrue();
+    [$first, $during] = cuesOfRoom($a, $room);
+    expect($during->status)->toBe(CueStatus::Pending)
+        ->and($during->turn_id)->toBeNull()
+        ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
+    [$running, $next] = Turns::all($a);
+
+    expect(cuesOfRoom($a, $room)[0]->turn_id)->toBe($running->id)
+        ->and(cuesOfRoom($a, $room)[1]->turn_id)->toBe($next->id)
+        ->and($model->prompts())->toHaveCount(2)
+        ->and(substr_count(Turns::inputsOf($model->prompts()[1]), '"source":"cue"'))->toBe(1)
+        ->and($first->turn_id)->toBe($running->id);
 });
 
 it('obnova tahu po pádu workeru: tentýž klíč vrátí tytéž podněty a novější nechá dalšímu tahu', function () {

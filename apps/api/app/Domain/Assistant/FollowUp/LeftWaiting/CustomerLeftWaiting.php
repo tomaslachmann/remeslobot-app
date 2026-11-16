@@ -35,8 +35,8 @@ use Illuminate\Support\Facades\Log;
  * řekne řemeslníkovi ({@see UnsentWillReply}). Zákazník, který v tahu karty dostal šablonu předání, ji
  * nedostane ({@see self::handedOver()}).
  *
- * TODO(#1093): myšlení Hlídače z podnětu nad `proposal.settled` ({@see ProposalSettled}) nebude vědět, že
- * zákazník šablonu dostal, a může mu po zamítnuté kartě napsat znovu.
+ * TODO(#1094): myšlení Hlídače z podnětu nad `proposal.settled` ({@see ProposalSettled}) zatím neví, že
+ * zákazník šablonu dostal, a může mu po zamítnuté kartě napsat znovu; ukáže mu to složka (vrstva 5).
  *
  * TODO(#1047): karta z hovoru (`phone`) šablonu nepošle, tah hovoru za zákazníka nemluví ({@see CustomerFollowUp::fromCustomerTurn()}).
  *

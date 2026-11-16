@@ -59,8 +59,8 @@ final readonly class AssistantTurns
     public function run(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
     {
         $subject = $this->subjects->get($subjectType);
-        // Převzatý tah může být jiného režimu a doběhne ve frontě jobu, který ho převzal (s jejím
-        // timeoutem a backoffem). TODO(#1093): rozhodnout v části B, až Hlídač začne volat model.
+        // Rozpracovaný tah jiného režimu job tahu nepřebírá, pošle ho jobem jeho režimu
+        // ({@see self::runningMode()}, {@see RunAssistantTurn::handle()}). Převezme ho jen navazující tah.
         $turn = $this->journal->running($companyId, $subjectType, $subjectId) ?? $this->start($companyId, $subject, $subjectId, $mode);
 
         if ($turn !== null) {
@@ -112,6 +112,12 @@ final readonly class AssistantTurns
     public function isRunning(string $companyId, string $subjectType, string $subjectId): bool
     {
         return $this->journal->running($companyId, $subjectType, $subjectId) !== null;
+    }
+
+    /** Režim rozpracovaného tahu subjektu (i po pádu workeru); `null` = žádný neběží. */
+    public function runningMode(string $companyId, string $subjectType, string $subjectId): ?AssistantMode
+    {
+        return $this->journal->running($companyId, $subjectType, $subjectId)?->mode;
     }
 
     /**

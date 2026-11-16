@@ -7,6 +7,7 @@ use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\WatcherJobsQueue;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -21,6 +22,7 @@ uses(CleanDatabase::class);
 
 it('pád konzumenta odnese podnět i job watcher, opakování je založí znovu', function () {
     config(['queue.default' => 'database']);
+    WatcherJobsQueue::uninstall();
     $a = Companies::create('Hájek podlahy');
     $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     Outbound::silent($a, (string) $first->senderPersonId);
@@ -54,6 +56,7 @@ it('pád konzumenta odnese podnět i job watcher, opakování je založí znovu'
 
 it('pád konzumenta u události termínu odnese podnět i job watcher', function () {
     config(['queue.default' => 'database']);
+    WatcherJobsQueue::uninstall();
     $novak = Appointments::scene();
     app(EventConsumers::class)->run();
     $novak->agreed(Appointments::slot('2026-11-11 09:00'));

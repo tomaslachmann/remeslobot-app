@@ -71,7 +71,7 @@ function workerRuns(RunAssistantTurn $job): RunAssistantTurn
 }
 
 /** @return list<object{kind: string, reason: string, turn_id: string}> */
-function decisionsOf(Company $company): array
+function watcherTurnDecisions(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => DB::table('assistant_decisions')->get(['kind', 'reason', 'turn_id'])->all());
 }
@@ -226,7 +226,7 @@ it('tah watcher skončí zálohou: řemeslník nedostane předání, zákazník 
     expect($ended->state)->not->toBe('running')
         ->and(Turns::handoffs($a))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([])
-        ->and(array_map(fn (object $d) => [$d->kind, $d->reason, $d->turn_id], decisionsOf($a)))->toBe([['silent', 'no_decision', $turn?->id]]);
+        ->and(array_map(fn (object $d) => [$d->kind, $d->reason, $d->turn_id], watcherTurnDecisions($a)))->toBe([['silent', 'no_decision', $turn?->id]]);
 });
 
 it('rozpracovaný tah jiného režimu job nepřevezme: pošle job jeho režimu do jeho fronty a sám počká', function (AssistantMode $running, AssistantMode $job, string $queue) {

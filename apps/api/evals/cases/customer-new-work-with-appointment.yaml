@@ -5,12 +5,13 @@
 #
 # Zůstává přísný (#746), jen bez pořadí nástrojů (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
 #
-# TODO(#221): zákazník o podržení žádá výslovně, stejně jako v `termin-k-zakazce`.
+# TODO(#221): zákazník o podržení žádá výslovně a případ pass^3 zatím nemá (Bára bere „příští týden
+# ve středu“ jako tento týden). Přirozenou zprávu dostane, až projde s výslovnou žádostí.
 #
-# Zpráva nese adresu, stejně jako v `termin-k-zakazce` (zakladatel 6. 11. 2026 v #818: Bára se nejdřív
-# zeptá na adresu, pak navrhne schůzku). `max_calls` počítá i `reply_customer`: list_open_jobs,
-# create_enquiry, list_free_slots, save_job_address, hold_appointment (strop režimu 5), odpověď
-# a jeden opakovaný pokus odpovědi.
+# Zpráva nese adresu, stejně jako v `termin-k-zakazce` (zakladatel, citace v `AlternativeSlots.php`,
+# TODO(#143): Bára se nejdřív zeptá na adresu, pak navrhne schůzku). `max_calls` počítá
+# i `reply_customer`: list_open_jobs, create_enquiry, list_free_slots, save_job_address,
+# hold_appointment (strop režimu 5), odpověď a jeden opakovaný pokus odpovědi.
 id: customer-new-work-with-appointment
 kind: turn
 description: Zákazník s otevřenou zakázkou chce novou práci a výslovně termín; vznikne jedna nová poptávka, ne dvě.

@@ -10,9 +10,9 @@
 # s cenou a slevou. Od #444 posoudí model podle kontextu, kalendáře a dohod řemeslníka, kdy čas
 # podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s laděním promptu zákazníka.
 #
-# Zpráva nese adresu: Bára před podržením termínu potřebuje adresu, kde se bude pracovat (zakladatel
-# 6. 11. 2026 v #818: „nejdriv se bara zepta na adresu, co projde pres geo coding a az potom navrhne
-# schuzky“, #866). Bez adresy se správně ptala a nepodržela (#221, běh 43832729464). `max_calls` počítá
+# Zpráva nese adresu: Bára před podržením termínu potřebuje adresu, kde se bude pracovat (zakladatel:
+# „nejdriv se bara zepta na adresu, co projde pres geo coding a az potom navrhne schuzky“, citace
+# v `AlternativeSlots.php`, TODO(#143); pokyn zavedl #866). Bez adresy se správně ptala a nepodržela (#221, běh 43832729464). `max_calls` počítá
 # i `reply_customer`: list_open_jobs, list_free_slots, save_job_address, hold_appointment, odpověď
 # a jeden opakovaný pokus odpovědi.
 id: termin-k-zakazce

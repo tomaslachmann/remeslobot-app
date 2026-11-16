@@ -70,7 +70,7 @@ final readonly class QuestionType implements ClosableInConversationType, Custome
 
     public function canSupersede(array $payload): bool
     {
-        return $this->contents->tryOf($payload)?->supersedable() === true;
+        return $this->contents->tryOf($payload)?->supersedable($payload) === true;
     }
 
     public function closesInConversation(array $payload): bool

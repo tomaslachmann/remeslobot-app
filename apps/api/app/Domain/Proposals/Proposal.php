@@ -61,6 +61,12 @@ final class Proposal extends Model
         return Answer::messageOf($this->answer ?? []);
     }
 
+    /** Přímý předchůdce, kterého návrh nahradil; `null`, když nikoho nenahradil. */
+    public function predecessor(): ?self
+    {
+        return $this->supersedes_id === null ? null : self::query()->find($this->supersedes_id);
+    }
+
     /** Přímý nástupce (stopa v deníku). */
     public function successorId(): ?string
     {

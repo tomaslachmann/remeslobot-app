@@ -59,7 +59,7 @@ final readonly class TurnQuestion
 
         $predecessor = strtolower($replaces);
         if (CompanyContext::run($run->turn->companyId, fn () => $this->pending->refusesReplacing($run->turn, $subject, $predecessor))) {
-            return ToolOutcome::error('Tuhle otázku nahradit nejde, čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
+            return ToolOutcome::error('Tuhle otázku nahradit nejde (nemá replaceable), čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
         }
 
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
@@ -73,19 +73,23 @@ final readonly class TurnQuestion
 
     /**
      * Zákazník se ptá na otázku, která už čeká: žádná nová nevznikne. Nesouvisející dotaz z téže
-     * zprávy může model přehlédnout a jazyk kód nečte (ADR 0041), proto řemeslník vždy dostane
-     * oznámení {@see self::CUSTOMER_BACK}. Odkázat jde na jakoukoli čekající otázku, i tu, kterou
+     * zprávy může model přehlédnout a jazyk kód nečte (ADR 0041), proto řemeslník dostane oznámení
+     * {@see self::CUSTOMER_BACK}; jen u otázky, kterou položil tento tah, ne: tu právě dostal. Odkázat jde na jakoukoli čekající otázku, i tu, kterou
      * tah nahradit nesmí. Model dostane `$known`, nebo chybu, když otázka nečeká.
      */
     public function waiting(ToolCall $call, ToolRun $run, string $id, string $known): ToolOutcome
     {
         $turn = $run->turn;
         $subject = $this->subjects->proposalSubjectOf($turn);
-        $kind = CompanyContext::run($turn->companyId, fn () => $this->pending->kindOf($subject, strtolower($id)));
+        $question = CompanyContext::run($turn->companyId, fn () => $this->pending->find($subject, strtolower($id)));
+        $kind = $question?->payload['kind'] ?? null;
+        if ($question === null || ! is_string($kind)) {
+            return ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.');
+        }
+        // Otázku z tohoto tahu (nástupce nahrazeného předání, #221) řemeslník právě dostal: oznámení by byl šum.
+        $notice = $question->turn_id === $turn->id ? null : $this->noticeCustomerBack($call, $run, $subject);
 
-        return $kind === null
-            ? ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.')
-            : new ToolOutcome($known, proposalId: $this->noticeCustomerBack($call, $run, $subject), pendingQuestion: $kind);
+        return new ToolOutcome($known, proposalId: $notice, pendingQuestion: $kind);
     }
 
     /**
@@ -135,7 +139,7 @@ final readonly class TurnQuestion
      * Co tah řemeslníkovi doopravdy položil, jako fakta pro kontrolu odpovědi (rozhodnutí manažera
      * k #626), se stejným kritériem jako {@see askedIn()}: poznámka zákazníka předání nenahrazuje, takže
      * sem její věta nepatří. Všechno v podobě, jakou smí tah znát ({@see PendingQuestions::view()}), bez
-     * možností: ty by v kontrole mohly podepřít cenu nebo termín. Krok nese jen druh odkazu, proto
+     * příznaku `replaceable` a bez možností: ty by v kontrole mohly podepřít cenu nebo termín. Krok nese jen druh odkazu, proto
      * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
      * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
      *
@@ -152,7 +156,8 @@ final readonly class TurnQuestion
             $asked = [...$asked, ...($waiting === [] ? [[]] : $waiting)];
         }
 
-        return $asked;
+        // Příznak nahrazení je pokyn pro tah (#221), kontrole odpovědi nic nedokládá.
+        return array_map(fn (array $question) => array_diff_key($question, ['replaceable' => true]), $asked);
     }
 
     /**

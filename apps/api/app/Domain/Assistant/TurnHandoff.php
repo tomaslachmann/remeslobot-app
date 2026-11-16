@@ -60,6 +60,12 @@ final readonly class TurnHandoff
      * jen podle polí tvrzení, jazyk kód nečte (ADR 0041). Předání z tohoto tahu se nepočítá: to je
      * obnova, ne zákazník, který se ptá znovu.
      *
+     * Nahrazené předání čeká dál v podobě svého nástupce (#221): rozhoduje předání, kterým řetěz
+     * nahrazení začal, a vrátí se ID čekajícího nástupce, ať řemeslník nedostane druhou kartu téže věci.
+     * Shoda slevy se bere z toho předání na začátku řetězu: když zákazník slevu změnil a Bára to vepsala do
+     * nástupce (text kód nečte), nové tvrzení se změněnou částkou založí novou kartu (rozhodnutí
+     * orchestrátora v review #1107: okraj, nechat).
+     *
      * @param  array<string, mixed>  $topic
      */
     public function waiting(AssistantTurn $turn, array $topic): ?string
@@ -67,15 +73,29 @@ final readonly class TurnHandoff
         $subject = $this->subjects->proposalSubjectOf($turn);
         $discount = $topic['requested_discount_bp'] ?? null;
 
-        foreach (CompanyContext::run($turn->companyId, fn () => $this->pending->ofMerged($subject, QuestionType::NAME)) as $question) {
-            $payload = $question->payload;
-            if ($question->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
-                && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {
-                return $question->id;
+        return CompanyContext::run($turn->companyId, function () use ($turn, $subject, $topic, $discount): ?string {
+            foreach ($this->pending->ofMerged($subject, QuestionType::NAME) as $question) {
+                $origin = $this->origin($question);
+                $payload = $origin->payload;
+                if ($origin->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
+                    && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {
+                    return $question->id;
+                }
             }
+
+            return null;
+        });
+    }
+
+    /** Otázka, kterou řetěz nahrazení `$question` začal; nenahrazená otázka je počátkem sama. */
+    private function origin(Proposal $question): Proposal
+    {
+        $origin = $question;
+        while (($prior = $origin->predecessor()) !== null) {
+            $origin = $prior;
         }
 
-        return null;
+        return $origin;
     }
 
     /**

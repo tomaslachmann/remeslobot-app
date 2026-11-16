@@ -62,9 +62,12 @@ interface QuestionContent extends Named
 
     /**
      * Smí otázku s tímto obsahem nahradit nová otázka (CONTEXT: Nahrazení otázky, #397)? Výchozí
-     * `false`: obsah s příkazem nebo s rozsahem zpráv stojí dál vedle nové otázky.
+     * `false`: obsah s příkazem stojí dál vedle nové otázky. U obsahu s rozsahem zpráv rozhoduje modul
+     * podle uloženého obsahu (předání z tvrzení ano, záloha tahu ne, #221).
+     *
+     * @param  array<string, mixed>  $payload  uložený obsah
      */
-    public function supersedable(): bool;
+    public function supersedable(array $payload): bool;
 
     /**
      * Znění otázky, kterou parťák řemeslníkovi položil a na odpověď čeká (#703); odpověď na ni je

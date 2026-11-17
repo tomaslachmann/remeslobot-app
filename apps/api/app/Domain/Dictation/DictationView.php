@@ -6,7 +6,6 @@ use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Dictation\Questions\FinalQuestions;
 use App\Domain\Dictation\Windows\WindowOutcome;
-use DateTimeInterface;
 
 /**
  * Stav diktátu pro telefon (přes gateway, #108): blok se sloty druhu věty, jestli model další
@@ -31,7 +30,8 @@ final readonly class DictationView
         public array $questions,
     ) {}
 
-    public static function of(Dictation $dictation, SentenceKinds $kinds, DateTimeInterface $at, ?WindowOutcome $outcome = null): self
+    /** `$live` je živost diktátu pro další okno ({@see DictationLimits::live()}). */
+    public static function of(Dictation $dictation, SentenceKinds $kinds, bool $live, ?WindowOutcome $outcome = null): self
     {
         $block = $dictation->block();
         $kind = $block->sentenceKind;
@@ -41,7 +41,7 @@ final readonly class DictationView
             $kind,
             $block->rows(),
             $kind === null ? [] : $block->slotsOf($kinds->get($kind)->slots()),
-            DictationLimits::live($dictation, $at),
+            $live,
             $dictation->finished(),
             $dictation->last_seq,
             $outcome,

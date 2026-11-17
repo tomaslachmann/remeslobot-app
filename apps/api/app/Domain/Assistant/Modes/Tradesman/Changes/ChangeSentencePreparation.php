@@ -8,6 +8,8 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
+use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation;
+use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Log;
@@ -16,8 +18,8 @@ use Illuminate\Support\Facades\Log;
  * Připraví větu o změnách předem (#461): nad aktuálními změnami od Minule ji složí tah `tradesman`
  * ({@see ChangeSentenceWriter}) a uloží s otiskem změn, aby ji `GET …/conversation/day` vrátil
  * hned, bez čekání na model. Model se nevolá, když věta z tahu není potřeba (nic se nestalo,
- * úplný start), když pro tytéž změny už je, ani nad denním stropem pokusů. Selhání modelu nic nerozbije:
- * řemeslník dostane větu z kódu.
+ * úplný start), když pro tytéž změny už je, nad denním stropem pokusů ani nad měkkým stropem útraty
+ * firmy ({@see ChangeSentenceDegradation}). Selhání modelu nic nerozbije: řemeslník dostane větu z kódu.
  */
 final readonly class ChangeSentencePreparation
 {
@@ -34,6 +36,7 @@ final readonly class ChangeSentencePreparation
         private ChangesSinceSeen $changes,
         private PreparedSentences $prepared,
         private ChangeSentenceWriter $writer,
+        private Degradations $degradations,
     ) {}
 
     /**
@@ -47,8 +50,8 @@ final readonly class ChangeSentencePreparation
 
     /**
      * Věta z tahu, která platí pro aktuální změny v rozhovoru uživatele `$userId` (nová, nebo už
-     * připravená), nebo `null` (není potřeba, uživatel není aktivní člen, strop `$limit`, selhání
-     * modelu).
+     * připravená), nebo `null` (není potřeba, uživatel není aktivní člen, strop `$limit`, měkký strop
+     * útraty firmy, selhání modelu).
      */
     public function prepare(string $companyId, string $userId, int $limit = self::DAILY_LIMIT): ?string
     {
@@ -73,9 +76,9 @@ final readonly class ChangeSentencePreparation
         if ($kept !== null) {
             return $kept;
         }
-        // Pokus se počítá před voláním modelu, takže do stropu patří i ten, který selže.
-        // TODO(#234): nad rozpočtem firmy na model se věta neskládá, zůstane věta z kódu (ADR 0042).
-        if (! $this->prepared->reserve($today, $limit)) {
+        // Nad stropem útraty se pokus nespotřebuje. Pokus se počítá před voláním modelu, takže do
+        // stropu patří i ten, který selže.
+        if (! $this->degradations->runs(ChangeSentenceDegradation::NAME, Company::current()->id) || ! $this->prepared->reserve($today, $limit)) {
             return null;
         }
 

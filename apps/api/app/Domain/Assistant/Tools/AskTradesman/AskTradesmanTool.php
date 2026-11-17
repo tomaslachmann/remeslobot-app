@@ -35,6 +35,8 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * (#345 Q1, bez pevného počtu v kódu), související dotazy smí sloučit a žádný se neztratí;
  * možnosti jsou odpovědi řemeslníka v 1. osobě na celou otázku, místo kombinací otázka bez možností.
  *
+ * Opakování téže otázky k témuž subjektu zastaví kód ({@see TurnQuestion}, #226): model dostane důvod ve výsledku.
+ *
  * Čekající otázky (#397): `replaces` a `waiting_for` odkazují na otázku z kontextu tahu. Smí je jen
  * režim, který čekající otázky vidí ({@see TurnModes}). Co s nimi, řeší {@see TurnQuestion}. Nahradit jde
  * i předání z tvrzení `handoff`: řemeslník pak uvidí textovou otázku s upřesněním místo předání (#221).
@@ -44,7 +46,6 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * řemeslníka v 1. osobě (soudce, #398); „odvezete kotel? a můžu platit kartou?“ → dvě otázky,
  * každá s vlastními možnostmi, pass^3 (#399); zpráva se 6 dotazy (víc, než je volání v tahu) →
  * žádný dotaz se neztratí: každý je v některé otázce, žádné kombinace možností, pass^3 (#399).
- * TODO(#226): pojistka proti opakování téže otázky (`group_key`) v kódu, ne v modelu.
  */
 final readonly class AskTradesmanTool implements TradesmanQuestionTool
 {
@@ -110,7 +111,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function modes(): array
     {
-        // TODO(#226): Hlídač potřebuje vlastní variantu nebo `ask_for_decision`; tenhle nástroj mluví o rozhovoru se zákazníkem.
+        // TODO(#1157): Hlídač potřebuje vlastní variantu nebo `ask_for_decision`; tenhle nástroj mluví o rozhovoru se zákazníkem.
         return [AssistantMode::Customer, AssistantMode::Phone, AssistantMode::Watcher];
     }
 

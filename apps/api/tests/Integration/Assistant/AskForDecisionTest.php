@@ -3,6 +3,7 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -83,4 +84,17 @@ it('volání bez question otázku nepoloží', function () {
     TradesmanTurns::ask($scene, 'Kdy jsem byl u Novákové?', [Reply::withToolCall(AskForDecisionTool::NAME, ['options' => ['Ano']], id: 'call_ask'), Reply::withText('Nejde to.')]);
 
     expect(decisionQuestions($scene))->toBe([]);
+});
+
+it('stejná otázka v tahu řemeslníka: odmítnutí already_pending bez rady na waiting_for, ten režim čekající otázky nevidí (#226)', function () {
+    $scene = Appointments::scene();
+    $ask = fn (string $id) => Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Kterou Novákovou myslíš?'], id: $id);
+    TradesmanTurns::ask($scene, 'Kdy jsem byl u Novákové?', [$ask('call_first'), Reply::withText('Dej vědět.')]);
+
+    $model = TradesmanTurns::ask($scene, 'A kdy u Novákové?', [$ask('call_again'), Reply::withText('Dej vědět.')]);
+    [$waiting] = decisionQuestions($scene);
+    $result = json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE);
+
+    expect(decisionQuestions($scene))->toHaveCount(1)
+        ->and($result)->toContain(sprintf(TurnQuestion::ALREADY_PENDING, $waiting->id))->not->toContain('waiting_for');
 });

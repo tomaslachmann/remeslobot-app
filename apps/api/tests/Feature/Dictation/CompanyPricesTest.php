@@ -3,7 +3,6 @@
 use App\Domain\Company\Company;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
-use App\Domain\Documents\Totals\PaymentMethod;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
@@ -43,7 +42,7 @@ it('náhled bere základ ceny a plátcovství firmy a jen její potvrzený cení
         'r1' => ['item' => P::listed($vinyl), 'quantity' => P::quantity(20)],
         'r2' => ['item' => P::listed($draft), 'quantity' => P::quantity(20)],
         'r3' => ['item' => P::listed($foreign), 'quantity' => P::quantity(20)],
-    ]), CompanyPrices::current(), PaymentMethod::Cashless));
+    ]), CompanyPrices::current()));
 
     // 20 × 350 Kč s DPH: výpočet shora, celkem 7 000 Kč (golden fixture `payer-gross` má 400 Kč).
     expect($preview->rows)->toBe(['r1'])

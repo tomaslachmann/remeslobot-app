@@ -35,9 +35,12 @@ final readonly class Totals
     public function __construct(private SentenceKinds $kinds, private ValueKinds $values) {}
 
     /**
+     * Náhled počítá jako bankovní převod, tedy bez hotovostního zaokrouhlení: nezavazuje a způsob
+     * platby se volí až u dokladu (rozhodnutí orchestrátora k #115).
+     *
      * @throws Rejection když sazba pro den plnění neplatí nebo je částka mimo rozsah (`DocumentTotals`)
      */
-    public function preview(Block $block, CompanyPrices $prices, PaymentMethod $paymentMethod): TotalsPreview
+    public function preview(Block $block, CompanyPrices $prices): TotalsPreview
     {
         $fields = $block->sentenceKind === null ? [] : array_keys($this->kinds->get($block->sentenceKind)->slots()->rowFields);
         $rows = [];
@@ -57,7 +60,7 @@ final readonly class Totals
             }
         }
 
-        return new TotalsPreview($rows, $unknown, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, $paymentMethod, $prices->rates));
+        return new TotalsPreview($rows, $unknown, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates));
     }
 
     /**

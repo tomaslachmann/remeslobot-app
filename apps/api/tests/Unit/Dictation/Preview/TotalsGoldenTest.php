@@ -3,7 +3,6 @@
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
-use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Time\LocalDate;
@@ -19,11 +18,15 @@ use Tests\TestCase;
 
 uses(TestCase::class);
 
-/** Fixtures, které náhled umí: plátce i neplátce, oba základy ceny, změna sazby, hotovost. */
-const PREVIEW_GOLDEN = ['payer-net', 'payer-gross', 'non-payer', 'rate-change-before', 'rate-change-after', 'cash'];
+/** Fixtures, které náhled umí: plátce i neplátce, oba základy ceny, změna sazby. */
+const PREVIEW_GOLDEN = ['payer-net', 'payer-gross', 'non-payer', 'rate-change-before', 'rate-change-after'];
 
 /** Fixtures mimo náhled a proč. */
-const PREVIEW_OUTSIDE = ['credit-note' => 'záporné množství je otázka', 'reverse-charge-92e' => 'režim určuje plátcovství firmy'];
+const PREVIEW_OUTSIDE = [
+    'cash' => 'náhled počítá jako převod, bez hotovostního zaokrouhlení',
+    'credit-note' => 'záporné množství je otázka',
+    'reverse-charge-92e' => 'režim určuje plátcovství firmy',
+];
 
 /**
  * Ceny firmy z fixture: každý řádek je položka ceníku `item-<n>`, plátce je firma se sazbou.
@@ -65,7 +68,7 @@ function goldenRows(array $input, Closure $row): array
 /** @param  array<string, mixed>  $input */
 function goldenPreview(array $input, Closure $row, ?CompanyPrices $prices = null): array
 {
-    $preview = app(Totals::class)->preview(P::block(goldenRows($input, $row)), $prices ?? goldenPrices($input), PaymentMethod::from((string) $input['payment_method']));
+    $preview = app(Totals::class)->preview(P::block(goldenRows($input, $row)), $prices ?? goldenPrices($input));
 
     expect($preview->complete())->toBeTrue();
 
@@ -101,7 +104,18 @@ it('dobropis z fixture náhled nespočítá: záporné množství je neznámá �
     $input = GoldenTotals::all()['credit-note']['input'];
     $rows = goldenRows($input, fn (array $line, int $n) => ['item' => P::listed("item-{$n}"), 'quantity' => P::quantity((float) $line['quantity'])]);
 
-    expect(app(Totals::class)->preview(P::block($rows), goldenPrices($input), PaymentMethod::Cashless)->unknownRows)->toBe(['r1']);
+    expect(app(Totals::class)->preview(P::block($rows), goldenPrices($input))->unknownRows)->toBe(['r1']);
+});
+
+it('hotovost z fixture: náhled má stejné celkem, ale bez hotovostního zaokrouhlení', function () {
+    $case = GoldenTotals::all()['cash'];
+    $listed = fn (array $line, int $n) => ['item' => P::listed("item-{$n}"), 'quantity' => P::quantity((float) $line['quantity'])];
+
+    expect(goldenPreview($case['input'], $listed))->toBe([
+        ...$case['expected'],
+        'cash_rounding' => 0,
+        'payable' => $case['expected']['total'],
+    ])->and($case['expected']['cash_rounding'])->not->toBe(0);
 });
 
 it('ceny firmy najdou položku jen podle odkazu do ceníku, ne podle id jiného druhu', function () {

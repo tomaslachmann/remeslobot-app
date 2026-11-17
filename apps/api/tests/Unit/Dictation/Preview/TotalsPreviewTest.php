@@ -7,7 +7,6 @@ use App\Domain\Crystallization\Sentences\Item\ItemSentence;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
-use App\Domain\Documents\Totals\PaymentMethod;
 use Tests\Support\Dictation\PreviewBlocks as P;
 use Tests\TestCase;
 
@@ -21,7 +20,7 @@ uses(TestCase::class);
 /** @param  array<string, array<string, array<string, mixed>>>  $rows */
 function previewOf(array $rows, ?CompanyPrices $prices = null, array $unclear = [], ?string $kind = 'invoice'): TotalsPreview
 {
-    return app(Totals::class)->preview(P::block($rows, $kind, $unclear), $prices ?? P::prices([P::item()]), PaymentMethod::Cashless);
+    return app(Totals::class)->preview(P::block($rows, $kind, $unclear), $prices ?? P::prices([P::item()]));
 }
 
 it('položka z ceníku se počítá cenou ceníku, ne řečenou', function () {

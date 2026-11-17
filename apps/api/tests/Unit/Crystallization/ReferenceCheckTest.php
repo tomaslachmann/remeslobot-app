@@ -11,6 +11,8 @@ use App\Domain\Crystallization\References\ReferenceCheck;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
+use App\Domain\Crystallization\Values\Item\ItemValue;
+use App\Domain\Crystallization\Values\Person\PersonValue;
 use Tests\TestCase;
 
 /*
@@ -22,9 +24,9 @@ uses(TestCase::class);
 
 /** @param  list<string>  $people
  * @param  list<string>  $items */
-function known(array $people, array $items = []): KnownReferences
+function knownReferencesFor(array $people, array $items = []): KnownReferences
 {
-    return new KnownReferences(['person' => $people, 'item' => $items]);
+    return new KnownReferences([PersonValue::NAME => $people, ItemValue::NAME => $items]);
 }
 
 it('změna, hodnota nového řádku i možnost otázky s id mimo kontext se zahodí, ostatní zůstane', function () {
@@ -39,7 +41,7 @@ it('změna, hodnota nového řádku i možnost otázky s id mimo kontext se zaho
         newRows: [new NewRow('t1', ['item' => $item, 'quantity' => $quantity])],
     ), [new DiscardedEntry('who', DiscardReason::InvalidValue)], 'a zavolej mu');
 
-    $checked = app(ReferenceCheck::class)->filter($output, known(['p1']));
+    $checked = app(ReferenceCheck::class)->filter($output, knownReferencesFor(['p1']));
 
     expect($checked->delta->changes)->toEqual([SlotChange::clear(RowSlot::key('r1', 'item'))])
         ->and($checked->delta->questions)->toEqual([new SlotQuestion('who', 'Novák, nebo Dvořák?', [$known, $newPerson])])
@@ -56,7 +58,7 @@ it('změna, hodnota nového řádku i možnost otázky s id mimo kontext se zaho
 it('id se porovnává přesně, jak ho kontext poslal', function () {
     $output = new WindowOutput(new Delta('invoice', changes: [SlotChange::set('who', new SlotValue(['kind' => 'person', 'person_id' => 'P1', 'said' => 'Novák']))]));
 
-    expect(app(ReferenceCheck::class)->filter($output, known(['p1']))->delta->changes)->toBe([]);
+    expect(app(ReferenceCheck::class)->filter($output, knownReferencesFor(['p1']))->delta->changes)->toBe([]);
 });
 
 it('who s id položky a item s id člověka neprojdou, správné odkazy ano', function () {
@@ -71,7 +73,7 @@ it('who s id položky a item s id člověka neprojdou, správné odkazy ano', fu
         SlotChange::set(RowSlot::key('r1', 'item'), $item),
     ]));
 
-    $checked = app(ReferenceCheck::class)->filter($output, known(['p1'], ['i1']));
+    $checked = app(ReferenceCheck::class)->filter($output, knownReferencesFor(['p1'], ['i1']));
 
     expect($checked->delta->changes)->toEqual([SlotChange::set('who', $person), SlotChange::set(RowSlot::key('r1', 'item'), $item)])
         ->and($checked->discarded)->toEqual([

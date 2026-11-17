@@ -47,7 +47,7 @@ function answerTime(string $time): array
  */
 function nightAppointment(object $test): TestResponse
 {
-    FakeModel::swap([DictationReplies::router('appointment', DictationCorrections::NOVAK), DictationReplies::appointment(['changes' => [['slot' => 'time', 'value' => answerTime('03:00')]]]), DictationReplies::appointment()]);
+    FakeModel::swap([DictationReplies::router('appointment', DictationCorrections::NOVAK), DictationReplies::appointment(['changes' => [DictationCorrections::SURVEY, ['slot' => 'time', 'value' => answerTime('03:00')]]]), DictationReplies::appointment()]);
     $id = DictationApi::started($test, $test->token, $test->company);
     DictationApi::window($test, $test->token, $test->company, $id, 1, ['zaměření u Nováka'])->assertOk();
     DictationApi::window($test, $test->token, $test->company, $id, 2, ['zaměření u Nováka', 've tři'])->assertOk();
@@ -177,7 +177,7 @@ it('oprava: slot, ke kterému oprava hodnotu nenavrhla, ani slot mimo otázku od
 it('otázka bez možností bere hodnotu, která slot doplní, ale odkaz na člověka z kontextu jen jako volbu', function () {
     FakeModel::swap([
         DictationReplies::router('appointment', null),
-        DictationReplies::appointment(['questions' => [['slot' => 'who', 'question' => 'Komu?', 'options' => []]]]),
+        DictationReplies::appointment(['changes' => [DictationCorrections::SURVEY], 'questions' => [['slot' => 'who', 'question' => 'Komu?', 'options' => []]]]),
         DictationReplies::appointment(),
     ]);
     $id = DictationApi::started($this, $this->token, $this->company);

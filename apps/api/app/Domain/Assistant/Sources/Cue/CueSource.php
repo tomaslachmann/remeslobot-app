@@ -7,12 +7,12 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\ExistingSubject;
-use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\Timezone;
 
 /**
  * Myslící tah z podnětů (#1093): vstupem jsou podněty, které tah zabral ({@see CueStart}), tedy
@@ -24,6 +24,8 @@ use App\Support\Time\IsoTimeRange;
  *
  * Subjekt, který mezitím zmizel, vstupy nemá: tah skončí zálohou bez volání modelu (`inputs_gone`),
  * nikomu nic nepředá a nespadne. Složku by nad ním ani složit nešlo.
+ *
+ * @phpstan-import-type CueEnvelope from TurnInput
  */
 final readonly class CueSource implements TurnSource
 {
@@ -44,7 +46,7 @@ final readonly class CueSource implements TurnSource
             ->orderBy('due_at')->orderBy('id')->get();
 
         return new TurnInputs(
-            array_values($cues->map(fn (AssistantCue $cue) => new TurnInput($cue->id, self::SOURCE, $cue->kind->value, $cue->due_at, ownEnvelope: self::envelope($cue)))->all()),
+            array_values($cues->map(fn (AssistantCue $cue) => new TurnInput($cue->id, self::SOURCE, $cue->kind->value, $cue->due_at, ownEnvelope: fn (Timezone $timezone) => self::envelope($cue, $timezone)))->all()),
             null,
             historyToEnd: true,
         );
@@ -53,17 +55,17 @@ final readonly class CueSource implements TurnSource
     /**
      * Obal podnětu (vrstva 6, #224): podnět není zpráva od zákazníka, takže nemá `received_at` ani `body`.
      * Druh říká, proč se Bára zamýšlí, `source_ref`, z čeho podnět vznikl; co se u subjektu stalo,
-     * ukáže složka (vrstva 5). `due_at` v pásmu firmy z `CompanyContext` volajícího (#663).
+     * ukáže složka (vrstva 5). `due_at` v pásmu firmy, které dá {@see TurnInputs::envelopes()} (#663).
      *
-     * @return array<string, string>
+     * @return CueEnvelope
      */
-    private static function envelope(AssistantCue $cue): array
+    private static function envelope(AssistantCue $cue, Timezone $timezone): array
     {
         return [
             'source' => self::SOURCE,
             'kind' => $cue->kind->value,
             'source_ref' => $cue->source_ref,
-            'due_at' => IsoTimeRange::instantIn($cue->due_at, TurnClock::timezone()),
+            'due_at' => IsoTimeRange::instantIn($cue->due_at, $timezone),
         ];
     }
 

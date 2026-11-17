@@ -17,6 +17,7 @@ use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -39,7 +40,11 @@ use Tests\Support\Rooms\RecordingOutbound;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    // Testy, které nechají subjekt zmizet při čtení podnětů, po sobě posluchače uklidí.
+    Event::forget('eloquent.retrieved: '.AssistantCue::class);
+});
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -196,6 +201,23 @@ function withoutForeignKeys(Closure $change): void
     });
 }
 
+/**
+ * Zakázka zmizí, až tah čte své podněty (`turn_id` už je), tedy po kontrole, že subjekt je. Vrátí příznak,
+ * že se to stalo, ať test nepřejde tiše, když se pořadí čtení změní.
+ */
+function jobVanishesWhenTurnReadsCues(string $job): stdClass
+{
+    $vanished = (object) ['fired' => false];
+    AssistantCue::retrieved(function (AssistantCue $cue) use ($vanished, $job) {
+        if (! $vanished->fired && $cue->turn_id !== null) {
+            $vanished->fired = true;
+            withoutForeignKeys(fn ($owner) => $owner->table('jobs')->where('id', $job)->delete());
+        }
+    });
+
+    return $vanished;
+}
+
 /** Odpověď modelu `stay_silent`, před kterou zakázka zmizí: zápis rozhodnutí pak odmítne `subject_not_found`. */
 function silentAfterJobVanishes(string $job): Closure
 {
@@ -241,19 +263,32 @@ it('obnova po pádu za neúspěšným stay_silent: přehrané podání pokus zno
     // Obnovený tah nad zmizelou zakázkou skončí bez modelu (#1146), proto se zakázka vrátí a zmizí znovu až po
     // kontrole vstupů, když tah čte své podněty: přehrané podání pak neprojde stejně jako poprvé.
     withoutForeignKeys(fn ($owner) => $owner->table('jobs')->insert($row));
-    $vanished = false;
-    AssistantCue::retrieved(function () use (&$vanished, $job) {
-        if (! $vanished) {
-            $vanished = true;
-            withoutForeignKeys(fn ($owner) => $owner->table('jobs')->where('id', $job)->delete());
-        }
-    });
+    $vanished = jobVanishesWhenTurnReadsCues($job);
     $model = FakeModel::swap([ReplyTurns::silent(), ReplyTurns::silent()]);
     app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(1)
+    expect($vanished->fired)->toBeTrue()
+        ->and($model->prompts())->toHaveCount(1)
         ->and([$turn->state, $turn->error])->toBe(['done', null])
+        ->and(oneDecisionOf($a))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('subjekt zmizí mezi kontrolou vstupů a složkou: pokus tahu spadne, další skončí bez vstupů a bez modelu', function () {
+    [$a, $job] = vanishingJob();
+    $vanished = jobVanishesWhenTurnReadsCues($job);
+    $model = FakeModel::swap([]);
+
+    expect(fn () => app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher))->toThrow(TurnFailed::class);
+
+    app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+
+    expect($vanished->fired)->toBeTrue()
+        ->and($model->prompts())->toBe([])
+        ->and([$turn->state, $turn->error])->toBe(['failed', 'inputs_gone'])
         ->and(oneDecisionOf($a))->toBe([])
         ->and(Turns::handoffs($a))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);

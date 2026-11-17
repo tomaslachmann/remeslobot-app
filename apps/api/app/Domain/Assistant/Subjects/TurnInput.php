@@ -6,6 +6,7 @@ use App\Domain\Quarantine\Extraction;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Closure;
 
 /**
  * Jeden vstup tahu (zpráva, později diktát nebo událost). Obsah od zákazníka je nedůvěryhodný:
@@ -13,13 +14,14 @@ use Carbon\CarbonImmutable;
  * šla karanténou (#105), nese v obalu i to, co z ní karanténa vzala, s příznakem `status`
  * a `injection_suspected` ({@see Extraction::toArray()}); text dostane tah vždy (zakladatel 15. 11. 2026).
  * Vstup, na který smí odkazovat tvrzení (zpráva řemeslníka v rozhovoru, `tradesman_said`, #181), nese v obalu `id`.
- * Vstup, který není zpráva (podnět myslícího tahu, #1146), dostane od svého zdroje vlastní obal ({@see self::$ownEnvelope}).
+ * Vstup, který není zpráva (podnět myslícího tahu, #1146), dostane od svého zdroje vlastní obal ({@see self::$ownEnvelope}):
+ * zdroj dá tvar, pásmo firmy dává jako u zprávy jen {@see TurnInputs::envelopes()}.
  *
  * @phpstan-import-type Stored from Extraction
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
- * @phpstan-type MessageEnvelope array{id?: string, source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
- * @phpstan-type InputEnvelope MessageEnvelope|array<string, string>
+ * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type CueEnvelope array{source: string, kind: string, source_ref: string, due_at: string}
  */
 final readonly class TurnInput
 {
@@ -48,21 +50,25 @@ final readonly class TurnInput
         /** Smí na vstup odkazovat tvrzení? Pak obal nese `id` (#181). */
         public bool $citable = false,
         /**
-         * Hotový obal vstupu, který není zpráva, s časy v pásmu firmy; `null` = obal zprávy.
+         * Obal vstupu, který není zpráva, s časy v pásmu, které dostane; `null` = obal zprávy.
          *
-         * @var array<string, string>|null
+         * @var (Closure(Timezone): CueEnvelope)|null
          */
-        public ?array $ownEnvelope = null,
+        public ?Closure $ownEnvelope = null,
     ) {}
 
     /**
      * Obal pro model; `received_at` s posunem pásma firmy (#663), pásmo dává {@see TurnInputs::envelopes()}.
      *
-     * @return InputEnvelope
+     * @return InputEnvelope|CueEnvelope
      */
     public function envelope(Timezone $timezone): array
     {
-        return $this->ownEnvelope ?? [
+        if ($this->ownEnvelope !== null) {
+            return ($this->ownEnvelope)($timezone);
+        }
+
+        return [
             ...($this->citable ? ['id' => $this->id] : []),
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),

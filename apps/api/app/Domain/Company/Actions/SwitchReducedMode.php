@@ -14,6 +14,7 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Company\Events\ReducedModeSwitched;
 use App\Domain\Company\ReducedMode\ReducedModeReason;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -39,11 +40,16 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         public string $reason,
         public bool $entering,
         public ?string $reasonSince = null,
+        public ?string $month = null,
     ) {}
 
-    public static function enter(string $reason): self
+    /**
+     * @param  LocalDate|null  $month  první den měsíce firmy, za který důvod platí (tvrdý strop za útratu
+     *                                 toho měsíce, #1120): v jiném měsíci firmy vstup nic nezmění; `null` = kdykoli
+     */
+    public static function enter(string $reason, ?LocalDate $month = null): self
     {
-        return new self($reason, true);
+        return new self($reason, true, month: $month === null ? null : (string) $month);
     }
 
     /** @param  CarbonImmutable|null  $since  od kdy důvod platí (`companies.mode_reason_at`); `null` = kdykoli */
@@ -57,7 +63,8 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
     {
         $reason = app(ReducedModeReasons::class)->get($this->reason);
         $company = LockedAggregate::find(Company::class, $context->companyId());
-        $switched = $this->entering ? $this->enterWith($company, $reason) : $this->leaveFrom($company);
+        $now = CarbonImmutable::now();
+        $switched = $this->entering ? $this->enterWith($company, $reason, $now) : $this->leaveFrom($company);
 
         if ($switched) {
             AggregateVersion::advance($company, $company->version);
@@ -72,8 +79,13 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         return ['switched' => $switched, 'mode' => $company->mode->value, 'reason' => $company->mode_reason, 'version' => $company->version];
     }
 
-    private function enterWith(Company $company, ReducedModeReason $reason): bool
+    private function enterWith(Company $company, ReducedModeReason $reason, CarbonImmutable $now): bool
     {
+        // Měsíc ověřený pod zámkem firmy týmž okamžikem, který se uloží jako `mode_reason_at`: vstup za
+        // minulý měsíc by návrat začátkem měsíce (`ReducedModeReturnCommand`) nechal být celý další měsíc.
+        if ($this->month !== null && (string) $company->timezone->localDate($now)->firstOfMonth() !== $this->month) {
+            return false;
+        }
         if ($company->mode !== CompanyMode::Reduced) {
             $company->previous_mode = $company->mode;
             $company->mode = CompanyMode::Reduced;
@@ -81,7 +93,7 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
             return false;
         }
         $company->mode_reason = $reason->name();
-        $company->mode_reason_at = CarbonImmutable::now();
+        $company->mode_reason_at = $now;
 
         return true;
     }

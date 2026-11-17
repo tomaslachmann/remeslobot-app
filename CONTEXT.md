@@ -690,8 +690,8 @@ _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 
 **Strop útraty**:
-Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří: živost diktátu, věta o změnách z tahu a shrnutí rozhovoru model nevolají a zbude finální průchod, věta z počtů a záznamy. Od tvrdého je firma v úsporném režimu.
-_Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations
+Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří: živost diktátu, věta o změnách z tahu a shrnutí rozhovoru model nevolají a zbude finální průchod, věta z počtů a záznamy. Od tvrdého je firma v úsporném režimu. Při měkkém stropu, při 80 % tvrdého a při tvrdém stropu to Bára firmě oznámí jednou větou do rozhovoru každého aktivního člena, s procentem měsíčního objemu (tvrdého stropu), ne částkou; nejvýš jednou za měsíc a hranici a jen nejvyšší dosaženou hranici. Firma v úsporném režimu z jiného důvodu než útraty oznámení nedostane. Při tvrdém stropu dostane alarm provozovatel.
+_Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThreshold (hranice útraty), SpendWatch
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
 **Nástroj**:

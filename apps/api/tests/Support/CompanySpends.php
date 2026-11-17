@@ -21,7 +21,7 @@ use stdClass;
 final class CompanySpends
 {
     /** Kurz 20 Kč/USD: 1 Kč = 50 000 mikro-USD. */
-    private const int MICRO_USD_PER_CROWN_AT_20 = 50_000;
+    public const int MICRO_USD_PER_CROWN_AT_20 = 50_000;
 
     public static function table(): Builder
     {
@@ -43,17 +43,28 @@ final class CompanySpends
     public static function spentToday(Company $company, int $crowns): void
     {
         $today = $company->today();
-        DB::connection(Connections::OWNER)->table('usd_exchange_rates')
-            ->insertOrIgnore(['valid_on' => (string) $today->firstOfMonth()->previous(), 'amount' => 1, 'rate_millicrowns' => 20_000]);
-        self::table()->insert([
-            'company_id' => $company->id, 'local_date' => (string) $today, 'mode' => 'tradesman',
-            'cost_microusd' => $crowns * self::MICRO_USD_PER_CROWN_AT_20, 'estimated_calls' => 0, 'unknown_usage_calls' => 0,
-        ]);
+        self::rate((string) $today->firstOfMonth()->previous(), 20_000);
+        self::spent($company, (string) $today, $crowns * self::MICRO_USD_PER_CROWN_AT_20, 'tradesman');
     }
 
     public static function costOf(Company $company): int
     {
         return (int) self::table()->where('company_id', $company->id)->sum('cost_microusd');
+    }
+
+    /** Útrata firmy za den a režim přímo do agregátu (bez volání modelu). */
+    public static function spent(Company $company, string $day, int $microUsd, string $mode = 'customer'): void
+    {
+        self::table()->insert([
+            'company_id' => $company->id, 'local_date' => $day, 'mode' => $mode,
+            'cost_microusd' => $microUsd, 'estimated_calls' => 0, 'unknown_usage_calls' => 0,
+        ]);
+    }
+
+    /** Denní kurz ČNB platný od `$day`: `$millicrowns` tisícin koruny za 1 USD; kurz téhož dne už uložený zůstane. */
+    public static function rate(string $day, int $millicrowns): void
+    {
+        DB::connection(Connections::OWNER)->table('usd_exchange_rates')->insertOrIgnore(['valid_on' => $day, 'amount' => 1, 'rate_millicrowns' => $millicrowns]);
     }
 
     public static function queue(): Builder

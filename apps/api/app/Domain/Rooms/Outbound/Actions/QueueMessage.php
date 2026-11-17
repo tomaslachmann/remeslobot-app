@@ -19,7 +19,7 @@ use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
-use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
@@ -41,7 +41,7 @@ use Carbon\CarbonImmutable;
  * `queued` (agregát zpráva, §9.4).
  * Odešle ji až dispečer po commitu: po konci okna na vrácení ({@see UndoWindow}: mail a SMS 1 minuta,
  * jinak hned) a u zahajované zprávy po konci tichých hodin.
- * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see InitiatedLimit}).
+ * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`.

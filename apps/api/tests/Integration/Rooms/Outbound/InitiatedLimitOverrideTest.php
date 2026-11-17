@@ -88,7 +88,7 @@ it('volba poslat i tak je pro jednu zprávu a dvojí kliknutí ji odešle jen je
     expect(Outbound::sms())->toHaveCount(4)
         ->and(Outbound::message($company, $message->id)->status)->toBe(OutboundStatus::Sent)
         ->and(Outbound::message($company, $message->id)->attempt)->toBe(2)
-        ->and(Outbound::message($company, $message->id)->initiated_limit_override)->toBeFalse()
+        ->and(Outbound::message($company, $message->id)->limit_waiver)->toBeNull()
         ->and(collect(Outbound::outgoing($company, $message->room_id))->where('status', OutboundStatus::Withdrawn))->toHaveCount(1)
         ->and(Outbound::proposals($company))->toHaveCount(1);
 });
@@ -135,7 +135,7 @@ it('tiché hodiny podrží schválený pokus, výjimka platí až při převzet�
     $waiting = Outbound::message($company, $message->id);
     expect($waiting->status)->toBe(OutboundStatus::Queued)
         ->and($waiting->held_until?->equalTo(Outbound::at('2026-11-04 08:00')))->toBeTrue()
-        ->and($waiting->initiated_limit_override)->toBeTrue()
+        ->and($waiting->limit_waiver)->toBe('initiated_limit')
         ->and(Outbound::sms())->toHaveCount(3);
 
     Outbound::dispatch();
@@ -166,7 +166,7 @@ it('souhlas se stropem nenahrazuje přeověření ani kontrolu stáří', functi
     $withdrawn = Outbound::message($company, $message->id);
     expect($withdrawn->status)->toBe(OutboundStatus::Withdrawn)
         ->and($withdrawn->status_reason)->toBe($reason)
-        ->and($withdrawn->initiated_limit_override)->toBeFalse()
+        ->and($withdrawn->limit_waiver)->toBeNull()
         ->and($withdrawn->attempt)->toBe(2);
 })->with([
     'přeověření' => ['sms', '2026-11-03 10:03', 'test_paid'],
@@ -211,7 +211,7 @@ it('přímá akce: souhlas k pokusu nezařadí zprávu, která už na rozhodnut�
     $result = CompanyActions::run($company, new RequeueOverInitiatedLimit($message->id, 1, $question->id));
 
     expect($result->data['code'])->toBe('not_resendable')
-        ->and(Outbound::message($company, $message->id)->initiated_limit_override)->toBeFalse()
+        ->and(Outbound::message($company, $message->id)->limit_waiver)->toBeNull()
         ->and(Outbound::message($company, $message->id)->attempt)->toBe($columns['attempt'] ?? 1);
 })->with([
     'jiný stav' => [['status' => 'queued']],
@@ -293,7 +293,7 @@ it('strop, přeověření, „Poslat i tak?“ a znovu strop: zpráva dostane no
     expect($sent->status)->toBe(OutboundStatus::Sent)
         ->and($sent->attempt)->toBe(4)
         ->and($sent->confirmed_at)->not->toBeNull()
-        ->and($sent->initiated_limit_override)->toBeFalse()
+        ->and($sent->limit_waiver)->toBeNull()
         ->and(Outbound::sms())->toHaveCount(4)
         ->and(Outbound::proposals($company))->toHaveCount(3);
 });

@@ -82,8 +82,8 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi.
-_Kód_: ReducedMode
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`), SwitchReducedMode
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
@@ -462,8 +462,8 @@ Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, nebo s
 _Kód_: Channel
 
 **Původ zprávy**:
-Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, nebo jde o odpověď zákazníkovi, který psal nebo volal první. Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
-_Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`)
+Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, jde o odpověď zákazníkovi, který psal nebo volal první, nebo o šablonu, kterou tah posílá místo odpovědi (šablona předání, „ověřím to a ozvu se“ u karty schválení). Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. Šablona místo odpovědi odejde jako odpověď, ale odpovědí není: zákazník pořád čeká, takže jeho zprávu po přiřazení místnosti nekryje; původ určí modul šablony. Zprávy zákazníka kryje jen odpověď a zpráva na pokyn řemeslníka. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
+_Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`, `reply_pending`), MessageOrigin
 
 **Tiché hodiny**:
 Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu a po odpovědi už ne; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají.
@@ -689,6 +689,11 @@ Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech t
 _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 
+**Strop útraty**:
+Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří: živost diktátu, věta o změnách z tahu a shrnutí rozhovoru model nevolají a zbude finální průchod, věta z počtů a záznamy. Od tvrdého je firma v úsporném režimu.
+_Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations
+_Avoid_: limit tarifu (to jsou minuty hovorů)
+
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
 _Kód_: Tool
@@ -864,7 +869,7 @@ Kód, který po každém okně rozhodne, který slot ztuhne a jestli se ztuhlý 
 _Kód_: Stabilizer
 
 **Živost diktátu**:
-Jak dlouho model zpracovává okna diktátu hned, jak přijdou: nejvýš 40 oken a 3 minuty od začátku. Potom se okna jen uloží a blok dokončí finální průchod.
+Jak dlouho model zpracovává okna diktátu hned, jak přijdou: nejvýš 40 oken a 3 minuty od začátku, a jen pod měkkým stropem útraty firmy. Potom se okna jen uloží a blok dokončí finální průchod.
 _Kód_: DictationLimits
 _Avoid_: timeout, limit oken
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
@@ -40,12 +41,23 @@ abstract readonly class MessageTemplate implements Named
     }
 
     /**
-     * Výchozí šablona v rozhovoru neodpovídá (urgence Hlídače, zpráva na pokyn řemeslníka): po
-     * hovoru jde psaně. Odpověď tahu (šablona předání) to přepíše (review #186, kolo 2, S2).
+     * Šablona, kterou tah posílá jako svou odpověď ({@see turnOrigin()}), je odpověď v rozhovoru: na hovor ji Bára
+     * řekne v hovoru (#45). Jiná (urgence Hlídače, zpráva na pokyn řemeslníka) v rozhovoru neodpovídá a po hovoru
+     * jde psaně (review #186, kolo 2, S2). Odvozeno z původu, ať šablona tahu nemůže říct jen jedno z obojího.
      */
     public function partOfConversation(): bool
     {
-        return false;
+        return $this->turnOrigin() !== null;
+    }
+
+    /**
+     * Původ, se kterým šablonu posílá tah zákazníkovi jako svou odpověď (místo odpovědi po kontrole), nebo
+     * `null`, když ji tah neposílá (připomínka, potvrzení termínu: původ určí jejich odesílatel). Šablona, kterou
+     * tah posílá, ho musí říct sama, ať se nová šablona tiše nezapočítá jako odpověď (#529).
+     */
+    public function turnOrigin(): ?InitiatedBy
+    {
+        return null;
     }
 
     /** Výchozí šablona se drží okna firmy. */

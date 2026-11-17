@@ -18,17 +18,20 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 
 /**
  * Co režim zákazník předá zákazníkovi z výsledku volání ({@see CustomerMode::handOver()}): odpověď po
  * kontrole, šablonu k odpovědi na kartě schválení (#630), nebo šablonu, kterou volání posílá místo
  * odpovědi (šablona předání u samotného předání, #1069). Text šablon je z kódu, ne z modelu, a jde mimo
  * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}, #344). Každá zpráva má klíč
- * odvozený z klíče volání, po pádu tahu se nic neposílá podruhé.
+ * odvozený z klíče volání, po pádu tahu se nic neposílá podruhé. Šablona jde s původem, který určí její modul
+ * ({@see MessageTemplate::turnOrigin()}): odejde jako odpověď, ale odpovědí není, zákazník pořád čeká (#529).
  */
 final readonly class CustomerDelivery
 {
@@ -161,7 +164,7 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Šablona `$template` jako odpověď tahu na vstup `$replyTo` pod klíčem `$key`. Když pod klíčem zpráva už je
+     * Šablona `$template` jako odpověď tahu na vstup `$replyTo` pod klíčem `$key`, s původem z modulu šablony. Když pod klíčem zpráva už je
      * (tah spadl po zařazení), vrátí se bez porovnání textu: text šablony skládá persona a zastupovaný člen
      * (#1061) a mezi pádem a novým pokusem se smí změnit, třeba když model doplní tvary jména.
      */
@@ -171,6 +174,9 @@ final readonly class CustomerDelivery
             return new Result(Outcome::Ok, null, replayed: true);
         }
 
-        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $this->templates->render($template), InitiatedBy::Reply, $key, $replyTo);
+        $rendered = $this->templates->render($template);
+        $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
+
+        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);
     }
 }

@@ -24,10 +24,15 @@ use App\Domain\Rooms\Outbound\Events\MessageHeld;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
+use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
+use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
+use App\Domain\Rooms\Outbound\Origins\Handoff\HandoffOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Origins\Reply\ReplyOrigin;
+use App\Domain\Rooms\Outbound\Origins\ReplyPending\ReplyPendingOrigin;
 use App\Domain\Rooms\Outbound\Origins\Tradesman\TradesmanOrigin;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -75,6 +80,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Přeověření zahajované zprávy před odesláním ({@see Recheck}), v modulu, kterému patří. */
     public const string RECHECKS = 'rooms.rechecks';
 
+    /** Stropy odchozích zpráv ({@see OutboundLimit}). */
+    public const string LIMITS = 'rooms.outbound_limits';
+
     /** Otázky řemeslníkovi po stažení odchozí zprávy ({@see WithdrawalQuestion}). */
     public const string QUESTIONS = 'rooms.outbound_questions';
 
@@ -99,12 +107,14 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
         $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
+        $this->app->tag([InitiatedLimit::class], self::LIMITS);
+        $this->app->bind(OutboundLimits::class, fn (Application $app) => new OutboundLimits($app->tagged(self::LIMITS)));
         $this->app->tag([LimitQuestion::class, ResendQuestion::class, WeekendQuestion::class], self::QUESTIONS);
         $this->app->bind(WithdrawalQuestions::class, fn (Application $app) => new WithdrawalQuestions($app->tagged(self::QUESTIONS)));
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
-        $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class], self::ORIGINS);
+        $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
 
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);

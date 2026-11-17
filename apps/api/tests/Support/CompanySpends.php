@@ -20,6 +20,9 @@ use stdClass;
  */
 final class CompanySpends
 {
+    /** Kurz 20 Kč/USD: 1 Kč = 50 000 mikro-USD. */
+    private const int MICRO_USD_PER_CROWN_AT_20 = 50_000;
+
     public static function table(): Builder
     {
         return DB::connection(Connections::OWNER)->table('company_spend_days');
@@ -31,6 +34,21 @@ final class CompanySpends
     public static function of(Company $company): Collection
     {
         return self::table()->where('company_id', $company->id)->orderBy('local_date')->orderBy('mode')->get();
+    }
+
+    /**
+     * Firma dnes (den firmy) utratila za model `$crowns` Kč při kurzu 20 Kč/USD platném od minulého
+     * měsíce: skutečný agregát a kurz ČNB, nad kterými počítá port stropu útraty (návrh §1.6).
+     */
+    public static function spentToday(Company $company, int $crowns): void
+    {
+        $today = $company->today();
+        DB::connection(Connections::OWNER)->table('usd_exchange_rates')
+            ->insertOrIgnore(['valid_on' => (string) $today->firstOfMonth()->previous(), 'amount' => 1, 'rate_millicrowns' => 20_000]);
+        self::table()->insert([
+            'company_id' => $company->id, 'local_date' => (string) $today, 'mode' => 'tradesman',
+            'cost_microusd' => $crowns * self::MICRO_USD_PER_CROWN_AT_20, 'estimated_calls' => 0, 'unknown_usage_calls' => 0,
+        ]);
     }
 
     public static function costOf(Company $company): int

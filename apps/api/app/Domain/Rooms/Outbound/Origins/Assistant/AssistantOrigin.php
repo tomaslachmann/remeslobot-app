@@ -36,4 +36,10 @@ final readonly class AssistantOrigin implements MessageOrigin
     {
         return true;
     }
+
+    /** Připomínka ani urgence na otázku zákazníka neodpovídá. */
+    public function answersCustomer(): bool
+    {
+        return false;
+    }
 }

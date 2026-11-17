@@ -180,7 +180,7 @@ it('za odpověď počítá jen odeslané stavy a vrácené zprávy nepočítá d
     ['failed', false], ['withdrawn', false], ['sent', true], ['delivered', true], ['read', true],
 ]);
 
-it('za odpověď počítá původ reply a tradesman bez ohledu na autora, připomínku parťáka ne', function (string $author, string $origin, bool $answered) {
+it('za odpověď počítá původ reply a tradesman bez ohledu na autora, připomínku parťáka ani šablonu předání ne', function (string $author, string $origin, bool $answered) {
     $owner = CompanyDetailsApi::owner($this);
     $company = Companies::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
@@ -196,6 +196,26 @@ it('za odpověď počítá původ reply a tradesman bez ohledu na autora, připo
     'diktát řemeslníka' => ['assistant', 'tradesman', true],
     'připomínka parťáka' => ['assistant', 'assistant', false],
     'řemeslník s původem parťáka' => ['tradesman', 'assistant', false],
+    'šablona předání (#529)' => ['assistant', 'handoff', false],
+    'šablona „ověřím a ozvu se“ (#529)' => ['assistant', 'reply_pending', false],
+]);
+
+it('šablona místo odpovědi nekryje novější zprávu, starší odpověď Báry i řemeslníka kryje dál (#529)', function (string $author, string $answer, string $template) {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $first = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'první', conversationKey: 'handoff'));
+    assignmentOutbound($company, $first->roomId, $first->messageId, 'delivered', $author, $answer);
+    $second = Rooms::receive($company, new IncomingMessage('sms', 'test', 'second', 'druhá', conversationKey: 'handoff'));
+    assignmentOutbound($company, $first->roomId, $second->messageId, 'delivered', 'assistant', $template);
+    $response = $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
+        ->postJson(assignmentUrl($company->id, $first->roomId), ['person_id' => $person])->assertOk();
+    expect(array_column($response->json('unanswered_messages'), 'id'))->toBe([$second->messageId]);
+})->with([
+    'odpověď Báry, pak předání' => ['assistant', 'reply', 'handoff'],
+    'zpráva řemeslníka, pak předání' => ['tradesman', 'tradesman', 'handoff'],
+    'odpověď Báry, pak „ověřím a ozvu se“' => ['assistant', 'reply', 'reply_pending'],
+    'zpráva řemeslníka, pak „ověřím a ozvu se“' => ['tradesman', 'tradesman', 'reply_pending'],
 ]);
 
 it('doručená odpověď kryje všechny starší zprávy, ne jen tu z reply_to_id', function () {

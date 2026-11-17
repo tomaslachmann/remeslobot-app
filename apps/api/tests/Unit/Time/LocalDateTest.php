@@ -40,3 +40,12 @@ it('předchozí den přechází přes začátek měsíce, roku i přestupný den
     'po přestupném dni' => ['2028-03-01', '2028-02-29'],
     'den změny času' => ['2026-10-26', '2026-10-25'],
 ]);
+
+it('první den měsíce zůstane v témže měsíci a roce', function (string $date, string $first) {
+    expect((string) LocalDate::fromString($date)->firstOfMonth())->toBe($first);
+})->with([
+    'první den' => ['2026-11-01', '2026-11-01'],
+    'konec měsíce' => ['2026-11-30', '2026-11-01'],
+    'přestupný den' => ['2028-02-29', '2028-02-01'],
+    'konec roku' => ['2026-12-31', '2026-12-01'],
+]);

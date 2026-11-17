@@ -7,7 +7,9 @@ use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Tools\JobsUnderReview;
+use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rooms\InitiatedBy;
@@ -23,6 +25,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\Outbound;
@@ -186,7 +189,7 @@ it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úspor
     $today = (string) CompanyContext::run($a->company->id, fn () => Company::current()->today());
     dossierOutgoing($a->company, $room, 'sent', $today);
     dossierOutgoing($a->company, $room, 'undone', $today);
-    DB::connection(Connections::OWNER)->table('companies')->where('id', $a->company->id)->update(['mode' => 'reduced']);
+    CompanyActions::run($a->company, SwitchReducedMode::enter(TrialEndReason::NAME));
 
     $time = Dossiers::of($a->company, CueSubject::ROOM, $room)['time'];
 

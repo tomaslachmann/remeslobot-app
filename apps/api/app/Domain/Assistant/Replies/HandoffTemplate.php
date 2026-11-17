@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Replies;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -34,9 +35,9 @@ final readonly class HandoffTemplate extends MessageTemplate
         return true;
     }
 
-    /** Předání je odpověď tahu v rozhovoru: na hovor ho Bára řekne v hovoru (#45). */
-    public function partOfConversation(): bool
+    /** Zákazník po předání pořád čeká, odpovědí to není (zakladatel 5. 11. 2026 k #529: „Nepočítá se“). */
+    public function turnOrigin(): InitiatedBy
     {
-        return true;
+        return InitiatedBy::Handoff;
     }
 }

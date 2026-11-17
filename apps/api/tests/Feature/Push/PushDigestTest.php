@@ -1,0 +1,88 @@
+<?php
+
+use App\Domain\People\Person;
+use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Push\PushDigest;
+use App\Domain\Push\PushMessage;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
+
+/*
+ * Složení oznámení (#1143) bez databáze: věci bez zákazníka se neslučují a obálka má vždy strop délky.
+ */
+
+function openProposal(string $text, ?Person $customer = null, ?string $room = null, string $type = 'notice'): OpenProposal
+{
+    $proposal = new Proposal(['type' => $type, 'subject_type' => 'room', 'subject_id' => $room ?? (string) Str::uuid7(), 'payload' => ['text' => $text], 'status' => 'pending']);
+    $proposal->id = (string) Str::uuid7();
+    $proposal->created_at = CarbonImmutable::now();
+
+    return new OpenProposal($proposal, new AnswerOptions([]), [], null, $room, $customer);
+}
+
+function personNamed(string $name): Person
+{
+    $person = new Person(['display_name' => $name]);
+    $person->id = (string) Str::uuid7();
+
+    return $person;
+}
+
+/** Délka obálky, jak ji poskytovatelé počítají: celý JSON zprávy v bajtech. */
+function envelopeBytes(PushMessage $message): int
+{
+    return strlen((string) json_encode(['title' => $message->title, 'body' => $message->body, 'actions' => $message->actions, 'data' => $message->data, 'key' => $message->collapseKey], JSON_UNESCAPED_UNICODE));
+}
+
+beforeEach(fn () => $this->since = CarbonImmutable::now()->subMinute());
+
+it('věc bez zákazníka a bez místnosti má vlastní klíč a neslučuje se s jinou', function () {
+    $digest = app(PushDigest::class);
+    $one = openProposal('První věc.');
+    $two = openProposal('Druhá věc.');
+
+    $both = $digest->build([$one, $two], $this->since, 'firma');
+    $single = $digest->build([$one], $this->since, 'firma');
+
+    expect($both->collapseKey)->toBe('digest:firma')
+        ->and($both->title)->toBe('Čeká na tebe: 2 věci')
+        ->and($single->collapseKey)->toBe('proposal:'.$one->proposal->id)
+        ->and($single->title)->toBe('Bára')
+        ->and($digest->build([$two], $this->since, 'firma')->collapseKey)->not->toBe($single->collapseKey);
+});
+
+it('místnost bez člověka (skryté číslo) je neznámý zákazník', function () {
+    $message = app(PushDigest::class)->build([openProposal('Ahoj.', room: (string) Str::uuid7())], $this->since, 'firma');
+
+    expect($message->title)->toBe('Neznámý zákazník');
+});
+
+it('dlouhá věta a dlouhé jméno se vejdou do obálky', function () {
+    $long = str_repeat('Příliš žluťoučký kůň úpěl ďábelské ódy. ', 400);
+    $message = app(PushDigest::class)->build([openProposal($long, personNamed(str_repeat('Ž', 500)))], $this->since, 'firma');
+
+    expect(mb_strlen($message->body))->toBeLessThanOrEqual(600)
+        ->and(mb_strlen($message->title))->toBeLessThanOrEqual(80)
+        ->and(envelopeBytes($message))->toBeLessThan(2500);
+});
+
+it('několik desítek zákazníků je oznámení se třemi jmény a počtem dalších', function () {
+    $items = array_map(fn (int $i) => openProposal(str_repeat('x', 1000), personNamed("Zákazník číslo {$i}")), range(1, 40));
+
+    $message = app(PushDigest::class)->build($items, $this->since, 'firma');
+
+    expect($message->title)->toBe('Čeká na tebe: 40 věcí')
+        ->and($message->body)->toBe('Zákazník číslo 1 (1), Zákazník číslo 2 (1), Zákazník číslo 3 (1) a další (37)')
+        ->and(envelopeBytes($message))->toBeLessThan(1000);
+});
+
+it('víc věcí jednoho zákazníka s dlouhými větami se vejde do obálky', function () {
+    $customer = personNamed('Jana Nováková');
+    $items = array_map(fn (int $i) => openProposal(str_repeat('ž', 3000), $customer), range(1, 10));
+
+    $message = app(PushDigest::class)->build($items, $this->since, 'firma');
+
+    expect(envelopeBytes($message))->toBeLessThan(3000);
+});

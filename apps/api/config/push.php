@@ -6,6 +6,9 @@
  * hotová hodnota hlavičky Authorization.
  */
 return [
+    // Jak dlouho po prvním novém návrhu firmy se čeká, než oznámení odejde (víc věcí naráz = jedno bzučení).
+    'window_seconds' => (int) env('PUSH_WINDOW_SECONDS', 20),
+
     'apns' => [
         'host' => env('APNS_HOST', 'https://api.push.apple.com'),
         'topic' => env('APNS_TOPIC'),

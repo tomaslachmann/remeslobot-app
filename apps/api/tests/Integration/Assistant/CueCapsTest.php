@@ -13,7 +13,9 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
+use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
@@ -23,7 +25,6 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -100,7 +101,7 @@ function mergedBriefing(Company $company, string $id): AssistantCue
 
 function reduceCompany(Company $company): void
 {
-    CompanyActions::run($company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$company->id]));
+    CompanyActions::run($company, SwitchReducedMode::enter(TrialEndReason::NAME));
 }
 
 /** Podněty, které už tah vzal: započtené do stropů dne. Bez místnosti každý nad jiným subjektem. */

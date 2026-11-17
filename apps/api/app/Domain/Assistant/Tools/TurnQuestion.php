@@ -6,6 +6,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -43,7 +44,10 @@ final readonly class TurnQuestion
     public const string CUSTOMER_BACK = 'Znovu píše zákazník.';
 
     /** Pro model, když stejná otázka už čeká (#226); `%s` je ID čekající otázky. */
-    public const string ALREADY_PENDING = 'Stejná otázka už u řemeslníka čeká (id %s), znovu ji nepokládej: odpověď zatím nemáš. Když se zákazník jen ptá na stav, odkaž na ni přes ask_tradesman s waiting_for.';
+    public const string ALREADY_PENDING = 'Stejná otázka už u řemeslníka čeká (id %s), znovu ji nepokládej: odpověď zatím nemáš.';
+
+    /** Rada k {@see self::ALREADY_PENDING} jen v režimu, který čekající otázky vidí a smí na ně odkázat. */
+    public const string WAITING_FOR_HINT = ' Když se zákazník jen ptá na stav, odkaž na ni přes ask_tradesman s waiting_for.';
 
     public function __construct(
         private Proposals $proposals,
@@ -53,6 +57,7 @@ final readonly class TurnQuestion
         private TurnJournal $journal,
         private PendingQuestions $pending,
         private TurnNotice $notice,
+        private TurnModes $modes,
     ) {}
 
     /**
@@ -68,7 +73,7 @@ final readonly class TurnQuestion
         if ($replaces === null) {
             $groupKey = $this->groupKey($subject, $content);
 
-            return $this->outcome($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, groupKey: $groupKey)), $asked);
+            return $this->outcome($run, $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, groupKey: $groupKey)), $asked);
         }
 
         $predecessor = strtolower($replaces);
@@ -79,27 +84,29 @@ final readonly class TurnQuestion
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
         $groupKey = $this->groupKey($holder, $content);
 
-        return $this->outcome($this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, groupKey: $groupKey)), $asked);
+        return $this->outcome($run, $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, groupKey: $groupKey)), $asked);
     }
 
     /**
      * Výsledek nástroje z položení otázky. Odmítnutí, na která model reaguje jinak než novou otázkou, mají
      * vlastní text pro model; text v akci Proposals je pro člověka (#226).
      */
-    private function outcome(Result $result, string $asked): ToolOutcome
+    private function outcome(ToolRun $run, Result $result, string $asked): ToolOutcome
     {
         return match ($result->rejectionCode('')) {
             'already_decided' => ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.'),
-            RaiseProposal::ALREADY_PENDING => $this->alreadyPending($result),
+            RaiseProposal::ALREADY_PENDING => $this->alreadyPending($run, $result),
             default => ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit'),
         };
     }
 
-    private function alreadyPending(Result $result): ToolOutcome
+    /** Odkaz `waiting_for` radí jen režimu, který čekající otázky vidí (stejná podmínka jako v `ask_tradesman`). */
+    private function alreadyPending(ToolRun $run, Result $result): ToolOutcome
     {
         $waiting = $result->data['pending_proposal_id'] ?? null;
+        $hint = $this->modes->of($run->turn->mode)->seesPendingQuestions() ? self::WAITING_FOR_HINT : '';
 
-        return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, is_string($waiting) ? $waiting : '?'));
+        return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, is_string($waiting) ? $waiting : '?').$hint);
     }
 
     /**

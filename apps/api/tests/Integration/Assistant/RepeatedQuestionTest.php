@@ -86,7 +86,7 @@ it('čeká otázka k Novákovi a model chce tutéž znovu: odmítnuto s důvodem
 
     expect(askedTexts($a))->toBe([REPEATED_QUESTION, 'Můžu platit kartou?'])
         ->and($results[0][1])->toBeTrue()
-        ->and($results[0][0])->toStartWith(sprintf(TurnQuestion::ALREADY_PENDING, questionWith($a, REPEATED_QUESTION)->id))
+        ->and($results[0][0])->toStartWith(sprintf(TurnQuestion::ALREADY_PENDING, questionWith($a, REPEATED_QUESTION)->id).TurnQuestion::WAITING_FOR_HINT)
         ->and($results[1][1])->toBeFalse()
         ->and($results[1][0])->toContain(AskTradesmanTool::ASKED);
 });
@@ -109,7 +109,7 @@ it('nahrazení přes replaces: nástupce Y nese klíč svého znění, takže zn
     $results = ReplyTurns::results($model);
 
     expect(askedTexts($a))->toBe([REPEATED_QUESTION, REFINED_QUESTION, REPEATED_QUESTION])
-        ->and($results[0][0])->toStartWith(sprintf(TurnQuestion::ALREADY_PENDING, questionWith($a, REFINED_QUESTION)->id))
+        ->and($results[0][0])->toStartWith(sprintf(TurnQuestion::ALREADY_PENDING, questionWith($a, REFINED_QUESTION)->id).TurnQuestion::WAITING_FOR_HINT)
         ->and($results[0][1])->toBeTrue()
         ->and($results[1][1])->toBeFalse();
 });

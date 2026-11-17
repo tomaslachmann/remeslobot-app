@@ -34,4 +34,10 @@ final readonly class TradesmanOrigin implements MessageOrigin
     {
         return false;
     }
+
+    /** Zpráva na pokyn řemeslníka (i diktát) kryje starší zprávy zákazníka. */
+    public function answersCustomer(): bool
+    {
+        return true;
+    }
 }

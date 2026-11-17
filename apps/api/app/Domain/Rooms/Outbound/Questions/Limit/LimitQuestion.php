@@ -13,7 +13,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
-use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Questions\ClosingNote;
 use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
@@ -37,7 +37,7 @@ use LogicException;
  */
 final readonly class LimitQuestion implements WithdrawalQuestion
 {
-    public const string NAME = InitiatedLimit::REASON;
+    public const string NAME = InitiatedLimit::NAME;
 
     public function __construct(private Proposals $proposals, private PendingProposals $pending) {}
 

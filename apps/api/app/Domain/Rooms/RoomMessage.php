@@ -42,7 +42,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $reply_to_id příchozí zpráva, na kterou odchozí odpovídá
  * @property string|null $status_reason kód důvodu, proč odchozí zpráva neodešla
  * @property bool $ai_disclosure začíná text odchozí zprávy oznámením AI
- * @property bool $initiated_limit_override výslovně schválená výjimka pro čekající pokus
+ * @property string|null $limit_waiver kód důvodu stropu odchozích zpráv, který řemeslník pro čekající pokus výslovně prominul
  * @property CarbonImmutable|null $confirmed_at řemeslník potvrdil „Poslat i tak?“
  * @property CarbonImmutable|null $age_since od kdy se počítá stáří pokusu po „Poslat i tak“ u stropu ({@see self::ageSince()})
  * @property bool $retries_unknown čekající pokus opakuje zprávu, o které se neví, jestli došla („Vrátit“ ji vrátí do `unknown`)
@@ -161,7 +161,6 @@ final class RoomMessage extends Model
             'confirmed_at' => 'immutable_datetime',
             'age_since' => 'immutable_datetime',
             'retries_unknown' => 'boolean',
-            'initiated_limit_override' => 'boolean',
             'attempt' => 'integer',
             'lookups' => 'integer',
             'version' => 'integer',

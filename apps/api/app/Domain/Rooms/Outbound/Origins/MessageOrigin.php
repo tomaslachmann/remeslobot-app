@@ -25,4 +25,10 @@ interface MessageOrigin extends Named
 
     /** Začíná zpráva nové téma, takže zákazníka pozdraví? Pozdrav přidá převzetí, jinak by ho s představením dostal dvakrát (#720). */
     public function greets(): bool;
+
+    /**
+     * Kryje zpráva starší zprávy zákazníka, takže po ní nečekají na odpověď (shrnutí po přiřazení
+     * místnosti, {@see MessageOrigins::answering()})? Každý původ to musí říct sám (#529).
+     */
+    public function answersCustomer(): bool;
 }

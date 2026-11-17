@@ -17,12 +17,15 @@ use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\ReplyTurns;
@@ -167,6 +170,8 @@ it('potvrzení počítá den firmy v jejím pásmu, ne den UTC', function (strin
     // 00:30 v Praze je v UTC ještě 16. 11.
     'potvrzení dnes v 00:00 firmy, v UTC včera' => ['2026-11-17 00:00', FallbackReason::OverReducedMode],
     'potvrzení včera v 23:59:59 firmy' => ['2026-11-16 23:59:59', FallbackReason::ReducedMode],
+    // Konec dne je výlučný: tah, který začal 17. 11., potvrzení z dalšího dne firmy nezastaví.
+    'potvrzení zítra v 00:00 firmy' => ['2026-11-18 00:00', FallbackReason::ReducedMode],
 ]);
 
 it('nad tvrdým stropem ještě bez přepnutí do úsporného režimu: model se nezavolá, zákazník jen potvrzení příjmu', function () {
@@ -206,6 +211,9 @@ it('potvrzení příjmu jmenuje zastupovaného člena ve 3. pádě', function ()
 });
 
 it('v režimu „mluvím jen já“ potvrzení příjmu odejde jako šablona předání', function () {
+    // Skutečná fronta odchozích zpráv: hranici „mluvím jen já“ hlídá až zařazení zprávy (`QueueMessage`).
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
     $a = Companies::create('Hájek instalatérství');
     CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));
     $room = (string) Rooms::sms($a, RECEIPT_PHONE, 'Dobrý den, kape mi baterie.')->roomId;
@@ -216,7 +224,8 @@ it('v režimu „mluvím jen já“ potvrzení příjmu odejde jako šablona př
 
     expect($model->prompts())->toBe([])
         ->and(Turns::outbound($a, $room))->toHaveCount(1)
-        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(RECEIPT_TEXT);
+        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(RECEIPT_TEXT)
+        ->and(receiptOrigins($a, $room))->toBe([[ReceiptConfirmationTemplate::NAME, 'handoff']]);
 });
 
 it('nad denním stropem tahů rozhoduje úsporný režim: zákazník dostane jen jedno potvrzení dne, ne šablonu předání', function () {

@@ -15,7 +15,7 @@ use LogicException;
 /**
  * Zakázka jako subjekt myslícího tahu (CONTEXT: Myslící tah; ADR 0044). Tah nad zakázkou začne
  * z podnětů (#1093) a jeho vstupy dává zdroj podnětů, ne subjekt. Popis zakázky (složku) a kam jde
- * otázka řemeslníkovi přinese TODO(#226).
+ * otázka řemeslníkovi přinese TODO(#1158).
  */
 final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject, TurnSubject
 {
@@ -49,13 +49,13 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
         return new TurnInputs([], null);
     }
 
-    /** Popis zakázky pro tah zatím prázdný; složku zakázky přinese TODO(#226). */
+    /** Popis zakázky pro tah zatím prázdný; složku zakázky přinese TODO(#1158). */
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
         return '';
     }
 
-    /** Nic, co by tah předběhlo, tu nevzniká: registr návrhů zakázku nezná; TODO(#226). */
+    /** Nic, co by tah předběhlo, tu nevzniká: registr návrhů zakázku nezná; TODO(#1158). */
     public function overtaken(AssistantTurn $turn): bool
     {
         return false;

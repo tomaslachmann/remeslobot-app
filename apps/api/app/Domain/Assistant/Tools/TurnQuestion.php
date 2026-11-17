@@ -17,6 +17,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Push\SendPush;
+use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -25,6 +26,10 @@ use App\Support\Tenancy\CompanyContext;
  * argument modelu; u nahrazení je to subjekt předchůdce, a jen ze subjektů spojených se subjektem tahu (#619).
  * Návrh nese klíč, tah a volání, takže obnovený tah druhou otázku nepoloží.
  * Kolik otázek tah položí, kód neomezuje (#345 Q1): každé volání je vlastní otázka.
+ *
+ * Opakování téže otázky ale zastaví kód, ne model (#226): otázka se zněním ({@see QuestionContent::spokenQuestion()})
+ * nese klíč skupiny z otisku subjektu, druhu a přesného textu ({@see self::groupKey()}). Dokud otázka pod ním
+ * čeká, další stejná se odmítne a model dostane důvod ve výsledku nástroje; jiná otázka k témuž subjektu projde.
  *
  * Co se ptá, určuje obsah z parametru (`kind` a pole modulu obsahu {@see QuestionContent}, který
  * ho ověří): nový druh otázky je nový modul obsahu, ne kopie tohoto kódu.
@@ -55,7 +60,7 @@ final readonly class TurnQuestion
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
         if ($replaces === null) {
-            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key)), $asked, 'Otázku nešlo položit');
+            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, $this->groupKey($subject, $content))), $asked, 'Otázku nešlo položit');
         }
 
         $predecessor = strtolower($replaces);
@@ -64,12 +69,28 @@ final readonly class TurnQuestion
         }
 
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
-        $result = $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key));
+        $result = $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, $this->groupKey($holder, $content)));
         if ($result->rejectionCode('') === 'already_decided') {
             return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
         }
 
         return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
+    }
+
+    /**
+     * Klíč skupiny otázky (#226, rozhodnutí orchestrátora 17. 11. 2026): otisk subjektu, druhu návrhu a přesného
+     * znění. Obsah bez znění (termín, kolize) klíč nemá a pojistka ho nehlídá. Jazyk kód nečte (ADR 0041):
+     * stejnou otázku jinými slovy pozná jen model.
+     *
+     * @param  array<string, mixed>  $content
+     */
+    private function groupKey(SubjectRef $subject, array $content): ?string
+    {
+        $text = $this->contents->tryOf($content)?->spokenQuestion($content);
+
+        return $text === null ? null : 'question:'.hash('sha256', CanonicalJson::encode([
+            'type' => QuestionType::NAME, 'subject_type' => $subject->type, 'subject_id' => $subject->id, 'text' => $text,
+        ]));
     }
 
     /**

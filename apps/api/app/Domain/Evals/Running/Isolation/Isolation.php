@@ -4,6 +4,7 @@ namespace App\Domain\Evals\Running\Isolation;
 
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Geocoding\Geocoding;
+use App\Domain\Push\SendPush;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
@@ -27,8 +28,8 @@ use Illuminate\Support\Facades\Config;
  *
  * Mimo izolaci zůstává odesílatel mimo `Transports`, který běží synchronně v konzumentu událostí
  * (konzumenty pouští eval ve svém procesu naostro). Takový zatím není; nový musí jít jobem
- * (prázdná fronta ho zahodí), nebo dostat náhradu pro eval tady, vedle kanálů.
- * TODO(#245): push řemeslníkovi (odesílání z workeru) jobem, nebo s náhradou v eval izolaci.
+ * (prázdná fronta ho zahodí), nebo dostat náhradu pro eval tady, vedle kanálů. Push řemeslníkovi
+ * ({@see SendPush}, #245) jde jobem, takže z evalu neodejde.
  */
 final readonly class Isolation
 {

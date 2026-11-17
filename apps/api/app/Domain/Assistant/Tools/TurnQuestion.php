@@ -16,6 +16,7 @@ use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Domain\Push\SendPush;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -96,10 +97,10 @@ final readonly class TurnQuestion
      * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud řemeslník předchozí
      * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba.
      *
-     * TODO(#245): telefon oznámení zatím nedostane. Deduplikace pak znamená, že nepřečtené oznámení,
-     * nový dotaz a `waiting_for` u řemeslníka nic nového neudělají a zákazník přitom dostane šablonu
-     * předání; při #245 se k tomu vrátit. Karta nepřečteného oznámení přitom ukazuje zprávu, která ho
-     * vyvolala, ne nejnovější (#856); oznámení se nepřepisuje.
+     * Oznámení dorazí na telefon pushem ({@see SendPush}, #245). Deduplikace zůstává:
+     * nepřečtené oznámení už na telefonu je, takže další dotaz žádné nové oznámení, a tedy ani push, nevytvoří;
+     * zákazník přitom dostane šablonu předání a řemeslník o novém dotazu nic nového neví (vědomě ponecháno, #245).
+     * Karta nepřečteného oznámení ukazuje zprávu, která ho vyvolala, ne nejnovější (#856); oznámení se nepřepisuje.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {

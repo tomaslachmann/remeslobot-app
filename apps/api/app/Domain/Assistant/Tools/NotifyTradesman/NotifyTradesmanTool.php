@@ -22,8 +22,8 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * oznámení nezaloží. Stejné čekající oznámení (druh, subjekt a přesné znění) se odmítne jako
  * `already_pending`, stejně jako otázka (#226; rozhodnutí orchestrátora v #1157).
  *
- * TODO(#1158): subjekt tahu nad zakázkou nebo firmou zatím návrh nemá (`LogicException`), oznámení odtud
- * tah shodí; až #1158 přinese subjekt zakázky, projde.
+ * Nad zakázkou jde oznámení na kartu nad zakázkou (#1158). TODO(#263): porada nad celou firmou subjekt
+ * návrhu nemá (`LogicException`), oznámení odtud tah shodí.
  *
  * Bez schválení (zakladatel 3. 11. 2026 u #226: „Otázky a oznámení + šablony zákazníkům“): třída rizika je
  * založení návrhu, které nic neposílá zákazníkovi ani nemění data mimo návrhy. Proto smí běžet i nad tvrdým

@@ -20,6 +20,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -90,12 +91,13 @@ it('otázka z myšlení nad zakázkou: další myšlení nad toutéž zakázkou 
         ->and($model->prompts()[0]->system)->toContain($question->id);
 });
 
-it('karta nad zakázkou vede do místnosti zákazníka zakázky; zakázka bez ní místnost nemá', function () {
+it('karta nad zakázkou vede do místnosti zákazníka zakázky; zakázka, která není, místnost nemá a karta nad ní nevznikne', function () {
     $room = CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::roomIdOfPerson($this->scene->customerId));
     $subject = app(ProposalSubjects::class)->get(JobSubject::NAME);
     $missing = (string) Str::uuid7();
 
     expect(CompanyContext::run($this->scene->company->id, fn () => $subject->roomIds([$this->scene->jobId, $missing])))->toBe([$this->scene->jobId => $room])
         ->and(CompanyContext::run($this->scene->company->id, fn () => $subject->customerId($this->scene->jobId)))->toBe($this->scene->customerId)
-        ->and($room)->not->toBeNull();
+        ->and($room)->not->toBeNull()
+        ->and(fn () => CompanyContext::run($this->scene->company->id, fn () => $subject->assertExists($missing)))->toThrow(ModelNotFoundException::class);
 });

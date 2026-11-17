@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Replies;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -25,9 +26,9 @@ final readonly class ReplyPendingTemplate extends MessageTemplate
         return $persona->gender->pick('Ráda to pro vás ověřím a ozvu se vám.', 'Rád to pro vás ověřím a ozvu se vám.');
     }
 
-    /** Odpověď tahu v rozhovoru jako šablona předání: na hovor ji Bára řekne v hovoru (#45). */
-    public function partOfConversation(): bool
+    /** Zákazník čeká na odpověď z karty, odpovědí to není (zakladatel 17. 11. 2026 k #529: „Taky nepočítat“). */
+    public function turnOrigin(): InitiatedBy
     {
-        return true;
+        return InitiatedBy::ReplyPending;
     }
 }

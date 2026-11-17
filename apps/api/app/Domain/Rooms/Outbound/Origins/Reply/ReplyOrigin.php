@@ -34,4 +34,9 @@ final readonly class ReplyOrigin implements MessageOrigin
     {
         return false;
     }
+
+    public function answersCustomer(): bool
+    {
+        return true;
+    }
 }

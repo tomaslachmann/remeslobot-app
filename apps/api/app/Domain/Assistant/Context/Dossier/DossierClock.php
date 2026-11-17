@@ -7,7 +7,7 @@ use App\Domain\Calendar\CalendarNotConfigured;
 use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
-use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\RoomTimeline;

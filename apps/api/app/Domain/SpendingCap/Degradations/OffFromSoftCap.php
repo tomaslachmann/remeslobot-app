@@ -2,7 +2,7 @@
 
 namespace App\Domain\SpendingCap\Degradations;
 
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 
 /**
  * Funkce, která od měkkého stropu útraty nejede (K6: „při překročení měkkého stropu automatická

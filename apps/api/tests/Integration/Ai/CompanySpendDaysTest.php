@@ -147,16 +147,17 @@ it('útrata volání v tahu jde pod režim z promptu, mimo tah pod účel volán
         ->toBe(['customer' => 2000, 'quarantine' => 200, 'watcher' => 1000]);
 });
 
-it('účel delší než sloupec režimu útratu neshodí: přičte se jako nerozdělená (#1135)', function () {
+it('účel volání o 33–64 znacích (šířka `model_calls.purpose`) jde do útraty pod sebe (#1135)', function (int $length) {
     $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
+    $purpose = str_repeat('x', $length);
 
-    callModelFor($a, ModelCallRecords::prompt(purpose: str_repeat('x', 33)));
+    callModelFor($a, ModelCallRecords::prompt(purpose: $purpose));
 
-    expect(CompanySpends::of($a)->pluck('cost_microusd', 'mode')->all())->toBe([CallSpend::UNATTRIBUTED_MODE => 2000])
+    expect(CompanySpends::of($a)->pluck('cost_microusd', 'mode')->all())->toBe([$purpose => 2000])
         ->and(ModelCallRecords::all())->toHaveCount(1);
-});
+})->with([33, 64]);
 
 it('eval bez firmy se do útraty firmy nepočítá', function () {
     FakeModel::swap([Reply::withText('eval', new Usage(inputTokens: 1000))]);

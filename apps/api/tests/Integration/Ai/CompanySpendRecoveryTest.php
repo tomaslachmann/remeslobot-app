@@ -92,21 +92,7 @@ it('job přežije rollback volajícího: zařazuje se mimo jeho transakci', func
     expect(CompanySpends::costOf($a))->toBe(2000);
 });
 
-it('volání tahu bez záznamu selže, ale jeho útrata se zapíše z fronty', function () {
-    $a = Companies::create('Hájek podlahy');
-    Exceptions::fake();
-    config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 31]);
-    FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
-
-    expect(fn () => callModelFor($a, new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_TURN)))
-        ->toThrow(ModelFailed::class, 'nepodařilo zaznamenat');
-
-    CompanySpends::work();
-
-    expect(CompanySpends::costOf($a))->toBe(2000);
-});
-
-it('útrata dopsaná z fronty zachová režim tahu (#1135)', function () {
+it('volání tahu bez záznamu selže, ale jeho útrata se zapíše z fronty i s režimem tahu (#1135)', function () {
     $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 31]);

@@ -17,16 +17,7 @@ use App\Domain\Ai\Usage;
 final readonly class CallSpend
 {
     /**
-     * Režim útraty zdroje, jehož jméno se do `company_spend_days.mode` nevejde ({@see self::MODE_LENGTH}):
-     * útrata se tím neztratí, jen se nerozpadne.
-     */
-    public const string UNATTRIBUTED_MODE = 'unattributed';
-
-    /** Šířka sloupce `company_spend_days.mode`: delší hodnota by zápis útraty shodila. */
-    private const int MODE_LENGTH = 32;
-
-    /**
-     * @param  string  $mode  režim útraty: režim tahu, mimo tah účel volání ({@see self::modeOf()})
+     * @param  string  $mode  režim útraty: režim tahu, u volání, které samo není tahem, jeho účel ({@see self::modeOf()})
      */
     public function __construct(
         public int $costMicroUsd,
@@ -51,15 +42,13 @@ final readonly class CallSpend
     }
 
     /**
-     * Pod čím se útrata volání sčítá (#1135): v tahu režim, který nese prompt (hodnotu dává modul režimu),
-     * mimo tah účel volání (karanténa, souhrn, kontrola tvrzení …). Každý zdroj volání má tak jednu hodnotu
-     * a stropy dál sčítají všechny dohromady.
+     * Pod čím se útrata volání sčítá (#1135): prompt tahu nese režim (hodnotu dává modul režimu). Volání, které
+     * samo není tahem (karanténa, souhrn, i volání stranou uvnitř tahu, např. kontrola tvrzení), jde pod svůj
+     * účel. Každý zdroj volání má tak jednu hodnotu a stropy dál sčítají všechny dohromady.
      */
     private static function modeOf(Prompt $prompt): string
     {
-        $mode = $prompt->mode ?? $prompt->purpose;
-
-        return mb_strlen($mode) <= self::MODE_LENGTH ? $mode : self::UNATTRIBUTED_MODE;
+        return $prompt->mode ?? $prompt->purpose;
     }
 
     private static function knownUsage(CallMeasurement $call): ?Usage

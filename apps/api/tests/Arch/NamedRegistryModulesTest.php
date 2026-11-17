@@ -32,7 +32,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
 
     $exceptions = [
         'Appointments/Lifecycle/Lifecycle.php: Timers/ReleaseUnconfirmed/ReleaseUnconfirmed' => 'ReleaseUnconfirmed::NAME je klíč časovače pro přechod Extend v AwaitingCustomer; stavová tabulka nevolá implementaci časovače.',
-        'Rooms/Outbound/Actions/ClaimMessage.php: Outbound/Questions/Limit/LimitQuestion' => 'LimitQuestion::NAME ukládá klíč otázky pro vyčerpaný limit.',
+        'Rooms/Outbound/Actions/RequeueOverInitiatedLimit.php: Outbound/Limits/Initiated/InitiatedLimit' => 'Akce je určena jen pro strop zahajovaných zpráv (příkaz SendOverInitiatedLimit): InitiatedLimit::NAME je kód stažení, který smí schválit, a kód výjimky, který uloží do limit_waiver.',
         'Rooms/Outbound/Actions/ClaimMessage.php: Outbound/Questions/Resend/ResendQuestion' => 'ResendQuestion::NAME ukládá klíč otázky při expiraci a při neúspěšném přeověření opakovaného pokusu.',
         'Rooms/Outbound/Dispatch/Dispatcher.php: Outbound/Questions/Resend/ResendQuestion' => 'ResendQuestion::NAME vybírá přes registr otázku, když se ani po dohledání neví, jestli zpráva došla.',
         'Rooms/Outbound/ApprovedReply.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno schválené odpovědi.',

@@ -162,7 +162,10 @@ final readonly class WatcherMode implements ThinkingMode
         return InitiatedBy::Assistant;
     }
 
-    /** TODO(#1158): Hlídač zatím žádnou kartu nezakládá; až začne, rozhodne se, jestli patří k tomu, kdo ji vyřídil (#802). */
+    /**
+     * Hlídač zakládá otázky a oznámení řemeslníkovi (#1157); jestli výsledek karty z myšlení patří tomu, kdo ji
+     * vyřídil, rozhodne TODO(#1158) (#802). Do té doby jde k tomu, kdo ji vyřídil.
+     */
     public function cardOutcomeGoesToDecider(): bool
     {
         return false;

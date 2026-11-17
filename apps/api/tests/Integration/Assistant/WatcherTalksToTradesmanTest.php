@@ -32,6 +32,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * |---|---|
  * | fake model poprvé zavolá `ask_for_decision` nebo `notify_tradesman` | proběhne bez schválení, tah zapíše `acted` |
  * | `notify_tradesman` s prázdným textem | chyba nástroje, nic nevznikne |
+ * | stejné oznámení u řemeslníka už čeká | `already_pending` s ID čekajícího, druhé nevznikne; jiný text projde |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -102,4 +103,19 @@ it('oznámení s prázdným textem: model dostane chybu a řemeslníkovi nic nep
     expect(ReplyTurns::results($model)[0][0])->toStartWith(NotifyTradesmanTool::EMPTY)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(watcherCards($company))->toBe([]);
+});
+
+it('stejné čekající oznámení se nepošle podruhé (already_pending), jiný text projde (#1157)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $notify = fn (string $text, string $id) => watcherTalks($company, $room, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $text], id: $id), ReplyTurns::silent()]);
+
+    $notify('Novák pořád nezaplatil zálohu.', 'call_first');
+    [$first] = watcherCards($company);
+    $again = $notify('Novák pořád nezaplatil zálohu.', 'call_again');
+    $other = $notify('Novák poslal zálohu jen napůl.', 'call_other');
+
+    expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(NotifyTradesmanTool::ALREADY_PENDING, $first->id))
+        ->and(ReplyTurns::results($other)[0][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)
+        ->and(array_map(fn (Proposal $card) => $card->payload['text'], watcherCards($company)))->toBe(['Novák pořád nezaplatil zálohu.', 'Novák poslal zálohu jen napůl.']);
 });

@@ -30,9 +30,10 @@ use Carbon\CarbonImmutable;
  * volajícího podpis jen přidá, ubrat ho nemůže.
  *
  * Pojistka proti opakování (#226): návrh s klíčem skupiny (`group_key`), pod kterým ve firmě už jiný
- * návrh čeká ({@see ProposalStatus::open()}), odmítne s důvodem `already_pending`, ne výjimkou; volající
- * z tahu ho předá modelu ve výsledku nástroje. Klíč vyplní, kdo návrh zakládá (otázka z volání nástroje
- * tahu, `TurnQuestion`); částečný unikátní index ho drží i při souběhu.
+ * návrh čeká ({@see ProposalStatus::open()}), odmítne s důvodem `already_pending` a ID čekajícího návrhu
+ * v datech (`pending_proposal_id`), ne výjimkou; co z toho řekne modelu, rozhodne volající z tahu. Klíč
+ * vyplní, kdo návrh zakládá (otázka z volání nástroje tahu, `TurnQuestion`); částečný unikátní index ho
+ * drží i při souběhu.
  * Nástupce při nahrazení (#397) projde: předchůdce je v téže transakci už stažený.
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
@@ -85,8 +86,9 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             throw new Rejection('signature_not_applicable', "Návrh druhu {$this->type} se nepodepisuje.");
         }
         $groupKey = $this->groupKey ?? $prior?->group_key;
-        if ($groupKey !== null && Proposal::query()->where('group_key', $groupKey)->whereIn('status', ProposalStatus::open())->exists()) {
-            throw new Rejection(self::ALREADY_PENDING, 'Stejný návrh už na řemeslníka čeká. Znovu ho nepokládej, odpověď zatím nemáš.');
+        $waiting = $groupKey === null ? null : Proposal::query()->where('group_key', $groupKey)->whereIn('status', ProposalStatus::open())->value('id');
+        if (is_string($waiting)) {
+            throw new Rejection(self::ALREADY_PENDING, 'Stejný návrh už čeká na odpověď.', ['pending_proposal_id' => $waiting]);
         }
         // Podpis určuje obsah (příkaz s penězi); příznak volajícího ho jen přidá.
         $requiresSignature = $this->requiresSignature || $type->requiresSignature($payload);

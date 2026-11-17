@@ -2,11 +2,13 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -29,7 +31,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Opakování téže otázky ale zastaví kód, ne model (#226): otázka se zněním ({@see QuestionContent::spokenQuestion()})
  * nese klíč skupiny z otisku subjektu, druhu a přesného textu ({@see self::groupKey()}). Dokud otázka pod ním
- * čeká, další stejná se odmítne a model dostane důvod ve výsledku nástroje; jiná otázka k témuž subjektu projde.
+ * čeká, další stejná se odmítne a model dostane ID čekající otázky ({@see self::ALREADY_PENDING}); jiná otázka
+ * k témuž subjektu projde. Nástupce při nahrazení dostane klíč podle svého znění a subjektu předchůdce.
  *
  * Co se ptá, určuje obsah z parametru (`kind` a pole modulu obsahu {@see QuestionContent}, který
  * ho ověří): nový druh otázky je nový modul obsahu, ne kopie tohoto kódu.
@@ -38,6 +41,9 @@ final readonly class TurnQuestion
 {
     /** Text oznámení řemeslníkovi; místnost nese subjekt návrhu, poslední zprávu tahu `customer_input_id` (#856). */
     public const string CUSTOMER_BACK = 'Znovu píše zákazník.';
+
+    /** Pro model, když stejná otázka už čeká (#226); `%s` je ID čekající otázky. */
+    public const string ALREADY_PENDING = 'Stejná otázka už u řemeslníka čeká (id %s), znovu ji nepokládej: odpověď zatím nemáš. Když se zákazník jen ptá na stav, odkaž na ni přes ask_tradesman s waiting_for.';
 
     public function __construct(
         private Proposals $proposals,
@@ -60,7 +66,9 @@ final readonly class TurnQuestion
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
         if ($replaces === null) {
-            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, $this->groupKey($subject, $content))), $asked, 'Otázku nešlo položit');
+            $groupKey = $this->groupKey($subject, $content);
+
+            return $this->outcome($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, groupKey: $groupKey)), $asked);
         }
 
         $predecessor = strtolower($replaces);
@@ -69,12 +77,29 @@ final readonly class TurnQuestion
         }
 
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
-        $result = $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, $this->groupKey($holder, $content)));
-        if ($result->rejectionCode('') === 'already_decided') {
-            return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
-        }
+        $groupKey = $this->groupKey($holder, $content);
 
-        return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
+        return $this->outcome($this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, groupKey: $groupKey)), $asked);
+    }
+
+    /**
+     * Výsledek nástroje z položení otázky. Odmítnutí, na která model reaguje jinak než novou otázkou, mají
+     * vlastní text pro model; text v akci Proposals je pro člověka (#226).
+     */
+    private function outcome(Result $result, string $asked): ToolOutcome
+    {
+        return match ($result->rejectionCode('')) {
+            'already_decided' => ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.'),
+            RaiseProposal::ALREADY_PENDING => $this->alreadyPending($result),
+            default => ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit'),
+        };
+    }
+
+    private function alreadyPending(Result $result): ToolOutcome
+    {
+        $waiting = $result->data['pending_proposal_id'] ?? null;
+
+        return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, is_string($waiting) ? $waiting : '?'));
     }
 
     /**

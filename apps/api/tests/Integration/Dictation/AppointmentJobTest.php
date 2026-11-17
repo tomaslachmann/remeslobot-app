@@ -195,3 +195,31 @@ it('otázka na nejasnou opravu nenabídne slot zakázky, ten model nevyplňuje (
     expect(array_column($finished->json('questions'), 'slots'))->toBe([['who']])
         ->and($finished->json('questions.0.options'))->toBe([]);
 });
+
+it('komu se změnou i otázkou je nejasné: zakázka zůstane prázdná a ptá se jen komu (mutace M06)', function () {
+    Jobs::create($this->companyModel, $this->novak, 'Koupelna Novák');
+    $dvorak = People::create($this->companyModel, 'Petr Dvořák', '+420602123456');
+    $options = [jobWho($this->novak), ['kind' => 'person', 'person_id' => $dvorak, 'said' => 'Dvořák']];
+
+    $finished = jobAppointment($this, null, [
+        'changes' => [['slot' => 'who', 'value' => jobWho($this->novak)]],
+        'questions' => [['slot' => 'who', 'question' => 'Novák, nebo Dvořák?', 'options' => $options]],
+    ]);
+
+    expect(DictationCorrections::who($finished))->toMatchArray(['state' => 'unclear', 'value' => jobWho($this->novak)])
+        ->and(jobSlot($finished)['value'] ?? null)->toBeNull()
+        ->and(array_column($finished->json('questions'), 'slots'))->toBe([['who']]);
+});
+
+it('oprava, která komu smaže, smaže i doplněnou zakázku (mutace M10)', function () {
+    $job = Jobs::create($this->companyModel, $this->novak, 'Koupelna Novák');
+
+    $finished = jobCorrected($this, ['kind' => 'clear'], ['who', 'about']);
+
+    expect(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => jobValue($job, 'Koupelna Novák', $this->novak)]);
+
+    $answered = DictationApi::answer($this, $this->token, $this->company, (string) $finished->json('id'), $finished->json('questions.0'), 'who')->assertOk();
+
+    expect(DictationCorrections::who($answered)['value'])->toBeNull()
+        ->and(jobSlot($answered)['value'] ?? null)->toBeNull();
+});

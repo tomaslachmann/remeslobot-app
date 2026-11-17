@@ -8,9 +8,11 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
@@ -108,6 +110,17 @@ final readonly class WatcherMode implements ThinkingMode
     public function instructions(): string
     {
         return (string) file_get_contents(__DIR__.'/instructions.md');
+    }
+
+    /**
+     * Za subjektem jeho složka (#1146): kdo to je, co je otevřené a co se dělo. Složka se bere
+     * z kontejneru až tady: závisí na registru režimů.
+     *
+     * TODO(#1158): `Dossier::for(ThinkingMode $mode, AssistantTurn $turn)` s `$this` místo `app()` (bez cyklu i guardu).
+     */
+    public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
+    {
+        return new ModeContext(afterSubject: [app(Dossier::class)->for($turn)]);
     }
 
     public function thinking(): Thinking

@@ -5,7 +5,7 @@ namespace App\Domain\Proposals\Commands;
 /**
  * Odložený příkaz, který text karty schválení skládá sám ze svého vstupu (review PR #520): karta
  * pak nemůže říkat jinou částku nebo věc, než jaká se po souhlasu provede. Schválení s takovým
- * příkazem přijme jen obsah bez textu, nebo s přesně tímhle textem; jiný text odmítne.
+ * příkazem chybějící text doplní a jiný než tenhle odmítne (`Types\Approval\ComposedText`).
  */
 interface ComposesText extends DeferredCommand
 {

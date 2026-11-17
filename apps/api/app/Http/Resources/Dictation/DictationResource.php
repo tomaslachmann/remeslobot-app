@@ -17,7 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * minutách už ne a blok dokončí finální průchod na konci. `last_seq` je poslední přijaté okno,
  * `outcome` co se stalo s tímto oknem (`null` mimo okno). `questions` jsou otázky po domluvení,
  * dokud diktát běží, prázdné. `proposal_ids` jsou návrhy ke schválení z hotového bloku (vznikají po
- * konci bez otázek, každá změna jako vlastní návrh; prázdné, když je blok nemá).
+ * konci bez otázek, každá změna jako vlastní návrh, v pořadí řádků bloku; prázdné, když je blok nemá).
  *
  * @property DictationView $resource
  */

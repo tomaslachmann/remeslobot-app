@@ -14,7 +14,8 @@ use Tests\Support\Actions\ReturnData;
 /**
  * Odložený příkaz testovacího druhu věty ({@see FakeSentenceKind}), registrovaný jen v testu:
  * vezme jakýkoli vstup z hotového bloku a po souhlasu si zapamatuje, s čím se provedl.
- * S {@see self::$failOnce} první ověření vstupu vyhodí výjimku (pád požadavku při založení návrhu).
+ * S {@see self::$failOn} vyhodí výjimku to ověření vstupu v pořadí (od 1), které je v něm (pád
+ * požadavku při založení návrhu).
  */
 final class FakeBlockCommand implements DeferredCommand
 {
@@ -23,7 +24,16 @@ final class FakeBlockCommand implements DeferredCommand
     /** @var list<array<string, mixed>> vstupy provedených příkazů */
     public static array $executed = [];
 
-    public static bool $failOnce = false;
+    public static ?int $failOn = null;
+
+    private static int $validated = 0;
+
+    public static function reset(): void
+    {
+        self::$executed = [];
+        self::$failOn = null;
+        self::$validated = 0;
+    }
 
     public function name(): string
     {
@@ -32,9 +42,7 @@ final class FakeBlockCommand implements DeferredCommand
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        if (self::$failOnce) {
-            self::$failOnce = false;
-
+        if (++self::$validated === self::$failOn) {
             throw new RuntimeException('Založení návrhu spadlo.');
         }
     }

@@ -6,7 +6,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
-use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -18,6 +17,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\PayloadSchema;
@@ -27,16 +27,14 @@ use App\Domain\Proposals\WithdrawnBy;
 use App\Domain\Steps\Steps;
 
 /**
- * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
- * "input": {…}}}`). Text je nepovinný: bez něj větu složí aplikace z typu a vstupu příkazu
- * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“). Příkaz, který text skládá
- * ze vstupu ({@see ComposesText}), přijme jen přesně ten. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
- * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám
- * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
- * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
- * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje.
+ * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …, "input": {…}}}`). Text je nepovinný:
+ * bez něj větu složí aplikace z typu a vstupu příkazu (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026
+ * k „Poslat znovu?“). Text ze vstupu: {@see ComposedText}. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
+ * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám ({@see DeferredCommand::requiresSignature()}),
+ * volající ho může jen přidat. Bez odpovědi nikdy nevyprší do „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka
+ * je jeho zpráva parťákovi (#761, zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje.
  */
-final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFactsType
+final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, FailureFactsType
 {
     public const string NAME = 'approval';
 
@@ -59,9 +57,15 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
         $call = $this->call($payload);
         $command = $this->command($call);
         $command->validate($call->input, $subject);
+        ComposedText::check($text, $command, $call->input);
+    }
 
-        if ($command instanceof ComposesText && $text !== null && $text !== $command->text($call->input)) {
-            throw new Rejection('invalid_payload', 'Text karty se u tohoto příkazu skládá ze vstupu; vynech ho, nebo pošli přesně ten.');
+    public function complete(array $payload): array
+    {
+        try {
+            return ComposedText::complete($payload, $this->call($payload), $this->commands);
+        } catch (Rejection) {
+            return $payload; // obsah bez příkazu odmítne až validate
         }
     }
 

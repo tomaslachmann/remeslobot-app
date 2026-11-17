@@ -172,3 +172,12 @@ it('schválení s textem, který neodpovídá vstupu, nevznikne', function (stri
     'jiná částka (review #520)' => ['Změnit vinyl na 380 Kč?'],
     'text navíc' => ['Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 38 000 Kč za m²? Hned.'],
 ]);
+
+it('schválení bez textu dostane text karty složený ze vstupu', function () {
+    [$a] = Companies::two();
+    $id = PriceList::confirmedItem($a);
+
+    $proposal = Proposals::load($a, Proposals::approval($a, Proposals::room($a), changePriceCommand($id, price: 3800000), text: null));
+
+    expect($proposal->payload['text'] ?? null)->toBe('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 38 000 Kč za m²?');
+});

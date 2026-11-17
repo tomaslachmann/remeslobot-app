@@ -49,8 +49,7 @@ beforeEach(function () {
     foreach ([SentenceKinds::class, Stabilizer::class, DeferredCommands::class, ProposalTypes::class] as $registry) {
         app()->forgetInstance($registry);
     }
-    FakeBlockCommand::$executed = [];
-    FakeBlockCommand::$failOnce = false;
+    FakeBlockCommand::reset();
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->userId = $user->id;
     $this->company = Companies::find($this->companyId);
@@ -120,7 +119,7 @@ it('opakovaný konec vrátí tentýž návrh a druhý nezaloží', function () {
 });
 
 it('když založení návrhu spadne, diktát je skončený bez návrhu a opakovaný konec návrh založí právě jednou', function () {
-    FakeBlockCommand::$failOnce = true;
+    FakeBlockCommand::$failOn = 1;
     [$id] = fakeDictation($this, [['slot' => 'who', 'value' => fakeSaid('Novák')]], 500);
 
     expect(CompanyContext::run($this->companyId, fn () => Dictation::query()->findOrFail($id)->finished()))->toBeTrue()
@@ -132,6 +131,23 @@ it('když založení návrhu spadne, diktát je skončený bez návrhu a opakova
     expect($again->json('proposal_ids'))->toHaveCount(1)
         ->and($third->json('proposal_ids'))->toBe($again->json('proposal_ids'))
         ->and(dictationProposals($this->companyId))->toHaveCount(1);
+});
+
+it('pád po prvním ze dvou návrhů: opakovaný konec doplní druhý a první nezdvojí', function () {
+    app()->bind(FakeSentenceKind::class, fn () => new FakeSentenceKind(proposals: 2));
+    foreach ([SentenceKinds::class, Stabilizer::class] as $registry) {
+        app()->forgetInstance($registry);
+    }
+    FakeBlockCommand::$failOn = 2;
+    [$id] = fakeDictation($this, [['slot' => 'who', 'value' => fakeSaid('Novák')]], 500);
+
+    expect(array_map(fn (Proposal $proposal) => $proposal->idempotency_key, dictationProposals($this->companyId)))->toBe(["dictation:{$id}:proposal:block"]);
+
+    $again = DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk();
+    $keys = fn (array $ids) => array_map(fn (string $proposal) => Proposals::load($this->company, $proposal)->idempotency_key, $ids);
+
+    expect($keys($again->json('proposal_ids')))->toBe(["dictation:{$id}:proposal:block", "dictation:{$id}:proposal:block2"])
+        ->and(dictationProposals($this->companyId))->toHaveCount(2);
 });
 
 it('souběžný konec testovacího druhu po vypršení zámku založí jednu sadu návrhů a oba konce vrátí tytéž', function () {
@@ -234,14 +250,14 @@ describe('položka ceníku', function () {
         $this->item = itemSaid($this->itemId, 'vinyl');
     });
 
-    it('nová cena existující položky je návrh „Změň ceník“ s podpisem bez textu od volajícího; ceník se sám nezmění', function () {
+    it('nová cena existující položky je návrh „Změň ceník“ s podpisem a textem karty ze vstupu; ceník se sám nezmění', function () {
         $finished = itemDictation($this, [['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => itemPrice(38000)]]);
         $proposal = Proposals::load($this->company, (string) $finished->json('proposal_ids.0'));
 
         expect($finished->json('proposal_ids'))->toHaveCount(1)
             ->and($proposal->requires_signature)->toBeTrue()
             ->and($proposal->idempotency_key)->toBe("dictation:{$finished->json('id')}:proposal:r1")
-            ->and($proposal->payload)->toEqual(['command' => itemChange($this->itemId, 38000)])
+            ->and($proposal->payload)->toEqual(['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => itemChange($this->itemId, 38000)])
             ->and(PriceList::load($this->company, $this->itemId)->unit_price)->toBe(35000);
     });
 
@@ -256,7 +272,10 @@ describe('položka ceníku', function () {
         ]);
         $proposals = array_map(fn (string $id) => Proposals::load($this->company, $id), $finished->json('proposal_ids'));
 
-        expect(array_map(fn (Proposal $proposal) => $proposal->payload, $proposals))->toEqual([['command' => itemChange($this->itemId, 38000)], ['command' => itemChange($skirting, 4500)]])
+        expect(array_map(fn (Proposal $proposal) => $proposal->payload, $proposals))->toEqual([
+            ['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => itemChange($this->itemId, 38000)],
+            ['text' => 'Změnit v ceníku „Lišty“ z 40 Kč na 45 Kč za m²?', 'command' => itemChange($skirting, 4500)],
+        ])
             ->and(array_map(fn (Proposal $proposal) => $proposal->idempotency_key, $proposals))->toBe(["dictation:{$finished->json('id')}:proposal:r1", "dictation:{$finished->json('id')}:proposal:r3"])
             ->and(dictationProposals($this->companyId))->toHaveCount(2);
     });

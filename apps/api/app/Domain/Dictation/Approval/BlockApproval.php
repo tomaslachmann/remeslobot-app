@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Log;
  * Hotový blok diktátu jako návrhy ke schválení (ADR 0042, návrh §3.1; #269). Po konci diktátu bez
  * otázek převede modul druhu věty blok na odložené příkazy ({@see SentenceKind::proposals()})
  * a parťák každý navrhne řemeslníkovi, který diktoval, v jeho rozhovoru. Bez souhlasu se nic
- * neprovede; podpis i text karty určí příkaz. Jádro se podle druhu věty nevětví: druh bez
+ * neprovede; podpis i text karty určí příkaz (text doplní schválení ze vstupu, tady se neposílá). Jádro se podle druhu věty nevětví: druh bez
  * příkazu návrh nemá.
  *
  * Klíč návrhu je `dictation:{id}:proposal:{klíč z bloku}`, takže opakovaný nebo souběžný konec
@@ -45,8 +45,8 @@ final readonly class BlockApproval
     }
 
     /**
-     * Návrhy z hotového bloku diktátu `$dictation` v pořadí, v jakém vznikly; prázdné, dokud
-     * diktát běží.
+     * Návrhy z hotového bloku diktátu `$dictation` v pořadí řádků bloku (klíč návrhu je `row_id`),
+     * návrh z celého bloku za nimi v pořadí vzniku; prázdné, dokud diktát běží.
      *
      * @return list<string>
      */
@@ -55,11 +55,14 @@ final readonly class BlockApproval
         if (! $dictation->finished()) {
             return [];
         }
-        /** @var list<string> $ids */
-        $ids = CompanyContext::run($dictation->company_id, fn () => Proposal::query()->where('idempotency_key', 'like', self::prefix($dictation->id).'%')
-            ->orderBy('created_at')->orderBy('id')->pluck('id')->all());
+        $prefix = self::prefix($dictation->id);
+        $proposals = CompanyContext::run($dictation->company_id, fn () => Proposal::query()->where('idempotency_key', 'like', $prefix.'%')
+            ->orderBy('created_at')->orderBy('id')->get(['id', 'idempotency_key'])->all());
+        $rows = array_flip($dictation->block()->rows());
+        $position = fn (Proposal $proposal): int => $rows[substr($proposal->idempotency_key, strlen($prefix))] ?? PHP_INT_MAX;
+        usort($proposals, fn (Proposal $a, Proposal $b) => $position($a) <=> $position($b));
 
-        return $ids;
+        return array_map(fn (Proposal $proposal) => $proposal->id, $proposals);
     }
 
     private function raiseOne(string $companyId, string $userId, string $dictationId, BlockProposal $proposal): void

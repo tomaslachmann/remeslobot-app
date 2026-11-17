@@ -16,6 +16,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\ProposalTypes;
 use Carbon\CarbonImmutable;
 
@@ -23,7 +24,8 @@ use Carbon\CarbonImmutable;
  * Založí návrh (agregát návrh, ADR 0038). Volá ho {@see Proposals::raise()} se stejným klíčem
  * idempotence, jaký nese návrh (`turn:{turn_id}:{krok}:{index}`, {@see TurnKey}): opakovaný
  * tah vrátí uložený výsledek a druhý návrh nezaloží; databáze klíč drží unikátní ve firmě.
- * Obsah, subjekt a podpis ověří moduly druhu a subjektu; navazující krok naplánuje podle druhu.
+ * Obsah, subjekt a podpis ověří moduly druhu a subjektu; druh, který obsah doplňuje
+ * ({@see CompletesPayload}), ho doplní před ověřením. Navazující krok naplánuje podle druhu.
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
  * volajícího podpis jen přidá, ubrat ho nemůže.
  *
@@ -67,13 +69,14 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         $subject = app(ProposalSubjects::class)->find($this->subjectType)
             ?? throw new Rejection('unknown_subject', "Subjekt návrhu {$this->subjectType} neexistuje.");
         $subject->assertExists($this->subjectId);
-        $type->validate($this->payload, new SubjectRef($subject->name(), $this->subjectId));
+        $payload = $type instanceof CompletesPayload ? $type->complete($this->payload) : $this->payload;
+        $type->validate($payload, new SubjectRef($subject->name(), $this->subjectId));
 
         if ($this->requiresSignature && ! $type->signable()) {
             throw new Rejection('signature_not_applicable', "Návrh druhu {$this->type} se nepodepisuje.");
         }
         // Podpis určuje obsah (příkaz s penězi); příznak volajícího ho jen přidá.
-        $requiresSignature = $this->requiresSignature || $type->requiresSignature($this->payload);
+        $requiresSignature = $this->requiresSignature || $type->requiresSignature($payload);
 
         $followUp = $type->followUp() === null ? null : app(FollowUps::class)->get($type->followUp());
         // Lhůta navazujícího kroku se měří od vzniku návrhu: obojí z jednoho okamžiku (#395).
@@ -91,8 +94,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'type' => $type->name(),
             'subject_type' => $subject->name(),
             'subject_id' => $this->subjectId,
-            'payload' => $this->payload,
-            'payload_hash' => PayloadHash::of($this->payload),
+            'payload' => $payload,
+            'payload_hash' => PayloadHash::of($payload),
             'status' => ProposalStatus::Pending,
             'requires_signature' => $requiresSignature,
             'follow_up' => $followUp?->name(),

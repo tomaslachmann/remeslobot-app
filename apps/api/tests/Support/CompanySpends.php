@@ -38,6 +38,21 @@ final class CompanySpends
         return (int) self::table()->where('company_id', $company->id)->sum('cost_microusd');
     }
 
+    /** Útrata firmy za den a režim přímo do agregátu (bez volání modelu). */
+    public static function spent(Company $company, string $day, int $microUsd, string $mode = 'customer'): void
+    {
+        self::table()->insert([
+            'company_id' => $company->id, 'local_date' => $day, 'mode' => $mode,
+            'cost_microusd' => $microUsd, 'estimated_calls' => 0, 'unknown_usage_calls' => 0,
+        ]);
+    }
+
+    /** Denní kurz ČNB platný od `$day`: `$millicrowns` tisícin koruny za 1 USD. */
+    public static function rate(string $day, int $millicrowns): void
+    {
+        DB::connection(Connections::OWNER)->table('usd_exchange_rates')->insert(['valid_on' => $day, 'amount' => 1, 'rate_millicrowns' => $millicrowns]);
+    }
+
     public static function queue(): Builder
     {
         return DB::connection(Connections::OWNER)->table('queue_jobs');

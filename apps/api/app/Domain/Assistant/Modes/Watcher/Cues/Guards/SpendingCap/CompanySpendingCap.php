@@ -7,11 +7,13 @@ use App\Domain\Ai\Spending\MonthlySpend;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
-use Illuminate\Support\Facades\Config;
+use App\Domain\Company\SpendingCaps\Thresholds\Hard\HardCapThreshold;
+use App\Domain\Company\SpendingCaps\Thresholds\Soft\SoftCapThreshold;
 
 /**
  * Stav stropu útraty firmy z její útraty za kalendářní měsíc v jejím pásmu ({@see MonthlySpend})
- * a z úsporného režimu (#1118). Strop platí od své částky včetně (`config/ai.php`, `spending_caps`).
+ * a z úsporného režimu (#1118). Strop platí od své částky včetně; částky dávají hranice útraty
+ * firmy ({@see SoftCapThreshold}, {@see HardCapThreshold}, `config/ai.php`, `spending_caps`).
  *
  * Úsporný režim z útraty je `Hard` i s nulovou útratou nového měsíce, dokud se firma nevrátí.
  * V úsporném režimu z jiného důvodu útrata nad tvrdým stropem dá jen `Soft` (#662): tvrdý strop by
@@ -24,7 +26,12 @@ use Illuminate\Support\Facades\Config;
  */
 final readonly class CompanySpendingCap implements SpendingCap
 {
-    public function __construct(private MonthlySpend $spend, private ReducedModeReasons $reasons) {}
+    public function __construct(
+        private MonthlySpend $spend,
+        private ReducedModeReasons $reasons,
+        private SoftCapThreshold $soft,
+        private HardCapThreshold $hard,
+    ) {}
 
     public function state(string $companyId): SpendingCapState
     {
@@ -47,8 +54,8 @@ final readonly class CompanySpendingCap implements SpendingCap
         }
 
         return match (true) {
-            $hellers >= Config::integer('ai.spending_caps.hard_crowns') * 100 => SpendingCapState::Hard,
-            $hellers >= Config::integer('ai.spending_caps.soft_crowns') * 100 => SpendingCapState::Soft,
+            $hellers >= $this->hard->hellers() => SpendingCapState::Hard,
+            $hellers >= $this->soft->hellers() => SpendingCapState::Soft,
             default => SpendingCapState::Below,
         };
     }

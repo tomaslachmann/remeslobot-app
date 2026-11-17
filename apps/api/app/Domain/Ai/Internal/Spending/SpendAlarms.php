@@ -19,6 +19,45 @@ final class SpendAlarms
     /** Jak dlouho se alarm „chybí kurz“ pro týž den nezopakuje (převod běží v každé kontrole stropu). */
     private const int MISSING_RATE_ALARM_SECONDS = 3600;
 
+    /** Alarm tvrdého stropu nejvýš jednou za firmu a měsíc: drží déle než nejdelší měsíc. */
+    private const int HARD_CAP_ALARM_SECONDS = 32 * 24 * 3600;
+
+    /**
+     * Útrata firmy za měsíc dosáhla tvrdého stropu (#1120): firma přechází do úsporného režimu. Pro
+     * firmu a měsíc nejvýš jednou; když nejde ani cache, alarm odejde vždy.
+     *
+     * @param  string  $month  první den měsíce firmy (`Y-m-d`)
+     */
+    public static function hardCapReached(string $companyId, string $month, int $hellers): void
+    {
+        if (! self::once("spend-hard-cap-alarm:{$companyId}:{$month}", self::HARD_CAP_ALARM_SECONDS)) {
+            return;
+        }
+        SafeLog::critical('Firma dosáhla tvrdého stropu útraty za model a přechází do úsporného režimu.', [
+            'company_id' => $companyId,
+            'month' => $month,
+            'hellers' => $hellers,
+        ]);
+    }
+
+    /** Hlídání stropů po zápisu útraty se nezařadilo; stropy se zkontrolují po dalším placeném volání (#1120). */
+    public static function watchNotQueued(string $companyId, Throwable $e): void
+    {
+        SafeLog::critical('Hlídání stropů útraty se nezařadilo do fronty, zkontrolují se po dalším volání modelu.', [
+            'company_id' => $companyId,
+            'failure' => $e::class,
+        ]);
+    }
+
+    /** Hlídání stropů selhalo i po opakování: firma možná nedostala oznámení nebo nepřešla do úsporného režimu (#1120). */
+    public static function watchFailed(string $companyId, ?Throwable $e): void
+    {
+        SafeLog::critical('Hlídání stropů útraty selhalo i po opakování: oznámení firmě nebo úsporný režim možná chybí, zkontrolují se po dalším volání modelu.', [
+            'company_id' => $companyId,
+            'failure' => $e === null ? null : $e::class,
+        ]);
+    }
+
     public static function unpricedCall(string $companyId, string $model, string $purpose): void
     {
         SafeLog::critical('Volání modelu mimo ceník: útrata je jen odhad.', [
@@ -34,12 +73,8 @@ final class SpendAlarms
      */
     public static function exchangeRateMissing(LocalDate $day): void
     {
-        try {
-            if (! Cache::add('usd-rate-missing-alarm:'.$day, true, self::MISSING_RATE_ALARM_SECONDS)) {
-                return;
-            }
-        } catch (Throwable) {
-            // Bez cache raději víc alarmů než žádný.
+        if (! self::once('usd-rate-missing-alarm:'.$day, self::MISSING_RATE_ALARM_SECONDS)) {
+            return;
         }
         SafeLog::critical(sprintf('Chybí kurz USD z ČNB: útratu nejde převést na koruny, stáhni kurz přes `php artisan ai:fetch-usd-rate --day=%s`.', $day), [
             'day' => (string) $day,
@@ -83,6 +118,16 @@ final class SpendAlarms
             'Útrata se nezapsala ani po opakování z fronty: job je ve failed_jobs, po opravě ho pusť znovu přes `php artisan queue:retry %s`.',
             $uuid ?? '<uuid z failed_jobs>',
         ), [...self::context($job), 'job_uuid' => $uuid, 'failure' => $e === null ? null : $e::class]);
+    }
+
+    /** Je alarm s klíčem `$key` v posledních `$seconds` sekundách první? Bez cache raději víc alarmů než žádný. */
+    private static function once(string $key, int $seconds): bool
+    {
+        try {
+            return Cache::add($key, true, $seconds);
+        } catch (Throwable) {
+            return true;
+        }
     }
 
     /**

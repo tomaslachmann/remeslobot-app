@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Domain\Company\SpendingCaps\Thresholds\Hard;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Spending\SpendCapAlarms;
+use App\Domain\Company\Actions\SwitchReducedMode;
+use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
+use App\Domain\Company\SpendingCaps\SpendThreshold;
+use App\Domain\Documents\Totals\SpokenAmount;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\Config;
+use RuntimeException;
+
+/**
+ * Tvrdý strop útraty (`ai.spending_caps.hard_crowns`, 300 Kč): firma přejde do úsporného režimu
+ * s důvodem `hard_cap` (jediný přepínač {@see SwitchReducedMode}, přepíná jen systém) a provozovatel
+ * dostane alarm. Začátkem dalšího měsíce se firma vrátí sama (#1118).
+ *
+ * Firma v úsporném režimu z jiného důvodu (konec zkušebního období, neprošlá platba) v něm zůstane,
+ * důvod z útraty ho nepřepíše: oznámení s návratem začátkem měsíce by pak nebyla pravda, proto ho
+ * nedostane. Alarm provozovateli dostane i tak.
+ */
+final readonly class HardCapThreshold implements SpendThreshold
+{
+    public const string NAME = 'hard_cap';
+
+    public function __construct(private Actions $actions) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function hellers(): int
+    {
+        return Config::integer('ai.spending_caps.hard_crowns') * 100;
+    }
+
+    public function reached(string $companyId, LocalDate $month, int $hellers): bool
+    {
+        // Už přepnutá firma: bez akce, ať každé další volání modelu nezapíše prázdný příkaz.
+        if (CompanyContext::run($companyId, fn () => Company::current()->mode_reason) === HardCapReason::NAME) {
+            return true;
+        }
+        $result = $this->actions->run(Actor::system($companyId), SwitchReducedMode::enter(HardCapReason::NAME));
+        if (! $result->ok()) {
+            throw new RuntimeException("Firma {$companyId} nepřešla po tvrdém stropu do úsporného režimu: {$result->reason}");
+        }
+        SpendCapAlarms::hardCapReached($companyId, (string) $month, $hellers);
+
+        return $result->data['reason'] === HardCapReason::NAME;
+    }
+
+    public function notice(AssistantPersona $persona): string
+    {
+        $you = $persona->tradesmanAddress->pick('ti', 'vám');
+
+        return 'Moje práce tenhle měsíc stála už '.SpokenAmount::of($this->hellers()).", takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám {$you} je; začátkem dalšího měsíce zase pojedu naplno.";
+    }
+}

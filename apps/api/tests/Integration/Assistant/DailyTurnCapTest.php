@@ -9,6 +9,7 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
 use App\Domain\Assistant\Skips\TurnSkips;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\TurnKey;
@@ -64,7 +65,8 @@ function capTurns(Company $company, string $room, int $count, AssistantMode $mod
         $ids[] = $id = (string) Str::uuid7();
         DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
             'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => 'room', 'subject_id' => $room,
-            'trigger' => $trigger, 'last_input_id' => $answered, 'agent_version' => 'test-1', 'state' => 'done',
+            // Tah z podnětů vstup ze zpráv nemá (#1093).
+            'trigger' => $trigger, 'last_input_id' => $trigger === CueStart::TRIGGER ? null : $answered, 'agent_version' => 'test-1', 'state' => 'done',
             ...($createdAt === null ? [] : ['created_at' => $createdAt->format('Y-m-d H:i:s.uP')]),
         ]);
     }
@@ -169,7 +171,7 @@ it('převzatý tah nad stropem po pádu dopadne stejně: jedna šablona předán
 it('do stropu se nepočítají tahy watcher, tradesman ani navazující tahy; model se zavolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = capRoom($a);
-    capTurns($a, $room, DailyTurnCap::PER_DAY, AssistantMode::Watcher);
+    capTurns($a, $room, DailyTurnCap::PER_DAY, AssistantMode::Watcher, CueStart::TRIGGER);
     capTurns($a, $room, DailyTurnCap::PER_DAY, AssistantMode::Tradesman);
     capTurns($a, $room, DailyTurnCap::PER_DAY, AssistantMode::Customer, 'proposal');
     capTurns($a, $room, DailyTurnCap::PER_DAY - 1);
@@ -205,11 +207,11 @@ it('myslící tah ani tah řemeslníka strop nezastaví', function (AssistantMod
     $a = Companies::create('Hájek instalatérství');
     $room = capRoom($a);
     capTurns($a, $room, DailyTurnCap::PER_DAY + 3);
-    $turn = new AssistantTurn((string) Str::uuid7(), $a->id, $mode, 'room', $room, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now(), $trigger);
+    $turn = new AssistantTurn((string) Str::uuid7(), $a->id, $mode, 'room', $room, null, $trigger === CueStart::TRIGGER ? null : (string) Str::uuid7(), 'test-1', CarbonImmutable::now(), $trigger);
 
     expect(app(TurnSkips::class)->reason($turn))->toBeNull();
 })->with([
-    'myslící tah' => [AssistantMode::Watcher, 'message'],
+    'myslící tah' => [AssistantMode::Watcher, CueStart::TRIGGER],
     'tah řemeslníka' => [AssistantMode::Tradesman, 'message'],
 ]);
 

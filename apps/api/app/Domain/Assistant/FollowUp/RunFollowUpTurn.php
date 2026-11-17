@@ -7,11 +7,11 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\RecoverAssistantTurn;
+use App\Domain\Assistant\RetriesAfterDelay;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\SubjectLock;
 use App\Domain\Assistant\SubjectTurnJob;
 use App\Domain\Assistant\TurnFailed;
-use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\MaxExceptions;
@@ -29,6 +29,7 @@ use Throwable;
 final class RunFollowUpTurn implements ShouldQueue, SubjectTurnJob
 {
     use Queueable;
+    use RetriesAfterDelay;
 
     public function __construct(
         public string $companyId,
@@ -48,11 +49,6 @@ final class RunFollowUpTurn implements ShouldQueue, SubjectTurnJob
     public function middleware(): array
     {
         return [new SubjectLock($this->companyId, $this->subjectType, $this->subjectId)];
-    }
-
-    public function retryUntil(): DateTimeInterface
-    {
-        return now()->addMinutes(RunAssistantTurn::RETRY_MINUTES);
     }
 
     public function handle(AssistantTurns $turns, CustomerFollowUp $followUps): void

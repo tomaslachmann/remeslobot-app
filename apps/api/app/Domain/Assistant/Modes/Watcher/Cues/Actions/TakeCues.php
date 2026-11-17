@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 
 /**
  * Začátek myslícího tahu (ADR 0044): tah vezme všechny čekající podněty subjektu, na které přišla
@@ -19,12 +20,9 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
  * mohl parťák přemýšlet o tomtéž člověku jiným tahem. Podnět, který neprojde, se nezabere. Prázdné
  * `cue_ids` znamená, že tah nemá nad čím přemýšlet a nemá začít.
  *
- * Volá se pod zámkem subjektu, s klíčem podle tahu (`cues:take:{turn_id}`), ať obnova tahu po pádu
- * workeru vrátí tytéž podněty a nevezme novější.
- *
- * TODO(#224): zavolat na začátku tahu `watcher`; po tahu další job, když je
- * {@see AssistantCue::awaitingTurn()} neprázdné. Tah `watcher` zatím nezačíná, takže teď by job
- * čekající podněty nikdy nevzal a posílal by se dokola.
+ * Volá ho start tahu z podnětů ({@see CueStart}) pod zámkem subjektu, až po založení tahu, s klíčem
+ * podle tahu (`cues:take:{turn_id}`), ať obnova tahu po pádu workeru vrátí tytéž podněty a nevezme
+ * novější. Po tahu jde další job, když je {@see AssistantCue::awaitingTurn()} neprázdné.
  */
 final readonly class TakeCues implements Action, Free
 {

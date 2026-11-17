@@ -13,9 +13,9 @@ use Illuminate\Support\Str;
 use LogicException;
 
 /**
- * Zakázka jako subjekt myslícího tahu (CONTEXT: Myslící tah; ADR 0044). Zatím kostra: nad zakázkou
- * se parťák jen zamýšlí a myšlení zatím vstupy nemá, takže tah nezačne a nic neudělá, stejně jako
- * nad místností. Složku zakázky a kam jde otázka řemeslníkovi přinese TODO(#224).
+ * Zakázka jako subjekt myslícího tahu (CONTEXT: Myslící tah; ADR 0044). Tah nad zakázkou začne
+ * z podnětů (#1093) a jeho vstupy dává zdroj podnětů, ne subjekt. Popis zakázky (složku) a kam jde
+ * otázka řemeslníkovi přinese TODO(#224).
  */
 final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject, TurnSubject
 {
@@ -49,14 +49,13 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
         return new TurnInputs([], null);
     }
 
-    /** Bez vstupů tah nezačne, složku zakázky nikdo nečte; TODO(#224). */
+    /** Popis zakázky pro tah zatím prázdný; složku zakázky přinese TODO(#224). */
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
         return '';
     }
 
-    /** Registr návrhů zakázku nezná a bez tahu se na ni nikdo neptá; TODO(#224). */
-    /** Nic, co by tah předběhlo, tu nevzniká. */
+    /** Nic, co by tah předběhlo, tu nevzniká: registr návrhů zakázku nezná; TODO(#224). */
     public function overtaken(AssistantTurn $turn): bool
     {
         return false;

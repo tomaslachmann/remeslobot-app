@@ -2,29 +2,35 @@
 
 namespace App\Domain\Assistant\Modes\Watcher;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
+use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
+use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionReason;
+use App\Domain\Assistant\Starts\Cue\CueStart;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
+use App\Support\Tenancy\CompanyContext;
 use Closure;
 
 /**
  * Režim Hlídač (CONTEXT: Hlídač, Myslící tah; ADR 0044): parťák se sám od sebe zamyslí nad tím, co
- * se stalo, a sám vyhodnotí, jestli se ozvat. Zatím kostra, aby šel spustit job z podnětu:
- * zprávy místnosti tah nespouští ({@see sources()} je prázdné), takže tah bez vstupů nezačne a nic
- * neudělá, kromě převzetí rozpracovaného tahu po pádu workeru, což je totéž jako mlčet. Podněty
- * jako vstup, instrukce a rozhodnutí přinese TODO(#224).
+ * se stalo, a sám vyhodnotí, jestli se ozvat. Tah začíná z podnětů subjektu ({@see CueStart}, #1093),
+ * zprávy ho nespouští ({@see sources()} je prázdné). Když tah skončí zálohou, nikomu nic nepředá
+ * a zapíše mlčení `no_decision` ({@see afterFallback()}). Instrukce a právě jedno rozhodnutí
+ * přinese TODO(#1094).
  */
 final readonly class WatcherMode implements ThinkingMode
 {
@@ -69,7 +75,7 @@ final readonly class WatcherMode implements ThinkingMode
         return null;
     }
 
-    /** Prázdné, dokud tah nezačíná (`sources()`); TODO(#224). */
+    /** Zatím prázdné; instrukce myšlení přinese TODO(#1094). */
     public function instructions(): string
     {
         return '';
@@ -106,10 +112,10 @@ final readonly class WatcherMode implements ThinkingMode
         return [];
     }
 
-    /** Zatím jako běžný tah, takže bez zdrojů nezačne; TODO(#1093): start z podnětů (druhá část). */
+    /** Vstupem jsou čekající podněty subjektu, ne zprávy. */
     public function startsFrom(): string
     {
-        return TurnJournal::MESSAGE;
+        return CueStart::TRIGGER;
     }
 
     /** Myšlení má vlastního workera, ať nezdrží odpověď zákazníkovi. */
@@ -141,7 +147,7 @@ final readonly class WatcherMode implements ThinkingMode
         return $outcome;
     }
 
-    /** `stay_silent`: nikomu nic. Záznam rozhodnutí přinese TODO(#224). */
+    /** Nikomu nic. Právě jedno rozhodnutí na konci tahu přinese TODO(#1094). */
     public function finish(TurnEnd $end): TurnFinish
     {
         return TurnFinish::done();
@@ -153,12 +159,29 @@ final readonly class WatcherMode implements ThinkingMode
         return false;
     }
 
+    /**
+     * Myšlení nikomu odpověď nedluží: po záloze řemeslník nemá co přebírat a předání nevznikne
+     * (nad zakázkou ani firmou by ho ani nešlo založit).
+     */
     public function answered(AssistantTurn $turn): bool
     {
-        return false;
+        return true;
     }
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
 
-    public function afterFallback(AssistantTurn $turn): void {}
+    /**
+     * Tah skončil zálohou bez rozhodnutí: zapíše mlčení `no_decision`, ať Bára příště ví, že nad
+     * podněty nerozhodla. Rozhodnutí, které tah už zapsal, zůstane (jedno na tah, {@see RecordDecision}).
+     * Subjekt, který mezitím zmizel, rozhodnutí odmítne; pak není k čemu ho psát.
+     */
+    public function afterFallback(AssistantTurn $turn): void
+    {
+        // Den firmy ze začátku tahu, ne z „teď“: opakovaná záloha přes půlnoc má týž vstup pod týmž klíčem.
+        $localDate = CompanyContext::run($turn->companyId, fn () => (string) TurnClock::timezone()->localDate($turn->startedAt));
+
+        app(Actions::class)->run($this->actor($turn), new RecordDecision(
+            $turn->id, $turn->subjectType, $turn->subjectId, DecisionKind::Silent, DecisionReason::NoDecision, $localDate,
+        ), "turn:{$turn->id}:no_decision");
+    }
 }

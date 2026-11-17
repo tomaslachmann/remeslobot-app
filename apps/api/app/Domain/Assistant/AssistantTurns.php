@@ -13,6 +13,7 @@ use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Support\Queue\QueueWorkers;
 use Closure;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -50,6 +51,7 @@ final readonly class AssistantTurns
         private TurnStarts $starts,
         private TurnLoop $loop,
         private TurnHandoff $handoff,
+        private QueueWorkers $workers,
         private TurnSkips $skips,
     ) {}
 
@@ -64,8 +66,8 @@ final readonly class AssistantTurns
     public function run(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
     {
         $subject = $this->subjects->get($subjectType);
-        // Převzatý tah může být jiného režimu a doběhne ve frontě jobu, který ho převzal (s jejím
-        // timeoutem a backoffem). TODO(#1093): rozhodnout v části B, až Hlídač začne volat model.
+        // Rozpracovaný tah jiného režimu, o který se stará jeho job, sem job tahu nepouští
+        // ({@see self::foreignRunning()}, {@see RunAssistantTurn::handle()}); opuštěný převezme jako dřív.
         $turn = $this->journal->running($companyId, $subjectType, $subjectId) ?? $this->start($companyId, $subject, $subjectId, $mode);
 
         if ($turn !== null) {
@@ -119,6 +121,37 @@ final readonly class AssistantTurns
     public function isRunning(string $companyId, string $subjectType, string $subjectId): bool
     {
         return $this->journal->running($companyId, $subjectType, $subjectId) !== null;
+    }
+
+    /**
+     * Režim rozpracovaného tahu jiného režimu než `$mode`, o který se pořád stará jeho vlastní job
+     * (#1093): zapsal se v posledních `retry_after` workerů a nejdelším backoffu fronty svého režimu,
+     * tedy do doby, za kterou se jeho job vrátí po pádu workeru i po chybě modelu. Starší tah job
+     * ztratil a převezme ho job kteréhokoli režimu jako dřív. `null` = takový tah neběží.
+     */
+    public function foreignRunning(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): ?AssistantMode
+    {
+        $turn = $this->journal->running($companyId, $subjectType, $subjectId);
+
+        if ($turn === null || $turn->mode === $mode) {
+            return null;
+        }
+        $alive = $this->workers->retryAfter() + max([0, ...$this->workers->worker($this->modes->of($turn->mode)->queue())->backoff]);
+
+        return $this->journal->runningSince($companyId, $turn->mode, $subjectType, $subjectId, $alive) ? $turn->mode : null;
+    }
+
+    /**
+     * Poslední skončený tah režimu `$mode` na subjektu selhal dřív, než zabral svoje vstupy
+     * ({@see TurnStart::took()}, záloha před zabráním): čekající vstupy jsou tytéž, další job je další
+     * kolo řetězu, ne nový začátek. Prázdné zabrání (tah `done`) se nepočítá. S `$withinSeconds` jen tah,
+     * který skončil nejvýš před tolika sekundami (plánovač: dokud řetěz může žít, {@see RecoverAssistantTurn::chainSeconds()}).
+     */
+    public function retrying(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, ?int $withinSeconds = null): bool
+    {
+        $turn = $this->journal->lastFailed($companyId, $mode, $subjectType, $subjectId, $withinSeconds);
+
+        return $turn !== null && ! ($this->starts->find($turn->trigger)?->took($turn) ?? true);
     }
 
     /**

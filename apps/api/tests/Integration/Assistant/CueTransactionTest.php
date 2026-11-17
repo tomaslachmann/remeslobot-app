@@ -1,12 +1,16 @@
 <?php
 
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
+use App\Domain\Assistant\RecoverAssistantTurn;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\WatcherJobsDeferred;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -14,7 +18,8 @@ use Tests\Support\Rooms;
 
 /*
  * Tabulky testů #222 a #500, první řádek: job `watcher` jde do fronty ve stejné transakci jako podnět.
- * Skutečná fronta `database` (`queue_jobs`), bez fake: pád konzumenta musí odnést obojí.
+ * Skutečná fronta `database` (`queue_jobs`), bez fake: pád konzumenta musí odnést obojí. Poslední test
+ * hlídá, že na `sync` job watcher spolkne testová roura ({@see WatcherJobsDeferred}).
  */
 
 uses(CleanDatabase::class);
@@ -76,4 +81,18 @@ it('pád konzumenta u události termínu odnese podnět i job watcher', function
     expect($inside)->toBe([1, 1])
         ->and(CompanyContext::run($novak->company->id, fn () => AssistantCue::query()->where('source_ref', $event->id)->count()))->toBe(0)
         ->and($thinkingJobs())->toBe(0);
+});
+
+it('podnět na frontě sync: job watcher se v testech jen zapíše, tah neběží uvnitř akce, která ho poslala', function () {
+    $a = Companies::create('Hájek podlahy');
+    $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    Outbound::silent($a, (string) $first->senderPersonId);
+    app(EventConsumers::class)->run();
+    Rooms::sms($a, '+420777123456', 'A ještě ten kohoutek.');
+
+    app(EventConsumers::class)->run();
+
+    expect(array_map(fn (RunAssistantTurn|RecoverAssistantTurn $job) => [$job::class, $job->mode, $job->subjectId], WatcherJobsDeferred::$deferred))
+        ->toBe([[RunAssistantTurn::class, AssistantMode::Watcher, (string) $first->roomId]])
+        ->and(CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->count()))->toBe(0);
 });

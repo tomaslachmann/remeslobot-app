@@ -7,6 +7,7 @@ use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -133,6 +134,19 @@ final class RoomMessage extends Model
     public function mayHaveLeft(): bool
     {
         return in_array($this->status, OutboundStatus::left(), true) || $this->retries_unknown;
+    }
+
+    /**
+     * Odchozí zprávy se šablonou zprávy `$template`, které zákazníkovi zůstaly: odešly, nebo na odeslání čekají.
+     * Vrácené, stažené a nedoručené ({@see OutboundStatus::dropped()}) ne, ty zákazník nemá. Čte ve firmě
+     * z kontextu volajícího.
+     *
+     * @return Builder<self>
+     */
+    public static function keptTemplate(string $template): Builder
+    {
+        return self::query()->where('direction', MessageDirection::Outbound)->where('template', $template)
+            ->whereNotIn('status', OutboundStatus::dropped());
     }
 
     /**

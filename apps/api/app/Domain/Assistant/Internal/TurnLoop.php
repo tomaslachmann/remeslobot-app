@@ -262,7 +262,7 @@ final readonly class TurnLoop
         }
 
         if ($notify) {
-            $mode->fallBack($turn, $inputs);
+            $mode->fallBack($turn, $inputs, $fallback);
         }
         $mode->afterFallback($turn);
         $failed = $fallback->failed();

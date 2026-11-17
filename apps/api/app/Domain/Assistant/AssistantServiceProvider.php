@@ -31,6 +31,8 @@ use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
 use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
 use App\Domain\Assistant\Fallbacks\OverDailyTurnCap\OverDailyTurnCapFallback;
+use App\Domain\Assistant\Fallbacks\OverReducedMode\OverReducedModeFallback;
+use App\Domain\Assistant\Fallbacks\ReducedMode\ReducedModeFallback;
 use App\Domain\Assistant\Fallbacks\ResumeLimit\ResumeLimitFallback;
 use App\Domain\Assistant\Fallbacks\RetriesExhausted\RetriesExhaustedFallback;
 use App\Domain\Assistant\Fallbacks\RetryLimit\RetryLimitFallback;
@@ -65,10 +67,12 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
+use App\Domain\Assistant\Skips\ReducedMode\ReducedModeSkip;
 use App\Domain\Assistant\Skips\TurnSkip;
 use App\Domain\Assistant\Skips\TurnSkips;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
@@ -228,12 +232,13 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
-            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class,
+            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class,
         ], self::FALLBACKS);
-        $this->app->tag([DailyTurnCap::class], self::SKIPS);
+        // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
+        $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class], self::SKIPS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
-        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
         $this->app->tag([AppointmentItems::class, ProposalItems::class], self::OPEN_ITEMS);

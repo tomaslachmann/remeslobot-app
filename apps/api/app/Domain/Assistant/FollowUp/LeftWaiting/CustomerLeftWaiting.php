@@ -14,9 +14,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Facades\Log;
@@ -97,14 +95,12 @@ final readonly class CustomerLeftWaiting implements Consumer
      * Dostal zákazník v tahu, ze kterého karta je, šablonu předání (v režimu „mluvím jen já“ k odpovědi na
      * kartě, #1071, nebo jako zálohu tahu)? Pak už ví, že se mu řemeslník ozve sám, stejně jako po stažení
      * Bárou. Rozhoduje, co opravdu odešlo, ne dnešní režim: řemeslník ho mohl mezitím přepnout (rozhodnutí
-     * orchestrátora 15. 11. 2026, upřesněné po review #1098 na celý tah). Stažená nebo nedoručená šablona
-     * předání se nepočítá. Čte ve firmě z kontextu konzumenta.
+     * orchestrátora 15. 11. 2026, upřesněné po review #1098 na celý tah). Vrácená, stažená nebo nedoručená
+     * šablona předání se nepočítá ({@see RoomMessage::keptTemplate()}). Čte ve firmě z kontextu konzumenta.
      */
     private static function handedOver(Proposal $proposal): bool
     {
-        return RoomMessage::query()->where('idempotency_key', 'like', TurnKey::ofTurn((string) $proposal->turn_id).'%')
-            ->where('direction', MessageDirection::Outbound)->where('template', HandoffTemplate::NAME)
-            ->whereNotIn('status', [OutboundStatus::Withdrawn, OutboundStatus::Failed])->exists();
+        return RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', TurnKey::ofTurn((string) $proposal->turn_id).'%')->exists();
     }
 
     /** Nechalo vyřízení zákazníka čekat a slíbila mu to Bára v tahu se zákazníkem? */

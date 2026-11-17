@@ -4,6 +4,7 @@ namespace App\Domain\Quarantine;
 
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 
 /**
  * Co karanténa vzala ze zprávy od cizího odesílatele (CONTEXT: Karanténa, #105): záměr, data,
@@ -12,7 +13,7 @@ use App\Domain\Ai\StopReason;
  *
  * Nepřečtená zpráva ({@see self::failed()}) je karanténa, která selhala (výpadek modelu,
  * odpověď mimo schéma), nebo karanténa vynechaná v úsporném režimu a nad tvrdým stropem útraty
- * ({@see \App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect}, #1136). Tah dostane text zprávy vždy
+ * ({@see ReducedModeInEffect}, #1136). Tah dostane text zprávy vždy
  * a vedle něj tento příznak, aby odpověděl opatrně (rozhodnutí zakladatele 15. 11. 2026, #105:
  * „S textem a varováním“).
  *

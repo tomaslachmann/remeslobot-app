@@ -2,6 +2,7 @@
 
 namespace App\Domain\Crystallization\Values\Clear;
 
+use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Crystallization\Values\ValueKind;
 
@@ -35,7 +36,7 @@ final readonly class ClearValue implements ValueKind
         return true;
     }
 
-    public function reference(array $data): ?string
+    public function reference(array $data): ?Reference
     {
         return null;
     }

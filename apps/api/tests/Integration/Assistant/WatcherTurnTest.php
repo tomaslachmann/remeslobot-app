@@ -27,6 +27,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Support\Queue\QueueWorkers;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -45,6 +46,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * Myslící tah z podnětů (#1093), šev 3 s fake modelem: tah `watcher` začne z čekajících podnětů
  * subjektu, nejdřív se založí tah, pak se zaberou podněty. Řádky tabulky #224 o zámku subjektu
  * a denním stropu tahů na zákazníka (#235); řádky slučování z #223 se skutečným tahem jsou v `CueMergingTest`.
+ * Obal podnětu, složka subjektu a subjekt, který zmizel (#1146).
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -89,7 +91,7 @@ function watcherTurnDecisions(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('assistant_decisions')->get(['kind', 'reason', 'turn_id'])->all());
 }
 
-it('tah watcher začne z podnětu: tah bez vstupu ze zpráv, podnět vezme a model ho dostane; zákazník nic', function () {
+it('tah watcher začne z podnětu: tah bez vstupu ze zpráv, podnět vezme a model ho dostane v obalu podnětu se složkou; zákazník nic', function () {
     [$a, $room] = roomWithCue();
     $model = FakeModel::swap([ReplyTurns::silent()]);
 
@@ -101,7 +103,28 @@ it('tah watcher začne z podnětu: tah bez vstupu ze zpráv, podnět vezme a mod
         ->and($cue->status)->toBe(CueStatus::Thought)
         ->and($cue->turn_id)->toBe($turn->id)
         ->and($model->prompts())->toHaveCount(1)
-        ->and(json_decode(Turns::inputsOf($model->prompts()[0]), true))->toEqual([['source' => 'cue', 'received_at' => '2026-11-09T10:00:00+01:00', 'body' => 'event']])
+        ->and(json_decode(Turns::inputsOf($model->prompts()[0]), true))->toBe([['source' => 'cue', 'kind' => 'event', 'source_ref' => $cue->source_ref, 'due_at' => '2026-11-09T10:00:00+01:00']])
+        // Složka subjektu (vrstva 5): co se v místnosti dělo, i zpráva zákazníka, kterou podnět nenese.
+        ->and($model->prompts()[0]->system)->toContain('Složka: co víš')->toContain('"recent_messages"')->toContain('Kape mi baterie.')
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('tah watcher nad subjektem, který mezitím zmizel: skončí bez pádu a bez volání modelu, nikomu nic', function () {
+    [$a, $room] = roomWithCue();
+    // Místnost v aplikaci smazat nejde (zprávy a události na ni ukazují); test ji odstraní bez kontroly cizích klíčů.
+    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($room) {
+        $owner->statement('set local session_replication_role = replica');
+        $owner->table('rooms')->where('id', $room)->delete();
+    });
+    $model = FakeModel::swap([]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toBe([])
+        ->and([$turn->state, $turn->error])->toBe(['failed', FallbackReason::InputsGone->value])
+        ->and(watcherTurnDecisions($a))->toBe([])
         ->and(Turns::handoffs($a))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });

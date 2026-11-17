@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -27,6 +28,8 @@ use Closure;
  */
 final class TradesmanTestMode implements TurnMode
 {
+    use NoModeContext;
+
     /** @var list<TurnEnd> */
     public static array $ended = [];
 

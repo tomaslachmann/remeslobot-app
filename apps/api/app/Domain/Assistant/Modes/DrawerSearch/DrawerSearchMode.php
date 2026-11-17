@@ -17,6 +17,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -60,6 +61,8 @@ use Throwable;
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
+    use NoModeContext;
+
     public function __construct(private TurnJournal $journal) {}
 
     public function name(): string
@@ -171,8 +174,7 @@ final readonly class DrawerSearchMode implements TurnMode
      * k tomu poznamená, je její pracovní poznámka, ne zpráva pro řemeslníka (#937). Odpověď se
      * nestreamuje, přijde celá. Prázdný text jako stav nezapíše. V obou případech zůstane stav
      * předchozí. Po `get_total` a po neprošlé větě ({@see unchecked()}) se stav už nezapisuje. Zápis
-     * stavu nesmí tah shodit, je to jen průběh. Komu členství mezitím skončilo, za toho se Bára ani
-     * neptá modelu.
+     * stavu nesmí tah shodit, je to jen průběh. Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
      */
     public function stream(AssistantTurn $turn): Closure
     {
@@ -222,11 +224,10 @@ final readonly class DrawerSearchMode implements TurnMode
     }
 
     /**
-     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, dostane řemeslník
-     * větu, ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá:
-     * co Bára napsala před voláním, je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění;
-     * když jí pokusy na odpověď došly, nebo tah text nesmí uložit ({@see unchecked()}), dostane
-     * řemeslník větu, ať to zkusí jinak.
+     * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, dostane řemeslník větu,
+     * ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před voláním,
+     * je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění; když jí pokusy na odpověď došly,
+     * nebo tah text nesmí uložit ({@see unchecked()}), dostane řemeslník větu, ať to zkusí jinak.
      */
     public function finish(TurnEnd $end): TurnFinish
     {

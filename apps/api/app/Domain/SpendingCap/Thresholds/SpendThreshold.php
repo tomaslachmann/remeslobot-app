@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Company\SpendingCaps;
+namespace App\Domain\SpendingCap\Thresholds;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Support\Registry\Named;
@@ -19,11 +19,9 @@ interface SpendThreshold extends Named
     /**
      * Co udělá systém, když útrata firmy `$hellers` v měsíci `$month` hranici dosáhla. Volá se po
      * každém placeném volání modelu, dokud hranice platí, mimo kontext firmy: musí být idempotentní.
-     *
-     * @return bool jestli firmě patří oznámení hranice
      */
-    public function reached(string $companyId, LocalDate $month, int $hellers): bool;
+    public function reached(string $companyId, LocalDate $month, int $hellers): void;
 
-    /** Jedna věta Báry do rozhovoru člena firmy, nejvýš jednou za měsíc a hranici. */
+    /** Jedna věta Báry do rozhovoru člena firmy, nejvýš jednou za měsíc a hranici; jen nejvyšší dosažená hranice. */
     public function notice(AssistantPersona $persona): string;
 }

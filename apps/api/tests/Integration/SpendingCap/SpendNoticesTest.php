@@ -14,9 +14,13 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
-use App\Domain\Company\SpendingCaps\SpendThresholds;
+use App\Domain\SpendingCap\SpendingCapServiceProvider;
+use App\Domain\SpendingCap\Thresholds\SpendThreshold;
+use App\Domain\SpendingCap\Thresholds\SpendThresholds;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
@@ -28,17 +32,17 @@ use Tests\Support\Persona\FixedPersonas;
 
 /*
  * Oznámení firmě a alarm provozovateli u stropů útraty (#1120, návrh §1.6): po zápisu útraty
- * hlídání ({@see SpendWatch}) pozná dosažené hranice (80 % tvrdého, měkký, tvrdý strop), každé
- * aktivní člence a členovi napíše Bára jednou větou do rozhovoru, nejvýš jednou za měsíc a
- * hranici; tvrdý strop přepne firmu do úsporného režimu a pošle alarm provozovateli.
+ * hlídání ({@see SpendWatch}) pozná dosažené hranice (měkký strop, 80 % tvrdého, tvrdý strop), každé
+ * aktivní člence a členovi napíše Bára jednou větou nejvyšší dosažené hranice, nejvýš jednou za
+ * měsíc a hranici; tvrdý strop přepne firmu do úsporného režimu a pošle alarm provozovateli.
  * Kurz 20 Kč/USD: 50 000 mikro-USD = 1 Kč.
  */
 
 uses(CleanDatabase::class);
 
 /**
- * Věty oznámení ke schválení zakladatelem (rozhodnutí: „Navrhne agent, vy schválíte v PR“). Bez částek,
- * jen procenta měsíčního objemu = tvrdého stropu (zakladatel 17. 11. 2026: „spíše procenta“).
+ * Věty oznámení schválené zakladatelem 17. 11. 2026 („Schvaluji“, #1120): bez částek, jen procenta
+ * měsíčního objemu = tvrdého stropu („spíše procenta“).
  */
 const SPEND_NOTICES = [
     'soft_cap' => [
@@ -87,6 +91,18 @@ function spendNoticeTexts(Company $company, string $userId): array
         ->map(fn (string $body) => json_decode($body, true)['text'])->all();
 }
 
+/**
+ * Útrata roste přes všechny tři hranice (100, 240, 300 Kč) a po každé hlídání: firma dostane každou
+ * větu, jak hranici dosáhne. Každý krok má vlastní režim, ať se řádky téhož dne nesčítají v testu.
+ */
+function spendNoticeSteps(Company $company, int $soft = 10_000, int $nearHard = 24_000, int $hard = 30_000): void
+{
+    foreach (['customer' => $soft, 'tradesman' => $nearHard - $soft, 'watcher' => $hard - $nearHard] as $mode => $step) {
+        spendNoticeCrowns($company, '2026-11-20', $step, $mode);
+        spendNoticeWatch($company);
+    }
+}
+
 /** @return list<string> */
 function spendNoticesOf(string ...$thresholds): array
 {
@@ -116,7 +132,7 @@ it('registr má tři hranice a útrata je dosáhne od nejnižší částky, vče
         ->and($thresholds->reachedBy(9_999))->toBe([]);
 });
 
-it('oznámí firmě každou dosaženou hranici podle útraty za měsíc', function (int $crownsTimesHundred, array $thresholds, CompanyMode $mode) {
+it('oznámí firmě jen nejvyšší dosaženou hranici podle útraty za měsíc', function (int $crownsTimesHundred, array $thresholds, CompanyMode $mode) {
     CompanySpends::rate('2026-10-01', 20_000);
     spendNoticeCrowns($this->company, '2026-11-20', $crownsTimesHundred);
 
@@ -129,10 +145,18 @@ it('oznámí firmě každou dosaženou hranici podle útraty za měsíc', functi
     '99,99 Kč' => [9_999, [], CompanyMode::Trial],
     'přesně 100 Kč' => [10_000, ['soft_cap'], CompanyMode::Trial],
     '239,99 Kč' => [23_999, ['soft_cap'], CompanyMode::Trial],
-    'přesně 240 Kč' => [24_000, ['soft_cap', 'near_hard_cap'], CompanyMode::Trial],
-    '299,99 Kč' => [29_999, ['soft_cap', 'near_hard_cap'], CompanyMode::Trial],
-    'přesně 300 Kč' => [30_000, ['soft_cap', 'near_hard_cap', 'hard_cap'], CompanyMode::Reduced],
+    'přesně 240 Kč' => [24_000, ['near_hard_cap'], CompanyMode::Trial],
+    '299,99 Kč' => [29_999, ['near_hard_cap'], CompanyMode::Trial],
+    'přesně 300 Kč' => [30_000, ['hard_cap'], CompanyMode::Reduced],
 ]);
+
+it('útrata, která roste přes hranice postupně, dostane každou větu, jak hranici dosáhne', function () {
+    CompanySpends::rate('2026-10-01', 20_000);
+
+    spendNoticeSteps($this->company);
+
+    expect(spendNoticeTexts($this->company, $this->owner->id))->toBe(spendNoticesOf('soft_cap', 'near_hard_cap', 'hard_cap'));
+});
 
 it('sečte útratu celého měsíce firmy, minulý měsíc se nepočítá', function () {
     CompanySpends::rate('2026-10-01', 20_000);
@@ -148,9 +172,8 @@ it('sečte útratu celého měsíce firmy, minulý měsíc se nepočítá', func
 it('věty oznámení podle oslovení řemeslníka', function (TradesmanAddress $address, AssistantGender $gender) {
     FixedPersonas::use(new AssistantPersona('Bára', $gender, $address));
     CompanySpends::rate('2026-10-01', 20_000);
-    spendNoticeCrowns($this->company, '2026-11-20', 30_000);
 
-    spendNoticeWatch($this->company);
+    spendNoticeSteps($this->company);
 
     expect(spendNoticeTexts($this->company, $this->owner->id))->toBe(array_column(SPEND_NOTICES, $address->value));
 })->with([
@@ -162,22 +185,21 @@ it('věty oznámení podle oslovení řemeslníka', function (TradesmanAddress $
 it('procenta ve větách berou hranice z konfigurace stropů, ne natvrdo', function () {
     config(['ai.spending_caps.soft_crowns' => 100, 'ai.spending_caps.hard_crowns' => 500]);
     CompanySpends::rate('2026-10-01', 20_000);
-    spendNoticeCrowns($this->company, '2026-11-20', 40_000);
 
-    spendNoticeWatch($this->company);
+    spendNoticeSteps($this->company, 10_000, 40_000, 50_000);
 
     expect(spendNoticeTexts($this->company, $this->owner->id))->toBe([
         str_replace('33 %', '20 %', SPEND_NOTICES['soft_cap']['informal']),
         SPEND_NOTICES['near_hard_cap']['informal'],
+        SPEND_NOTICES['hard_cap']['informal'],
     ]);
 });
 
 it('každé oznámení nejvýš jednou za měsíc a hranici, v dalším měsíci znovu', function () {
     CompanySpends::rate('2026-10-01', 20_000);
-    spendNoticeCrowns($this->company, '2026-11-20', 30_000);
 
-    spendNoticeWatch($this->company);
-    spendNoticeCrowns($this->company, '2026-11-20', 5_000, 'tradesman');
+    spendNoticeSteps($this->company);
+    spendNoticeCrowns($this->company, '2026-11-20', 5_000, 'unattributed');
     spendNoticeWatch($this->company);
     spendNoticeWatch($this->company);
 
@@ -218,10 +240,23 @@ it('tvrdý strop přepne firmu do úsporného režimu s důvodem hard_cap a prov
     expect(spendNoticeMode($this->company))->toBe([CompanyMode::Reduced, 'hard_cap', CompanyMode::Trial])
         ->and(CompanyActions::events($this->company, 'company.reduced_mode_switched'))->toHaveCount(1)
         ->and(spendNoticeHardAlarms($alarms))->toHaveCount(1)
-        ->and($alarms[0][1])->toBe(['company_id' => $this->company->id, 'month' => '2026-11-01', 'hellers' => 31_000]);
+        ->and($alarms[0][1])->toBe(['company_id' => $this->company->id, 'month' => '2026-11-01', 'hellers' => 31_000, 'mode_reason' => 'hard_cap']);
 });
 
-it('firma v úsporném režimu z jiného důvodu v něm zůstane a oznámení tvrdého stropu nedostane, alarm ano', function () {
+it('člen, který přibude po tvrdém stropu, dostane jen větu tvrdého stropu', function () {
+    CompanySpends::rate('2026-10-01', 20_000);
+    spendNoticeSteps($this->company);
+    $newcomer = Companies::user();
+    Companies::addMember($this->company, $newcomer, 'member');
+    spendNoticeCrowns($this->company, '2026-11-20', 1_000, 'unattributed');
+
+    spendNoticeWatch($this->company);
+
+    expect(spendNoticeTexts($this->company, $newcomer->id))->toBe(spendNoticesOf('hard_cap'))
+        ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe(spendNoticesOf('soft_cap', 'near_hard_cap', 'hard_cap'));
+});
+
+it('firma v úsporném režimu z jiného důvodu v něm zůstane a žádnou větu nedostane, alarm s jejím důvodem ano', function () {
     CompanySpends::rate('2026-10-01', 20_000);
     app(Actions::class)->run(Actor::system($this->company->id), SwitchReducedMode::enter(TrialEndReason::NAME));
     $alarms = CompanySpends::captureAlarms();
@@ -230,8 +265,64 @@ it('firma v úsporném režimu z jiného důvodu v něm zůstane a oznámení tv
     spendNoticeWatch($this->company);
 
     expect(spendNoticeMode($this->company))->toBe([CompanyMode::Reduced, 'trial_end', CompanyMode::Trial])
-        ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe(spendNoticesOf('soft_cap', 'near_hard_cap'))
-        ->and(spendNoticeHardAlarms($alarms))->toHaveCount(1);
+        ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe([])
+        ->and(spendNoticeHardAlarms($alarms))->toHaveCount(1)
+        ->and($alarms[0][1]['mode_reason'])->toBe('trial_end');
+});
+
+it('přepínač vázaný na měsíc útraty firmu v dalším měsíci nepřepne', function () {
+    // 1. 12. 00:00:01 v Praze: měsíc firmy je už prosinec.
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 00:00:01', 'Europe/Prague'));
+    $actions = app(Actions::class);
+
+    $late = $actions->run(Actor::system($this->company->id), SwitchReducedMode::enter(HardCapReason::NAME, LocalDate::fromString('2026-11-01')));
+
+    expect($late->data['switched'])->toBeFalse()
+        ->and(spendNoticeMode($this->company))->toBe([CompanyMode::Trial, null, null]);
+
+    $current = $actions->run(Actor::system($this->company->id), SwitchReducedMode::enter(HardCapReason::NAME, LocalDate::fromString('2026-12-01')));
+
+    expect($current->data['switched'])->toBeTrue()
+        ->and(spendNoticeMode($this->company))->toBe([CompanyMode::Reduced, 'hard_cap', CompanyMode::Trial]);
+});
+
+it('hlídání, které doběhne až po přelomu měsíce, firmu nepřepne ani jí nic neoznámí', function () {
+    CompanySpends::rate('2026-10-01', 20_000);
+    // Nejnižší hranice posune čas přes půlnoc konce měsíce mezi výpočtem útraty a přepnutím.
+    $turn = new readonly class(fn () => $this->travelTo(CarbonImmutable::parse('2026-12-01 00:00:01', 'Europe/Prague'))) implements SpendThreshold
+    {
+        public function __construct(private Closure $travel) {}
+
+        public function name(): string
+        {
+            return 'month_turn';
+        }
+
+        public function hellers(): int
+        {
+            return 1;
+        }
+
+        public function reached(string $companyId, LocalDate $month, int $hellers): void
+        {
+            ($this->travel)();
+        }
+
+        public function notice(AssistantPersona $persona): string
+        {
+            return 'Přelom měsíce.';
+        }
+    };
+    app()->instance('test.month_turn', $turn);
+    app()->tag(['test.month_turn'], SpendingCapServiceProvider::THRESHOLDS);
+    app()->forgetInstance(SpendThresholds::class);
+    $this->travelTo(CarbonImmutable::parse('2026-11-30 23:59:59', 'Europe/Prague'));
+    spendNoticeCrowns($this->company, '2026-11-30', 30_000);
+
+    spendNoticeWatch($this->company);
+
+    expect(spendNoticeMode($this->company))->toBe([CompanyMode::Trial, null, null])
+        ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe([]);
 });
 
 it('bez kurzu ČNB je útrata neznámá: nic neoznámí ani nepřepne a nevyhodí', function () {

@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Domain\Company\SpendingCaps;
+namespace App\Domain\SpendingCap\Thresholds;
 
-use App\Domain\Company\CompanyServiceProvider;
+use App\Domain\SpendingCap\SpendingCapServiceProvider;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Registr hranic útraty firmy (pod {@see CompanyServiceProvider::SPEND_THRESHOLDS}).
+ * Registr hranic útraty firmy (pod {@see SpendingCapServiceProvider::THRESHOLDS}).
  *
  * @extends NamedRegistry<SpendThreshold>
  */

@@ -23,20 +23,23 @@ final class SpendAlarms
     private const int HARD_CAP_ALARM_SECONDS = 32 * 24 * 3600;
 
     /**
-     * Útrata firmy za měsíc dosáhla tvrdého stropu (#1120): firma přechází do úsporného režimu. Pro
-     * firmu a měsíc nejvýš jednou; když nejde ani cache, alarm odejde vždy.
+     * Útrata firmy za měsíc dosáhla tvrdého stropu (#1120). Alarm říká, v jakém úsporném režimu firma
+     * po přepnutí je: firma v úsporném režimu z jiného důvodu (konec zkušebního období) v něm zůstane.
+     * Pro firmu a měsíc nejvýš jednou; když nejde ani cache, alarm odejde vždy.
      *
      * @param  string  $month  první den měsíce firmy (`Y-m-d`)
+     * @param  string|null  $modeReason  důvod úsporného režimu firmy po přepnutí (`null` = není v něm)
      */
-    public static function hardCapReached(string $companyId, string $month, int $hellers): void
+    public static function hardCapReached(string $companyId, string $month, int $hellers, ?string $modeReason): void
     {
         if (! self::once("spend-hard-cap-alarm:{$companyId}:{$month}", self::HARD_CAP_ALARM_SECONDS)) {
             return;
         }
-        SafeLog::critical('Firma dosáhla tvrdého stropu útraty za model a přechází do úsporného režimu.', [
+        SafeLog::critical(sprintf('Firma dosáhla tvrdého stropu útraty za model; úsporný režim: %s.', $modeReason ?? 'žádný'), [
             'company_id' => $companyId,
             'month' => $month,
             'hellers' => $hellers,
+            'mode_reason' => $modeReason,
         ]);
     }
 

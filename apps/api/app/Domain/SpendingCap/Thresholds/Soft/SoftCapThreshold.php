@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Domain\Company\SpendingCaps\Thresholds\Soft;
+namespace App\Domain\SpendingCap\Thresholds\Soft;
 
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Company\SpendingCaps\SpendThreshold;
-use App\Domain\Company\SpendingCaps\Thresholds\Hard\HardCapThreshold;
+use App\Domain\SpendingCap\Thresholds\Hard\HardCapThreshold;
+use App\Domain\SpendingCap\Thresholds\SpendThreshold;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Config;
 
@@ -28,10 +28,7 @@ final readonly class SoftCapThreshold implements SpendThreshold
         return Config::integer('ai.spending_caps.soft_crowns') * 100;
     }
 
-    public function reached(string $companyId, LocalDate $month, int $hellers): bool
-    {
-        return true;
-    }
+    public function reached(string $companyId, LocalDate $month, int $hellers): void {}
 
     public function notice(AssistantPersona $persona): string
     {

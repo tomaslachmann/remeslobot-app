@@ -14,9 +14,10 @@ final class SpendCapAlarms
      * Firma dosáhla tvrdého stropu útraty za měsíc; pro firmu a měsíc nejvýš jeden alarm.
      *
      * @param  string  $month  první den měsíce firmy (`Y-m-d`)
+     * @param  string|null  $modeReason  důvod úsporného režimu, ve kterém firma po přepnutí je (`null` = není v něm)
      */
-    public static function hardCapReached(string $companyId, string $month, int $hellers): void
+    public static function hardCapReached(string $companyId, string $month, int $hellers, ?string $modeReason): void
     {
-        SpendAlarms::hardCapReached($companyId, $month, $hellers);
+        SpendAlarms::hardCapReached($companyId, $month, $hellers, $modeReason);
     }
 }

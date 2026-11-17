@@ -7,8 +7,8 @@ use App\Domain\Ai\Spending\MonthlySpend;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
-use App\Domain\Company\SpendingCaps\Thresholds\Hard\HardCapThreshold;
-use App\Domain\Company\SpendingCaps\Thresholds\Soft\SoftCapThreshold;
+use App\Domain\SpendingCap\Thresholds\Hard\HardCapThreshold;
+use App\Domain\SpendingCap\Thresholds\Soft\SoftCapThreshold;
 
 /**
  * Stav stropu útraty firmy z její útraty za kalendářní měsíc v jejím pásmu ({@see MonthlySpend})

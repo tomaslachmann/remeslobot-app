@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Domain\Company\SpendingCaps\Thresholds\NearHard;
+namespace App\Domain\SpendingCap\Thresholds\NearHard;
 
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Company\SpendingCaps\SpendThreshold;
-use App\Domain\Company\SpendingCaps\Thresholds\Hard\HardCapThreshold;
+use App\Domain\SpendingCap\Thresholds\Hard\HardCapThreshold;
+use App\Domain\SpendingCap\Thresholds\SpendThreshold;
 use App\Support\Time\LocalDate;
 
 /**
@@ -29,10 +29,7 @@ final readonly class NearHardCapThreshold implements SpendThreshold
         return intdiv($this->hard->hellers() * self::PERCENT, 100);
     }
 
-    public function reached(string $companyId, LocalDate $month, int $hellers): bool
-    {
-        return true;
-    }
+    public function reached(string $companyId, LocalDate $month, int $hellers): void {}
 
     public function notice(AssistantPersona $persona): string
     {

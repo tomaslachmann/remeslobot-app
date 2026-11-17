@@ -4,7 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Dictation\Dictations;
-use App\Domain\PriceList\PriceListItemOrigin;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +17,7 @@ use Tests\Support\Companies;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationCorrections;
 use Tests\Support\Dictation\DictationReplies;
+use Tests\Support\Dictation\ItemDictations;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -238,29 +238,30 @@ describe('položka ceníku', function () {
         $this->itemId = PriceList::confirmedItem($this->companyModel);
     });
 
-    it('po odpovědi bez dalších otázek vznikne z doplněného bloku návrh „Změň ceník“', function () {
+    it('odpověď s cenou za jednotku jinou než ceník je otázka „Kterou cenu?“; po „změnit ceník“ vznikne návrh „Změň ceník“', function () {
         $finished = pricedItem($this, 'per_line');
         expect($finished->json('questions.0'))->toMatchArray(['slots' => ['rows[r1].price'], 'question' => 'Kolik to dělá za jednotku?', 'options' => []])
             ->and($finished->json('proposal_ids'))->toBe([]);
 
-        $answered = answerFirst($this, $finished, 'rows[r1].price', ['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit'])->assertOk();
+        $priced = answerFirst($this, $finished, 'rows[r1].price', ['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit'])->assertOk();
+        expect(array_column($priced->json('questions'), 'question'))->toBe(['Pokládka vinylu: v ceníku 350 Kč za m², v diktátu 380 Kč. Kterou cenu?'])
+            ->and($priced->json('proposal_ids'))->toBe([]);
+
+        $answered = ItemDictations::choose($this, $this->token, $this->company, $priced, 2)->assertOk();
         $proposal = Proposals::load($this->companyModel, (string) $answered->json('proposal_ids.0'));
 
         expect($answered->json('questions'))->toBe([])
-            ->and($proposal->payload)->toEqual(['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => [
-                'type' => 'change_price_list_item_price',
-                'input' => ['item_id' => $this->itemId, 'expected_version' => 2, 'unit_price' => 38000, 'origin' => PriceListItemOrigin::Dictation->value],
-            ]]);
+            ->and($proposal->payload)->toEqual(['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => ItemDictations::change($this->itemId, 38000)]);
     });
 
     it('odpověď, opakovaná odpověď a opakovaný konec dají jeden návrh a pokaždé tytéž proposal_ids', function () {
-        $finished = pricedItem($this, 'per_line');
-        $id = (string) $finished->json('id');
+        $priced = answerFirst($this, pricedItem($this, 'per_line'), 'rows[r1].price', ['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit'])->assertOk();
+        $id = (string) $priced->json('id');
         $key = IdempotencyKey::header();
-        $price = ['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit'];
+        $change = $priced->json('questions.0.options.2');
 
-        $answered = answerFirst($this, $finished, 'rows[r1].price', $price, $key)->assertOk();
-        $repeated = answerFirst($this, $finished, 'rows[r1].price', $price, $key)->assertOk();
+        $answered = answerFirst($this, $priced, 'rows[r1].price', $change, $key)->assertOk();
+        $repeated = answerFirst($this, $priced, 'rows[r1].price', $change, $key)->assertOk();
         $refinished = DictationApi::finish($this, $this->token, $this->company, $id)->assertOk();
         $raised = CompanyContext::run($this->company, fn () => DB::table('proposals')->where('idempotency_key', 'like', "dictation:{$id}:proposal:%")->pluck('id')->all());
 

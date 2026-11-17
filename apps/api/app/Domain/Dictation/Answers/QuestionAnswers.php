@@ -11,6 +11,7 @@ use App\Domain\Dictation\Answers\Slot\SlotAnswer;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Corrections\OpenCorrections;
 use App\Domain\Dictation\Dictation;
+use App\Domain\Dictation\Questions\BlockCheck;
 use App\Domain\Dictation\Questions\FinalQuestions;
 use LogicException;
 
@@ -18,8 +19,8 @@ use LogicException;
  * Odpověď řemeslníka na otázku po domluvení (návrh §3.3–3.4; #1149). Otázku najde mezi otázkami
  * diktátu podle `slots` a `correction`, jak je vrátil stav diktátu. Odpověď převede modul druhu
  * otázky ({@see QuestionAnswer}); oprava, které se slot mezitím změnil, o něj přijde
- * ({@see OpenCorrections::after()}) a otázky se složí znovu ze stavu po odpovědi
- * ({@see FinalQuestions}). Jazyku nerozumí: odpověď je volba z nabídky nebo strukturovaná hodnota.
+ * ({@see OpenCorrections::after()}), blok projde kontrolou proti datům firmy ({@see BlockCheck})
+ * a otázky se složí znovu ze stavu po odpovědi ({@see FinalQuestions}). Jazyku nerozumí: odpověď je volba z nabídky nebo strukturovaná hodnota.
  *
  * @phpstan-import-type Question from QuestionAnswer
  */
@@ -28,7 +29,7 @@ final readonly class QuestionAnswers
     /** @var list<QuestionAnswer> */
     private array $answers;
 
-    public function __construct(private SentenceKinds $kinds, private FinalQuestions $questions, SlotAnswer $slot, CorrectionAnswer $correction)
+    public function __construct(private SentenceKinds $kinds, private FinalQuestions $questions, private BlockCheck $check, SlotAnswer $slot, CorrectionAnswer $correction)
     {
         $this->answers = [$slot, $correction];
     }
@@ -50,6 +51,7 @@ final readonly class QuestionAnswers
         $module = array_find($this->answers, fn (QuestionAnswer $answer) => $answer->answers($question)) ?? throw new LogicException('Otázka bez modulu odpovědi.');
         [$block, $corrections] = $module->apply($question, $slot, $value, $before, $dictation->openCorrections(), $kind, $context);
         $corrections = OpenCorrections::after($corrections, [], $before, $block);
+        $block = $this->check->of($block);
 
         return [$block, $corrections, $this->questions->of($dictation->company_id, $block, $corrections)];
     }

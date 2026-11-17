@@ -21,6 +21,7 @@ use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Corrections\OpenCorrections;
 use App\Domain\Dictation\Passes\DictationPasses;
 use App\Domain\Dictation\Preview\Totals;
+use App\Domain\Dictation\Questions\BlockCheck;
 use App\Domain\Dictation\Questions\FinalQuestions;
 use App\Domain\Dictation\Records\SegmentRecord;
 use App\Domain\Dictation\Records\WindowRecord;
@@ -59,6 +60,7 @@ final readonly class Dictations
         private DictationLimits $limits,
         private BlockApproval $approval,
         private Totals $totals,
+        private BlockCheck $check,
     ) {}
 
     /**
@@ -134,8 +136,8 @@ final readonly class Dictations
     }
 
     /**
-     * Řemeslník domluvil (nebo gateway diktát ukončila): finální průchod přes celý diktát, otázky
-     * po domluvení, konec a návrhy ke schválení z hotového bloku. Diktát, který už skončil (i souběžným
+     * Řemeslník domluvil (nebo gateway diktát ukončila): finální průchod přes celý diktát, kontrola
+     * bloku proti datům firmy ({@see BlockCheck}), otázky po domluvení, konec a návrhy ke schválení z hotového bloku. Diktát, který už skončil (i souběžným
      * koncem), vrátí, jak skončil, a návrhy, které po pádu požadavku nevznikly, založí.
      * Tah diktátu, který po pádu požadavku zůstal běžet, ukončí.
      *
@@ -168,6 +170,7 @@ final readonly class Dictations
                 $corrections = OpenCorrections::after($corrections, $pass->raised, $block, $pass->block);
                 [$block, $remainder] = [$pass->block, $pass->remainder === '' ? null : $pass->remainder];
             }
+            $block = CompanyContext::run($companyId, fn () => $this->check->of($block));
             $questions = $this->questions->of($companyId, $block, $corrections);
             $this->run($actor, new FinishDictation($dictationId, $dictation->last_seq, count($segments), $block->toArray(), self::arrays($corrections), $questions, $remainder));
             $this->approval->raise($companyId, $dictationId);

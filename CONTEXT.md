@@ -888,6 +888,11 @@ Jak se na slot ptá parťák řemeslníka („komu“, „k čemu“, „množst
 _Kód_: SentenceSlots::label, SlotNames
 _Avoid_: popisek, label
 
+**Řečená cena**:
+Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje.
+_Kód_: SaidPriceCheck, PriceOrigin, CheckedSentence
+_Avoid_: jednorázová sleva, přepsaná cena
+
 **Náhled částek**:
 Částky bloku faktury během diktátu, jen pro představu: nezavazuje, závazek vzniká až vystavením dokladu. Počítá se jako bankovní převod v základu ceny firmy. Řádek, jehož částku nejde spočítat (chybí množství, cena je nejasná, položka není v potvrzeném ceníku…), v součtu chybí a náhled je neúplný. Má ho jen druh věty, jehož řádky jsou doklad.
 _Kód_: TotalsPreview, `Totals::preview`, PricedSentence

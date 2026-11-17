@@ -4,11 +4,14 @@ namespace App\Domain\Crystallization\Sentences\Item;
 
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rules\Price\PriceNotPerUnitRule;
+use App\Domain\Crystallization\Rules\Price\SaidPriceCheck;
 use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\CheckedSentence;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\Shared\RuledSentence;
 use App\Domain\Crystallization\Sentences\Shared\SharedSlots;
 use App\Domain\Crystallization\Slots\SlotValue;
+use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\PriceList\PriceListItem;
@@ -24,16 +27,18 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
  * rozhodnutí manažera (PR #454), které ještě potvrdí zakladatel. Kdyby šlo o řádek dokladu,
  * vrátí se jen tento modul; jinde na něm nic nezávisí.
  *
- * Návrh je zatím jen nová cena existující položky: každý řádek se změnou ceny je vlastní návrh
- * „Změň ceník“ (#107), podepsaný souhlasem.
+ * Řečená cena, která se od ceníku liší, je po domluvení otázka „Kterou cenu?“ ({@see SaidPriceCheck},
+ * návrh §3.4). Návrh je zatím jen nová cena existující položky: každý řádek, u kterého řemeslník
+ * zvolil „změnit ceník“, je vlastní návrh „Změň ceník“ (#107), podepsaný souhlasem. Rozdíl ceny
+ * sám návrh nezaloží (#1162).
  * TODO(#524): volná položka (nepotvrzená položka a „Uložit do ceníku?“, výchozí sazba firmy);
  * do té doby řádek s volnou položkou návrh nemá.
  */
-final readonly class ItemSentence extends RuledSentence
+final readonly class ItemSentence extends RuledSentence implements CheckedSentence
 {
     public const string NAME = 'item';
 
-    public function __construct(private ValueKinds $values) {}
+    public function __construct(private ValueKinds $values, private SaidPriceCheck $saidPrices) {}
 
     public function name(): string
     {
@@ -45,10 +50,16 @@ final readonly class ItemSentence extends RuledSentence
         return new SentenceSlots([], SharedSlots::PRICED_ROW, SharedSlots::PRICED_ROW_LABELS);
     }
 
+    public function checked(Block $block): Block
+    {
+        return $this->saidPrices->checked($block);
+    }
+
     /**
-     * Každý řádek s potvrzenou položkou z ceníku a řečenou cenou za jednotku, která se od ceníku
-     * liší, je návrh „Změň ceník“ na verzi položky, kterou řemeslník viděl. Jiná řečená jednotka
-     * je jiná položka ({@see PriceListItem::matchesUnit()}), změna ceny to není.
+     * Každý řádek s potvrzenou položkou z ceníku a cenou za jednotku, u které řemeslník zvolil
+     * „změnit ceník“ ({@see PriceOrigin::PriceListChange}) a která se od ceníku liší, je návrh
+     * „Změň ceník“ na verzi položky, kterou řemeslník viděl. Jiná řečená jednotka je jiná položka
+     * ({@see PriceListItem::matchesUnit()}), změna ceny to není.
      */
     public function proposals(Block $block): array
     {
@@ -62,7 +73,8 @@ final readonly class ItemSentence extends RuledSentence
     private function priceChange(array $line): ?BlockProposal
     {
         $itemId = $line['item'] === null ? null : $this->values->reference(new SlotValue($line['item']))?->id;
-        $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
+        $change = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT && PriceOrigin::of($line['price']) === PriceOrigin::PriceListChange;
+        $amount = $change ? $line['price']['amount'] ?? null : null;
         $item = $itemId === null ? null : PriceListItem::confirmed()->find($itemId);
         $unit = $line['unit']['value'] ?? null;
 

@@ -23,6 +23,12 @@ final class DictationCorrections
 
     public const array LATER_TIME = ['kind' => 'time', 'day' => '2027-03-10', 'time' => '15:00'];
 
+    /**
+     * Změna druhu termínu na zaměření, jak ji model dá z „zaměření u Nováka“. Bez druhu by se hotový
+     * termín ptal „Zaměření, nebo práce?“ (#1147) a otázky oprav by nebyly samy.
+     */
+    public const array SURVEY = ['slot' => 'kind', 'value' => ['kind' => 'appointment_kind', 'value' => 'survey']];
+
     /** Segmenty diktátu, ve kterém `who` ztuhne po druhém okně a oprava přijde ve třetím. */
     private const array FROZEN_TEXTS = ['zaměření u Nováka', 'koupelna', 'ne, u Dvořáka'];
 
@@ -52,7 +58,7 @@ final class DictationCorrections
     {
         FakeModel::swap([
             DictationReplies::router('appointment', self::NOVAK),
-            DictationReplies::appointment(),
+            DictationReplies::appointment(self::surveyed([])),
             DictationReplies::appointment($third),
             DictationReplies::appointment($final),
         ]);
@@ -68,7 +74,7 @@ final class DictationCorrections
     public static function ambiguous(bool $proposal = false): Reply
     {
         return DictationReplies::appointment([
-            'changes' => $proposal ? [['slot' => 'who', 'value' => self::DVORAK]] : [],
+            'changes' => [self::SURVEY, ...($proposal ? [['slot' => 'who', 'value' => self::DVORAK]] : [])],
             'corrections' => [self::at(['who', 'about'], segment: 's2')],
         ]);
     }
@@ -104,13 +110,24 @@ final class DictationCorrections
      */
     public static function dictation(TestCase $test, array $second, array $third, array $texts, array $final = []): TestResponse
     {
-        FakeModel::swap([DictationReplies::router('appointment', self::NOVAK), DictationReplies::appointment($second), DictationReplies::appointment($third), DictationReplies::appointment($final)]);
+        FakeModel::swap([DictationReplies::router('appointment', self::NOVAK), DictationReplies::appointment(self::surveyed($second)), DictationReplies::appointment($third), DictationReplies::appointment($final)]);
         $id = DictationApi::started($test, $test->token, $test->company);
         foreach ([1, 2, 3] as $seq) {
             DictationApi::window($test, $test->token, $test->company, $id, $seq, array_slice($texts, 0, $seq))->assertJsonPath('outcome', 'processed');
         }
 
         return DictationApi::finish($test, $test->token, $test->company, $id)->assertOk();
+    }
+
+    /**
+     * Odpověď modelu `$output` doplněná o změnu druhu na zaměření ({@see self::SURVEY}).
+     *
+     * @param  array<string, mixed>  $output
+     * @return array<string, mixed>
+     */
+    private static function surveyed(array $output): array
+    {
+        return [...$output, 'changes' => [self::SURVEY, ...($output['changes'] ?? [])]];
     }
 
     /**

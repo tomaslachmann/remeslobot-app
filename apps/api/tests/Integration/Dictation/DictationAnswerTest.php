@@ -1,8 +1,12 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Dictation\Dictations;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -27,7 +31,7 @@ use Tests\Support\Proposals;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    ['token' => $this->token, 'company' => $this->company] = CompanyDetailsApi::owner($this);
+    ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
 });
 
 /** Hodnota času termínu 10. 3. 2027. */
@@ -149,6 +153,19 @@ it('oprava, které odpověď na jinou opravu změnila slot, o něj přijde a bez
         ->and(DictationCorrections::stored($this->company))->toBe([]);
 });
 
+it('dvě opravy se stejnými sloty v různých úsecích: odpověď zavře jen opravu své otázky', function () {
+    $finished = DictationCorrections::inTwoSegments($this);
+    [$first, $second] = $finished->json('questions');
+    expect([$first['slots'], $second['slots']])->toBe([['who', 'about'], ['who', 'about']])
+        ->and($first['correction'])->not->toEqual($second['correction']);
+
+    $answered = DictationApi::answer($this, $this->token, $this->company, (string) $finished->json('id'), $second, null)->assertOk();
+    $open = array_map(fn (array $correction) => ['segment_id' => $correction['segment_id'], 'from' => $correction['from'], 'to' => $correction['to']], DictationCorrections::stored($this->company));
+
+    expect($open)->toEqual([$first['correction']])
+        ->and(array_column($answered->json('questions'), 'correction'))->toEqual([$first['correction']]);
+});
+
 it('oprava: slot, ke kterému oprava hodnotu nenavrhla, ani slot mimo otázku odpověď nezmění', function () {
     $finished = correctedAppointment($this);
 
@@ -169,6 +186,10 @@ it('otázka bez možností bere hodnotu, která slot doplní, ale odkaz na člov
     $person = ['kind' => 'person', 'person_id' => (string) Str::uuid(), 'said' => 'Novák'];
 
     answerFirst($this, $finished, 'who', $person)->assertStatus(422)->assertJson(['code' => 'invalid_answer']);
+    // Prázdné `said` z HTTP ořízne TrimStrings na null a odmítne ho schéma; pravidla druhu hodnoty hlídá až doména.
+    expect(fn () => UserContext::run($this->user->id, fn () => app(Dictations::class)->answer(
+        Actor::tradesman($this->company, $this->user->id), (string) $finished->json('id'), ['who'], null, 'who', ['kind' => 'new_person', 'said' => '  '], (string) Str::uuid7(),
+    )))->toThrow(fn (Rejection $rejection) => expect($rejection->reasonCode)->toBe('invalid_answer'));
     $answered = answerFirst($this, $finished, 'who', DictationCorrections::DVORAK)->assertOk();
 
     expect(DictationCorrections::who($answered))->toMatchArray(['state' => 'locked', 'value' => DictationCorrections::DVORAK])

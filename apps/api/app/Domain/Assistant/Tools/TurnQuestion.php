@@ -2,11 +2,14 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -17,6 +20,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Push\SendPush;
+use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -26,6 +30,11 @@ use App\Support\Tenancy\CompanyContext;
  * Návrh nese klíč, tah a volání, takže obnovený tah druhou otázku nepoloží.
  * Kolik otázek tah položí, kód neomezuje (#345 Q1): každé volání je vlastní otázka.
  *
+ * Opakování téže otázky ale zastaví kód, ne model (#226): otázka se zněním ({@see QuestionContent::spokenQuestion()})
+ * nese klíč skupiny z otisku subjektu, druhu a přesného textu ({@see self::groupKey()}). Dokud otázka pod ním
+ * čeká, další stejná se odmítne a model dostane ID čekající otázky ({@see self::ALREADY_PENDING}); jiná otázka
+ * k témuž subjektu projde. Nástupce při nahrazení dostane klíč podle svého znění a subjektu předchůdce.
+ *
  * Co se ptá, určuje obsah z parametru (`kind` a pole modulu obsahu {@see QuestionContent}, který
  * ho ověří): nový druh otázky je nový modul obsahu, ne kopie tohoto kódu.
  */
@@ -33,6 +42,12 @@ final readonly class TurnQuestion
 {
     /** Text oznámení řemeslníkovi; místnost nese subjekt návrhu, poslední zprávu tahu `customer_input_id` (#856). */
     public const string CUSTOMER_BACK = 'Znovu píše zákazník.';
+
+    /** Pro model, když stejná otázka už čeká (#226); `%s` je ID čekající otázky. */
+    public const string ALREADY_PENDING = 'Stejná otázka už u řemeslníka čeká (id %s), znovu ji nepokládej: odpověď zatím nemáš.';
+
+    /** Rada k {@see self::ALREADY_PENDING} jen v režimu, který čekající otázky vidí a smí na ně odkázat. */
+    public const string WAITING_FOR_HINT = ' Když se zákazník jen ptá na stav, odkaž na ni přes ask_tradesman s waiting_for.';
 
     public function __construct(
         private Proposals $proposals,
@@ -42,6 +57,7 @@ final readonly class TurnQuestion
         private TurnJournal $journal,
         private PendingQuestions $pending,
         private TurnNotice $notice,
+        private TurnModes $modes,
     ) {}
 
     /**
@@ -55,7 +71,9 @@ final readonly class TurnQuestion
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
         if ($replaces === null) {
-            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key)), $asked, 'Otázku nešlo položit');
+            $groupKey = $this->groupKey($subject, $content);
+
+            return $this->outcome($run, $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key, groupKey: $groupKey)), $asked);
         }
 
         $predecessor = strtolower($replaces);
@@ -64,12 +82,47 @@ final readonly class TurnQuestion
         }
 
         $holder = CompanyContext::run($run->turn->companyId, fn () => $this->pending->holderOf($subject, $predecessor));
-        $result = $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key));
-        if ($result->rejectionCode('') === 'already_decided') {
-            return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
-        }
+        $groupKey = $this->groupKey($holder, $content);
 
-        return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
+        return $this->outcome($run, $this->proposals->supersede($run->actor(), $predecessor, $run->proposal($call, QuestionType::NAME, $holder, $content, $key, groupKey: $groupKey)), $asked);
+    }
+
+    /**
+     * Výsledek nástroje z položení otázky. Odmítnutí, na která model reaguje jinak než novou otázkou, mají
+     * vlastní text pro model; text v akci Proposals je pro člověka (#226).
+     */
+    private function outcome(ToolRun $run, Result $result, string $asked): ToolOutcome
+    {
+        return match ($result->rejectionCode('')) {
+            'already_decided' => ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.'),
+            RaiseProposal::ALREADY_PENDING => $this->alreadyPending($run, $result),
+            default => ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit'),
+        };
+    }
+
+    /** Odkaz `waiting_for` radí jen režimu, který čekající otázky vidí (stejná podmínka jako v `ask_tradesman`). */
+    private function alreadyPending(ToolRun $run, Result $result): ToolOutcome
+    {
+        $waiting = $result->data['pending_proposal_id'] ?? null;
+        $hint = $this->modes->of($run->turn->mode)->seesPendingQuestions() ? self::WAITING_FOR_HINT : '';
+
+        return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, is_string($waiting) ? $waiting : '?').$hint);
+    }
+
+    /**
+     * Klíč skupiny otázky (#226, rozhodnutí orchestrátora 17. 11. 2026): otisk subjektu, druhu návrhu a přesného
+     * znění. Obsah bez znění (termín, kolize) klíč nemá a pojistka ho nehlídá. Jazyk kód nečte (ADR 0041):
+     * stejnou otázku jinými slovy pozná jen model.
+     *
+     * @param  array<string, mixed>  $content
+     */
+    private function groupKey(SubjectRef $subject, array $content): ?string
+    {
+        $text = $this->contents->tryOf($content)?->spokenQuestion($content);
+
+        return $text === null ? null : 'question:'.hash('sha256', CanonicalJson::encode([
+            'type' => QuestionType::NAME, 'subject_type' => $subject->type, 'subject_id' => $subject->id, 'text' => $text,
+        ]));
     }
 
     /**

@@ -35,11 +35,12 @@ final readonly class ToolRun
     /**
      * Návrh z volání `$call` v tomto běhu: nese tah, volání a verzi agenta (návrh §1.4) a klíč
      * běhu, nebo `$key` odvozený z něj, takže obnovený tah druhý návrh nezaloží. Jediné místo,
-     * kde se návrh z volání nástroje skládá (otázka, schválení, zpráva o provedení).
+     * kde se návrh z volání nástroje skládá (otázka, schválení, zpráva o provedení). `$groupKey` je klíč
+     * pojistky proti opakování (#226), pod kterým smí čekat jen jeden návrh.
      *
      * @param  array<string, mixed>  $payload
      */
-    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null): RaiseProposal
+    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null, ?string $groupKey = null): RaiseProposal
     {
         return new RaiseProposal(
             type: $type,
@@ -50,6 +51,7 @@ final readonly class ToolRun
             turnId: $this->turn->id,
             toolCallId: $call->id,
             agentVersion: $this->turn->agentVersion,
+            groupKey: $groupKey,
         );
     }
 

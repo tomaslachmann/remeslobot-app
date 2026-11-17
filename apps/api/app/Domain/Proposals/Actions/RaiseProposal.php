@@ -29,12 +29,22 @@ use Carbon\CarbonImmutable;
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
  * volajícího podpis jen přidá, ubrat ho nemůže.
  *
+ * Pojistka proti opakování (#226): návrh s klíčem skupiny (`group_key`), pod kterým ve firmě už jiný
+ * návrh čeká ({@see ProposalStatus::open()}), odmítne s důvodem `already_pending` a ID čekajícího návrhu
+ * v datech (`pending_proposal_id`), ne výjimkou; co z toho řekne modelu, rozhodne volající z tahu. Klíč
+ * vyplní, kdo návrh zakládá (otázka z volání nástroje tahu, `TurnQuestion`); částečný unikátní index ho
+ * drží i při souběhu.
+ * Nástupce při nahrazení (#397) projde: předchůdce je v téže transakci už stažený.
+ *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
  * té jedné poznámky, vstupy ostatních návrhů zůstávají (#907).
  */
 final readonly class RaiseProposal implements Action, ForgettableRecordInput, Free
 {
+    /** Pod klíčem skupiny už jiný návrh čeká (#226). */
+    public const string ALREADY_PENDING = 'already_pending';
+
     /**
      * @param  array<string, mixed>  $payload
      */
@@ -75,6 +85,11 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         if ($this->requiresSignature && ! $type->signable()) {
             throw new Rejection('signature_not_applicable', "Návrh druhu {$this->type} se nepodepisuje.");
         }
+        $groupKey = $this->groupKey ?? $prior?->group_key;
+        $waiting = $groupKey === null ? null : Proposal::query()->where('group_key', $groupKey)->whereIn('status', ProposalStatus::open())->value('id');
+        if (is_string($waiting)) {
+            throw new Rejection(self::ALREADY_PENDING, 'Stejný návrh už čeká na odpověď.', ['pending_proposal_id' => $waiting]);
+        }
         // Podpis určuje obsah (příkaz s penězi); příznak volajícího ho jen přidá.
         $requiresSignature = $this->requiresSignature || $type->requiresSignature($payload);
 
@@ -102,7 +117,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'follow_up_at' => $dueAt,
             'reminded_at' => $prior->reminded_at ?? $remindedAt,
             'supersedes_id' => $prior?->id,
-            'group_key' => $this->groupKey ?? $prior?->group_key,
+            'group_key' => $groupKey,
             'idempotency_key' => $this->idempotencyKey,
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,

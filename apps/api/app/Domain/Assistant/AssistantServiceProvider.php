@@ -31,6 +31,7 @@ use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
 use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
 use App\Domain\Assistant\Fallbacks\OverDailyTurnCap\OverDailyTurnCapFallback;
+use App\Domain\Assistant\Fallbacks\OverReducedMode\OverReducedModeFallback;
 use App\Domain\Assistant\Fallbacks\ReducedMode\ReducedModeFallback;
 use App\Domain\Assistant\Fallbacks\ResumeLimit\ResumeLimitFallback;
 use App\Domain\Assistant\Fallbacks\RetriesExhausted\RetriesExhaustedFallback;
@@ -231,7 +232,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
-            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class,
+            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class,
         ], self::FALLBACKS);
         // Denní strop první: nad ním zákazník nedostane ani potvrzení příjmu (pojistka proti smyčce).
         $this->app->tag([DailyTurnCap::class, ReducedModeSkip::class], self::SKIPS);

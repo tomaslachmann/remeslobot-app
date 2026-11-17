@@ -3,9 +3,12 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
+use App\Domain\Assistant\Skips\TurnSkips;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
@@ -35,8 +38,9 @@ use Tests\Support\Users\NamedMembers;
 /*
  * Zákazník v úsporném režimu a nad tvrdým stropem útraty (#1121, CONTEXT: Úsporný režim, návrh §1.6) přes šev tahu
  * s fake modelem: tah `customer` model nezavolá, zákazník dostane jen potvrzení příjmu (text zakladatele 16. 11. 2026)
- * pod klíčem zálohy a řemeslník předání, takže zpráva zákazníka se neztratí. Pod tvrdým stropem a mimo úsporný režim
- * běží tah s modelem; tah řemeslníka se pojistky netýká. Kurz 20 Kč/USD: 50 000 mikro-USD = 1 Kč.
+ * pod klíčem zálohy, jednou za den firmy (zakladatel 17. 11. 2026), a řemeslník předání ke každému tahu, takže zpráva
+ * zákazníka se neztratí. Pod tvrdým stropem a mimo úsporný režim běží tah s modelem; tah řemeslníka se pojistky
+ * netýká. Kurz 20 Kč/USD: 50 000 mikro-USD = 1 Kč.
  */
 
 uses(CleanDatabase::class);
@@ -73,6 +77,16 @@ function receiptRun(Company $company): array
     return [$room, end($turns)];
 }
 
+/** Další zpráva zákazníka v místnosti `$room` a tah nad ní; vrátí tah, který proběhl. */
+function receiptAgain(Company $company, string $room, string $body): object
+{
+    Rooms::sms($company, RECEIPT_PHONE, $body);
+    Turns::run($company, $room);
+    $turns = Turns::all($company);
+
+    return end($turns);
+}
+
 /** @return list<array{template: string|null, key: string}> */
 function receiptSent(): array
 {
@@ -94,6 +108,52 @@ it('v úsporném režimu s jakýmkoli důvodem: model se nezavolá, zákazník j
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(RECEIPT_TEXT)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'reduced_mode', customerNotified: true)]);
 })->with([HardCapReason::NAME, TrialEndReason::NAME, PaymentFailedReason::NAME]);
+
+it('potvrzení jednou za den firmy: další tahy téhož dne bez modelu a bez zprávy, řemeslník předání ke každému', function () {
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));
+    $model = FakeModel::swap([]);
+
+    [$room, $first] = receiptRun($a);
+    $second = receiptAgain($a, $room, 'Haló?');
+    $third = receiptAgain($a, $room, 'Ještě jednou.');
+
+    expect($model->prompts())->toBe([])
+        ->and(receiptSent())->toBe([['template' => ReceiptConfirmationTemplate::NAME, 'key' => TurnKey::final($first->id)]])
+        ->and([$second->state, $third->state])->toBe(['done', 'done'])
+        ->and(Turns::handoffs($a))->toEqual([
+            Turns::handoff($first, 'reduced_mode', customerNotified: true),
+            Turns::handoff($second, 'over_reduced_mode', customerNotified: false),
+            Turns::handoff($third, 'over_reduced_mode', customerNotified: false),
+        ]);
+    // Vlastní potvrzení se nepočítá: první tah převzatý po pádu až po odeslání dopadne zase `reduced_mode`.
+    $resumed = CompanyContext::run($a->id, fn () => TurnRecord::query()->findOrFail($first->id)->turn());
+    expect(app(TurnSkips::class)->reason($resumed))->toBe(FallbackReason::ReducedMode);
+});
+
+it('potvrzení počítá den firmy v jejím pásmu, ne den UTC', function (string $receiptAt, FallbackReason $expected) {
+    $zone = 'Europe/Prague';
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 00:30', $zone));
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
+    FakeModel::swap([]);
+    [$room] = receiptRun($a);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('template', ReceiptConfirmationTemplate::NAME)
+        ->update(['created_at' => CarbonImmutable::parse($receiptAt, $zone)->format('Y-m-d H:i:s.uP')]);
+    $id = (string) Str::uuid7();
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+        'id' => $id, 'company_id' => $a->id, 'mode' => 'customer', 'subject_type' => 'room', 'subject_id' => $room, 'trigger' => 'message',
+        'last_input_id' => Rooms::sms($a, RECEIPT_PHONE, 'Haló?')->messageId, 'agent_version' => 'test-1', 'state' => 'done',
+        'created_at' => CarbonImmutable::now()->format('Y-m-d H:i:s.uP'),
+    ]);
+    $turn = CompanyContext::run($a->id, fn () => TurnRecord::query()->findOrFail($id)->turn());
+
+    expect(app(TurnSkips::class)->reason($turn))->toBe($expected);
+})->with([
+    // 00:30 v Praze je v UTC ještě 16. 11.
+    'potvrzení dnes v 00:00 firmy, v UTC včera' => ['2026-11-17 00:00', FallbackReason::OverReducedMode],
+    'potvrzení včera v 23:59:59 firmy' => ['2026-11-16 23:59:59', FallbackReason::ReducedMode],
+]);
 
 it('nad tvrdým stropem ještě bez přepnutí do úsporného režimu: model se nezavolá, zákazník jen potvrzení příjmu', function () {
     $a = Companies::create('Hájek instalatérství');

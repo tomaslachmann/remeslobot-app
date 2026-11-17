@@ -33,7 +33,7 @@ use App\Support\Tenancy\CompanyContext;
  * dostane (rozhodnutí manažera v review #1129).
  *
  * TODO(#1119): port stropu útraty ({@see SpendingCap}) čte i tah zákazníka a bude ho číst degradace nad měkkým
- * stropem; patří vedle `Ai\Spending\MonthlySpend`, ne do stráží podnětů Hlídače.
+ * stropem; patří do `App\Domain\SpendingCap` (vzniká v PR #1133), ne do stráží podnětů Hlídače.
  *
  * Týká se tahů `customer` a `phone`, které spustil zákazník. Navazující tah ({@see TurnSources::followingUp()})
  * nese slova řemeslníka k zákazníkovi a spustil ho řemeslník, proto ho pojistka pustí s modelem jako

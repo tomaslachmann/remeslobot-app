@@ -234,8 +234,8 @@ final class AssistantServiceProvider extends ServiceProvider
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
             DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class,
         ], self::FALLBACKS);
-        // Denní strop první: nad ním zákazník nedostane ani potvrzení příjmu (pojistka proti smyčce).
-        $this->app->tag([DailyTurnCap::class, ReducedModeSkip::class], self::SKIPS);
+        // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
+        $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class], self::SKIPS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);

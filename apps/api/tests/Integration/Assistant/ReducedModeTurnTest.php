@@ -17,12 +17,14 @@ use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -217,25 +219,73 @@ it('v režimu „mluvím jen já“ potvrzení příjmu odejde jako šablona př
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(RECEIPT_TEXT);
 });
 
-it('nad denním stropem tahů rozhoduje strop: zákazník šablonu předání, ne potvrzení příjmu', function () {
+it('nad denním stropem tahů rozhoduje úsporný režim: zákazník dostane jen jedno potvrzení dne, ne šablonu předání', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECEIPT_PHONE, 'Dobrý den, kape mi baterie.')->roomId;
     $answered = CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('room_id', $room)->value('id'));
     DB::connection(Connections::OWNER)->table('assistant_turns')->insert(array_map(fn () => [
         'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'mode' => 'customer', 'subject_type' => 'room', 'subject_id' => $room,
         'trigger' => 'message', 'last_input_id' => $answered, 'agent_version' => 'test-1', 'state' => 'done',
-    ], range(1, DailyTurnCap::PER_DAY)));
+    ], range(1, DailyTurnCap::PER_DAY - 1)));
     CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));
     $model = FakeModel::swap([]);
-    Rooms::sms($a, RECEIPT_PHONE, 'Haló?');
+
+    $fortieth = receiptAgain($a, $room, 'Haló?');
+    $overCap = receiptAgain($a, $room, 'Odpovězte!');
+
+    expect($model->prompts())->toBe([])
+        ->and(receiptSent())->toBe([['template' => ReceiptConfirmationTemplate::NAME, 'key' => TurnKey::final($fortieth->id)]])
+        ->and(Turns::handoffs($a))->toEqual([
+            Turns::handoff($fortieth, 'reduced_mode', customerNotified: true),
+            Turns::handoff($overCap, 'over_reduced_mode', customerNotified: false),
+        ]);
+});
+
+it('vrácené, stažené ani nedoručené potvrzení se nepočítá: další zpráva dne dostane potvrzení znovu', function (OutboundStatus $dropped) {
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));
+    $model = FakeModel::swap([]);
+    [$room, $first] = receiptRun($a);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('idempotency_key', TurnKey::final($first->id))->update(['status' => $dropped->value]);
+
+    $second = receiptAgain($a, $room, 'Haló?');
+
+    expect($model->prompts())->toBe([])
+        ->and(array_column(receiptSent(), 'key'))->toBe([TurnKey::final($first->id), TurnKey::final($second->id)])
+        ->and(Turns::handoffs($a)[1])->toEqual(Turns::handoff($second, 'reduced_mode', customerNotified: true));
+})->with(OutboundStatus::dropped());
+
+it('potvrzení v jiné místnosti se nepočítá: zákazník je místnost jako u denního stropu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));
+    $model = FakeModel::swap([]);
+    [, $other] = receiptRun($a);
+    $room = (string) Rooms::sms($a, '+420602111222', 'Dobrý den, nejde mi světlo.')->roomId;
 
     Turns::run($a, $room);
     $turns = Turns::all($a);
     $turn = end($turns);
 
     expect($model->prompts())->toBe([])
-        ->and(receiptSent())->toBe([['template' => HandoffTemplate::NAME, 'key' => TurnKey::final($turn->id)]])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'daily_turn_cap', customerNotified: true)]);
+        ->and(array_column(receiptSent(), 'key'))->toBe([TurnKey::final($other->id), TurnKey::final($turn->id)])
+        ->and(Turns::handoffs($a)[1])->toEqual(Turns::handoff($turn, 'reduced_mode', customerNotified: true));
+});
+
+it('hovor (tah phone) v úsporném režimu model nezavolá a zákazník dostane potvrzení příjmu', function () {
+    PhoneTestMode::register();
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(PaymentFailedReason::NAME));
+    $room = (string) Rooms::sms($a, RECEIPT_PHONE, 'Dobrý den, kape mi baterie.')->roomId;
+    $model = FakeModel::swap([]);
+
+    Turns::run($a, $room, AssistantMode::Phone);
+    $turns = Turns::all($a);
+    $turn = end($turns);
+
+    expect($model->prompts())->toBe([])
+        ->and($turn->mode)->toBe('phone')
+        ->and(receiptSent())->toBe([['template' => ReceiptConfirmationTemplate::NAME, 'key' => TurnKey::final($turn->id)]])
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'reduced_mode', customerNotified: true)]);
 });
 
 it('převzatý tah po pádu dopadne stejně: jedno potvrzení příjmu, model se nezavolá', function () {

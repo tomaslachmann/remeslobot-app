@@ -459,17 +459,17 @@ it('po stropu tahů zákazníka navazující tah s odpovědí řemeslníka model
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník si to projde a ozve se vám.']);
 });
 
-// Úsporný režim (#1121): navazující tah se slovy řemeslníka model nezavolá a zákazník od něj nic nedostane, ani potvrzení příjmu.
-it('v úsporném režimu navazující tah model nezavolá, zákazník nic a řemeslník ví, že se k zákazníkovi nic nedostalo', function () {
+// Úsporný režim (#1121, review #1132 S2): navazující tah se slovy řemeslníka spustil řemeslník, pojistka ho pustí
+// s modelem jako denní strop a jeho slova k zákazníkovi dojdou.
+it('v úsporném režimu navazující tah se slovy řemeslníka model zavolá a odpověď zákazníkovi odejde', function () {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room), FollowUpTurns::PLAIN);
     CompanyActions::run($company, SwitchReducedMode::enter(HardCapReason::NAME));
 
-    $model = FollowUpTurns::run(FollowUpTurns::job(), []);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník si to projde a ozve se vám.'), ReplyTurns::checkPasses()]);
 
-    expect($model->prompts())->toBe([])
-        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($company))->toHaveCount(2)
-        ->and(Turns::handoffs($company)[1]['payload'])->toMatchArray(['reason' => 'reduced_mode', 'customer_notified' => false]);
+    expect($model->prompts())->not->toBe([])
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník si to projde a ozve se vám.'])
+        ->and(Turns::handoffs($company))->toHaveCount(1);
 });

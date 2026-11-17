@@ -92,9 +92,9 @@ final readonly class CustomerDelivery
         $result = $this->send($actor, $turn, $template, TurnKey::final($turn->id), $replyTo);
 
         if ($result->ok()) {
-            Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);
+            Log::info('Zákazník dostal šablonu zálohy.', ['turn_id' => $turn->id, 'template' => $template]);
         } else {
-            Log::warning('Odchozí zprávy šablonu předání odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            Log::warning('Odchozí zprávy šablonu zálohy odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
     }
 

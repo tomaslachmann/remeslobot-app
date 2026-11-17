@@ -19,7 +19,7 @@ interface TurnFallback extends Named
     /** Skončí tah jako neúspěšný (`failed`), ne jako hotový? */
     public function failed(): bool;
 
-    /** Dostane zákazník od režimu zprávu (šablonu předání)? Bez vstupů není komu psát. */
+    /** Dostane zákazník od režimu zprávu (šablonu {@see customerTemplate()})? Bez vstupů není komu psát. */
     public function tellsCustomer(): bool;
 
     /**

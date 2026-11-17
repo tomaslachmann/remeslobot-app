@@ -99,7 +99,8 @@ final readonly class Inbox
      *
      * TODO(#16): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
      * má běžet až v jobu před tahem (zpráva uložená jako čekající na karanténu), jinak model může přetáhnout
-     * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka.
+     * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka a volá model i v úsporném
+     * režimu a nad tvrdým stropem útraty, kde tah zákazníka model už nevolá (#1121, `ReducedModeSkip`).
      *
      * @throws MessageRejected neznámý kanál (kontrola ho odmítla už dřív)
      */

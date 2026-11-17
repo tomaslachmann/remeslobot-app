@@ -2,7 +2,7 @@
 
 namespace App\Domain\SpendingCap\Degradations;
 
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Registry\Named;
 
 /**

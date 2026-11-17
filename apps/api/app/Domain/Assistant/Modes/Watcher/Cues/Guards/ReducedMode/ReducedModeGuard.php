@@ -7,11 +7,11 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use Carbon\CarbonImmutable;
 
 /**

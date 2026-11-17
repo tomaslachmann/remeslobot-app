@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap;
+namespace App\Domain\SpendingCap\Cap;
 
 enum SpendingCapState
 {

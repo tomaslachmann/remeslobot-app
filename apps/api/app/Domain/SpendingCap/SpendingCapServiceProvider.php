@@ -2,8 +2,11 @@
 
 namespace App\Domain\SpendingCap;
 
+use App\Domain\Ai\Spending\MonthlySpend;
 use App\Domain\Ai\Spending\SpendWatch;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
+use App\Domain\Company\ReducedMode\ReducedModeReasons;
+use App\Domain\SpendingCap\Cap\CompanySpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation;
 use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
 use App\Domain\SpendingCap\Degradations\Degradation;
@@ -35,6 +38,13 @@ final class SpendingCapServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(SpendingCap::class, fn (Application $app) => new CompanySpendingCap(
+            $app->make(MonthlySpend::class),
+            $app->make(ReducedModeReasons::class),
+            $app->make(SoftCapThreshold::class),
+            $app->make(HardCapThreshold::class),
+        ));
+
         $this->app->tag([LiveDictationDegradation::class, ChangeSentenceDegradation::class, ConversationSummaryDegradation::class, MemoryConsolidationDegradation::class], self::DEGRADATIONS);
         $this->app->singleton(Degradations::class, fn (Application $app) => new Degradations($app->tagged(self::DEGRADATIONS), $app->make(SpendingCap::class)));
 

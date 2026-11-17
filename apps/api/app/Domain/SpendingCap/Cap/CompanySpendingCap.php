@@ -1,19 +1,18 @@
 <?php
 
-namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap;
+namespace App\Domain\SpendingCap\Cap;
 
 use App\Domain\Ai\Spending\ExchangeRateMissing;
 use App\Domain\Ai\Spending\MonthlySpend;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
-use App\Domain\SpendingCap\Thresholds\Hard\HardCapThreshold;
-use App\Domain\SpendingCap\Thresholds\Soft\SoftCapThreshold;
+use App\Domain\SpendingCap\Thresholds\SpendThreshold;
 
 /**
  * Stav stropu útraty firmy z její útraty za kalendářní měsíc v jejím pásmu ({@see MonthlySpend})
  * a z úsporného režimu (#1118). Strop platí od své částky včetně; částky dávají hranice útraty
- * firmy ({@see SoftCapThreshold}, {@see HardCapThreshold}, `config/ai.php`, `spending_caps`).
+ * firmy (měkká a tvrdá hranice, {@see SpendThreshold}; skládá je SpendingCapServiceProvider, `config/ai.php`, `spending_caps`).
  *
  * Úsporný režim z útraty je `Hard` i s nulovou útratou nového měsíce, dokud se firma nevrátí.
  * V úsporném režimu z jiného důvodu útrata nad tvrdým stropem dá jen `Soft` (#662): tvrdý strop by
@@ -29,8 +28,8 @@ final readonly class CompanySpendingCap implements SpendingCap
     public function __construct(
         private MonthlySpend $spend,
         private ReducedModeReasons $reasons,
-        private SoftCapThreshold $soft,
-        private HardCapThreshold $hard,
+        private SpendThreshold $soft,
+        private SpendThreshold $hard,
     ) {}
 
     public function state(string $companyId): SpendingCapState

@@ -4,8 +4,6 @@ namespace App\Domain\Assistant\Skips\ReducedMode;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Skips\CustomerStarted\CustomerStartedTurns;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
@@ -16,6 +14,8 @@ use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -31,9 +31,6 @@ use App\Support\Tenancy\CompanyContext;
  * „U všech tří (Recommended)“). A platí i pro útratu nad tvrdým stropem, dokud ji přepínač ještě nepřevedl do
  * úsporného režimu ({@see SpendingCap}, `Hard`). Neznámá útrata (chybí kurz) je `Soft`, zákazník tedy odpověď
  * dostane (rozhodnutí manažera v review #1129).
- *
- * TODO(#1119): port stropu útraty ({@see SpendingCap}) čte i tah zákazníka a degradace nad měkkým stropem
- * (`App\Domain\SpendingCap\Degradations`); patří do `App\Domain\SpendingCap`, ne do stráží podnětů Hlídače.
  *
  * Týká se tahů `customer` a `phone`, které spustil zákazník ({@see CustomerStartedTurns}). Navazující tah ({@see TurnSources::followingUp()})
  * nese slova řemeslníka k zákazníkovi a spustil ho řemeslník, proto ho pojistka pustí s modelem jako

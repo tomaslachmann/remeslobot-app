@@ -7,28 +7,47 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use Illuminate\Support\Str;
 
 /**
  * Návrh „Změň ceník“ (#107): řečená cena se tiše nepřepisuje, změnu řemeslník potvrdí podpisem.
  * Vstup je položka, verze, na kterou se návrh ptal (položka změněná mezitím skončí konfliktem
  * verze), nová cena a původ. Návrh, který by nešel provést, nevznikne. Položka patří firmě, ne
- * subjektu návrhu, proto subjekt neřeší.
+ * subjektu návrhu, proto subjekt neřeší. Text karty skládá ze vstupu ({@see ComposesText}).
  *
- * TODO(#269): návrh zatím nikdo nezakládá; založí ho odpověď „změň ceník“ na otázku k řečené ceně.
+ * Návrh zakládá hotový blok položky ceníku z diktátu.
+ * TODO(#1149): založí ho i odpověď „změň ceník“ na otázku k řečené ceně.
  */
-final readonly class ChangePriceListItemPriceCommand implements DeferredCommand
+final readonly class ChangePriceListItemPriceCommand implements ComposesText
 {
+    public const string NAME = 'change_price_list_item_price';
+
     public function __construct(private Actions $actions) {}
 
     public function name(): string
     {
-        return 'change_price_list_item_price';
+        return self::NAME;
+    }
+
+    /** „Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?“: věc, cena a jednotka položky ze vstupu. */
+    public function text(array $input): ?string
+    {
+        $id = $input['item_id'] ?? null;
+        $item = is_string($id) && Str::isUuid($id) ? PriceListItem::query()->find($id) : null;
+        $price = $input['unit_price'] ?? null;
+
+        if ($item === null || ! is_int($price)) {
+            return null;
+        }
+
+        return sprintf('Změnit v ceníku „%s“ z %s na %s za %s?', $item->name, SpokenAmount::of($item->unit_price, $item->currency), SpokenAmount::of($price, $item->currency), $item->unit->label());
     }
 
     public function validate(array $input, SubjectRef $subject): void

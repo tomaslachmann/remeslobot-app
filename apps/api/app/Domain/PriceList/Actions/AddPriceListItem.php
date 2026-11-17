@@ -26,8 +26,8 @@ use App\Support\Database\TransactionLock;
  *
  * TODO(#524): nástroj v rozhovoru a návrh „Uložit do ceníku?“.
  * TODO(#525): unikát se zúží na nevyřazené položky.
- * TODO(#269): převod hotového bloku `item` na tuto akci určí, odkud vezme kód sazby; model ho
- * z diktátu nevrací.
+ * TODO(#524): převod hotového bloku `item` z diktátu na tuto akci; kód sazby model nevrací, vezme se
+ * výchozí sazba firmy (zakladatel 17. 11. 2026: „Výchozí sazba firmy (Recommended)“).
  */
 final readonly class AddPriceListItem implements Action, CustomerNever, FreeForUser
 {

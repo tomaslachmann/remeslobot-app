@@ -11,7 +11,7 @@ use App\Domain\Crystallization\Transcript\Transcript;
  * Oprava se dvěma a více sloty, na kterou se parťák po domluvení zeptá (návrh §3.4; rozhodnutí
  * manažera k PR #466): citace řečeného úseku (když rozsah platí), jmenované sloty jako možnosti
  * a u každého hodnota, kterou model ve stejném průchodu navrhl (`null`, když žádnou nebo navrhl
- * smazání, to říká `cleared`). Do bloku se hodnota nedostane (zadrží ji stabilizátor), návrh (#269)
+ * smazání, to říká `cleared`). Do bloku se hodnota nedostane (zadrží ji stabilizátor), odpověď (#1149)
  * ji po odpovědi doplní odsud. Jedna oprava je jeden úsek segmentu: oprava téhož úseku a se společným
  * slotem z pozdějšího průchodu ji nahradí ({@see sameAs()}) a návrh, který nová nemá, po ní zdědí
  * ({@see inheriting()}). Slot, který se změnil nebo už návrh drží, z opravy vypadne ({@see after()}).

@@ -35,9 +35,12 @@ interface SentenceKind extends Named
     public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion;
 
     /**
-     * Hotový blok jako obsah návrhu ke schválení v pojmech tohoto druhu věty.
+     * Hotový blok jako odložené příkazy schválení (#31): co se po souhlasu řemeslníka provede,
+     * každý příkaz jako vlastní návrh. Hotový blok nikdy nic neprovede sám (ADR 0042). Prázdný
+     * seznam, když druh věty pro tenhle blok příkaz nemá; návrh pak nevznikne. Čte ve firmě
+     * z kontextu (ceník, lidé).
      *
-     * TODO(#269): návrh z obsahu vznikne jako schválení (#31) s odloženým příkazem druhu věty.
+     * @return list<BlockProposal>
      */
-    public function proposal(Block $block): BlockProposal;
+    public function proposals(Block $block): array;
 }

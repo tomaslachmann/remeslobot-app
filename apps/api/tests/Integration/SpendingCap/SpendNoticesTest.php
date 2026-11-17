@@ -16,6 +16,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
+use App\Domain\Company\ReducedMode\ReducedModeReasons;
 use App\Domain\SpendingCap\SpendingCapServiceProvider;
 use App\Domain\SpendingCap\Thresholds\SpendThreshold;
 use App\Domain\SpendingCap\Thresholds\SpendThresholds;
@@ -272,6 +273,19 @@ it('firma v úsporném režimu z jiného důvodu v něm zůstane a žádnou vět
         ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe([])
         ->and(spendNoticeHardAlarms($alarms))->toHaveCount(1)
         ->and($alarms[0][1])->toBe(['company_id' => $this->company->id, 'month' => '2026-11-01', 'hellers' => 30_000, 'mode_reason' => 'trial_end']);
+});
+
+it('odmítnuté přepnutí po tvrdém stropu hlídání vyhodí: bez alarmu s falešným stavem a bez věty', function () {
+    CompanySpends::rate('2026-10-01', 20_000);
+    // Registr důvodů bez tvrdého stropu: přepínač vstup odmítne (neznámý důvod).
+    app()->instance(ReducedModeReasons::class, new ReducedModeReasons([app(TrialEndReason::class)]));
+    $alarms = CompanySpends::captureAlarms();
+    spendNoticeCrowns($this->company, '2026-11-20', 30_000);
+
+    expect(fn () => spendNoticeWatch($this->company))->toThrow(RuntimeException::class, 'nepřešla po tvrdém stropu')
+        ->and(spendNoticeMode($this->company))->toBe([CompanyMode::Trial, null, null])
+        ->and(spendNoticeHardAlarms($alarms))->toBe([])
+        ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe([]);
 });
 
 it('přepínač vázaný na měsíc útraty firmu v dalším měsíci nepřepne', function () {

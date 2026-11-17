@@ -91,7 +91,7 @@ function watcherTurnDecisions(Company $company): array
 
 it('tah watcher začne z podnětu: tah bez vstupu ze zpráv, podnět vezme a model ho dostane; zákazník nic', function () {
     [$a, $room] = roomWithCue();
-    $model = FakeModel::swap([Reply::withText('Nic nového, nechám to být.')]);
+    $model = FakeModel::swap([ReplyTurns::silent()]);
 
     expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
     [$turn] = Turns::all($a);
@@ -137,7 +137,7 @@ it('pád mezi založením tahu a zabráním podnět neztratí: převzatý tah ho
     [$a, $room] = roomWithCue();
     $mode = app(TurnModes::class)->of(AssistantMode::Watcher);
     $opened = app(CueStart::class)->open($a->id, app(TurnSubjects::class)->get('room'), $room, $mode);
-    FakeModel::swap([Reply::withText('Nic nového.')]);
+    FakeModel::swap([ReplyTurns::silent()]);
 
     expect(watchedCues($a, $room)[0]->status)->toBe(CueStatus::Pending)
         ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse();
@@ -155,7 +155,7 @@ it('pád po zabrání: převzatý tah dostane tytéž podněty, novější počk
     expect($opened)->not->toBeNull()
         ->and($start->take($opened))->toBeTrue();
     CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
-    $model = FakeModel::swap([Reply::withText('Nic nového.'), Reply::withText('Ani tohle.')]);
+    $model = FakeModel::swap([ReplyTurns::silent(), ReplyTurns::silent()]);
 
     expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeTrue();
     [$first, $newer] = watchedCues($a, $room);
@@ -176,7 +176,7 @@ it('job watcher po tahu pošle další job, když čekají další podněty', fu
     FakeModel::swap([function (Prompt $prompt) use ($a, $room) {
         CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
 
-        return Reply::withText('Nic nového.');
+        return ReplyTurns::silent();
     }]);
     $before = Queue::pushed(RunAssistantTurn::class)->count();
 
@@ -197,7 +197,7 @@ it('tah watcher nad subjektem, nad kterým běží tah customer: čeká na záme
             return Reply::withText('Předám to.');
         },
         ReplyTurns::forcedFails(),
-        Reply::withText('Nic nového.'),
+        ReplyTurns::silent(),
     ]);
 
     workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer));
@@ -220,7 +220,7 @@ it('tah watcher a denní strop tahů na zákazníka: myšlení se do stropu nepo
     foreach (range(1, DailyTurnCap::PER_DAY - 1) as $ignored) {
         Turns::finished($a, AssistantMode::Customer, $room);
     }
-    $model = FakeModel::swap([Reply::withText('Nic nového.'), Reply::withText('Pořád nic.')]);
+    $model = FakeModel::swap([ReplyTurns::silent(), ReplyTurns::silent()]);
 
     expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
         ->and(app(DailyTurnCap::class)->reached($a->id, $room))->toBeFalse();
@@ -288,7 +288,7 @@ it('tah jiného režimu, o který se jeho job déle nestará, job převezme jako
     $orphan = app(TurnJournal::class)->start($a->id, AssistantMode::Watcher, 'room', $room, null, null, 'test-1', CueStart::TRIGGER);
     // Déle než `retry_after` a nejdelší backoff fronty `watcher`: jeho job se už nevrátí.
     CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('id', $orphan?->id)->update(['updated_at' => now()->subHour()]));
-    $model = FakeModel::swap([Reply::withText('Nic nového.')]);
+    $model = FakeModel::swap([ReplyTurns::silent()]);
 
     workerRuns(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer))->assertNotReleased();
 

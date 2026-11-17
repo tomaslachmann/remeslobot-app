@@ -79,6 +79,11 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->toolCallLimit();
     }
 
+    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    {
+        return $this->customer->atToolLimit($turn);
+    }
+
     public function answerTool(): ?string
     {
         return $this->customer->answerTool();

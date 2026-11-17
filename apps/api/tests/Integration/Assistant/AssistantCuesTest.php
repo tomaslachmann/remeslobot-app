@@ -203,7 +203,7 @@ it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad n
     expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => CueKind::Event])
         ->and(thinkingTurns($scene->company))->toBe([['job', $withoutRoom->jobId]]);
 
-    FakeModel::swap([Reply::withText('Nic nového.')]);
+    FakeModel::swap([ReplyTurns::silent()]);
     (new RunAssistantTurn($scene->company->id, 'job', $withoutRoom->jobId, AssistantMode::Watcher))->handle(app(AssistantTurns::class));
 
     expect(CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->pluck('state')->all()))->toBe(['done'])

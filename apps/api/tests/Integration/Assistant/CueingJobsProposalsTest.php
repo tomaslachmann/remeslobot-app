@@ -2,7 +2,6 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
@@ -23,6 +22,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -88,7 +88,7 @@ it('změna zakázky: podnět event k zakázce, job watcher nad subjektem job dob
     expect(cueingCueOf($a, $type)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $job, 'kind' => CueKind::Event])
         ->and(cueingTurns($a))->toContain(['job', $job]);
 
-    FakeModel::swap([Reply::withText('Nic nového.')]);
+    FakeModel::swap([ReplyTurns::silent()]);
     (new RunAssistantTurn($a->id, 'job', $job, AssistantMode::Watcher))->handle(app(AssistantTurns::class));
 
     expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->pluck('state')->all()))->toBe(['done'])

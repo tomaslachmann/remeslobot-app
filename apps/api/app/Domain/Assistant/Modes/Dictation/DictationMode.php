@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\StructuredTurns;
@@ -34,6 +35,8 @@ use Closure;
  */
 final readonly class DictationMode implements TurnMode
 {
+    use NoModeContext;
+
     public function name(): string
     {
         return AssistantMode::Dictation->value;

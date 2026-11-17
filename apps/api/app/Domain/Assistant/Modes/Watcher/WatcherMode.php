@@ -10,8 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
-use App\Domain\Assistant\Internal\TurnStepKind;
-use App\Domain\Assistant\Internal\TurnStepRecord;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
@@ -42,6 +41,8 @@ use Closure;
  */
 final readonly class WatcherMode implements ThinkingMode
 {
+    public function __construct(private TurnJournal $journal) {}
+
     public function name(): string
     {
         return AssistantMode::Watcher->value;
@@ -78,10 +79,13 @@ final readonly class WatcherMode implements ThinkingMode
         return 4;
     }
 
-    /** Na stropu volání vynucené rozhodnutí, ne záloha (tabulka testů #224: „5 volání nástrojů“). */
-    public function atToolLimit(): TurnFinish
+    /**
+     * Na stropu volání totéž jako na konci tahu ({@see conclusion()}): tah, který jednal, zapíše `acted`, jinak
+     * vynucené rozhodnutí místo zálohy (tabulka testů #224: „5 volání nástrojů“).
+     */
+    public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
-        return TurnFinish::answer(FallbackReason::ToolLimit);
+        return $this->conclusion($turn);
     }
 
     /**
@@ -164,24 +168,10 @@ final readonly class WatcherMode implements ThinkingMode
         return $outcome;
     }
 
-    /**
-     * Právě jedno rozhodnutí: zapsané nástrojem rozhodnutí stačí. Tah, který jednal (založil návrh) a nerozhodl,
-     * zapíše `acted` s tím návrhem a důvodem `other` (rozhodnutí orchestrátora 16. 11. 2026). Jinak chce
-     * vynucené volání `stay_silent`; když nevyjde, záloha zapíše `no_decision`. Nikomu nic nepředá.
-     */
+    /** Konec tahu: právě jedno rozhodnutí ({@see conclusion()}). Nikomu nic nepředá. */
     public function finish(TurnEnd $end): TurnFinish
     {
-        $turn = $end->turn;
-        if ($this->decided($turn)) {
-            return TurnFinish::done();
-        }
-        $proposalId = $this->proposal($turn);
-        if ($proposalId === null) {
-            return TurnFinish::answer(FallbackReason::NoDecision);
-        }
-        $this->record($turn, DecisionKind::Acted, DecisionReason::Other, 'acted', $proposalId);
-
-        return TurnFinish::done();
+        return $this->conclusion($end->turn);
     }
 
     /** Zákazník z myšlení nikdy nedostane šablonu předání (ADR 0044). */
@@ -211,20 +201,24 @@ final readonly class WatcherMode implements ThinkingMode
         $this->record($turn, DecisionKind::Silent, DecisionReason::NoDecision, 'no_decision');
     }
 
-    /** Má tah rozhodnutí? */
-    private function decided(AssistantTurn $turn): bool
+    /**
+     * Právě jedno rozhodnutí, na konci tahu i na stropu volání: zapsané nástrojem rozhodnutí stačí. Tah, který
+     * jednal (volání nástroje založilo návrh) a nerozhodl, zapíše `acted` s tím návrhem a důvodem `other`
+     * (rozhodnutí orchestrátora 16. 11. 2026). Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha
+     * má vždy důvod `no_decision` a zapíše mlčení `no_decision` ({@see afterFallback()}).
+     */
+    private function conclusion(AssistantTurn $turn): TurnFinish
     {
-        return CompanyContext::run($turn->companyId, fn () => AssistantDecision::query()->where('turn_id', $turn->id)->exists());
-    }
+        if (CompanyContext::run($turn->companyId, fn () => AssistantDecision::query()->where('turn_id', $turn->id)->exists())) {
+            return TurnFinish::done();
+        }
+        $proposalId = $this->journal->steps($turn)->raisedProposal();
+        if ($proposalId === null) {
+            return TurnFinish::answer(FallbackReason::NoDecision);
+        }
+        $this->record($turn, DecisionKind::Acted, DecisionReason::Other, 'acted', $proposalId);
 
-    /** První návrh, který v tahu založilo volání nástroje, nebo `null`: tah nejednal. */
-    private function proposal(AssistantTurn $turn): ?string
-    {
-        $id = CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()
-            ->where(['turn_id' => $turn->id, 'kind' => TurnStepKind::ToolResult, 'is_error' => false])
-            ->whereNotNull('proposal_id')->orderBy('seq')->value('proposal_id'));
-
-        return is_string($id) ? $id : null;
+        return TurnFinish::done();
     }
 
     /**

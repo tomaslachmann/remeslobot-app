@@ -66,7 +66,7 @@ interface TurnMode extends Named
      * a zálohou až po něm ({@see TurnFinish::answer()}). Invariant odchozí zprávy (návrh §1.3) říká,
      * který konec režim po stropu má; jádro se podle režimu nevětví.
      */
-    public function atToolLimit(): TurnFinish;
+    public function atToolLimit(AssistantTurn $turn): TurnFinish;
 
     /**
      * Nástroj, kterým režim odpovídá: provedené volání se do stropu nepočítá a model ho smí zavolat i po

@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Internal\ToolCalls;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -10,8 +11,10 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -21,6 +24,8 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -32,6 +37,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  */
 
 uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -122,9 +129,79 @@ it('5 volání nástrojů a vynucené volání nevyjde: stay_silent(no_decision)
     $model = FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
 
     expect($model->remaining())->toBe(0)
+        ->and([$turn->state, $turn->error])->toBe(['done', null])
         ->and(oneDecisionOf($a))->toBe([['silent', 'no_decision', null]])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('strop volání po pádu uprostřed vynuceného rozhodnutí: obnovený tah model nevolá a zapíše jedno rozhodnutí', function () {
+    [$a, $room] = decidingRoom();
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedSilence('nothing_new')]);
+    Turns::breakInserts('assistant_decisions');
+
+    expect(fn () => Turns::run($a, $room, AssistantMode::Watcher))->toThrow(TurnFailed::class);
+
+    Turns::repairInserts();
+    $model = FakeModel::swap([]);
+    Turns::run($a, $room, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toBe([])
+        ->and($turn->state)->toBe('done')
+        ->and(oneDecisionOf($a))->toBe([['silent', 'nothing_new', null]])
+        ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('tah, který jednal a došel na strop volání: zapíše acted s návrhem bez vynuceného volání', function () {
+    [$a, $room] = decidingRoom();
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        ...array_map($read, range(2, 5)),
+    ]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+    $proposal = CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
+
+    expect($model->prompts())->toHaveCount(5)
+        ->and(array_map(fn ($prompt) => $prompt->outputSchema, $model->prompts()))->toBe(array_fill(0, 5, null))
+        ->and($proposal)->not->toBeNull()
+        ->and(oneDecisionOf($a))->toBe([['acted', 'other', $proposal]])
+        ->and(Turns::all($a)[0]->state)->toBe('done')
+        ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('stay_silent, které nejde zapsat (subjekt zmizel během tahu): pokusy mají strop, pak záloha bez rozhodnutí (subjekt není); zákazník nic, bez předání', function () {
+    $a = Companies::create('Hájek podlahy');
+    $job = Jobs::create($a, People::create($a, 'Petr Svoboda', '+420602333444'), 'Koupelna Svoboda');
+    CompanyActions::run($a, new RecordCue('job', $job, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    $model = FakeModel::swap([
+        function () use ($job) {
+            // Zakázka v aplikaci smazat nejde (domain_events jsou jen k zápisu); test ji odstraní bez kontroly cizích klíčů.
+            DB::connection(Connections::OWNER)->transaction(function ($owner) use ($job) {
+                $owner->statement('set local session_replication_role = replica');
+                $owner->table('jobs')->where('id', $job)->delete();
+            });
+
+            return ReplyTurns::silent();
+        },
+        ReplyTurns::silent(),
+        ReplyTurns::silent(),
+        ReplyTurns::silent(),
+    ]);
+
+    app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toHaveCount(StaySilentTool::MAX_FAILED_CALLS)
+        ->and($model->remaining())->toBe(4 - StaySilentTool::MAX_FAILED_CALLS)
+        ->and([$turn->state, $turn->error])->toBe(['done', null])
+        ->and(oneDecisionOf($a))->toBe([])
         ->and(Turns::handoffs($a))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });

@@ -305,7 +305,7 @@ it('akce RecordDecision: tah, který není, je jiné firmy nebo jiného subjektu
     $own = $decide(watcherTurn($a, $room)->id);
 
     expect([$missing->ok(), $foreign->ok(), $otherSubject->ok(), $own->ok()])->toBe([false, false, false, true])
-        ->and($missing->rejectionCode('none'))->toBe('turn_not_found')
+        ->and(array_map(fn ($result) => $result->rejectionCode('none'), [$missing, $foreign, $otherSubject]))->toBe(['turn_not_found', 'turn_not_found', 'turn_not_found'])
         ->and(decisionsOf($a))->toHaveCount(1)
         ->and(decisionsOf($b))->toBe([]);
 });

@@ -92,7 +92,7 @@ final readonly class TradesmanMode implements TurnMode
     }
 
     /** Po stropu záloha: řemeslník dostane, co tah nestihl. */
-    public function atToolLimit(): TurnFinish
+    public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }

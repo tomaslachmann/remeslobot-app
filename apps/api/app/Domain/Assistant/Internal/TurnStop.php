@@ -21,14 +21,14 @@ final readonly class TurnStop
     }
 
     /** Stav, kterým tah skončí, protože přestal platit; `null`, když platí dál. */
-    public function state(AssistantTurn $turn): ?TurnState
+    private function state(AssistantTurn $turn): ?TurnState
     {
         return $this->cancelled($turn)
             ?? ($this->journal->reopened($turn) || CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)->overtaken($turn)) ? TurnState::Done : null);
     }
 
     /** Stav tahu, který zrušil řemeslník; `null`, když zrušený není. */
-    public function cancelled(AssistantTurn $turn): ?TurnState
+    private function cancelled(AssistantTurn $turn): ?TurnState
     {
         return $this->journal->cancelled($turn) ? TurnState::Cancelled : null;
     }

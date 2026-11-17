@@ -94,7 +94,7 @@ final readonly class CustomerMode implements ScriptedMode
     }
 
     /** Zákazník po stropu dostane šablonu předání a řemeslník předání (invariant návrh §1.3). */
-    public function atToolLimit(): TurnFinish
+    public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }

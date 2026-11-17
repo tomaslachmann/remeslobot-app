@@ -68,7 +68,7 @@ final readonly class DictationMode implements TurnMode
     }
 
     /** Diktát nástroje nevolá; po stropu záloha. */
-    public function atToolLimit(): TurnFinish
+    public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }

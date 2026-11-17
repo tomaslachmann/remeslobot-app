@@ -4,8 +4,6 @@ namespace App\Domain\Assistant\Skips\ReducedMode;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Skips\CustomerStarted\CustomerStartedTurns;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
@@ -13,9 +11,9 @@ use App\Domain\Assistant\Skips\TurnSkip;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
-use App\Domain\Company\CompanyMode;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -27,13 +25,8 @@ use App\Support\Tenancy\CompanyContext;
  * {@see DailyTurnCap}: nad denním stropem by ten zákazníkovi poslal ještě šablonu předání, úsporný režim posílá
  * nejvýš jednu zprávu dne, takže smyčku, kterou denní strop hlídá, nemá.
  *
- * Platí pro úsporný režim s jakýmkoli důvodem (`hard_cap`, `trial_end`, `payment_failed`; zakladatel 17. 11. 2026:
- * „U všech tří (Recommended)“). A platí i pro útratu nad tvrdým stropem, dokud ji přepínač ještě nepřevedl do
- * úsporného režimu ({@see SpendingCap}, `Hard`). Neznámá útrata (chybí kurz) je `Soft`, zákazník tedy odpověď
- * dostane (rozhodnutí manažera v review #1129).
- *
- * TODO(#1119): port stropu útraty ({@see SpendingCap}) čte i tah zákazníka a degradace nad měkkým stropem
- * (`App\Domain\SpendingCap\Degradations`); patří do `App\Domain\SpendingCap`, ne do stráží podnětů Hlídače.
+ * Kdy úsporný režim platí (jakýkoli důvod, nebo útrata nad tvrdým stropem), říká {@see ReducedModeInEffect}, sdílený
+ * s karanténou příchozí zprávy, která v úsporném režimu model taky nevolá (#1136).
  *
  * Týká se tahů `customer` a `phone`, které spustil zákazník ({@see CustomerStartedTurns}). Navazující tah ({@see TurnSources::followingUp()})
  * nese slova řemeslníka k zákazníkovi a spustil ho řemeslník, proto ho pojistka pustí s modelem jako
@@ -50,15 +43,12 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see TurnSkip::reason()}). Druhou zprávu tahu zákazníkovi i tak blokuje klíč zálohy: šablona pod ním se
  * nepošle podruhé a {@see ReplyCustomerTool} odpověď pod obsazeným klíčem odmítne.
  *
- * Karanténa příchozí zprávy (mail, SMS, sdílení) volá model ještě před tahem, i v úsporném režimu.
- * TODO(#196): karanténa nad tvrdým stropem a v úsporném režimu model volat nemá (`Rooms\Inbox::extraction()`).
- *
  * TODO(#1047): začátek hovoru v úsporném režimu má rozhodnout bez mozku už při `/calls` (obdoba
  * `DailyTurnCap::reached()`) a hovor potřebuje vlastní text potvrzení („Děkuji za zprávu“ na hovor nesedí).
  */
 final readonly class ReducedModeSkip implements TurnSkip
 {
-    public function __construct(private SpendingCap $cap, private CustomerStartedTurns $customerStarted) {}
+    public function __construct(private ReducedModeInEffect $reducedMode, private CustomerStartedTurns $customerStarted) {}
 
     public function name(): string
     {
@@ -72,12 +62,11 @@ final readonly class ReducedModeSkip implements TurnSkip
         }
 
         return CompanyContext::run($turn->companyId, function () use ($turn): ?FallbackReason {
-            $company = Company::current();
-            if ($company->mode !== CompanyMode::Reduced && $this->cap->state($turn->companyId) !== SpendingCapState::Hard) {
+            if (! $this->reducedMode->for($turn->companyId)) {
                 return null;
             }
 
-            return $this->receiptToday($company, $turn) ? FallbackReason::OverReducedMode : FallbackReason::ReducedMode;
+            return $this->receiptToday(Company::current(), $turn) ? FallbackReason::OverReducedMode : FallbackReason::ReducedMode;
         });
     }
 

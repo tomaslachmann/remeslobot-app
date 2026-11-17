@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap;
+namespace App\Domain\SpendingCap\Cap;
 
 /**
  * Stav stropu útraty firmy. Vrací `Hard` i pro úsporný režim s důvodem `hard_cap`. V úsporném

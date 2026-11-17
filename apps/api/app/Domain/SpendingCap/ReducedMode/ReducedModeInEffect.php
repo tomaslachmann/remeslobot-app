@@ -2,11 +2,10 @@
 
 namespace App\Domain\SpendingCap\ReducedMode;
 
-// TODO(#1139): port přestěhovat do App\Domain\SpendingCap (teď leží u stráží podnětů Hlídače).
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 
 /**

@@ -40,6 +40,21 @@ final readonly class AppointmentTime
         }
     }
 
+    /**
+     * Je dřív než `$other`? Dřívější den, nebo týž den s dřívějším časem; den bez času na tentýž
+     * den dřív není (neví se, kdy).
+     */
+    public function isBefore(self $other): bool
+    {
+        $days = $this->day->compare($other->day);
+
+        if ($days !== 0 || $this->time === null || $other->time === null) {
+            return $days < 0;
+        }
+
+        return $this->time->secondsSinceMidnight() < $other->time->secondsSinceMidnight();
+    }
+
     /** Tentýž den v čase `$seconds` od půlnoci. */
     public function at(int $seconds): self
     {

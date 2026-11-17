@@ -35,6 +35,15 @@ interface SentenceKind extends Named
     public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion;
 
     /**
+     * Otázky nad celým blokem po domluvení, které pravidlo nad jednou hodnotou neumí: chybějící
+     * údaj, bez kterého druh nemůže dát návrh, nebo vztah dvou slotů (konec před začátkem). Každá
+     * je otázka slotu, kterého se týká; prázdný seznam, když blok nic nechybí. Nečte text přepisu.
+     *
+     * @return list<SlotQuestion>
+     */
+    public function blockQuestions(Block $block): array;
+
+    /**
      * Hotový blok jako odložené příkazy schválení (#31): co se po souhlasu řemeslníka provede,
      * každý příkaz jako vlastní návrh. Hotový blok nikdy nic neprovede sám (ADR 0042). Prázdný
      * seznam, když druh věty pro tenhle blok příkaz nemá; návrh pak nevznikne. Čte ve firmě

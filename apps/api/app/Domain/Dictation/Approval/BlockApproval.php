@@ -8,6 +8,7 @@ use App\Domain\Crystallization\Sentences\BlockProposal;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Dictation\Dictation;
+use App\Domain\Dictation\Dictations;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -28,7 +29,8 @@ use Illuminate\Support\Facades\Log;
  * Návrh se zakládá v požadavku konce, aby ho odpověď vrátila; gateway proto opakuje konec až do
  * úspěchu (#108).
  *
- * TODO(#1149): dokud jsou otázky po domluvení, návrh nevznikne; vznikne z bloku doplněného odpověďmi.
+ * Dokud jsou otázky po domluvení, návrh nevznikne; vznikne z bloku doplněného odpověďmi
+ * ({@see Dictations::answer()}).
  */
 final readonly class BlockApproval
 {

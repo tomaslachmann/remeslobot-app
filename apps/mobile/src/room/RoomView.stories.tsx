@@ -30,6 +30,7 @@ const room: Room = {
   ],
   channels: ['sms'],
   reply_channel: 'sms',
+  reply_mode: 'normal',
 };
 
 /** Okamžik `daysAgo` dní před dneškem v `hour:minute`. */
@@ -69,7 +70,7 @@ const fullPage: readonly RoomMessage[] = Array.from({ length: 50 }, (_, index) =
 });
 
 /** Místnost po hovoru ze skrytého čísla: bez člověka. */
-const hiddenRoom: Room = { ...room, person: null, jobs: [], channels: [], reply_channel: null };
+const hiddenRoom: Room = { ...room, person: null, jobs: [], channels: [], reply_channel: null, reply_mode: null };
 
 /** Člověk, který nemá jméno ani identifikátor, třeba po výmazu. */
 const namelessRoom: Room = { ...hiddenRoom, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null } };

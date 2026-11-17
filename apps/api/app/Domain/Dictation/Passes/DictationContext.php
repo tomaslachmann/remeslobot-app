@@ -22,7 +22,7 @@ use App\Support\Tenancy\CompanyContext;
  * Nepotvrzená položka do kontextu nejde: počítat se z ní nesmí (CONTEXT: Ceník). Cena je v haléřích,
  * jako ji model sám vrací.
  * TODO(#527): hledání v ceníku a mezi lidmi pro velké firmy.
- * TODO(#269): {@see KnownReferences} nerozlišuje druh odkazu, id člověka projde i jako položka;
+ * TODO(#1148): {@see KnownReferences} nerozlišuje druh odkazu, id člověka projde i jako položka;
  * rozdělení sahá i do `ReferenceCheck` a `ValueKinds`.
  */
 final readonly class DictationContext

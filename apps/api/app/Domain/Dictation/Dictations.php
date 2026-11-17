@@ -15,6 +15,7 @@ use App\Domain\Dictation\Actions\AppendSegments;
 use App\Domain\Dictation\Actions\FinishDictation;
 use App\Domain\Dictation\Actions\RecordWindow;
 use App\Domain\Dictation\Actions\StartDictation;
+use App\Domain\Dictation\Approval\BlockApproval;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Corrections\OpenCorrections;
 use App\Domain\Dictation\Passes\DictationPasses;
@@ -36,7 +37,8 @@ use LogicException;
  * (zastaralé, nebo opakované po ztracené odpovědi) a vrátí platný stav. Živé okno projde modelem
  * a stabilizátorem a POST okna vrátí stav slotů hned (kontrakt pro relé #108). Po 40 živých
  * oknech, 3 minutách nebo nad měkkým stropem útraty ({@see DictationLimits}) okna jen doplní
- * segmenty a blok dokončí finální průchod na konci diktátu.
+ * segmenty a blok dokončí finální průchod na konci diktátu. Hotový blok jde po konci ke schválení
+ * ({@see BlockApproval}).
  *
  * Diktát vidí a posílá jen ten, kdo ho začal; cizí i neexistující diktát je 404.
  * Volá se mimo transakci požadavku: model se volá bez otevřené transakce.
@@ -53,6 +55,7 @@ final readonly class Dictations
         private FinalQuestions $questions,
         private SentenceKinds $kinds,
         private DictationLimits $limits,
+        private BlockApproval $approval,
     ) {}
 
     /**
@@ -129,10 +132,9 @@ final readonly class Dictations
 
     /**
      * Řemeslník domluvil (nebo gateway diktát ukončila): finální průchod přes celý diktát, otázky
-     * po domluvení a konec. Diktát, který už skončil (i souběžným koncem), vrátí, jak skončil.
+     * po domluvení, konec a návrh ke schválení z hotového bloku. Diktát, který už skončil (i souběžným
+     * koncem), vrátí, jak skončil, a návrh, který po pádu požadavku nevznikl, založí.
      * Tah diktátu, který po pádu požadavku zůstal běžet, ukončí.
-     *
-     * TODO(#269): hotový blok jako návrh ke schválení a otázky po domluvení řemeslníkovi.
      *
      * @throws Rejection `dictation_busy`, `dictation_changed`
      */
@@ -145,7 +147,9 @@ final readonly class Dictations
             $now = CarbonImmutable::now();
 
             if ($dictation->finished()) {
-                return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now));
+                $this->approval->raise($companyId, $dictationId);
+
+                return $this->view($companyId, $dictationId, $now);
             }
             $this->passes->abandon($companyId, $dictationId);
             $segments = $this->segments($companyId, $dictationId);
@@ -163,6 +167,7 @@ final readonly class Dictations
             }
             $questions = $this->questions->of($companyId, $block, $corrections);
             $this->run($actor, new FinishDictation($dictationId, $dictation->last_seq, count($segments), $block->toArray(), self::arrays($corrections), $questions, $remainder));
+            $this->approval->raise($companyId, $dictationId);
 
             return $this->view($companyId, $dictationId, $now);
         });
@@ -175,6 +180,7 @@ final readonly class Dictations
      */
     private function superseded(string $companyId, string $dictationId, CarbonImmutable $now): DictationView
     {
+        $this->approval->raise($companyId, $dictationId);
         $view = $this->view($companyId, $dictationId, $now);
 
         return $view->finished ? $view : throw new Rejection('dictation_changed', 'Diktát se během konce změnil. Pošli konec znovu.');
@@ -234,7 +240,7 @@ final readonly class Dictations
     {
         $dictation = CompanyContext::run($companyId, fn () => Dictation::query()->findOrFail($dictationId));
 
-        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome);
+        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome, $this->approval->idOf($dictation));
     }
 
     /**

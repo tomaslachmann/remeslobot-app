@@ -33,7 +33,18 @@ final class DictationReplies
      */
     public static function invoice(array $output = []): Reply
     {
-        return self::json([...['sentence_kind' => 'invoice', 'changes' => [], 'new_rows' => [], 'corrections' => [], 'questions' => [], 'remainder' => ''], ...$output]);
+        return self::withRows('invoice', $output);
+    }
+
+    /**
+     * Změny druhu věty `$kind` s řádky (položka ceníku, testovací druh) s prázdnými seznamy, které
+     * případ nepřepíše.
+     *
+     * @param  array<string, mixed>  $output
+     */
+    public static function withRows(string $kind, array $output = []): Reply
+    {
+        return self::json([...['sentence_kind' => $kind, 'changes' => [], 'new_rows' => [], 'corrections' => [], 'questions' => [], 'remainder' => ''], ...$output]);
     }
 
     /** @return array{kind: string, said: string} */

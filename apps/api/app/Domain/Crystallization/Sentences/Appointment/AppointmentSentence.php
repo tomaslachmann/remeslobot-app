@@ -2,9 +2,11 @@
 
 namespace App\Domain\Crystallization\Sentences\Appointment;
 
+use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rules\Time\NightTimeRule;
 use App\Domain\Crystallization\Rules\Time\PastTimeRule;
 use App\Domain\Crystallization\Rules\Time\UnreadableTimeRule;
+use App\Domain\Crystallization\Sentences\BlockProposal;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\Shared\RuledSentence;
 use App\Domain\Crystallization\Sentences\Shared\SharedSlots;
@@ -17,8 +19,9 @@ use App\Domain\Crystallization\Values\Time\TimeValue;
  * Termín (CONTEXT: Termín): s kým, zaměření nebo práce, odkdy dokdy (den s časem, nebo jen den)
  * a k čemu, jak to řemeslník řekl.
  *
- * TODO(#269): délku při prázdném konci, zakázku a konec před začátkem (vztah dvou slotů, ne
- * pravidlo nad hodnotou) řeší návrh termínu.
+ * TODO(#1147): návrh termínu (příkaz podržení): délku při prázdném konci, zakázku, pracovníka,
+ * nového člověka a konec před začátkem (vztah dvou slotů, ne pravidlo nad hodnotou); do té doby
+ * hotový blok termínu návrh nemá.
  */
 final readonly class AppointmentSentence extends RuledSentence
 {
@@ -40,6 +43,11 @@ final readonly class AppointmentSentence extends RuledSentence
             'end' => $when,
             'about' => [TextValue::NAME],
         ], [], [...SharedSlots::WHO_LABEL, 'kind' => 'druh', 'time' => 'kdy', 'end' => 'dokdy', 'about' => 'k čemu']);
+    }
+
+    public function proposal(Block $block): ?BlockProposal
+    {
+        return null;
     }
 
     protected function rules(): array

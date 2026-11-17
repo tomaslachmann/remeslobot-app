@@ -4,6 +4,7 @@ namespace App\Domain\Push\Categories\Notice;
 
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Push\Categories\PushCategories;
 use App\Domain\Push\Categories\PushCategory;
 
 /** Oznámení: věta z obsahu, jedna akce „Beru na vědomí“. */
@@ -16,9 +17,7 @@ final readonly class NoticePush implements PushCategory
 
     public function text(OpenProposal $open): string
     {
-        $text = $open->proposal->payload['text'] ?? null;
-
-        return is_string($text) && $text !== '' ? $text : 'Máš novou zprávu.';
+        return PushCategories::payloadText($open) ?? 'Máš novou zprávu.';
     }
 
     public function actions(OpenProposal $open): array

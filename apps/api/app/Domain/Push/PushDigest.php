@@ -28,6 +28,19 @@ final readonly class PushDigest
 
     private const string UNKNOWN_CUSTOMER = 'Neznámý zákazník';
 
+    private const string ASSISTANT = 'Bára';
+
+    /** Stropy délky (znaky): obálka push je nejvýš 4 KB (APNs i FCM), i když věty a seznamy jsou neomezené. */
+    private const int TITLE_MAX = 80;
+
+    private const int LINE_MAX = 200;
+
+    private const int BODY_MAX = 600;
+
+    private const int ACTION_MAX = 40;
+
+    private const int NAMES = 3;
+
     public function __construct(private PushCategories $categories, private ProposalSubjects $subjects) {}
 
     /**
@@ -59,34 +72,44 @@ final readonly class PushDigest
         if (count($items) === 1) {
             $category = $this->categories->get($first->proposal->type);
 
-            return new PushMessage(self::name($first), $category->text($first), $key, $first->proposal->type, $category->actions($first), [
+            $actions = array_map(fn (array $action) => ['id' => $action['id'], 'title' => self::clip($action['title'], self::ACTION_MAX)], $category->actions($first));
+
+            return new PushMessage(self::title($first), self::clip($category->text($first), self::BODY_MAX), $key, $first->proposal->type, $actions, [
                 ...$data,
                 'proposal_id' => $first->proposal->id,
                 'requires_signature' => $first->proposal->requires_signature ? '1' : '0',
             ]);
         }
-        $lines = array_map(fn (OpenProposal $open) => $this->categories->get($open->proposal->type)->text($open), array_slice($items, 0, self::LINES));
+        $lines = array_map(fn (OpenProposal $open) => self::clip($this->categories->get($open->proposal->type)->text($open), self::LINE_MAX), array_slice($items, 0, self::LINES));
 
-        return new PushMessage(self::name($first), implode("\n", [self::count(count($items)), ...$lines]), $key, 'proposals', [], $data);
+        return new PushMessage(self::title($first), self::clip(implode("\n", [self::count(count($items)), ...$lines]), self::BODY_MAX), $key, 'proposals', [], $data);
     }
 
     /** @param  list<list<OpenProposal>>  $groups */
     private function ofCustomers(array $groups, string $companyId): PushMessage
     {
         $total = array_sum(array_map(count(...), $groups));
-        $names = array_map(fn (array $items) => self::name($items[0]).' ('.count($items).')', $groups);
+        $names = array_map(fn (array $items) => self::clip(self::title($items[0]), self::TITLE_MAX).' ('.count($items).')', array_slice($groups, 0, self::NAMES));
+        $more = count($groups) - self::NAMES;
 
-        return new PushMessage(self::count($total), implode(', ', $names), 'digest:'.$companyId, 'proposals');
+        return new PushMessage(self::count($total), self::clip(implode(', ', $names).($more > 0 ? " a další ({$more})" : ''), self::BODY_MAX), 'digest:'.$companyId, 'proposals');
     }
 
     private static function customerKey(OpenProposal $open): string
     {
-        return $open->customer !== null ? 'customer:'.$open->customer->id : ($open->roomId !== null ? 'room:'.$open->roomId : 'none');
+        // Věc bez zákazníka i místnosti nepatří k žádné skupině: každá je sama za sebe.
+        return $open->customer !== null ? 'customer:'.$open->customer->id : ($open->roomId !== null ? 'room:'.$open->roomId : 'proposal:'.$open->proposal->id);
     }
 
-    private static function name(OpenProposal $open): string
+    /** Jméno zákazníka; místnost bez člověka je skryté číslo, věc bez místnosti nemá zákazníka vůbec. */
+    private static function title(OpenProposal $open): string
     {
-        return $open->customer->display_name ?? $open->customer->short_name ?? self::UNKNOWN_CUSTOMER;
+        return self::clip($open->customer->display_name ?? $open->customer->short_name ?? ($open->roomId !== null ? self::UNKNOWN_CUSTOMER : self::ASSISTANT), self::TITLE_MAX);
+    }
+
+    private static function clip(string $text, int $max): string
+    {
+        return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1).'…' : $text;
     }
 
     /** „Čeká na tebe: 3 věci“; dvojtečka, aby sloveso nemuselo souhlasit s číslovkou. */

@@ -3,11 +3,16 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Push\Consumers\NotifyTradesman;
 use App\Domain\Push\Gateways\PushGateways;
 use App\Domain\Push\PushMessage;
 use App\Domain\Push\SendPush;
 use App\Domain\Users\Actions\RegisterDevice;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -171,13 +176,83 @@ it('návrh z rozhovoru uživatele s Bárou se mu nepushuje', function () {
     expect(pushed($this))->toBe([]);
 });
 
-it('člen bez zařízení s tokenem nic nedostane a ostatní ano', function () {
-    $other = Proposals::tradesman($this->company);
+it('člen bez zařízení s tokenem nic nedostane, členové s tokenem každý svůj push', function () {
+    $second = Proposals::tradesman($this->company);
+    $device = (string) Str::uuid7();
+    app(Actions::class)->run(Actor::user($second), new RegisterDevice($device, 'ios', 'token-2'), 'device-'.$device);
+    $withoutDevice = Proposals::tradesman($this->company);
     $room = namedRoom($this, '+420777111111', 'Jana Nováková');
     Proposals::raise($this->company, 'notice', ['text' => 'Ahoj.'], $room);
 
     sendWindow($this);
 
-    expect(pushed($this))->toHaveCount(1)
-        ->and($other)->not->toBe($this->userId);
+    expect(array_column($this->ios->sent, 'token'))->toEqualCanonicalizing(['token-1', 'token-2'])
+        ->and($withoutDevice)->not->toBe($second);
+});
+
+it('schválení nese akce schválit a zamítnout', function () {
+    Proposals::registerTestModules();
+    $room = namedRoom($this, '+420777111111', 'Jana Nováková');
+    Proposals::approval($this->company, $room);
+
+    sendWindow($this);
+
+    [$message] = pushed($this);
+    expect($message->category)->toBe('approval')
+        ->and($message->body)->toBe('Poslat Novákovi odpověď?')
+        ->and($message->actions)->toBe([['id' => 'approve', 'title' => 'Schválit'], ['id' => 'decline', 'title' => 'Zamítnout']])
+        ->and($message->data['requires_signature'])->toBe('0');
+});
+
+it('otázka nabídne nejvýš tři akce', function () {
+    $room = namedRoom($this, '+420777111111', 'Jana Nováková');
+    Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Kdy?', 'options' => ['po', 'út', 'st', 'čt', 'pá']], $room);
+
+    sendWindow($this);
+
+    expect(array_column(pushed($this)[0]->actions, 'title'))->toBe(['po', 'út', 'st']);
+});
+
+/** Událost vzniku návrhu tak, jak ji dostane konzument. */
+function raisedEvent(object $test, string $proposalId): StoredEvent
+{
+    return CompanyContext::run($test->company->id, fn () => app(EventLog::class)->latest(ProposalRaised::class, $proposalId)) ?? throw new LogicException('Událost nevznikla.');
+}
+
+it('opakované zpracování téže události okno otevře znovu, jiná událost do okna jen přibude', function () {
+    $room = namedRoom($this, '+420777111111', 'Jana Nováková');
+    $first = raisedEvent($this, Proposals::id(Proposals::raise($this->company, 'notice', ['text' => 'Jedna.'], $room, key: (string) Str::uuid7())));
+    $second = raisedEvent($this, Proposals::id(Proposals::raise($this->company, 'notice', ['text' => 'Dvě.'], $room, key: (string) Str::uuid7())));
+    $consumer = app(NotifyTradesman::class);
+
+    CompanyContext::run($this->company->id, fn () => $consumer->handle($first));
+    CompanyContext::run($this->company->id, fn () => $consumer->handle($second));
+    Queue::assertPushed(SendPush::class, 1);
+
+    // Zpracování první události se po výjimce opakuje: job po neprovedeném commitu nevznikl.
+    CompanyContext::run($this->company->id, fn () => $consumer->handle($first));
+    Queue::assertPushed(SendPush::class, 2);
+    $since = Queue::pushed(SendPush::class)->map(fn (SendPush $job) => $job->since)->unique();
+    expect($since)->toHaveCount(1);
+});
+
+it('návrh zpracovaný později posune začátek okna a započítá se', function () {
+    $room = namedRoom($this, '+420777111111', 'Jana Nováková');
+    $older = raisedEvent($this, Proposals::id(Proposals::raise($this->company, 'notice', ['text' => 'Starší.'], $room, key: (string) Str::uuid7())));
+    $newer = raisedEvent($this, Proposals::id(Proposals::raise($this->company, 'notice', ['text' => 'Novější.'], $room, key: (string) Str::uuid7())));
+    // Starší návrh vznikl dřív, jen se zpracuje později.
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $older->aggregateId)->update(['created_at' => DB::raw("created_at - interval '1 minute'")]);
+    $consumer = app(NotifyTradesman::class);
+
+    CompanyContext::run($this->company->id, fn () => $consumer->handle($newer));
+    [, $newerSince] = NotifyTradesman::opened($this->company->id);
+    CompanyContext::run($this->company->id, fn () => $consumer->handle($older));
+    [, $since] = NotifyTradesman::opened($this->company->id);
+
+    expect($since < $newerSince)->toBeTrue();
+    Queue::assertPushed(SendPush::class, 1);
+    foreach (Queue::pushed(SendPush::class) as $job) {
+        app()->call([$job, 'handle']);
+    }
+    expect(pushed($this)[0]->body)->toStartWith("Čeká na tebe: 2 věci\nStarší.");
 });

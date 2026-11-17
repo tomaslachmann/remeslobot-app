@@ -27,6 +27,22 @@ final readonly class NotifyTradesman implements Consumer
         return 'push:window:'.$companyId;
     }
 
+    /** Rezerva klíče okna navíc k jeho délce (s). */
+    private const int SLACK = 15;
+
+    /**
+     * Otevřené okno firmy: událost, která ho otevřela, a vznik jeho prvního návrhu; `null` = okno není.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function opened(string $companyId): ?array
+    {
+        $value = Cache::get(self::windowKey($companyId));
+        $parts = is_string($value) ? explode('|', $value, 2) : [];
+
+        return count($parts) === 2 ? [$parts[0], $parts[1]] : null;
+    }
+
     public function __construct(private ProposalSubjects $subjects) {}
 
     public function name(): string
@@ -52,15 +68,21 @@ final readonly class NotifyTradesman implements Consumer
         $window = max(0, config()->integer('push.window_seconds'));
         $since = ($proposal->created_at ?? $event->occurredAt)->toIso8601ZuluString('microsecond');
         $key = self::windowKey($event->companyId);
+        // Klíč žije jen o chvíli déle než okno: když job nevznikne (pád po commitu kurzoru), okno brzy vyprší.
+        $ttl = $window + self::SLACK;
         // Hodnota nese událost, která okno otevřela: její zpracování po výjimce okno otevře znovu (job po
         // neprovedeném commitu nevznikl), zpracování jiné události do otevřeného okna jen přibude.
-        $opened = $event->id.'|'.$since;
-        if (! Cache::add($key, $opened, $window + 120)) {
-            $current = Cache::get($key);
-            if (! is_string($current) || ! str_starts_with($current, $event->id.'|')) {
+        if (! Cache::add($key, $event->id.'|'.$since, $ttl)) {
+            [$opener, $openedSince] = self::opened($event->companyId) ?? [null, null];
+            if ($opener !== $event->id) {
+                // Návrh se starším vznikem (událost zpracovaná později) posune začátek okna, ať se do oznámení započítá.
+                if ($opener !== null && $openedSince !== null && $since < $openedSince) {
+                    Cache::put($key, $opener.'|'.$since, $ttl);
+                }
+
                 return;
             }
-            $since = substr($current, strlen($event->id) + 1);
+            $since = (string) $openedSince;
         }
         try {
             dispatch((new SendPush($event->companyId, $since))->delay($window))->afterCommit();

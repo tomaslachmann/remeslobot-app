@@ -2,6 +2,7 @@
 
 namespace App\Domain\Push\Categories;
 
+use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Push\PushServiceProvider;
 use App\Support\Registry\NamedRegistry;
@@ -22,6 +23,14 @@ final class PushCategories extends NamedRegistry
                 throw new LogicException("Druh návrhu {$name} nemá kategorii oznámení.");
             }
         }
+    }
+
+    /** Věta z obsahu návrhu (`payload.text`), nebo `null`: jediné místo, odkud kategorie větu z obsahu berou. */
+    public static function payloadText(OpenProposal $open): ?string
+    {
+        $text = $open->proposal->payload['text'] ?? null;
+
+        return is_string($text) && $text !== '' ? $text : null;
     }
 
     protected function kind(): string

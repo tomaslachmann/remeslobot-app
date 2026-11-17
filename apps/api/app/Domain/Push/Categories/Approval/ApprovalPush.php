@@ -6,6 +6,7 @@ use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Push\Categories\PushCategories;
 use App\Domain\Push\Categories\PushCategory;
 
 /**
@@ -23,8 +24,8 @@ final readonly class ApprovalPush implements PushCategory
 
     public function text(OpenProposal $open): string
     {
-        $text = $open->proposal->payload['text'] ?? null;
-        if (! is_string($text) || $text === '') {
+        $text = PushCategories::payloadText($open);
+        if ($text === null) {
             $type = $this->types->get($open->proposal->type);
             $text = $type instanceof SpokenAnswerType ? $type->spokenQuestion($open->proposal) : null;
         }

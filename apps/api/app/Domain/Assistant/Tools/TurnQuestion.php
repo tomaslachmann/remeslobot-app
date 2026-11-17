@@ -98,9 +98,9 @@ final readonly class TurnQuestion
      * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba.
      *
      * Oznámení dorazí na telefon pushem ({@see SendPush}, #245). Deduplikace zůstává:
-     * nepřečtené oznámení už na telefonu je (push stejného zákazníka se sloučí do jednoho), takže další
-     * dotaz ho nezdvojuje. Karta nepřečteného oznámení ukazuje zprávu, která ho vyvolala, ne nejnovější
-     * (#856); oznámení se nepřepisuje.
+     * nepřečtené oznámení už na telefonu je, takže další dotaz žádné nové oznámení, a tedy ani push, nevytvoří;
+     * zákazník přitom dostane šablonu předání a řemeslník o novém dotazu nic nového neví (vědomě ponecháno, #245).
+     * Karta nepřečteného oznámení ukazuje zprávu, která ho vyvolala, ne nejnovější (#856); oznámení se nepřepisuje.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {

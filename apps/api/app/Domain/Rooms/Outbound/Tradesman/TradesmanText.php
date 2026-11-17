@@ -16,6 +16,9 @@ use Carbon\CarbonImmutable;
  */
 final readonly class TradesmanText implements OutboundContent
 {
+    /** Okno zpráv textu řemeslníka: okno firmy; podle něj čeká i volba „Ráno v …“ ({@see TradesmanMessages::morning()}). */
+    public const string WINDOW = CompanyWindow::NAME;
+
     public function __construct(public string $text) {}
 
     /** Text beze změny; persona parťáka se ho netýká. */
@@ -44,7 +47,7 @@ final readonly class TradesmanText implements OutboundContent
     /** Okno firmy; zprávu řemeslníka tiché hodiny nedrží (původ `tradesman`). */
     public function sendWindow(): string
     {
-        return CompanyWindow::NAME;
+        return self::WINDOW;
     }
 
     public function validUntil(): ?CarbonImmutable

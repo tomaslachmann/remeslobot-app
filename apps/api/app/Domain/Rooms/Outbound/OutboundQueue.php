@@ -42,6 +42,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $references['proposal_id'] ?? null,
             $references['approved_by'] ?? null,
             $message->content->author(),
+            $message->waitsForWindow,
         ), $idempotencyKey);
 
         return DispatchMessage::afterQueued($message->companyId, $result);

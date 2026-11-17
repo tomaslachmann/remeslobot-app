@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Rooms;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
@@ -53,14 +54,16 @@ final class RoomController extends Controller
      * v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
      * `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
      * zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
-     * null, když jím teď doručit nejde nebo zákazník nic nenapsal.
+     * null, když jím teď doručit nejde nebo zákazník nic nenapsal. `morning_at` je okamžik, kdy by
+     * zpráva „Píšu sám“ s volbou „Ráno v …“ odešla (začátek okna zpráv firmy); jen mezi 22:00
+     * a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465).
      */
-    public function show(string $company, string $room): RoomResource
+    public function show(TradesmanMessages $messages, string $company, string $room): RoomResource
     {
         $found = RoomRedirect::resolve(strtolower($room));
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
-        return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->offer($found->id));
+        return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->offer($found->id), $messages->morning(Company::current()));
     }
 
     /**
@@ -98,17 +101,20 @@ final class RoomController extends Controller
      *
      * Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
      * jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
-     * nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
-     * jde zpráva kanálem, kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď
-     * (201) je zařazená zpráva ve tvaru historie: mailem a SMS odejde po minutě na vrácení,
-     * výlohou hned. Kanál mimo nabídku (i výchozí, kterým doručit nejde) je odmítnutí
+     * nepočítá. `channel` vybere kanál z `channels` místnosti; bez něj jde zpráva kanálem, kterým
+     * zákazník psal naposledy (`reply_channel` místnosti). Odpověď (201) je zařazená zpráva ve
+     * tvaru historie: mailem a SMS odejde po minutě na vrácení, výlohou hned; tiché hodiny ji
+     * nedrží. S `morning` true („Ráno v …“, #465) počká na začátek okna zpráv firmy (`morning_at`
+     * místnosti) a do té doby jde vrátit (`undo_until`); když je okno otevřené, odejde jako bez
+     * volby, a firma s vypnutým oknem zpráv volbu odmítne `initiation_closed`. Kanál mimo nabídku
+     * (i výchozí, kterým doručit nejde) je odmítnutí
      * `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
      * místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
      * `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201), i když zákazník mezitím napsal
      * další zprávu nebo se místnost přesměrovala. Odmítnutý pokus vrátí stejný klíč znovu stejně
      * odmítnutý, i když by zpráva teď projít mohla: poslat ji jde až s novým klíčem. Když už je
      * zpráva zařazená, je jiný text, jiný výslovně vybraný kanál nebo jiný člen firmy se stejným
-     * klíčem `idempotency_key_reused`.
+     * klíčem `idempotency_key_reused`; jiná volba `morning` ne, vrátí tutéž zprávu.
      *
      * @throws Rejection
      */
@@ -121,6 +127,7 @@ final class RoomController extends Controller
             $request->text(),
             $request->channel(),
             RequireIdempotencyKey::key($request),
+            $request->morning(),
         );
         if (! $result->ok()) {
             // Zařazení verzi nehlídá, neúspěch je vždy odmítnutí (422).

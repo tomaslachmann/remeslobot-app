@@ -256,6 +256,7 @@ return [
         'slot' => 'slot odpovědi',
         'value' => 'hodnota odpovědi',
         'channel' => 'kanál',
+        'morning' => 'volba „Ráno v …“',
         'Idempotency-Key' => 'klíč požadavku',
         'kind' => 'druh záznamu',
         'cursor' => 'kurzor další stránky',

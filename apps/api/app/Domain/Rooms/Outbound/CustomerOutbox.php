@@ -184,11 +184,12 @@ final readonly class CustomerOutbox
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
+     * @param  bool  $waitsForWindow  zpráva počká na okno zpráv firmy („Ráno v …“, {@see Tradesman\TradesmanMessages::morning()})
      */
-    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false): Result
+    public function send(Actor $actor, string $roomId, RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false, bool $waitsForWindow = false): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly) {
+        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly, $waitsForWindow) {
             $room = RoomRedirect::find($roomId);
             if ($room === null) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);
@@ -215,7 +216,7 @@ final readonly class CustomerOutbox
                 return RefuseOutbound::unreachable($roomId, $replyTo, $channel);
             }
 
-            return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId));
+            return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId), $waitsForWindow);
         });
 
         return $message instanceof RefuseOutbound

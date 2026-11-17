@@ -84,16 +84,17 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Záloha: šablona předání jako odpověď na vstup `$replyTo` pod klíčem zálohy tahu ({@see TurnKey::final()}).
+     * Záloha: šablona `$template` (šablona předání, v úsporném režimu potvrzení příjmu, #1121) jako odpověď na vstup
+     * `$replyTo` pod klíčem zálohy tahu ({@see TurnKey::final()}), s původem, který šablona řekne sama.
      */
-    public function fallbackHandoff(Actor $actor, AssistantTurn $turn, string $replyTo): void
+    public function fallbackHandoff(Actor $actor, AssistantTurn $turn, string $replyTo, string $template): void
     {
-        $result = $this->send($actor, $turn, HandoffTemplate::NAME, TurnKey::final($turn->id), $replyTo);
+        $result = $this->send($actor, $turn, $template, TurnKey::final($turn->id), $replyTo);
 
         if ($result->ok()) {
-            Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);
+            Log::info('Zákazník dostal šablonu zálohy.', ['turn_id' => $turn->id, 'template' => $template]);
         } else {
-            Log::warning('Odchozí zprávy šablonu předání odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            Log::warning('Odchozí zprávy šablonu zálohy odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
     }
 

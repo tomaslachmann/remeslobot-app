@@ -8,6 +8,8 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
@@ -167,7 +169,7 @@ final readonly class WatcherMode implements ThinkingMode
         return true;
     }
 
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
 
     /**
      * Tah skončil zálohou bez rozhodnutí: zapíše mlčení `no_decision`, ať Bára příště ví, že nad

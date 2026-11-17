@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ScriptedMode;
@@ -226,10 +227,13 @@ final readonly class CustomerMode implements ScriptedMode
         return $this->reply->replied($turn) || $this->skip->skipped($turn);
     }
 
-    /** Šablona předání jako odpověď na poslední vstup tahu ({@see CustomerDelivery::fallbackHandoff()}). */
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
+    /**
+     * Šablona modulu důvodu (šablona předání, v úsporném režimu potvrzení příjmu) jako odpověď na poslední vstup
+     * tahu ({@see CustomerDelivery::fallbackHandoff()}).
+     */
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void
     {
-        $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id);
+        $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id, $fallback->customerTemplate());
     }
 
     public function afterFallback(AssistantTurn $turn): void {}

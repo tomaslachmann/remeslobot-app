@@ -18,8 +18,9 @@ interface TurnSkip extends Named
 {
     /**
      * Důvod, proč tah `$turn` skončí bez modelu, nebo `null`, když model zavolat smí. Kterých režimů a podnětů
-     * se pojistka týká, ví jen ona; tah, který se jí netýká, pustí. Pro tentýž tah vrací pořád totéž, i po pádu
-     * workeru: převzatý tah dopadne stejně jako první pokus.
+     * se pojistka týká, ví jen ona; tah, který se jí netýká, pustí. Pojistka z pořadí tahů vrací pro tentýž tah
+     * pořád totéž, i po pádu workeru. Pojistka ze stavu firmy (úsporný režim) smí po pádu rozhodnout jinak, když
+     * se stav mezitím změnil; druhou zprávu tahu zákazníkovi i tak blokuje klíč zálohy.
      */
     public function reason(AssistantTurn $turn): ?FallbackReason;
 }

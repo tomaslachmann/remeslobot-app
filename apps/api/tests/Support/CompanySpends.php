@@ -84,8 +84,9 @@ final class CompanySpends
         return $alarms;
     }
 
+    /** Job dopsání útraty; režim je účel volání z {@see ModelCallRecords}, ať job trefí týž řádek jako běžné volání. */
     public static function job(Company $company, string $callId, ?string $occurredAt = null, int $cost = 1000): RecoverCompanySpend
     {
-        return new RecoverCompanySpend($company->id, $callId, $occurredAt ?? now()->toIso8601String(), new CallSpend($cost, estimated: false, unknownUsage: false, unpricedModel: false));
+        return new RecoverCompanySpend($company->id, $callId, $occurredAt ?? now()->toIso8601String(), new CallSpend($cost, estimated: false, unknownUsage: false, unpricedModel: false, mode: 'test'));
     }
 }

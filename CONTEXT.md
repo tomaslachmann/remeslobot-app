@@ -685,7 +685,7 @@ _Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
 **Útrata firmy**:
-Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu. Drží jen čísla a id volání dopsaných z fronty, žádný obsah ani odkaz na člověka, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu, přerušené volání tím, co se stihlo vyúčtovat.
+Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu; volání mimo tah (karanténa, souhrn, kontrola tvrzení) je pod svým účelem. Stropy sčítají všechny režimy dohromady. Drží jen čísla a id volání dopsaných z fronty, žádný obsah ani odkaz na člověka, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu, přerušené volání tím, co se stihlo vyúčtovat.
 _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 

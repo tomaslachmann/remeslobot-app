@@ -67,7 +67,8 @@ it('sečte cenu volání za firmu, den firmy a režim; firmy se nemíchají', fu
 
     // 1000 × 2 + 200 × 10 = 4000 µUSD; 500 × 2 = 1000 µUSD
     expect($spend->cost_microusd)->toBe(5000)
-        ->and($spend->mode)->toBe(CallSpend::UNATTRIBUTED_MODE)
+        // Volání mimo tah se vede pod svým účelem (#1135).
+        ->and($spend->mode)->toBe('test')
         ->and($spend->local_date)->toBe(companyToday('Europe/Prague'))
         ->and([$spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0])
         ->and(CompanySpends::costOf($b))->toBe(1000);
@@ -89,7 +90,7 @@ it('den útraty je den firmy v jejím pásmu, ne v UTC', function () {
 
 it('den útraty sedí s Timezone::localDate() na přechodu času a u půlnoci firmy (#758)', function (string $timezone, string $instant, string $day) {
     $company = companyAt('Hájek podlahy', $timezone);
-    $spend = new CallSpend(700, estimated: false, unknownUsage: false, unpricedModel: false);
+    $spend = new CallSpend(700, estimated: false, unknownUsage: false, unpricedModel: false, mode: 'tradesman');
 
     CompanyContext::run($company->id, fn () => CompanySpendDay::add($spend, $instant), Connections::LOG);
 
@@ -126,7 +127,35 @@ it('režim tahu je část klíče: útrata jiného režimu téhož dne má vlast
     CompanyContext::run($a->id, fn () => CompanySpendDay::add($watcher), Connections::LOG);
 
     expect(CompanySpends::of($a)->pluck('cost_microusd', 'mode')->all())
-        ->toBe([CallSpend::UNATTRIBUTED_MODE => 2000, 'watcher:background' => 700]);
+        ->toBe(['test' => 2000, 'watcher:background' => 700]);
+});
+
+it('útrata volání v tahu jde pod režim z promptu, mimo tah pod účel volání (#1135)', function () {
+    $a = Companies::create('Hájek podlahy');
+    config(['ai.model' => 'claude-sonnet-5-5']);
+    FakeModel::swap([
+        Reply::withText('w', new Usage(inputTokens: 500)),
+        Reply::withText('c', new Usage(inputTokens: 1000)),
+        Reply::withText('q', new Usage(inputTokens: 100)),
+    ]);
+
+    callModelFor($a, new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_TURN, mode: 'watcher'));
+    callModelFor($a, new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_TURN, mode: 'customer'));
+    callModelFor($a, ModelCallRecords::prompt(purpose: 'quarantine'));
+
+    expect(CompanySpends::of($a)->pluck('cost_microusd', 'mode')->all())
+        ->toBe(['customer' => 2000, 'quarantine' => 200, 'watcher' => 1000]);
+});
+
+it('účel delší než sloupec režimu útratu neshodí: přičte se jako nerozdělená (#1135)', function () {
+    $a = Companies::create('Hájek podlahy');
+    config(['ai.model' => 'claude-sonnet-5-5']);
+    FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
+
+    callModelFor($a, ModelCallRecords::prompt(purpose: str_repeat('x', 33)));
+
+    expect(CompanySpends::of($a)->pluck('cost_microusd', 'mode')->all())->toBe([CallSpend::UNATTRIBUTED_MODE => 2000])
+        ->and(ModelCallRecords::all())->toHaveCount(1);
 });
 
 it('eval bez firmy se do útraty firmy nepočítá', function () {

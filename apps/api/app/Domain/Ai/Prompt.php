@@ -35,6 +35,8 @@ final readonly class Prompt
      * @param  bool  $parallelToolCalls  smí model v jedné odpovědi volat víc nástrojů
      * @param  list<PrefixSegment>  $stablePrefix  segmenty systému před `$system`, neměnné napříč tahy
      * @param  ToolUse  $toolUse  smí model volat nástroje z `$tools`
+     * @param  string|null  $mode  režim tahu, ve kterém se volá (`tradesman`, `watcher` …; hodnotu dává modul režimu), pro rozpad
+     *                             útraty firmy; `null` mimo tah, útrata se pak vede pod účelem volání
      *
      * @throws InvalidArgumentException když rozhovor porušuje tvar nebo je segment prefixu prázdný
      */
@@ -50,6 +52,7 @@ final readonly class Prompt
         public bool $parallelToolCalls = true,
         public array $stablePrefix = [],
         public ToolUse $toolUse = ToolUse::Auto,
+        public ?string $mode = null,
     ) {
         self::assertShape($messages);
     }
@@ -107,6 +110,7 @@ final readonly class Prompt
             parallelToolCalls: $this->parallelToolCalls,
             stablePrefix: $this->stablePrefix,
             toolUse: $toolUse ?? $this->toolUse,
+            mode: $this->mode,
         );
     }
 

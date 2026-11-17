@@ -97,6 +97,7 @@ final readonly class StructuredTurns
             thinking: $this->modes->thinkingOf($mode),
             parallelToolCalls: false,
             stablePrefix: [PrefixSegment::short($module->instructions()), PrefixSegment::long($company)],
+            mode: $module->name(),
         );
     }
 

@@ -7,6 +7,7 @@ use App\Domain\Push\PushMessage;
 use App\Domain\Push\PushResult;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Brána Androidu: překládá {@see PushMessage} do tvaru FCM HTTP v1. `collapseKey` je `collapse_key`
@@ -30,7 +31,7 @@ final readonly class FcmGateway implements PushGateway
         }
 
         try {
-            $response = Http::withHeaders(['authorization' => $authorization])->asJson()
+            $response = Http::timeout(10)->connectTimeout(5)->withHeaders(['authorization' => $authorization])->asJson()
                 ->post(rtrim($host, '/').'/v1/projects/'.rawurlencode($project).'/messages:send', ['message' => self::payload($message, $token)]);
         } catch (ConnectionException) {
             return PushResult::Failed;
@@ -40,9 +41,34 @@ final readonly class FcmGateway implements PushGateway
             return PushResult::Sent;
         }
 
-        return $response->status() === 404 || $response->json('error.status') === 'NOT_FOUND'
-            ? PushResult::InvalidToken
-            : PushResult::Failed;
+        /** @var list<array<string, mixed>> $details */
+        $details = $response->json('error.details') ?? [];
+        // Token je neplatný jen tam, kde to FCM říká výslovně: 404 UNREGISTERED, nebo 400 s chybou pole `message.token`.
+        // 404 bez UNREGISTERED je třeba špatný projekt (chyba konfigurace) a tokeny se kvůli ní nemažou.
+        if (($response->status() === 404 && in_array('UNREGISTERED', array_column($details, 'errorCode'), true)) || self::tokenViolation($response->status(), $details)) {
+            return PushResult::InvalidToken;
+        }
+        Log::warning('FCM odeslání odmítlo.', ['status' => $response->status(), 'error_status' => $response->json('error.status')]);
+
+        return PushResult::Failed;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $details
+     */
+    private static function tokenViolation(int $status, array $details): bool
+    {
+        if ($status !== 400) {
+            return false;
+        }
+        foreach ($details as $detail) {
+            $violations = is_array($detail['fieldViolations'] ?? null) ? $detail['fieldViolations'] : [];
+            if (in_array('message.token', array_column($violations, 'field'), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -55,13 +81,10 @@ final readonly class FcmGateway implements PushGateway
             'notification' => ['title' => $message->title, 'body' => $message->body],
             'data' => [
                 ...$message->data,
-                'category' => $message->category,
-                'actions' => json_encode($message->actions, JSON_THROW_ON_ERROR),
+                ...($message->category === '' ? [] : ['category' => $message->category]),
+                'actions' => json_encode($message->actions, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR),
             ],
-            'android' => [
-                'collapse_key' => $message->collapseKey,
-                'notification' => ['tag' => $message->collapseKey],
-            ],
+            ...($message->collapseKey === '' ? [] : ['android' => ['collapse_key' => $message->collapseKey, 'notification' => ['tag' => $message->collapseKey]]]),
         ];
     }
 }

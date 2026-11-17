@@ -7,6 +7,7 @@ use App\Domain\Push\PushMessage;
 use App\Domain\Push\PushResult;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Brána iOS: překládá {@see PushMessage} do tvaru APNs a posílá HTTP/2 na provider API.
@@ -30,12 +31,8 @@ final readonly class ApnsGateway implements PushGateway
         }
 
         try {
-            $response = Http::withOptions(['version' => 2.0])->withHeaders([
-                'authorization' => $authorization,
-                'apns-topic' => $topic,
-                'apns-push-type' => 'alert',
-                'apns-collapse-id' => substr($message->collapseKey, 0, 64),
-            ])->asJson()->post(rtrim($host, '/').'/3/device/'.rawurlencode($token), self::payload($message));
+            $response = Http::withOptions(['version' => 2.0])->timeout(10)->connectTimeout(5)->withHeaders(self::headers($message, $authorization, $topic))
+                ->asJson()->post(rtrim($host, '/').'/3/device/'.rawurlencode($token), self::payload($message));
         } catch (ConnectionException) {
             return PushResult::Failed;
         }
@@ -44,9 +41,29 @@ final readonly class ApnsGateway implements PushGateway
             return PushResult::Sent;
         }
 
-        return $response->status() === 410 || in_array($response->json('reason'), ['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'], true)
-            ? PushResult::InvalidToken
-            : PushResult::Failed;
+        // Jen 410 je jednoznačně „zařízení se odhlásilo“. BadDeviceToken a DeviceTokenNotForTopic vrací APNs i při záměně
+        // sandboxu a produkce nebo špatném topicu: to je chyba konfigurace a tokeny se kvůli ní nemažou.
+        if ($response->status() === 410) {
+            return PushResult::InvalidToken;
+        }
+        Log::warning('APNs odeslání odmítlo.', ['status' => $response->status(), 'reason' => $response->json('reason')]);
+
+        return PushResult::Failed;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function headers(PushMessage $message, string $authorization, string $topic): array
+    {
+        return [
+            'authorization' => $authorization,
+            'apns-topic' => $topic,
+            'apns-push-type' => 'alert',
+            'apns-priority' => '10',
+            // Limit 64 bajtů (ne znaků); klíče jsou ASCII.
+            ...($message->collapseKey === '' ? [] : ['apns-collapse-id' => substr($message->collapseKey, 0, 64)]),
+        ];
     }
 
     /**
@@ -58,11 +75,11 @@ final readonly class ApnsGateway implements PushGateway
             'aps' => [
                 'alert' => ['title' => $message->title, 'body' => $message->body],
                 'sound' => 'default',
-                'category' => $message->category,
-                'thread-id' => $message->collapseKey,
+                ...($message->category === '' ? [] : ['category' => $message->category]),
+                ...($message->collapseKey === '' ? [] : ['thread-id' => $message->collapseKey]),
             ],
             'actions' => $message->actions,
-            'data' => $message->data,
+            'data' => (object) $message->data,
         ];
     }
 }

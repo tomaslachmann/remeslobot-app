@@ -17,12 +17,16 @@ final readonly class RegisterDevice implements UserAction
 {
     /**
      * @param  bool  $setPushToken  false = push token nechat beze změny (přihlášení ho neposílá)
+     * @param  string|null  $replacesToken  změna jen tehdy, když zařízení má pořád tento token (jedním podmíněným
+     *                                      zápisem): tak se smaže token, který poskytovatel push odmítl, a nový
+     *                                      token zaregistrovaný mezitím se nepřepíše. Zařízení nezakládá.
      */
     public function __construct(
         public string $deviceId,
         public string $platform,
         public ?string $pushToken = null,
         public bool $setPushToken = true,
+        public ?string $replacesToken = null,
     ) {}
 
     /** @throws SignInRejected */
@@ -34,6 +38,11 @@ final readonly class RegisterDevice implements UserAction
         $changes = ['platform' => $platform, 'updated_at' => $now];
         if ($this->setPushToken) {
             $changes['push_token'] = $this->pushToken;
+        }
+        if ($this->replacesToken !== null) {
+            DB::table('devices')->where('id', $this->deviceId)->where('push_token', $this->replacesToken)->update($changes);
+
+            return ['device_id' => $this->deviceId];
         }
         if (DB::table('devices')->where('id', $this->deviceId)->update($changes) === 1) {
             return ['device_id' => $this->deviceId];

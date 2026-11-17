@@ -93,3 +93,30 @@ it('token, který zařízení mezitím dostalo nový, nemaže', function () {
 
     expect(storedToken($user->id, $device))->toBe('new');
 });
+
+it('chyba jednoho zařízení neshodí ostatní a jeho token zůstává', function () {
+    $user = Companies::user();
+    $broken = addDevice($user->id, 'ios', 'broken');
+    $fine = addDevice($user->id, 'android', 'fine');
+    $this->ios->beforeSend = fn () => throw new RuntimeException('poskytovatel spadl');
+
+    $results = app(PushDevices::class)->send($user->id, $this->message);
+
+    expect($results)->toBe([$broken => PushResult::Failed, $fine => PushResult::Sent])
+        ->and(storedToken($user->id, $broken))->toBe('broken');
+});
+
+it('znovu zaregistrovaný a znovu odmítnutý token se smaže znovu', function () {
+    $user = Companies::user();
+    $device = addDevice($user->id, 'ios', 'again');
+    $this->ios->answer('again', PushResult::InvalidToken);
+
+    app(PushDevices::class)->send($user->id, $this->message);
+    expect(storedToken($user->id, $device))->toBeNull();
+
+    app(Actions::class)->run(Actor::user($user->id), new RegisterDevice($device, 'ios', 'again'), 'again-'.$device);
+    expect(storedToken($user->id, $device))->toBe('again');
+
+    app(PushDevices::class)->send($user->id, $this->message);
+    expect(storedToken($user->id, $device))->toBeNull();
+});

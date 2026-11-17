@@ -27,9 +27,8 @@ use App\Domain\Proposals\WithdrawnBy;
 final class ProposalSettled implements Cueing
 {
     /**
-     * Výsledky, nad kterými se parťák zamyslí.
-     *
-     * TODO(#1158): karta z tahu `tradesman` nad místností založí podnět vedle navazujícího tahu v rozhovoru (#761).
+     * Výsledky, nad kterými se parťák zamyslí. Podnět dává subjekt karty, ne režim tahu, který ji založil:
+     * karta z tahu `tradesman` nad místností tak založí podnět vedle navazujícího tahu v rozhovoru (#761, #1158).
      */
     private const array CUES = [SettlementOutcome::Declined, SettlementOutcome::Withdrawn, SettlementOutcome::Failed];
 

@@ -254,15 +254,24 @@ it('karta z tahu pro zákazníka: vyřídil ji kolega, záznam je v jeho rozhovo
     outcomeTurns(0);
 });
 
-it('karta z tahu diktátu nebo Hlídače do rozhovoru toho, kdo ji vyřídil, nejde', function (AssistantMode $mode) {
+it('karta z tahu diktátu do rozhovoru toho, kdo ji vyřídil, nejde', function () {
     $company = $this->scene->company;
     $room = Proposals::room($company);
 
-    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, $mode, $room), 'room', $room), 'approve');
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, AssistantMode::Dictation, $room), 'room', $room), 'approve');
 
     expect(outcomeKinds($this->scene))->toBe([]);
     outcomeTurns(0);
-})->with([AssistantMode::Dictation, AssistantMode::Watcher]);
+});
+
+it('karta z myšlení Hlídače nad místností i zakázkou: po vyřízení je odkaz v rozhovoru toho, kdo ji vyřídil, a tah nevznikne (#1158)', function (string $subjectType) {
+    $company = $this->scene->company;
+    $subject = $subjectType === 'job' ? $this->scene->jobId : Proposals::room($company);
+
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, AssistantMode::Watcher, $subject, $subjectType), $subjectType, $subject), 'approve');
+
+    expectOutcomeWithoutTurn($this->scene);
+})->with(['místnost' => 'room', 'zakázka' => 'job']);
 
 it('výsledek karty není věc: nepočítá se a věta o změnách kvůli němu nevznikne', function () {
     config(['ai.change_sentence.prepare' => true]);

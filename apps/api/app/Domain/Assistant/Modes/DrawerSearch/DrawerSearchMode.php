@@ -14,6 +14,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
@@ -92,6 +93,12 @@ final readonly class DrawerSearchMode implements TurnMode
     public function toolCallLimit(): int
     {
         return 12;
+    }
+
+    /** Po stropu záloha: hledání skončí bez vynucené odpovědi. */
+    public function atToolLimit(): TurnFinish
+    {
+        return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
     public function answerTool(): string

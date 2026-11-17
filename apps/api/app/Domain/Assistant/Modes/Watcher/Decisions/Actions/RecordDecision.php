@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
@@ -24,14 +25,15 @@ use Illuminate\Support\Str;
  * Subjekt musí patřit firmě aktéra, jinak je příkaz odmítnutý a nezapíše se ani rozhodnutí, ani
  * podnět (`RecordCue` samo subjekt neověřuje, review #501).
  *
- * `turn_id` akce neověřuje: spoléhá na volajícího (nástroj ho bere z `ToolRun`). TODO(#1094): `finish()` tah čte,
- * ověří, že existuje ve firmě a patří subjektu.
+ * Tah musí být ve firmě aktéra a nad týmž subjektem, jinak je příkaz odmítnutý: rozhodnutí patří k tahu,
+ * který ho udělal, a cizí nebo vymyšlený tah ho nedostane. `acted` nese návrh, kterým tah jednal (#1094).
  */
 final readonly class RecordDecision implements Action, Free
 {
     /**
      * @param  string|null  $revisitAt  okamžik „podívej se znovu“ (ISO 8601), jen u `revisit`
      * @param  string  $localDate  den firmy, kdy se rozhodlo (u `revisit` den, kdy přijde řada na podnět)
+     * @param  string|null  $proposalId  návrh, kterým tah jednal (u `acted`)
      */
     public function __construct(
         public string $turnId,
@@ -41,6 +43,7 @@ final readonly class RecordDecision implements Action, Free
         public DecisionReason $reason,
         public string $localDate,
         public ?string $revisitAt = null,
+        public ?string $proposalId = null,
     ) {}
 
     /** @return array{recorded: bool, decision_id?: string} */
@@ -49,6 +52,9 @@ final readonly class RecordDecision implements Action, Free
         $subject = app(TurnSubjects::class)->get($this->subjectType);
         if (! $subject instanceof ExistingSubject || ! $subject->existsInCompany($this->subjectId)) {
             throw new Rejection('subject_not_found', 'Tenhle subjekt tu není.');
+        }
+        if (! TurnRecord::query()->whereKey($this->turnId)->where(['subject_type' => $this->subjectType, 'subject_id' => $this->subjectId])->exists()) {
+            throw new Rejection('turn_not_found', 'Tenhle tah tu není.');
         }
         if (($this->kind === DecisionKind::Revisit) !== ($this->revisitAt !== null)) {
             throw new Rejection('revisit_mismatch', 'Čas „podívej se znovu“ patří jen k rozhodnutí revisit.');
@@ -63,6 +69,7 @@ final readonly class RecordDecision implements Action, Free
             'kind' => $this->kind->value,
             'reason' => $this->reason->value,
             'revisit_at' => $this->revisitAt,
+            'proposal_id' => $this->proposalId,
             'local_date' => $this->localDate,
             'created_at' => now()->toIso8601ZuluString('microsecond'),
         ]) === 1;

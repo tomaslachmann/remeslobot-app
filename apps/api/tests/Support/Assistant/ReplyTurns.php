@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Company\Company;
 use Closure;
 use LogicException;
@@ -41,6 +42,23 @@ final class ReplyTurns
     public static function forced(string $text, array $claims = []): Closure
     {
         return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => $claims], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+    }
+
+    /** Hlídač rozhodne mlčet (`stay_silent`, #1094): tím tah watcher skončí bez dalšího volání modelu. */
+    public static function silent(string $reason = 'nothing_new'): Reply
+    {
+        return Reply::withToolCall(StaySilentTool::NAME, ['reason' => $reason], id: 'call_silent');
+    }
+
+    /**
+     * Vynucené rozhodnutí Hlídače (#1094): JSON podle schématu `stay_silent`, jak ho vrátí model, kterému tah
+     * zakázal volat nástroje. Na jiné než vynucené volání selže.
+     *
+     * @return Closure(Prompt): Reply
+     */
+    public static function forcedSilence(string $reason): Closure
+    {
+        return self::forcedOnly(Reply::withText(json_encode(['reason' => $reason], JSON_THROW_ON_ERROR)));
     }
 
     /**

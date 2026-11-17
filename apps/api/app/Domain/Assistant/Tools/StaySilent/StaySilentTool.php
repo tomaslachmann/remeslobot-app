@@ -9,17 +9,20 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecidesTurn;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionReason;
+use App\Domain\Assistant\Tools\AnswerSchemaTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 
 /**
  * Hlídač se rozhodl, že se teď neozve (CONTEXT: Rozhodnutí; #1092, ADR 0044): `stay_silent(reason)`
  * zapíše rozhodnutí `silent` a nic víc. Žádný krok v deníku, žádná zpráva, žádný podnět. Jestli
  * mlčet, posoudí Bára; kód jen zapíše, proč (pevný výčet důvodů). Mlčení nikdy neznamená souhlas.
  * Zapisuje jen rozhodnutí (třída rizika Free, {@see RecordDecision}). Rozhodnutí končí tah.
+ *
+ * Je to nástroj na odpověď Hlídače ({@see AnswerSchemaTool}, #1094): tah bez rozhodnutí i tah na stropu volání
+ * dostane jedno vynucené volání s jeho schématem, takže vynucené rozhodnutí je mlčení s důvodem.
  */
-final readonly class StaySilentTool implements TurnTool
+final readonly class StaySilentTool implements AnswerSchemaTool
 {
     use DecidesTurn;
 

@@ -2,7 +2,6 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
-use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
@@ -20,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
@@ -141,7 +141,7 @@ it('tři události k Novákovi, skutečný tah watcher: jedno volání modelu se
     novakWrites($a, 'Kohoutek kape.');
     novakWrites($a, 'A ještě sifon.');
     novakWrites($a, 'Doma jsem po páté.');
-    $model = FakeModel::swap([Reply::withText('Nic nového.')]);
+    $model = FakeModel::swap([ReplyTurns::silent()]);
 
     expect(watcherJobs($room))->toBe(3)
         ->and(Turns::run($a, $room, AssistantMode::Watcher))->toBeFalse()
@@ -163,9 +163,9 @@ it('událost k Novákovi během běžícího tahu watcher, skutečný tah: zůst
         function (Prompt $prompt) use ($a) {
             novakWrites($a, 'A ještě sifon.');
 
-            return Reply::withText('Nic nového.');
+            return ReplyTurns::silent();
         },
-        Reply::withText('Ani teď nic.'),
+        ReplyTurns::silent(),
     ]);
 
     expect(Turns::run($a, $room, AssistantMode::Watcher))->toBeTrue();

@@ -1,0 +1,161 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\ToolCalls;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
+use App\Domain\Company\Company;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Tabulka testů #224 (schválil zakladatel), řádky „bez rozhodnutí“, „5 volání nástrojů“ a „`stay_silent` bez kroku
+ * v deníku“ (#1094), šev 3 s fake modelem: myslící tah z podnětu skončí právě jedním rozhodnutím. Bez rozhodnutí
+ * i na stropu volání dostane jedno vynucené volání se schématem `stay_silent`; když ani to nevyjde, kód zapíše
+ * `stay_silent(no_decision)`. Zákazník nic, řemeslník žádné předání. „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake([RunAssistantTurn::class]);
+    RecordingOutbound::reset();
+});
+
+/** @return array{Company, string} firma a místnost s jedním čekajícím podnětem */
+function decidingRoom(): array
+{
+    $company = Companies::create('Hájek podlahy');
+    $room = (string) Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
+    CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+
+    return [$company, $room];
+}
+
+/** @return list<array{string, string, string|null}> druh, důvod a návrh rozhodnutí firmy */
+function oneDecisionOf(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('assistant_decisions')->orderBy('created_at')->get()
+        ->map(fn (object $d) => [$d->kind, $d->reason, $d->proposal_id])->all());
+}
+
+/** Kroky deníku (`assistant_steps`) firmy. */
+function stepLogOf(Company $company): int
+{
+    return CompanyContext::run($company->id, fn () => DB::table('assistant_steps')->count());
+}
+
+it('bez rozhodnutí: jedno vynucené volání se schématem stay_silent zapíše jeho mlčení; zákazník nic, bez předání', function () {
+    [$a, $room] = decidingRoom();
+    $model = FakeModel::swap([Reply::withText('Nic nového, nechám to být.'), ReplyTurns::forcedSilence('nothing_new')]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+    [, $forced] = $model->prompts();
+
+    expect($model->prompts())->toHaveCount(2)
+        ->and($forced->outputSchema?->name)->toBe(StaySilentTool::NAME)
+        ->and($turn->state)->toBe('done')
+        ->and(oneDecisionOf($a))->toBe([['silent', 'nothing_new', null]])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and(Turns::outbound($a, $room))->toBe([]);
+});
+
+it('bez rozhodnutí, ani vynucené volání nevyjde: kód zapíše stay_silent(no_decision), model se víc nevolá; zákazník nic, bez předání', function () {
+    [$a, $room] = decidingRoom();
+    $model = FakeModel::swap([Reply::withText('Hmm.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+
+    expect($model->remaining())->toBe(0)
+        ->and([$turn->state, $turn->error])->toBe(['done', null])
+        ->and(oneDecisionOf($a))->toBe([['silent', 'no_decision', null]])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and(Turns::outbound($a, $room))->toBe([]);
+});
+
+it('5 volání nástrojů: páté odmítnuto, tah skončí vynuceným voláním se schématem stay_silent', function () {
+    [$a, $room] = decidingRoom();
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $model = FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedSilence('waiting_for_customer')]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+    $gate = array_values(array_filter(Turns::steps($a), fn (string $step) => str_starts_with($step, 'gate_decision')));
+    $fifth = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')->where('tool_call_id', 'call_read_5')->value('gate_reason'));
+    [, , , , $beforeFifth, $forced] = $model->prompts();
+
+    expect($model->prompts())->toHaveCount(6)
+        ->and($gate)->toBe([...array_fill(0, 4, 'gate_decision:execute'), 'gate_decision:reject', 'gate_decision:execute'])
+        ->and($fifth)->toBe(ToolCalls::OVER_LIMIT)
+        ->and($forced->outputSchema?->name)->toBe(StaySilentTool::NAME)
+        // Vynucené volání jde nad pátou odpovědí a výsledkem jejího (odmítnutého) volání.
+        ->and(count($forced->messages))->toBe(count($beforeFifth->messages) + 2)
+        ->and(oneDecisionOf($a))->toBe([['silent', 'waiting_for_customer', null]])
+        ->and(Turns::all($a)[0]->state)->toBe('done')
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('5 volání nástrojů a vynucené volání nevyjde: stay_silent(no_decision), bez předání', function () {
+    [$a, $room] = decidingRoom();
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $model = FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedFails()]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+
+    expect($model->remaining())->toBe(0)
+        ->and(oneDecisionOf($a))->toBe([['silent', 'no_decision', null]])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('stay_silent(waiting_for_customer) ve skutečném tahu: rozhodnutí silent, žádný krok v deníku, žádná zpráva, bez vynucení', function () {
+    [$a, $room] = decidingRoom();
+    $model = FakeModel::swap([Reply::withToolCall(StaySilentTool::NAME, ['reason' => 'waiting_for_customer'], id: 'call_silent')]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and(oneDecisionOf($a))->toBe([['silent', 'waiting_for_customer', null]])
+        ->and(stepLogOf($a))->toBe(0)
+        ->and(Turns::outbound($a, $room))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('tah, který jednal (otázka řemeslníkovi) a nerozhodl: rozhodnutí acted s návrhem a důvodem other, bez vynucení', function () {
+    [$a, $room] = decidingRoom();
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withText('Zeptala jsem se.'),
+    ]);
+
+    Turns::run($a, $room, AssistantMode::Watcher);
+    $proposal = CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
+
+    expect($model->prompts())->toHaveCount(2)
+        ->and($proposal)->not->toBeNull()
+        ->and(oneDecisionOf($a))->toBe([['acted', 'other', $proposal]])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});

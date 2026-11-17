@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
@@ -88,6 +89,12 @@ final readonly class TradesmanMode implements TurnMode
     public function toolCallLimit(): int
     {
         return 8;
+    }
+
+    /** Po stropu záloha: řemeslník dostane, co tah nestihl. */
+    public function atToolLimit(): TurnFinish
+    {
+        return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
     public function answerTool(): ?string

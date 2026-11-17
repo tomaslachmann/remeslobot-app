@@ -8,6 +8,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
@@ -77,6 +78,11 @@ final readonly class PhoneTestMode implements ScriptedMode
     public function toolCallLimit(): int
     {
         return $this->customer->toolCallLimit();
+    }
+
+    public function atToolLimit(): TurnFinish
+    {
+        return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
     public function answerTool(): ?string

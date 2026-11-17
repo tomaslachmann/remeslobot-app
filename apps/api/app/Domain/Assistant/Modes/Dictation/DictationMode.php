@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -64,6 +65,12 @@ final readonly class DictationMode implements TurnMode
     public function toolCallLimit(): int
     {
         return 0;
+    }
+
+    /** Diktát nástroje nevolá; po stropu záloha. */
+    public function atToolLimit(): TurnFinish
+    {
+        return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
     public function answerTool(): ?string

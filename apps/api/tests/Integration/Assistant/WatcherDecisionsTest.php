@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -36,18 +37,21 @@ use Tests\Support\Rooms;
 /*
  * Tabulka testů #224 (schválil zakladatel 5. 11. 2026), řádky o nástrojích `revisit_at` a `stay_silent`
  * (#1092): rozhodnutí myslícího tahu je jedno, zapisuje ho akce a podnět `revisit` vzniká jen pro subjekt
- * téže firmy. Model je fake, nástroje se volají přímo; start tahu z podnětů přinese #1093, konec tahu
- * a záloha schématem #1094. „Teď“ je pondělí 9. 11. 2026 10:00 (pásmo firmy +01:00).
+ * téže firmy a patří jen k tahu firmy nad týmž subjektem. Model je fake, nástroje se volají přímo; konec
+ * skutečného tahu a záloha schématem jsou ve `WatcherOneDecisionTest` (#1094). „Teď“ je pondělí 9. 11. 2026
+ * 10:00 (pásmo firmy +01:00).
  */
 
 uses(CleanDatabase::class);
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
 
-/** Tah Hlídače nad místností `$roomId` firmy `$company`. */
-function watcherTurn(Company $company, string $roomId): AssistantTurn
+/** Zapsaný tah Hlídače nad subjektem `$subjectId` druhu `$type` firmy `$company`. */
+function watcherTurn(Company $company, string $subjectId, string $type = RoomTurnSubject::NAME): AssistantTurn
 {
-    return new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Watcher, RoomTurnSubject::NAME, $roomId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $id = Turns::finished($company, AssistantMode::Watcher, $subjectId, $type);
+
+    return new AssistantTurn($id, $company->id, AssistantMode::Watcher, $type, $subjectId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
 }
 
 /** Volání nástroje `$tool` s `$input` v tahu `$turn` za firmu `$as`. */
@@ -128,8 +132,8 @@ it('stay_silent(waiting_for_customer): rozhodnutí silent, žádný podnět, ž�
         ])
         ->and((string) $decisions[0]->local_date)->toStartWith('2026-11-09')
         ->and(revisitCuesOf($a))->toBe([])
-        // TODO(#1094): s `finish()` ověřit „žádný krok v deníku“ na skutečném tahu; nástroj volaný přímo žádné kroky nezapisuje, takže to dnes platí triviálně.
-        ->and(CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->count()))->toBe(0)
+        // Na skutečném tahu to ověřuje `WatcherOneDecisionTest`; tady nástroj volaný přímo.
+        ->and(CompanyContext::run($a->id, fn () => DB::table('assistant_steps')->count()))->toBe(0)
         ->and(CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('direction', 'outbound')->count()))->toBe(0);
 });
 
@@ -146,7 +150,7 @@ function subjectOf(string $type, Company $company): string
 it('revisit_at i stay_silent nad subjektem jiné firmy: odmítnuto, rozhodnutí ani podnět nevzniknou v žádné z firem', function (string $type) {
     [$a, $b] = Companies::two();
     $subjectOfA = subjectOf($type, $a);
-    $turn = fn () => new AssistantTurn((string) Str::uuid7(), $b->id, AssistantMode::Watcher, $type, $subjectOfA, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $turn = fn () => watcherTurn($b, $subjectOfA, $type);
 
     $revisit = callDecision(app(RevisitAtTool::class), ['when' => '2026-11-10T09:00:00+01:00', 'reason' => 'other'], $turn());
     $silent = callDecision(app(StaySilentTool::class), ['reason' => 'other'], $turn());
@@ -162,7 +166,7 @@ it('revisit_at i stay_silent nad subjektem jiné firmy: odmítnuto, rozhodnutí 
 it('nástroje rozhodnutí nad subjektem vlastní firmy projdou, nad neexistujícím ID subjektu jsou odmítnuté', function (string $type) {
     $a = Companies::create('Hájek podlahy');
     $own = subjectOf($type, $a);
-    $turn = fn (string $subjectId) => new AssistantTurn((string) Str::uuid7(), $a->id, AssistantMode::Watcher, $type, $subjectId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $turn = fn (string $subjectId) => watcherTurn($a, $subjectId, $type);
 
     $missing = callDecision(app(StaySilentTool::class), ['reason' => 'other'], $turn((string) Str::uuid7()));
     $found = callDecision(app(StaySilentTool::class), ['reason' => 'other'], $turn($own));
@@ -243,7 +247,7 @@ it('rozhodnutí: RLS, izolace firem, událost bez osobních údajů a CHECK na r
 it('akce RecordDecision: revisit bez času a čas u silent jsou odmítnuté', function () {
     $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, '+420777123456')->roomId;
-    $turn = (string) Str::uuid7();
+    $turn = watcherTurn($a, $room)->id;
 
     $noTime = CompanyActions::run($a, new RecordDecision($turn, 'room', $room, DecisionKind::Revisit, DecisionReason::Other, '2026-11-09'));
     $withTime = CompanyActions::run($a, new RecordDecision($turn, 'room', $room, DecisionKind::Silent, DecisionReason::Other, '2026-11-09', '2026-11-10T08:00:00Z'));
@@ -287,4 +291,21 @@ it('stay_silent obnovený po půlnoci pod stejným klíčem vrátí uložený v�
         ->and($again->text)->toBe(StaySilentTool::SILENT)
         ->and(decisionsOf($a))->toHaveCount(1)
         ->and((string) decisionsOf($a)[0]->local_date)->toStartWith('2026-11-09');
+});
+
+it('akce RecordDecision: tah, který není, je jiné firmy nebo jiného subjektu, rozhodnutí nedostane', function () {
+    [$a, $b] = Companies::two();
+    $room = (string) Rooms::sms($a, '+420777123456')->roomId;
+    $other = (string) Rooms::sms($a, '+420777999888')->roomId;
+    $decide = fn (string $turnId) => CompanyActions::run($a, new RecordDecision($turnId, 'room', $room, DecisionKind::Silent, DecisionReason::Other, '2026-11-09'));
+
+    $missing = $decide((string) Str::uuid7());
+    $foreign = $decide(Turns::finished($b, AssistantMode::Watcher, $room));
+    $otherSubject = $decide(watcherTurn($a, $other)->id);
+    $own = $decide(watcherTurn($a, $room)->id);
+
+    expect([$missing->ok(), $foreign->ok(), $otherSubject->ok(), $own->ok()])->toBe([false, false, false, true])
+        ->and($missing->rejectionCode('none'))->toBe('turn_not_found')
+        ->and(decisionsOf($a))->toHaveCount(1)
+        ->and(decisionsOf($b))->toBe([]);
 });

@@ -55,16 +55,24 @@ interface TurnMode extends Named
 
     /**
      * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání
-     * nad strop brána odmítne. Po stropu se model už nevolá a tah skončí zálohou; výjimka je
-     * {@see answerTool()}.
+     * nad strop brána odmítne. Po stropu se model už volá nejvýš jednou, vynuceně, a jen když to režim
+     * chce ({@see atToolLimit()}); výjimka je {@see answerTool()}.
      */
     public function toolCallLimit(): int;
 
     /**
+     * Jak tah skončí, když dojde na strop volání ({@see toolCallLimit()}): zálohou stropu
+     * ({@see TurnFinish::fallBack()}), nebo jedním vynuceným voláním se schématem nástroje na odpověď
+     * a zálohou až po něm ({@see TurnFinish::answer()}). Invariant odchozí zprávy (návrh §1.3) říká,
+     * který konec režim po stropu má; jádro se podle režimu nevětví.
+     */
+    public function atToolLimit(): TurnFinish;
+
+    /**
      * Nástroj, kterým režim odpovídá: provedené volání se do stropu nepočítá a model ho smí zavolat i po
      * stropu, aby odpověď měla místo vždycky, i s dalším pokusem (kolik pokusů, hlídá nástroj). Volání
-     * odpovědi, které brána odmítla, a jiný nástroj se do stropu počítají; nad stropem tah skončí zálohou
-     * stropu. `null` = režim takový nástroj nemá.
+     * odpovědi, které brána odmítla, a jiný nástroj se do stropu počítají; nad stropem tah skončí, jak říká
+     * {@see atToolLimit()}. `null` = režim takový nástroj nemá.
      */
     public function answerTool(): ?string;
 

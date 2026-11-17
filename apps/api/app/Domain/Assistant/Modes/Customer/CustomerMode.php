@@ -93,6 +93,12 @@ final readonly class CustomerMode implements ScriptedMode
         return 5;
     }
 
+    /** Zákazník po stropu dostane šablonu předání a řemeslník předání (invariant návrh §1.3). */
+    public function atToolLimit(): TurnFinish
+    {
+        return TurnFinish::fallBack(FallbackReason::ToolLimit);
+    }
+
     /**
      * Odpověď má místo vždycky, i s dalším pokusem z návrhu §2.2. Provedená volání hlídá nástroj
      * ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), volání, která brána odmítla, se do stropu počítají,

@@ -12,6 +12,11 @@ use InvalidArgumentException;
  * sloty druhu, zahodí položku ke slotu, který druh nemá, i hodnotu druhu, který slot nebere.
  * Smazání (`clear`) smí do každého slotu, i když ho slot nevyjmenuje. Každý slot i pole řádku má
  * jméno pro řemeslníka (`komu`, `k čemu`…), kterým se na slot ptá otázka po domluvení.
+ *
+ * Slot kódu (`$codeFields`, třeba zakázka termínu, #1163) vyplní jen kód po domluvení; model ho ve
+ * schématu nevidí ({@see self::$fields} a {@see self::valueKinds()} ho nemají) a jeho položku
+ * okna stabilizátor zahodí ({@see self::modelHolds()}). Otázka po domluvení a odpověď ho berou
+ * jako každý jiný slot.
  */
 final readonly class SentenceSlots
 {
@@ -22,12 +27,13 @@ final readonly class SentenceSlots
      * @param  array<string, list<string>>  $fields  slot mimo řádky → druhy hodnot, které bere
      * @param  array<string, list<string>>  $rowFields  pole řádku → druhy hodnot; prázdné = druh věty řádky nemá
      * @param  array<string, string>  $labels  slot nebo pole řádku → jméno pro řemeslníka; má ho každý
+     * @param  array<string, list<string>>  $codeFields  slot, který vyplní jen kód → druhy hodnot, které bere
      *
      * @throws InvalidArgumentException když slot nebo pole řádku jméno nemá
      */
-    public function __construct(public array $fields, public array $rowFields = [], private array $labels = [])
+    public function __construct(public array $fields, public array $rowFields = [], private array $labels = [], public array $codeFields = [])
     {
-        $unnamed = array_diff(array_keys([...$fields, ...$rowFields]), array_keys($labels));
+        $unnamed = array_diff(array_keys([...$fields, ...$rowFields, ...$codeFields]), array_keys($labels));
 
         if ($unnamed !== []) {
             throw new InvalidArgumentException('Slot bez jména pro řemeslníka: '.implode(', ', $unnamed).'.');
@@ -46,6 +52,12 @@ final readonly class SentenceSlots
         return $this->kindsOf($key) !== null;
     }
 
+    /** Smí slot vyplnit model? Slot druhu věty, který není slotem kódu. */
+    public function modelHolds(string $key): bool
+    {
+        return $this->holds($key) && ! isset($this->codeFields[$key]);
+    }
+
     /** Bere slot hodnotu tohoto druhu (`SlotValue::$data['kind']`)? */
     public function accepts(string $key, SlotValue $value): bool
     {
@@ -58,7 +70,7 @@ final readonly class SentenceSlots
     }
 
     /**
-     * Druhy hodnot, které bere aspoň jeden slot druhu věty.
+     * Druhy hodnot, které bere aspoň jeden slot druhu věty, který vyplňuje model (schéma okna).
      *
      * @return list<string>
      */
@@ -72,6 +84,6 @@ final readonly class SentenceSlots
     {
         $field = RowSlot::field($key);
 
-        return $field === null ? $this->fields[$key] ?? null : $this->rowFields[$field] ?? null;
+        return $field === null ? $this->fields[$key] ?? $this->codeFields[$key] ?? null : $this->rowFields[$field] ?? null;
     }
 }

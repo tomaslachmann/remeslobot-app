@@ -115,6 +115,8 @@ final readonly class WatcherMode implements ThinkingMode
     /**
      * Za subjektem jeho složka (#1146): kdo to je, co je otevřené a co se dělo. Složka se bere
      * z kontejneru až tady: závisí na registru režimů.
+     *
+     * TODO(#1158): `Dossier::for(ThinkingMode $mode, AssistantTurn $turn)` s `$this` místo `app()` (bez cyklu i guardu).
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {

@@ -28,8 +28,8 @@ use LogicException;
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a za nimi, co přidá režim (scénář, {@see TurnMode::context()}); 5. subjekt
- * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a pokyny režimu (věta o začátku odpovědi),
- * za ním data režimu (složka myslícího tahu, {@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
+ * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka, vždy jako první, a za tónem pokyny režimu
+ * (věta o začátku odpovědi, `ModeContext::$beforeSubject`), za ním data režimu (složka myslícího tahu, {@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  *
@@ -159,7 +159,8 @@ final readonly class TurnContext
      * odpovědi) a pak subjekt. Pokyny stojí před popisem subjektu, který je data (review #449). Za subjektem
      * jsou data režimu: myslící tah tam má složku, kdo to je, co je otevřené a co se dělo, než se
      * rozhodne, jestli se ozvat (#1146). Subjekt, který zmizel, sem nedojde: tah skončí
-     * dřív bez vstupů (zdroj podnětů `CueSource`). Zmizí-li těsně mezi tím, složka ho nenajde (404), pokus tahu
+     * dřív bez vstupů (zdroj podnětů `CueSource`). Části režimu se sestaví v {@see build()} jako první,
+     * před popisem subjektu: zmizí-li subjekt těsně mezi tím, nenajde ho (404) už složka, pokus tahu
      * spadne a další skončí bez vstupů.
      */
     private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string

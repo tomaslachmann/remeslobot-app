@@ -164,7 +164,8 @@ final readonly class WatcherMode implements ThinkingMode
 
     /**
      * Hlídač zakládá otázky a oznámení řemeslníkovi (#1157); jestli výsledek karty z myšlení patří tomu, kdo ji
-     * vyřídil, rozhodne TODO(#1158) (#802). Do té doby jde k tomu, kdo ji vyřídil.
+     * vyřídil, rozhodne TODO(#1158) (#802). Do té doby
+     * výsledek do žádného rozhovoru nejde.
      */
     public function cardOutcomeGoesToDecider(): bool
     {

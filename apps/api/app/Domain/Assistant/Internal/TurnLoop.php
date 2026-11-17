@@ -131,6 +131,10 @@ final readonly class TurnLoop
                 $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
 
                 if ($this->calls->exhausted($mode, $calls)) {
+                    // Zrušený tah nic nezapíše, ani konec na stropu (stejně jako před `finish()`).
+                    if ($this->stop->endsCancelled($turn)) {
+                        return;
+                    }
                     $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, null, $mode->atToolLimit($turn)));
 
                     return;

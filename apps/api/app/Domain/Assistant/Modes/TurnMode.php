@@ -64,7 +64,9 @@ interface TurnMode extends Named
      * Jak tah skončí, když dojde na strop volání ({@see toolCallLimit()}): zálohou stropu
      * ({@see TurnFinish::fallBack()}), nebo jedním vynuceným voláním se schématem nástroje na odpověď
      * a zálohou až po něm ({@see TurnFinish::answer()}). Invariant odchozí zprávy (návrh §1.3) říká,
-     * který konec režim po stropu má; jádro se podle režimu nevětví.
+     * který konec režim po stropu má; jádro se podle režimu nevětví. Stejně jako {@see finish()} smí
+     * vrátit i {@see TurnFinish::done()} a smí zapisovat (Hlídač tu zapíše `acted`); jádro ho volá až
+     * po kontrole zrušení tahu a po pádu znovu, takže zápis musí být idempotentní pod klíčem tahu.
      */
     public function atToolLimit(AssistantTurn $turn): TurnFinish;
 

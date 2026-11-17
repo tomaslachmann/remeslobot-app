@@ -2,25 +2,21 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\OutputSchema;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Spending\MonthlySpend;
 use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\TurnContext;
-use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\StructuredTurns;
-use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
-use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Company\Company;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\CompanySpends;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
@@ -35,21 +31,6 @@ uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
-/**
- * Prompt tahu Hlídače nad místností `$room`, jak ho skládá kontext tahu.
- * TODO(#1093): až tah watcher začne z podnětů, pustit místo toho skutečný tah.
- */
-function watcherTurnPrompt(Company $company, string $room): Prompt
-{
-    return CompanyContext::run($company->id, function () use ($company, $room): Prompt {
-        $subject = app(TurnSubjects::class)->get(RoomTurnSubject::NAME);
-        $inputs = $subject->inputs($room, app(TurnModes::class)->of(AssistantMode::Customer)->sources(), null, resume: true);
-        $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Watcher, RoomTurnSubject::NAME, $room, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-
-        return app(TurnContext::class)->build($turn, $subject, $inputs);
-    });
-}
-
 it('útrata tahu watcher je oddělená od tahu zákazníka téže firmy a dne; měsíční útrata sčítá všechny režimy', function () {
     $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
@@ -59,11 +40,12 @@ it('útrata tahu watcher je oddělená od tahu zákazníka téže firmy a dne; m
     FakeModel::swap([
         Reply::withText('Předám to.', new Usage(inputTokens: 1000)),
         ReplyTurns::forcedFails(),
-        Reply::withText('Nic nedělám.', new Usage(inputTokens: 500)),
+        Reply::withToolCall(StaySilentTool::NAME, ['reason' => 'nothing_new'], id: 'call_silent', usage: new Usage(inputTokens: 500)),
     ]);
 
     Turns::run($a, $room);
-    callModelFor($a, watcherTurnPrompt($a, $room));
+    CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $a->today()));
+    Turns::run($a, $room, AssistantMode::Watcher);
 
     $recorded = ModelCallRecords::all()->map(fn (object $call) => json_decode($call->request, true)['mode'])->all();
     $monthly = CompanyContext::run($a->id, fn () => app(MonthlySpend::class)->hellers($a->id, $a->today()));

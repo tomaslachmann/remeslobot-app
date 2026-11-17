@@ -2,6 +2,7 @@
 
 namespace App\Domain\SpendingCap\Degradations;
 
+// TODO(#1119): port přestěhovat do App\Domain\SpendingCap (teď leží u stráží podnětů Hlídače).
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\SpendingCap\SpendingCapServiceProvider;
 use App\Support\Registry\NamedRegistry;

@@ -12,6 +12,7 @@ use App\Domain\SpendingCap\Degradations\Degradation;
 use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Domain\SpendingCap\Degradations\LiveDictation\LiveDictationDegradation;
 use App\Domain\SpendingCap\Degradations\MemoryConsolidation\MemoryConsolidationDegradation;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -23,7 +24,6 @@ use Tests\Support\Conversations;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationReplies;
 use Tests\Support\Proposals;
-use Tests\Support\SpendingCaps;
 
 /*
  * Degradace nad měkkým stropem útraty firmy (ADR 0042, návrh §1.6, K6; #1119): živost diktátu,
@@ -53,7 +53,7 @@ describe('diktát', function () {
         $model = FakeModel::swap([DictationReplies::router('appointment', null)]);
         $id = DictationApi::started($this, $this->token, $this->companyId);
         DictationApi::window($this, $this->token, $this->companyId, $id, 1, ['zaměření'])->assertJsonPath('outcome', 'processed');
-        SpendingCaps::spent($this->company, $crowns);
+        CompanySpends::spentToday($this->company, $crowns);
 
         $late = DictationApi::window($this, $this->token, $this->companyId, $id, 2, ['zaměření', 'koupelna']);
 
@@ -72,7 +72,7 @@ describe('diktát', function () {
 
     it('pod měkkým stropem okno zpracuje živě', function () {
         $model = FakeModel::swap([DictationReplies::router('appointment', null)]);
-        SpendingCaps::spent($this->company, 99);
+        CompanySpends::spentToday($this->company, 99);
         $id = DictationApi::started($this, $this->token, $this->companyId);
 
         DictationApi::window($this, $this->token, $this->companyId, $id, 1, ['zaměření'])->assertOk()->assertJson(['outcome' => 'processed', 'live' => true]);
@@ -80,7 +80,7 @@ describe('diktát', function () {
     });
 
     it('diktát začatý nad stropem hlásí, že živý není', function () {
-        SpendingCaps::spent($this->company, 100);
+        CompanySpends::spentToday($this->company, 100);
 
         DictationApi::start($this, $this->token, $this->companyId)->assertOk()->assertJson(['live' => false]);
     });
@@ -96,7 +96,7 @@ describe('rozhovor řemeslníka', function () {
     it('věta o změnách nad stropem nevznikne a pokus nespotřebuje; pod stropem ji složí tah', function () {
         $model = FakeModel::swap([ChangeSentences::reply('Od rána: zítra v 9:00 máš Novákovou.')]);
         Conversations::assistantText($this->company, $this->userId, 'Zítra v 9:00 Nováková.');
-        SpendingCaps::spent($this->company, 100);
+        CompanySpends::spentToday($this->company, 100);
 
         $over = app(ChangeSentencePreparation::class)->prepare($this->company->id, $this->userId, 1);
 
@@ -113,12 +113,14 @@ describe('rozhovor řemeslníka', function () {
     it('shrnutí rozhovoru nad stropem nevznikne a záznamy zůstanou; pod stropem ho model složí', function () {
         $model = FakeModel::swap([ConversationSummaries::reply('Řešili jste dlažbu.')]);
         Conversations::assistantTexts($this->company, $this->userId, ConversationSummaryComposer::THRESHOLD);
-        SpendingCaps::spent($this->company, 100);
+        CompanySpends::spentToday($this->company, 100);
 
         ConversationSummaries::compose($this->company->id, $this->userId);
 
         expect(ConversationSummaries::prompts($model))->toBe([])
-            ->and(ConversationSummaries::kept($this->company->id, $this->userId))->toBeNull();
+            ->and(ConversationSummaries::kept($this->company->id, $this->userId))->toBeNull()
+            // Pokus z denního stropu shrnutí se nad stropem útraty nespotřeboval.
+            ->and(RateLimiter::attempts("conversation_summary:{$this->company->id}:{$this->userId}"))->toBe(0);
 
         CompanySpends::table()->delete();
         ConversationSummaries::compose($this->company->id, $this->userId);

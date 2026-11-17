@@ -50,8 +50,8 @@ final readonly class ChangeSentencePreparation
 
     /**
      * Věta z tahu, která platí pro aktuální změny v rozhovoru uživatele `$userId` (nová, nebo už
-     * připravená), nebo `null` (není potřeba, uživatel není aktivní člen, strop `$limit`, selhání
-     * modelu).
+     * připravená), nebo `null` (není potřeba, uživatel není aktivní člen, strop `$limit`, měkký strop
+     * útraty firmy, selhání modelu).
      */
     public function prepare(string $companyId, string $userId, int $limit = self::DAILY_LIMIT): ?string
     {

@@ -97,9 +97,12 @@ final readonly class ConversationSummaryComposer
         if ($owner === null) {
             return;
         }
+        // Nad stropem útraty se podklad neskládá a pokus se nespotřebuje.
+        if (! $this->degradations->runs(ConversationSummaryDegradation::NAME, $companyId)) {
+            return;
+        }
         $draft = CompanyContext::run($companyId, fn (): ?array => UserContext::run($owner, fn (): ?array => $this->draft()));
-        // Nad stropem útraty se pokus nespotřebuje.
-        if ($draft === null || ! $this->degradations->runs(ConversationSummaryDegradation::NAME, $companyId) || ! RateLimiter::attempt("conversation_summary:{$companyId}:{$owner}", self::DAILY_ATTEMPTS, fn (): bool => true, 86400)) {
+        if ($draft === null || ! RateLimiter::attempt("conversation_summary:{$companyId}:{$owner}", self::DAILY_ATTEMPTS, fn (): bool => true, 86400)) {
             return;
         }
         try {

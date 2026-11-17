@@ -41,6 +41,11 @@ use Closure;
  *
  * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní zákazníkovi
  * nemá. TODO(#263): porada ho zapne, až Hlídač zákazníkovi psát začne (#227).
+ *
+ * TODO(#227): nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196).
+ *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým
+ *   stropem nesmí nabídnout ani provést. `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže
+ *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
  */
 final readonly class WatcherMode implements ThinkingMode
 {
@@ -154,7 +159,7 @@ final readonly class WatcherMode implements ThinkingMode
         return InitiatedBy::Assistant;
     }
 
-    /** TODO(#226): Hlídač zatím žádnou kartu nezakládá; až začne, rozhodne se, jestli patří k tomu, kdo ji vyřídil (#802). */
+    /** TODO(#1158): Hlídač zatím žádnou kartu nezakládá; až začne, rozhodne se, jestli patří k tomu, kdo ji vyřídil (#802). */
     public function cardOutcomeGoesToDecider(): bool
     {
         return false;

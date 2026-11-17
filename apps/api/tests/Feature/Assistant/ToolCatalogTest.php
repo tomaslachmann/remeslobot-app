@@ -62,7 +62,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * (G3) a čtecí nástroje subjektu `list_open_jobs`, `get_job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
- * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
+ * (#1160, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
  * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná jen s ním (`remember`, #872; `forget_memory`, #905). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel

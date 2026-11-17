@@ -174,7 +174,7 @@ final readonly class TurnContext
             $this->tone->person($inputs->personId, $turn->startedAt),
             $mode instanceof ScriptedMode ? $mode->openingBrief($turn, $inputs) : null,
         ], 'is_string');
-        // TODO(#226): vrstvu 5 dá rozhraní režimu (složka u myšlení, úvod u scénáře) a obě větvení zmizí.
+        // TODO(#1159): vrstvu 5 dá rozhraní režimu (složka u myšlení, úvod u scénáře) a obě větvení zmizí.
         $dossier = $mode instanceof ThinkingMode ? [$this->dossier->for($turn)] : [];
 
         return implode("\n\n", [...$briefs, $subject->describe($turn, $inputs), ...$dossier]);

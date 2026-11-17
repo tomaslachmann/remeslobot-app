@@ -110,7 +110,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function modes(): array
     {
-        // TODO(#224): Hlídač potřebuje vlastní variantu nebo `ask_for_decision`; tenhle nástroj mluví o rozhovoru se zákazníkem.
+        // TODO(#226): Hlídač potřebuje vlastní variantu nebo `ask_for_decision`; tenhle nástroj mluví o rozhovoru se zákazníkem.
         return [AssistantMode::Customer, AssistantMode::Phone, AssistantMode::Watcher];
     }
 

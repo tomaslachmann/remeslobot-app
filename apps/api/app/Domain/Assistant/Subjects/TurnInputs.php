@@ -9,6 +9,7 @@ use LogicException;
  * (návrh §1.3). Odpověď jde tam, odkud přišel poslední.
  *
  * @phpstan-import-type InputEnvelope from TurnInput
+ * @phpstan-import-type CueEnvelope from TurnInput
  */
 final readonly class TurnInputs
 {
@@ -48,7 +49,7 @@ final readonly class TurnInputs
      * Obaly vstupů pro model s časy v pásmu firmy ({@see TurnClock::timezone()}, #663): jediné místo,
      * odkud obal vstupu jde modelu. Čte ve firmě z `CompanyContext` volajícího.
      *
-     * @return list<InputEnvelope>
+     * @return list<InputEnvelope|CueEnvelope>
      */
     public function envelopes(): array
     {

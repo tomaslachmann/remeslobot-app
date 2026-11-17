@@ -19,6 +19,7 @@ use App\Support\Tenancy\UserContext;
  * Čte ve firmě a v rozhovoru uživatele z kontextu volajícího.
  *
  * @phpstan-import-type InputEnvelope from TurnInput
+ * @phpstan-import-type CueEnvelope from TurnInput
  */
 final readonly class AnsweredMessages
 {
@@ -29,7 +30,7 @@ final readonly class AnsweredMessages
 
     /**
      * @param  list<ConversationEntry>  $changes  změny od Minule, od nejstarší
-     * @return list<InputEnvelope> od nejstarší
+     * @return list<InputEnvelope|CueEnvelope> od nejstarší (zprávy rozhovoru mají obal zprávy; typ je ze společných obalů vstupů)
      */
     public function of(array $changes): array
     {

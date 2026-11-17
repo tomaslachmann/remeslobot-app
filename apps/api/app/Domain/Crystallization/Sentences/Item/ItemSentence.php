@@ -48,7 +48,7 @@ final readonly class ItemSentence extends RuledSentence
     /**
      * Každý řádek s potvrzenou položkou z ceníku a řečenou cenou za jednotku, která se od ceníku
      * liší, je návrh „Změň ceník“ na verzi položky, kterou řemeslník viděl. Jiná řečená jednotka
-     * je jiná položka (název a jednotka jsou v ceníku unikátní), změna ceny to není.
+     * je jiná položka ({@see PriceListItem::matchesUnit()}), změna ceny to není.
      */
     public function proposals(Block $block): array
     {
@@ -64,9 +64,9 @@ final readonly class ItemSentence extends RuledSentence
         $itemId = $line['item'] === null ? null : $this->values->reference(new SlotValue($line['item']))?->id;
         $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
         $item = $itemId === null ? null : PriceListItem::confirmed()->find($itemId);
+        $unit = $line['unit']['value'] ?? null;
 
-        if ($item === null || ! is_int($amount) || $item->unit_price === $amount
-            || ($line['unit'] !== null && ($line['unit']['value'] ?? null) !== $item->unit->value)) {
+        if ($item === null || ! is_int($amount) || $item->unit_price === $amount || ! $item->matchesUnit(is_string($unit) ? $unit : null)) {
             return null;
         }
 

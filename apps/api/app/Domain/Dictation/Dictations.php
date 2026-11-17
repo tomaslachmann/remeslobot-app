@@ -35,8 +35,8 @@ use LogicException;
  * pod {@see DictationLock}: okno s `seq` nižším nebo stejným jako poslední přijaté se zahodí
  * (zastaralé, nebo opakované po ztracené odpovědi) a vrátí platný stav. Živé okno projde modelem
  * a stabilizátorem a POST okna vrátí stav slotů hned (kontrakt pro relé #108). Po 40 živých
- * oknech nebo 3 minutách ({@see DictationLimits}) okna jen doplní segmenty a blok dokončí
- * finální průchod na konci diktátu.
+ * oknech, 3 minutách nebo nad měkkým stropem útraty ({@see DictationLimits}) okna jen doplní
+ * segmenty a blok dokončí finální průchod na konci diktátu.
  *
  * Diktát vidí a posílá jen ten, kdo ho začal; cizí i neexistující diktát je 404.
  * Volá se mimo transakci požadavku: model se volá bez otevřené transakce.
@@ -52,6 +52,7 @@ final readonly class Dictations
         private DictationPasses $passes,
         private FinalQuestions $questions,
         private SentenceKinds $kinds,
+        private DictationLimits $limits,
     ) {}
 
     /**
@@ -92,7 +93,7 @@ final readonly class Dictations
             if ($seq <= $dictation->last_seq) {
                 return $this->stale($dictation, $seq, $now);
             }
-            $live = DictationLimits::live($dictation, $now);
+            $live = $this->limits->live($dictation, $now);
             $count = $this->run($actor, new AppendSegments($dictationId, $seq, AppendSegments::segments($segments)))['segments'] ?? null;
             $windowId = (string) Str::uuid7();
 
@@ -144,7 +145,7 @@ final readonly class Dictations
             $now = CarbonImmutable::now();
 
             if ($dictation->finished()) {
-                return DictationView::of($dictation, $this->kinds, $now);
+                return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now));
             }
             $this->passes->abandon($companyId, $dictationId);
             $segments = $this->segments($companyId, $dictationId);
@@ -231,7 +232,9 @@ final readonly class Dictations
 
     private function view(string $companyId, string $dictationId, CarbonImmutable $now, ?WindowOutcome $outcome = null): DictationView
     {
-        return DictationView::of(CompanyContext::run($companyId, fn () => Dictation::query()->findOrFail($dictationId)), $this->kinds, $now, $outcome);
+        $dictation = CompanyContext::run($companyId, fn () => Dictation::query()->findOrFail($dictationId));
+
+        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome);
     }
 
     /**

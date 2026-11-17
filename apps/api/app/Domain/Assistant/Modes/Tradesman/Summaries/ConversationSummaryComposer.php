@@ -19,6 +19,8 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Summaries\ConversationSummary;
+use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
+use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Log;
@@ -28,8 +30,9 @@ use Illuminate\Support\Facades\RateLimiter;
  * Složí shrnutí dlouhého rozhovoru (#807): parťák si z nových záznamů a z toho, co si pamatoval
  * dosud, napíše, co si má pamatovat dál (`summary.md`). Model vidí jen záznamy rozhovoru, jak je
  * vidí tah ({@see EntryDigest}), nástroje nemá, takže nic neprovede ani nikomu nic nepošle. Nové
- * shrnutí vznikne jen nad prahem {@see self::THRESHOLD} a nejnovější záznamy nechává doslova, aby
- * Bára neztratila nit v tom, co se právě řeší. Selhání nic nerozbije: platí starší shrnutí a záznamy.
+ * shrnutí vznikne jen nad prahem {@see self::THRESHOLD} a pod měkkým stropem útraty firmy
+ * ({@see ConversationSummaryDegradation}) a nejnovější záznamy nechává doslova, aby Bára neztratila
+ * nit v tom, co se právě řeší. Selhání nic nerozbije: platí starší shrnutí a záznamy.
  * Práh, doslovné okno i strop počítají jen řeč ({@see SpokenWindow}). Model sdílí s větou o změnách (krátký text na pozadí);
  * vlastní nastavení až podle měření.
  *
@@ -75,6 +78,7 @@ final readonly class ConversationSummaryComposer
         private EntryDigest $digest,
         private Actions $actions,
         private SpokenWindow $window,
+        private Degradations $degradations,
     ) {}
 
     /**
@@ -94,8 +98,8 @@ final readonly class ConversationSummaryComposer
             return;
         }
         $draft = CompanyContext::run($companyId, fn (): ?array => UserContext::run($owner, fn (): ?array => $this->draft()));
-        // TODO(#234): nad rozpočtem firmy na model se shrnutí neskládá, zůstanou záznamy (ADR 0042).
-        if ($draft === null || ! RateLimiter::attempt("conversation_summary:{$companyId}:{$owner}", self::DAILY_ATTEMPTS, fn (): bool => true, 86400)) {
+        // Nad stropem útraty se pokus nespotřebuje.
+        if ($draft === null || ! $this->degradations->runs(ConversationSummaryDegradation::NAME, $companyId) || ! RateLimiter::attempt("conversation_summary:{$companyId}:{$owner}", self::DAILY_ATTEMPTS, fn (): bool => true, 86400)) {
             return;
         }
         try {

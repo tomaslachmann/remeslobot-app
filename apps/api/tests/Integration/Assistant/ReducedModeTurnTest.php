@@ -87,6 +87,17 @@ function receiptAgain(Company $company, string $room, string $body): object
     return end($turns);
 }
 
+/**
+ * Šablona a původ odchozích zpráv místnosti: potvrzení příjmu odpovědí není, jde s původem `handoff` (#529).
+ *
+ * @return list<array{0: string|null, 1: string}>
+ */
+function receiptOrigins(Company $company, string $room): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('direction', 'outbound')
+        ->orderBy('created_at')->orderBy('id')->get(['template', 'initiated_by'])->map(fn (object $m) => [$m->template, $m->initiated_by])->all());
+}
+
 /** @return list<array{template: string|null, key: string}> */
 function receiptSent(): array
 {
@@ -106,6 +117,7 @@ it('v úsporném režimu s jakýmkoli důvodem: model se nezavolá, zákazník j
         ->and(receiptSent())->toBe([['template' => ReceiptConfirmationTemplate::NAME, 'key' => TurnKey::final($turn->id)]])
         ->and(Turns::outbound($a, $room))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(RECEIPT_TEXT)
+        ->and(receiptOrigins($a, $room))->toBe([[ReceiptConfirmationTemplate::NAME, 'handoff']])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'reduced_mode', customerNotified: true)]);
 })->with([HardCapReason::NAME, TrialEndReason::NAME, PaymentFailedReason::NAME]);
 

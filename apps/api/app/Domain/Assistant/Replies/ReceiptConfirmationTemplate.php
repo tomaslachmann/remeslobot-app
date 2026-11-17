@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Replies;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -37,9 +38,12 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
         return true;
     }
 
-    /** Potvrzení je odpověď tahu v rozhovoru jako šablona předání: na hovor ho Bára řekne v hovoru (#45). */
-    public function partOfConversation(): bool
+    /**
+     * Potvrzení posílá tah jako svou odpověď, ale odpovědí není: zákazník čeká dál, stejně jako po šabloně předání
+     * (#529). Proto původ `handoff` a zprávy zákazníka nekryje.
+     */
+    public function turnOrigin(): InitiatedBy
     {
-        return true;
+        return InitiatedBy::Handoff;
     }
 }

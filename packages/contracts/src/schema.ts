@@ -251,9 +251,9 @@ export interface paths {
          *     (synchronně, model běží v požadavku)
          * @description Okna jednoho diktátu se zpracují jedno po druhém podle `seq`. Okno s `seq` nižším nebo
          *     stejným jako poslední přijaté se zahodí (`outcome: stale`) a vrátí platný stav; segmenty
-         *     v něm přijdou znovu s dalším oknem. Po 40 živých oknech nebo 3 minutách od začátku model
-         *     okna nezpracovává (`live: false`, `outcome: not_live`), segmenty se jen uloží pro finální
-         *     průchod. Když na diktátu ještě běží předchozí okno déle než 15 sekund, je to odmítnutí
+         *     v něm přijdou znovu s dalším oknem. Po 40 živých oknech, 3 minutách od začátku nebo nad
+         *     měkkým stropem útraty firmy (i hned od začátku diktátu) model okna nezpracovává
+         *     (`live: false`, `outcome: not_live`), segmenty se jen uloží pro finální průchod. Když na diktátu ještě běží předchozí okno déle než 15 sekund, je to odmítnutí
          *     `dictation_busy`; po konci diktátu `dictation_finished`.
          */
         post: operations["companies.dictations.windows"];

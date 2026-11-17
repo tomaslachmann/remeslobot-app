@@ -11,7 +11,10 @@ enum WindowOutcome: string
     /** Okno má `seq` nižší nebo stejné jako poslední přijaté: zahodilo se, blok je beze změny. */
     case Stale = 'stale';
 
-    /** Živost skončila (40 oken nebo 3 minuty): segmenty se uložily pro finální průchod, model se nevolal. */
+    /**
+     * Živost skončila (40 oken, 3 minuty nebo měkký strop útraty firmy): segmenty se uložily pro
+     * finální průchod, model se nevolal.
+     */
     case NotLive = 'not_live';
 
     /** Okno nepřineslo žádný nový segment: model se nevolal. */

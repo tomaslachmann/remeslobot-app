@@ -690,8 +690,8 @@ _Kód_: CompanySpendDay
 _Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 
 **Strop útraty**:
-Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří, od tvrdého je firma v úsporném režimu.
-_Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`
+Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měkký strop 100 Kč, tvrdý 300 Kč. Počítá se z útraty firmy po dnech, každý den převedený denním kurzem ČNB; dnešek je předběžný, dokud ČNB nevyhlásí lístek. Od měkkého stropu kód šetří: živost diktátu, věta o změnách z tahu a shrnutí rozhovoru model nevolají a zbude finální průchod, věta z počtů a záznamy. Od tvrdého je firma v úsporném režimu.
+_Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
 **Nástroj**:
@@ -869,7 +869,7 @@ Kód, který po každém okně rozhodne, který slot ztuhne a jestli se ztuhlý 
 _Kód_: Stabilizer
 
 **Živost diktátu**:
-Jak dlouho model zpracovává okna diktátu hned, jak přijdou: nejvýš 40 oken a 3 minuty od začátku. Potom se okna jen uloží a blok dokončí finální průchod.
+Jak dlouho model zpracovává okna diktátu hned, jak přijdou: nejvýš 40 oken a 3 minuty od začátku, a jen pod měkkým stropem útraty firmy. Potom se okna jen uloží a blok dokončí finální průchod.
 _Kód_: DictationLimits
 _Avoid_: timeout, limit oken
 

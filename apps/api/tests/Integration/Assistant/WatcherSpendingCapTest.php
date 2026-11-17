@@ -11,15 +11,15 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Rooms\Outbound\CheckedReply;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
@@ -27,7 +27,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -45,7 +44,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | měkký strop, připomínka termínu | zpráva ze šablony zákazníkovi odejde |
  * | měkký strop, podnět místnosti | tah po dávce 30 minut položí otázku řemeslníkovi |
  * | tvrdý strop, podnět místnosti | model se nevolá, podnět čeká na ranní poradu, zákazník nic |
- * | tah přejde přes tvrdý strop | Hlídač nemá žádný nástroj přes odchozí hranici zákazníka, zákazník nic |
+ * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů bez cesty k zákazníkovi, zákazník nic |
  *
  * Seskupení podnětů a večerní poradu nad měkkým stropem hlídá `CueCapsTest`. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -70,19 +69,6 @@ function cappedCue(Company $company, string $room): string
 function capStateOf(Company $company): SpendingCapState
 {
     return CompanyContext::run($company->id, fn () => app(SpendingCap::class)->state($company->id));
-}
-
-/**
- * Vede modul nástroje (jeho podsložka) přes odchozí hranici zákazníka? Zprávu zákazníkovi skládá jen
- * `CustomerOutbox` z odpovědi po kontrole (`CheckedReply`, jen `reply_customer`) nebo ze schválené
- * odpovědi (`CustomerReplyCommand`); hlídá `OutboundBoundaryTest`.
- */
-function reachesCustomer(TurnTool $tool): bool
-{
-    $dir = dirname((string) (new ReflectionClass($tool))->getFileName());
-    $code = implode("\n", PhpFiles::under(substr($dir, strlen(PhpFiles::root()) + 1)));
-
-    return array_filter([CheckedReply::class, CustomerReplyCommand::class, CustomerOutbox::class], fn (string $boundary) => str_contains($code, $boundary)) !== [];
 }
 
 function cappedCueOf(Company $company, string $id): AssistantCue
@@ -147,7 +133,7 @@ it('tvrdý strop: myslící tah model nevolá, podnět čeká na ranní poradu a
         ->and(Turns::outbound($company, $room))->toBe([]);
 });
 
-it('Hlídač nemá žádný nástroj přes odchozí hranici zákazníka, takže ani tah, který přejde přes tvrdý strop, zprávu nepošle', function () {
+it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde přes tvrdý strop, zákazníkovi nic nepošle', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     cappedCue($company, $room);
@@ -161,12 +147,13 @@ it('Hlídač nemá žádný nástroj přes odchozí hranici zákazníka, takže 
     ]);
 
     Turns::run($company, $room, AssistantMode::Watcher);
-    $customerTools = array_filter(app(TurnTools::class)->forMode(AssistantMode::Watcher), reachesCustomer(...));
 
-    // Kontrola schopnosti umí selhat: nástroje, které zákazníkovi píšou, ji mají.
-    expect(reachesCustomer(app(ReplyCustomerTool::class)))->toBeTrue()
-        ->and(reachesCustomer(app(DraftCustomerMessageTool::class)))->toBeTrue()
-        ->and($customerTools)->toBe([])
+    // Nový nástroj Hlídače je vědomé rozhodnutí o tvrdém stropu: nad ním myslící tah nepředá #36 žádnou
+    // zprávu zákazníkovi (zakladatel u #196). TODO(#227): nástroj Hlídače pro zákazníka se nad tvrdým
+    // stropem nesmí nabídnout ani provést; tenhle seznam se pak rozšíří spolu s testem té pojistky.
+    expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
+        AskTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME,
+    ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)
         ->and(RecordingOutbound::$sent)->toBe([])

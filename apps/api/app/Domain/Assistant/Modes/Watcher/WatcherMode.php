@@ -44,7 +44,8 @@ use Closure;
  *
  * TODO(#227): nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196).
  *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým
- *   stropem nesmí nabídnout ani provést. Hlídá `WatcherSpendingCapTest`.
+ *   stropem nesmí nabídnout ani provést. `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže
+ *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
  */
 final readonly class WatcherMode implements ThinkingMode
 {

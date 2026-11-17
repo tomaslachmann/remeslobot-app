@@ -114,6 +114,27 @@ final class DictationCorrections
     }
 
     /**
+     * Termín se dvěma nejasnými opravami se stejnými sloty `[who, about]` v různých segmentech: nad
+     * „u Dvořáka“ v `s3` (navrhla `who` Dvořák) a nad „koupelna“ v `s2`. Dvě otázky se liší jen úsekem
+     * opravy. Vrátí odpověď konce.
+     *
+     * @return TestResponse<Response>
+     */
+    public static function inTwoSegments(TestCase $test): TestResponse
+    {
+        return self::dictation($test, [], [
+            'changes' => [['slot' => 'who', 'value' => self::DVORAK]],
+            'corrections' => [self::at(['who', 'about']), self::at(['who', 'about'], 0, 8, 's2')],
+        ], self::FROZEN_TEXTS);
+    }
+
+    /** @return list<array<string, mixed>> otázky uložené u diktátu */
+    public static function storedQuestions(string $company): array
+    {
+        return CompanyContext::run($company, fn () => json_decode((string) DB::table('dictations')->value('questions'), true));
+    }
+
+    /**
      * @param  TestResponse<Response>  $finished
      * @return array<string, mixed>
      */

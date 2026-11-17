@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
@@ -133,6 +134,13 @@ it('ask_tradesman i ask_for_decision jsou třída otázka řemeslníkovi (návrh
     // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804) a `save_job_address` (#866).
     expect(ToolClasses::of(app(TurnTools::class)->get($tool)))->toBe('ask');
 })->with([AskTradesmanTool::NAME, AskForDecisionTool::NAME]);
+
+it('notify_tradesman je zápis bez dopadu ven, ne otázka: odpověď nečeká a zákazník ho nemá (#1157, review #1170 L1)', function () {
+    $tool = app(TurnTools::class)->get(NotifyTradesmanTool::NAME);
+
+    expect(ToolClasses::of($tool))->toBe('write_internal')
+        ->and($tool)->not->toBeInstanceOf(TradesmanQuestionTool::class);
+});
 
 it('nástroj se značkou otázky řemeslníkovi má typ rizika RaiseProposal; značka s jiným typem třídu otázky nedá (review #379 L1)', function () {
     $marked = array_filter(app(TurnTools::class)->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool);

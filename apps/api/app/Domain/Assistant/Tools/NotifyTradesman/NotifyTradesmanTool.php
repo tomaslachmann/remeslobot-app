@@ -6,7 +6,9 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
@@ -17,7 +19,11 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * Oznámení Hlídače řemeslníkovi `notify_tradesman(text)` (#1157, ADR 0044): myšlení řekne řemeslníkovi, co
  * zjistilo, když nepotřebuje jeho rozhodnutí (na to je `ask_for_decision`). Zakládá ho jediné místo pro
  * zprávy řemeslníkovi z tahu ({@see TurnNotice}): subjekt dává tah, klíč volání, takže obnovený tah druhé
- * oznámení nezaloží.
+ * oznámení nezaloží. Stejné čekající oznámení (druh, subjekt a přesné znění) se odmítne jako
+ * `already_pending`, stejně jako otázka (#226; rozhodnutí orchestrátora v #1157).
+ *
+ * TODO(#1158): subjekt tahu nad zakázkou nebo firmou zatím návrh nemá (`LogicException`), oznámení odtud
+ * tah shodí; až #1158 přinese subjekt zakázky, projde.
  *
  * Bez schválení (zakladatel 3. 11. 2026 u #226: „Otázky a oznámení + šablony zákazníkům“): třída rizika je
  * založení návrhu, které nic neposílá zákazníkovi ani nemění data mimo návrhy. Proto smí běžet i nad tvrdým
@@ -30,12 +36,17 @@ final readonly class NotifyTradesmanTool implements TurnTool
     private const string DESCRIPTION = 'Napiš řemeslníkovi, co potřebuje vědět, když po něm nic nechceš: co se stalo, co hrozí, co jsi zjistila. '
         .'Když potřebuješ jeho rozhodnutí, zeptej se přes ask_for_decision.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro řemeslníka, krátce a věcně, jako když mu to říkáš osobně.';
+    /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
+    private const string TEXT_DESCRIPTION = 'Zpráva pro řemeslníka, krátce a věcně, jako když mu to říkáš osobně. '
+        .'Oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“.';
 
     /** Výsledek pro model: oznámení je u řemeslníka, odpověď na něj nepřijde. */
     public const string NOTIFIED = 'Řemeslník to má. Odpověď na oznámení nečekej.';
 
     public const string EMPTY = 'Oznámení je prázdné, nic neodešlo. Napiš, co má řemeslník vědět.';
+
+    /** Výsledek pro model, když stejné oznámení u řemeslníka už čeká (#1157). */
+    public const string ALREADY_PENDING = 'Stejné oznámení už u řemeslníka čeká (id %s), znovu ho neposílej.';
 
     public function __construct(private TurnNotice $notice) {}
 
@@ -48,7 +59,9 @@ final readonly class NotifyTradesmanTool implements TurnTool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
-            'properties' => ['text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION]],
+            'properties' => ['text' => [
+                'type' => 'string', 'minLength' => 1, 'maxLength' => TextQuestion::MAX_QUESTION_LENGTH, 'description' => self::TEXT_DESCRIPTION,
+            ]],
             'required' => ['text'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
@@ -82,6 +95,11 @@ final readonly class NotifyTradesmanTool implements TurnTool
             return ToolOutcome::error(self::EMPTY);
         }
 
-        return new ToolOutcome(self::NOTIFIED, proposalId: $this->notice->tell($call, $run, $text, 'Oznámení řemeslníkovi z myšlení'));
+        $result = $this->notice->tellOnce($call, $run, $text);
+        if ($result->rejectionCode('') === RaiseProposal::ALREADY_PENDING) {
+            return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, RaiseProposal::pendingId($result) ?? '?'));
+        }
+
+        return ToolOutcome::ofProposal($result, self::NOTIFIED, 'Oznámení nešlo poslat');
     }
 }

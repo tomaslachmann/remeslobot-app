@@ -32,6 +32,8 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     /**
      * TODO(#707): k ladění s promptfoo. „Každé rozhodnutí je samostatná otázka“ proti sdílenému textu
      * možností (otázka na víc rozhodnutí je bez možností) a nepovinné `options` proti slibu možností.
+     * TODO(#1158): popis sdílí rozhovor s řemeslníkem i myšlení. V myšlení „napiš rovnou do odpovědi“ neplatí
+     * (text mimo nástroje nikdo nečte, vyvažují to instrukce Hlídače) a odpověď zatím jako další vstup nepřijde.
      */
     private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí; jeho odpověď ti přijde jako další vstup. '
         .'Obyčejný doplňující dotaz napiš rovnou do odpovědi. '

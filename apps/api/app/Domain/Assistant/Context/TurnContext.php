@@ -78,6 +78,7 @@ final readonly class TurnContext
                 PrefixSegment::long($this->company($mode, $turn, $inputs)),
                 ...$this->standingMemory($turn),
             ],
+            mode: $mode->name(),
         );
     }
 

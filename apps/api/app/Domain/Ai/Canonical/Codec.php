@@ -44,6 +44,7 @@ final class Codec
      * 3: zápis do cache podle životnosti a segment prefixu s životností (#135).
      * 4: zápis do cache pojmenovaný podle `CacheLifetime`, ne podle providera (#754).
      * Request ve verzi 4 nese i `tool_usage` (#1068); bez klíče platí `auto`, verze se proto nemění.
+     * Stejně `mode` (režim tahu pro rozpad útraty, #1135): bez klíče je `null`, obnovený tah ho zachová.
      */
     public const int FORMAT_VERSION = 4;
 
@@ -74,6 +75,7 @@ final class Codec
             ), JsonFields::objects($request, 'messages')),
             self::purpose(JsonFields::string($request, 'purpose')),
             ...PromptFields::canonical()->read($request),
+            mode: JsonFields::optionalString($request, 'mode'),
         );
     }
 
@@ -152,6 +154,7 @@ final class Codec
         return [
             'format_version' => self::FORMAT_VERSION,
             'purpose' => $prompt->purpose,
+            'mode' => $prompt->mode,
             'system' => $prompt->system,
             'messages' => array_map(fn (Message $message) => [
                 'role' => $message->role->value,

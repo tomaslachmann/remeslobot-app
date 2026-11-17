@@ -87,12 +87,16 @@ final class PriceListItem extends Model
     /**
      * Cena od nuly do {@see self::MAX_PRICE}; stejnou mez hlídá CHECK
      * `price_list_items_unit_price_check`.
-     *
-     * @throws Rejection `invalid_price`
      */
+    public static function isPrice(int $amount): bool
+    {
+        return $amount >= 0 && $amount <= self::MAX_PRICE;
+    }
+
+    /** @throws Rejection `invalid_price`, když cena není {@see self::isPrice()} */
     public static function assertPrice(int $unitPrice): void
     {
-        if ($unitPrice < 0 || $unitPrice > self::MAX_PRICE) {
+        if (! self::isPrice($unitPrice)) {
             throw new Rejection('invalid_price', 'Tahle cena do ceníku nejde.');
         }
     }
@@ -117,6 +121,15 @@ final class PriceListItem extends Model
         if ($vatCode !== null) {
             VatRateSchedule::fromTable()->rateBp($vatCode, $company->today());
         }
+    }
+
+    /**
+     * Je řečená jednotka jednotkou téhle položky? Bez řečené jednotky ano. Jiná jednotka je jiná
+     * položka (název a jednotka jsou v ceníku unikátní): její cena ani změna ceny to není.
+     */
+    public function matchesUnit(?string $saidUnit): bool
+    {
+        return $saidUnit === null || $saidUnit === $this->unit->value;
     }
 
     /**

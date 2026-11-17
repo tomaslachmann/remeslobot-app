@@ -1251,6 +1251,7 @@ export interface components {
                 preview: boolean;
                 complete: boolean;
                 unknown_rows: string[];
+                price_basis: string;
                 lines: {
                     row_id: string;
                     amount: number;

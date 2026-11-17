@@ -2,6 +2,7 @@
 
 namespace App\Domain\Dictation\Preview;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Values\Item\ItemValue;
@@ -48,12 +49,15 @@ final readonly class CompanyPrices
     }
 
     /**
-     * Ceny firmy v aktivním kontextu firmy, den plnění je dnešek firmy.
+     * Ceny firmy v aktivním kontextu firmy, den plnění je dnešek firmy. Z ceníku načte jen
+     * položky, na které blok odkazuje (`$references`); odkaz jinam než do ceníku se nečte.
      *
      * TODO(#524): volná položka plátce dostane výchozí sazbu firmy (zakladatel u #524/#269:
      * „Výchozí sazba firmy (Recommended)“); do té doby ji náhled plátce nespočítá.
+     *
+     * @param  list<Reference>  $references
      */
-    public static function current(): self
+    public static function current(array $references): self
     {
         $company = Company::current();
         $priceBasis = $company->getAttribute('price_basis');
@@ -62,8 +66,13 @@ final readonly class CompanyPrices
             throw new LogicException('Firma nemá základ ceny.');
         }
 
+        $ids = array_values(array_unique(array_map(
+            fn (Reference $reference) => $reference->id,
+            array_filter($references, fn (Reference $reference) => $reference->pool === ItemValue::NAME),
+        )));
+
         return new self(
-            array_values(PriceListItem::confirmed()->get()->all()),
+            $ids === [] ? [] : array_values(PriceListItem::confirmed()->whereIn('id', $ids)->get()->all()),
             $priceBasis,
             $company->vat_payer,
             $company->today(),
@@ -79,12 +88,14 @@ final readonly class CompanyPrices
 
     /**
      * Položka výpočtu v režimu DPH firmy; `null`, když ji `DocumentTotals` spočítat nemůže: bez
-     * množství, s množstvím mimo tvar `numeric(12,3)`, nebo se sazbou, která k plátcovství
-     * firmy nesedí (`standard` bez sazby a `non_payer` se sazbou jsou chyba programátora, #46).
+     * množství, s množstvím mimo tvar `numeric(12,3)`, se sazbou, která k plátcovství firmy
+     * nesedí (`standard` bez sazby a `non_payer` se sazbou jsou chyba programátora, #46), nebo
+     * se sazbou, která ke dni plnění neplatí. Neznámý řádek, ne odmítnutí celého náhledu
+     * (rozhodnutí orchestrátora v review #1155 podle „Neúplný součet (Recommended)“).
      */
     public function line(?string $quantity, int $unitPrice, ?string $vatCode): ?LineItem
     {
-        if ($quantity === null || ($vatCode !== null) !== $this->vatPayer) {
+        if ($quantity === null || ($vatCode !== null) !== $this->vatPayer || ! $this->rateApplies($vatCode)) {
             return null;
         }
 
@@ -94,6 +105,22 @@ final readonly class CompanyPrices
             return new LineItem($quantity, $unitPrice, $mode->name(), $vatCode);
         } catch (InvalidArgumentException) {
             return null;
+        }
+    }
+
+    /** Platí sazba ke dni plnění? Jen vyhledání v tabulce sazeb, počítá `DocumentTotals`. */
+    private function rateApplies(?string $vatCode): bool
+    {
+        if ($vatCode === null) {
+            return true;
+        }
+
+        try {
+            $this->rates->rateBp($vatCode, $this->taxableDate);
+
+            return true;
+        } catch (Rejection) {
+            return false;
         }
     }
 }

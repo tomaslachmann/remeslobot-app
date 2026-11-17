@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\PriceList\PriceListItem;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -12,8 +14,8 @@ use Tests\Support\PriceList;
 
 /*
  * Náhled částek bloku v odpovědi diktátu přes API (#115, návrh §3.3): okno i konec vrátí
- * `totals_preview` z `Totals::preview` nad ceníkem firmy. Termín řádky nemá, náhled je `null`.
- * Model je fake.
+ * `totals_preview` z `Totals::preview` nad ceníkem firmy. Termín a položka ceníku náhled nemají
+ * (`PricedSentence`), náhled je `null`; součet mimo rozsah taky, okno přitom projde. Model je fake.
  */
 
 uses(CleanDatabase::class);
@@ -54,6 +56,7 @@ it('okno i konec faktury vrátí náhled částek: ceník cenou ceníku, neznám
         'preview' => true,
         'complete' => false,
         'unknown_rows' => ['r2'],
+        'price_basis' => 'net',
         'lines' => [['row_id' => 'r1', 'amount' => 700000, 'vat_rate_bp' => 0]],
         'recap' => [['vat_mode' => 'non_payer', 'vat_code' => null, 'vat_rate_bp' => 0, 'base' => 700000, 'vat' => 0, 'total' => 700000]],
         'base' => 700000,
@@ -78,5 +81,38 @@ it('termín a blok před prvním oknem náhled nemají', function () {
 
     expect($started->assertOk()->json())->toHaveKey('totals_preview', null)
         ->and($window->assertOk()->json())->toHaveKey('totals_preview', null);
+    ApiContract::matches($window, 'POST', DictationApi::WINDOW);
+});
+
+it('blok položky ceníku náhled nemá, i když má řádky s cenou', function () {
+    $vinyl = PriceList::confirmedItem(Companies::find($this->company));
+    FakeModel::swap([
+        DictationReplies::router('item', null),
+        DictationReplies::withRows('item', ['new_rows' => [previewRow('t1', ['item' => P::listed($vinyl), 'price' => P::price(38000)])]]),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['vinyl'])->assertOk();
+
+    $window = DictationApi::window($this, $this->token, $this->company, $id, 2, ['vinyl', 'za tři sta osmdesát za metr']);
+
+    expect($window->assertOk()->json('rows'))->toHaveCount(1)
+        ->and($window->json())->toHaveKey('totals_preview', null);
+});
+
+it('součet mimo rozsah: okno projde, náhled je null a kód odmítnutí jde do logu', function () {
+    Log::spy();
+    FakeModel::swap([
+        DictationReplies::router('invoice', ['kind' => 'new_person', 'said' => 'Novák']),
+        DictationReplies::invoice(['new_rows' => [previewRow('t1', ['item' => P::free(), 'quantity' => P::quantity(2000), 'price' => P::price(PriceListItem::MAX_PRICE)])]]),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['faktura Novák'])->assertOk();
+
+    $window = DictationApi::window($this, $this->token, $this->company, $id, 2, ['faktura Novák', 'baterie dva tisíce kusů']);
+
+    expect($window->assertOk()->json('outcome'))->toBe('processed')
+        ->and($window->json('rows'))->toHaveCount(1)
+        ->and($window->json())->toHaveKey('totals_preview', null);
+    Log::shouldHaveReceived('warning')->with('Náhled částek bloku nejde spočítat.', ['code' => 'amount_out_of_range'])->once();
     ApiContract::matches($window, 'POST', DictationApi::WINDOW);
 });

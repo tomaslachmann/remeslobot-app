@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Company\Company;
+use App\Domain\Crystallization\References\Reference;
+use App\Domain\Crystallization\Values\Item\ItemValue;
+use App\Domain\Crystallization\Values\Person\PersonValue;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
 use App\Support\Tenancy\CompanyContext;
@@ -11,8 +14,8 @@ use Tests\Support\Dictation\PreviewBlocks as P;
 use Tests\Support\PriceList;
 
 /*
- * Ceny firmy pro náhled částek (#115) z databáze: potvrzený ceník jen vlastní firmy, základ ceny
- * a plátcovství firmy (`companies.price_basis`, `vat_payer`), dnešek firmy a sazby z `vat_rates`.
+ * Ceny firmy pro náhled částek (#115) z databáze: z potvrzeného ceníku jen vlastní firmy jen položky,
+ * na které blok odkazuje, základ ceny a plátcovství firmy (`companies.price_basis`, `vat_payer`), dnešek firmy a sazby z `vat_rates`.
  */
 
 beforeEach(fn () => PriceList::acceptSignatures());
@@ -20,6 +23,12 @@ beforeEach(fn () => PriceList::acceptSignatures());
 function payer(Company $company, string $basis): void
 {
     PriceList::run($company, new RunStatement('update companies set vat_payer = true, price_basis = ? where id = ?', [$basis, $company->id]));
+}
+
+/** @return list<Reference> */
+function itemReferences(string ...$ids): array
+{
+    return array_values(array_map(fn (string $id) => new Reference(ItemValue::NAME, $id), $ids));
 }
 
 function confirmedVatItem(Company $company, string $name): string
@@ -42,7 +51,7 @@ it('náhled bere základ ceny a plátcovství firmy a jen její potvrzený cení
         'r1' => ['item' => P::listed($vinyl), 'quantity' => P::quantity(20)],
         'r2' => ['item' => P::listed($draft), 'quantity' => P::quantity(20)],
         'r3' => ['item' => P::listed($foreign), 'quantity' => P::quantity(20)],
-    ]), CompanyPrices::current()));
+    ]), CompanyPrices::current(itemReferences($vinyl, $draft, $foreign))));
 
     // 20 × 350 Kč s DPH: výpočet shora, celkem 7 000 Kč (golden fixture `payer-gross` má 400 Kč).
     expect($preview->rows)->toBe(['r1'])
@@ -54,10 +63,22 @@ it('náhled bere základ ceny a plátcovství firmy a jen její potvrzený cení
 it('ceny firmy nesou její dnešek, základ ceny a plátcovství', function () {
     $company = Companies::create('Hájek podlahy');
 
-    $prices = CompanyContext::run($company->id, fn () => [CompanyPrices::current(), Company::current()->today()]);
+    $prices = CompanyContext::run($company->id, fn () => [CompanyPrices::current([]), Company::current()->today()]);
 
     expect($prices[0]->priceBasis)->toBe('net')
         ->and($prices[0]->vatPayer)->toBeFalse()
         ->and($prices[0]->freeItemVatCode)->toBeNull()
         ->and($prices[0]->taxableDate)->toEqual($prices[1]);
+});
+
+it('z ceníku načte jen položky, na které blok odkazuje, a odkaz jinam nečte', function () {
+    $company = Companies::create('Hájek podlahy');
+    payer($company, 'net');
+    $vinyl = confirmedVatItem($company, 'Pokládka vinylu');
+    $skirting = confirmedVatItem($company, 'Lišty');
+
+    $prices = CompanyContext::run($company->id, fn () => CompanyPrices::current([...itemReferences($vinyl), new Reference(PersonValue::NAME, $skirting)]));
+
+    expect($prices->item(new Reference(ItemValue::NAME, $vinyl))?->id)->toBe($vinyl)
+        ->and($prices->item(new Reference(ItemValue::NAME, $skirting)))->toBeNull();
 });

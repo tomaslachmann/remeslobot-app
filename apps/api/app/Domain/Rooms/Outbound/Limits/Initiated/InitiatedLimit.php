@@ -7,7 +7,6 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -38,7 +37,7 @@ final readonly class InitiatedLimit implements OutboundLimit
 
     public function question(): string
     {
-        return LimitQuestion::NAME;
+        return self::NAME; // otázka se jmenuje stejně jako důvod stažení
     }
 
     /** Odešlo by `$message` dnes (`$localDate`, den firmy) zákazníkovi nad strop? Volá se pod zámkem místnosti. */

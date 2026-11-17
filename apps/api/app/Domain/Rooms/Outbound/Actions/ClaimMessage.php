@@ -50,7 +50,7 @@ use LogicException;
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
- * - stropy odchozích zpráv ({@see OutboundLimits}, např. zahajované zprávy za den): počítá odeslané a den podle odeslání,
+ * - každý strop odchozích zpráv ({@see OutboundLimits}, např. zahajované zprávy za den) se hlídá podle svého počítání (zahajované zprávy: odeslané a den podle odeslání),
  *   nad stropem se zpráva stáhne a řemeslník dostane otázku;
  * - oznámení AI (ADR 0033): když zákazníkovi v kanálu ještě žádná zpráva parťáka neodešla,
  *   zpráva parťáka jím začne (zpráva, kterou řemeslník napsal sám, ne). Rozhoduje se až tady,

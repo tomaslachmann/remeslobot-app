@@ -11,7 +11,7 @@ use App\Domain\Dictation\Corrections\OpenCorrection;
  * citace řečeného úseku a jména slotů ({@see SlotNames}) jako volba; možnosti jsou jmenované
  * sloty aktuálního druhu věty s navrženou hodnotou; slot řádku, který blok nemá, se nenabízí.
  * Zbude-li jediný slot, volba se nenabízí: otázka se zeptá, jestli ho změnit, a navržená hodnota
- * zůstane u opravy (#269). Rozsah mimo segment se necituje, řemeslník ale o opravu nepřijde.
+ * zůstane u opravy (#1149). Rozsah mimo segment se necituje, řemeslník ale o opravu nepřijde.
  */
 final readonly class CorrectionQuestion
 {
@@ -34,7 +34,7 @@ final readonly class CorrectionQuestion
 
     /**
      * Otázka; `null`, když žádný jmenovaný slot aktuální druh věty a blok nemá. `correction` je úsek
-     * opravy: odliší otázku od otázky slotu a spolu se `slots` ji spáruje s `dictations.corrections` (#269).
+     * opravy: odliší otázku od otázky slotu a spolu se `slots` ji spáruje s `dictations.corrections` (#1149).
      *
      * @return array{slots: list<string>, question: string, options: list<array{slot: string, value: array<string, mixed>|null, cleared: bool}>, correction: array{segment_id: string, from: int, to: int}}|null
      */

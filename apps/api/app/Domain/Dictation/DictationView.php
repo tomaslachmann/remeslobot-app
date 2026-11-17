@@ -9,7 +9,7 @@ use App\Domain\Dictation\Windows\WindowOutcome;
 
 /**
  * Stav diktátu pro telefon (přes gateway, #108): blok se sloty druhu věty, jestli model další
- * okno zpracuje živě, poslední přijaté `seq`, co se stalo s oknem, po domluvení otázky a návrh
+ * okno zpracuje živě, poslední přijaté `seq`, co se stalo s oknem, po domluvení otázky a návrhy
  * ke schválení z hotového bloku.
  */
 final readonly class DictationView
@@ -18,7 +18,7 @@ final readonly class DictationView
      * @param  list<Slot>  $slots  sloty druhu věty bloku
      * @param  list<string>  $rows  `row_id` řádků bloku
      * @param  list<array<string, mixed>>  $questions  otázky po domluvení; prázdné, dokud diktát běží
-     * @param  string|null  $proposalId  návrh ke schválení z hotového bloku; `null`, dokud nevznikl nebo když ho blok nemá
+     * @param  list<string>  $proposalIds  návrhy ke schválení z hotového bloku; prázdné, dokud nevznikly nebo když je blok nemá
      */
     public function __construct(
         public string $id,
@@ -30,11 +30,15 @@ final readonly class DictationView
         public int $lastSeq,
         public ?WindowOutcome $outcome,
         public array $questions,
-        public ?string $proposalId = null,
+        public array $proposalIds = [],
     ) {}
 
-    /** `$live` je živost diktátu pro další okno ({@see DictationLimits::live()}). */
-    public static function of(Dictation $dictation, SentenceKinds $kinds, bool $live, ?WindowOutcome $outcome = null, ?string $proposalId = null): self
+    /**
+     * `$live` je živost diktátu pro další okno ({@see DictationLimits::live()}).
+     *
+     * @param  list<string>  $proposalIds
+     */
+    public static function of(Dictation $dictation, SentenceKinds $kinds, bool $live, ?WindowOutcome $outcome = null, array $proposalIds = []): self
     {
         $block = $dictation->block();
         $kind = $block->sentenceKind;
@@ -49,7 +53,7 @@ final readonly class DictationView
             $dictation->last_seq,
             $outcome,
             array_map(self::question(...), $dictation->questions ?? []),
-            $proposalId,
+            $proposalIds,
         );
     }
 

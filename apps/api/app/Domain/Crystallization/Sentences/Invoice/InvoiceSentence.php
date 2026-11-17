@@ -31,9 +31,10 @@ final readonly class InvoiceSentence extends RuledSentence
         return new SentenceSlots(SharedSlots::WHO, [...SharedSlots::PRICED_ROW, 'quantity' => [NumberValue::NAME]], [...SharedSlots::WHO_LABEL, ...SharedSlots::PRICED_ROW_LABELS, 'quantity' => 'množství']);
     }
 
-    public function proposal(Block $block): ?BlockProposal
+    /** @return list<BlockProposal> */
+    public function proposals(Block $block): array
     {
-        return null;
+        return [];
     }
 
     protected function rules(): array

@@ -1,9 +1,14 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Stabilizer;
+use App\Domain\Dictation\Dictation;
+use App\Domain\Dictation\DictationLock;
+use App\Domain\Dictation\Dictations;
+use App\Domain\Dictation\Windows\IncomingSegment;
 use App\Domain\Events\EventConsumers;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -11,7 +16,9 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Support\Locks\SharedLocks;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -43,6 +50,7 @@ beforeEach(function () {
         app()->forgetInstance($registry);
     }
     FakeBlockCommand::$executed = [];
+    FakeBlockCommand::$failOnce = false;
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->userId = $user->id;
     $this->company = Companies::find($this->companyId);
@@ -61,14 +69,14 @@ function fakeSaid(string $said): array
  * @param  list<array{slot: string, value: array<string, mixed>}>  $changes
  * @return array{string, TestResponse<Response>}
  */
-function fakeDictation(object $test, array $changes): array
+function fakeDictation(object $test, array $changes, int $status = 200): array
 {
     FakeModel::swap([DictationReplies::router(FakeSentenceKind::NAME, null), DictationReplies::withRows(FakeSentenceKind::NAME, ['changes' => $changes]), DictationReplies::withRows(FakeSentenceKind::NAME)]);
     $id = DictationApi::started($test, $test->token, $test->companyId);
     DictationApi::window($test, $test->token, $test->companyId, $id, 1, ['Novákovi'])->assertJsonPath('outcome', 'processed');
     DictationApi::window($test, $test->token, $test->companyId, $id, 2, ['Novákovi', 'dvě hodiny'])->assertJsonPath('outcome', 'processed');
 
-    return [$id, DictationApi::finish($test, $test->token, $test->companyId, $id)->assertOk()];
+    return [$id, DictationApi::finish($test, $test->token, $test->companyId, $id)->assertStatus($status)];
 }
 
 /** @return list<Proposal> návrhy firmy */
@@ -81,7 +89,8 @@ it('testovací druh věty projde okny, stabilizátorem i návrhem: hotový blok 
     [, $finished] = fakeDictation($this, [['slot' => 'who', 'value' => fakeSaid('Novák')], ['slot' => 'quantity', 'value' => fakeSaid('2')]]);
 
     $finished->assertJson(['finished' => true, 'questions' => []]);
-    $proposal = Proposals::load($this->company, (string) $finished->json('proposal_id'));
+    expect($finished->json('proposal_ids'))->toHaveCount(1);
+    $proposal = Proposals::load($this->company, (string) $finished->json('proposal_ids.0'));
 
     expect($proposal)
         ->type->toBe('approval')
@@ -89,7 +98,7 @@ it('testovací druh věty projde okny, stabilizátorem i návrhem: hotový blok 
         ->subject_id->toBe(strtolower($this->userId))
         ->status->toBe(ProposalStatus::Pending)
         ->requires_signature->toBeFalse()
-        ->idempotency_key->toBe("dictation:{$finished->json('id')}:proposal")
+        ->idempotency_key->toBe("dictation:{$finished->json('id')}:proposal:block")
         // jsonb pořadí klíčů nedrží.
         ->and($proposal->payload)->toEqual(['command' => ['type' => FakeBlockCommand::NAME, 'input' => ['who' => fakeSaid('Novák'), 'quantity' => fakeSaid('2'), 'price' => null]]]);
 
@@ -106,7 +115,47 @@ it('opakovaný konec vrátí tentýž návrh a druhý nezaloží', function () {
 
     $again = DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk();
 
-    expect($again->json('proposal_id'))->toBe($finished->json('proposal_id'))->not->toBeNull()
+    expect($again->json('proposal_ids'))->toBe($finished->json('proposal_ids'))->toHaveCount(1)
+        ->and(dictationProposals($this->companyId))->toHaveCount(1);
+});
+
+it('když založení návrhu spadne, diktát je skončený bez návrhu a opakovaný konec návrh založí právě jednou', function () {
+    FakeBlockCommand::$failOnce = true;
+    [$id] = fakeDictation($this, [['slot' => 'who', 'value' => fakeSaid('Novák')]], 500);
+
+    expect(CompanyContext::run($this->companyId, fn () => Dictation::query()->findOrFail($id)->finished()))->toBeTrue()
+        ->and(dictationProposals($this->companyId))->toBe([]);
+
+    $again = DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk();
+    $third = DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk();
+
+    expect($again->json('proposal_ids'))->toHaveCount(1)
+        ->and($third->json('proposal_ids'))->toBe($again->json('proposal_ids'))
+        ->and(dictationProposals($this->companyId))->toHaveCount(1);
+});
+
+it('souběžný konec testovacího druhu po vypršení zámku založí jednu sadu návrhů a oba konce vrátí tytéž', function () {
+    $actor = Actor::tradesman($this->companyId, $this->userId);
+    $dictations = app(Dictations::class);
+    $id = $dictations->start($actor, (string) Str::uuid7())->id;
+    $novak = DictationReplies::withRows(FakeSentenceKind::NAME, ['changes' => [['slot' => 'who', 'value' => fakeSaid('Novák')]]]);
+    $inner = null;
+    FakeModel::swap([
+        DictationReplies::router(FakeSentenceKind::NAME, null),
+        function () use (&$inner, $dictations, $actor, $id, $novak) {
+            SharedLocks::lock(DictationLock::key($this->companyId, $id), 1)->forceRelease();
+            $inner = $dictations->finish($actor, $id);
+
+            return $novak;
+        },
+        $novak,
+    ]);
+    $dictations->window($actor, $id, 1, [new IncomingSegment('s1', 'Novákovi', 0, 900)]);
+
+    $outer = $dictations->finish($actor, $id);
+
+    expect($inner?->proposalIds)->toHaveCount(1)
+        ->and($outer->proposalIds)->toBe($inner?->proposalIds)
         ->and(dictationProposals($this->companyId))->toHaveCount(1);
 });
 
@@ -114,7 +163,7 @@ it('dokud zbývá otázka po domluvení, návrh nevznikne', function () {
     [, $finished] = fakeDictation($this, [['slot' => 'who', 'value' => fakeSaid(FakeSentenceKind::IMPLAUSIBLE)]]);
 
     expect($finished->json('questions'))->toHaveCount(1)
-        ->and($finished->json('proposal_id'))->toBeNull()
+        ->and($finished->json('proposal_ids'))->toBe([])
         ->and(dictationProposals($this->companyId))->toBe([]);
 });
 
@@ -122,7 +171,7 @@ it('běžící diktát návrh nemá', function () {
     FakeModel::swap([DictationReplies::router(FakeSentenceKind::NAME, null)]);
     $id = DictationApi::started($this, $this->token, $this->companyId);
 
-    DictationApi::window($this, $this->token, $this->companyId, $id, 1, ['Novákovi'])->assertOk()->assertJson(['finished' => false, 'proposal_id' => null]);
+    DictationApi::window($this, $this->token, $this->companyId, $id, 1, ['Novákovi'])->assertOk()->assertJson(['finished' => false, 'proposal_ids' => []]);
 });
 
 it('nad měkkým stropem dokončí blok jen finální průchod a hotový blok jde ke schválení', function () {
@@ -136,18 +185,19 @@ it('nad měkkým stropem dokončí blok jen finální průchod a hotový blok jd
     $finished = DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk();
 
     expect($model->prompts())->toHaveCount(2)
-        ->and(Proposals::load($this->company, (string) $finished->json('proposal_id'))->payload['command']['input']['who'])->toBe(fakeSaid('Novák'));
+        ->and(Proposals::load($this->company, (string) $finished->json('proposal_ids.0'))->payload['command']['input']['who'])->toBe(fakeSaid('Novák'));
 });
 
 /**
- * Diktát položky ceníku s jedním řádkem `$values` (pole → hodnota). Vrátí odpověď konce.
+ * Diktát položky ceníku s řádky `$rows` (každý pole → hodnota). Vrátí odpověď konce.
  *
- * @param  array<string, array<string, mixed>>  $values
+ * @param  list<array<string, array<string, mixed>>>  $rows
+ * @return TestResponse<Response>
  */
-function itemDictation(object $test, array $values): TestResponse
+function itemDictation(object $test, array $rows): TestResponse
 {
-    $row = ['tmp_id' => 't1', 'values' => array_map(fn (string $field, array $value) => ['field' => $field, 'value' => $value], array_keys($values), $values)];
-    FakeModel::swap([DictationReplies::router('item', null), DictationReplies::withRows('item', ['new_rows' => [$row]]), DictationReplies::withRows('item')]);
+    $newRows = array_map(fn (int $i, array $values) => ['tmp_id' => "t{$i}", 'values' => array_map(fn (string $field, array $value) => ['field' => $field, 'value' => $value], array_keys($values), $values)], array_keys($rows), $rows);
+    FakeModel::swap([DictationReplies::router('item', null), DictationReplies::withRows('item', ['new_rows' => $newRows]), DictationReplies::withRows('item')]);
     $id = DictationApi::started($test, $test->token, $test->companyId);
     DictationApi::window($test, $test->token, $test->companyId, $id, 1, ['vinyl'])->assertJsonPath('outcome', 'processed');
     DictationApi::window($test, $test->token, $test->companyId, $id, 2, ['vinyl', 'za tři sta osmdesát za metr'])->assertJsonPath('outcome', 'processed');
@@ -161,29 +211,60 @@ function itemPrice(int $amount): array
     return ['kind' => 'price', 'amount' => $amount, 'relation' => 'per_unit'];
 }
 
+/** @return array{kind: string, item_id: string, said_name: string} */
+function itemSaid(string $itemId, string $said): array
+{
+    return ['kind' => 'item', 'item_id' => $itemId, 'said_name' => $said];
+}
+
+/**
+ * Vstup návrhu „Změň ceník“ položky ve verzi 2 (potvrzená).
+ *
+ * @return array<string, mixed>
+ */
+function itemChange(string $itemId, int $price): array
+{
+    return ['type' => 'change_price_list_item_price', 'input' => ['item_id' => $itemId, 'expected_version' => 2, 'unit_price' => $price, 'origin' => PriceListItemOrigin::Dictation->value]];
+}
+
 describe('položka ceníku', function () {
     beforeEach(function () {
         PriceList::acceptSignatures();
         $this->itemId = PriceList::confirmedItem($this->company);
-        $this->item = ['kind' => 'item', 'item_id' => $this->itemId, 'said_name' => 'vinyl'];
+        $this->item = itemSaid($this->itemId, 'vinyl');
     });
 
-    it('nová cena existující položky je návrh „Změň ceník“ s podpisem a textem ze vstupu; ceník se sám nezmění', function () {
-        $finished = itemDictation($this, ['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => itemPrice(38000)]);
-        $proposal = Proposals::load($this->company, (string) $finished->json('proposal_id'));
+    it('nová cena existující položky je návrh „Změň ceník“ s podpisem bez textu od volajícího; ceník se sám nezmění', function () {
+        $finished = itemDictation($this, [['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => itemPrice(38000)]]);
+        $proposal = Proposals::load($this->company, (string) $finished->json('proposal_ids.0'));
 
-        expect($proposal->requires_signature)->toBeTrue()
-            ->and($proposal->payload)->toEqual([
-                'text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?',
-                'command' => ['type' => 'change_price_list_item_price', 'input' => ['item_id' => $this->itemId, 'expected_version' => 2, 'unit_price' => 38000, 'origin' => PriceListItemOrigin::Dictation->value]],
-            ])
+        expect($finished->json('proposal_ids'))->toHaveCount(1)
+            ->and($proposal->requires_signature)->toBeTrue()
+            ->and($proposal->idempotency_key)->toBe("dictation:{$finished->json('id')}:proposal:r1")
+            ->and($proposal->payload)->toEqual(['command' => itemChange($this->itemId, 38000)])
             ->and(PriceList::load($this->company, $this->itemId)->unit_price)->toBe(35000);
     });
 
-    it('blok bez změny ceny, s jinou jednotkou nebo s volnou položkou návrh nemá', function (Closure $values) {
-        $finished = itemDictation($this, $values($this->item));
+    it('každý řádek se změnou ceny je vlastní návrh, řádek beze změny návrh nemá', function () {
+        $skirting = PriceList::confirmedItem($this->company, 'Lišty', 4000);
+        $tiles = PriceList::confirmedItem($this->company, 'Dlažba', 90000);
 
-        expect($finished->json('proposal_id'))->toBeNull()
+        $finished = itemDictation($this, [
+            ['item' => $this->item, 'price' => itemPrice(38000)],
+            ['item' => itemSaid($tiles, 'dlažba'), 'price' => itemPrice(90000)],
+            ['item' => itemSaid($skirting, 'lišty'), 'price' => itemPrice(4500)],
+        ]);
+        $proposals = array_map(fn (string $id) => Proposals::load($this->company, $id), $finished->json('proposal_ids'));
+
+        expect(array_map(fn (Proposal $proposal) => $proposal->payload, $proposals))->toEqual([['command' => itemChange($this->itemId, 38000)], ['command' => itemChange($skirting, 4500)]])
+            ->and(array_map(fn (Proposal $proposal) => $proposal->idempotency_key, $proposals))->toBe(["dictation:{$finished->json('id')}:proposal:r1", "dictation:{$finished->json('id')}:proposal:r3"])
+            ->and(dictationProposals($this->companyId))->toHaveCount(2);
+    });
+
+    it('blok bez změny ceny, s jinou jednotkou nebo s volnou položkou návrh nemá', function (Closure $values) {
+        $finished = itemDictation($this, [$values($this->item)]);
+
+        expect($finished->json('proposal_ids'))->toBe([])
             ->and(dictationProposals($this->companyId))->toBe([]);
     })->with([
         'stejná cena jako v ceníku' => [fn (array $item) => ['item' => $item, 'price' => itemPrice(35000)]],
@@ -197,6 +278,6 @@ it('druh věty bez příkazu (faktura) návrh nemá', function () {
     $id = DictationApi::started($this, $this->token, $this->companyId);
     DictationApi::window($this, $this->token, $this->companyId, $id, 1, ['faktura Novákovi'])->assertJsonPath('outcome', 'processed');
 
-    DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk()->assertJson(['finished' => true, 'proposal_id' => null]);
+    DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk()->assertJson(['finished' => true, 'proposal_ids' => []]);
     expect(dictationProposals($this->companyId))->toBe([]);
 });

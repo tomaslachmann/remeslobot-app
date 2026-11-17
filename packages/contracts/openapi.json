@@ -4276,11 +4276,11 @@
                             ]
                         }
                     },
-                    "proposal_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                    "proposal_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -4293,7 +4293,7 @@
                     "last_seq",
                     "outcome",
                     "questions",
-                    "proposal_id"
+                    "proposal_ids"
                 ],
                 "title": "DictationResource"
             },

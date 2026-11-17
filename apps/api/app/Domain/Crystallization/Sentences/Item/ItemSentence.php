@@ -24,9 +24,10 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
  * rozhodnutí manažera (PR #454), které ještě potvrdí zakladatel. Kdyby šlo o řádek dokladu,
  * vrátí se jen tento modul; jinde na něm nic nezávisí.
  *
- * Návrh je zatím jen nová cena existující položky: „Změň ceník“ (#107), podepsaný souhlasem.
- * TODO(#524): volná položka (nepotvrzená položka a „Uložit do ceníku?“, kód sazby firmy) a blok
- * s víc řádky; do té doby takový blok návrh nemá.
+ * Návrh je zatím jen nová cena existující položky: každý řádek se změnou ceny je vlastní návrh
+ * „Změň ceník“ (#107), podepsaný souhlasem.
+ * TODO(#524): volná položka (nepotvrzená položka a „Uložit do ceníku?“, výchozí sazba firmy);
+ * do té doby řádek s volnou položkou návrh nemá.
  */
 final readonly class ItemSentence extends RuledSentence
 {
@@ -45,19 +46,21 @@ final readonly class ItemSentence extends RuledSentence
     }
 
     /**
-     * Jeden řádek s potvrzenou položkou z ceníku a řečenou cenou za jednotku, která se od ceníku
+     * Každý řádek s potvrzenou položkou z ceníku a řečenou cenou za jednotku, která se od ceníku
      * liší, je návrh „Změň ceník“ na verzi položky, kterou řemeslník viděl. Jiná řečená jednotka
      * je jiná položka (název a jednotka jsou v ceníku unikátní), změna ceny to není.
      */
-    public function proposal(Block $block): ?BlockProposal
+    public function proposals(Block $block): array
     {
-        $lines = $block->rowValues(array_keys($this->slots()->rowFields));
+        /** @var list<array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}> $lines */
+        $lines = $this->content($block)['lines'];
 
-        if (count($lines) !== 1) {
-            return null;
-        }
-        /** @var array{item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null} $line */
-        $line = $lines[0];
+        return array_values(array_filter(array_map($this->priceChange(...), $lines)));
+    }
+
+    /** @param  array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}  $line */
+    private function priceChange(array $line): ?BlockProposal
+    {
         $itemId = $line['item'] === null ? null : $this->values->reference(new SlotValue($line['item']));
         $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
         $item = $itemId === null ? null : PriceListItem::confirmed()->find($itemId);
@@ -67,7 +70,7 @@ final readonly class ItemSentence extends RuledSentence
             return null;
         }
 
-        return new BlockProposal(ChangePriceListItemPriceCommand::NAME, [
+        return new BlockProposal($line['row_id'], ChangePriceListItemPriceCommand::NAME, [
             'item_id' => $item->id,
             'expected_version' => $item->version,
             'unit_price' => $amount,

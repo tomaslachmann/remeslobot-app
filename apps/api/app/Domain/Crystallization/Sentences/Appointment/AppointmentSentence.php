@@ -45,9 +45,10 @@ final readonly class AppointmentSentence extends RuledSentence
         ], [], [...SharedSlots::WHO_LABEL, 'kind' => 'druh', 'time' => 'kdy', 'end' => 'dokdy', 'about' => 'k čemu']);
     }
 
-    public function proposal(Block $block): ?BlockProposal
+    /** @return list<BlockProposal> */
+    public function proposals(Block $block): array
     {
-        return null;
+        return [];
     }
 
     protected function rules(): array

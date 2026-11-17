@@ -16,8 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `segment_id`, po kterém ztuhl. `live`: další okno zpracuje model hned; po 40 oknech nebo 3
  * minutách už ne a blok dokončí finální průchod na konci. `last_seq` je poslední přijaté okno,
  * `outcome` co se stalo s tímto oknem (`null` mimo okno). `questions` jsou otázky po domluvení,
- * dokud diktát běží, prázdné. `proposal_id` je návrh ke schválení z hotového bloku (vzniká po konci
- * bez otázek; `null`, když ho blok nemá).
+ * dokud diktát běží, prázdné. `proposal_ids` jsou návrhy ke schválení z hotového bloku (vznikají po
+ * konci bez otázek, každá změna jako vlastní návrh; prázdné, když je blok nemá).
  *
  * @property DictationView $resource
  */
@@ -25,7 +25,7 @@ final class DictationResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>, proposal_id: string|null} */
+    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>, proposal_ids: list<string>} */
     public function toArray(Request $request): array
     {
         $view = $this->resource;
@@ -42,7 +42,7 @@ final class DictationResource extends JsonResource
             'outcome' => $view->outcome?->value,
             /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>, correction: array{segment_id: string, from: int, to: int}|null}> */
             'questions' => $view->questions,
-            'proposal_id' => $view->proposalId,
+            'proposal_ids' => $view->proposalIds,
         ];
     }
 }

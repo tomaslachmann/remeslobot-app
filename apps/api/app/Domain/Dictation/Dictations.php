@@ -132,8 +132,8 @@ final readonly class Dictations
 
     /**
      * Řemeslník domluvil (nebo gateway diktát ukončila): finální průchod přes celý diktát, otázky
-     * po domluvení, konec a návrh ke schválení z hotového bloku. Diktát, který už skončil (i souběžným
-     * koncem), vrátí, jak skončil, a návrh, který po pádu požadavku nevznikl, založí.
+     * po domluvení, konec a návrhy ke schválení z hotového bloku. Diktát, který už skončil (i souběžným
+     * koncem), vrátí, jak skončil, a návrhy, které po pádu požadavku nevznikly, založí.
      * Tah diktátu, který po pádu požadavku zůstal běžet, ukončí.
      *
      * @throws Rejection `dictation_busy`, `dictation_changed`
@@ -240,7 +240,7 @@ final readonly class Dictations
     {
         $dictation = CompanyContext::run($companyId, fn () => Dictation::query()->findOrFail($dictationId));
 
-        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome, $this->approval->idOf($dictation));
+        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome, $this->approval->idsOf($dictation));
     }
 
     /**

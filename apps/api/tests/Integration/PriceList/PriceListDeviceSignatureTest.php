@@ -138,7 +138,7 @@ describe('návrh', function () {
         signedConfirm($this, $this->itemId);
         signedConfirm($this, $this->otherId);
         $this->input = ['item_id' => $this->itemId, 'expected_version' => 2, 'unit_price' => 38000, 'origin' => 'dictation'];
-        $this->approval = Proposals::approval($this->company, Proposals::room($this->company), ['type' => 'change_price_list_item_price', 'input' => $this->input]);
+        $this->approval = Proposals::approval($this->company, Proposals::room($this->company), ['type' => 'change_price_list_item_price', 'input' => $this->input], text: null);
         $this->hash = Proposals::load($this->company, $this->approval)->payload_hash;
         $this->message = ProposalSignature::message($this->company->id, $this->approval, $this->hash, ['decision' => 'approve']);
         $this->signature = $this->key->sign($this->message);

@@ -6,6 +6,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
+use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -28,7 +29,8 @@ use App\Domain\Steps\Steps;
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
  * "input": {…}}}`). Text je nepovinný: bez něj větu složí aplikace z typu a vstupu příkazu
- * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“). Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
+ * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“). Příkaz, který text skládá
+ * ze vstupu ({@see ComposesText}), přijme jen přesně ten. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
  * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám
  * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
@@ -53,11 +55,14 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
     {
         PayloadSchema::only($payload, self::shape(['type' => 'object']), 'invalid_payload');
 
-        if (array_key_exists('text', $payload)) {
-            PayloadFields::text($payload, 'text', 'invalid_payload');
-        }
+        $text = array_key_exists('text', $payload) ? PayloadFields::text($payload, 'text', 'invalid_payload') : null;
         $call = $this->call($payload);
-        $this->command($call)->validate($call->input, $subject);
+        $command = $this->command($call);
+        $command->validate($call->input, $subject);
+
+        if ($command instanceof ComposesText && $text !== null && $text !== $command->text($call->input)) {
+            throw new Rejection('invalid_payload', 'Text karty se u tohoto příkazu skládá ze vstupu; vynech ho, nebo pošli přesně ten.');
+        }
     }
 
     public function payloadSchema(string $object): string

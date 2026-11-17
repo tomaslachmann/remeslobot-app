@@ -73,9 +73,9 @@ final class FakeSentenceKind implements SentenceKind
             : null;
     }
 
-    /** Hotový blok jako testovací příkaz ({@see FakeBlockCommand}) s hodnotami slotů mimo řádky. */
-    public function proposal(Block $block): ?BlockProposal
+    /** Hotový blok jako jeden testovací příkaz ({@see FakeBlockCommand}) s hodnotami slotů mimo řádky. */
+    public function proposals(Block $block): array
     {
-        return new BlockProposal(FakeBlockCommand::NAME, $block->values($this->fields));
+        return [new BlockProposal('block', FakeBlockCommand::NAME, $block->values($this->fields))];
     }
 }

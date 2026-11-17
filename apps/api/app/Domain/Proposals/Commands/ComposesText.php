@@ -4,8 +4,8 @@ namespace App\Domain\Proposals\Commands;
 
 /**
  * Odložený příkaz, který text karty schválení skládá sám ze svého vstupu (review PR #520): karta
- * pak nemůže říkat jinou částku nebo věc, než jaká se po souhlasu provede. Kdo návrh s takovým
- * příkazem zakládá, vezme text odtud.
+ * pak nemůže říkat jinou částku nebo věc, než jaká se po souhlasu provede. Schválení s takovým
+ * příkazem přijme jen obsah bez textu, nebo s přesně tímhle textem; jiný text odmítne.
  */
 interface ComposesText extends DeferredCommand
 {

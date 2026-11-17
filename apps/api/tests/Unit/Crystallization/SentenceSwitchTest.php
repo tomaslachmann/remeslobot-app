@@ -165,7 +165,7 @@ test('jádro přepíná podle slotů modulu, ne podle jména druhu: sloty jinéh
         ->and($switched->slot('price')->state)->toBe(SlotState::Frozen)
         // Kandidát, kterého druh `other` nemá, model v okně neviděl, takže neztuhne.
         ->and($switched->slot('quantity')->state)->toBe(SlotState::Candidate)
-        ->and($run->kind->proposal($switched)?->input)->toBe(['who' => DictationRun::value('Novák')->data, 'quantity' => DictationRun::value('2')->data, 'price' => DictationRun::value('350')->data]);
+        ->and($run->kind->proposals($switched)[0]->input)->toBe(['who' => DictationRun::value('Novák')->data, 'quantity' => DictationRun::value('2')->data, 'price' => DictationRun::value('350')->data]);
 });
 
 test('modul druhu věty vezme z hotového bloku obsah svého druhu', function () {

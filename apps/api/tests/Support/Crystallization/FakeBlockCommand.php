@@ -8,11 +8,13 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use RuntimeException;
 use Tests\Support\Actions\ReturnData;
 
 /**
  * Odložený příkaz testovacího druhu věty ({@see FakeSentenceKind}), registrovaný jen v testu:
  * vezme jakýkoli vstup z hotového bloku a po souhlasu si zapamatuje, s čím se provedl.
+ * S {@see self::$failOnce} první ověření vstupu vyhodí výjimku (pád požadavku při založení návrhu).
  */
 final class FakeBlockCommand implements DeferredCommand
 {
@@ -21,12 +23,21 @@ final class FakeBlockCommand implements DeferredCommand
     /** @var list<array<string, mixed>> vstupy provedených příkazů */
     public static array $executed = [];
 
+    public static bool $failOnce = false;
+
     public function name(): string
     {
         return self::NAME;
     }
 
-    public function validate(array $input, SubjectRef $subject): void {}
+    public function validate(array $input, SubjectRef $subject): void
+    {
+        if (self::$failOnce) {
+            self::$failOnce = false;
+
+            throw new RuntimeException('Založení návrhu spadlo.');
+        }
+    }
 
     public function requiresSignature(): bool
     {

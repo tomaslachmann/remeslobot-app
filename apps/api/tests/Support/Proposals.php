@@ -110,13 +110,14 @@ final class Proposals
     }
 
     /**
-     * Schválení odloženého příkazu; vrátí ID návrhu.
+     * Schválení odloženého příkazu; vrátí ID návrhu. Příkaz, který text karty skládá ze vstupu
+     * („Změň ceník“), dostane `$text` `null`.
      *
      * @param  array<string, mixed>  $command
      */
-    public static function approval(Company $company, string $roomId, array $command = ['type' => 'test_command', 'input' => []], bool $requiresSignature = false): string
+    public static function approval(Company $company, string $roomId, array $command = ['type' => 'test_command', 'input' => []], bool $requiresSignature = false, ?string $text = 'Poslat Novákovi odpověď?'): string
     {
-        return self::id(self::raise($company, 'approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => $command], $roomId, requiresSignature: $requiresSignature));
+        return self::id(self::raise($company, 'approval', [...($text === null ? [] : ['text' => $text]), 'command' => $command], $roomId, requiresSignature: $requiresSignature));
     }
 
     /** Řemeslník s přijatým členstvím ve firmě; vrátí ID uživatele. */

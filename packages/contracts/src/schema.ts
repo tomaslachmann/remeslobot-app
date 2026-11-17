@@ -1246,7 +1246,7 @@ export interface components {
                     to: number;
                 } | null;
             }[];
-            proposal_id: string | null;
+            proposal_ids: string[];
         };
         /**
          * DictationWindowRequest

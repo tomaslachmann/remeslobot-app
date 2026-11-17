@@ -7257,7 +7257,7 @@
             },
             "ReplyMode": {
                 "type": "string",
-                "description": "Jak par\u0165\u00e1k jedn\u00e1 s \u010dlov\u011bkem (`persons.reply_mode`): b\u011b\u017en\u011b, nebo \u201emluv\u00edm jen j\u00e1\u201c (`silent`, #43): z\u00e1kazn\u00edk dostane jen \u0161ablonu p\u0159ed\u00e1n\u00ed a odpov\u011b\u010f jde \u0159emesln\u00edkovi jako n\u00e1vrh (n\u00e1vrh \u00a71.3). Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `persons_reply_mode_check`. P\u0159ep\u00edna\u010d dostane \u0159emesln\u00edk v #43; #36 jen hl\u00edd\u00e1, co v re\u017eimu sm\u00ed ven. Moje rozhodnut\u00ed (implementace, #36): re\u017eim je u \u010dlov\u011bka, ne u m\u00edstnosti, a jmenuje se `ReplyMode`, aby se nepletl s re\u017eimem tahu (`Assistant\\AssistantMode`).\n",
+                "description": "Jak par\u0165\u00e1k jedn\u00e1 s \u010dlov\u011bkem (`persons.reply_mode`): b\u011b\u017en\u011b, nebo \u201emluv\u00edm jen j\u00e1\u201c (`silent`, #43): z\u00e1kazn\u00edk dostane jen \u0161ablonu p\u0159ed\u00e1n\u00ed a odpov\u011b\u010f jde \u0159emesln\u00edkovi jako n\u00e1vrh (n\u00e1vrh \u00a71.3). Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `persons_reply_mode_check`. P\u0159ep\u00edn\u00e1 ho \u0159emesln\u00edk v m\u00edstnosti ({@see SetReplyMode}, #182); #36 jen hl\u00edd\u00e1, co v re\u017eimu sm\u00ed ven. Moje rozhodnut\u00ed (implementace, #36): re\u017eim je u \u010dlov\u011bka, ne u m\u00edstnosti, a jmenuje se `ReplyMode`, aby se nepletl s re\u017eimem tahu (`Assistant\\AssistantMode`).\n",
                 "enum": [
                     "normal",
                     "silent"

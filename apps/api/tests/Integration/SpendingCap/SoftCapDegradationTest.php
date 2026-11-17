@@ -10,6 +10,7 @@ use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation
 use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
 use App\Domain\SpendingCap\Degradations\Degradation;
 use App\Domain\SpendingCap\Degradations\Degradations;
+use App\Domain\SpendingCap\Degradations\EveningBriefing\EveningBriefingDegradation;
 use App\Domain\SpendingCap\Degradations\LiveDictation\LiveDictationDegradation;
 use App\Domain\SpendingCap\Degradations\MemoryConsolidation\MemoryConsolidationDegradation;
 use Illuminate\Database\Events\QueryExecuted;
@@ -60,7 +61,7 @@ it('registr: každá degradace jede jen pod měkkým stropem', function () {
     $degradations = app(Degradations::class);
 
     expect($degradations->names())->toEqualCanonicalizing([
-        LiveDictationDegradation::NAME, ChangeSentenceDegradation::NAME, ConversationSummaryDegradation::NAME, MemoryConsolidationDegradation::NAME,
+        LiveDictationDegradation::NAME, ChangeSentenceDegradation::NAME, ConversationSummaryDegradation::NAME, MemoryConsolidationDegradation::NAME, EveningBriefingDegradation::NAME,
     ])->and(array_map(fn (Degradation $degradation) => [$degradation->runsAt(SpendingCapState::Below), $degradation->runsAt(SpendingCapState::Soft), $degradation->runsAt(SpendingCapState::Hard)], $degradations->all()))
         ->each->toBe([true, false, false]);
 });

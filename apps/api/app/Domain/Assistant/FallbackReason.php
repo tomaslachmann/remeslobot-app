@@ -18,6 +18,8 @@ enum FallbackReason: string
     case RetryLimit = 'retry_limit';
     /** Režim odpověď modelu zákazníkovi předat nemůže (bez `reply_customer`, #104). */
     case NoCustomerReply = 'no_customer_reply';
+    /** Myslící tah skončil bez rozhodnutí ani po vynuceném volání (#1094): kód zapíše mlčení `no_decision`. */
+    case NoDecision = 'no_decision';
     /** Rozpracovaný tah nejde obnovit: záznam volání modelu chybí nebo ho kodek nepřečte. */
     case UnrecoverableRecord = 'unrecoverable_record';
     /** Job tahu vyčerpal pokusy (selhání modelu, opakovaná výjimka). */

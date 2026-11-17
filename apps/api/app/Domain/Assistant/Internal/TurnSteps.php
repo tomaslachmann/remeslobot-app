@@ -239,6 +239,18 @@ final readonly class TurnSteps
         return array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $this->callKey($step) === $callKey) !== [];
     }
 
+    /** První návrh, který v tahu založilo volání nástroje bez chyby, nebo `null`: tah návrhem nejednal. */
+    public function raisedProposal(): ?string
+    {
+        foreach ($this->of(TurnStepKind::ToolResult) as $step) {
+            if ($step->proposal_id !== null && ! $step->is_error) {
+                return $step->proposal_id;
+            }
+        }
+
+        return null;
+    }
+
     /** Má tah už krok s tímto návrhem? */
     public function hasProposal(string $proposalId): bool
     {

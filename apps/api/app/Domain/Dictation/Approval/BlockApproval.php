@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Domain\Dictation\Approval;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\SentenceKind;
+use App\Domain\Crystallization\Sentences\SentenceKinds;
+use App\Domain\Dictation\Dictation;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Hotový blok diktátu jako návrhy ke schválení (ADR 0042, návrh §3.1; #269). Po konci diktátu bez
+ * otázek převede modul druhu věty blok na odložené příkazy ({@see SentenceKind::proposals()})
+ * a parťák každý navrhne řemeslníkovi, který diktoval, v jeho rozhovoru. Bez souhlasu se nic
+ * neprovede; podpis i text karty určí příkaz (text doplní schválení ze vstupu, tady se neposílá). Jádro se podle druhu věty nevětví: druh bez
+ * příkazu návrh nemá.
+ *
+ * Klíč návrhu je `dictation:{id}:proposal:{klíč z bloku}`, takže opakovaný nebo souběžný konec
+ * návrh nezdvojí a konec, který po pádu požadavku návrh nezaložil, ho založí při opakování.
+ * Návrh se zakládá v požadavku konce, aby ho odpověď vrátila; gateway proto opakuje konec až do
+ * úspěchu (#108).
+ *
+ * TODO(#1149): dokud jsou otázky po domluvení, návrh nevznikne; vznikne z bloku doplněného odpověďmi.
+ */
+final readonly class BlockApproval
+{
+    public function __construct(private Proposals $proposals, private SentenceKinds $kinds) {}
+
+    /** Založí návrhy z hotového bloku skončeného diktátu, které blok má a ještě nevznikly. */
+    public function raise(string $companyId, string $dictationId): void
+    {
+        [$userId, $missing] = CompanyContext::run($companyId, fn () => $this->missing($dictationId));
+
+        foreach ($missing as $proposal) {
+            $this->raiseOne($companyId, $userId, $dictationId, $proposal);
+        }
+    }
+
+    /**
+     * Návrhy z hotového bloku diktátu `$dictation` v pořadí řádků bloku (klíč návrhu je `row_id`),
+     * návrh z celého bloku za nimi v pořadí vzniku; prázdné, dokud diktát běží.
+     *
+     * @return list<string>
+     */
+    public function idsOf(Dictation $dictation): array
+    {
+        if (! $dictation->finished()) {
+            return [];
+        }
+        $prefix = self::prefix($dictation->id);
+        $proposals = CompanyContext::run($dictation->company_id, fn () => Proposal::query()->where('idempotency_key', 'like', $prefix.'%')
+            ->orderBy('created_at')->orderBy('id')->get(['id', 'idempotency_key'])->all());
+        $rows = array_flip($dictation->block()->rows());
+        $position = fn (Proposal $proposal): int => $rows[substr($proposal->idempotency_key, strlen($prefix))] ?? PHP_INT_MAX;
+        usort($proposals, fn (Proposal $a, Proposal $b) => $position($a) <=> $position($b));
+
+        return array_map(fn (Proposal $proposal) => $proposal->id, $proposals);
+    }
+
+    private function raiseOne(string $companyId, string $userId, string $dictationId, BlockProposal $proposal): void
+    {
+        $key = self::prefix($dictationId).$proposal->key;
+        $payload = ['command' => ['type' => $proposal->command, 'input' => $proposal->input]];
+
+        try {
+            $result = $this->proposals->raise(Actor::assistantFor($companyId, $userId), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $userId, $payload, $key));
+            $reason = $result->ok() ? null : $result->rejectionCode('rejected');
+        } catch (IdempotencyKeyConflict) {
+            // Klíč drží souběžný konec, který návrh právě zakládá, nebo dřívější pokus odmítnutý nad
+            // jiným vstupem (ceník se mezitím změnil); jestli návrh je, rozhodne až čtení níž.
+            $reason = 'idempotency_conflict';
+        }
+        if ($reason !== null && CompanyContext::run($companyId, fn () => $this->exists($key)) === false) {
+            Log::warning('Návrh z hotového bloku diktátu nevznikl.', ['dictation_id' => $dictationId, 'key' => $proposal->key, 'reason' => $reason]);
+        }
+    }
+
+    /**
+     * Kdo diktoval a návrhy z bloku, které ještě nevznikly; žádné, když diktát neskončil nebo
+     * zbývají otázky. Ve firmě z kontextu.
+     *
+     * @return array{string, list<BlockProposal>}
+     */
+    private function missing(string $dictationId): array
+    {
+        $dictation = Dictation::query()->findOrFail($dictationId);
+        $block = $dictation->block();
+
+        if (! $dictation->finished() || ($dictation->questions ?? []) !== [] || $block->sentenceKind === null) {
+            return [$dictation->user_id, []];
+        }
+        $proposals = $this->kinds->get($block->sentenceKind)->proposals($block);
+
+        return [$dictation->user_id, array_values(array_filter($proposals, fn (BlockProposal $proposal) => ! $this->exists(self::prefix($dictationId).$proposal->key)))];
+    }
+
+    /** Je návrh s klíčem `$key` ve firmě z kontextu? */
+    private function exists(string $key): bool
+    {
+        return Proposal::query()->where('idempotency_key', $key)->exists();
+    }
+
+    private static function prefix(string $dictationId): string
+    {
+        return "dictation:{$dictationId}:proposal:";
+    }
+}

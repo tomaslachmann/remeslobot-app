@@ -2,14 +2,11 @@
 
 namespace App\Domain\Proposals\Types\Approval;
 
-use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
-use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
-use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -17,24 +14,26 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\WithdrawnBy;
-use App\Domain\Steps\Steps;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
  * "input": {…}}}`). Text je nepovinný: bez něj větu složí aplikace z typu a vstupu příkazu
- * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“). Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
+ * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“).
+ * Text ze vstupu: {@see ComposedText}. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
  * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám
  * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
- * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje.
+ * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
+ * ({@see ApprovalWords}).
  */
-final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFactsType
+final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, FailureFactsType
 {
     public const string NAME = 'approval';
 
@@ -42,7 +41,7 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
 
     private const string DECLINE = 'decline';
 
-    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy) {}
+    public function __construct(private DeferredCommands $commands, private WithdrawnBy $withdrawnBy, private ApprovalWords $words) {}
 
     public function name(): string
     {
@@ -53,11 +52,20 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
     {
         PayloadSchema::only($payload, self::shape(['type' => 'object']), 'invalid_payload');
 
-        if (array_key_exists('text', $payload)) {
-            PayloadFields::text($payload, 'text', 'invalid_payload');
-        }
+        $text = array_key_exists('text', $payload) ? PayloadFields::text($payload, 'text', 'invalid_payload') : null;
         $call = $this->call($payload);
-        $this->command($call)->validate($call->input, $subject);
+        $command = $this->command($call);
+        $command->validate($call->input, $subject);
+        ComposedText::check($text, $command, $call->input);
+    }
+
+    public function complete(array $payload): array
+    {
+        try {
+            return ComposedText::complete($payload, $this->call($payload), $this->commands);
+        } catch (Rejection) {
+            return $payload; // obsah bez příkazu odmítne až validate
+        }
     }
 
     public function payloadSchema(string $object): string
@@ -187,73 +195,26 @@ final readonly class ApprovalType implements CustomerLeftWaitingType, FailureFac
         return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
     }
 
-    /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
     public function spokenQuestion(Proposal $proposal): ?string
     {
-        $text = $proposal->payload['text'] ?? null;
-
-        return is_string($text) ? $text : null;
+        return $this->words->spokenQuestion($proposal);
     }
 
-    /**
-     * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
-     * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
-     * zavřela sama), jeho zprávou není a tah nespustí.
-     */
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        return match ($proposal->outcome) {
-            SettlementOutcome::Approved => 'Schváleno, je to hotové.',
-            SettlementOutcome::Failed => $this->notDone($proposal),
-            SettlementOutcome::Declined => 'Nechci to.',
-            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
-            default => null,
-        };
+        return $this->words->spokenAnswer($proposal);
     }
 
-    /** Čeho se karta týká, říká příkaz; volný text karty ani chyby do věty nepatří. */
+    /** Obsah, který dnešní tvar nepřečte, dostane obecná slova ({@see ApprovalWords}). */
     public function colleagueNotice(Proposal $proposal, string $colleague): ?string
-    {
-        $words = $this->decisionWords($proposal);
-
-        return match ($proposal->outcome) {
-            SettlementOutcome::Approved => "{$words->thing} má {$colleague} {$words->approved}.",
-            SettlementOutcome::Failed => "{$words->thing} má {$colleague} {$words->approved}, ale {$words->failed}.",
-            SettlementOutcome::Declined => "{$words->thing} má {$colleague} {$words->declined}.",
-            SettlementOutcome::Withdrawn => "{$words->thing} má {$colleague} {$words->withdrawn}.",
-            SettlementOutcome::Answered, null => null,
-        };
-    }
-
-    /** Obsah, který dnešní tvar nepřečte, větu o selhání vzít nesmí: řekne se obecně. */
-    private function decisionWords(Proposal $proposal): DecisionWords
     {
         try {
             $call = $this->call($proposal->payload);
         } catch (Rejection) {
-            return DecisionWords::general();
+            $call = null;
         }
-        $command = $this->commands->find($call->name);
 
-        return $command instanceof DescribesDecision
-            ? $command->decisionWords(new SubjectRef($proposal->subject_type, $proposal->subject_id))
-            : DecisionWords::general();
-    }
-
-    /**
-     * Důvod skládá modul příkazu jako fakt. Záznam se váže k řemeslníkovu rozhodnutí a důvod
-     * popisuje jeho výsledek. Konflikt verze má jen technickou zprávu s názvem třídy a ID, a
-     * ta do rozhovoru nepatří.
-     *
-     * TODO(#780): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
-     * s nimi do rozhovoru přijde až se zápisovým nástrojem nad termínem.
-     */
-    private function notDone(Proposal $proposal): string
-    {
-        $result = $this->steps->discardedResult($proposal->id);
-        $reason = ($result['outcome'] ?? null) === Outcome::Conflict->value ? 'mezitím se to změnilo.' : ($result['reason'] ?? null);
-
-        return is_string($reason) ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
+        return $this->words->colleagueNotice($proposal, $colleague, $call);
     }
 
     public function failureFacts(array $proposals): array

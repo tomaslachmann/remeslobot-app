@@ -36,6 +36,7 @@ final class FakeSentenceKind implements SentenceKind
      * @param  list<string>  $rowFields
      * @param  array<string, list<ValueRule>>|null  $rules  pravidla podle pole místo výchozího
      * @param  list<string>  $valueKinds  druhy hodnot, které berou všechny sloty
+     * @param  int  $proposals  kolik návrhů z hotového bloku složí (klíče `block`, `block2`…)
      */
     public function __construct(
         private string $name = self::NAME,
@@ -43,6 +44,7 @@ final class FakeSentenceKind implements SentenceKind
         private array $rowFields = ['quantity', 'item'],
         private ?array $rules = null,
         private array $valueKinds = [TextValue::NAME],
+        private int $proposals = 1,
     ) {}
 
     public function name(): string
@@ -73,8 +75,9 @@ final class FakeSentenceKind implements SentenceKind
             : null;
     }
 
-    public function proposal(Block $block): BlockProposal
+    /** Hotový blok jako testovací příkazy ({@see FakeBlockCommand}) s hodnotami slotů mimo řádky. */
+    public function proposals(Block $block): array
     {
-        return new BlockProposal($this->name, $block->values($this->fields));
+        return array_map(fn (int $i) => new BlockProposal($i === 1 ? 'block' : "block{$i}", FakeBlockCommand::NAME, $block->values($this->fields)), range(1, $this->proposals));
     }
 }

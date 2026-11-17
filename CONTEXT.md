@@ -462,8 +462,8 @@ Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, nebo s
 _Kód_: Channel
 
 **Původ zprávy**:
-Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, jde o odpověď zákazníkovi, který psal nebo volal první, nebo o šablonu předání. Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. Šablona předání odejde jako odpověď, ale odpovědí není: zákazník pořád čeká, takže jeho zprávu po přiřazení místnosti nekryje. Zprávy zákazníka kryje jen odpověď a zpráva na pokyn řemeslníka. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
-_Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`), MessageOrigin
+Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, jde o odpověď zákazníkovi, který psal nebo volal první, nebo o šablonu, kterou tah posílá místo odpovědi (šablona předání, „ověřím to a ozvu se“ u karty schválení). Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. Šablona místo odpovědi odejde jako odpověď, ale odpovědí není: zákazník pořád čeká, takže jeho zprávu po přiřazení místnosti nekryje; původ určí modul šablony. Zprávy zákazníka kryje jen odpověď a zpráva na pokyn řemeslníka. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
+_Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`, `reply_pending`), MessageOrigin
 
 **Tiché hodiny**:
 Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu a po odpovědi už ne; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají.

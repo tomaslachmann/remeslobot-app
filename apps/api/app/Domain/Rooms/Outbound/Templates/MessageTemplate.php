@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
@@ -46,6 +47,16 @@ abstract readonly class MessageTemplate implements Named
     public function partOfConversation(): bool
     {
         return false;
+    }
+
+    /**
+     * Původ, se kterým šablonu posílá tah zákazníkovi jako svou odpověď (místo odpovědi po kontrole), nebo
+     * `null`, když ji tah neposílá (připomínka, potvrzení termínu: původ určí jejich odesílatel). Šablona, kterou
+     * tah posílá, ho musí říct sama, ať se nová šablona tiše nezapočítá jako odpověď (#529).
+     */
+    public function turnOrigin(): ?InitiatedBy
+    {
+        return null;
     }
 
     /** Výchozí šablona se drží okna firmy. */

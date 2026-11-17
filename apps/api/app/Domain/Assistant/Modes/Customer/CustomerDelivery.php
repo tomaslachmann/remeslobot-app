@@ -18,18 +18,20 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 
 /**
  * Co režim zákazník předá zákazníkovi z výsledku volání ({@see CustomerMode::handOver()}): odpověď po
  * kontrole, šablonu k odpovědi na kartě schválení (#630), nebo šablonu, kterou volání posílá místo
  * odpovědi (šablona předání u samotného předání, #1069). Text šablon je z kódu, ne z modelu, a jde mimo
  * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}, #344). Každá zpráva má klíč
- * odvozený z klíče volání, po pádu tahu se nic neposílá podruhé. Šablona předání jde s vlastním původem
- * `handoff`: odejde jako odpověď, ale odpovědí není, zákazník pořád čeká (#529).
+ * odvozený z klíče volání, po pádu tahu se nic neposílá podruhé. Šablona jde s původem, který určí její modul
+ * ({@see MessageTemplate::turnOrigin()}): odejde jako odpověď, ale odpovědí není, zákazník pořád čeká (#529).
  */
 final readonly class CustomerDelivery
 {
@@ -86,7 +88,7 @@ final readonly class CustomerDelivery
      */
     public function fallbackHandoff(Actor $actor, AssistantTurn $turn, string $replyTo): void
     {
-        $result = $this->send($actor, $turn, HandoffTemplate::NAME, InitiatedBy::Handoff, TurnKey::final($turn->id), $replyTo);
+        $result = $this->send($actor, $turn, HandoffTemplate::NAME, TurnKey::final($turn->id), $replyTo);
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);
@@ -100,14 +102,13 @@ final readonly class CustomerDelivery
      * je to odpověď tahu ({@see ReplyCustomerTool::replied()}) a záloha po ní nevznikne. Tah, který přestal platit,
      * nic nepošle a skončí jako každý zastavený tah; výsledek volání se nemění, odkazy v něm (otázka, která už
      * čeká) patří do kroku i tak. Když šablonu odchozí zprávy odmítnou, tah skončí zálohou předání.
-     * Šablona místo odpovědi odpovědí není, jde s původem `handoff` (dnes jen šablona předání, #1069, #529).
      */
     private function templated(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome, string $template): ToolOutcome
     {
         if (app(TurnStop::class)->applies($turn)) {
             return $outcome;
         }
-        $result = $this->send($actor, $turn, $template, InitiatedBy::Handoff, TurnKey::template($callKey), $turn->lastInput());
+        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput());
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
@@ -150,8 +151,7 @@ final readonly class CustomerDelivery
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         $silent = CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::silent($turn->subjectId));
-        [$template, $origin] = $silent ? [HandoffTemplate::NAME, InitiatedBy::Handoff] : [ReplyPendingTemplate::NAME, InitiatedBy::Reply];
-        $result = $this->send($actor, $turn, $template, $origin, TurnKey::pending($callKey), $turn->lastInput());
+        $result = $this->send($actor, $turn, $silent ? HandoffTemplate::NAME : ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInput());
 
         if (! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
@@ -164,16 +164,19 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Šablona `$template` s původem `$origin` jako odpověď tahu na vstup `$replyTo` pod klíčem `$key`. Když pod klíčem zpráva už je
+     * Šablona `$template` jako odpověď tahu na vstup `$replyTo` pod klíčem `$key`, s původem z modulu šablony. Když pod klíčem zpráva už je
      * (tah spadl po zařazení), vrátí se bez porovnání textu: text šablony skládá persona a zastupovaný člen
      * (#1061) a mezi pádem a novým pokusem se smí změnit, třeba když model doplní tvary jména.
      */
-    private function send(Actor $actor, AssistantTurn $turn, string $template, InitiatedBy $origin, string $key, string $replyTo): Result
+    private function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo): Result
     {
         if (CompanyContext::run($turn->companyId, fn (): bool => $this->outbox->hasMessage([$key]))) {
             return new Result(Outcome::Ok, null, replayed: true);
         }
 
-        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $this->templates->render($template), $origin, $key, $replyTo);
+        $rendered = $this->templates->render($template);
+        $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
+
+        return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);
     }
 }

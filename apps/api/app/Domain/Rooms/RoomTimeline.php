@@ -25,6 +25,8 @@ use LogicException;
  */
 final readonly class RoomTimeline
 {
+    public function __construct(private MessageOrigins $origins) {}
+
     /**
      * Příchozí zprávy z kanálů `$channels` po `$afterId` (bez něj od začátku) až po `$untilId`
      * včetně (bez něj do konce), od nejstarší; nejvýš `$limit` nejstarších z nich. Zbytek
@@ -164,7 +166,7 @@ final readonly class RoomTimeline
         $count = $this->without($this->messages($roomId), OutboundStatus::retracted())->count();
         $reply = $this->messages($roomId)->where('direction', MessageDirection::Outbound)
             ->whereIn('status', self::values(OutboundStatus::reached()))
-            ->whereIn('initiated_by', app(MessageOrigins::class)->answering())
+            ->whereIn('initiated_by', $this->origins->answering())
             ->orderByDesc('created_at')->orderByDesc('id')->first();
         $unanswered = $this->messages($roomId)->where('direction', MessageDirection::Inbound)
             ->where('author_kind', AuthorKind::Customer);

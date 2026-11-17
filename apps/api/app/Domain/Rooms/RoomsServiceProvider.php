@@ -29,6 +29,7 @@ use App\Domain\Rooms\Outbound\Origins\Handoff\HandoffOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Origins\Reply\ReplyOrigin;
+use App\Domain\Rooms\Outbound\Origins\ReplyPending\ReplyPendingOrigin;
 use App\Domain\Rooms\Outbound\Origins\Tradesman\TradesmanOrigin;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -105,7 +106,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
-        $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class], self::ORIGINS);
+        $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
 
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);

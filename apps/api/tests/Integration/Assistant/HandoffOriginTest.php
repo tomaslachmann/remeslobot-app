@@ -22,10 +22,11 @@ use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
- * Šablona předání má vlastní původ `handoff` (#529, zakladatel 5. 11. 2026: „Nepočítá se (Recommended)“):
- * odejde jako odpověď, ale zprávu zákazníka nekryje. Šev 3: tah s fake modelem nad skutečným režimem
- * zákazník; každá cesta, kudy režim šablonu předání posílá, jde s původem `handoff`, odpověď Báry dál
- * s původem `reply`. Co z původu plyne pro shrnutí po přiřazení, hlídá `RoomAssignmentApiTest`, pro
+ * Šablony, které tah posílá místo odpovědi, mají vlastní původ (#529): šablona předání `handoff`
+ * (zakladatel 5. 11. 2026: „Nepočítá se (Recommended)“) a „ověřím to a ozvu se“ `reply_pending` (17. 11. 2026:
+ * „Taky nepočítat (Recommended)“). Odejdou jako odpověď, ale zprávu zákazníka nekryjí. Šev 3: tah s fake
+ * modelem nad skutečným režimem zákazník; každá cesta, kudy režim šablonu posílá, jde s původem z modulu
+ * šablony, odpověď Báry dál s původem `reply`. Co z původu plyne pro shrnutí po přiřazení, hlídá `RoomAssignmentApiTest`, pro
  * kontroly odesílání a strop `HandoffOriginLimitsTest`.
  */
 
@@ -82,7 +83,7 @@ it('„mluvím jen já“ s kartou: šablona předání jde s původem handoff, 
         ->and(json_decode($card->payload, true)['command']['input']['initiated_by'])->toBe('reply');
 });
 
-it('karta s cenou mimo „mluvím jen já“: šablona k odpovědi na kartě zůstává reply (#529 mění jen šablonu předání)', function () {
+it('karta s cenou mimo „mluvím jen já“: šablona „ověřím a ozvu se“ jde s původem reply_pending', function () {
     GrantedAreas::install(false);
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
@@ -91,7 +92,7 @@ it('karta s cenou mimo „mluvím jen já“: šablona k odpovědi na kartě zů
 
     Turns::run($company, $room);
 
-    expect(handoffOrigins($company, $room))->toBe([['template' => ReplyPendingTemplate::NAME, 'initiated_by' => 'reply']]);
+    expect(handoffOrigins($company, $room))->toBe([['template' => ReplyPendingTemplate::NAME, 'initiated_by' => 'reply_pending']]);
 });
 
 it('odpověď Báry po kontrole jde dál s původem reply', function () {

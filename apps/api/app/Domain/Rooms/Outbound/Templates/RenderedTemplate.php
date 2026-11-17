@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundContent;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -41,6 +42,12 @@ final readonly class RenderedTemplate implements OutboundContent
     public function author(): AuthorKind
     {
         return AuthorKind::Assistant;
+    }
+
+    /** Původ, se kterým šablonu posílá tah ({@see MessageTemplate::turnOrigin()}). */
+    public function turnOrigin(): ?InitiatedBy
+    {
+        return $this->template->turnOrigin();
     }
 
     public function sendWindow(): string

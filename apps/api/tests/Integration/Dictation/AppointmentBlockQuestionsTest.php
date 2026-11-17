@@ -75,6 +75,7 @@ it('konec před začátkem je otázka na konec, i u zaměření', function (stri
     'týž den dřív' => ['work', gapWhen('2027-03-10', '10:00')],
     'dřívější den' => ['work', gapWhen('2027-03-09')],
     'zaměření' => ['survey', gapWhen('2027-03-10', '12:30')],
+    'dřívější den s pozdějším časem' => ['work', gapWhen('2027-03-09', '16:00')],
 ]);
 
 it('úplný termín otázky nemá; konec, který se před začátek nedá dát, není chyba', function (array $end) {
@@ -85,6 +86,7 @@ it('úplný termín otázky nemá; konec, který se před začátek nedá dát, 
     'později týž den' => [gapWhen('2027-03-10', '16:00')],
     'týž den bez času' => [gapWhen('2027-03-10')],
     'další den' => [gapWhen('2027-03-11')],
+    'další den s dřívějším časem' => [gapWhen('2027-03-11', '10:00')],
     'shodný čas začátku a konce' => [gapWhen('2027-03-10', '13:00')],
 ]);
 
@@ -99,6 +101,12 @@ it('chybí druh a konec je před začátkem: obě otázky, nejdřív druh, pak k
 
     expect(array_column($finished->json('questions'), 'slots'))->toBe([['kind'], ['end']])
         ->and(array_column($finished->json('questions'), 'question'))->toBe(['Zaměření, nebo práce?', 'Konec mi vychází před začátkem. Do kdy to mám blokovat?']);
+});
+
+it('nejdřív nejasné sloty, pak otázky nad blokem', function () {
+    $finished = gapAppointment($this, ['time' => gapWhen('2027-03-10', '03:00'), 'end' => gapWhen('2027-03-10', '16:00')]);
+
+    expect(array_column($finished->json('questions'), 'slots'))->toBe([['time'], ['kind']]);
 });
 
 it('slot, na který se už ptá pravidlo, druhou otázku nedostane', function () {

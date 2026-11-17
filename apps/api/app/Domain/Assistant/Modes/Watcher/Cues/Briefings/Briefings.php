@@ -46,7 +46,12 @@ final readonly class Briefings
 
     public function isMorning(AssistantCue $cue): bool
     {
-        return $cue->kind === CueKind::Clock && $cue->source_ref === self::sourceRef('morning', $cue->local_date);
+        return self::is('morning', $cue);
+    }
+
+    public function isEvening(AssistantCue $cue): bool
+    {
+        return self::is('evening', $cue);
     }
 
     /**
@@ -125,6 +130,11 @@ final readonly class Briefings
     private function isOpen(WorkingHours $hours, LocalDate $date): bool
     {
         return $hours->on($date, $this->holidays) !== [] || WorkingDays::next($hours, $date, $this->holidays) === null;
+    }
+
+    private static function is(string $period, AssistantCue $cue): bool
+    {
+        return $cue->kind === CueKind::Clock && $cue->source_ref === self::sourceRef($period, $cue->local_date);
     }
 
     private static function sourceRef(string $period, string $date): string

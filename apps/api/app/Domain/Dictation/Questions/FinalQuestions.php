@@ -4,14 +4,17 @@ namespace App\Domain\Dictation\Questions;
 
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 
 /**
  * Otázky po domluvení (návrh §3.3–3.4): jedna na každý nejasný slot druhu věty bloku
- * ({@see Block::questions()}) a jedna na každou otevřenou opravu se dvěma a více sloty
- * ({@see OpenCorrection}). Sloty dřívějšího druhu věty se nepočítají. Otázka je
+ * ({@see Block::questions()}), otázky druhu nad celým blokem
+ * ({@see SentenceKind::blockQuestions()}; slot, na který se už ptá nejasný slot, druhou
+ * nedostane) a jedna na každou otevřenou opravu se dvěma a více sloty ({@see OpenCorrection}).
+ * Sloty dřívějšího druhu věty se nepočítají. Otázka je
  * `{slots, question, options, correction}`: u slotu jeho klíč, text a možnosti z otázky slotu
  * a `correction` `null`, u opravy podle {@see CorrectionQuestion}. Otázka se stejnými sloty a textem
  * se položí jednou, řemeslník by na ni odpovídal dvakrát totéž.
@@ -34,8 +37,12 @@ final readonly class FinalQuestions
         if ($kind === null) {
             return [];
         }
-        $slots = $this->kinds->get($kind)->slots();
-        $questions = array_map(fn (SlotQuestion $question) => self::slotQuestion($question->toArray()), $block->questions($slots));
+        $sentence = $this->kinds->get($kind);
+        $slots = $sentence->slots();
+        $unclear = $block->questions($slots);
+        $unclearSlots = array_map(fn (SlotQuestion $question) => $question->slot, $unclear);
+        $missing = array_filter($sentence->blockQuestions($block), fn (SlotQuestion $question) => ! in_array($question->slot, $unclearSlots, true));
+        $questions = array_map(fn (SlotQuestion $question) => self::slotQuestion($question->toArray()), [...$unclear, ...array_values($missing)]);
         $heard = $this->personas->of($companyId)->gender->pick(...self::HEARD);
 
         $asked = array_map(fn (OpenCorrection $correction) => $this->correction->of($heard, $correction, $slots, $block), $corrections);

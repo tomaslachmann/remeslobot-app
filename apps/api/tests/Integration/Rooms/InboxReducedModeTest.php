@@ -85,24 +85,28 @@ it('nad tvrdým stropem ještě bez přepnutí do úsporného režimu karanténa
         ->and($message->extraction()?->toArray())->toBe(['status' => 'failed']);
 })->with(['sms', 'email', 'share']);
 
-it('zprávu zákazníka v úsporném režimu i nad tvrdým stropem dostane řemeslník bez jediného volání modelu', function (Closure $limit) {
+// Karanténa se vynechá právě tam, kde zprávu zpracuje tah, který sám model nevolá (orchestrátor 17. 11. 2026). Zprávu
+// ze všech tří kanálů s karanténou, i sdílenou řemeslníkem, zpracuje tah `customer` (zdroje `CustomerMode`), na který
+// platí `ReducedModeSkip`.
+it('zprávu z kanálu s karanténou v úsporném režimu i nad tvrdým stropem dostane řemeslník bez jediného volání modelu', function (Closure $limit, string $channel) {
     $a = Companies::create('Hájek instalatérství');
     $limit($a);
     $model = FakeModel::swap([]);
 
-    $sms = Rooms::sms($a, REDUCED_INBOX_PHONE, REDUCED_INBOX_BODY);
-    Turns::run($a, (string) $sms->roomId);
+    $received = reducedInboxReceive($a, $channel);
+    Turns::run($a, (string) $received->roomId);
     $turns = Turns::all($a);
     $turn = end($turns);
 
     expect($model->prompts())->toBe([])
-        ->and(Rooms::message($a, (string) $sms->messageId)->body)->toBe(REDUCED_INBOX_BODY)
-        ->and($turn->last_input_id)->toBe($sms->messageId)
+        ->and(Rooms::message($a, (string) $received->messageId)->body)->toBe(REDUCED_INBOX_BODY)
+        ->and($turn->mode)->toBe('customer')
+        ->and($turn->last_input_id)->toBe($received->messageId)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'reduced_mode', customerNotified: true)]);
 })->with([
     'úsporný režim' => [fn (Company $company) => CompanyActions::run($company, SwitchReducedMode::enter(TrialEndReason::NAME))],
     'nad tvrdým stropem' => [fn (Company $company) => CompanySpends::spentToday($company, 300)],
-]);
+])->with(['sms', 'email', 'share']);
 
 it('pod tvrdým stropem (i nad měkkým) a mimo úsporný režim karanténa přečte zprávu modelem', function (int $crowns) {
     $a = Companies::create('Hájek instalatérství');

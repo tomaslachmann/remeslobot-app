@@ -40,7 +40,9 @@ use LogicException;
  * V úsporném režimu a nad tvrdým stropem útraty ({@see ReducedModeInEffect}) karanténa model nevolá (#1136): u spamu
  * nebo smyčky s botem by to byla útrata firmy bez stropu. Zpráva se uloží jako nepřečtená ({@see Extraction::failed()})
  * a tah zákazníka nad ní model nevolá taky (`ReducedModeSkip`, #1121): zákazník dostane potvrzení příjmu a zprávu
- * dostane řemeslník.
+ * dostane řemeslník. Pravidlo (orchestrátor 17. 11. 2026): karanténa se vynechá právě tam, kde zprávu zpracuje tah,
+ * který sám model nevolá. Zprávu ze všech kanálů s karanténou, i sdílenou řemeslníkem, zpracuje tah `customer`
+ * (jeho zdroje), na který pojistka platí; hlídá to `InboxReducedModeTest`.
  */
 final readonly class Inbox
 {

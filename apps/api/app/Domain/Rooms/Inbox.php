@@ -39,10 +39,17 @@ use LogicException;
  *
  * V úsporném režimu a nad tvrdým stropem útraty ({@see ReducedModeInEffect}) karanténa model nevolá (#1136): u spamu
  * nebo smyčky s botem by to byla útrata firmy bez stropu. Zpráva se uloží jako nepřečtená ({@see Extraction::failed()})
- * a tah zákazníka nad ní model nevolá taky (`ReducedModeSkip`, #1121): zákazník dostane potvrzení příjmu a zprávu
- * dostane řemeslník. Pravidlo (orchestrátor 17. 11. 2026): karanténa se vynechá právě tam, kde zprávu zpracuje tah,
- * který sám model nevolá. Zprávu ze všech kanálů s karanténou, i sdílenou řemeslníkem, zpracuje tah `customer`
- * (jeho zdroje), na který pojistka platí; hlídá to `InboxReducedModeTest`.
+ * a tah zákazníka, který ji zpracuje, model nevolá taky (`ReducedModeSkip`, #1121): zákazník dostane potvrzení příjmu
+ * a zprávu dostane řemeslník předáním. Pravidlo (orchestrátor 17. 11. 2026): karanténa se vynechá právě tam, kde zprávu
+ * zpracuje tah, který sám model nevolá. Zprávu ze všech kanálů s karanténou, i sdílenou řemeslníkem, zpracuje tah
+ * `customer` (jeho zdroje), na který pojistka platí; hlídá to `InboxReducedModeTest`.
+ *
+ * Model tu zprávu později přesto čte, a to bez karantény: navazující tah po odpovědi řemeslníka (pojistka ho pouští
+ * s modelem i v úsporném režimu), tah zákazníka po návratu z úsporného režimu (historie místnosti), tah řemeslníka
+ * (kdo a co chtěl) a ranní porada nad tvrdým stropem. Všichni ji dostanou s textem a příznakem `failed`, bez údajů
+ * a bez posouzení injekce, tedy se stejnou ochranou jako při výpadku karantény (zakladatel 15. 11. 2026, #105:
+ * „S textem a varováním“; orchestrátor 17. 11. 2026, review #1144 S1); hlídá to `InboxReducedModeLaterTurnsTest`.
+ * TODO(#241): zprávu uloženou v úsporném režimu má karanténa přečíst před prvním tahem, který model volá.
  */
 final readonly class Inbox
 {

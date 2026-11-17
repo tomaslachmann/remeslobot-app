@@ -1,0 +1,105 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
+use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Company\Company;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Hlídač mluví s řemeslníkem (#1157, řádek 1 tabulky #226; zakladatel 3. 11. 2026: „Otázky a oznámení
+ * + šablony zákazníkům“), šev 3 s fake modelem nad podnětem místnosti:
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | fake model poprvé zavolá `ask_for_decision` nebo `notify_tradesman` | proběhne bez schválení, tah zapíše `acted` |
+ * | `notify_tradesman` s prázdným textem | chyba nástroje, nic nevznikne |
+ *
+ * „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake([RunAssistantTurn::class]);
+    RecordingOutbound::reset();
+});
+
+/** Myslící tah nad místností s podnětem `event`; vrátí model tahu. @param list<Reply> $replies */
+function watcherTalks(Company $company, string $room, array $replies): FakeModel
+{
+    CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+    $model = FakeModel::swap($replies);
+    Turns::run($company, $room, AssistantMode::Watcher);
+
+    return $model;
+}
+
+/** @return list<Proposal> */
+function watcherCards(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => Proposal::query()->orderBy('created_at')->get()->all());
+}
+
+/** @return list<AssistantDecision> */
+function watcherDecisions(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => AssistantDecision::query()->get()->all());
+}
+
+it('poprvé zavolá otázku nebo oznámení řemeslníkovi: proběhne bez schválení a tah tím rozhodl', function (string $tool, array $input, string $type, array $payload, string $result) {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+
+    $model = watcherTalks($company, $room, [Reply::withToolCall($tool, $input, id: 'call_first'), Reply::withText('Hotovo.')]);
+
+    [$card] = watcherCards($company);
+    [$decision] = watcherDecisions($company);
+    expect(watcherCards($company))->toHaveCount(1)
+        ->and($card->type)->toBe($type)
+        ->and($card->payload)->toBe($payload)
+        ->and($card->status)->toBe(ProposalStatus::Pending)
+        ->and($card->subject_id)->toBe($room)
+        ->and(ReplyTurns::results($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith($result)
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and($decision->kind)->toBe(DecisionKind::Acted)
+        ->and($decision->proposal_id)->toBe($card->id)
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and(Turns::outbound($company, $room))->toBe([]);
+})->with([
+    'otázka' => [AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín, nabídnu mu čtvrtek?'], 'question', ['kind' => 'text', 'text' => 'Zákazník čeká na termín, nabídnu mu čtvrtek?'], AskForDecisionTool::ASKED],
+    'oznámení' => [NotifyTradesmanTool::NAME, ['text' => 'Novák pořád nezaplatil zálohu.'], 'notice', ['text' => 'Novák pořád nezaplatil zálohu.'], NotifyTradesmanTool::NOTIFIED],
+]);
+
+it('oznámení s prázdným textem: model dostane chybu a řemeslníkovi nic nepřijde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+
+    $model = watcherTalks($company, $room, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => '   '], id: 'call_empty'), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(NotifyTradesmanTool::EMPTY)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(watcherCards($company))->toBe([]);
+});

@@ -25,7 +25,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  *
  * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see TradesmanQuestionTool}), ne `write_internal`
  * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je v režimech
- * zákazník, telefon a Hlídač. V zákaznických režimech zákazník dostane
+ * zákazník a telefon; Hlídač se ptá přes `ask_for_decision` (#1157). V zákaznických režimech zákazník dostane
  * „ozvu se“; `write_internal` je v nich jen `relay_customer_note` a `create_enquiry` (#445).
  *
  * Obsah otázky v zákaznických režimech řídí i zákazník, proto meze délky a počtu hlídá schéma
@@ -111,8 +111,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function modes(): array
     {
-        // TODO(#1157): Hlídač potřebuje vlastní variantu nebo `ask_for_decision`; tenhle nástroj mluví o rozhovoru se zákazníkem.
-        return [AssistantMode::Customer, AssistantMode::Phone, AssistantMode::Watcher];
+        return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

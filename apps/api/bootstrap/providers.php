@@ -20,6 +20,7 @@ use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Push\PushServiceProvider;
 use App\Domain\Quarantine\QuarantineServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Routing\RoutingServiceProvider;
@@ -61,6 +62,7 @@ return [
     QuarantineServiceProvider::class,
     CrystallizationServiceProvider::class,
     SmsServiceProvider::class,
+    PushServiceProvider::class,
     UsersServiceProvider::class,
     EvalsServiceProvider::class,
 ];

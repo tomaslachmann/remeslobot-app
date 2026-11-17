@@ -2,12 +2,12 @@
 
 namespace App\Domain\Assistant\Skips\ReducedMode;
 
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
+use App\Domain\Assistant\Skips\CustomerStarted\CustomerStartedTurns;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
 use App\Domain\Assistant\Skips\TurnSkip;
 use App\Domain\Assistant\Sources\TurnSources;
@@ -35,7 +35,7 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#1119): port stropu útraty ({@see SpendingCap}) čte i tah zákazníka a bude ho číst degradace nad měkkým
  * stropem; patří do `App\Domain\SpendingCap` (vzniká v PR #1133), ne do stráží podnětů Hlídače.
  *
- * Týká se tahů `customer` a `phone`, které spustil zákazník. Navazující tah ({@see TurnSources::followingUp()})
+ * Týká se tahů `customer` a `phone`, které spustil zákazník ({@see CustomerStartedTurns}). Navazující tah ({@see TurnSources::followingUp()})
  * nese slova řemeslníka k zákazníkovi a spustil ho řemeslník, proto ho pojistka pustí s modelem jako
  * {@see DailyTurnCap} (rozhodnutí orchestrátora 17. 11. 2026 v review #1132, navazuje na rozhodnutí zakladatele
  * „řemeslníkovi dál“). Tahy `watcher` hlídají stráže podnětů, `tradesman` a ostatní se pojistky netýkají.
@@ -50,18 +50,15 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see TurnSkip::reason()}). Druhou zprávu tahu zákazníkovi i tak blokuje klíč zálohy: šablona pod ním se
  * nepošle podruhé a {@see ReplyCustomerTool} odpověď pod obsazeným klíčem odmítne.
  *
- * Karanténa příchozí zprávy (mail, SMS, sdílení) volá model ještě před tahem, i v úsporném režimu: `TODO(#16)`
- * v `Rooms\Inbox::extraction()`.
+ * Karanténa příchozí zprávy (mail, SMS, sdílení) volá model ještě před tahem, i v úsporném režimu.
+ * TODO(#196): karanténa nad tvrdým stropem a v úsporném režimu model volat nemá (`Rooms\Inbox::extraction()`).
  *
  * TODO(#1047): začátek hovoru v úsporném režimu má rozhodnout bez mozku už při `/calls` (obdoba
  * `DailyTurnCap::reached()`) a hovor potřebuje vlastní text potvrzení („Děkuji za zprávu“ na hovor nesedí).
  */
 final readonly class ReducedModeSkip implements TurnSkip
 {
-    /** Režimy, ve kterých parťák mluví se zákazníkem. */
-    private const array MODES = [AssistantMode::Customer, AssistantMode::Phone];
-
-    public function __construct(private SpendingCap $cap, private TurnSources $sources) {}
+    public function __construct(private SpendingCap $cap, private CustomerStartedTurns $customerStarted) {}
 
     public function name(): string
     {
@@ -70,7 +67,7 @@ final readonly class ReducedModeSkip implements TurnSkip
 
     public function reason(AssistantTurn $turn): ?FallbackReason
     {
-        if (! in_array($turn->mode, self::MODES, true) || in_array($turn->trigger, $this->sources->followingUp(), true)) {
+        if (! $this->customerStarted->covers($turn)) {
             return null;
         }
 

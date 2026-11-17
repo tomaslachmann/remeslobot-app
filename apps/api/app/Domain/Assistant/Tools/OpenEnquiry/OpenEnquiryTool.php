@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Jobs\Actions\OpenEnquiry;
+use App\Domain\Push\SendPush;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -34,7 +35,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Strop poptávek od zákazníka (3 za den, #235) hlídá akce {@see OpenEnquiry}: nad stropem poptávku nezaloží
  * a model dostane v chybě, ať věc předá řemeslníkovi.
- * TODO(#245): zprávu o nové poptávce telefon zatím nedostane jako oznámení.
+ * Zprávu o nové poptávce dostane telefon jako oznámení z worker jobu push ({@see SendPush}, #245).
  */
 final readonly class OpenEnquiryTool implements OpensEnquiry
 {

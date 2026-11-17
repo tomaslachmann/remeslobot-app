@@ -13,6 +13,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -118,6 +119,8 @@ it('první podnět nad stropem: model se nezavolá, zákazník jednu šablonu p�
     expect($model->prompts())->toBe([])
         ->and($turn->state)->toBe('done')
         ->and(capSent())->toBe([['template' => HandoffTemplate::NAME, 'key' => TurnKey::final($turn->id)]])
+        // Šablona předání odpovědí není, i když jde ze zálohy stropu (#529).
+        ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Handoff)
         ->and(Turns::outbound($a, $room))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'daily_turn_cap', customerNotified: true)]);

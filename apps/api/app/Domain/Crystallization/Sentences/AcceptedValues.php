@@ -11,8 +11,9 @@ use App\Domain\Crystallization\Slots\SlotQuestion;
 /**
  * Hlídá, že hodnota v okně je druhu, který její slot bere ({@see SentenceSlots::accepts()}).
  * Změnu s hodnotou cizího druhu a takovou možnost otázky zahodí jako `wrong_value_kind`;
- * smazání smí do každého slotu. Sloty, které druh věty nemá, nechá na `unknown_slot`, a slot
- * uvedený víckrát na `conflicting_entries` (rozpor má přednost, {@see SlotEntries::repeated()}).
+ * smazání smí do každého slotu. Sloty, které druh věty nemá nebo které vyplní jen kód, nechá na
+ * `unknown_slot` a slot uvedený víckrát na `conflicting_entries` (rozpor má přednost,
+ * {@see SlotEntries::repeated()}).
  */
 final class AcceptedValues
 {
@@ -28,7 +29,7 @@ final class AcceptedValues
         $repeated = SlotEntries::repeated(array_map(fn (SlotChange $change) => $change->slot, $changes));
 
         foreach ($changes as $change) {
-            if ($change->value === null || isset($repeated[$change->slot]) || ! $slots->holds($change->slot) || $slots->accepts($change->slot, $change->value)) {
+            if ($change->value === null || isset($repeated[$change->slot]) || ! $slots->modelHolds($change->slot) || $slots->accepts($change->slot, $change->value)) {
                 $kept[] = $change;
             } else {
                 $discarded[] = new DiscardedEntry($change->slot, DiscardReason::WrongValueKind);
@@ -39,7 +40,7 @@ final class AcceptedValues
         $repeatedQuestions = SlotEntries::repeated(array_map(fn (SlotQuestion $question) => $question->slot, $questions));
 
         foreach ($questions as $question) {
-            $options = $slots->holds($question->slot) && ! isset($repeatedQuestions[$question->slot])
+            $options = $slots->modelHolds($question->slot) && ! isset($repeatedQuestions[$question->slot])
                 ? array_values(array_filter($question->options, fn ($option) => $slots->accepts($question->slot, $option)))
                 : $question->options;
 

@@ -33,7 +33,8 @@ use App\Domain\Crystallization\Slots\SlotState;
  *   slot v řádku, který blok před oknem neznal, se zahodí ({@see WindowRows}).
  * - Jiný druh věty, než blok měl, přepne blok na nový druh ({@see Block::withSentenceKind()});
  *   sloty i jejich stav zůstanou, platí ale jen sloty druhu. Položka ke slotu, který druh nemá,
- *   se zahodí (`unknown_slot`), hodnota druhu, který slot nebere, taky (`wrong_value_kind`).
+ *   se zahodí (`unknown_slot`), stejně jako položka ke slotu, který vyplní jen kód
+ *   ({@see SentenceSlots::modelHolds()}); hodnota druhu, který slot nebere, taky (`wrong_value_kind`).
  *   Druh věty bez řádků nové řádky nezaloží.
  */
 final readonly class Stabilizer
@@ -58,7 +59,7 @@ final readonly class Stabilizer
         foreach (SlotEntries::of($changes, $delta->corrections, $questions) as $key => $entries) {
             $key = (string) $key;
 
-            if (! $slots->holds($key)) {
+            if (! $slots->modelHolds($key)) {
                 $discarded[] = new DiscardedEntry($key, DiscardReason::UnknownSlot);
 
                 continue;

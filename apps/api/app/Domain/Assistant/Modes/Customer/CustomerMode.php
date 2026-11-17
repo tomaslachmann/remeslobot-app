@@ -12,8 +12,10 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Modes\ScriptedMode;
+use App\Domain\Assistant\Modes\ModeContext;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
@@ -46,7 +48,7 @@ use Closure;
  * #1070). Tah bez odeslané odpovědi končí až potom zálohou invariantu: zákazník dostane šablonu předání
  * a řemeslník návrh předání.
  */
-final readonly class CustomerMode implements ScriptedMode
+final readonly class CustomerMode implements TurnMode
 {
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
@@ -119,15 +121,17 @@ final readonly class CustomerMode implements ScriptedMode
     }
 
     /**
-     * Rozhodnutí zakladatele k #720: „Model ví a nezdraví“. Jen odpověď, kterou opravdu začne oznámení
-     * AI, nese větu o něm; ostatní odpovědi nic takového nedostanou a pozdraví, když se to hodí.
-     * Text modelu kód nečte ani nemění (ADR 0041).
+     * Za firmou scénář (návrh §1.2, §2.2); bere se z kontejneru až tady, registr režimů je singleton.
+     * Před subjektem věta o začátku odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“.
+     * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
+     * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
      */
-    public function openingBrief(AssistantTurn $turn, TurnInputs $inputs): ?string
+    public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
+        $script = app(Script::class)->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
         $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
 
-        return $disclosure === null ? null : sprintf(self::OPENING, $disclosure);
+        return new ModeContext(company: ["Scénář:\n".$script->promptText()], beforeSubject: $disclosure === null ? [] : [sprintf(self::OPENING, $disclosure)]);
     }
 
     /**

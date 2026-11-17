@@ -40,10 +40,4 @@ final readonly class HandoffTemplate extends MessageTemplate
     {
         return InitiatedBy::Handoff;
     }
-
-    /** Předání je odpověď tahu v rozhovoru: na hovor ho Bára řekne v hovoru (#45). */
-    public function partOfConversation(): bool
-    {
-        return true;
-    }
 }

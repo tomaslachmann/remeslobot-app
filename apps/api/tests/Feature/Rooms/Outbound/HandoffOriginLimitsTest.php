@@ -50,10 +50,13 @@ it('registr: odpovědí jsou jen reply a tradesman, do stropu se počítá jen a
         ->and($origins->limited())->toBe([InitiatedBy::Assistant->value]);
 });
 
-it('šablona, kterou tah neposílá (připomínka), původ odpovědi tahu nemá: nová šablona se tiše za odpověď nezapočítá', function () {
+it('šablona, kterou tah neposílá (připomínka), původ odpovědi tahu nemá a v rozhovoru neodpovídá; šablona tahu ano', function () {
     expect((new ReminderTemplate)->turnOrigin())->toBeNull()
+        ->and((new ReminderTemplate)->partOfConversation())->toBeFalse()
         ->and((new HandoffTemplate)->turnOrigin())->toBe(InitiatedBy::Handoff)
-        ->and((new ReplyPendingTemplate)->turnOrigin())->toBe(InitiatedBy::ReplyPending);
+        ->and((new HandoffTemplate)->partOfConversation())->toBeTrue()
+        ->and((new ReplyPendingTemplate)->turnOrigin())->toBe(InitiatedBy::ReplyPending)
+        ->and((new ReplyPendingTemplate)->partOfConversation())->toBeTrue();
 });
 
 it('šablona místo odpovědi odejde hned i v noci a v tichých hodinách, zeď ji nedrží', function (string $channel, string $local, string $dispatch, MessageTemplate $template, InitiatedBy $origin) {

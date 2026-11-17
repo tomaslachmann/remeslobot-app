@@ -31,10 +31,4 @@ final readonly class ReplyPendingTemplate extends MessageTemplate
     {
         return InitiatedBy::ReplyPending;
     }
-
-    /** Odpověď tahu v rozhovoru jako šablona předání: na hovor ji Bára řekne v hovoru (#45). */
-    public function partOfConversation(): bool
-    {
-        return true;
-    }
 }

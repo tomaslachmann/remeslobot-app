@@ -41,12 +41,13 @@ abstract readonly class MessageTemplate implements Named
     }
 
     /**
-     * Výchozí šablona v rozhovoru neodpovídá (urgence Hlídače, zpráva na pokyn řemeslníka): po
-     * hovoru jde psaně. Odpověď tahu (šablona předání) to přepíše (review #186, kolo 2, S2).
+     * Šablona, kterou tah posílá jako svou odpověď ({@see turnOrigin()}), je odpověď v rozhovoru: na hovor ji Bára
+     * řekne v hovoru (#45). Jiná (urgence Hlídače, zpráva na pokyn řemeslníka) v rozhovoru neodpovídá a po hovoru
+     * jde psaně (review #186, kolo 2, S2). Odvozeno z původu, ať šablona tahu nemůže říct jen jedno z obojího.
      */
     public function partOfConversation(): bool
     {
-        return false;
+        return $this->turnOrigin() !== null;
     }
 
     /**

@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\PriceList\PriceListItemOrigin;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -186,10 +188,27 @@ it('na běžící diktát se neodpovídá a cizí diktát je 404', function () {
     DictationApi::answer($this, $colleagueToken, $this->company, $id, $question, 'time', answerTime('15:00'))->assertNotFound();
 });
 
-it('odpověď bez slotů je chyba validace', function () {
-    $this->withToken($this->token)->postJson("/api/companies/{$this->company}/dictations/".Str::uuid().'/answers', ['correction' => null, 'slot' => null, 'value' => null], IdempotencyKey::header())
-        ->assertUnprocessable()->assertJsonValidationErrors(['slots']);
+it('cizí firma na skončený diktát s otázkou neodpoví: 404 a diktát zůstane, jak byl', function () {
+    $finished = nightAppointment($this);
+    $id = (string) $finished->json('id');
+    ['token' => $otherToken, 'company' => $other] = CompanyDetailsApi::owner($this);
+    $stored = fn () => CompanyContext::run($this->company, fn () => DB::table('dictations')->value('block'));
+    $block = $stored();
+
+    DictationApi::answer($this, $otherToken, $other, $id, $finished->json('questions.0'), 'time', answerTime('15:00'))->assertNotFound();
+    DictationApi::answer($this, $otherToken, $this->company, $id, $finished->json('questions.0'), 'time', answerTime('15:00'))->assertNotFound();
+
+    expect($stored())->toBe($block);
+    answerFirst($this, $finished, 'time', answerTime('15:00'))->assertOk()->assertJsonPath('questions', []);
 });
+
+it('neúplná odpověď je chyba validace', function (array $body, string $field) {
+    $this->withToken($this->token)->postJson("/api/companies/{$this->company}/dictations/".Str::uuid().'/answers', $body, IdempotencyKey::header())
+        ->assertUnprocessable()->assertJsonValidationErrors([$field]);
+})->with([
+    'bez slotů' => [['correction' => null, 'slot' => null, 'value' => null], 'slots'],
+    'prázdný úsek opravy' => [['slots' => ['who'], 'correction' => [], 'slot' => null, 'value' => null], 'correction'],
+]);
 
 describe('položka ceníku', function () {
     beforeEach(function () {
@@ -211,6 +230,22 @@ describe('položka ceníku', function () {
                 'type' => 'change_price_list_item_price',
                 'input' => ['item_id' => $this->itemId, 'expected_version' => 2, 'unit_price' => 38000, 'origin' => PriceListItemOrigin::Dictation->value],
             ]]);
+    });
+
+    it('odpověď, opakovaná odpověď a opakovaný konec dají jeden návrh a pokaždé tytéž proposal_ids', function () {
+        $finished = pricedItem($this, 'per_line');
+        $id = (string) $finished->json('id');
+        $key = IdempotencyKey::header();
+        $price = ['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit'];
+
+        $answered = answerFirst($this, $finished, 'rows[r1].price', $price, $key)->assertOk();
+        $repeated = answerFirst($this, $finished, 'rows[r1].price', $price, $key)->assertOk();
+        $refinished = DictationApi::finish($this, $this->token, $this->company, $id)->assertOk();
+        $raised = CompanyContext::run($this->company, fn () => DB::table('proposals')->where('idempotency_key', 'like', "dictation:{$id}:proposal:%")->pluck('id')->all());
+
+        expect($answered->json('proposal_ids'))->toHaveCount(1)->toBe($raised)
+            ->and($repeated->json('proposal_ids'))->toBe($raised)
+            ->and($refinished->json('proposal_ids'))->toBe($raised);
     });
 
     it('hodnota, kterou pravidlo nebere, je nová otázka a návrh zatím nevznikne', function () {

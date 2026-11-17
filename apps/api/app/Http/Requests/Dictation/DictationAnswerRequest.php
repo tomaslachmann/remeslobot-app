@@ -25,7 +25,7 @@ final class DictationAnswerRequest extends FormRequest
              *
              * @var array{segment_id: string, from: int, to: int}|null
              */
-            'correction' => ['present', 'nullable', 'array:segment_id,from,to'],
+            'correction' => ['present', 'nullable', 'array:segment_id,from,to', 'required_array_keys:segment_id,from,to'],
             'correction.segment_id' => ['required_with:correction', 'string', 'max:128'],
             'correction.from' => ['required_with:correction', 'integer', 'min:0', 'max:2147483647'],
             'correction.to' => ['required_with:correction', 'integer', 'min:0', 'max:2147483647'],

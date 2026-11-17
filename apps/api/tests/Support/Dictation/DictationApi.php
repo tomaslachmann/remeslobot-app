@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 /**
  * Diktát přes API tak, jak ho posílá gateway hlasu (#108): začátek, okna s narůstajícím `seq`
- * a všemi finálními segmenty diktátu a konec.
+ * a všemi finálními segmenty diktátu, konec a odpovědi na otázky po domluvení.
  */
 final class DictationApi
 {
@@ -18,6 +18,8 @@ final class DictationApi
     public const string FINISH = '/companies/{company}/dictations/{dictation}/finish';
 
     public const string START = '/companies/{company}/dictations';
+
+    public const string ANSWERS = '/companies/{company}/dictations/{dictation}/answers';
 
     /** @return TestResponse<Response> */
     public static function start(TestCase $test, string $token, string $company): TestResponse
@@ -44,6 +46,23 @@ final class DictationApi
     public static function finish(TestCase $test, string $token, string $company, string $dictation): TestResponse
     {
         return $test->withToken($token)->postJson("/api/companies/{$company}/dictations/{$dictation}/finish");
+    }
+
+    /**
+     * Odpověď na otázku po domluvení `$question` (tak, jak ji vrátil stav diktátu): `slot` a `value`.
+     *
+     * @param  array<string, mixed>  $question
+     * @param  array<string, mixed>|null  $value
+     * @param  array<string, string>|null  $key  hlavička `Idempotency-Key`; bez ní nový klíč
+     * @return TestResponse<Response>
+     */
+    public static function answer(TestCase $test, string $token, string $company, string $dictation, array $question, ?string $slot, ?array $value = null, ?array $key = null): TestResponse
+    {
+        return $test->withToken($token)->postJson(
+            "/api/companies/{$company}/dictations/{$dictation}/answers",
+            ['slots' => $question['slots'], 'correction' => $question['correction'], 'slot' => $slot, 'value' => $value],
+            $key ?? IdempotencyKey::header(),
+        );
     }
 
     /**

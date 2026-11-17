@@ -16,8 +16,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `segment_id`, po kterém ztuhl. `live`: další okno zpracuje model hned; po 40 oknech nebo 3
  * minutách už ne a blok dokončí finální průchod na konci. `last_seq` je poslední přijaté okno,
  * `outcome` co se stalo s tímto oknem (`null` mimo okno). `questions` jsou otázky po domluvení,
- * dokud diktát běží, prázdné. `proposal_ids` jsou návrhy ke schválení z hotového bloku (vznikají po
- * konci bez otázek, každá změna jako vlastní návrh, v pořadí řádků bloku; prázdné, když je blok nemá).
+ * dokud diktát běží, prázdné; odpovídá se na ně přes `answers`. `proposal_ids` jsou návrhy ke
+ * schválení z hotového bloku (vznikají po konci bez otázek, každá změna jako vlastní návrh,
+ * v pořadí řádků bloku; prázdné, když je blok nemá).
  *
  * @property DictationView $resource
  */

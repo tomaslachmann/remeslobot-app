@@ -23,6 +23,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Dictation\DictationApi;
+use Tests\Support\Dictation\DictationCorrections;
 use Tests\Support\Dictation\DictationReplies;
 use Tests\Support\People;
 use Tests\Support\Persona\FixedPersonas;
@@ -196,7 +197,7 @@ it('po domluvení je z nejasného slotu i z opravy se dvěma sloty otázka', fun
     $options = [['kind' => 'new_person', 'said' => 'Novák'], ['kind' => 'new_person', 'said' => 'Dvořák']];
     $model = FakeModel::swap([
         DictationReplies::router('appointment', null),
-        DictationReplies::appointment(['questions' => [['slot' => 'who', 'question' => 'Novák, nebo Dvořák?', 'options' => $options]]]),
+        DictationReplies::appointment(['changes' => [DictationCorrections::SURVEY], 'questions' => [['slot' => 'who', 'question' => 'Novák, nebo Dvořák?', 'options' => $options]]]),
         DictationReplies::appointment(['corrections' => [['slots' => ['who', 'about'], 'segment_id' => 's3', 'from' => 4, 'to' => 20]]]),
         DictationReplies::appointment(),
     ]);

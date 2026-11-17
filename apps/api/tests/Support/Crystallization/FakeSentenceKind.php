@@ -52,6 +52,11 @@ final class FakeSentenceKind implements SentenceKind
         return $this->name;
     }
 
+    public function blockQuestions(Block $block): array
+    {
+        return [];
+    }
+
     public function slots(): SentenceSlots
     {
         $accepting = fn (array $fields) => array_fill_keys($fields, $this->valueKinds);

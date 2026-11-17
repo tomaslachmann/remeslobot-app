@@ -6,15 +6,17 @@ use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Delta\AmbiguousCorrection;
 use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Transcript\Transcript;
+use App\Domain\Dictation\Answers\Correction\CorrectionAnswer;
 
 /**
  * Oprava se dvěma a více sloty, na kterou se parťák po domluvení zeptá (návrh §3.4; rozhodnutí
  * manažera k PR #466): citace řečeného úseku (když rozsah platí), jmenované sloty jako možnosti
  * a u každého hodnota, kterou model ve stejném průchodu navrhl (`null`, když žádnou nebo navrhl
- * smazání, to říká `cleared`). Do bloku se hodnota nedostane (zadrží ji stabilizátor), odpověď (#1149)
- * ji po odpovědi doplní odsud. Jedna oprava je jeden úsek segmentu: oprava téhož úseku a se společným
- * slotem z pozdějšího průchodu ji nahradí ({@see sameAs()}) a návrh, který nová nemá, po ní zdědí
- * ({@see inheriting()}). Slot, který se změnil nebo už návrh drží, z opravy vypadne ({@see after()}).
+ * smazání, to říká `cleared`). Do bloku se hodnota nedostane (zadrží ji stabilizátor), po odpovědi
+ * řemeslníka ji doplní odsud {@see CorrectionAnswer}. Jedna oprava je jeden úsek segmentu: oprava
+ * téhož úseku a se společným slotem z pozdějšího průchodu ji nahradí ({@see sameAs()}) a návrh,
+ * který nová nemá, po ní zdědí ({@see inheriting()}). Slot, který se změnil nebo už návrh drží,
+ * z opravy vypadne ({@see after()}).
  */
 final readonly class OpenCorrection
 {

@@ -283,6 +283,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/dictations/{dictation}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Odpověď řemeslníka na otázku po domluvení (`questions` ze stavu diktátu). Slot se doplní,
+         *     pravidla nad hodnotou proběhnou znovu a odpověď vrátí stav diktátu se zbylými otázkami; po
+         *     poslední otázce vzniknou návrhy ke schválení (`proposal_ids`). Odpověď mimo nabídnuté
+         *     možnosti je `answer_not_offered`, hodnota, která se k otázce nehodí, `invalid_answer`, oprava
+         *     bez navržené hodnoty `no_proposed_value`. Otázka, která už neplatí, je `question_not_open`,
+         *     na běžící diktát `dictation_not_finished`. Opakovaný požadavek se stejným `Idempotency-Key`
+         *     odpověď nezapíše znovu
+         */
+        post: operations["companies.dictations.answers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/document-views": {
         parameters: {
             query?: never;
@@ -1213,6 +1238,25 @@ export interface components {
             /** @description Veřejný klíč P-256 pro podpis peněžních akcí: base64 SubjectPublicKeyInfo (DER). Bez pole se klíč nemění. */
             signing_public_key?: string;
         };
+        /**
+         * DictationAnswerRequest
+         * @description Odpověď řemeslníka na otázku po domluvení. Otázku určí `slots` a `correction` přesně tak, jak je
+         *     vrátil stav diktátu v `questions`. Odpověď na otázku slotu je `slot` (jediný slot otázky)
+         *     a `value`: jedna z `options`, nebo u otázky bez možností hodnota druhu, který slot bere. Odpověď
+         *     na otázku opravy je `slot`, který se má podle opravy změnit (jeden ze `slots`), nebo `null` =
+         *     nic neměnit; `value` je `null`, hodnotu navrhla oprava.
+         */
+        DictationAnswerRequest: {
+            slots: string[];
+            /** @description Úsek opravy otázky; `null` u otázky slotu. */
+            correction: {
+                segment_id: string;
+                from: number;
+                to: number;
+            } | null;
+            slot: string | null;
+            value: components["schemas"]["JsonObject"] | null;
+        };
         /** DictationResource */
         DictationResource: {
             id: string;
@@ -1247,6 +1291,32 @@ export interface components {
                 } | null;
             }[];
             proposal_ids: string[];
+            totals_preview: {
+                preview: boolean;
+                complete: boolean;
+                unknown_rows: string[];
+                /** @enum {string} */
+                price_basis: "net" | "gross";
+                lines: {
+                    row_id: string;
+                    amount: number;
+                    vat_rate_bp: number;
+                }[];
+                recap: {
+                    vat_mode: string;
+                    vat_code: string | null;
+                    vat_rate_bp: number;
+                    base: number;
+                    vat: number;
+                    total: number;
+                }[];
+                base: number;
+                vat: number;
+                total: number;
+                cash_rounding: number;
+                payable: number;
+                notices: string[];
+            } | null;
         };
         /**
          * DictationWindowRequest
@@ -2814,6 +2884,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.dictations.answers": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                dictation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictationAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description `DictationResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictationResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

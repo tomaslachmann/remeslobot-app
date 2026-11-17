@@ -16,8 +16,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `segment_id`, po kterém ztuhl. `live`: další okno zpracuje model hned; po 40 oknech nebo 3
  * minutách už ne a blok dokončí finální průchod na konci. `last_seq` je poslední přijaté okno,
  * `outcome` co se stalo s tímto oknem (`null` mimo okno). `questions` jsou otázky po domluvení,
- * dokud diktát běží, prázdné. `proposal_ids` jsou návrhy ke schválení z hotového bloku (vznikají po
- * konci bez otázek, každá změna jako vlastní návrh, v pořadí řádků bloku; prázdné, když je blok nemá).
+ * dokud diktát běží, prázdné; odpovídá se na ně přes `answers`. `proposal_ids` jsou návrhy ke
+ * schválení z hotového bloku (vznikají po konci bez otázek, každá změna jako vlastní návrh,
+ * v pořadí řádků bloku; prázdné, když je blok nemá).
  *
  * @property DictationView $resource
  */
@@ -25,7 +26,7 @@ final class DictationResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>, proposal_ids: list<string>} */
+    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>, proposal_ids: list<string>, totals_preview: array<string, mixed>|null} */
     public function toArray(Request $request): array
     {
         $view = $this->resource;
@@ -43,6 +44,8 @@ final class DictationResource extends JsonResource
             /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>, correction: array{segment_id: string, from: int, to: int}|null}> */
             'questions' => $view->questions,
             'proposal_ids' => $view->proposalIds,
+            /** @var array{preview: true, complete: bool, unknown_rows: list<string>, price_basis: 'net'|'gross', lines: list<array{row_id: string, amount: int, vat_rate_bp: int}>, recap: list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}>, base: int, vat: int, total: int, cash_rounding: int, payable: int, notices: list<string>}|null */
+            'totals_preview' => $view->totalsPreview?->toArray(),
         ];
     }
 }

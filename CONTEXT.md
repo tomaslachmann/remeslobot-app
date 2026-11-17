@@ -888,6 +888,11 @@ Jak se na slot ptá parťák řemeslníka („komu“, „k čemu“, „množst
 _Kód_: SentenceSlots::label, SlotNames
 _Avoid_: popisek, label
 
+**Náhled částek**:
+Částky bloku faktury během diktátu, jen pro představu: nezavazuje, závazek vzniká až vystavením dokladu. Počítá se jako bankovní převod v základu ceny firmy. Řádek, jehož částku nejde spočítat (chybí množství, cena je nejasná, položka není v potvrzeném ceníku…), v součtu chybí a náhled je neúplný. Má ho jen druh věty, jehož řádky jsou doklad.
+_Kód_: TotalsPreview, `Totals::preview`, PricedSentence
+_Avoid_: předběžná faktura, odhad ceny
+
 ## Šuplík
 
 **Přihrádka**:

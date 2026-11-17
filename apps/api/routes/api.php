@@ -136,4 +136,7 @@ Route::middleware('company.without_transaction')->group(function () {
         ->name('companies.dictations.windows');
     Route::post('/companies/{company}/dictations/{dictation}/finish', [DictationController::class, 'finish'])->whereUuid(['company', 'dictation'])
         ->name('companies.dictations.finish');
+    // Odpověď na otázku po domluvení (#1149): po poslední odpovědi vznikne návrh z hotového bloku.
+    Route::post('/companies/{company}/dictations/{dictation}/answers', [DictationController::class, 'answer'])->whereUuid(['company', 'dictation'])
+        ->middleware('idempotent')->name('companies.dictations.answers');
 });

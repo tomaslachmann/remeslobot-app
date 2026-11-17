@@ -911,6 +911,88 @@
                 }
             }
         },
+        "/companies/{company}/dictations/{dictation}/answers": {
+            "post": {
+                "operationId": "companies.dictations.answers",
+                "summary": "Odpov\u011b\u010f \u0159emesln\u00edka na ot\u00e1zku po domluven\u00ed (`questions` ze stavu dikt\u00e1tu). Slot se dopln\u00ed,\npravidla nad hodnotou prob\u011bhnou znovu a odpov\u011b\u010f vr\u00e1t\u00ed stav dikt\u00e1tu se zbyl\u00fdmi ot\u00e1zkami; po\nposledn\u00ed ot\u00e1zce vzniknou n\u00e1vrhy ke schv\u00e1len\u00ed (`proposal_ids`). Odpov\u011b\u010f mimo nab\u00eddnut\u00e9\nmo\u017enosti je `answer_not_offered`, hodnota, kter\u00e1 se k ot\u00e1zce nehod\u00ed, `invalid_answer`, oprava\nbez navr\u017een\u00e9 hodnoty `no_proposed_value`. Ot\u00e1zka, kter\u00e1 u\u017e neplat\u00ed, je `question_not_open`,\nna b\u011b\u017e\u00edc\u00ed dikt\u00e1t `dictation_not_finished`. Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key`\nodpov\u011b\u010f nezap\u00ed\u0161e znovu",
+                "tags": [
+                    "Dictation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "dictation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DictationAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`DictationResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DictationResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/me/document-views": {
             "post": {
                 "operationId": "me.document-views",
@@ -4105,6 +4187,74 @@
                 ],
                 "title": "DeviceRequest"
             },
+            "DictationAnswerRequest": {
+                "type": "object",
+                "description": "Odpov\u011b\u010f \u0159emesln\u00edka na ot\u00e1zku po domluven\u00ed. Ot\u00e1zku ur\u010d\u00ed `slots` a `correction` p\u0159esn\u011b tak, jak je\nvr\u00e1til stav dikt\u00e1tu v `questions`. Odpov\u011b\u010f na ot\u00e1zku slotu je `slot` (jedin\u00fd slot ot\u00e1zky)\na `value`: jedna z `options`, nebo u ot\u00e1zky bez mo\u017enost\u00ed hodnota druhu, kter\u00fd slot bere. Odpov\u011b\u010f\nna ot\u00e1zku opravy je `slot`, kter\u00fd se m\u00e1 podle opravy zm\u011bnit (jeden ze `slots`), nebo `null` =\nnic nem\u011bnit; `value` je `null`, hodnotu navrhla oprava.",
+                "properties": {
+                    "slots": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "maxLength": 128
+                        },
+                        "minItems": 1,
+                        "maxItems": 20
+                    },
+                    "correction": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "\u00dasek opravy ot\u00e1zky; `null` u ot\u00e1zky slotu.",
+                        "properties": {
+                            "segment_id": {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            "from": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647
+                            },
+                            "to": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 2147483647
+                            }
+                        },
+                        "required": [
+                            "segment_id",
+                            "from",
+                            "to"
+                        ]
+                    },
+                    "slot": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 128
+                    },
+                    "value": {
+                        "anyOf": [
+                            {
+                                "description": "Hodnota slotu v tvaru hodnoty ze stavu dikt\u00e1tu, t\u0159eba `{\"kind\": \"number\", \"value\": 2}`.",
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "slots",
+                    "correction",
+                    "slot",
+                    "value"
+                ],
+                "title": "DictationAnswerRequest"
+            },
             "DictationResource": {
                 "type": "object",
                 "properties": {
@@ -4281,6 +4431,127 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "totals_preview": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "preview": {
+                                "type": "boolean"
+                            },
+                            "complete": {
+                                "type": "boolean"
+                            },
+                            "unknown_rows": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "price_basis": {
+                                "type": "string",
+                                "enum": [
+                                    "net",
+                                    "gross"
+                                ]
+                            },
+                            "lines": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "row_id": {
+                                            "type": "string"
+                                        },
+                                        "amount": {
+                                            "type": "integer"
+                                        },
+                                        "vat_rate_bp": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "row_id",
+                                        "amount",
+                                        "vat_rate_bp"
+                                    ]
+                                }
+                            },
+                            "recap": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "vat_mode": {
+                                            "type": "string"
+                                        },
+                                        "vat_code": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "vat_rate_bp": {
+                                            "type": "integer"
+                                        },
+                                        "base": {
+                                            "type": "integer"
+                                        },
+                                        "vat": {
+                                            "type": "integer"
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "vat_mode",
+                                        "vat_code",
+                                        "vat_rate_bp",
+                                        "base",
+                                        "vat",
+                                        "total"
+                                    ]
+                                }
+                            },
+                            "base": {
+                                "type": "integer"
+                            },
+                            "vat": {
+                                "type": "integer"
+                            },
+                            "total": {
+                                "type": "integer"
+                            },
+                            "cash_rounding": {
+                                "type": "integer"
+                            },
+                            "payable": {
+                                "type": "integer"
+                            },
+                            "notices": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "preview",
+                            "complete",
+                            "unknown_rows",
+                            "price_basis",
+                            "lines",
+                            "recap",
+                            "base",
+                            "vat",
+                            "total",
+                            "cash_rounding",
+                            "payable",
+                            "notices"
+                        ]
                     }
                 },
                 "required": [
@@ -4293,7 +4564,8 @@
                     "last_seq",
                     "outcome",
                     "questions",
-                    "proposal_ids"
+                    "proposal_ids",
+                    "totals_preview"
                 ],
                 "title": "DictationResource"
             },

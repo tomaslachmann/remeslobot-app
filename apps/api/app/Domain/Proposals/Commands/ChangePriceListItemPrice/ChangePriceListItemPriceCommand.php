@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
  * subjektu návrhu, proto subjekt neřeší. Text karty skládá ze vstupu ({@see ComposesText}).
  *
  * Návrh zakládá hotový blok položky ceníku z diktátu.
- * TODO(#1149): založí ho i odpověď „změň ceník“ na otázku k řečené ceně.
+ * TODO(#1162): založí ho i odpověď „změň ceník“ na otázku k řečené ceně.
  */
 final readonly class ChangePriceListItemPriceCommand implements ComposesText
 {

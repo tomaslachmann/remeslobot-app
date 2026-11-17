@@ -29,6 +29,12 @@ abstract readonly class RuledSentence implements SentenceKind
         return (new SlotRules($this->rules()))->questionFor($slot, $value, $context);
     }
 
+    /** Druh bez otázek nad celým blokem; modul, který je má, metodu přepíše. */
+    public function blockQuestions(Block $block): array
+    {
+        return [];
+    }
+
     /**
      * Co z bloku platí pro tenhle druh: hodnoty slotů druhu (`SlotValue::$data`, prázdný slot
      * `null`) a řádky jako `lines` s `row_id`. Sloty dřívějšího druhu sem nepatří.

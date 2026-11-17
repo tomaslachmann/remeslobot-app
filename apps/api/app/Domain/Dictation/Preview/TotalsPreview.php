@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Domain\Dictation\Preview;
+
+use App\Domain\Documents\Totals\ComputedTotals;
+
+/**
+ * Náhled částek bloku ({@see Totals}): součty známých řádků z `DocumentTotals`. Je to jen
+ * náhled, závazek vzniká až vystavením dokladu (návrh §3.3). Řádek, jehož částku nejde
+ * spočítat, v součtu není a náhled je neúplný (zakladatel 5. 11. 2026: „Neúplný součet
+ * (Recommended)“).
+ */
+final readonly class TotalsPreview
+{
+    /**
+     * @param  list<string>  $rows  `row_id` započtených řádků ve stejném pořadí jako `$totals->lines`
+     * @param  list<string>  $unknownRows  `row_id` řádků, jejichž částku náhled nezná
+     * @param  'net'|'gross'  $priceBasis  základ ceny firmy: jsou částky řádků bez DPH, nebo s DPH
+     */
+    public function __construct(public array $rows, public array $unknownRows, public string $priceBasis, public ComputedTotals $totals) {}
+
+    public function complete(): bool
+    {
+        return $this->unknownRows === [];
+    }
+
+    /**
+     * Tvar součtů dokladu (`ComputedTotals::toArray()`) s `row_id` u každého řádku, označený
+     * jako náhled, s úplností, řádky, které v součtu chybí, a základem ceny řádků.
+     *
+     * @return array{preview: true, complete: bool, unknown_rows: list<string>, price_basis: 'net'|'gross', lines: list<array{row_id: string, amount: int, vat_rate_bp: int}>, recap: list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}>, base: int, vat: int, total: int, cash_rounding: int, payable: int, notices: list<string>}
+     */
+    public function toArray(): array
+    {
+        return [
+            'preview' => true,
+            'complete' => $this->complete(),
+            'unknown_rows' => $this->unknownRows,
+            'price_basis' => $this->priceBasis,
+            ...$this->totals->toArray(),
+            'lines' => array_map(fn (string $rowId, array $line) => ['row_id' => $rowId, ...$line], $this->rows, $this->totals->lines),
+        ];
+    }
+}

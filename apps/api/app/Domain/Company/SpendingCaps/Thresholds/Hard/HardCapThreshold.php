@@ -10,7 +10,6 @@ use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\SpendingCaps\SpendThreshold;
-use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Config;
@@ -60,6 +59,15 @@ final readonly class HardCapThreshold implements SpendThreshold
     {
         $you = $persona->tradesmanAddress->pick('ti', 'vám');
 
-        return 'Moje práce tenhle měsíc stála už '.SpokenAmount::of($this->hellers()).", takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám {$you} je; začátkem dalšího měsíce zase pojedu naplno.";
+        return $this->monthlyShare($this->hellers()).", takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám {$you} je; začátkem dalšího měsíce zase pojedu naplno.";
+    }
+
+    /**
+     * Začátek věty oznámení: kolik procent měsíčního objemu (tvrdého stropu) útrata `$hellers` je,
+     * dolů na celé procento. Firmě se částky neříkají, jen procenta (zakladatel 17. 11. 2026, #1120).
+     */
+    public function monthlyShare(int $hellers): string
+    {
+        return sprintf('Z mého měsíčního objemu je tenhle měsíc pryč už %d %%', intdiv($hellers * 100, $this->hellers()));
     }
 }

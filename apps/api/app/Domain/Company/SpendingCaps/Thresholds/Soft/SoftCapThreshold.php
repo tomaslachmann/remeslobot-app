@@ -4,7 +4,7 @@ namespace App\Domain\Company\SpendingCaps\Thresholds\Soft;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\SpendingCaps\SpendThreshold;
-use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Company\SpendingCaps\Thresholds\Hard\HardCapThreshold;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Config;
 
@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Config;
 final readonly class SoftCapThreshold implements SpendThreshold
 {
     public const string NAME = 'soft_cap';
+
+    public function __construct(private HardCapThreshold $hard) {}
 
     public function name(): string
     {
@@ -33,6 +35,6 @@ final readonly class SoftCapThreshold implements SpendThreshold
 
     public function notice(AssistantPersona $persona): string
     {
-        return 'Moje práce tenhle měsíc stála už '.SpokenAmount::of($this->hellers()).', tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.';
+        return $this->hard->monthlyShare($this->hellers()).', tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.';
     }
 }

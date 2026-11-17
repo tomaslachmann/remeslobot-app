@@ -38,19 +38,22 @@ uses(CleanDatabase::class);
 
 const SPEND_NOTICE_MICRO_USD_PER_CROWN = 50_000;
 
-/** Věty oznámení ke schválení zakladatelem (rozhodnutí: „Navrhne agent, vy schválíte v PR“). */
+/**
+ * Věty oznámení ke schválení zakladatelem (rozhodnutí: „Navrhne agent, vy schválíte v PR“). Bez částek,
+ * jen procenta měsíčního objemu = tvrdého stropu (zakladatel 17. 11. 2026: „spíše procenta“).
+ */
 const SPEND_NOTICES = [
     'soft_cap' => [
-        'informal' => 'Moje práce tenhle měsíc stála už 100 Kč, tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.',
-        'formal' => 'Moje práce tenhle měsíc stála už 100 Kč, tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.',
+        'informal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 33 %, tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.',
+        'formal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 33 %, tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.',
     ],
     'near_hard_cap' => [
-        'informal' => 'Moje práce tenhle měsíc stála už 240 Kč z 300 Kč; až dojdu na 300 Kč, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat ti je.',
-        'formal' => 'Moje práce tenhle měsíc stála už 240 Kč z 300 Kč; až dojdu na 300 Kč, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat vám je.',
+        'informal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat ti je.',
+        'formal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat vám je.',
     ],
     'hard_cap' => [
-        'informal' => 'Moje práce tenhle měsíc stála už 300 Kč, takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám ti je; začátkem dalšího měsíce zase pojedu naplno.',
-        'formal' => 'Moje práce tenhle měsíc stála už 300 Kč, takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám vám je; začátkem dalšího měsíce zase pojedu naplno.',
+        'informal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 100 %, takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám ti je; začátkem dalšího měsíce zase pojedu naplno.',
+        'formal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 100 %, takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám vám je; začátkem dalšího měsíce zase pojedu naplno.',
     ],
 ];
 
@@ -157,6 +160,19 @@ it('věty oznámení podle oslovení řemeslníka', function (TradesmanAddress $
     'vykání' => [TradesmanAddress::Formal, AssistantGender::Female],
     'tykání, parťák v mužském rodě' => [TradesmanAddress::Informal, AssistantGender::Male],
 ]);
+
+it('procenta ve větách berou hranice z konfigurace stropů, ne natvrdo', function () {
+    config(['ai.spending_caps.soft_crowns' => 100, 'ai.spending_caps.hard_crowns' => 500]);
+    CompanySpends::rate('2026-10-01', 20_000);
+    spendNoticeCrowns($this->company, '2026-11-20', 40_000);
+
+    spendNoticeWatch($this->company);
+
+    expect(spendNoticeTexts($this->company, $this->owner->id))->toBe([
+        str_replace('33 %', '20 %', SPEND_NOTICES['soft_cap']['informal']),
+        SPEND_NOTICES['near_hard_cap']['informal'],
+    ]);
+});
 
 it('každé oznámení nejvýš jednou za měsíc a hranici, v dalším měsíci znovu', function () {
     CompanySpends::rate('2026-10-01', 20_000);

@@ -5,7 +5,6 @@ namespace App\Domain\Company\SpendingCaps\Thresholds\NearHard;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\SpendingCaps\SpendThreshold;
 use App\Domain\Company\SpendingCaps\Thresholds\Hard\HardCapThreshold;
-use App\Domain\Documents\Totals\SpokenAmount;
 use App\Support\Time\LocalDate;
 
 /**
@@ -38,8 +37,7 @@ final readonly class NearHardCapThreshold implements SpendThreshold
     public function notice(AssistantPersona $persona): string
     {
         $you = $persona->tradesmanAddress->pick('ti', 'vám');
-        $hard = SpokenAmount::of($this->hard->hellers());
 
-        return 'Moje práce tenhle měsíc stála už '.SpokenAmount::of($this->hellers())." z {$hard}; až dojdu na {$hard}, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat {$you} je.";
+        return $this->hard->monthlyShare($this->hellers()).", a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat {$you} je.";
     }
 }

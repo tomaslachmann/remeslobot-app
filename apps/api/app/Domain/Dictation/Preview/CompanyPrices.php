@@ -28,7 +28,7 @@ final readonly class CompanyPrices
 
     /**
      * @param  list<PriceListItem>  $items  potvrzené položky ceníku; z nepotvrzené se počítat nesmí
-     * @param  string  $priceBasis  `companies.price_basis`, jméno modulu ze `PriceBases`
+     * @param  'net'|'gross'  $priceBasis  `companies.price_basis` (CHECK `companies_price_basis_check`), jméno modulu ze `PriceBases`
      * @param  string|null  $freeItemVatCode  sazba volné položky
      */
     public function __construct(
@@ -62,8 +62,8 @@ final readonly class CompanyPrices
         $company = Company::current();
         $priceBasis = $company->getAttribute('price_basis');
 
-        if (! is_string($priceBasis)) {
-            throw new LogicException('Firma nemá základ ceny.');
+        if (! in_array($priceBasis, ['net', 'gross'], true)) {
+            throw new LogicException('Firma nemá známý základ ceny.');
         }
 
         $ids = array_values(array_unique(array_map(

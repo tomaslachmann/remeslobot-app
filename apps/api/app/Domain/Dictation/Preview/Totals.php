@@ -30,8 +30,9 @@ use Illuminate\Support\Facades\Log;
  *
  * Řádek, jehož částku nejde spočítat (chybí položka, množství nebo cena, cena nejasná, záporná
  * nebo nad mezí ceny, jednotka jiná než v ceníku, nejasný slot, položka mimo potvrzený ceník,
- * sazba nesedí k plátcovství nebo ke dni plnění neplatí), v součtu není a náhled je neúplný. Pole řádků (`item`, `quantity`, `unit`, `price`) jsou pole
- * řádku s položkou ze `SharedSlots`; druh věty, který některé nemá, má ty řádky neznámé.
+ * sazba nesedí k plátcovství nebo ke dni plnění neplatí), v součtu není a náhled je neúplný.
+ * Pole řádků (`item`, `quantity`, `unit`, `price`) jsou pole řádku s položkou ze `SharedSlots`;
+ * druh věty, který některé nemá, má ty řádky neznámé.
  */
 final readonly class Totals
 {

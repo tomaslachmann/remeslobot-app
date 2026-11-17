@@ -1251,7 +1251,8 @@ export interface components {
                 preview: boolean;
                 complete: boolean;
                 unknown_rows: string[];
-                price_basis: string;
+                /** @enum {string} */
+                price_basis: "net" | "gross";
                 lines: {
                     row_id: string;
                     amount: number;

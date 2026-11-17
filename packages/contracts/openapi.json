@@ -4301,7 +4301,11 @@
                                 }
                             },
                             "price_basis": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                    "net",
+                                    "gross"
+                                ]
                             },
                             "lines": {
                                 "type": "array",

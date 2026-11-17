@@ -10,11 +10,9 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Dossier;
-use App\Domain\Assistant\Modes\ScriptedMode;
-use App\Domain\Assistant\Modes\ThinkingMode;
+use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -29,9 +27,9 @@ use LogicException;
  *
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
- * tón firmy k zákazníkovi ({@see ToneBrief}) a v režimech se zákazníkem scénář ({@see ScriptedMode}, {@see Script}); 5. subjekt
- * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a v režimech se zákazníkem věta o začátku odpovědi ({@see ScriptedMode::openingBrief()}),
- * v myslícím tahu za ním složka subjektu ({@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
+ * tón firmy k zákazníkovi ({@see ToneBrief}) a za nimi, co přidá režim (scénář, {@see TurnMode::context()}); 5. subjekt
+ * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a pokyny režimu (věta o začátku odpovědi),
+ * za ním data režimu (složka myslícího tahu, {@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  *
@@ -55,21 +53,20 @@ final readonly class TurnContext
     public function __construct(
         private TurnModes $modes,
         private TurnTools $tools,
-        private Script $script,
         private AssistantPersonas $personas,
         private ToneBrief $tone,
         private MemoryRecall $memory,
         private MemoryBriefs $briefs,
-        private Dossier $dossier,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
     public function build(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): Prompt
     {
         $mode = $this->modes->of($turn->mode);
+        $context = $mode->context($turn, $inputs);
 
         return new Prompt(
-            system: $this->subject($mode, $turn, $subject, $inputs),
+            system: $this->subject($context, $turn, $subject, $inputs),
             messages: [$this->inputs($inputs)],
             purpose: Prompt::PURPOSE_TURN,
             tools: $this->definitions($turn->mode),
@@ -79,7 +76,7 @@ final readonly class TurnContext
             stablePrefix: [
                 PrefixSegment::short(self::constitution()),
                 PrefixSegment::short($this->modeLayer($mode)),
-                PrefixSegment::long($this->company($mode, $turn, $inputs)),
+                PrefixSegment::long($this->company($context, $turn)),
                 ...$this->standingMemory($turn),
             ],
             mode: $mode->name(),
@@ -136,14 +133,11 @@ final readonly class TurnContext
         return rtrim($mode->instructions())."\n".sprintf(self::TOOL_CALLS, $mode->toolCallLimit()).($answerTool === null ? '' : sprintf(self::ANSWER_TOOL, $answerTool));
     }
 
-    private function company(TurnMode $mode, AssistantTurn $turn, TurnInputs $inputs): string
+    private function company(ModeContext $context, AssistantTurn $turn): string
     {
         $company = Company::query()->findOrFail($turn->companyId);
-        $brief = $this->companyBrief($company)."\n\n".$this->tone->company($turn->startedAt);
 
-        return $mode instanceof ScriptedMode
-            ? $brief."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt)->promptText()
-            : $brief;
+        return implode("\n\n", [$this->companyBrief($company), $this->tone->company($turn->startedAt), ...$context->company]);
     }
 
     /**
@@ -161,23 +155,18 @@ final readonly class TurnContext
     }
 
     /**
-     * Vrstva 5: dohoda o tónu jen pro člověka subjektu, když nějaká platí, věta o začátku odpovědi
-     * a pak subjekt. Obojí jsou pokyny, proto stojí před popisem subjektu, který je data (review #449).
-     * Myslící tah ({@see ThinkingMode}) má za subjektem jeho složku: kdo to je, co je otevřené a co se
-     * dělo, než se rozhodne, jestli se ozvat (#1146). Subjekt, který zmizel, sem nedojde: tah skončí
+     * Vrstva 5: dohoda o tónu jen pro člověka subjektu, když nějaká platí, pokyny režimu (věta o začátku
+     * odpovědi) a pak subjekt. Pokyny stojí před popisem subjektu, který je data (review #449). Za subjektem
+     * jsou data režimu: myslící tah tam má složku, kdo to je, co je otevřené a co se dělo, než se
+     * rozhodne, jestli se ozvat (#1146). Subjekt, který zmizel, sem nedojde: tah skončí
      * dřív bez vstupů (zdroj podnětů `CueSource`). Zmizí-li těsně mezi tím, složka ho nenajde (404), pokus tahu
      * spadne a další skončí bez vstupů.
      */
-    private function subject(TurnMode $mode, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
+    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
     {
-        $briefs = array_filter([
-            $this->tone->person($inputs->personId, $turn->startedAt),
-            $mode instanceof ScriptedMode ? $mode->openingBrief($turn, $inputs) : null,
-        ], 'is_string');
-        // TODO(#1159): vrstvu 5 dá rozhraní režimu (složka u myšlení, úvod u scénáře) a obě větvení zmizí.
-        $dossier = $mode instanceof ThinkingMode ? [$this->dossier->for($turn)] : [];
+        $tone = array_filter([$this->tone->person($inputs->personId, $turn->startedAt)], 'is_string');
 
-        return implode("\n\n", [...$briefs, $subject->describe($turn, $inputs), ...$dossier]);
+        return implode("\n\n", [...$tone, ...$context->beforeSubject, $subject->describe($turn, $inputs), ...$context->afterSubject]);
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

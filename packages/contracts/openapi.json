@@ -4281,6 +4281,119 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "totals_preview": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "preview": {
+                                "type": "boolean"
+                            },
+                            "complete": {
+                                "type": "boolean"
+                            },
+                            "unknown_rows": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "lines": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "row_id": {
+                                            "type": "string"
+                                        },
+                                        "amount": {
+                                            "type": "integer"
+                                        },
+                                        "vat_rate_bp": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "row_id",
+                                        "amount",
+                                        "vat_rate_bp"
+                                    ]
+                                }
+                            },
+                            "recap": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "vat_mode": {
+                                            "type": "string"
+                                        },
+                                        "vat_code": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "vat_rate_bp": {
+                                            "type": "integer"
+                                        },
+                                        "base": {
+                                            "type": "integer"
+                                        },
+                                        "vat": {
+                                            "type": "integer"
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "vat_mode",
+                                        "vat_code",
+                                        "vat_rate_bp",
+                                        "base",
+                                        "vat",
+                                        "total"
+                                    ]
+                                }
+                            },
+                            "base": {
+                                "type": "integer"
+                            },
+                            "vat": {
+                                "type": "integer"
+                            },
+                            "total": {
+                                "type": "integer"
+                            },
+                            "cash_rounding": {
+                                "type": "integer"
+                            },
+                            "payable": {
+                                "type": "integer"
+                            },
+                            "notices": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "preview",
+                            "complete",
+                            "unknown_rows",
+                            "lines",
+                            "recap",
+                            "base",
+                            "vat",
+                            "total",
+                            "cash_rounding",
+                            "payable",
+                            "notices"
+                        ]
                     }
                 },
                 "required": [
@@ -4293,7 +4406,8 @@
                     "last_seq",
                     "outcome",
                     "questions",
-                    "proposal_ids"
+                    "proposal_ids",
+                    "totals_preview"
                 ],
                 "title": "DictationResource"
             },

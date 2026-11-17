@@ -19,6 +19,7 @@ use App\Domain\Dictation\Approval\BlockApproval;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Corrections\OpenCorrections;
 use App\Domain\Dictation\Passes\DictationPasses;
+use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Questions\FinalQuestions;
 use App\Domain\Dictation\Records\SegmentRecord;
 use App\Domain\Dictation\Records\WindowRecord;
@@ -56,6 +57,7 @@ final readonly class Dictations
         private SentenceKinds $kinds,
         private DictationLimits $limits,
         private BlockApproval $approval,
+        private Totals $totals,
     ) {}
 
     /**
@@ -238,9 +240,13 @@ final readonly class Dictations
 
     private function view(string $companyId, string $dictationId, CarbonImmutable $now, ?WindowOutcome $outcome = null): DictationView
     {
-        $dictation = CompanyContext::run($companyId, fn () => Dictation::query()->findOrFail($dictationId));
+        [$dictation, $totals] = CompanyContext::run($companyId, function () use ($dictationId): array {
+            $dictation = Dictation::query()->findOrFail($dictationId);
 
-        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome, $this->approval->idsOf($dictation));
+            return [$dictation, $this->totals->current($dictation->block())];
+        });
+
+        return DictationView::of($dictation, $this->kinds, $this->limits->live($dictation, $now), $outcome, $this->approval->idsOf($dictation), $totals);
     }
 
     /**

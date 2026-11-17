@@ -25,7 +25,7 @@ final class DictationResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>, proposal_ids: list<string>} */
+    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>, proposal_ids: list<string>, totals_preview: array<string, mixed>|null} */
     public function toArray(Request $request): array
     {
         $view = $this->resource;
@@ -43,6 +43,8 @@ final class DictationResource extends JsonResource
             /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>, correction: array{segment_id: string, from: int, to: int}|null}> */
             'questions' => $view->questions,
             'proposal_ids' => $view->proposalIds,
+            /** @var array{preview: true, complete: bool, unknown_rows: list<string>, lines: list<array{row_id: string, amount: int, vat_rate_bp: int}>, recap: list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}>, base: int, vat: int, total: int, cash_rounding: int, payable: int, notices: list<string>}|null */
+            'totals_preview' => $view->totalsPreview?->toArray(),
         ];
     }
 }

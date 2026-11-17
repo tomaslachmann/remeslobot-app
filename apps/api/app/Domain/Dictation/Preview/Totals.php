@@ -15,6 +15,7 @@ use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Units\Quantity\Quantity;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Náhled částek bloku z diktátu (`Totals::preview`, návrh §3.3, N14, #115). Řádky bere z bloku
@@ -33,6 +34,27 @@ use App\Domain\Units\Quantity\Quantity;
 final readonly class Totals
 {
     public function __construct(private SentenceKinds $kinds, private ValueKinds $values) {}
+
+    /**
+     * Náhled pro odpověď diktátu za firmu v aktivním kontextu ({@see CompanyPrices::current()}).
+     * `null`, když druh věty bloku řádky nemá (termín, blok před prvním oknem), nebo když náhled
+     * odmítl (sazba pro den plnění neplatí, částka mimo rozsah): okno ani konec diktátu kvůli
+     * náhledu nespadnou, kód odmítnutí jde do logu.
+     */
+    public function current(Block $block): ?TotalsPreview
+    {
+        if ($block->sentenceKind === null || ! $this->kinds->get($block->sentenceKind)->slots()->holdsRows()) {
+            return null;
+        }
+
+        try {
+            return $this->preview($block, CompanyPrices::current());
+        } catch (Rejection $rejection) {
+            Log::warning('Náhled částek bloku nejde spočítat.', ['code' => $rejection->reasonCode]);
+
+            return null;
+        }
+    }
 
     /**
      * Náhled počítá jako bankovní převod, tedy bez hotovostního zaokrouhlení: nezavazuje a způsob

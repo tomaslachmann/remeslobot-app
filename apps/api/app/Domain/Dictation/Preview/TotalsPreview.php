@@ -27,7 +27,7 @@ final readonly class TotalsPreview
      * Tvar součtů dokladu (`ComputedTotals::toArray()`) s `row_id` u každého řádku, označený
      * jako náhled, s úplností a řádky, které v součtu chybí.
      *
-     * @return array<string, mixed>
+     * @return array{preview: true, complete: bool, unknown_rows: list<string>, lines: list<array{row_id: string, amount: int, vat_rate_bp: int}>, recap: list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}>, base: int, vat: int, total: int, cash_rounding: int, payable: int, notices: list<string>}
      */
     public function toArray(): array
     {

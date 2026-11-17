@@ -11,6 +11,10 @@ use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use Carbon\CarbonImmutable;
 
+/**
+ * Nad tvrdým stropem útraty jen ranní porada (#196): každý podnět kromě ranní porady se do ní sloučí.
+ * Měkký strop hlídají `SoftCapBatchGuard` (dávka podnětů `event`) a `EveningBriefingGuard`.
+ */
 final readonly class SpendingCapGuard implements CueGuard
 {
     public function __construct(private SpendingCap $cap, private Briefings $briefings) {}
@@ -28,8 +32,7 @@ final readonly class SpendingCapGuard implements CueGuard
     public function verdict(AssistantCue $cue, CarbonImmutable $now): ?CueVerdict
     {
         return match ($this->cap->state($cue->company_id)) {
-            SpendingCapState::Below => null,
-            SpendingCapState::Soft => CueVerdict::batch($cue, $now),
+            SpendingCapState::Below, SpendingCapState::Soft => null,
             SpendingCapState::Hard => $this->briefings->isMorning($cue)
                 ? null
                 : CueVerdict::mergeInto($this->briefings->morning($now)),

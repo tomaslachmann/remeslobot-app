@@ -11,6 +11,7 @@ use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation
 use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
 use App\Domain\SpendingCap\Degradations\Degradation;
 use App\Domain\SpendingCap\Degradations\Degradations;
+use App\Domain\SpendingCap\Degradations\EveningBriefing\EveningBriefingDegradation;
 use App\Domain\SpendingCap\Degradations\LiveDictation\LiveDictationDegradation;
 use App\Domain\SpendingCap\Degradations\MemoryConsolidation\MemoryConsolidationDegradation;
 use App\Domain\SpendingCap\Thresholds\Hard\HardCapThreshold;
@@ -45,7 +46,7 @@ final class SpendingCapServiceProvider extends ServiceProvider
             $app->make(HardCapThreshold::class),
         ));
 
-        $this->app->tag([LiveDictationDegradation::class, ChangeSentenceDegradation::class, ConversationSummaryDegradation::class, MemoryConsolidationDegradation::class], self::DEGRADATIONS);
+        $this->app->tag([LiveDictationDegradation::class, ChangeSentenceDegradation::class, ConversationSummaryDegradation::class, MemoryConsolidationDegradation::class, EveningBriefingDegradation::class], self::DEGRADATIONS);
         $this->app->singleton(Degradations::class, fn (Application $app) => new Degradations($app->tagged(self::DEGRADATIONS), $app->make(SpendingCap::class)));
 
         $this->app->tag([SoftCapThreshold::class, NearHardCapThreshold::class, HardCapThreshold::class], self::THRESHOLDS);

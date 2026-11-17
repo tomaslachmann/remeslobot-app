@@ -128,6 +128,7 @@ function cueUpdateGuards(Company $company): array
 |---|---|
 | 201. podnět ve firmě za den | sloučí se do večerní porady (`merged_into` = podnět `clock` večer) |
 | firma nad tvrdým stropem útraty | podněty `event`, `timer`, `revisit` `merged_into` ranní porady |
+| firma nad měkkým stropem útraty (#1137) | jen `event` s `due_at` = teď + 30 min, večerní porada `merged_into` ranní, ranní se vezme v 7:00 |
 | zakázka `lost` bez otevřených dokladů dostane událost | podnět `dropped` s důvodem `subject_closed` |
 */
 
@@ -216,7 +217,7 @@ test('úsporný režim zahodí podnět i při změně až po odeslání jobu', f
     expect(cueUpdateGuards($this->company))->toBe(['reduced_mode', 'reduced_mode']);
 });
 
-test('měkký strop seskupí události na 30 minut a odloží i poradu', function () {
+test('měkký strop seskupí události na 30 minut; večerní porada neběží a sloučí se do ranní, ranní běží', function () {
     $this->cap->state = SpendingCapState::Soft;
     $room = (string) Str::uuid7();
     $first = capCue($this->company, 'room', $room);
@@ -227,6 +228,7 @@ test('měkký strop seskupí události na 30 minut a odloží i poradu', functio
 
     expect($first['wake'])->toBeFalse()
         ->and($second['wake'])->toBeFalse()
+        ->and(loadCapCue($this->company, $first['cue_id'])->due_at->equalTo($dueAt))->toBeTrue()
         ->and(loadCapCue($this->company, $second['cue_id'])->due_at->equalTo($dueAt))->toBeTrue()
         ->and(capTake($this->company, 'room', $room))->toBe([]);
     $this->travelTo($dueAt);
@@ -234,7 +236,37 @@ test('měkký strop seskupí události na 30 minut a odloží i poradu', functio
 
     $this->travelTo(Appointments::at('2026-11-09 18:00'));
     expect(capTake($this->company, 'company', $this->company->id))->toBe([]);
-    $this->travelTo(now()->addMinutes(30));
+    $morning = mergedBriefing($this->company, $evening['cue_id']);
+    expect($morning->source_ref)->toBe('briefing:morning:2026-11-10')
+        ->and(cueUpdateGuards($this->company))->toContain('evening_briefing');
+    $this->travelTo(Appointments::at('2026-11-09 20:00'));
+    expect(capTake($this->company, 'company', $this->company->id))->toBe([]);
+
+    // Dávka stropu je jen pro podněty `event`: ranní porada běží v čase, ne v 7:30.
+    $this->travelTo(Appointments::at('2026-11-10 07:00'));
+    expect(capTake($this->company, 'company', $this->company->id))->toBe([$morning->id]);
+});
+
+test('měkký strop odkládá dávkou jen podněty `event`, budík a návrat běží hned', function () {
+    $this->cap->state = SpendingCapState::Soft;
+    $room = (string) Str::uuid7();
+    $event = capCue($this->company, 'room', $room);
+    [$timerRoom, $revisitRoom] = [(string) Str::uuid7(), (string) Str::uuid7()];
+    $timer = capCue($this->company, 'room', $timerRoom, CueKind::Timer);
+    $revisit = capCue($this->company, 'room', $revisitRoom, CueKind::Revisit);
+
+    expect($event['wake'])->toBeFalse()
+        ->and(loadCapCue($this->company, $event['cue_id'])->batched_at)->not->toBeNull()
+        ->and(cueUpdateGuards($this->company))->toBe(['soft_cap_batch'])
+        ->and(capTake($this->company, 'room', $room))->toBe([])
+        ->and(capTake($this->company, 'room', $timerRoom))->toBe([$timer['cue_id']])
+        ->and(capTake($this->company, 'room', $revisitRoom))->toBe([$revisit['cue_id']]);
+});
+
+test('pod měkkým stropem večerní porada běží v čase', function () {
+    $evening = CompanyActions::run($this->company, capBriefing($this->company, morning: false))->data;
+
+    $this->travelTo(Appointments::at('2026-11-09 18:00'));
     expect(capTake($this->company, 'company', $this->company->id))->toBe([$evening['cue_id']]);
 });
 

@@ -5,6 +5,7 @@ namespace App\Domain\Crystallization\Sentences\Invoice;
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rules\Quantity\NonPositiveQuantityRule;
 use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\PricedSentence;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\Shared\RuledSentence;
 use App\Domain\Crystallization\Sentences\Shared\SharedSlots;
@@ -16,8 +17,10 @@ use App\Domain\Crystallization\Values\Number\NumberValue;
  *
  * TODO(#48): návrh faktury (zakázka jako u termínu: jediná otevřená, jinak otázka) až s vystavením
  * dokladu; do té doby hotový blok faktury návrh nemá.
+ *
+ * Řádky faktury jsou řádky dokladu, blok má náhled částek ({@see PricedSentence}).
  */
-final readonly class InvoiceSentence extends RuledSentence
+final readonly class InvoiceSentence extends RuledSentence implements PricedSentence
 {
     public const string NAME = 'invoice';
 

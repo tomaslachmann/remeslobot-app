@@ -1247,6 +1247,32 @@ export interface components {
                 } | null;
             }[];
             proposal_ids: string[];
+            totals_preview: {
+                preview: boolean;
+                complete: boolean;
+                unknown_rows: string[];
+                /** @enum {string} */
+                price_basis: "net" | "gross";
+                lines: {
+                    row_id: string;
+                    amount: number;
+                    vat_rate_bp: number;
+                }[];
+                recap: {
+                    vat_mode: string;
+                    vat_code: string | null;
+                    vat_rate_bp: number;
+                    base: number;
+                    vat: number;
+                    total: number;
+                }[];
+                base: number;
+                vat: number;
+                total: number;
+                cash_rounding: number;
+                payable: number;
+                notices: string[];
+            } | null;
         };
         /**
          * DictationWindowRequest

@@ -41,8 +41,14 @@ final readonly class HardCapThreshold implements SpendThreshold
 
     public function reached(string $companyId, LocalDate $month, int $hellers): void
     {
-        // Už přepnutá firma: bez akce, ať každé další volání modelu nezapíše prázdný příkaz.
-        if (CompanyContext::run($companyId, fn () => Company::current()->mode_reason) === HardCapReason::NAME) {
+        // Firma už v úsporném režimu (z jakéhokoli důvodu): bez přepnutí, ať každé další volání modelu
+        // nezapíše prázdný příkaz. Jiný důvod než tvrdý strop provozovatel uvidí v alarmu (jednou za měsíc).
+        $current = CompanyContext::run($companyId, fn () => Company::current()->mode_reason);
+        if ($current !== null) {
+            if ($current !== HardCapReason::NAME) {
+                SpendCapAlarms::hardCapReached($companyId, (string) $month, $hellers, $current);
+            }
+
             return;
         }
         // Přepnutí jen v měsíci útraty, ověřené pod zámkem firmy: job z konce měsíce nepřepne firmu na celý další.

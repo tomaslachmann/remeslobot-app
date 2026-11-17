@@ -27,6 +27,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\CompanySpends;
+use Tests\Support\Memories;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Persona\FixedPersonas;
 
@@ -263,11 +264,14 @@ it('firma v úsporném režimu z jiného důvodu v něm zůstane a žádnou vět
     spendNoticeCrowns($this->company, '2026-11-20', 30_000);
 
     spendNoticeWatch($this->company);
+    spendNoticeWatch($this->company);
 
+    // Jediný příkaz přepínače je ruční vstup do konce zkušebního období: hlídání žádný nezapsalo.
     expect(spendNoticeMode($this->company))->toBe([CompanyMode::Reduced, 'trial_end', CompanyMode::Trial])
+        ->and(Memories::inputs($this->company, SwitchReducedMode::class))->toHaveCount(1)
         ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe([])
         ->and(spendNoticeHardAlarms($alarms))->toHaveCount(1)
-        ->and($alarms[0][1]['mode_reason'])->toBe('trial_end');
+        ->and($alarms[0][1])->toBe(['company_id' => $this->company->id, 'month' => '2026-11-01', 'hellers' => 30_000, 'mode_reason' => 'trial_end']);
 });
 
 it('přepínač vázaný na měsíc útraty firmu v dalším měsíci nepřepne', function () {

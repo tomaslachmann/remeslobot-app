@@ -5,7 +5,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation;
 use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
 use App\Domain\SpendingCap\Degradations\Degradation;

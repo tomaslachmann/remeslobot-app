@@ -4,7 +4,6 @@ namespace App\Domain\Assistant;
 
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use Carbon\CarbonImmutable;
-use DateInterval;
 use DateTimeInterface;
 
 /**
@@ -18,15 +17,9 @@ trait RetriesAfterDelay
 {
     public function retryUntil(): DateTimeInterface
     {
-        $now = CarbonImmutable::now();
-        $delay = $this->delay;
-        $start = match (true) {
-            $delay instanceof DateTimeInterface => CarbonImmutable::instance($delay),
-            $delay instanceof DateInterval => $now->add($delay),
-            is_int($delay) => $now->addSeconds($delay),
-            default => $now,
-        };
+        // `availableAt()` z `InteractsWithTime` (přes `Queueable`) převede zpoždění všech tvarů, jak ho bere fronta.
+        $availableAt = $this->availableAt(is_array($this->delay) ? 0 : $this->delay ?? 0);
 
-        return $start->addMinutes(RunAssistantTurn::RETRY_MINUTES);
+        return CarbonImmutable::createFromTimestamp($availableAt)->addMinutes(RunAssistantTurn::RETRY_MINUTES);
     }
 }

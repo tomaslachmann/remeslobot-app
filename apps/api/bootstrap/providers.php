@@ -25,6 +25,7 @@ use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Routing\RoutingServiceProvider;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Domain\Sms\SmsServiceProvider;
+use App\Domain\SpendingCap\SpendingCapServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
 use App\Domain\Subscriptions\SubscriptionsServiceProvider;
 use App\Domain\Users\UsersServiceProvider;
@@ -55,6 +56,7 @@ return [
     MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
     WatcherServiceProvider::class,
+    SpendingCapServiceProvider::class,
     // Po asistentovi: chybu celé konfigurace modelu (ovladač, AI_EFFORT) nahlásí kontrola režimů.
     QuarantineServiceProvider::class,
     CrystallizationServiceProvider::class,

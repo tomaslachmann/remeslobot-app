@@ -36,8 +36,6 @@ use Tests\Support\Persona\FixedPersonas;
 
 uses(CleanDatabase::class);
 
-const SPEND_NOTICE_MICRO_USD_PER_CROWN = 50_000;
-
 /**
  * Věty oznámení ke schválení zakladatelem (rozhodnutí: „Navrhne agent, vy schválíte v PR“). Bez částek,
  * jen procenta měsíčního objemu = tvrdého stropu (zakladatel 17. 11. 2026: „spíše procenta“).
@@ -68,7 +66,7 @@ beforeEach(function () {
 
 function spendNoticeCrowns(Company $company, string $day, int $crownsTimesHundred, string $mode = 'customer'): void
 {
-    CompanySpends::spent($company, $day, intdiv($crownsTimesHundred * SPEND_NOTICE_MICRO_USD_PER_CROWN, 100), $mode);
+    CompanySpends::spent($company, $day, intdiv($crownsTimesHundred * CompanySpends::MICRO_USD_PER_CROWN_AT_20, 100), $mode);
 }
 
 function spendNoticeWatch(Company $company): void

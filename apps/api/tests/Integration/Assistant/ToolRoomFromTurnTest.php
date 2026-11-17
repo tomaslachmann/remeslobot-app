@@ -68,6 +68,8 @@ const TOOL_ARGUMENTS = [
     'list_visits' => ['name', 'person_id'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
+    // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
+    'notify_tradesman' => ['text'],
     // Místnost je subjekt tahu (#478); `clues` jsou jen vodítko pro kontrolu stranou.
     'propose_room_assignment' => ['clues'],
     'relay_customer_note' => ['about_money', 'text'],

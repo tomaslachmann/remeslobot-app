@@ -48,6 +48,9 @@ use Closure;
  *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým
  *   stropem nesmí nabídnout ani provést. `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže
  *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
+ *
+ * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
+ * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc.
  */
 final readonly class WatcherMode implements ThinkingMode
 {
@@ -172,7 +175,11 @@ final readonly class WatcherMode implements ThinkingMode
         return InitiatedBy::Assistant;
     }
 
-    /** TODO(#1158): Hlídač zatím žádnou kartu nezakládá; až začne, rozhodne se, jestli patří k tomu, kdo ji vyřídil (#802). */
+    /**
+     * Hlídač zakládá otázky a oznámení řemeslníkovi (#1157); jestli výsledek karty z myšlení patří tomu, kdo ji
+     * vyřídil, rozhodne TODO(#1158) (#802). Do té doby
+     * výsledek do žádného rozhovoru nejde.
+     */
     public function cardOutcomeGoesToDecider(): bool
     {
         return false;

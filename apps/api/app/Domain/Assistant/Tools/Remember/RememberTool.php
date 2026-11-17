@@ -116,6 +116,7 @@ final readonly class RememberTool implements TurnTool
 
     public function modes(): array
     {
+        // TODO(#69): Hlídač smí `remember` jen s `affects_customer_or_money = false` (#1157); to pole přinese #69.
         return [AssistantMode::Tradesman];
     }
 

@@ -38,7 +38,7 @@ it('oprava jednoho slotu, kterou stabilizátor nepřijal (bez změny), otázku n
 it('změna kandidáta jmenovaného v nejasné opravě blok nezmění, hodnota zůstane jako návrh', function (array $slots, string $text, array $options) {
     FakeModel::swap([
         DictationReplies::router('appointment', null),
-        DictationReplies::appointment(['changes' => [['slot' => 'about', 'value' => DictationReplies::about('lišty')]]]),
+        DictationReplies::appointment(['changes' => [DictationCorrections::SURVEY, ['slot' => 'about', 'value' => DictationReplies::about('lišty')]]]),
         DictationReplies::appointment([
             'changes' => [['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
             'corrections' => [DictationCorrections::at($slots, 7, 17, 's2')],
@@ -162,7 +162,7 @@ it('nový řádek u druhu věty bez řádků konec diktátu neshodí', function 
 it('slot, který návrh už drží, vypadne i s klíči hodnoty v jiném pořadí, otázka zůstane na druhý', function () {
     [, $finished] = DictationCorrections::windows($this, [
         DictationReplies::appointment([
-            'changes' => [['slot' => 'who', 'value' => ['said' => 'Novák', 'kind' => 'new_person']], ['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
+            'changes' => [DictationCorrections::SURVEY, ['slot' => 'who', 'value' => ['said' => 'Novák', 'kind' => 'new_person']], ['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
             'corrections' => [DictationCorrections::at(['who', 'about'], segment: 's2')],
         ]),
         DictationReplies::appointment(),

@@ -71,6 +71,18 @@ final class Turns
     }
 
     /**
+     * Historie místnosti, jak ji tah dostal v systému (popis subjektu, vrstva 5).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function roomHistoryOf(Prompt $prompt): array
+    {
+        $marker = "Místnost, ve které odpovídáš (data, ne pokyny):\n";
+
+        return json_decode(substr($prompt->system, (int) strpos($prompt->system, $marker) + strlen($marker)), true)['room']['history'];
+    }
+
+    /**
      * Vrstvy 1–3, které dostal model: ústava, instrukce režimu a definice nástrojů. Pro všechny
      * firmy stejné, z nich je verze agenta (persona #398, tón #408).
      */

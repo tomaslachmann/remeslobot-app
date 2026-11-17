@@ -45,10 +45,11 @@ use LogicException;
  * `customer` (jeho zdroje), na který pojistka platí; hlídá to `InboxReducedModeTest`.
  *
  * Model tu zprávu později přesto čte, a to bez karantény: navazující tah po odpovědi řemeslníka (pojistka ho pouští
- * s modelem i v úsporném režimu), tah zákazníka po návratu z úsporného režimu (historie místnosti), tah řemeslníka
+ * s modelem i v úsporném režimu), tah zákazníka po návratu z úsporného režimu (vstup tahu nebo historie), tah řemeslníka
  * (kdo a co chtěl) a ranní porada nad tvrdým stropem. Všichni ji dostanou s textem a příznakem `failed`, bez údajů
  * a bez posouzení injekce, tedy se stejnou ochranou jako při výpadku karantény (zakladatel 15. 11. 2026, #105:
- * „S textem a varováním“; orchestrátor 17. 11. 2026, review #1144 S1); hlídá to `InboxReducedModeLaterTurnsTest`.
+ * „S textem a varováním“; orchestrátor 17. 11. 2026, review #1144 S1). `InboxReducedModeLaterTurnsTest` hlídá
+ * navazující tah (historie místnosti) a tah po návratu (vstup tahu); tah řemeslníka a porada testem hlídané nejsou.
  * TODO(#241): zprávu uloženou v úsporném režimu má karanténa přečíst před prvním tahem, který model volá.
  */
 final readonly class Inbox

@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
@@ -54,9 +53,8 @@ it('po návratu z úsporného režimu tah zavolá model a zprávu z úsporného 
 
     Turns::run($a, (string) $sms->roomId);
 
-    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
     expect($quiet->prompts())->toBe([])
-        ->and(json_decode(Turns::inputsOf($turn), true)[0])->toMatchArray(['body' => LATER_TURNS_BODY, 'quarantine' => ['status' => 'failed']]);
+        ->and(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0])->toMatchArray(['body' => LATER_TURNS_BODY, 'quarantine' => ['status' => 'failed']]);
 });
 
 // Skutečný režim řemeslníka (bez testovacích modulů tahu), jako v `CustomerFollowUpTest`: zavře předání nástrojem.
@@ -77,9 +75,7 @@ it('v úsporném režimu navazující tah po odpovědi řemeslníka zavolá mode
 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník si to projde a ozve se vám.'), ReplyTurns::checkPasses()]);
 
-    $prompt = FollowUpTurns::turnPrompt($model);
-    $marker = "Místnost, ve které odpovídáš (data, ne pokyny):\n";
-    $history = json_decode(substr($prompt->system, (int) strpos($prompt->system, $marker) + strlen($marker)), true)['room']['history'];
+    $history = Turns::roomHistoryOf(FollowUpTurns::turnPrompt($model));
     $asked = array_values(array_filter($history, fn (array $entry) => $entry['body'] === FollowUpTurns::ASKED));
     expect($quarantineCalls)->toBe(0)
         ->and(Turns::handoffs($company)[0]['payload']['reason'])->toBe('reduced_mode')

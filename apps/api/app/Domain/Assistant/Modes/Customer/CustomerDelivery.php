@@ -81,11 +81,14 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Záloha: šablona předání jako odpověď na vstup `$replyTo` pod klíčem zálohy tahu ({@see TurnKey::final()}).
+     * Záloha: šablona `$template` (šablona předání, v úsporném režimu potvrzení příjmu, #1121) jako odpověď na vstup
+     * `$replyTo` pod klíčem zálohy tahu ({@see TurnKey::final()}).
+     *
+     * TODO(#529): potvrzení příjmu odpovědí není, zákazník čeká dál; půjde s původem šablony předání, až ho #529 zavede.
      */
-    public function fallbackHandoff(Actor $actor, AssistantTurn $turn, string $replyTo): void
+    public function fallbackHandoff(Actor $actor, AssistantTurn $turn, string $replyTo, string $template): void
     {
-        $result = $this->send($actor, $turn, HandoffTemplate::NAME, TurnKey::final($turn->id), $replyTo);
+        $result = $this->send($actor, $turn, $template, TurnKey::final($turn->id), $replyTo);
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);

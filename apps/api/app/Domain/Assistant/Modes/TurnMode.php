@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -172,11 +173,12 @@ interface TurnMode extends Named
     public function answered(AssistantTurn $turn): bool;
 
     /**
-     * Záloha: co režim předá mimo řemeslníka (zákazníkovi šablonu předání). Jádro ji volá jen
-     * po {@see notifiesCustomer()} = `true` a po návrhu předání řemeslníkovi. Odmítnutí
-     * odchozích zpráv je výsledek (zapíše se do logu), ne výjimka. Idempotentní jako {@see finish()}.
+     * Záloha: co režim předá mimo řemeslníka (zákazníkovi šablonu, kterou zvolí modul důvodu
+     * `$fallback`, {@see TurnFallback::customerTemplate()}). Jádro ji volá jen po {@see notifiesCustomer()}
+     * = `true` a po návrhu předání řemeslníkovi. Odmítnutí odchozích zpráv je výsledek (zapíše se do
+     * logu), ne výjimka. Idempotentní jako {@see finish()}.
      */
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void;
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void;
 
     /**
      * Tah skončil zálohou, tedy bez {@see finish()}: co režim doplní k tomu, co už v tahu předal

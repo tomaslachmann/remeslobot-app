@@ -9,6 +9,7 @@ use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Internal\Spending\CompanySpendDay;
 use App\Domain\Ai\Internal\Spending\RecoverCompanySpend;
 use App\Domain\Ai\Internal\Spending\SpendAlarms;
+use App\Domain\Ai\Internal\Spending\WatchCompanySpend;
 use App\Domain\Ai\Prompt;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -92,6 +93,7 @@ final class ModelCall extends Model
      *
      * Útrata firmy ({@see CompanySpendDay}) se přičte v téže transakci. Její zápis není best-effort:
      * když transakce selže, dopíše ji fronta s opakováním a alarmem ({@see RecoverCompanySpend}).
+     * Placené volání pak zařadí hlídání stropů útraty ({@see WatchCompanySpend}).
      *
      * @throws ModelCallNotRecorded bez obsahu promptu, když se záznam nepovede zapsat
      */
@@ -106,7 +108,7 @@ final class ModelCall extends Model
 
         try {
             $columns = CallRecord::columns($prompt, $call);
-            $write = function () use ($id, $companyId, $columns, $spend): string {
+            $write = function () use ($id, $companyId, $columns, $spend): void {
                 self::on(Connections::LOG)->create([
                     'id' => $id,
                     'company_id' => $companyId,
@@ -117,15 +119,15 @@ final class ModelCall extends Model
                 if ($companyId !== null) {
                     CompanySpendDay::add($spend);
                 }
-
-                return $id;
             };
 
             // Transakce i bez firmy: chyba zápisu nesmí zablokovat případnou transakci na
             // logovacím spojení. RLS čte firmu z `app.company_id` tohoto spojení.
-            return $companyId === null
-                ? DB::connection(Connections::LOG)->transaction($write)
-                : CompanyContext::run($companyId, $write, Connections::LOG);
+            if ($companyId === null) {
+                DB::connection(Connections::LOG)->transaction($write);
+            } else {
+                CompanyContext::run($companyId, $write, Connections::LOG);
+            }
         } catch (Throwable $e) {
             $failure = ModelCallNotRecorded::from($call->model, $prompt->purpose, $e);
 
@@ -135,6 +137,14 @@ final class ModelCall extends Model
 
             throw $failure;
         }
+
+        // Až po commitu útraty a mimo transakci volajícího; zařazení nikdy nevyhodí (#1120).
+        // Útrata dopsaná z fronty se zkontroluje po dalším placeném volání.
+        if ($companyId !== null && $spend->costMicroUsd > 0) {
+            WatchCompanySpend::schedule($companyId);
+        }
+
+        return $id;
     }
 
     /**

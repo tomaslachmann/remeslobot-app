@@ -201,7 +201,7 @@ final readonly class RecordingModel implements Model
     private function record(?string $companyId, Prompt $prompt, CallMeasurement $call): ?string
     {
         try {
-            return ModelCall::record($companyId, $prompt, $call, CallSpend::of($call, $this->pricing));
+            return ModelCall::record($companyId, $prompt, $call, CallSpend::of($call, $this->pricing, $prompt));
         } catch (ModelCallNotRecorded $e) {
             SafeLog::report($e);
 

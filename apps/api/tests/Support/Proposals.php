@@ -17,6 +17,8 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionContents;
+use App\Domain\Push\Categories\PushCategories;
+use App\Domain\Push\PushServiceProvider;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Foundation\Testing\Wormhole;
@@ -27,6 +29,7 @@ use LogicException;
 use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Proposals\MoneyCommand;
 use Tests\Support\Proposals\Nudge;
+use Tests\Support\Proposals\PollPush;
 use Tests\Support\Proposals\PollType;
 use Tests\Support\Proposals\RenameUserCommand;
 use Tests\Support\Proposals\TestCommand;
@@ -48,11 +51,12 @@ final class Proposals
     public static function registerTestModules(): void
     {
         app()->tag([PollType::class], ProposalsServiceProvider::TYPES);
+        app()->tag([PollPush::class], PushServiceProvider::CATEGORIES);
         app()->tag([Nudge::class], ProposalsServiceProvider::FOLLOW_UPS);
         app()->tag([TestCommand::class, MoneyCommand::class, RenameUserCommand::class], ProposalsServiceProvider::COMMANDS);
         app()->tag([TestSubject::class], ProposalsServiceProvider::SUBJECTS);
         app()->tag([YesNoContent::class], ProposalsServiceProvider::QUESTION_CONTENTS);
-        foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class, QuestionContents::class] as $registry) {
+        foreach ([ProposalTypes::class, PushCategories::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class, QuestionContents::class] as $registry) {
             app()->forgetInstance($registry);
         }
         RecordingOutbound::reset();
@@ -110,13 +114,14 @@ final class Proposals
     }
 
     /**
-     * Schválení odloženého příkazu; vrátí ID návrhu.
+     * Schválení odloženého příkazu; vrátí ID návrhu. Příkaz, který text karty skládá ze vstupu
+     * („Změň ceník“), dostane `$text` `null`.
      *
      * @param  array<string, mixed>  $command
      */
-    public static function approval(Company $company, string $roomId, array $command = ['type' => 'test_command', 'input' => []], bool $requiresSignature = false): string
+    public static function approval(Company $company, string $roomId, array $command = ['type' => 'test_command', 'input' => []], bool $requiresSignature = false, ?string $text = 'Poslat Novákovi odpověď?'): string
     {
-        return self::id(self::raise($company, 'approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => $command], $roomId, requiresSignature: $requiresSignature));
+        return self::id(self::raise($company, 'approval', [...($text === null ? [] : ['text' => $text]), 'command' => $command], $roomId, requiresSignature: $requiresSignature));
     }
 
     /** Řemeslník s přijatým členstvím ve firmě; vrátí ID uživatele. */

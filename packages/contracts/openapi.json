@@ -4275,6 +4275,12 @@
                                 "correction"
                             ]
                         }
+                    },
+                    "proposal_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -4286,7 +4292,8 @@
                     "finished",
                     "last_seq",
                     "outcome",
-                    "questions"
+                    "questions",
+                    "proposal_ids"
                 ],
                 "title": "DictationResource"
             },

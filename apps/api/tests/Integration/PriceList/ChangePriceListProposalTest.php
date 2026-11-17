@@ -4,9 +4,12 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Events\EventConsumers;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
+use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
 use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -41,7 +44,7 @@ it('člen firmy schválí návrh: návrh ceník nezmění, souhlas s podpisem an
     Companies::addMember($a, $user, $role);
     AcceptSignatures::$messages = [];
 
-    $approval = Proposals::approval($a, $room, changePriceCommand($id));
+    $approval = Proposals::approval($a, $room, changePriceCommand($id), text: null);
     $proposal = Proposals::load($a, $approval);
 
     expect($proposal->requires_signature)->toBeTrue()
@@ -61,7 +64,7 @@ it('člen firmy schválí návrh: návrh ceník nezmění, souhlas s podpisem an
 it('uživatel mimo firmu cenu přes návrh nezmění', function () {
     [$a, $b] = Companies::two();
     $id = PriceList::confirmedItem($a);
-    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
+    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id), text: null);
     $hash = Proposals::load($a, $approval)->payload_hash;
 
     Proposals::answer($a, PriceList::member($b), $approval, ['decision' => 'approve'], new DeviceSignature($hash, PriceList::SIGNED));
@@ -74,7 +77,7 @@ it('uživatel mimo firmu cenu přes návrh nezmění', function () {
 it('souhlas bez podpisu cenu nezmění', function () {
     [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
-    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
+    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id), text: null);
 
     $result = Proposals::answer($a, PriceList::member($a), $approval, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
@@ -86,7 +89,7 @@ it('souhlas bez podpisu cenu nezmění', function () {
 it('odmítnutý návrh cenu nezmění', function () {
     [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
-    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
+    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id), text: null);
 
     Proposals::answer($a, PriceList::member($a), $approval, ['decision' => 'decline']);
     app(EventConsumers::class)->run();
@@ -98,7 +101,7 @@ it('odmítnutý návrh cenu nezmění', function () {
 it('když se položka mezitím změnila, starý souhlas ji nepřepíše a návrh skončí failed', function () {
     [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
-    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
+    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id), text: null);
     PriceList::changePrice($a, $id, 40000);
     $hash = Proposals::load($a, $approval)->payload_hash;
 
@@ -141,4 +144,40 @@ it('návrh na nulovou cenu vznikne', function () {
     $result = Proposals::raise($a, 'approval', ['command' => changePriceCommand($id, price: 0)], Proposals::room($a));
 
     expect($result->ok())->toBeTrue();
+});
+
+it('text karty skládá příkaz ze vstupu: haléře na koruny, celé tisíce i haléře', function (int $price, string $text) {
+    [$a] = Companies::two();
+    $id = PriceList::confirmedItem($a);
+    $command = changePriceCommand($id, price: $price);
+
+    expect(CompanyContext::run($a->id, fn () => app(ChangePriceListItemPriceCommand::class)->text($command['input'])))->toBe($text)
+        ->and(Proposals::raise($a, 'approval', ['text' => $text, 'command' => $command], Proposals::room($a))->ok())->toBeTrue();
+})->with([
+    'koruny' => [38000, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?'],
+    'review #520: 3 800 000 haléřů' => [3800000, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 38 000 Kč za m²?'],
+    's haléři' => [38050, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380,50 Kč za m²?'],
+]);
+
+it('schválení s textem, který neodpovídá vstupu, nevznikne', function (string $text) {
+    [$a] = Companies::two();
+    $id = PriceList::confirmedItem($a);
+
+    $result = Proposals::raise($a, 'approval', ['text' => $text, 'command' => changePriceCommand($id, price: 3800000)], Proposals::room($a));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('invalid_payload')
+        ->and(CompanyContext::run($a->id, fn () => Proposal::query()->count()))->toBe(0);
+})->with([
+    'jiná částka (review #520)' => ['Změnit vinyl na 380 Kč?'],
+    'text navíc' => ['Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 38 000 Kč za m²? Hned.'],
+]);
+
+it('schválení bez textu dostane text karty složený ze vstupu', function () {
+    [$a] = Companies::two();
+    $id = PriceList::confirmedItem($a);
+
+    $proposal = Proposals::load($a, Proposals::approval($a, Proposals::room($a), changePriceCommand($id, price: 3800000), text: null));
+
+    expect($proposal->payload['text'] ?? null)->toBe('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 38 000 Kč za m²?');
 });

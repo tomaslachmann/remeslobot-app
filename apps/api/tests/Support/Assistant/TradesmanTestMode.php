@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -93,6 +94,11 @@ final class TradesmanTestMode implements TurnMode
     public function toolCallLimit(): int
     {
         return self::$limit;
+    }
+
+    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    {
+        return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
     public function answerTool(): ?string

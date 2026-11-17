@@ -29,6 +29,7 @@ use App\Domain\Assistant\Decisions\Reject\RejectDecision;
 use App\Domain\Assistant\Fallbacks\DailyTurnCap\DailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
+use App\Domain\Assistant\Fallbacks\NoDecision\NoDecisionFallback;
 use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
 use App\Domain\Assistant\Fallbacks\OverDailyTurnCap\OverDailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\OverReducedMode\OverReducedModeFallback;
@@ -232,7 +233,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
-            ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
+            ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class,
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
             DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class,
         ], self::FALLBACKS);

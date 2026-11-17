@@ -29,7 +29,8 @@ use InvalidArgumentException;
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
  * dokud model neskončí bez nástrojů nebo některé volání tah neukončí (konec podle režimu,
- * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu.
+ * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu. Jak tah na stropu
+ * skončí (záloha, nebo vynucená odpověď), říká režim ({@see TurnMode::atToolLimit()}).
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu, {@see TurnRestore}), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
@@ -44,7 +45,8 @@ use InvalidArgumentException;
  * volání a nevezme je dvakrát, a když se odpověď neuložila, vezme je znovu poprvé.
  *
  * Odpověď bez nástroje, kterou režim předat nemůže, smí režim vynutit schématem nástroje na odpověď
- * ({@see TurnFinish::answer()}): nejvýš jedno volání za tah, i po obnově ({@see TurnAnswer}).
+ * ({@see TurnFinish::answer()}): nejvýš jedno volání za tah, i po obnově ({@see TurnAnswer}). Tah, který
+ * přestal platit, končí na jednom místě ({@see TurnStop}).
  *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
  * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
@@ -108,7 +110,7 @@ final readonly class TurnLoop
             $replySeq = $last->seq;
 
             if (TurnAnswer::forced($prompt)) {
-                $this->end($turn, $subject, $inputs, $this->finishForced($turn, $mode, $inputs, $prompt, $reply, $replySeq));
+                $this->end($turn, $subject, $inputs, $this->answer->resume($turn, $mode, $inputs, $prompt, $reply, $replySeq));
 
                 return;
             }
@@ -116,7 +118,7 @@ final readonly class TurnLoop
 
         do {
             while ($reply->toolCalls() !== []) {
-                if ($this->stopped($turn)) {
+                if ($this->stop->ends($turn)) {
                     return;
                 }
                 [$results, $endsTurn] = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
@@ -129,7 +131,11 @@ final readonly class TurnLoop
                 $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
 
                 if ($this->calls->exhausted($mode, $calls)) {
-                    $this->fallBack($turn, $subject, $inputs, FallbackReason::ToolLimit);
+                    // Zrušený tah nic nezapíše, ani konec na stropu (stejně jako před `finish()`).
+                    if ($this->stop->endsCancelled($turn)) {
+                        return;
+                    }
+                    $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, null, $mode->atToolLimit($turn)));
 
                     return;
                 }
@@ -139,7 +145,7 @@ final readonly class TurnLoop
                 if ($shifts) {
                     $prompt = $prompt->followedBy(CompanyContext::run($turn->companyId, fn () => $this->context->inputs($arrived)));
                 }
-                if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+                if ($this->stop->endsCancelled($turn)) {
                     return;
                 }
                 [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
@@ -150,7 +156,7 @@ final readonly class TurnLoop
                 }
             }
 
-            if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+            if ($this->stop->endsCancelled($turn)) {
                 return;
             }
             $returned = $this->journal->steps($turn)->returnedAnswers($replySeq);
@@ -160,14 +166,14 @@ final readonly class TurnLoop
                 $finish = $finish->withoutRetry();
             }
             if ($finish->retry !== null) {
-                if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
+                if ($this->stop->endsCancelled($turn)) {
                     return;
                 }
                 [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
             }
         } while ($finish->retry !== null);
 
-        $this->end($turn, $subject, $inputs, $finish->answer ? $this->forceAnswer($turn, $mode, $inputs, $prompt, $reply, $finish) : $finish);
+        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $finish));
     }
 
     /** Konec tahu podle režimu: záloha s důvodem, nebo hotovo; `null` = tah už skončil, protože přestal platit. */
@@ -178,26 +184,6 @@ final readonly class TurnLoop
         } elseif ($finish !== null) {
             $this->journal->finish($turn, TurnState::Done);
         }
-    }
-
-    /**
-     * Režim chce odpověď podle schématu nástroje na odpověď ({@see TurnFinish::answer()}): nejvýš jedno
-     * vynucené volání ({@see TurnAnswer}); když vynutit nejde, záloha režimu. `null` = tah skončil.
-     */
-    private function forceAnswer(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $prompt, Reply $reply, TurnFinish $finish): ?TurnFinish
-    {
-        if ($this->endedAs($turn, $this->stop->cancelled($turn))) {
-            return null;
-        }
-        $forced = $this->answer->ask($turn, $mode, $prompt, $reply);
-
-        return $forced === null ? $finish : $this->finishForced($turn, $mode, $inputs, ...$forced);
-    }
-
-    /** Dokončí vynucenou odpověď, pokud tah pořád platí; `null` = skončil. */
-    private function finishForced(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $forced, Reply $reply, int $replySeq): ?TurnFinish
-    {
-        return $this->stopped($turn) ? null : $this->answer->settle($turn, $mode, $inputs, $forced, $reply, $replySeq);
     }
 
     /**
@@ -251,7 +237,7 @@ final readonly class TurnLoop
      */
     private function fallBack(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {
-        if ($this->stopped($turn)) {
+        if ($this->stop->ends($turn)) {
             return;
         }
         $fallback = $this->fallbacks->of($reason);
@@ -267,32 +253,5 @@ final readonly class TurnLoop
         $mode->afterFallback($turn);
         $failed = $fallback->failed();
         $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
-    }
-
-    /**
-     * Tah přestal platit ({@see TurnStop}): skončí bez odpovědi i bez předání stavem, který řekl
-     * `TurnStop`. Znovu ho otevře konzument vrácení přiřazení, až zavře karty, ať nový tah nad tím,
-     * co v místnosti zbylo, kartu z cizích zpráv nevidí a odpověď, která mezitím odešla, se neopakuje.
-     *
-     * @phpstan-impure
-     */
-    private function stopped(AssistantTurn $turn): bool
-    {
-        return $this->endedAs($turn, $this->stop->state($turn));
-    }
-
-    /**
-     * Tah skončí stavem `$state`; bez stavu běží dál.
-     *
-     * @phpstan-impure
-     */
-    private function endedAs(AssistantTurn $turn, ?TurnState $state): bool
-    {
-        if ($state === null) {
-            return false;
-        }
-        $this->journal->finish($turn, $state);
-
-        return true;
     }
 }

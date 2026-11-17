@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -21,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -171,7 +171,7 @@ it('plánovač znovu použije porady podle času firmy a vynechá den pracovníh
         ->and($refs())->toHaveCount(2);
 
     $job = Queue::pushed(RunAssistantTurn::class)->first();
-    FakeModel::swap([Reply::withText('Nic nového.')]);
+    FakeModel::swap([ReplyTurns::silent()]);
     $job->handle(app(AssistantTurns::class));
     expect(schedulerJobs($company, 'company', $company->id))->toBe(2);
 

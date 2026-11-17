@@ -29,6 +29,9 @@ use InvalidArgumentException;
  * ({@see ToolCalls}: brána, kontrola v nástroji, předání režimem) s běžným klíčem volání z jejího kroku
  * (`turn:{turn_id}:{krok}:0`). Průběh se nestreamuje: je to JSON, ne text pro člověka.
  *
+ * Vynutit jde i po stropu volání nástrojů, když to režim chce ({@see TurnMode::atToolLimit()}): rozhovor pak
+ * končí výsledky nástrojů poslední odpovědi a vynucené volání jde nad ním.
+ *
  * Nejvýš jedno volání za tah: po něm se model už nevolá, ani po pádu. Obnovený tah pozná vynucenou
  * odpověď podle schématu v uloženém requestu ({@see forced()}) a jen dokončí její volání; po selhaném
  * vynuceném volání (krok `model_failure` s vynuceným requestem) nevynucuje znovu. Co nevyjde (selhání
@@ -42,6 +45,7 @@ final readonly class TurnAnswer
         private TurnJournal $journal,
         private TurnTools $tools,
         private ToolCalls $calls,
+        private TurnStop $stop,
     ) {}
 
     /**
@@ -71,18 +75,46 @@ final readonly class TurnAnswer
     }
 
     /**
-     * Vynucené volání modelu nad `$prompt`, ze kterého přišla odpověď `$reply`. `null` = vynutit nejde:
-     * režim nemá nástroj na odpověď se schématem, odpověď volala nástroje (k nim patří jejich výsledky,
-     * ne nová odpověď), tah to už zkoušel, nebo model selhal; selhání se neopakuje.
+     * Konec tahu podle režimu (`$finish`): chce-li režim odpověď podle schématu ({@see TurnFinish::answer()}), nejvýš
+     * jedno vynucené volání nad `$prompt`; když vynutit nejde, zůstane konec `$finish` (jeho záloha). `$reply` je
+     * odpověď, kterou tah skončil a která v `$prompt` ještě není; `null`, když `$prompt` končí výsledky nástrojů
+     * poslední odpovědi (strop volání). `null` = tah skončil, protože přestal platit ({@see TurnStop}).
+     */
+    public function conclude(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $prompt, ?Reply $reply, TurnFinish $finish): ?TurnFinish
+    {
+        if (! $finish->answer) {
+            return $finish;
+        }
+        if ($this->stop->endsCancelled($turn)) {
+            return null;
+        }
+        $forced = $this->ask($turn, $mode, $prompt, $reply);
+
+        return $forced === null ? $finish : $this->resume($turn, $mode, $inputs, ...$forced);
+    }
+
+    /**
+     * Dokončí vynucenou odpověď (i obnovenou po pádu), pokud tah pořád platí; `null` = tah skončil.
+     */
+    public function resume(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $forced, Reply $reply, int $replySeq): ?TurnFinish
+    {
+        return $this->stop->ends($turn) ? null : $this->settle($turn, $mode, $inputs, $forced, $reply, $replySeq);
+    }
+
+    /**
+     * Vynucené volání modelu nad `$prompt`, ze kterého přišla odpověď `$reply` (`null` = `$prompt` končí
+     * výsledky nástrojů). `null` = vynutit nejde: režim nemá nástroj na odpověď se schématem, odpověď volala
+     * nástroje (k nim patří jejich výsledky, ne nová odpověď), tah to už zkoušel, nebo model selhal; selhání
+     * se neopakuje.
      *
      * @return array{Prompt, Reply, int}|null vynucený prompt, odpověď a pořadí jejího kroku
      */
-    public function ask(AssistantTurn $turn, TurnMode $mode, Prompt $prompt, Reply $reply): ?array
+    private function ask(AssistantTurn $turn, TurnMode $mode, Prompt $prompt, ?Reply $reply): ?array
     {
         $name = $mode->answerTool();
         $tool = $name === null ? null : $this->tools->find($name);
 
-        if (! $tool instanceof AnswerSchemaTool || $reply->toolCalls() !== [] || $this->tried($turn)) {
+        if (! $tool instanceof AnswerSchemaTool || ($reply !== null && $reply->toolCalls() !== []) || $this->tried($turn)) {
             return null;
         }
         $forced = $prompt->answering($this->tools->answerSchema($tool));
@@ -104,7 +136,7 @@ final readonly class TurnAnswer
      * Vrácené odpovědi ({@see TurnEnd::$returned}) jsou jako na konci před vynucením: textovou odpověď,
      * která vynucení spustila, režim s výtkou nevrátil, i když v krocích vypadá jako vrácená.
      */
-    public function settle(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $forced, Reply $reply, int $replySeq): TurnFinish
+    private function settle(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $forced, Reply $reply, int $replySeq): TurnFinish
     {
         $calls = self::calls($forced, $reply, $replySeq);
 

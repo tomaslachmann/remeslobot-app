@@ -16,7 +16,7 @@ use App\Domain\Assistant\Tools\TurnTool;
  * podněty s jeho `turn_id`, v pořadí `due_at`. Nejsou to zprávy subjektu, proto historie sahá až do
  * konce a zákazník po záloze nic nedostane (ADR 0044).
  *
- * TODO(#1094): obal podnětu `{source: 'cue', kind, source_ref, due_at}` (vrstva 6); zatím jde
+ * TODO(#1146): obal podnětu `{source: 'cue', kind, source_ref, due_at}` (vrstva 6); zatím jde
  * modelu druh podnětu v obalu vstupu. Člověka subjektu tah z podnětů nezná, ukáže ho až složka.
  */
 final readonly class CueSource implements TurnSource

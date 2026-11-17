@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Domain\Proposals\Types\Approval;
+
+use App\Domain\Actions\Outcome;
+use App\Domain\Proposals\Commands\DecisionWords;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\DescribesDecision;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\WithdrawnBy;
+use App\Domain\Steps\Steps;
+
+/**
+ * Slova rozhodnutí o schválení ({@see ApprovalType}): text karty, rozhodnutí řemeslníka jako jeho
+ * zpráva a oznámení parťákovi (#761, zakladatel 8. 11. 2026: „Ano, pokračovat“).
+ */
+final readonly class ApprovalWords
+{
+    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy) {}
+
+    /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
+    public function spokenQuestion(Proposal $proposal): ?string
+    {
+        $text = $proposal->payload['text'] ?? null;
+
+        return is_string($text) ? $text : null;
+    }
+
+    /**
+     * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
+     * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
+     * zavřela sama), jeho zprávou není a tah nespustí.
+     */
+    public function spokenAnswer(Proposal $proposal): ?string
+    {
+        return match ($proposal->outcome) {
+            SettlementOutcome::Approved => 'Schváleno, je to hotové.',
+            SettlementOutcome::Failed => $this->notDone($proposal),
+            SettlementOutcome::Declined => 'Nechci to.',
+            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
+            default => null,
+        };
+    }
+
+    /**
+     * Čeho se karta týká, říká příkaz; volný text karty ani chyby do věty nepatří.
+     *
+     * @param  CommandCall|null  $call  příkaz z obsahu; null, když ho dnešní tvar nepřečte
+     */
+    public function colleagueNotice(Proposal $proposal, string $colleague, ?CommandCall $call): ?string
+    {
+        $words = $this->decisionWords($proposal, $call);
+
+        return match ($proposal->outcome) {
+            SettlementOutcome::Approved => "{$words->thing} má {$colleague} {$words->approved}.",
+            SettlementOutcome::Failed => "{$words->thing} má {$colleague} {$words->approved}, ale {$words->failed}.",
+            SettlementOutcome::Declined => "{$words->thing} má {$colleague} {$words->declined}.",
+            SettlementOutcome::Withdrawn => "{$words->thing} má {$colleague} {$words->withdrawn}.",
+            SettlementOutcome::Answered, null => null,
+        };
+    }
+
+    /** Obsah, který dnešní tvar nepřečte, větu o selhání vzít nesmí: řekne se obecně. */
+    private function decisionWords(Proposal $proposal, ?CommandCall $call): DecisionWords
+    {
+        $command = $call === null ? null : $this->commands->find($call->name);
+
+        return $command instanceof DescribesDecision
+            ? $command->decisionWords(new SubjectRef($proposal->subject_type, $proposal->subject_id))
+            : DecisionWords::general();
+    }
+
+    /**
+     * Důvod skládá modul příkazu jako fakt. Záznam se váže k řemeslníkovu rozhodnutí a důvod
+     * popisuje jeho výsledek. Konflikt verze má jen technickou zprávu s názvem třídy a ID, a
+     * ta do rozhovoru nepatří.
+     *
+     * TODO(#780): důvody ostatních příkazů (`ExtendAppointmentHold`: „Uvolni ho…“) mluví k Báře; karta
+     * s nimi do rozhovoru přijde až se zápisovým nástrojem nad termínem.
+     */
+    private function notDone(Proposal $proposal): string
+    {
+        $result = $this->steps->discardedResult($proposal->id);
+        $reason = ($result['outcome'] ?? null) === Outcome::Conflict->value ? 'mezitím se to změnilo.' : ($result['reason'] ?? null);
+
+        return is_string($reason) ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
+    }
+}

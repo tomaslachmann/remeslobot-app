@@ -35,7 +35,8 @@ final readonly class CorrectionQuestion
     public function __construct(private SlotNames $names) {}
 
     /**
-     * Otázka; `null`, když žádný jmenovaný slot aktuální druh věty a blok nemá. `correction` je úsek
+     * Otázka; `null`, když žádný jmenovaný slot aktuální druh věty a blok nemá; slot kódu se nenabídne,
+     * návrh u opravy dává jen model (review #1169 L1). `correction` je úsek
      * opravy: odliší otázku od otázky slotu a spolu se `slots` ji spáruje s `dictations.corrections`
      * ({@see CorrectionAnswer}).
      *
@@ -43,7 +44,7 @@ final readonly class CorrectionQuestion
      */
     public function of(string $heard, OpenCorrection $correction, SentenceSlots $slots, Block $block): ?array
     {
-        $offered = array_values(array_filter($correction->options, fn (array $option) => $slots->holds($option['slot']) && $block->canHold($option['slot'])));
+        $offered = array_values(array_filter($correction->options, fn (array $option) => $slots->modelHolds($option['slot']) && $block->canHold($option['slot'])));
 
         if ($offered === []) {
             return null;

@@ -12,8 +12,8 @@ use App\Domain\Crystallization\Slots\SlotQuestion;
  * Hlídá, že hodnota v okně je druhu, který její slot bere ({@see SentenceSlots::accepts()}).
  * Změnu s hodnotou cizího druhu a takovou možnost otázky zahodí jako `wrong_value_kind`;
  * smazání smí do každého slotu. Sloty, které druh věty nemá nebo které vyplní jen kód, nechá na
- * `unknown_slot`, a slot
- * uvedený víckrát na `conflicting_entries` (rozpor má přednost, {@see SlotEntries::repeated()}).
+ * `unknown_slot` a slot uvedený víckrát na `conflicting_entries` (rozpor má přednost,
+ * {@see SlotEntries::repeated()}).
  */
 final class AcceptedValues
 {

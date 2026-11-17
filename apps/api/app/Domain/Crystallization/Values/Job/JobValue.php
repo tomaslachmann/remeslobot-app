@@ -7,7 +7,8 @@ use App\Domain\Crystallization\Values\StructuredValue;
 
 /**
  * Otevřená zakázka člověka bloku (#1163): její `job_id` a název, kterým ji řemeslník v otázce
- * pozná. Vyplní ji jen kód po domluvení, model ji nevidí ({@see SentenceSlots::$codeFields}).
+ * pozná, a člověk, pro kterého ji kód doplnil. Vyplní ji jen kód po domluvení, model ji nevidí
+ * ({@see SentenceSlots::$codeFields}).
  */
 final readonly class JobValue extends StructuredValue
 {
@@ -23,6 +24,7 @@ final readonly class JobValue extends StructuredValue
         return [
             'job_id' => ['type' => 'string', 'description' => 'id otevřené zakázky člověka'],
             'title' => ['type' => 'string', 'description' => 'název zakázky'],
+            'person_id' => ['type' => 'string', 'description' => 'id člověka, pro kterého kód zakázku doplnil'],
         ];
     }
 

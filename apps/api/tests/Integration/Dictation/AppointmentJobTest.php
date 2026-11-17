@@ -36,10 +36,16 @@ function jobWho(string $personId): array
     return ['kind' => 'person', 'person_id' => $personId, 'said' => 'Novák'];
 }
 
-/** @return array{kind: string, job_id: string, title: string} */
-function jobValue(string $jobId, string $title): array
+/** @return array{kind: string, job_id: string, title: string, person_id: string} */
+function jobValue(string $jobId, string $title, string $personId): array
 {
-    return ['kind' => 'job', 'job_id' => $jobId, 'title' => $title];
+    return ['kind' => 'job', 'job_id' => $jobId, 'title' => $title, 'person_id' => $personId];
+}
+
+/** @return array{kind: string, person_id: string|null} */
+function newJob(?string $personId): array
+{
+    return ['kind' => 'new_job', 'person_id' => $personId];
 }
 
 /**
@@ -65,6 +71,32 @@ function jobAppointment(object $test, ?array $who, array $second = []): TestResp
 }
 
 /**
+ * Zaměření u Nováka s časem; třetí okno navrhne `who` `$proposed` s nejasnou opravou `$slots` nad
+ * „u Dvořáka“ (`who` po druhém okně ztuhne). Vrátí odpověď konce.
+ *
+ * @param  array<string, mixed>  $proposed
+ * @param  list<string>  $slots
+ * @return TestResponse<Response>
+ */
+function jobCorrected(object $test, array $proposed, array $slots): TestResponse
+{
+    $time = ['slot' => 'time', 'value' => ['kind' => 'time', 'day' => '2027-03-10', 'time' => '08:00']];
+    FakeModel::swap([
+        DictationReplies::router('appointment', jobWho($test->novak)),
+        DictationReplies::appointment(['changes' => [DictationCorrections::SURVEY, $time]]),
+        DictationReplies::appointment(['changes' => [['slot' => 'who', 'value' => $proposed]], 'corrections' => [DictationCorrections::at($slots)]]),
+        DictationReplies::appointment(),
+    ]);
+    $id = DictationApi::started($test, $test->token, $test->company);
+    $texts = ['zaměření u Nováka', 'koupelna', 'ne, u Dvořáka'];
+    foreach ([1, 2, 3] as $seq) {
+        DictationApi::window($test, $test->token, $test->company, $id, $seq, array_slice($texts, 0, $seq))->assertJsonPath('outcome', 'processed');
+    }
+
+    return DictationApi::finish($test, $test->token, $test->company, $id)->assertOk();
+}
+
+/**
  * @param  TestResponse<Response>  $state
  * @return array<string, mixed>|null
  */
@@ -80,14 +112,14 @@ it('jediná otevřená zakázka člověka se doplní bez otázky; uzavřená se 
 
     $finished = jobAppointment($this, jobWho($this->novak));
 
-    expect(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => jobValue($open, 'Koupelna Novák'), 'question' => null])
+    expect(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => jobValue($open, 'Koupelna Novák', $this->novak), 'question' => null])
         ->and($finished->json('questions'))->toBe([]);
 });
 
 it('víc otevřených zakázek je otázka s možnostmi od nejstarší a novou zakázkou na konci; odpověď slot doplní', function (?int $chosen) {
     $first = Jobs::create($this->companyModel, $this->novak, 'Koupelna Novák');
     $second = Jobs::create($this->companyModel, $this->novak, 'Kuchyň Novák');
-    $options = [jobValue($first, 'Koupelna Novák'), jobValue($second, 'Kuchyň Novák'), ['kind' => 'new_job']];
+    $options = [jobValue($first, 'Koupelna Novák', $this->novak), jobValue($second, 'Kuchyň Novák', $this->novak), newJob($this->novak)];
 
     $finished = jobAppointment($this, jobWho($this->novak));
 
@@ -106,7 +138,7 @@ it('víc otevřených zakázek je otázka s možnostmi od nejstarší a novou za
 it('bez otevřené zakázky, i u nového člověka, nese blok značku nové zakázky a nic se nezaloží', function (bool $known) {
     $finished = jobAppointment($this, $known ? jobWho($this->novak) : DictationCorrections::NOVAK);
 
-    expect(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => ['kind' => 'new_job']])
+    expect(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => newJob($known ? $this->novak : null)])
         ->and($finished->json('questions'))->toBe([])
         ->and(Jobs::count($this->companyModel))->toBe(0);
 })->with(['člověk bez zakázky' => true, 'nový člověk' => false]);
@@ -123,7 +155,7 @@ it('nejasné komu nechá zakázku prázdnou; po odpovědi se zakázka doplní po
 
     $answered = DictationApi::answer($this, $this->token, $this->company, (string) $finished->json('id'), $finished->json('questions.0'), 'who', jobWho($this->novak))->assertOk();
 
-    expect(jobSlot($answered))->toMatchArray(['state' => 'locked', 'value' => jobValue($job, 'Koupelna Novák')])
+    expect(jobSlot($answered))->toMatchArray(['state' => 'locked', 'value' => jobValue($job, 'Koupelna Novák', $this->novak)])
         ->and($answered->json('questions'))->toBe([]);
 });
 
@@ -135,5 +167,31 @@ it('model zakázku nevidí ani nevyplní: schéma okna slot ani druhy hodnot nem
 
     expect($schemas)->not->toContain('new_job')->not->toContain('job_id')
         ->and(DictationCorrections::discards($this->company, 'job'))->toBe(['unknown_slot'])
-        ->and(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => jobValue($job, 'Koupelna Novák')]);
+        ->and(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => jobValue($job, 'Koupelna Novák', $this->novak)]);
+});
+
+it('nová zakázka patří člověku: po změně komu na člověka s víc zakázkami přijde otázka na zakázku (review #1169 S1)', function () {
+    $dvorak = People::create($this->companyModel, 'Petr Dvořák', '+420602123456');
+    $first = Jobs::create($this->companyModel, $dvorak, 'Koupelna Dvořák');
+    $second = Jobs::create($this->companyModel, $dvorak, 'Kuchyň Dvořák');
+
+    $finished = jobCorrected($this, ['kind' => 'person', 'person_id' => $dvorak, 'said' => 'Dvořák'], ['who', 'about']);
+
+    expect(jobSlot($finished))->toMatchArray(['state' => 'locked', 'value' => newJob($this->novak)])
+        ->and(array_column($finished->json('questions'), 'slots'))->toBe([['who', 'about']]);
+
+    $answered = DictationApi::answer($this, $this->token, $this->company, (string) $finished->json('id'), $finished->json('questions.0'), 'who')->assertOk();
+
+    expect(jobSlot($answered))->toMatchArray(['state' => 'unclear', 'value' => null])
+        ->and($answered->json('questions'))->toEqual([[
+            'slots' => ['job'], 'question' => JobFill::QUESTION, 'correction' => null,
+            'options' => [jobValue($first, 'Koupelna Dvořák', $dvorak), jobValue($second, 'Kuchyň Dvořák', $dvorak), newJob($dvorak)],
+        ]]);
+});
+
+it('otázka na nejasnou opravu nenabídne slot zakázky, ten model nevyplňuje (review #1169 L1)', function () {
+    $finished = jobCorrected($this, DictationCorrections::DVORAK, ['who', 'job']);
+
+    expect(array_column($finished->json('questions'), 'slots'))->toBe([['who']])
+        ->and($finished->json('questions.0.options'))->toBe([]);
 });

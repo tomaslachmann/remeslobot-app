@@ -20,7 +20,9 @@ use App\Support\Tenancy\CompanyContext;
  * člověka se doplní, víc je otázka s možnostmi a poslední z nich je nová zakázka (orchestrátor
  * k #1163; odpověď přes #1149) a žádná, i u nového člověka, je značka „nová zakázka podle
  * `about`“, která nic nezakládá (#1164). Dokud `who` chybí nebo je nejasný, zakázka zůstane
- * prázdná. Hodnota, která pro člověka pořád platí (i zvolená řemeslníkem), se nemění.
+ * prázdná. Hodnota, která pro člověka pořád platí (i zvolená řemeslníkem), se nemění. Každá hodnota
+ * nese `person_id` člověka, pro kterého vznikla (review #1169 S1): po změně `who` se zakázka
+ * přepočítá, i když druhá osoba nabízí stejnou možnost (nová zakázka).
  */
 final readonly class JobFill implements SlotFill
 {
@@ -44,40 +46,43 @@ final readonly class JobFill implements SlotFill
         if ($who->value === null || $who->state === SlotState::Unclear) {
             return $current->state === SlotState::Empty ? $block : $block->with(Slot::empty(self::SLOT));
         }
-        $personId = $who->value->data['person_id'] ?? null;
-        $jobs = array_map(self::value(...), is_string($personId) ? CompanyContext::run($companyId, fn () => $this->jobs->forPerson($personId)) : []);
-        $options = count($jobs) > 1 ? [...$jobs, self::newJob()] : $jobs;
+        $id = $who->value->data['person_id'] ?? null;
+        $personId = is_string($id) ? $id : null;
+        $jobs = $personId === null ? [] : array_map(fn (Job $job) => self::value($job, $personId), CompanyContext::run($companyId, fn () => $this->jobs->forPerson($personId)));
+        $newJob = self::newJob($personId);
+        $options = count($jobs) > 1 ? [...$jobs, $newJob] : $jobs;
 
-        if (in_array(self::key($current->value), array_map(self::key(...), $jobs === [] ? [self::newJob()] : $options), true)) {
+        if (in_array(self::key($current->value), array_map(self::key(...), $jobs === [] ? [$newJob] : $options), true)) {
             return $block;
         }
         $slot = Slot::empty(self::SLOT);
 
         return $block->with(match (count($jobs)) {
-            0 => $slot->changed(self::newJob())->locked(),
+            0 => $slot->changed($newJob)->locked(),
             1 => $slot->changed($jobs[0])->locked(),
             default => $slot->unclear(new SlotQuestion(self::SLOT, self::QUESTION, $options)),
         });
     }
 
-    private static function value(Job $job): SlotValue
+    private static function value(Job $job, string $personId): SlotValue
     {
-        return new SlotValue(['kind' => JobValue::NAME, 'job_id' => $job->id, 'title' => $job->title]);
+        return new SlotValue(['kind' => JobValue::NAME, 'job_id' => $job->id, 'title' => $job->title, 'person_id' => $personId]);
     }
 
-    private static function newJob(): SlotValue
+    /** Nový člověk bez `person_id` má `person_id` null. */
+    private static function newJob(?string $personId): SlotValue
     {
-        return new SlotValue(['kind' => NewJobValue::NAME]);
+        return new SlotValue(['kind' => NewJobValue::NAME, 'person_id' => $personId]);
     }
 
-    /** Hodnota pro porovnání: druh a zakázka (název se mezitím mohl změnit); `null` u prázdného slotu. */
+    /** Hodnota pro porovnání: druh, zakázka a člověk (název se mezitím mohl změnit); `null` u prázdného slotu. */
     private static function key(?SlotValue $value): ?string
     {
         if ($value === null) {
             return null;
         }
-        [$kind, $job] = [$value->data['kind'] ?? '', $value->data['job_id'] ?? ''];
+        $parts = array_map(fn (string $field) => $value->data[$field] ?? null, ['kind', 'job_id', 'person_id']);
 
-        return (is_string($kind) ? $kind : '').':'.(is_string($job) ? $job : '');
+        return implode(':', array_map(fn (mixed $part) => is_string($part) ? $part : '', $parts));
     }
 }

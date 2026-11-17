@@ -20,7 +20,8 @@ use LogicException;
  * diktátu podle `slots` a `correction`, jak je vrátil stav diktátu. Odpověď převede modul druhu
  * otázky ({@see QuestionAnswer}); oprava, které se slot mezitím změnil, o něj přijde
  * ({@see OpenCorrections::after()}), sloty kódu se vyplní znovu ({@see BlockFills}; odpověď mohla
- * změnit, komu) a otázky se složí znovu ze stavu po odpovědi ({@see FinalQuestions}). Jazyku nerozumí: odpověď je volba z nabídky nebo strukturovaná hodnota.
+ * změnit, komu) a otázky se složí znovu ze stavu po odpovědi ({@see FinalQuestions}). Jazyku
+ * nerozumí: odpověď je volba z nabídky nebo strukturovaná hodnota.
  *
  * @phpstan-import-type Question from QuestionAnswer
  */

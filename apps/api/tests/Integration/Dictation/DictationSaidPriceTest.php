@@ -10,6 +10,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\ItemDictations;
+use Tests\Support\Dictation\PreviewBlocks;
 use Tests\Support\PriceList;
 
 /*
@@ -39,7 +40,7 @@ beforeEach(function () {
 /** @return TestResponse<Response> */
 function vinylFor380(object $test): TestResponse
 {
-    return ItemDictations::finished($test, $test->token, $test->companyId, [['item' => ItemDictations::said($test->itemId, 'vinyl'), 'price' => ItemDictations::price(38000)]]);
+    return ItemDictations::finished($test, $test->token, $test->companyId, [['item' => PreviewBlocks::listed($test->itemId, 'vinyl'), 'price' => PreviewBlocks::price(38000)]]);
 }
 
 /**
@@ -59,7 +60,7 @@ function saidPriceProposals(string $companyId): array
 
 it('řečená cena jiná než ceník skončí otázkou „Kterou cenu?“ se třemi možnostmi, ne návrhem', function () {
     $finished = vinylFor380($this);
-    $price = ItemDictations::price(38000);
+    $price = PreviewBlocks::price(38000);
 
     expect($finished->json('questions'))->toEqual([[
         'slots' => ['rows[r1].price'],
@@ -79,7 +80,7 @@ it('řečená cena jiná než ceník skončí otázkou „Kterou cenu?“ se tř
 it('odpověď „jednorázově“ dá blok s řečenou cenou `said` bez návrhu změny ceníku', function () {
     $answered = ItemDictations::choose($this, $this->token, $this->companyId, vinylFor380($this), 1)->assertOk();
 
-    expect(saidPriceSlot($answered))->toMatchArray(['state' => 'locked', 'value' => ['origin' => 'said'] + ItemDictations::price(38000)])
+    expect(saidPriceSlot($answered))->toMatchArray(['state' => 'locked', 'value' => ['origin' => 'said'] + PreviewBlocks::price(38000)])
         ->and($answered->json('questions'))->toBe([])
         ->and($answered->json('proposal_ids'))->toBe([])
         ->and(saidPriceProposals($this->companyId))->toBe([])
@@ -89,7 +90,7 @@ it('odpověď „jednorázově“ dá blok s řečenou cenou `said` bez návrhu 
 it('odpověď „cena ceníku“ dá blok s cenou ceníku bez návrhu', function () {
     $answered = ItemDictations::choose($this, $this->token, $this->companyId, vinylFor380($this), 0)->assertOk();
 
-    expect(saidPriceSlot($answered))->toMatchArray(['state' => 'locked', 'value' => ['origin' => 'price_list', 'amount' => 35000] + ItemDictations::price(38000)])
+    expect(saidPriceSlot($answered))->toMatchArray(['state' => 'locked', 'value' => ['origin' => 'price_list', 'amount' => 35000] + PreviewBlocks::price(38000)])
         ->and($answered->json('questions'))->toBe([])
         ->and($answered->json('proposal_ids'))->toBe([]);
 });
@@ -103,7 +104,7 @@ it('volbu, kterou otázka nenabídla, odpověď neprojde a diktát zůstane, jak
     expect(CompanyContext::run($this->companyId, fn () => DB::table('dictations')->value('questions')))->json()->toEqual([$question])
         ->and(saidPriceProposals($this->companyId))->toBe([]);
 })->with([
-    'změna ceníku na jinou částku' => [['origin' => 'price_list_change', 'amount' => 50000] + ItemDictations::price(38000)],
-    'jednorázově jiná částka' => [['origin' => 'said', 'amount' => 1] + ItemDictations::price(38000)],
-    'řečená cena bez volby' => [ItemDictations::price(38000)],
+    'změna ceníku na jinou částku' => [['origin' => 'price_list_change', 'amount' => 50000] + PreviewBlocks::price(38000)],
+    'jednorázově jiná částka' => [['origin' => 'said', 'amount' => 1] + PreviewBlocks::price(38000)],
+    'řečená cena bez volby' => [PreviewBlocks::price(38000)],
 ]);

@@ -10,7 +10,6 @@ use App\Domain\Crystallization\Sentences\PricedSentence;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Slots\SlotValue;
-use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Documents\Totals\DocumentTotals;
@@ -24,8 +23,8 @@ use Illuminate\Support\Facades\Log;
  * Náhled částek bloku z diktátu (`Totals::preview`, návrh §3.3, N14, #115). Řádky bere z bloku
  * podle slotů druhu věty, peníze počítá jen `DocumentTotals` (ADR 0039):
  *
- * - položka z ceníku cenou ceníku v jednotce položky; rozdíl řečené ceny proti ceníku je otázka
- *   krystalizace (návrh §3.4) a řečenou cenu náhled vezme, jen když ji řemeslník zvolil jednorázově;
+ * - položka z ceníku cenou ceníku v jednotce položky; řečená cena se nečte, rozdíl proti ceníku
+ *   je otázka krystalizace (návrh §3.4);
  * - volná položka (hodnota bez odkazu do ceníku) cenou řečenou podle pole `relation`;
  * - DPH a základ ceny firmy ({@see CompanyPrices}).
  *
@@ -147,10 +146,11 @@ final readonly class Totals
     }
 
     /**
-     * Položka z ceníku cenou ceníku, nebo řečenou cenou za jednotku, kterou řemeslník zvolil
-     * jednorázově ({@see PriceOrigin::Said}, návrh §3.4); řečená cena mimo mez ceny ceníku částku
-     * nedá. Volba „změnit ceník“ počítá cenou ceníku, dokud změnu nikdo neschválil. Jiná řečená
-     * jednotka je jiná položka ({@see PriceListItem::matchesUnit()}), proto se taková částka nezná.
+     * Položka z ceníku cenou ceníku. Jiná řečená jednotka je jiná položka
+     * ({@see PriceListItem::matchesUnit()}), proto se taková částka nezná.
+     *
+     * Řečenou cenu zvolenou jednorázově (`origin: said`, návrh §3.4) náhled nečte: náhled má jen
+     * faktura a ta se na řečenou cenu zatím neptá (otázka zakladatele v #1162).
      *
      * @param  array<string, mixed>  $row
      */
@@ -163,28 +163,7 @@ final readonly class Totals
             return null;
         }
 
-        $price = self::unitPrice($row, $item);
-
-        return $price === null ? null : $prices->line(self::quantity($row), $price, $item->vat_code);
-    }
-
-    /**
-     * Cena za jednotku řádku s položkou z ceníku: cena ceníku, nebo řečená cena zvolená jednorázově;
-     * `null`, když zvolená řečená cena není cena za jednotku v mezi ceny ceníku.
-     *
-     * @param  array<string, mixed>  $row
-     */
-    private static function unitPrice(array $row, PriceListItem $item): ?int
-    {
-        /** @var array<string, mixed>|null $price */
-        $price = is_array($row['price'] ?? null) ? $row['price'] : null;
-
-        if (PriceOrigin::of($price) !== PriceOrigin::Said) {
-            return $item->unit_price;
-        }
-        $amount = $price['amount'] ?? null;
-
-        return ($price['relation'] ?? null) === PriceValue::PER_UNIT && is_int($amount) && PriceListItem::isPrice($amount) ? $amount : null;
+        return $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
     }
 
     /**

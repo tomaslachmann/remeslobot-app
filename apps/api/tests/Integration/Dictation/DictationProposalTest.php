@@ -33,6 +33,7 @@ use Tests\Support\Crystallization\FakeSentenceKind;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationReplies;
 use Tests\Support\Dictation\ItemDictations;
+use Tests\Support\Dictation\PreviewBlocks;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 
@@ -231,11 +232,11 @@ describe('položka ceníku', function () {
     beforeEach(function () {
         PriceList::acceptSignatures();
         $this->itemId = PriceList::confirmedItem($this->company);
-        $this->item = ItemDictations::said($this->itemId, 'vinyl');
+        $this->item = PreviewBlocks::listed($this->itemId, 'vinyl');
     });
 
     it('odpověď „změnit ceník“ je návrh „Změň ceník“ s podpisem a textem karty ze vstupu; ceník se sám nezmění', function () {
-        $answered = itemChangeAnswered($this, [['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => ItemDictations::price(38000)]]);
+        $answered = itemChangeAnswered($this, [['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => PreviewBlocks::price(38000)]]);
         $proposal = Proposals::load($this->company, (string) $answered->json('proposal_ids.0'));
 
         expect($answered->json('proposal_ids'))->toHaveCount(1)
@@ -250,9 +251,9 @@ describe('položka ceníku', function () {
         $tiles = PriceList::confirmedItem($this->company, 'Dlažba', 90000);
 
         $answered = itemChangeAnswered($this, [
-            ['item' => $this->item, 'price' => ItemDictations::price(38000)],
-            ['item' => ItemDictations::said($tiles, 'dlažba'), 'price' => ItemDictations::price(90000)],
-            ['item' => ItemDictations::said($skirting, 'lišty'), 'price' => ItemDictations::price(4500)],
+            ['item' => $this->item, 'price' => PreviewBlocks::price(38000)],
+            ['item' => PreviewBlocks::listed($tiles, 'dlažba'), 'price' => PreviewBlocks::price(90000)],
+            ['item' => PreviewBlocks::listed($skirting, 'lišty'), 'price' => PreviewBlocks::price(4500)],
         ]);
         $proposals = array_map(fn (string $id) => Proposals::load($this->company, $id), $answered->json('proposal_ids'));
 
@@ -266,7 +267,7 @@ describe('položka ceníku', function () {
 
     it('proposal_ids jdou v pořadí řádků bloku, i když návrh druhého řádku vznikl dřív', function () {
         $skirting = PriceList::confirmedItem($this->company, 'Lišty', 4000);
-        $answered = itemChangeAnswered($this, [['item' => $this->item, 'price' => ItemDictations::price(38000)], ['item' => ItemDictations::said($skirting, 'lišty'), 'price' => ItemDictations::price(4500)]]);
+        $answered = itemChangeAnswered($this, [['item' => $this->item, 'price' => PreviewBlocks::price(38000)], ['item' => PreviewBlocks::listed($skirting, 'lišty'), 'price' => PreviewBlocks::price(4500)]]);
         $id = (string) $answered->json('id');
         $ids = $answered->json('proposal_ids');
         DB::connection(Connections::OWNER)->table('proposals')->where('idempotency_key', "dictation:{$id}:proposal:r1")->update(['created_at' => DB::raw("created_at + interval '1 hour'")]);
@@ -287,9 +288,9 @@ describe('položka ceníku', function () {
             ->and(CompanyContext::run($this->companyId, fn () => DB::table('action_invocations')->where('idempotency_key', 'like', "dictation:{$id}:%")->count()))->toBe(0);
         Log::shouldNotHaveReceived('warning');
     })->with([
-        'stejná cena jako v ceníku' => [fn (array $item) => ['item' => $item, 'price' => ItemDictations::price(35000)]],
-        'jiná jednotka' => [fn (array $item) => ['item' => $item, 'unit' => ['kind' => 'unit', 'value' => 'piece'], 'price' => ItemDictations::price(38000)]],
-        'volná položka' => [fn (array $item) => ['item' => ['kind' => 'free_item', 'said_name' => 'lišta'], 'price' => ItemDictations::price(4000)]],
+        'stejná cena jako v ceníku' => [fn (array $item) => ['item' => $item, 'price' => PreviewBlocks::price(35000)]],
+        'jiná jednotka' => [fn (array $item) => ['item' => $item, 'unit' => ['kind' => 'unit', 'value' => 'piece'], 'price' => PreviewBlocks::price(38000)]],
+        'volná položka' => [fn (array $item) => ['item' => ['kind' => 'free_item', 'said_name' => 'lišta'], 'price' => PreviewBlocks::price(4000)]],
     ]);
 });
 

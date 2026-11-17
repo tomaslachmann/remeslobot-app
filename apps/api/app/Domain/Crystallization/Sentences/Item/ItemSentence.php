@@ -56,16 +56,17 @@ final readonly class ItemSentence extends RuledSentence
 
     /**
      * Otázka „Kterou cenu?“ u každého řádku, jehož řečená cena se liší od ceníku. Řádek s nejasnou
-     * položkou čeká na odpověď na ni; cena, kterou řemeslník už zvolil (má `origin`), se znovu
-     * neptá. Pásmo věrohodnosti se nepoužívá. Čte ceník ve firmě z kontextu.
+     * položkou nebo jednotkou čeká na odpověď na ni (porovnání na obou závisí); cena, kterou
+     * řemeslník už zvolil (má `origin`), se znovu neptá. Pásmo věrohodnosti se nepoužívá. Čte
+     * ceník ve firmě z kontextu.
      */
     public function blockQuestions(Block $block): array
     {
         $questions = [];
 
         foreach ($this->lines($block) as $line) {
-            $unclear = $block->slot(RowSlot::key($line['row_id'], 'item'))->state === SlotState::Unclear;
-            $listed = $unclear || PriceOrigin::of($line['price']) !== null ? null : $this->listedPrice($line);
+            $unclear = array_filter(['item', 'unit'], fn (string $field) => $block->slot(RowSlot::key($line['row_id'], $field))->state === SlotState::Unclear);
+            $listed = $unclear !== [] || PriceOrigin::of($line['price']) !== null ? null : $this->listedPrice($line);
 
             if ($listed !== null && $line['price'] !== null) {
                 $questions[] = self::question(RowSlot::key($line['row_id'], 'price'), new SlotValue($line['price']), ...$listed);

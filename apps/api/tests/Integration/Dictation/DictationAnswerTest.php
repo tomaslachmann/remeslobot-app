@@ -282,6 +282,7 @@ describe('položka ceníku', function () {
     })->with([
         'jiný druh' => [['kind' => 'number', 'value' => 2]],
         'neznámé pole' => [['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit', 'vat' => 21]],
+        'volba ceny od klienta' => [['kind' => 'price', 'amount' => 38000, 'relation' => 'per_unit', 'origin' => 'said']],
         'částka textem' => [['kind' => 'price', 'amount' => '380', 'relation' => 'per_unit']],
         'bez druhu' => [['amount' => 38000]],
     ]);

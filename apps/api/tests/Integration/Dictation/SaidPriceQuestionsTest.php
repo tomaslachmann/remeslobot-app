@@ -11,7 +11,7 @@ use Tests\Support\PriceList;
 /*
  * Otázky k řečené ceně nad hotovým blokem položky ceníku (#1162, návrh §3.4,
  * `ItemSentence::blockQuestions`): kdy se „Kterou cenu?“ zeptá a kdy ne. Řádek s nejasnou položkou
- * čeká na svou otázku, položka mimo potvrzený ceník ani zvolená cena se neporovnává. Slot, na který
+ * nebo jednotkou čeká na svou otázku, položka mimo potvrzený ceník ani zvolená cena se neporovnává. Slot, na který
  * se už ptá nejasnost, druhou otázku nedostane ve `FinalQuestions` (#1147). Ceník je skutečný,
  * čte se ve firmě z kontextu.
  */
@@ -49,6 +49,7 @@ it('kdy se na řečenou cenu neptá', function (Closure $row, array $unclear) {
     expect(saidPriceQuestions($this, ['r1' => $row($this)], $unclear))->toBe([]);
 })->with([
     'položka je nejasná' => [fn (object $test) => ['item' => P::listed($test->confirmed), 'price' => P::price(38000)], ['rows[r1].item']],
+    'jednotka je nejasná' => [fn (object $test) => ['item' => P::listed($test->confirmed), 'unit' => P::unit('square_metre'), 'price' => P::price(38000)], ['rows[r1].unit']],
     'položka mimo potvrzený ceník' => [fn (object $test) => ['item' => P::listed($test->unconfirmed), 'price' => P::price(4500)], []],
     'cena zvolená jednorázově' => [fn (object $test) => ['item' => P::listed($test->confirmed), 'price' => ['origin' => 'said'] + P::price(38000)], []],
     'cena za řádek' => [fn (object $test) => ['item' => P::listed($test->confirmed), 'price' => P::price(38000, 'per_line')], []],

@@ -31,27 +31,6 @@ it('položka z ceníku se počítá cenou ceníku, ne řečenou', function () {
         ->and($preview->complete())->toBeTrue();
 });
 
-it('položka z ceníku s řečenou cenou zvolenou jednorázově se počítá řečenou cenou, změna ceníku do schválení cenou ceníku (#1162)', function (string $origin, int $total) {
-    $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => ['origin' => $origin] + P::price(38000)]]);
-
-    expect($preview->totals->total)->toBe($total)
-        ->and($preview->complete())->toBeTrue();
-})->with([
-    'jednorázově' => ['said', 760000],
-    'cena ceníku' => ['price_list', 700000],
-    'změnit ceník' => ['price_list_change', 700000],
-]);
-
-it('jednorázová řečená cena, která není cena za jednotku v mezi ceny, částku nedá', function (array $price) {
-    $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => ['origin' => 'said'] + $price]]);
-
-    expect($preview->unknownRows)->toBe(['r1'])->and($preview->totals->total)->toBe(0);
-})->with([
-    'záporná' => [P::price(-100)],
-    'za řádek' => [P::price(38000, 'per_line')],
-    'nad mezí ceny' => [P::price(PriceListItem::MAX_PRICE + 1)],
-]);
-
 it('položka z ceníku bez řečené jednotky se počítá v jednotce položky', function () {
     expect(previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(2.5)]])->totals->total)->toBe(87500);
 });

@@ -8,7 +8,7 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
-/** Diktát položky ceníku s fake modelem: řádky, ceny a vstup návrhu „Změň ceník“. */
+/** Diktát položky ceníku s fake modelem: řádky, volba u otázky a vstup návrhu „Změň ceník“; hodnoty řádků dává {@see PreviewBlocks}. */
 final class ItemDictations
 {
     /**
@@ -26,18 +26,6 @@ final class ItemDictations
         DictationApi::window($test, $token, $company, $id, 2, ['vinyl', 'za tři sta osmdesát za metr'])->assertJsonPath('outcome', 'processed');
 
         return DictationApi::finish($test, $token, $company, $id)->assertOk();
-    }
-
-    /** @return array{kind: string, amount: int, relation: string} */
-    public static function price(int $amount, string $relation = 'per_unit'): array
-    {
-        return ['kind' => 'price', 'amount' => $amount, 'relation' => $relation];
-    }
-
-    /** @return array{kind: string, item_id: string, said_name: string} */
-    public static function said(string $itemId, string $said): array
-    {
-        return ['kind' => 'item', 'item_id' => $itemId, 'said_name' => $said];
     }
 
     /**

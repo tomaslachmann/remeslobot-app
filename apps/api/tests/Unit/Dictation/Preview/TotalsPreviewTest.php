@@ -146,6 +146,12 @@ it('výsledek je označený jako náhled, s úplností a row_id u každé část
     ]);
 });
 
+it('výstup nese základ ceny firmy', function (string $basis) {
+    $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20)]], P::prices([P::item()], priceBasis: $basis));
+
+    expect($preview->toArray()['price_basis'])->toBe($basis);
+})->with(['net', 'gross']);
+
 it('blok bez řádků dá prázdný úplný náhled', function (?string $kind) {
     $preview = previewOf([], kind: $kind);
 

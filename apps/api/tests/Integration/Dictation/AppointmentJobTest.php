@@ -84,21 +84,24 @@ it('jediná otevřená zakázka člověka se doplní bez otázky; uzavřená se 
         ->and($finished->json('questions'))->toBe([]);
 });
 
-it('víc otevřených zakázek je otázka s možnostmi od nejstarší; odpověď zakázku doplní', function () {
+it('víc otevřených zakázek je otázka s možnostmi od nejstarší a novou zakázkou na konci; odpověď slot doplní', function (?int $chosen) {
     $first = Jobs::create($this->companyModel, $this->novak, 'Koupelna Novák');
     $second = Jobs::create($this->companyModel, $this->novak, 'Kuchyň Novák');
+    $options = [jobValue($first, 'Koupelna Novák'), jobValue($second, 'Kuchyň Novák'), ['kind' => 'new_job']];
 
     $finished = jobAppointment($this, jobWho($this->novak));
 
     expect($finished->json('questions'))->toEqual([[
-        'slots' => ['job'], 'question' => JobFill::QUESTION, 'options' => [jobValue($first, 'Koupelna Novák'), jobValue($second, 'Kuchyň Novák')], 'correction' => null,
+        'slots' => ['job'], 'question' => JobFill::QUESTION, 'options' => $options, 'correction' => null,
     ]]);
 
-    $answered = DictationApi::answer($this, $this->token, $this->company, (string) $finished->json('id'), $finished->json('questions.0'), 'job', jobValue($second, 'Kuchyň Novák'))->assertOk();
+    $answer = $options[$chosen ?? 2];
+    $answered = DictationApi::answer($this, $this->token, $this->company, (string) $finished->json('id'), $finished->json('questions.0'), 'job', $answer)->assertOk();
 
-    expect(jobSlot($answered))->toMatchArray(['state' => 'locked', 'value' => jobValue($second, 'Kuchyň Novák')])
-        ->and($answered->json('questions'))->toBe([]);
-});
+    expect(jobSlot($answered))->toMatchArray(['state' => 'locked', 'value' => $answer])
+        ->and($answered->json('questions'))->toBe([])
+        ->and(Jobs::count($this->companyModel))->toBe(2);
+})->with(['druhá zakázka' => 1, 'nová zakázka' => null]);
 
 it('bez otevřené zakázky, i u nového člověka, nese blok značku nové zakázky a nic se nezaloží', function (bool $known) {
     $finished = jobAppointment($this, $known ? jobWho($this->novak) : DictationCorrections::NOVAK);

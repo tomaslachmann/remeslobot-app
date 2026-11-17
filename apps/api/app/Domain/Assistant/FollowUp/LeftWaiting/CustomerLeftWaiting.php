@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\FollowUp\LeftWaiting;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Events\Consumer;
@@ -33,8 +34,9 @@ use Illuminate\Support\Facades\Log;
  * řekne řemeslníkovi ({@see UnsentWillReply}). Zákazník, který v tahu karty dostal šablonu předání, ji
  * nedostane ({@see self::handedOver()}).
  *
- * TODO(#1146): myšlení Hlídače z podnětu nad `proposal.settled` ({@see ProposalSettled}) zatím neví, že
- * zákazník šablonu dostal, a může mu po zamítnuté kartě napsat znovu; ukáže mu to složka (vrstva 5).
+ * Myšlení Hlídače z podnětu nad `proposal.settled` ({@see ProposalSettled}) šablonu vidí: složka subjektu
+ * (vrstva 5, {@see Dossier}) ukáže odeslanou zprávu i to, že ji zahájila Bára, takže zákazníkovi po
+ * zamítnuté kartě nepíše znovu, jako by nic nedostal.
  *
  * TODO(#1047): karta z hovoru (`phone`) šablonu nepošle, tah hovoru za zákazníka nemluví ({@see CustomerFollowUp::fromCustomerTurn()}).
  *

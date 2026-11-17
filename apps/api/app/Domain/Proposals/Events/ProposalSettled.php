@@ -29,7 +29,7 @@ final class ProposalSettled implements Cueing
     /**
      * Výsledky, nad kterými se parťák zamyslí.
      *
-     * TODO(#224): karta z tahu `tradesman` nad místností založí podnět vedle navazujícího tahu v rozhovoru (#761).
+     * TODO(#226): karta z tahu `tradesman` nad místností založí podnět vedle navazujícího tahu v rozhovoru (#761).
      */
     private const array CUES = [SettlementOutcome::Declined, SettlementOutcome::Withdrawn, SettlementOutcome::Failed];
 

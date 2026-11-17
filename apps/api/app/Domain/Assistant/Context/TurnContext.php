@@ -162,6 +162,7 @@ final readonly class TurnContext
      */
     private function subject(TurnMode $mode, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
     {
+        // TODO(#1094): myslící tah (`ThinkingMode`) tu dostane složku subjektu (`Dossier::for($turn)`).
         $briefs = array_filter([
             $this->tone->person($inputs->personId, $turn->startedAt),
             $mode instanceof ScriptedMode ? $mode->openingBrief($turn, $inputs) : null,

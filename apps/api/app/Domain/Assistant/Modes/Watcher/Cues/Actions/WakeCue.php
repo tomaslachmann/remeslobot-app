@@ -7,12 +7,18 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
+use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use Illuminate\Support\Facades\Bus;
 
-/** Zařadí zralé podněty subjektu jediným jobem, pod stejným zámkem jako zápis a převzetí. */
+/**
+ * Zařadí zralé podněty subjektu jediným jobem, pod stejným zámkem jako zápis a převzetí. Plánovač
+ * nebudí subjekt, jehož poslední tah `watcher` selhal dřív, než podněty zabral, dokud jeho řetěz může
+ * žít ({@see AssistantTurns::retrying()}, {@see RecoverAssistantTurn::chainSeconds()}, #1093).
+ */
 final readonly class WakeCue implements Action, Free
 {
     /** Hned z konzumenta se posuzuje jen právě přijatá událost. */
@@ -26,6 +32,15 @@ final readonly class WakeCue implements Action, Free
         $ready = AssistantCue::awaitingWake($cue->subject_type, $cue->subject_id, $now);
 
         if (! (clone $ready)->whereKey($cue->id)->exists()) {
+            return ['queued' => false];
+        }
+        if (! $this->immediate && app(AssistantTurns::class)->retrying($context->companyId(), $cue->subject_type, $cue->subject_id, AssistantMode::Watcher, RecoverAssistantTurn::chainSeconds())) {
+            // Plánovač nebudí podnět, který poslední tah nezabral, dokud jeho řetěz jobů může žít: ten ho
+            // zkouší po kolech se stropem, ten platí pro podnět. Značka odloží další kontrolu jako u
+            // zařazeného jobu. Po okně řetězu plánovač začne nový řetěz od kola 0; nový podnět
+            // z konzumenta (`immediate`) začne od nuly hned.
+            $ready->update(['wake_requested_at' => $now]);
+
             return ['queued' => false];
         }
 

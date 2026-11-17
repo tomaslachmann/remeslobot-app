@@ -398,8 +398,7 @@ it('tah zákazníka ani hovor nástroje nemá: brána volání odmítne a nic se
 it('Hlídač nástroje má: brána je pustí a čtou jen ve vlastní firmě', function () {
     ['scene' => $a, 'customers' => [$adam]] = RecordTools::scene();
     [$b] = RecordTools::otherCompany($a);
-    // Tah Hlídače zatím nejde spustit (TODO(#224), režim nemá zdroje vstupů): volání jde přes
-    // bránu a rovnou do nástroje za aktéra, kterého dává režim.
+    // Bez modelu: volání jde přes bránu a rovnou do nástroje za aktéra, kterého dává režim.
     $run = RecordTools::run($a, AssistantMode::Watcher);
     $turn = $run->turn;
     $call = fn (string $tool, array $input): array => RecordTools::body(RecordTools::call($run, $tool, $input)->text);

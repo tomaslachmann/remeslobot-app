@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Support\Registry\Named;
 
@@ -31,6 +32,12 @@ interface TurnStart extends Named
      * workeru mezi založením a zabráním. `false` = tah nemá nad čím pracovat a skončí bez modelu.
      */
     public function take(AssistantTurn $turn): bool;
+
+    /**
+     * Zabral tah svoje vstupy? `false` = vstupy, které po něm čekají, jsou tytéž, které nezabral
+     * (záloha před zabráním): řetěz jobů pak nezačíná od nuly ({@see RecoverAssistantTurn::next()}).
+     */
+    public function took(AssistantTurn $turn): bool;
 
     /** Čekají na subjektu vstupy, na které má začít další tah režimu `$mode`? */
     public function waiting(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): bool;

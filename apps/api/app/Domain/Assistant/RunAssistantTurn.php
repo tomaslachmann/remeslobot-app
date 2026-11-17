@@ -4,7 +4,6 @@ namespace App\Domain\Assistant;
 
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
-use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\MaxExceptions;
@@ -27,14 +26,22 @@ use Throwable;
  *   `$round` a má strop.
  *
  * Jeden job je jeden tah. Když po něm zůstaly nezodpovězené vstupy (přišly během tahu),
- * odešle job pro další tah.
+ * odešle job pro další tah ({@see RecoverAssistantTurn::next()}: tytéž nezabrané vstupy jako
+ * další kolo řetězu).
+ *
+ * Rozpracovaný tah jiného režimu, o který se stará jeho job ({@see AssistantTurns::foreignRunning()}),
+ * job nepřebírá ani nic neposílá, ať doběhne ve frontě svého režimu s jejím timeoutem a backoffem
+ * (#1093): job toho režimu už existuje a vezme ho sám, tenhle se jen vrací do fronty jako při
+ * obsazeném zámku. Tah, jehož job se déle nevrátil, převezme jako dřív, ať odpověď zákazníkovi
+ * nezávisí na workeru Hlídače.
  */
 #[MaxExceptions(3)]
 final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
 {
     use Queueable;
+    use RetriesAfterDelay;
 
-    /** Jak dlouho od odeslání smí job čekat a opakovat se. */
+    /** Jak dlouho od chvíle, kdy job začne platit ({@see RetriesAfterDelay}), smí čekat a opakovat se. */
     public const int RETRY_MINUTES = 10;
 
     public function __construct(
@@ -58,15 +65,15 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
         return [new SubjectLock($this->companyId, $this->subjectType, $this->subjectId)];
     }
 
-    public function retryUntil(): DateTimeInterface
-    {
-        return now()->addMinutes(self::RETRY_MINUTES);
-    }
-
     public function handle(AssistantTurns $turns): void
     {
+        if ($turns->foreignRunning($this->companyId, $this->subjectType, $this->subjectId, $this->mode) !== null) {
+            $this->release(SubjectLock::WAIT);
+
+            return;
+        }
         if ($turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode)) {
-            dispatch(new self($this->companyId, $this->subjectType, $this->subjectId, $this->mode));
+            (new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, round: $this->round, untilInputId: $this->untilInputId))->next();
         }
     }
 

@@ -49,6 +49,12 @@ final readonly class MessageStart implements TurnStart
         return true;
     }
 
+    /** Vstupy ze zpráv má tah od založení. */
+    public function took(AssistantTurn $turn): bool
+    {
+        return true;
+    }
+
     public function waiting(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): bool
     {
         return ! $this->unanswered($companyId, $subject, $subjectId, $mode)[1]->isEmpty();

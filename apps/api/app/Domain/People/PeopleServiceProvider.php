@@ -7,6 +7,7 @@ use App\Domain\People\Events\PersonCreated;
 use App\Domain\People\Events\PersonIdentifierAdded;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonNameFormsRecorded;
+use App\Domain\People\Events\PersonReplyModeChanged;
 use App\Domain\People\Events\PersonRoleAdded;
 use App\Domain\People\Events\PersonUnverifiedContactRecorded;
 use App\Domain\People\Identifiers\Email\EmailType;
@@ -30,7 +31,7 @@ final class PeopleServiceProvider extends ServiceProvider
 
         IdentifierTypes::bind($this->app, self::IDENTIFIER_TYPES);
 
-        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonNamedTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 }

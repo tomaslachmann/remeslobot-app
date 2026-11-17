@@ -2938,6 +2938,89 @@
                 }
             }
         },
+        "/companies/{company}/rooms/{room}/reply-mode": {
+            "put": {
+                "operationId": "companies.rooms.reply-mode.update",
+                "description": "P\u0159epnout ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nV re\u017eimu `silent` par\u0165\u00e1k z\u00e1kazn\u00edkovi s\u00e1m nic neodpov\u00ed: z\u00e1kazn\u00edk dostane jen \u0161ablonu p\u0159ed\u00e1n\u00ed\na odpov\u011b\u010f par\u0165\u00e1ka jde \u0159emesln\u00edkovi jako karta ke schv\u00e1len\u00ed (invariant n\u00e1vrhu \u00a71.3). Re\u017eim pat\u0159\u00ed\n\u010dlov\u011bku, plat\u00ed tedy i v m\u00edstnosti, kam se mu p\u00ed\u0161e po p\u0159i\u0159azen\u00ed. Odpov\u011b\u010f je m\u00edstnost ve tvaru\nhlavi\u010dky (jako \u010dten\u00ed m\u00edstnosti) s nov\u00fdm `reply_mode`; stejn\u00fd re\u017eim znovu nic nem\u011bn\u00ed. M\u00edstnost\nbez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) re\u017eim nem\u00e1: odm\u00edtnut\u00ed `room_without_person`. Opakovan\u00fd po\u017eadavek se\nstejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed m\u00edstnost v aktu\u00e1ln\u00edm stavu.",
+                "summary": "Mluv\u00edm jen j\u00e1: \u0159emesln\u00edk zapne (`silent`) nebo vypne (`normal`) re\u017eim \u010dlov\u011bka m\u00edstnosti",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomReplyModeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`RoomResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/rooms/{room}/assignment/people": {
             "get": {
                 "operationId": "companies.rooms.assignment.people",
@@ -7172,6 +7255,15 @@
                 ],
                 "title": "Rejection"
             },
+            "ReplyMode": {
+                "type": "string",
+                "description": "Jak par\u0165\u00e1k jedn\u00e1 s \u010dlov\u011bkem (`persons.reply_mode`): b\u011b\u017en\u011b, nebo \u201emluv\u00edm jen j\u00e1\u201c (`silent`, #43): z\u00e1kazn\u00edk dostane jen \u0161ablonu p\u0159ed\u00e1n\u00ed a odpov\u011b\u010f jde \u0159emesln\u00edkovi jako n\u00e1vrh (n\u00e1vrh \u00a71.3). Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `persons_reply_mode_check`. P\u0159ep\u00edn\u00e1 ho \u0159emesln\u00edk v m\u00edstnosti ({@see SetReplyMode}, #182); #36 jen hl\u00edd\u00e1, co v re\u017eimu sm\u00ed ven. Moje rozhodnut\u00ed (implementace, #36): re\u017eim je u \u010dlov\u011bka, ne u m\u00edstnosti, a jmenuje se `ReplyMode`, aby se nepletl s re\u017eimem tahu (`Assistant\\AssistantMode`).\n",
+                "enum": [
+                    "normal",
+                    "silent"
+                ],
+                "title": "ReplyMode"
+            },
             "RoomAssignmentRequest": {
                 "type": "object",
                 "properties": {
@@ -7365,6 +7457,19 @@
                 ],
                 "title": "RoomPersonRequest"
             },
+            "RoomReplyModeRequest": {
+                "type": "object",
+                "description": "Re\u017eim \u010dlov\u011bka m\u00edstnosti, kter\u00fd \u0159emesln\u00edk zapnul: `normal`, nebo `silent` (\u201emluv\u00edm jen j\u00e1\u201c, #182).",
+                "properties": {
+                    "reply_mode": {
+                        "$ref": "#/components/schemas/ReplyMode"
+                    }
+                },
+                "required": [
+                    "reply_mode"
+                ],
+                "title": "RoomReplyModeRequest"
+            },
             "RoomResource": {
                 "type": "object",
                 "properties": {
@@ -7475,6 +7580,17 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "reply_mode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "normal",
+                            "silent",
+                            null
+                        ]
                     }
                 },
                 "required": [
@@ -7482,7 +7598,8 @@
                     "person",
                     "jobs",
                     "channels",
-                    "reply_channel"
+                    "reply_channel",
+                    "reply_mode"
                 ],
                 "title": "RoomResource"
             },

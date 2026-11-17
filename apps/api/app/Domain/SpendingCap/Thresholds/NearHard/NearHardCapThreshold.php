@@ -2,6 +2,7 @@
 
 namespace App\Domain\SpendingCap\Thresholds\NearHard;
 
+use App\Domain\Assistant\Skips\ReducedMode\ReducedModeSkip;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\SpendingCap\Thresholds\Hard\HardCapThreshold;
 use App\Domain\SpendingCap\Thresholds\SpendThreshold;
@@ -9,7 +10,8 @@ use App\Support\Time\LocalDate;
 
 /**
  * 80 % tvrdého stropu útraty (návrh §1.6: „firmě v rozhovoru jednou větou při 80 %“): systém nic
- * nepřepíná, firmě jen oznámí, co ji čeká na tvrdém stropu ({@see HardCapThreshold}).
+ * nepřepíná, firmě jen oznámí, co ji čeká na tvrdém stropu ({@see HardCapThreshold}): tah zákazníka jen
+ * s potvrzením příjmu a předáním řemeslníkovi ({@see ReducedModeSkip}, #1121).
  */
 final readonly class NearHardCapThreshold implements SpendThreshold
 {

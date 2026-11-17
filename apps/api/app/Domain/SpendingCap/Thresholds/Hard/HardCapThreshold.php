@@ -5,6 +5,8 @@ namespace App\Domain\SpendingCap\Thresholds\Hard;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Spending\SpendCapAlarms;
+use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
+use App\Domain\Assistant\Skips\ReducedMode\ReducedModeSkip;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -42,12 +44,10 @@ final readonly class HardCapThreshold implements SpendThreshold
     public function reached(string $companyId, LocalDate $month, int $hellers): void
     {
         // Firma už v úsporném režimu (z jakéhokoli důvodu): bez přepnutí, ať každé další volání modelu
-        // nezapíše prázdný příkaz. Jiný důvod než tvrdý strop provozovatel uvidí v alarmu (jednou za měsíc).
+        // nezapíše prázdný příkaz. Alarm s jejím důvodem jde provozovateli nejvýš jednou za měsíc.
         $current = CompanyContext::run($companyId, fn () => Company::current()->mode_reason);
         if ($current !== null) {
-            if ($current !== HardCapReason::NAME) {
-                SpendCapAlarms::hardCapReached($companyId, (string) $month, $hellers, $current);
-            }
+            SpendCapAlarms::hardCapReached($companyId, (string) $month, $hellers, $current);
 
             return;
         }
@@ -60,6 +60,10 @@ final readonly class HardCapThreshold implements SpendThreshold
         SpendCapAlarms::hardCapReached($companyId, (string) $month, $hellers, is_string($reason) ? $reason : null);
     }
 
+    /**
+     * Věta slibuje, co od tvrdého stropu dělá tah zákazníka ({@see ReducedModeSkip}, #1121): zákazník dostane
+     * jednou za den potvrzení příjmu ({@see ReceiptConfirmationTemplate}) a řemeslník předání jeho zprávy.
+     */
     public function notice(AssistantPersona $persona): string
     {
         $you = $persona->tradesmanAddress->pick('ti', 'vám');

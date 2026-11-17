@@ -4,13 +4,14 @@ namespace App\Domain\Dictation;
 
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\Slot;
+use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Dictation\Questions\FinalQuestions;
 use App\Domain\Dictation\Windows\WindowOutcome;
 
 /**
  * Stav diktátu pro telefon (přes gateway, #108): blok se sloty druhu věty, jestli model další
- * okno zpracuje živě, poslední přijaté `seq`, co se stalo s oknem, po domluvení otázky a návrhy
- * ke schválení z hotového bloku.
+ * okno zpracuje živě, poslední přijaté `seq`, co se stalo s oknem, po domluvení otázky, návrhy
+ * ke schválení z hotového bloku a náhled částek bloku (návrh §3.3).
  */
 final readonly class DictationView
 {
@@ -19,6 +20,7 @@ final readonly class DictationView
      * @param  list<string>  $rows  `row_id` řádků bloku
      * @param  list<array<string, mixed>>  $questions  otázky po domluvení; prázdné, dokud diktát běží
      * @param  list<string>  $proposalIds  návrhy ke schválení z hotového bloku; prázdné, dokud nevznikly nebo když je blok nemá
+     * @param  TotalsPreview|null  $totalsPreview  náhled částek; `null` u druhu věty bez řádků nebo když ho nejde spočítat
      */
     public function __construct(
         public string $id,
@@ -31,6 +33,7 @@ final readonly class DictationView
         public ?WindowOutcome $outcome,
         public array $questions,
         public array $proposalIds = [],
+        public ?TotalsPreview $totalsPreview = null,
     ) {}
 
     /**
@@ -38,7 +41,7 @@ final readonly class DictationView
      *
      * @param  list<string>  $proposalIds
      */
-    public static function of(Dictation $dictation, SentenceKinds $kinds, bool $live, ?WindowOutcome $outcome = null, array $proposalIds = []): self
+    public static function of(Dictation $dictation, SentenceKinds $kinds, bool $live, ?WindowOutcome $outcome = null, array $proposalIds = [], ?TotalsPreview $totalsPreview = null): self
     {
         $block = $dictation->block();
         $kind = $block->sentenceKind;
@@ -54,6 +57,7 @@ final readonly class DictationView
             $outcome,
             array_map(self::question(...), $dictation->questions ?? []),
             $proposalIds,
+            $totalsPreview,
         );
     }
 

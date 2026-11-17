@@ -27,6 +27,8 @@ use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Company\Actions\SwitchReducedMode;
+use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\ProposalStatus;
@@ -455,4 +457,19 @@ it('po stropu tahů zákazníka navazující tah s odpovědí řemeslníka model
         ->and($model->prompts())->not->toBe([])
         ->and(Turns::handoffs($company)[0]['payload']['reason'])->toBe('daily_turn_cap')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník si to projde a ozve se vám.']);
+});
+
+// Úsporný režim (#1121, review #1132 S2): navazující tah se slovy řemeslníka spustil řemeslník, pojistka ho pustí
+// s modelem jako denní strop a jeho slova k zákazníkovi dojdou.
+it('v úsporném režimu navazující tah se slovy řemeslníka model zavolá a odpověď zákazníkovi odejde', function () {
+    $company = $this->scene->company;
+    $room = FollowUpTurns::room($company);
+    FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room), FollowUpTurns::PLAIN);
+    CompanyActions::run($company, SwitchReducedMode::enter(HardCapReason::NAME));
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník si to projde a ozve se vám.'), ReplyTurns::checkPasses()]);
+
+    expect($model->prompts())->not->toBe([])
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník si to projde a ozve se vám.'])
+        ->and(Turns::handoffs($company))->toHaveCount(1);
 });

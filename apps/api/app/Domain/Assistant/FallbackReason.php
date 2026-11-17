@@ -32,4 +32,11 @@ enum FallbackReason: string
     case DailyTurnCap = 'daily_turn_cap';
     /** Další tah zákazníka nad denním stropem téhož dne (#235): bez modelu a bez zprávy zákazníkovi. */
     case OverDailyTurnCap = 'over_daily_turn_cap';
+    /**
+     * Firma je v úsporném režimu nebo nad tvrdým stropem útraty (#1121, CONTEXT: Úsporný režim): první tah zákazníka
+     * dne bez modelu, zákazník dostane potvrzení příjmu a řemeslník předání.
+     */
+    case ReducedMode = 'reduced_mode';
+    /** Další tah zákazníka téhož dne v úsporném režimu (#1121): bez modelu a bez zprávy zákazníkovi, řemeslník předání. */
+    case OverReducedMode = 'over_reduced_mode';
 }

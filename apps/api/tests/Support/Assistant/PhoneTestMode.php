@@ -8,6 +8,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\ScriptedMode;
@@ -168,9 +169,9 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->answered($turn);
     }
 
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void
     {
-        $this->customer->fallBack($turn, $inputs);
+        $this->customer->fallBack($turn, $inputs, $fallback);
     }
 
     public function afterFallback(AssistantTurn $turn): void {}

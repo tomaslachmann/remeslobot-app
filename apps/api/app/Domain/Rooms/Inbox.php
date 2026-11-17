@@ -97,9 +97,12 @@ final readonly class Inbox
      * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá. Volání modelu je
      * mimo transakci za firmu.
      *
-     * TODO(#16): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
+     * TODO(#241): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
      * má běžet až v jobu před tahem (zpráva uložená jako čekající na karanténu), jinak model může přetáhnout
      * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka.
+     *
+     * TODO(#196): karanténa volá model i v úsporném režimu a nad tvrdým stropem útraty, kde tah zákazníka model
+     * už nevolá (#1121, `ReducedModeSkip`); u spamu nebo smyčky s botem je to útrata bez stropu.
      *
      * @throws MessageRejected neznámý kanál (kontrola ho odmítla už dřív)
      */

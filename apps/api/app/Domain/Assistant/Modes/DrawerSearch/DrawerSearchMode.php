@@ -14,6 +14,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -243,7 +244,7 @@ final readonly class DrawerSearchMode implements TurnMode
         return true;
     }
 
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
 
     /**
      * Tah skončil zálohou: řemeslník v Šuplíku dostane větu, ať to zkusí jinak. Hledání, které už

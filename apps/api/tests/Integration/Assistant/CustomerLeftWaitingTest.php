@@ -220,7 +220,7 @@ it('mluvím jen já: zákazník ke kartě dostal šablonu předání, po zamítn
     'neprovedeno' => ['approve', true, SettlementOutcome::Failed],
 ]);
 
-it('šablona předání v tahu karty se stáhla nebo nedošla: nepočítá se, hranice šablonu nepustí a řemeslník se to dozví', function (OutboundStatus $status) {
+it('šablona předání v tahu karty se stáhla, nedošla nebo ji řemeslník vrátil: nepočítá se, hranice šablonu nepustí a řemeslník se to dozví', function (OutboundStatus $status) {
     $card = waitingCustomerCard($this, ['text' => 'Vinyl stojí 400 Kč za metr.']);
     Outbound::silent($this->company, (string) Outbound::roomPerson($this->company, $this->room));
     $handoff = Outbound::send($this->company, $this->room, new HandoffTemplate, InitiatedBy::Reply, waitingInput($this), TurnKey::pending(Proposals::load($this->company, $card)->idempotency_key));
@@ -230,7 +230,7 @@ it('šablona předání v tahu karty se stáhla nebo nedošla: nepočítá se, h
 
     expect(willReplies($this->company))->toBe([])
         ->and(CardAnswers::notices($this->company))->toBe(['Zákazník se ode mě nedozví, že se ozveš ty: zprávu teď poslat nešlo. Napiš nebo zavolej, ať to ví.']);
-})->with([OutboundStatus::Withdrawn, OutboundStatus::Failed]);
+})->with(OutboundStatus::dropped());
 
 it('šablona předání z jiného tahu téže místnosti šablonu „ozve se“ nepotlačí', function () {
     $card = waitingCustomerCard($this, ['text' => 'Vinyl stojí 400 Kč za metr.']);

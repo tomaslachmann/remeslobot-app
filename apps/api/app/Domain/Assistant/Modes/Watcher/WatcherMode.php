@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -157,7 +158,7 @@ final readonly class WatcherMode implements ThinkingMode
         return false;
     }
 
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
 
     public function afterFallback(AssistantTurn $turn): void {}
 }

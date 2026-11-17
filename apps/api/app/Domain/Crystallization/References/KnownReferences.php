@@ -3,22 +3,23 @@
 namespace App\Domain\Crystallization\References;
 
 /**
- * Id z kontextu firmy, které okno diktátu poslalo modelu (lidé, položky ceníku). Hodnota smí
- * odkazovat jen na ně ({@see ReferenceCheck}); model id opisuje, takže se porovnávají přesně.
+ * Id z kontextu firmy, která okno diktátu poslalo modelu, rozdělená podle druhu (lidé, položky
+ * ceníku). Hodnota smí odkazovat jen na id svého druhu ({@see ReferenceCheck}); model id opisuje,
+ * takže se porovnávají přesně.
  */
 final readonly class KnownReferences
 {
-    /** @var array<string, true> */
+    /** @var array<string, array<string, true>> */
     private array $ids;
 
-    /** @param  list<string>  $ids */
+    /** @param  array<string, list<string>>  $ids  id z kontextu podle druhu odkazu */
     public function __construct(array $ids)
     {
-        $this->ids = array_fill_keys($ids, true);
+        $this->ids = array_map(fn (array $pool) => array_fill_keys($pool, true), $ids);
     }
 
-    public function has(string $id): bool
+    public function has(Reference $reference): bool
     {
-        return isset($this->ids[$id]);
+        return isset($this->ids[$reference->pool][$reference->id]);
     }
 }

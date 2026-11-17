@@ -176,30 +176,65 @@ it('tah, který jednal a došel na strop volání: zapíše acted s návrhem bez
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('stay_silent, které nejde zapsat (subjekt zmizel během tahu): pokusy mají strop, pak záloha bez rozhodnutí (subjekt není); zákazník nic, bez předání', function () {
+/** Zakázka Petra Svobody s podnětem; vrátí firmu a zakázku. */
+function vanishingJob(): array
+{
     $a = Companies::create('Hájek podlahy');
     $job = Jobs::create($a, People::create($a, 'Petr Svoboda', '+420602333444'), 'Koupelna Svoboda');
     CompanyActions::run($a, new RecordCue('job', $job, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
-    $model = FakeModel::swap([
-        function () use ($job) {
-            // Zakázka v aplikaci smazat nejde (domain_events jsou jen k zápisu); test ji odstraní bez kontroly cizích klíčů.
-            DB::connection(Connections::OWNER)->transaction(function ($owner) use ($job) {
-                $owner->statement('set local session_replication_role = replica');
-                $owner->table('jobs')->where('id', $job)->delete();
-            });
 
-            return ReplyTurns::silent();
-        },
-        ReplyTurns::silent(),
-        ReplyTurns::silent(),
-        ReplyTurns::silent(),
-    ]);
+    return [$a, $job];
+}
+
+/** Odpověď modelu `stay_silent`, před kterou zakázka zmizí: zápis rozhodnutí pak odmítne `subject_not_found`. */
+function silentAfterJobVanishes(string $job): Closure
+{
+    return function () use ($job) {
+        // Zakázka v aplikaci smazat nejde (domain_events jsou jen k zápisu); test ji odstraní bez kontroly cizích klíčů.
+        DB::connection(Connections::OWNER)->transaction(function ($owner) use ($job) {
+            $owner->statement('set local session_replication_role = replica');
+            $owner->table('jobs')->where('id', $job)->delete();
+        });
+
+        return ReplyTurns::silent();
+    };
+}
+
+it('stay_silent, které nejde zapsat (subjekt zmizel během tahu): pokusy mají strop, pak záloha bez rozhodnutí (subjekt není); zákazník nic, bez předání', function () {
+    [$a, $job] = vanishingJob();
+    $model = FakeModel::swap([silentAfterJobVanishes($job), ReplyTurns::silent(), ReplyTurns::silent(), ReplyTurns::silent()]);
 
     app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(StaySilentTool::MAX_FAILED_CALLS)
-        ->and($model->remaining())->toBe(4 - StaySilentTool::MAX_FAILED_CALLS)
+    expect($model->prompts())->toHaveCount(2)
+        ->and($model->remaining())->toBe(2)
+        ->and([$turn->state, $turn->error])->toBe(['done', null])
+        ->and(oneDecisionOf($a))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('obnova po pádu za neúspěšným stay_silent: přehrané podání pokus znovu nezapočte, Bára dostane ještě jeden', function () {
+    [$a, $job] = vanishingJob();
+    FakeModel::swap([
+        silentAfterJobVanishes($job),
+        function () {
+            // Tah spadne při uložení další odpovědi, po zapsaném neúspěchu prvního podání.
+            Turns::breakInserts('assistant_turn_steps', 'model_reply');
+
+            return ReplyTurns::silent();
+        },
+    ]);
+
+    expect(fn () => app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher))->toThrow(TurnFailed::class);
+
+    Turns::repairInserts();
+    $model = FakeModel::swap([ReplyTurns::silent(), ReplyTurns::silent()]);
+    app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toHaveCount(1)
         ->and([$turn->state, $turn->error])->toBe(['done', null])
         ->and(oneDecisionOf($a))->toBe([])
         ->and(Turns::handoffs($a))->toBe([])

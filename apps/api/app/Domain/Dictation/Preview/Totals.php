@@ -148,7 +148,7 @@ final readonly class Totals
      * Položka z ceníku cenou ceníku. Jiná řečená jednotka je jiná položka
      * ({@see PriceListItem::matchesUnit()}), proto se taková částka nezná.
      *
-     * TODO(#1149): odpověď na otázku „ceník 350, řekl jsi 380“ platí jednorázově (návrh §3.4,
+     * TODO(#1162): odpověď na otázku „ceník 350, řekl jsi 380“ platí jednorázově (návrh §3.4,
      *   `origin: said`); náhled pak pro ten řádek vezme řečenou cenu místo ceny ceníku.
      *
      * @param  array<string, mixed>  $row

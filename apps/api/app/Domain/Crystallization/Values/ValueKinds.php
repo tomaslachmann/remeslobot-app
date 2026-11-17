@@ -4,6 +4,7 @@ namespace App\Domain\Crystallization\Values;
 
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Crystallization\Output\OutputFields;
+use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Schemas\JsonShapes;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Support\Registry\NamedRegistry;
@@ -64,8 +65,8 @@ final class ValueKinds extends NamedRegistry
         return $this->get(OutputFields::string($data, 'kind'))->value($data);
     }
 
-    /** Id z kontextu firmy, na které hodnota slotu odkazuje; `null` = neodkazuje. */
-    public function reference(SlotValue $value): ?string
+    /** Odkaz na id z kontextu firmy, na který hodnota slotu odkazuje; `null` = neodkazuje. */
+    public function reference(SlotValue $value): ?Reference
     {
         return $this->get(OutputFields::string($value->data, 'kind'))->reference($value->data);
     }

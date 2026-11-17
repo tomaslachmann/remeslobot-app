@@ -3,6 +3,7 @@
 namespace App\Domain\Crystallization\Values;
 
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Support\Registry\Named;
 
@@ -42,12 +43,12 @@ interface ValueKind extends Named
     public function fitsEverySlot(): bool;
 
     /**
-     * Id z kontextu firmy, na které hodnota odkazuje (člověk, položka ceníku); `null`, když
+     * Odkaz na id z kontextu firmy (člověk, položka ceníku) s druhem, do kterého patří; `null`, když
      * hodnota na kontext neodkazuje. Okno diktátu podle něj zahodí odkaz, který modelu neposlalo.
      *
      * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
      */
-    public function reference(array $data): ?string;
+    public function reference(array $data): ?Reference;
 
     /**
      * Jak řemeslník řekl to, čím hodnota pojmenuje řádek bloku (položka); `null`, když řádek

@@ -4,6 +4,7 @@ namespace App\Domain\Quarantine;
 
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 
 /**
  * Co karanténa vzala ze zprávy od cizího odesílatele (CONTEXT: Karanténa, #105): záměr, data,
@@ -11,8 +12,10 @@ use App\Domain\Ai\StopReason;
  * to, co model vrátil, bez kontaktů, kterými by šlo někomu psát ({@see Quarantine}).
  *
  * Nepřečtená zpráva ({@see self::failed()}) je karanténa, která selhala (výpadek modelu,
- * odpověď mimo schéma). Tah dostane text zprávy vždy a vedle něj tento příznak, aby odpověděl
- * opatrně (rozhodnutí zakladatele 15. 11. 2026, #105: „S textem a varováním“).
+ * odpověď mimo schéma), nebo karanténa vynechaná v úsporném režimu a nad tvrdým stropem útraty
+ * ({@see ReducedModeInEffect}, #1136). Tah dostane text zprávy vždy
+ * a vedle něj tento příznak, aby odpověděl opatrně (rozhodnutí zakladatele 15. 11. 2026, #105:
+ * „S textem a varováním“).
  *
  * @phpstan-type Stored array{status: string, intent?: string, dates?: list<string>, amounts?: list<string>, addresses?: list<string>, request_summary?: string, injection_suspected?: bool}
  */
@@ -58,7 +61,10 @@ final readonly class Extraction
         return new self(true, injectionSuspected: true);
     }
 
-    /** Karanténa selhala: zpráva zůstane v místnosti a tah ji dostane s příznakem `failed`. */
+    /**
+     * Karanténa selhala, nebo ji úsporný režim vynechal (#1136): zpráva zůstane v místnosti a tah ji dostane
+     * s příznakem `failed`.
+     */
     public static function failed(): self
     {
         return new self(false);

@@ -12,6 +12,8 @@ use App\Domain\SpendingCap\Degradations\Degradation;
 use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Domain\SpendingCap\Degradations\LiveDictation\LiveDictationDegradation;
 use App\Domain\SpendingCap\Degradations\MemoryConsolidation\MemoryConsolidationDegradation;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -33,6 +35,26 @@ use Tests\Support\Proposals;
  */
 
 uses(CleanDatabase::class);
+
+/**
+ * Dotazy SQL na tabulku `$table`, které proběhly během `$run`.
+ *
+ * @return list<string>
+ */
+function softCapQueriesOn(string $table, Closure $run): array
+{
+    $queries = [];
+    $listening = true;
+    DB::listen(function (QueryExecuted $query) use (&$queries, &$listening, $table): void {
+        if ($listening && str_contains($query->sql, $table)) {
+            $queries[] = $query->sql;
+        }
+    });
+    $run();
+    $listening = false;
+
+    return $queries;
+}
 
 it('registr: každá degradace jede jen pod měkkým stropem', function () {
     $degradations = app(Degradations::class);
@@ -79,6 +101,17 @@ describe('diktát', function () {
         expect($model->prompts())->toHaveCount(1);
     });
 
+    it('po vyčerpání levných mezí strop útraty vůbec nečte', function () {
+        $this->travelTo('2026-11-09 08:00:00');
+        FakeModel::swap();
+        $id = DictationApi::started($this, $this->token, $this->companyId);
+        $this->travelTo('2026-11-09 08:03:00');
+
+        $reads = softCapQueriesOn('company_spend_days', fn () => DictationApi::window($this, $this->token, $this->companyId, $id, 1, ['zaměření'])->assertJson(['outcome' => 'not_live', 'live' => false]));
+
+        expect($reads)->toBe([]);
+    });
+
     it('diktát začatý nad stropem hlásí, že živý není', function () {
         CompanySpends::spentToday($this->company, 100);
 
@@ -108,6 +141,30 @@ describe('rozhovor řemeslníka', function () {
         CompanySpends::table()->delete();
         expect(app(ChangeSentencePreparation::class)->prepare($this->company->id, $this->userId, 1))->toBe('Od rána: zítra v 9:00 máš Novákovou.')
             ->and(ChangeSentences::prompts($model))->toHaveCount(1);
+    });
+
+    it('věta o změnách připravená před stropem platí i nad ním', function () {
+        $model = FakeModel::swap([ChangeSentences::reply('Od rána: zítra v 9:00 máš Novákovou.')]);
+        Conversations::assistantText($this->company, $this->userId, 'Zítra v 9:00 Nováková.');
+        expect(ChangeSentences::prepare($this->company->id, $this->userId))->toBe('Od rána: zítra v 9:00 máš Novákovou.');
+        CompanySpends::spentToday($this->company, 100);
+
+        expect(ChangeSentences::prepare($this->company->id, $this->userId))->toBe('Od rána: zítra v 9:00 máš Novákovou.')
+            ->and(ChangeSentences::prompts($model))->toHaveCount(1);
+    });
+
+    it('shrnutí nad stropem nečte záznamy a starší shrnutí platí dál', function () {
+        $model = FakeModel::swap();
+        ConversationSummaries::keep($this->company->id, $this->userId, 1, 25);
+        Conversations::assistantTexts($this->company, $this->userId, 60);
+        CompanySpends::spentToday($this->company, 100);
+
+        $reads = softCapQueriesOn('conversation_entries', fn () => ConversationSummaries::compose($this->company->id, $this->userId));
+
+        $kept = ConversationSummaries::kept($this->company->id, $this->userId);
+        expect($reads)->toBe([])
+            ->and(ConversationSummaries::prompts($model))->toBe([])
+            ->and([$kept?->from_seq, $kept?->to_seq, $kept?->text])->toBe([1, 25, 'Řešili jste dlažbu.']);
     });
 
     it('shrnutí rozhovoru nad stropem nevznikne a záznamy zůstanou; pod stropem ho model složí', function () {

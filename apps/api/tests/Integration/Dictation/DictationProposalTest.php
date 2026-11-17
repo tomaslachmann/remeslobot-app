@@ -18,6 +18,9 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Locks\SharedLocks;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -280,11 +283,27 @@ describe('položka ceníku', function () {
             ->and(dictationProposals($this->companyId))->toHaveCount(2);
     });
 
-    it('blok bez změny ceny, s jinou jednotkou nebo s volnou položkou návrh nemá', function (Closure $values) {
+    it('proposal_ids jdou v pořadí řádků bloku, i když návrh druhého řádku vznikl dřív', function () {
+        $skirting = PriceList::confirmedItem($this->company, 'Lišty', 4000);
+        $finished = itemDictation($this, [['item' => $this->item, 'price' => itemPrice(38000)], ['item' => itemSaid($skirting, 'lišty'), 'price' => itemPrice(4500)]]);
+        $id = (string) $finished->json('id');
+        $ids = $finished->json('proposal_ids');
+        DB::connection(Connections::OWNER)->table('proposals')->where('idempotency_key', "dictation:{$id}:proposal:r1")->update(['created_at' => DB::raw("created_at + interval '1 hour'")]);
+
+        DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk()->assertJsonPath('proposal_ids', $ids);
+        expect(array_map(fn (string $proposal) => Proposals::load($this->company, $proposal)->idempotency_key, $ids))
+            ->toBe(["dictation:{$id}:proposal:r1", "dictation:{$id}:proposal:r2"]);
+    });
+
+    it('blok bez změny ceny, s jinou jednotkou nebo s volnou položkou návrh nemá a nic nevaruje ani neodmítá', function (Closure $values) {
+        Log::spy();
         $finished = itemDictation($this, [$values($this->item)]);
+        $id = (string) $finished->json('id');
 
         expect($finished->json('proposal_ids'))->toBe([])
-            ->and(dictationProposals($this->companyId))->toBe([]);
+            ->and(dictationProposals($this->companyId))->toBe([])
+            ->and(CompanyContext::run($this->companyId, fn () => DB::table('action_invocations')->where('idempotency_key', 'like', "dictation:{$id}:%")->count()))->toBe(0);
+        Log::shouldNotHaveReceived('warning');
     })->with([
         'stejná cena jako v ceníku' => [fn (array $item) => ['item' => $item, 'price' => itemPrice(35000)]],
         'jiná jednotka' => [fn (array $item) => ['item' => $item, 'unit' => ['kind' => 'unit', 'value' => 'piece'], 'price' => itemPrice(38000)]],

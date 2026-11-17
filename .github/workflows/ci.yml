@@ -127,16 +127,19 @@ jobs:
           # Výběr testů Integration porovnává celé PR od společného předka.
           fetch-depth: 0
       # setup-php jinak stahuje archiv z GitHub Releases na URL s nezakódovaným „+“, která
-      # přerušovaně vrací 504, a chybovou stránku rozbalí jako archiv. Když PHP 8.5 na stroji
-      # už je, stahování přeskočí. V lokálním CI je PHP v image runneru.
+      # přerušovaně vrací 504, a chybovou stránku rozbalí jako archiv. Totéž dělá u rozšíření,
+      # která v systému chybí (17. 11. 2026 bcmath, dřív pdo_pgsql), proto se z balíčků instalují
+      # i ona a setup-php je jen zapne. Když PHP 8.5 i rozšíření na stroji už jsou, instalace
+      # se přeskočí. V lokálním CI je PHP v image runneru.
       - name: PHP 8.5 z balíčků
         run: |
-          php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          php -r 'foreach (["bcmath", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
           for attempt in 1 2 3; do
             # Image RunsOn nemá add-apt-repository.
             sudo apt-get update && sudo apt-get install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
-              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml && exit 0
+              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
+                php8.5-bcmath php8.5-intl php8.5-pgsql php8.5-zip && exit 0
             sleep 20
           done
           exit 1

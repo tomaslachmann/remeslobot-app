@@ -24,6 +24,9 @@ use App\Domain\Rooms\Outbound\Events\MessageHeld;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
+use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
+use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
 use App\Domain\Rooms\Outbound\Origins\Handoff\HandoffOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -77,6 +80,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Přeověření zahajované zprávy před odesláním ({@see Recheck}), v modulu, kterému patří. */
     public const string RECHECKS = 'rooms.rechecks';
 
+    /** Stropy odchozích zpráv ({@see OutboundLimit}). */
+    public const string LIMITS = 'rooms.outbound_limits';
+
     /** Otázky řemeslníkovi po stažení odchozí zprávy ({@see WithdrawalQuestion}). */
     public const string QUESTIONS = 'rooms.outbound_questions';
 
@@ -101,6 +107,8 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
         $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
+        $this->app->tag([InitiatedLimit::class], self::LIMITS);
+        $this->app->bind(OutboundLimits::class, fn (Application $app) => new OutboundLimits($app->tagged(self::LIMITS)));
         $this->app->tag([LimitQuestion::class, ResendQuestion::class, WeekendQuestion::class], self::QUESTIONS);
         $this->app->bind(WithdrawalQuestions::class, fn (Application $app) => new WithdrawalQuestions($app->tagged(self::QUESTIONS)));
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);

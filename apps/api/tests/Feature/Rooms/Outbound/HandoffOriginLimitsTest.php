@@ -3,7 +3,7 @@
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -104,6 +104,6 @@ it('čtyři šablony místo odpovědi za den se do stropu nepočítají a strop 
     expect($statuses)->toBe([
         ...array_fill(0, 4, "{$origin->value}:sent"),
         ...array_fill(0, 3, 'assistant:sent'),
-        'assistant:withdrawn:'.InitiatedLimit::REASON,
+        'assistant:withdrawn:'.InitiatedLimit::NAME,
     ])->and(CompanyContext::run($a->id, fn () => app(InitiatedLimit::class)->sentOn($customer['room'], '2026-11-03')))->toBe(3);
 })->with('turn template origins');

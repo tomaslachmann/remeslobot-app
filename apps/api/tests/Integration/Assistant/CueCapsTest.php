@@ -128,7 +128,7 @@ function cueUpdateGuards(Company $company): array
 |---|---|
 | 201. podnět ve firmě za den | sloučí se do večerní porady (`merged_into` = podnět `clock` večer) |
 | firma nad tvrdým stropem útraty | podněty `event`, `timer`, `revisit` `merged_into` ranní porady |
-| firma nad měkkým stropem útraty (#1137) | `event` s `due_at` = teď + 30 min, večerní porada `merged_into` ranní, ranní se vezme |
+| firma nad měkkým stropem útraty (#1137) | jen `event` s `due_at` = teď + 30 min, večerní porada `merged_into` ranní, ranní se vezme v 7:00 |
 | zakázka `lost` bez otevřených dokladů dostane událost | podnět `dropped` s důvodem `subject_closed` |
 */
 
@@ -242,11 +242,25 @@ test('měkký strop seskupí události na 30 minut; večerní porada neběží a
     $this->travelTo(Appointments::at('2026-11-09 20:00'));
     expect(capTake($this->company, 'company', $this->company->id))->toBe([]);
 
-    // Ranní poradu dávka stropu odloží o 30 minut jako každý podnět, poběží ale.
+    // Dávka stropu je jen pro podněty `event`: ranní porada běží v čase, ne v 7:30.
     $this->travelTo(Appointments::at('2026-11-10 07:00'));
-    expect(capTake($this->company, 'company', $this->company->id))->toBe([]);
-    $this->travelTo(Appointments::at('2026-11-10 07:30'));
     expect(capTake($this->company, 'company', $this->company->id))->toBe([$morning->id]);
+});
+
+test('měkký strop odkládá dávkou jen podněty `event`, budík a návrat běží hned', function () {
+    $this->cap->state = SpendingCapState::Soft;
+    $room = (string) Str::uuid7();
+    $event = capCue($this->company, 'room', $room);
+    [$timerRoom, $revisitRoom] = [(string) Str::uuid7(), (string) Str::uuid7()];
+    $timer = capCue($this->company, 'room', $timerRoom, CueKind::Timer);
+    $revisit = capCue($this->company, 'room', $revisitRoom, CueKind::Revisit);
+
+    expect($event['wake'])->toBeFalse()
+        ->and(loadCapCue($this->company, $event['cue_id'])->batched_at)->not->toBeNull()
+        ->and(cueUpdateGuards($this->company))->toBe(['soft_cap_batch'])
+        ->and(capTake($this->company, 'room', $room))->toBe([])
+        ->and(capTake($this->company, 'room', $timerRoom))->toBe([$timer['cue_id']])
+        ->and(capTake($this->company, 'room', $revisitRoom))->toBe([$revisit['cue_id']]);
 });
 
 test('pod měkkým stropem večerní porada běží v čase', function () {

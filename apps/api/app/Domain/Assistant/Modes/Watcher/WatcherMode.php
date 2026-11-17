@@ -41,6 +41,10 @@ use Closure;
  *
  * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní zákazníkovi
  * nemá. TODO(#263): porada ho zapne, až Hlídač zákazníkovi psát začne (#227).
+ *
+ * TODO(#227): nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196).
+ *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým
+ *   stropem nesmí nabídnout ani provést. Hlídá `WatcherSpendingCapTest`.
  */
 final readonly class WatcherMode implements ThinkingMode
 {

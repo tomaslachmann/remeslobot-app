@@ -7,11 +7,13 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Company\Company;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +75,8 @@ function windowAge(string $room, int $seconds): void
 
 /**
  * Další průchod plánovače (o hodinu později, po značce `wake_requested_at` z minulého průchodu) zkusí
- * podnět probudit; vrátí, jestli poslal job kola 0. Okno řetězu měří čas databáze, ten posouvá {@see windowAge()}.
+ * podnět probudit; vrátí, jestli poslal job kola 0. Probuzený i zablokovaný podnět dostane značku průchodu
+ * (`wake_requested_at` = teď), která odloží další kontrolu. Okno řetězu měří čas databáze, ten posouvá {@see windowAge()}.
  */
 function windowWakes(Company $company, string $cueId): bool
 {
@@ -81,7 +84,9 @@ function windowWakes(Company $company, string $cueId): bool
     Queue::fake([RunAssistantTurn::class]);
     $queued = CompanyActions::run($company, new WakeCue($cueId))->data['queued'] ?? null;
     $pushed = Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->mode, $job->round] === [AssistantMode::Watcher, 0])->count();
-    expect($pushed)->toBe($queued === true ? 1 : 0);
+    $mark = CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($cueId)->wake_requested_at);
+    expect($pushed)->toBe($queued === true ? 1 : 0)
+        ->and($mark?->getTimestamp())->toBe(now()->getTimestamp());
 
     return $queued === true;
 }

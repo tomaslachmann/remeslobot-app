@@ -144,9 +144,12 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
     }
 
     /**
-     * Nejdelší doba v sekundách, kterou řetěz selhání může žít po svém posledním tahu: součet zpoždění
-     * všech kol ({@see delayAfter()}) a lhůta opakování jobu ({@see RunAssistantTurn::RETRY_MINUTES}).
-     * Po ní plánovač podnět, který řetěz nezabral, zase budí (#1093), i když řetěz skončil tiše.
+     * Okno řetězu selhání v sekundách, měřené od konce posledního tahu, který vstupy nezabral: součet
+     * zpoždění všech kol ({@see delayAfter()}) a lhůta opakování jobu ({@see RunAssistantTurn::RETRY_MINUTES}).
+     * Další kolo po tom tahu čeká nejvýš jedno zpoždění, součet všech kol je záměrná rezerva. Po okně
+     * plánovač podnět, který řetěz nezabral, zase budí (#1093), i když řetěz skončil tiše. Přijatý limit:
+     * když workery stojí, řetěz bez tahů (job i úklid vyprší, další kolo) může žít déle; nanejvýš pak
+     * vznikne druhý job pod stejným zámkem subjektu, který začne od kola 0.
      */
     public static function chainSeconds(): int
     {

@@ -439,6 +439,33 @@ it('nástupce z tahu jen nad Janinými zprávami po vrácení zůstane, ale jeho
         ->and(Proposals::load($this->company, $written->id)->status)->toBe(ProposalStatus::Pending);
 });
 
+it('pojistka #226: nástupce z Janina tahu nese klíč Petrovy místnosti, Petr ho po vrácení nezopakuje', function () {
+    RoomReturnScene::assign($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id, 'Odvezeš kotel, co Jana říkala?'), Reply::withText('Doplnila jsem to.'), ReplyTurns::forcedFails()]);
+    [, $written] = assignedRoomQuestions($this);
+    RoomReturnScene::petrWrites($this);
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+
+    $petr = assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš kotel, co Jana říkala?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()], $this->petr->roomId);
+
+    expect(assignedFirstToolResult($petr))->toContain(sprintf(TurnQuestion::ALREADY_PENDING, $written->id))
+        ->and(assignedRoomQuestions($this))->toHaveCount(2);
+});
+
+it('pojistka #226: obnovená otázka si nese klíč, Petr ji po vrácení nezopakuje', function () {
+    assignPetrToJana($this);
+    assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Doplnila jsem to.'), ReplyTurns::forcedFails()]);
+    RoomReturnScene::undo($this);
+    RoomReturnScene::turnJobs($this);
+    $restored = assignedRoomQuestions($this)[2];
+
+    $petr = assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()], $this->petr->roomId);
+
+    expect(assignedFirstToolResult($petr))->toContain(sprintf(TurnQuestion::ALREADY_PENDING, $restored->id))
+        ->and(assignedRoomQuestions($this))->toHaveCount(3);
+});
+
 it('otázku cizí firmy tah nad přiřazenou místností nevidí ani se na ni nenaváže', function () {
     $foreign = Companies::create('Jiná firma');
     $theirs = Proposals::id(Proposals::raise($foreign, 'question', ['kind' => 'text', 'text' => 'Otázka z jiné firmy'], Proposals::room($foreign)));

@@ -168,12 +168,28 @@ it('návrh bez klíče skupiny pojistka nehlídá', function () {
         ->and(CompanyContext::run($a->id, fn () => Proposal::query()->count()))->toBe(2);
 });
 
+/** Vloží kopii řádku návrhu `$id` mimo akci (jako souběžný zápis). */
+function copyProposalRow(string $id): void
+{
+    $row = (array) DB::connection(Connections::OWNER)->table('proposals')->where('id', $id)->first();
+    DB::connection(Connections::OWNER)->table('proposals')->insert([...$row, 'id' => (string) Str::uuid7(), 'idempotency_key' => (string) Str::uuid7()]);
+}
+
 it('částečný unikátní index drží jeden čekající návrh pod klíčem i mimo akci (souběh)', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = Proposals::room($a);
     $first = Proposals::id(Proposals::send($a, grouped($room, 'boiler')));
-    $row = (array) DB::connection(Connections::OWNER)->table('proposals')->where('id', $first)->first();
 
-    expect(fn () => DB::connection(Connections::OWNER)->table('proposals')->insert([...$row, 'id' => (string) Str::uuid7(), 'idempotency_key' => (string) Str::uuid7()]))
-        ->toThrow(UniqueConstraintViolationException::class);
+    expect(fn () => copyProposalRow($first))->toThrow(UniqueConstraintViolationException::class);
+});
+
+it('částečný unikátní index drží pod klíčem i návrh s nabídkou zrušení (cancel_offered)', function () {
+    Proposals::registerTestModules();
+    $a = Companies::create('Hájek instalatérství');
+    $first = Proposals::id(Proposals::send($a, groupedApproval(Proposals::room($a))));
+    $this->travel(25)->hours();
+    Proposals::followUp();
+
+    expect(Proposals::load($a, $first)->status)->toBe(ProposalStatus::CancelOffered)
+        ->and(fn () => copyProposalRow($first))->toThrow(UniqueConstraintViolationException::class);
 });

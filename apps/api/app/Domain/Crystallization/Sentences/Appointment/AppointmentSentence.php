@@ -16,6 +16,8 @@ use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Crystallization\Values\AppointmentKind\AppointmentKindValue;
 use App\Domain\Crystallization\Values\Day\DayValue;
+use App\Domain\Crystallization\Values\Job\JobValue;
+use App\Domain\Crystallization\Values\NewJob\NewJobValue;
 use App\Domain\Crystallization\Values\Text\TextValue;
 use App\Domain\Crystallization\Values\Time\TimeValue;
 
@@ -26,6 +28,8 @@ use App\Domain\Crystallization\Values\Time\TimeValue;
  * Co hotovému bloku chybí, aby z něj šlo podržení (#1147; rozhodnutí manažera k #269), je otázka
  * po domluvení, nic se nedomýšlí: druh termínu, konec práce a konec, který není před začátkem.
  * Na konec zaměření se neptá, jeho délku doplní až návrh. Čte jen strukturované hodnoty slotů.
+ *
+ * Zakázku (`job`) vyplní jen kód po domluvení (#1163, {@see SentenceSlots::$codeFields}).
  *
  * TODO(#1164): návrh termínu (příkaz podržení): délku zaměření bez konce, zakázku, pracovníka
  * a nového člověka; do té doby hotový blok termínu návrh nemá.
@@ -58,7 +62,9 @@ final readonly class AppointmentSentence extends RuledSentence
             'time' => $when,
             'end' => $when,
             'about' => [TextValue::NAME],
-        ], [], [...SharedSlots::WHO_LABEL, 'kind' => 'druh', 'time' => 'kdy', 'end' => 'dokdy', 'about' => 'k čemu']);
+        ], [], [...SharedSlots::WHO_LABEL, 'kind' => 'druh', 'time' => 'kdy', 'end' => 'dokdy', 'about' => 'k čemu', 'job' => 'zakázka'], [
+            'job' => [JobValue::NAME, NewJobValue::NAME],
+        ]);
     }
 
     public function blockQuestions(Block $block): array

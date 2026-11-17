@@ -5,12 +5,15 @@ namespace App\Domain\Company;
 use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\Company\Details\DetailsSource;
 use App\Domain\Company\Details\EconomicActivitiesCast;
+use App\Domain\Company\ReducedMode\ReducedModeReason;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyScope;
 use App\Support\Time\LocalDate;
+use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use App\Support\Time\TimezoneCast;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -39,6 +42,9 @@ use LogicException;
  * @property CarbonImmutable|null $details_confirmed_at
  * @property Timezone $timezone
  * @property CompanyMode $mode
+ * @property string|null $mode_reason důvod úsporného režimu ({@see ReducedModeReason}), jen v něm
+ * @property CompanyMode|null $previous_mode stav před úsporným režimem, do kterého se firma vrátí
+ * @property CarbonImmutable|null $mode_reason_at od kdy důvod úsporného režimu platí
  * @property int $version
  */
 final class Company extends Model
@@ -73,6 +79,14 @@ final class Company extends Model
         return $this->timezone->localDate(now());
     }
 
+    /** Den firmy, do kterého patří okamžik `$at`, jako interval okamžiků od její půlnoci do další (pro denní stropy). */
+    public function dayOf(DateTimeInterface $at): TimeRange
+    {
+        $date = $this->timezone->localDate($at);
+
+        return $this->timezone->days($date, $date);
+    }
+
     protected static function booted(): void
     {
         // Firmu čte jen `CompanyContext::run()` za ni: pod samotným `actingFor()` by ji RLS tiše nevrátila.
@@ -100,6 +114,8 @@ final class Company extends Model
             'vat_payer' => 'boolean',
             'economic_activities' => EconomicActivitiesCast::class,
             'mode' => CompanyMode::class,
+            'previous_mode' => CompanyMode::class,
+            'mode_reason_at' => 'immutable_datetime',
             'details_source' => DetailsSource::class,
             'details_confirmed_at' => 'immutable_datetime',
             'version' => 'integer',

@@ -62,6 +62,12 @@ final readonly class LocalDate implements Stringable
         return self::fromString(gmdate('Y-m-d', $this->utcMidnight() - 86400));
     }
 
+    /** První den kalendářního měsíce, do kterého den patří (měsíc stropu útraty, #1118). */
+    public function firstOfMonth(): self
+    {
+        return new self($this->year, $this->month, 1);
+    }
+
     public function __toString(): string
     {
         return sprintf('%04d-%02d-%02d', $this->year, $this->month, $this->day);

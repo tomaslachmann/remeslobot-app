@@ -3,17 +3,19 @@
 namespace App\Domain\Crystallization\Sentences\Item;
 
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Rules\Price\PriceNotPerUnitRule;
-use App\Domain\Crystallization\Rules\Price\SaidPriceCheck;
 use App\Domain\Crystallization\Sentences\BlockProposal;
-use App\Domain\Crystallization\Sentences\CheckedSentence;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\Shared\RuledSentence;
 use App\Domain\Crystallization\Sentences\Shared\SharedSlots;
+use App\Domain\Crystallization\Slots\SlotQuestion;
+use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
@@ -27,18 +29,20 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
  * rozhodnutí manažera (PR #454), které ještě potvrdí zakladatel. Kdyby šlo o řádek dokladu,
  * vrátí se jen tento modul; jinde na něm nic nezávisí.
  *
- * Řečená cena, která se od ceníku liší, je po domluvení otázka „Kterou cenu?“ ({@see SaidPriceCheck},
- * návrh §3.4). Návrh je zatím jen nová cena existující položky: každý řádek, u kterého řemeslník
- * zvolil „změnit ceník“, je vlastní návrh „Změň ceník“ (#107), podepsaný souhlasem. Rozdíl ceny
- * sám návrh nezaloží (#1162).
+ * Řečená cena za jednotku, která se liší od ceny potvrzené položky ceníku, je po domluvení otázka
+ * „Kterou cenu?“ (návrh §3.4, #1162): kód nic nepřepočítá a nabídne cenu ceníku, řečenou cenu
+ * jednorázově a změnu ceníku ({@see PriceOrigin}). Návrh je zatím jen nová cena existující
+ * položky: každý řádek, u kterého řemeslník zvolil „změnit ceník“, je vlastní návrh „Změň ceník“
+ * (#107), podepsaný souhlasem. Rozdíl ceny sám návrh nezaloží. Porovnávají se jen strukturované
+ * hodnoty; jiná řečená jednotka je jiná položka ({@see PriceListItem::matchesUnit()}).
  * TODO(#524): volná položka (nepotvrzená položka a „Uložit do ceníku?“, výchozí sazba firmy);
  * do té doby řádek s volnou položkou návrh nemá.
  */
-final readonly class ItemSentence extends RuledSentence implements CheckedSentence
+final readonly class ItemSentence extends RuledSentence
 {
     public const string NAME = 'item';
 
-    public function __construct(private ValueKinds $values, private SaidPriceCheck $saidPrices) {}
+    public function __construct(private ValueKinds $values) {}
 
     public function name(): string
     {
@@ -50,31 +54,75 @@ final readonly class ItemSentence extends RuledSentence implements CheckedSenten
         return new SentenceSlots([], SharedSlots::PRICED_ROW, SharedSlots::PRICED_ROW_LABELS);
     }
 
-    public function checked(Block $block): Block
+    /**
+     * Otázka „Kterou cenu?“ u každého řádku, jehož řečená cena se liší od ceníku. Řádek s nejasnou
+     * položkou čeká na odpověď na ni; cena, kterou řemeslník už zvolil (má `origin`), se znovu
+     * neptá. Pásmo věrohodnosti se nepoužívá. Čte ceník ve firmě z kontextu.
+     */
+    public function blockQuestions(Block $block): array
     {
-        return $this->saidPrices->checked($block);
+        $questions = [];
+
+        foreach ($this->lines($block) as $line) {
+            $unclear = $block->slot(RowSlot::key($line['row_id'], 'item'))->state === SlotState::Unclear;
+            $listed = $unclear || PriceOrigin::of($line['price']) !== null ? null : $this->listedPrice($line);
+
+            if ($listed !== null && $line['price'] !== null) {
+                $questions[] = self::question(RowSlot::key($line['row_id'], 'price'), new SlotValue($line['price']), ...$listed);
+            }
+        }
+
+        return $questions;
     }
 
     /**
-     * Každý řádek s potvrzenou položkou z ceníku a cenou za jednotku, u které řemeslník zvolil
-     * „změnit ceník“ ({@see PriceOrigin::PriceListChange}) a která se od ceníku liší, je návrh
-     * „Změň ceník“ na verzi položky, kterou řemeslník viděl. Jiná řečená jednotka je jiná položka
-     * ({@see PriceListItem::matchesUnit()}), změna ceny to není.
+     * Každý řádek, u kterého řemeslník zvolil „změnit ceník“ ({@see PriceOrigin::PriceListChange})
+     * a cena se od ceníku liší, je návrh „Změň ceník“ na verzi položky, kterou řemeslník viděl.
      */
     public function proposals(Block $block): array
     {
-        /** @var list<array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}> $lines */
-        $lines = $this->content($block)['lines'];
+        $proposals = [];
 
-        return array_values(array_filter(array_map($this->priceChange(...), $lines)));
+        foreach ($this->lines($block) as $line) {
+            $listed = PriceOrigin::of($line['price']) === PriceOrigin::PriceListChange ? $this->listedPrice($line) : null;
+
+            if ($listed !== null) {
+                [$item, $amount] = $listed;
+                $proposals[] = new BlockProposal($line['row_id'], ChangePriceListItemPriceCommand::NAME, [
+                    'item_id' => $item->id,
+                    'expected_version' => $item->version,
+                    'unit_price' => $amount,
+                    'origin' => PriceListItemOrigin::Dictation->value,
+                ]);
+            }
+        }
+
+        return $proposals;
     }
 
-    /** @param  array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}  $line */
-    private function priceChange(array $line): ?BlockProposal
+    protected function rules(): array
+    {
+        return ['price' => [new PriceNotPerUnitRule]];
+    }
+
+    /** @return list<array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}> */
+    private function lines(Block $block): array
+    {
+        /** @var list<array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}> */
+        return $this->content($block)['lines'];
+    }
+
+    /**
+     * Potvrzená položka ceníku řádku a řečená cena za jednotku, když se od ceny položky liší
+     * v jednotce položky; jinak `null`.
+     *
+     * @param  array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}  $line
+     * @return array{PriceListItem, int}|null
+     */
+    private function listedPrice(array $line): ?array
     {
         $itemId = $line['item'] === null ? null : $this->values->reference(new SlotValue($line['item']))?->id;
-        $change = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT && PriceOrigin::of($line['price']) === PriceOrigin::PriceListChange;
-        $amount = $change ? $line['price']['amount'] ?? null : null;
+        $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
         $item = $itemId === null ? null : PriceListItem::confirmed()->find($itemId);
         $unit = $line['unit']['value'] ?? null;
 
@@ -82,16 +130,23 @@ final readonly class ItemSentence extends RuledSentence implements CheckedSenten
             return null;
         }
 
-        return new BlockProposal($line['row_id'], ChangePriceListItemPriceCommand::NAME, [
-            'item_id' => $item->id,
-            'expected_version' => $item->version,
-            'unit_price' => $amount,
-            'origin' => PriceListItemOrigin::Dictation->value,
-        ]);
+        return [$item, $amount];
     }
 
-    protected function rules(): array
+    private static function question(string $slot, SlotValue $price, PriceListItem $item, int $amount): SlotQuestion
     {
-        return ['price' => [new PriceNotPerUnitRule]];
+        $option = fn (int $optionAmount, PriceOrigin $origin) => new SlotValue(['amount' => $optionAmount, PriceOrigin::FIELD => $origin->value] + $price->data);
+
+        return new SlotQuestion($slot, sprintf(
+            '%s: v ceníku %s za %s, v diktátu %s. Kterou cenu?',
+            $item->name,
+            SpokenAmount::of($item->unit_price, $item->currency),
+            $item->unit->label(),
+            SpokenAmount::of($amount, $item->currency),
+        ), [
+            $option($item->unit_price, PriceOrigin::PriceList),
+            $option($amount, PriceOrigin::Said),
+            $option($amount, PriceOrigin::PriceListChange),
+        ]);
     }
 }

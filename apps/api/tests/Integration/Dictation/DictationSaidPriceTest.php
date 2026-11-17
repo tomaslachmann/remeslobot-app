@@ -20,7 +20,7 @@ use Tests\Support\PriceList;
  *
  * | Diktát / odpověď | Blok | Návrh |
  * |---|---|---|
- * | vinyl za 380, ceník 350 | cena nejasná, otázka se třemi možnostmi | žádný |
+ * | vinyl za 380, ceník 350 | cena 380, otázka se třemi možnostmi | žádný |
  * | „jednorázově“ | cena 380 `said`, zamčená | žádný, ceník 350 |
  * | „cena ceníku“ | cena 350 `price_list`, zamčená | žádný |
  * | „změnit ceník“ | cena 380 `price_list_change` | „Změň ceník“ (`DictationProposalTest`) |
@@ -71,7 +71,7 @@ it('řečená cena jiná než ceník skončí otázkou „Kterou cenu?“ se tř
         ],
         'correction' => null,
     ]])
-        ->and(saidPriceSlot($finished))->toMatchArray(['state' => 'unclear', 'value' => $price])
+        ->and(saidPriceSlot($finished)['value'])->toBe($price)
         ->and($finished->json('proposal_ids'))->toBe([])
         ->and(saidPriceProposals($this->companyId))->toBe([]);
 });

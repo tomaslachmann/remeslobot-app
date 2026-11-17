@@ -890,7 +890,7 @@ _Avoid_: popisek, label
 
 **Řečená cena**:
 Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje.
-_Kód_: SaidPriceCheck, PriceOrigin, CheckedSentence
+_Kód_: PriceOrigin, `ItemSentence::blockQuestions`
 _Avoid_: jednorázová sleva, přepsaná cena
 
 **Náhled částek**:

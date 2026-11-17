@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Fallbacks;
 
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Support\Registry\Named;
 
 /**
@@ -18,8 +19,14 @@ interface TurnFallback extends Named
     /** Skončí tah jako neúspěšný (`failed`), ne jako hotový? */
     public function failed(): bool;
 
-    /** Dostane zákazník od režimu zprávu (šablonu předání)? Bez vstupů není komu psát. */
+    /** Dostane zákazník od režimu zprávu (šablonu {@see customerTemplate()})? Bez vstupů není komu psát. */
     public function tellsCustomer(): bool;
+
+    /**
+     * Jméno šablony zprávy ({@see MessageTemplate::name()}), kterou zákazník dostane, když ji dostane
+     * ({@see tellsCustomer()}): šablona předání, nebo potvrzení příjmu v úsporném režimu (#1121).
+     */
+    public function customerTemplate(): string;
 
     /**
      * Stačí řemeslníkovi otázka, kterou mu tah už položil a která předání nahrazuje, nebo odkaz

@@ -2,10 +2,10 @@
 
 namespace App\Domain\Assistant\Skips\DailyTurnCap;
 
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Skips\CustomerStarted\CustomerStartedTurns;
 use App\Domain\Assistant\Skips\TurnSkip;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -32,10 +32,7 @@ final readonly class DailyTurnCap implements TurnSkip
     /** Strop tahů na zákazníka za den (rozhodnutí zakladatele K10, 2. 11. 2026). */
     public const int PER_DAY = 40;
 
-    /** Režimy, jejichž tahy spouští zákazník a do stropu se počítají. */
-    private const array MODES = [AssistantMode::Customer, AssistantMode::Phone];
-
-    public function __construct(private TurnSources $sources) {}
+    public function __construct(private CustomerStartedTurns $customerStarted) {}
 
     public function name(): string
     {
@@ -44,7 +41,7 @@ final readonly class DailyTurnCap implements TurnSkip
 
     public function reason(AssistantTurn $turn): ?FallbackReason
     {
-        if (! in_array($turn->mode, self::MODES, true) || in_array($turn->trigger, $this->sources->followingUp(), true)) {
+        if (! $this->customerStarted->covers($turn)) {
             return null;
         }
         $before = CompanyContext::run($turn->companyId, fn (): int => $this->counted($turn->subjectType, $turn->subjectId, $turn->startedAt)
@@ -80,8 +77,8 @@ final readonly class DailyTurnCap implements TurnSkip
 
         return TurnRecord::query()
             ->where(['subject_type' => $subjectType, 'subject_id' => $subjectId])
-            ->whereIn('mode', array_map(fn (AssistantMode $mode): string => $mode->value, self::MODES))
-            ->whereNotIn('trigger', $this->sources->followingUp())
+            ->whereIn('mode', $this->customerStarted->modes())
+            ->whereNotIn('trigger', $this->customerStarted->followingUp())
             ->where('created_at', '>=', $day->start->format('Y-m-d H:i:s.uP'))
             ->where('created_at', '<', $day->end->format('Y-m-d H:i:s.uP'));
     }

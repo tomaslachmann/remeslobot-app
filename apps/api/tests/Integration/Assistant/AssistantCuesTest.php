@@ -188,7 +188,7 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
         ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)));
 });
 
-it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad ní doběhne bez pádu', function () {
+it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad ní projde tahem bez pádu', function () {
     RecordingOutbound::reset();
     $scene = Appointments::scene();
     $customer = People::create($scene->company, 'Jan Novák', '777999888');
@@ -203,10 +203,10 @@ it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad n
     expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => CueKind::Event])
         ->and(thinkingTurns($scene->company))->toBe([['job', $withoutRoom->jobId]]);
 
-    FakeModel::swap([]);
+    FakeModel::swap([Reply::withText('Nic nového.')]);
     (new RunAssistantTurn($scene->company->id, 'job', $withoutRoom->jobId, AssistantMode::Watcher))->handle(app(AssistantTurns::class));
 
-    expect(CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->count()))->toBe(0)
+    expect(CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->pluck('state')->all()))->toBe(['done'])
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(thinkingTurns($scene->company))->toHaveCount(1);
 });
@@ -345,7 +345,7 @@ it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
         ->and($micros('due_at'))->toBe(654321);
 });
 
-it('job watcher nad místností doběhne: kostra tah nezačne, nezavolá model a nic nepošle', function () {
+it('job watcher nad místností bez podnětu doběhne: tah nezačne, nezavolá model a nic nepošle', function () {
     $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, '+420777123456')->roomId;
     FakeModel::swap([]);

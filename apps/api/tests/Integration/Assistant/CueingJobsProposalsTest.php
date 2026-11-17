@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
@@ -87,10 +88,10 @@ it('změna zakázky: podnět event k zakázce, job watcher nad subjektem job dob
     expect(cueingCueOf($a, $type)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $job, 'kind' => CueKind::Event])
         ->and(cueingTurns($a))->toContain(['job', $job]);
 
-    FakeModel::swap([]);
+    FakeModel::swap([Reply::withText('Nic nového.')]);
     (new RunAssistantTurn($a->id, 'job', $job, AssistantMode::Watcher))->handle(app(AssistantTurns::class));
 
-    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->count()))->toBe(0)
+    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->pluck('state')->all()))->toBe(['done'])
         ->and(RecordingOutbound::$sent)->toBe([]);
 })->with([
     'job.created' => ['job.created', fn () => null, fn (Company $a, string $customer) => Jobs::create($a, $customer)],

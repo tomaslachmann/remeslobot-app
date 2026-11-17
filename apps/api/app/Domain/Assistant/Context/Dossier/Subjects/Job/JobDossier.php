@@ -18,7 +18,7 @@ use App\Domain\Rules\RuleTarget;
 /**
  * Zakázka (i bez vlastní místnosti): stav, zákazník a jeho místnost, ve které se o zakázce mluví
  * v její kapitole. Návrhy řemeslníkovi nad zakázkou registr návrhů zatím nezná; nad zakázkou žádné
- * nevznikají (TODO(#1093), až myšlení začne zakládat návrhy nad zakázkou).
+ * nevznikají (TODO(#224), až myšlení začne zakládat návrhy nad zakázkou; jako `JobTurnSubject`).
  */
 final readonly class JobDossier implements DossierSubject
 {

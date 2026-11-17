@@ -4,6 +4,7 @@ namespace App\Domain\Ai\Internal\Spending;
 
 use App\Domain\Ai\Calls\CallMeasurement;
 use App\Domain\Ai\Internal\Recording\Pricing;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Usage;
 
 /**
@@ -16,21 +17,17 @@ use App\Domain\Ai\Usage;
 final readonly class CallSpend
 {
     /**
-     * Režim útraty, dokud záznam volání režim tahu nezná.
-     *
-     * TODO(#196): režim tahu do záznamu volání, ať se útrata rozpadá po režimech.
+     * @param  string  $mode  režim útraty: režim tahu, u volání, které samo není tahem, jeho účel ({@see self::modeOf()})
      */
-    public const string UNATTRIBUTED_MODE = 'unattributed';
-
     public function __construct(
         public int $costMicroUsd,
         public bool $estimated,
         public bool $unknownUsage,
         public bool $unpricedModel,
-        public string $mode = self::UNATTRIBUTED_MODE,
+        public string $mode,
     ) {}
 
-    public static function of(CallMeasurement $call, Pricing $pricing): self
+    public static function of(CallMeasurement $call, Pricing $pricing, Prompt $prompt): self
     {
         $usage = self::knownUsage($call);
         $estimate = $call->costMicroUsd === null && $usage !== null ? $pricing->estimateMicroUsd($usage) : null;
@@ -40,7 +37,18 @@ final readonly class CallSpend
             estimated: $estimate !== null,
             unknownUsage: $usage === null,
             unpricedModel: ! $pricing->lists($call->model),
+            mode: self::modeOf($prompt),
         );
+    }
+
+    /**
+     * Pod čím se útrata volání sčítá (#1135): prompt tahu nese režim (hodnotu dává modul režimu). Volání, které
+     * samo není tahem (karanténa, souhrn, i volání stranou uvnitř tahu, např. kontrola tvrzení), jde pod svůj
+     * účel. Každý zdroj volání má tak jednu hodnotu a stropy dál sčítají všechny dohromady.
+     */
+    private static function modeOf(Prompt $prompt): string
+    {
+        return $prompt->mode ?? $prompt->purpose;
     }
 
     private static function knownUsage(CallMeasurement $call): ?Usage

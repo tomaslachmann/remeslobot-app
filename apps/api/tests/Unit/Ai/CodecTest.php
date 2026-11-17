@@ -5,6 +5,7 @@ use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -33,6 +34,7 @@ function canonicalPrompt(): Prompt
         tools: [new Tool('hledej', 'Hledá v ceníku.', '{"type":"object","properties":{"filtry":{"type":"object","properties":{}}},"required":[]}')],
         maxTokens: 512,
         stablePrefix: [PrefixSegment::short('Jsi Bára, AI asistentka.'), PrefixSegment::long('Firma: Hájek instalace.')],
+        mode: 'customer',
     );
 }
 
@@ -80,7 +82,7 @@ it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový dův
         ->and(array_column($response['content'], 'kind'))->toBe(['opaque', 'text', 'tool_call', 'tool_call'])
         ->and($response['content'][0])->toMatchArray(['format' => 'anthropic-messages', 'model' => 'claude-haiku-5-5'])
         ->and(array_keys($request['tools'][0]))->toBe(['name', 'description', 'parameters_schema', 'strict'])
-        ->and($request)->toMatchArray(['output_schema' => null, 'effort' => null, 'thinking' => 'adaptive', 'parallel_calls' => true])
+        ->and($request)->toMatchArray(['mode' => 'customer', 'output_schema' => null, 'effort' => null, 'thinking' => 'adaptive', 'parallel_calls' => true])
         ->and($request['stable_prefix'])->toBe([
             ['text' => 'Jsi Bára, AI asistentka.', 'lifetime' => 'short'],
             ['text' => 'Firma: Hájek instalace.', 'lifetime' => 'long'],
@@ -117,6 +119,16 @@ it('uložený účel tahu z doby před přejmenováním přečte jako současný
     'eval' => [Prompt::PURPOSE_EVAL, Prompt::PURPOSE_EVAL],
     'jiný účel' => ['change_sentence', 'change_sentence'],
 ]);
+
+it('záznam bez režimu (před #1135) přečte s režimem null, verze se nemění; obnovený tah režim zachová', function () {
+    $request = json_decode(Codec::toCanonical(canonicalPrompt()));
+    unset($request->mode);
+    $resumed = Codec::promptFromCanonical(Codec::toCanonical(canonicalPrompt()))->followedBy(Message::user('Ještě něco.'));
+
+    expect(Codec::promptFromCanonical((string) json_encode($request))->mode)->toBeNull()
+        ->and($resumed->mode)->toBe('customer')
+        ->and($resumed->answering(new OutputSchema('odpoved', '{"type":"object"}'))->mode)->toBe('customer');
+});
 
 it('záznam jiné verze formátu nepřečte', function (string $json) {
     expect(fn () => Codec::promptFromCanonical($json))->toThrow(UnsupportedFormatVersion::class)

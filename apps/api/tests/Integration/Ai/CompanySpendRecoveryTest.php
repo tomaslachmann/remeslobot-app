@@ -2,7 +2,6 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Recording\ModelCallNotRecorded;
-use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Internal\Spending\RecoverCompanySpend;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
@@ -93,18 +92,18 @@ it('job přežije rollback volajícího: zařazuje se mimo jeho transakci', func
     expect(CompanySpends::costOf($a))->toBe(2000);
 });
 
-it('volání tahu bez záznamu selže, ale jeho útrata se zapíše z fronty', function () {
+it('volání tahu bez záznamu selže, ale jeho útrata se zapíše z fronty i s režimem tahu (#1135)', function () {
     $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 31]);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
 
-    expect(fn () => callModelFor($a, new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_TURN)))
+    expect(fn () => callModelFor($a, new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_TURN, mode: 'watcher')))
         ->toThrow(ModelFailed::class, 'nepodařilo zaznamenat');
 
     CompanySpends::work();
 
-    expect(CompanySpends::costOf($a))->toBe(2000);
+    expect(CompanySpends::of($a)->pluck('cost_microusd', 'mode')->all())->toBe(['watcher' => 2000]);
 });
 
 it('když zápis z fronty selže, opakuje se po odkladu a útrata se přičte jednou', function () {
@@ -176,7 +175,7 @@ it('když nejde ani do fronty, je alarm jediná kopie čísel: celý kontext a �
         ->and(Arr::except($context, 'call_id'))->toBe([
             'company_id' => $a->id,
             'occurred_at' => now()->toIso8601String(),
-            'mode' => CallSpend::UNATTRIBUTED_MODE,
+            'mode' => 'test',
             'cost_microusd' => 2000,
             'estimated' => false,
             'unknown_usage' => false,
@@ -202,7 +201,7 @@ it('alarm selhané transakce nese celý kontext a důvod bez obsahu volání', f
         ->and(Arr::except($context, 'call_id'))->toBe([
             'company_id' => $a->id,
             'occurred_at' => now()->toIso8601String(),
-            'mode' => CallSpend::UNATTRIBUTED_MODE,
+            'mode' => 'test',
             'cost_microusd' => 2000,
             'estimated' => true,
             'unknown_usage' => false,

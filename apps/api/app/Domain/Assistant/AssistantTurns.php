@@ -144,11 +144,12 @@ final readonly class AssistantTurns
     /**
      * Poslední skončený tah režimu `$mode` na subjektu selhal dřív, než zabral svoje vstupy
      * ({@see TurnStart::took()}, záloha před zabráním): čekající vstupy jsou tytéž, další job je další
-     * kolo řetězu, ne nový začátek, a plánovač je zatím nebudí. Prázdné zabrání (tah `done`) se nepočítá.
+     * kolo řetězu, ne nový začátek. Prázdné zabrání (tah `done`) se nepočítá. S `$withinSeconds` jen tah,
+     * který skončil nejvýš před tolika sekundami (plánovač: dokud řetěz může žít, {@see RecoverAssistantTurn::chainSeconds()}).
      */
-    public function retrying(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
+    public function retrying(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, ?int $withinSeconds = null): bool
     {
-        $turn = $this->journal->lastFailed($companyId, $mode, $subjectType, $subjectId);
+        $turn = $this->journal->lastFailed($companyId, $mode, $subjectType, $subjectId, $withinSeconds);
 
         return $turn !== null && ! ($this->starts->find($turn->trigger)?->took($turn) ?? true);
     }

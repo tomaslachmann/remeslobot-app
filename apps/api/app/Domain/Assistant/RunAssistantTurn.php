@@ -41,7 +41,7 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
     use Queueable;
     use RetriesAfterDelay;
 
-    /** Jak dlouho od odeslání smí job čekat a opakovat se. */
+    /** Jak dlouho od chvíle, kdy job začne platit ({@see RetriesAfterDelay}), smí čekat a opakovat se. */
     public const int RETRY_MINUTES = 10;
 
     public function __construct(

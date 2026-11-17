@@ -9,7 +9,6 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;

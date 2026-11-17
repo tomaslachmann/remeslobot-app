@@ -10,6 +10,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Support\Tenancy\CompanyContext;
@@ -75,7 +76,8 @@ final readonly class CueStart implements TurnStart
 
     /**
      * Podněty nejsou zprávy: obnova jobu nemá co předat řemeslníkovi. Nepřevzatý podnět znovu
-     * probudí plánovač ({@see AssistantCue::awaitingWake()}).
+     * probudí plánovač ({@see AssistantCue::awaitingWake()}); když ho nezabral selhaný tah, až po
+     * okně řetězu ({@see RecoverAssistantTurn::chainSeconds()}).
      */
     public function range(string $companyId, TurnSubject $subject, string $subjectId, TurnMode $mode): array
     {

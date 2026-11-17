@@ -25,7 +25,8 @@ use Throwable;
  * Řetěz selhání počítá `$round` (Run → Recover → Run …): každé další kolo čeká déle
  * ({@see delayAfter()}) a od {@see self::ROUNDS} se nový job už neposílá, zůstane `critical`
  * s firmou, subjektem a rozsahem vstupů. Další podnět začne od nuly; vstupy, které skončený tah
- * nezabral, ne ({@see next()}).
+ * nezabral, ne ({@see next()}). Podněty, které řetěz nezabral, po jeho okně ({@see chainSeconds()})
+ * probudí plánovač.
  */
 #[MaxExceptions(3)]
 final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
@@ -140,6 +141,16 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
         } else {
             $this->rerun(0, 0);
         }
+    }
+
+    /**
+     * Nejdelší doba v sekundách, kterou řetěz selhání může žít po svém posledním tahu: součet zpoždění
+     * všech kol ({@see delayAfter()}) a lhůta opakování jobu ({@see RunAssistantTurn::RETRY_MINUTES}).
+     * Po ní plánovač podnět, který řetěz nezabral, zase budí (#1093), i když řetěz skončil tiše.
+     */
+    public static function chainSeconds(): int
+    {
+        return array_sum(array_map(self::delayAfter(...), range(1, self::ROUNDS - 1))) + RunAssistantTurn::RETRY_MINUTES * 60;
     }
 
     /** Zpoždění kola řetězu selhání v sekundách: 2^kolo minut, nejvýš hodina (moje rozhodnutí, implementace). */

@@ -36,3 +36,18 @@ it('zpožděný job tahu má lhůtu opakování od chvíle, kdy začne platit', 
     'bez zpoždění' => [0],
     'zpoždění kola 4' => [RecoverAssistantTurn::delayAfter(4)],
 ]);
+
+it('okno řetězu pro plánovač pokryje zpoždění všech kol i lhůtu, kterou job kola dostane ve frontě', function () {
+    config(['queue.default' => 'database']);
+    $last = RecoverAssistantTurn::ROUNDS - 1;
+
+    dispatch(new RunAssistantTurn((string) Str::uuid7(), 'room', (string) Str::uuid7(), AssistantMode::Watcher, $last))->delay(RecoverAssistantTurn::delayAfter($last));
+
+    $row = DB::table('queue_jobs')->orderByDesc('id')->first();
+    $lifetime = (int) (json_decode((string) $row?->payload, true)['retryUntil'] ?? 0) - (int) $row?->available_at;
+    $delays = array_sum(array_map(RecoverAssistantTurn::delayAfter(...), range(1, $last)));
+
+    // Pár sekund rezervy: lhůtu i `available_at` počítá fronta každou svým voláním hodin.
+    expect($lifetime)->toBeGreaterThan(0)
+        ->and(RecoverAssistantTurn::chainSeconds())->toBeGreaterThanOrEqual($delays + $lifetime - 5);
+});

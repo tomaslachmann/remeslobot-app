@@ -52,16 +52,21 @@ final class TurnJournal
             ->exists());
     }
 
-    /** Naposledy založený skončený tah režimu `$mode` nad subjektem, jen když skončil `failed`; jinak `null`. */
-    public function lastFailed(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?AssistantTurn
+    /**
+     * Naposledy založený skončený tah režimu `$mode` nad subjektem, jen když skončil `failed` (a s `$withinSeconds`
+     * nejvýš před tolika sekundami, čas databáze); jinak `null`.
+     */
+    public function lastFailed(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?int $withinSeconds = null): ?AssistantTurn
     {
         $record = CompanyContext::run($companyId, fn () => TurnRecord::query()
             ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
             ->where('state', '!=', TurnState::Running)
             ->orderByDesc('created_at')->orderByDesc('id')
+            ->select('*')->selectRaw('updated_at > now() - make_interval(secs => ?) as recent', [$withinSeconds ?? 0])
             ->first());
+        $recent = $withinSeconds === null || $record?->getAttribute('recent') === true;
 
-        return $record?->state === TurnState::Failed ? $record->turn() : null;
+        return $record?->state === TurnState::Failed && $recent ? $record->turn() : null;
     }
 
     /** Tah přestane platit jako odpověď a jeho vstupy zase čekají (vrácení přiřazení, #692). */

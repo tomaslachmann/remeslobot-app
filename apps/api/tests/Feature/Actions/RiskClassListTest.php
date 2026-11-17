@@ -81,6 +81,7 @@ function approvedActionClasses(): array
         // Ukázkový kalendář pro demo:seed (#603): jako nastavení kalendáře; zapisuje jen systém.
         'App\Domain\Demo\Calendar\RecordDemoCalendar' => $settings,
         // Diktát (#268): krystalizace bloku je volná jako záznam rozhovoru, zákazník do ní nesahá.
+        'App\Domain\Dictation\Actions\AnswerQuestion' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\AppendSegments' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],

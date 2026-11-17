@@ -11,6 +11,7 @@ use App\Domain\Company\Company;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
+use App\Domain\Dictation\Actions\AnswerQuestion;
 use App\Domain\Dictation\Actions\AppendSegments;
 use App\Domain\Dictation\Actions\FinishDictation;
 use App\Domain\Dictation\Actions\RecordWindow;
@@ -38,7 +39,7 @@ use LogicException;
  * a stabilizátorem a POST okna vrátí stav slotů hned (kontrakt pro relé #108). Po 40 živých
  * oknech, 3 minutách nebo nad měkkým stropem útraty ({@see DictationLimits}) okna jen doplní
  * segmenty a blok dokončí finální průchod na konci diktátu. Hotový blok jde po konci ke schválení
- * ({@see BlockApproval}).
+ * ({@see BlockApproval}); blok s otázkami až po odpovědích řemeslníka ({@see answer()}).
  *
  * Diktát vidí a posílá jen ten, kdo ho začal; cizí i neexistující diktát je 404.
  * Volá se mimo transakci požadavku: model se volá bez otevřené transakce.
@@ -171,6 +172,31 @@ final readonly class Dictations
 
             return $this->view($companyId, $dictationId, $now);
         });
+    }
+
+    /**
+     * Odpověď řemeslníka na otázku po domluvení (#1149): otázka je `slots` a `correction` ze stavu
+     * diktátu. Po poslední odpovědi vzniknou návrhy z doplněného bloku stejnou cestou jako po konci;
+     * opakovaná odpověď se stejným `$idempotencyKey` vrátí stav bez nového zápisu.
+     *
+     * @param  list<string>  $slots
+     * @param  array{segment_id: string, from: int, to: int}|null  $correction
+     * @param  array<string, mixed>|null  $value
+     *
+     * @throws Rejection `dictation_not_finished`, `question_not_open`, `invalid_answer`, `answer_not_offered`, `no_proposed_value`
+     */
+    public function answer(Actor $actor, string $dictationId, array $slots, ?array $correction, ?string $slot, ?array $value, string $idempotencyKey): DictationView
+    {
+        [$companyId, $userId] = self::owner($actor);
+        $this->owned($companyId, $userId, $dictationId);
+        $result = $this->actions->run($actor, new AnswerQuestion($dictationId, $slots, $correction, $slot, $value), $idempotencyKey);
+
+        if (! $result->ok()) {
+            throw new Rejection($result->rejectionCode('rejected'), $result->reason ?? 'Odpověď se nepovedlo zapsat.');
+        }
+        $this->approval->raise($companyId, $dictationId);
+
+        return $this->view($companyId, $dictationId, CarbonImmutable::now());
     }
 
     /**

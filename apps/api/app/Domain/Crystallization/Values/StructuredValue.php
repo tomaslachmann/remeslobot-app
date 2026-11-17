@@ -2,6 +2,7 @@
 
 namespace App\Domain\Crystallization\Values;
 
+use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Slots\SlotValue;
 
 /**
@@ -33,12 +34,12 @@ abstract readonly class StructuredValue implements ValueKind
         return false;
     }
 
-    public function reference(array $data): ?string
+    public function reference(array $data): ?Reference
     {
         $field = $this->referenceField();
         $id = $field === null ? null : $data[$field] ?? null;
 
-        return is_string($id) ? $id : null;
+        return is_string($id) ? new Reference($this->name(), $id) : null;
     }
 
     public function rowName(array $data): ?string
@@ -55,7 +56,7 @@ abstract readonly class StructuredValue implements ValueKind
         return null;
     }
 
-    /** Pole s id z kontextu firmy, na které hodnota odkazuje; `null` = neodkazuje. */
+    /** Pole s id z kontextu firmy, na které hodnota odkazuje (druh odkazu je jméno druhu hodnoty); `null` = neodkazuje. */
     protected function referenceField(): ?string
     {
         return null;

@@ -61,7 +61,7 @@ final readonly class ItemSentence extends RuledSentence
     /** @param  array{row_id: string, item: array<string, mixed>|null, unit: array<string, mixed>|null, price: array<string, mixed>|null}  $line */
     private function priceChange(array $line): ?BlockProposal
     {
-        $itemId = $line['item'] === null ? null : $this->values->reference(new SlotValue($line['item']));
+        $itemId = $line['item'] === null ? null : $this->values->reference(new SlotValue($line['item']))?->id;
         $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
         $item = $itemId === null ? null : PriceListItem::confirmed()->find($itemId);
 

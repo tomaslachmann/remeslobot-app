@@ -7,6 +7,8 @@ use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Crystallization\References\KnownReferences;
+use App\Domain\Crystallization\Values\Item\ItemValue;
+use App\Domain\Crystallization\Values\Person\PersonValue;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Tenancy\CompanyContext;
@@ -15,15 +17,13 @@ use App\Support\Tenancy\CompanyContext;
  * Kontext firmy pro okno diktátu (vrstva 4, návrh §1.2 a §3.2): firma ({@see CompanyLine}), persona parťáka
  * ({@see PersonaBrief}, stejně jako u ostatních tahů), lidé s `person_id` a položky ceníku
  * s `item_id`. Co okno modelu pošle, to jsou zároveň jediná id, na která smí hodnota odkazovat
- * ({@see KnownReferences}).
+ * ({@see KnownReferences}), každé jen jako odkaz svého druhu.
  *
  * Do kontextu jde celý potvrzený ceník a všichni lidé se jménem, bez stropu (zakladatel k #25:
  * „neco orezavat mi neprijde dobre“); velká firma tím přesáhne velikost vrstvy 4 z návrhu §1.6.
  * Nepotvrzená položka do kontextu nejde: počítat se z ní nesmí (CONTEXT: Ceník). Cena je v haléřích,
  * jako ji model sám vrací.
  * TODO(#527): hledání v ceníku a mezi lidmi pro velké firmy.
- * TODO(#1148): {@see KnownReferences} nerozlišuje druh odkazu, id člověka projde i jako položka;
- * rozdělení sahá i do `ReferenceCheck` a `ValueKinds`.
  */
 final readonly class DictationContext
 {
@@ -47,7 +47,10 @@ final readonly class DictationContext
                 PersonaBrief::of($this->personas->of($companyId)),
                 "Kontext firmy:\n".json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]),
-            new KnownReferences([...array_column($people, 'person_id'), ...array_column($items, 'item_id')]),
+            new KnownReferences([
+                PersonValue::NAME => array_column($people, 'person_id'),
+                ItemValue::NAME => array_column($items, 'item_id'),
+            ]),
         ];
     }
 }

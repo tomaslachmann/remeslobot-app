@@ -38,6 +38,9 @@ use Closure;
  * jednal (návrh řemeslníkovi) bez nich, zapíše se `acted` ({@see finish()}). Bez rozhodnutí i na stropu
  * volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
  * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see afterFallback()}).
+ *
+ * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní zákazníkovi
+ * nemá. TODO(#263): porada ho zapne, až Hlídač zákazníkovi psát začne (#227).
  */
 final readonly class WatcherMode implements ThinkingMode
 {
@@ -151,7 +154,7 @@ final readonly class WatcherMode implements ThinkingMode
         return InitiatedBy::Assistant;
     }
 
-    /** TODO(#224): Hlídač zatím žádnou kartu nezakládá; až začne, rozhodne se, jestli patří k tomu, kdo ji vyřídil (#802). */
+    /** TODO(#226): Hlídač zatím žádnou kartu nezakládá; až začne, rozhodne se, jestli patří k tomu, kdo ji vyřídil (#802). */
     public function cardOutcomeGoesToDecider(): bool
     {
         return false;

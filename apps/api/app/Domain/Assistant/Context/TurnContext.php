@@ -9,7 +9,9 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Modes\ScriptedMode;
+use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Script\Script;
@@ -28,7 +30,8 @@ use LogicException;
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a v režimech se zákazníkem scénář ({@see ScriptedMode}, {@see Script}); 5. subjekt
- * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a v režimech se zákazníkem věta o začátku odpovědi ({@see ScriptedMode::openingBrief()}); 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
+ * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka a v režimech se zákazníkem věta o začátku odpovědi ({@see ScriptedMode::openingBrief()}),
+ * v myslícím tahu za ním složka subjektu ({@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  *
@@ -57,6 +60,7 @@ final readonly class TurnContext
         private ToneBrief $tone,
         private MemoryRecall $memory,
         private MemoryBriefs $briefs,
+        private Dossier $dossier,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -159,16 +163,20 @@ final readonly class TurnContext
     /**
      * Vrstva 5: dohoda o tónu jen pro člověka subjektu, když nějaká platí, věta o začátku odpovědi
      * a pak subjekt. Obojí jsou pokyny, proto stojí před popisem subjektu, který je data (review #449).
+     * Myslící tah ({@see ThinkingMode}) má za subjektem jeho složku: kdo to je, co je otevřené a co se
+     * dělo, než se rozhodne, jestli se ozvat (#1146). Subjekt, který zmizel, sem nedojde: tah skončí
+     * dřív bez vstupů (zdroj podnětů `CueSource`). Zmizí-li těsně mezi tím, složka ho nenajde (404), pokus tahu
+     * spadne a další skončí bez vstupů.
      */
     private function subject(TurnMode $mode, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
     {
-        // TODO(#1146): myslící tah (`ThinkingMode`) tu dostane složku subjektu (`Dossier::for($turn)`).
         $briefs = array_filter([
             $this->tone->person($inputs->personId, $turn->startedAt),
             $mode instanceof ScriptedMode ? $mode->openingBrief($turn, $inputs) : null,
         ], 'is_string');
+        $dossier = $mode instanceof ThinkingMode ? [$this->dossier->for($turn)] : [];
 
-        return implode("\n\n", [...$briefs, $subject->describe($turn, $inputs)]);
+        return implode("\n\n", [...$briefs, $subject->describe($turn, $inputs), ...$dossier]);
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

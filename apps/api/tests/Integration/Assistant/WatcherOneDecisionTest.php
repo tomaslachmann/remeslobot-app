@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Internal\ToolCalls;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -186,15 +187,21 @@ function vanishingJob(): array
     return [$a, $job];
 }
 
+/** Změna řádků pod vlastníkem schématu bez kontroly cizích klíčů. */
+function withoutForeignKeys(Closure $change): void
+{
+    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($change) {
+        $owner->statement('set local session_replication_role = replica');
+        $change($owner);
+    });
+}
+
 /** Odpověď modelu `stay_silent`, před kterou zakázka zmizí: zápis rozhodnutí pak odmítne `subject_not_found`. */
 function silentAfterJobVanishes(string $job): Closure
 {
     return function () use ($job) {
         // Zakázka v aplikaci smazat nejde (domain_events jsou jen k zápisu); test ji odstraní bez kontroly cizích klíčů.
-        DB::connection(Connections::OWNER)->transaction(function ($owner) use ($job) {
-            $owner->statement('set local session_replication_role = replica');
-            $owner->table('jobs')->where('id', $job)->delete();
-        });
+        withoutForeignKeys(fn ($owner) => $owner->table('jobs')->where('id', $job)->delete());
 
         return ReplyTurns::silent();
     };
@@ -217,6 +224,7 @@ it('stay_silent, které nejde zapsat (subjekt zmizel během tahu): pokusy mají 
 
 it('obnova po pádu za neúspěšným stay_silent: přehrané podání pokus znovu nezapočte, Bára dostane ještě jeden', function () {
     [$a, $job] = vanishingJob();
+    $row = (array) DB::connection(Connections::OWNER)->table('jobs')->where('id', $job)->first();
     FakeModel::swap([
         silentAfterJobVanishes($job),
         function () {
@@ -230,6 +238,16 @@ it('obnova po pádu za neúspěšným stay_silent: přehrané podání pokus zno
     expect(fn () => app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher))->toThrow(TurnFailed::class);
 
     Turns::repairInserts();
+    // Obnovený tah nad zmizelou zakázkou skončí bez modelu (#1146), proto se zakázka vrátí a zmizí znovu až po
+    // kontrole vstupů, když tah čte své podněty: přehrané podání pak neprojde stejně jako poprvé.
+    withoutForeignKeys(fn ($owner) => $owner->table('jobs')->insert($row));
+    $vanished = false;
+    AssistantCue::retrieved(function () use (&$vanished, $job) {
+        if (! $vanished) {
+            $vanished = true;
+            withoutForeignKeys(fn ($owner) => $owner->table('jobs')->where('id', $job)->delete());
+        }
+    });
     $model = FakeModel::swap([ReplyTurns::silent(), ReplyTurns::silent()]);
     app(AssistantTurns::class)->run($a->id, 'job', $job, AssistantMode::Watcher);
     [$turn] = Turns::all($a);

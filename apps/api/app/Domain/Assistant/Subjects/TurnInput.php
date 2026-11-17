@@ -13,11 +13,13 @@ use Carbon\CarbonImmutable;
  * šla karanténou (#105), nese v obalu i to, co z ní karanténa vzala, s příznakem `status`
  * a `injection_suspected` ({@see Extraction::toArray()}); text dostane tah vždy (zakladatel 15. 11. 2026).
  * Vstup, na který smí odkazovat tvrzení (zpráva řemeslníka v rozhovoru, `tradesman_said`, #181), nese v obalu `id`.
+ * Vstup, který není zpráva (podnět myslícího tahu, #1146), dostane od svého zdroje vlastní obal ({@see self::$ownEnvelope}).
  *
  * @phpstan-import-type Stored from Extraction
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
- * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type MessageEnvelope array{id?: string, source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type InputEnvelope MessageEnvelope|array<string, string>
  */
 final readonly class TurnInput
 {
@@ -45,6 +47,12 @@ final readonly class TurnInput
         public ?Extraction $quarantine = null,
         /** Smí na vstup odkazovat tvrzení? Pak obal nese `id` (#181). */
         public bool $citable = false,
+        /**
+         * Hotový obal vstupu, který není zpráva, s časy v pásmu firmy; `null` = obal zprávy.
+         *
+         * @var array<string, string>|null
+         */
+        public ?array $ownEnvelope = null,
     ) {}
 
     /**
@@ -54,7 +62,7 @@ final readonly class TurnInput
      */
     public function envelope(Timezone $timezone): array
     {
-        return [
+        return $this->ownEnvelope ?? [
             ...($this->citable ? ['id' => $this->id] : []),
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),

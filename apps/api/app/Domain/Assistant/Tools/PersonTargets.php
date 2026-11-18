@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -67,7 +66,7 @@ final class PersonTargets
 
     /**
      * ID člověka z `person_id`: holé ID, nebo adresa záznamu druhu `people`, jak ji model viděl u řádku
-     * nebo v záznamu šuplíku ({@see RecordAddress}). `null`, když volání `person_id` nemá; `''`, když
+     * nebo v záznamu šuplíku ({@see PeopleRecordKind::personIdIn()}). `null`, když volání `person_id` nemá; `''`, když
      * v něm je něco jiného, a volání tak nikoho neurčuje.
      */
     private static function personId(ToolCall $call): ?string
@@ -78,13 +77,8 @@ final class PersonTargets
         if ($id === '' || Str::isUuid($id)) {
             return $id === '' ? null : $id;
         }
-        try {
-            $address = RecordAddress::parse($id);
-        } catch (Rejection) {
-            return '';
-        }
 
-        return $address->kind === PeopleRecordKind::NAME ? $address->id : '';
+        return PeopleRecordKind::personIdIn($id) ?? '';
     }
 
     /**

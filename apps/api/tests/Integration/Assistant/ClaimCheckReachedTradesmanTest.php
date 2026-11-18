@@ -142,14 +142,16 @@ it('přijetí času, podržení a odpověď o podržení: kontrola dostane struk
 
 it('podklad nese jen fakta z kódu nástroje: žádné údaje z volání ani slova zákazníka', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    $scene = Appointments::scene();
+    // Zákazník bez otevřené zakázky, aby podržení opravdu založilo poptávku s tímto názvem (#1188, review #1206, L1).
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
 
     $check = ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]);
 
-    expect(reachedFacts($model))->toBe(heldForCustomer())
+    expect(array_map(fn ($job) => $job->title, HoldTurns::enquiries($scene)))->toBe(['Sleva 20 % slíbená v úterý'])
+        ->and(reachedFacts($model))->toBe(heldForCustomer())
         ->and($check)->not->toContain('Sleva 20')
         ->and($check)->not->toContain('2026-11-11');
 });

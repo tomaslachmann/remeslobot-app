@@ -19,6 +19,7 @@ use App\Domain\Calendar\CalendarNotConfigured;
 use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\FreeTime\FreeTimeBlock;
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
@@ -97,6 +98,7 @@ final readonly class FreeTimeTool implements Free, TurnTool
             app(Availability::class)->slots($known->snapshot, $range),
         ), 'unknown' => $known->unknown];
 
-        return SourcedResult::of(self::NAME, $slots, new Block(FreeTimeBlock::NAME, $slots));
+        // Model u každého okna dostane i den v týdnu, blok ho ve schématu nemá.
+        return SourcedResult::of(self::NAME, [...$slots, 'windows' => ScheduleSlots::withWeekday($slots['windows'])], new Block(FreeTimeBlock::NAME, $slots));
     }
 }

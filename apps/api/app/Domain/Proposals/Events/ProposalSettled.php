@@ -6,11 +6,11 @@ use App\Domain\Events\Cueing;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\WithdrawnBy;
 
 /**
@@ -26,8 +26,9 @@ use App\Domain\Proposals\WithdrawnBy;
  *
  * Jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177 S1, zapsané v #1158): když výsledek
  * karty spustí tah v rozhovoru řemeslníka (karta z jeho rozhovoru, #761, nebo neprovedená karta, jejíž
- * výsledek jde tomu, kdo ji vyřídil, #823), zareaguje Bára tam a podnět nevznikne. Pozná to port
- * {@see TurnOrigins}, ne režim tahu.
+ * výsledek jde tomu, kdo ji vyřídil, #823), zareaguje Bára tam a podnět nevznikne. Podmínku sdílí se zápisem
+ * do rozhovoru ({@see CardConversation::startsTurn()}), ne režim tahu: kartu z cizího rozhovoru vyřízenou
+ * kolegou (#777) vlastník dostane jen jako větu, tah nevznikne, a podnět proto ano.
  */
 final class ProposalSettled implements Cueing
 {
@@ -68,20 +69,8 @@ final class ProposalSettled implements Cueing
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        return $proposal === null || self::followedUpInConversation($proposal, $outcome)
+        return $proposal === null || app(CardConversation::class)->startsTurn($proposal)
             ? null
             : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
-    }
-
-    /** Spustí výsledek karty tah v rozhovoru řemeslníka (stejné podmínky jako zápis do rozhovoru, #761, #823)? */
-    private static function followedUpInConversation(Proposal $proposal, SettlementOutcome $outcome): bool
-    {
-        if ($proposal->turn_id === null) {
-            return false;
-        }
-        $origins = app(TurnOrigins::class);
-
-        return $origins->conversationOwner($proposal->turn_id) !== null
-            || ($outcome === SettlementOutcome::Failed && $origins->outcomeGoesToDecider($proposal->turn_id));
     }
 }

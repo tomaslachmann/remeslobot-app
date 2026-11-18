@@ -13,15 +13,13 @@ use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
-use App\Domain\Proposals\WithdrawnBy;
 
 /**
  * Návrhy v rozhovoru řemeslníka. Nový návrh (otázka z tahu v režimu `tradesman`, jeho předání, karta
@@ -38,14 +36,15 @@ use App\Domain\Proposals\WithdrawnBy;
  * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823),
  * rozhodnutí s důvodem spustí tah stejně jako u karty z rozhovoru.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
- * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde.
+ * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde. Kde má karta místo a kdy vyřízení spustí
+ * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
  */
 final readonly class ProposalEntries implements Consumer
 {
     /** Kdo to vyřídil, když člen jméno nemá: uvnitř věty a bez rodu. */
     private const string UNNAMED_COLLEAGUE = 'někdo z firmy';
 
-    public function __construct(private Conversation $conversation, private ProposalTypes $types, private TurnOrigins $origins, private ProposalSubjects $subjects, private WithdrawnBy $withdrawnBy) {}
+    public function __construct(private Conversation $conversation, private ProposalTypes $types, private CardConversation $cards) {}
 
     public function name(): string
     {
@@ -68,29 +67,13 @@ final readonly class ProposalEntries implements Consumer
         if ($proposal === null) {
             return;
         }
-        $userId = $this->owner($proposal);
+        $userId = $this->cards->owner($proposal);
 
         if ($userId !== null) {
             $raised ? $this->reference($event, $proposal, $userId) : $this->answer($event, $proposal, $userId);
         } elseif (! $raised) {
             $this->outcome($event, $proposal);
         }
-    }
-
-    /** Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil. */
-    private function owner(Proposal $proposal): ?string
-    {
-        if ($this->privateSubject($proposal)) {
-            return strtolower($proposal->subject_id);
-        }
-
-        return $proposal->turn_id === null ? null : $this->origins->conversationOwner($proposal->turn_id);
-    }
-
-    /** Patří návrh jen uživateli subjektu, takže o něm nikdo jiný rozhodnout nemohl? */
-    private function privateSubject(Proposal $proposal): bool
-    {
-        return $this->subjects->find($proposal->subject_type)?->ownedBySubjectUser() === true;
     }
 
     private function reference(StoredEvent $event, Proposal $proposal, string $userId): void
@@ -106,8 +89,8 @@ final readonly class ProposalEntries implements Consumer
             return;
         }
         // Rozhodnutí kolegy nejsou slova vlastníka rozhovoru: řekne mu to Bára (#777).
-        if (! $this->privateSubject($proposal) && ($decider = $this->decider($proposal)) !== $userId) {
-            if ($decider !== null) {
+        if ($this->cards->byColleague($proposal, $userId)) {
+            if (($decider = $this->cards->decider($proposal)) !== null) {
                 $this->colleagueNotice($event, $proposal, $type, $decider, $userId);
             }
 
@@ -132,7 +115,7 @@ final readonly class ProposalEntries implements Consumer
     /** Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. */
     private function outcome(StoredEvent $event, Proposal $proposal): void
     {
-        $decider = $proposal->turn_id !== null && $this->origins->outcomeGoesToDecider($proposal->turn_id) ? $this->decider($proposal) : null;
+        $decider = $this->cards->outcomeRecipient($proposal);
 
         if ($decider !== null) {
             $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, [], proposalId: $proposal->id));
@@ -141,14 +124,6 @@ final readonly class ProposalEntries implements Consumer
                 $this->answer($event, $proposal, $decider);
             }
         }
-    }
-
-    /** Kdo kartu vyřídil; stažení `answered_by` nemá, kdo ji zrušil, říká událost. */
-    private function decider(Proposal $proposal): ?string
-    {
-        $person = $proposal->answered_by ?? $this->withdrawnBy->person($proposal->id);
-
-        return $person === null ? null : strtolower($person);
     }
 
     /** Návrh, který nejde připsat (uživatel mezitím přestal být členem), zůstává v seznamu návrhů, jen nemá místo v rozhovoru. */

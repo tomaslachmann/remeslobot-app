@@ -161,6 +161,22 @@ it('karta, jejíž výsledek spustí tah v rozhovoru řemeslníka, podnět nezal
     'neprovedená karta z myšlení jde tomu, kdo ji schválil (#823)' => [AssistantMode::Watcher, 'room', ['fail' => true], 'approve'],
 ]);
 
+it('karta z rozhovoru, kterou zamítl kolega: tah v rozhovoru nevznikne, takže podnět ano (#777, review #1177 L2-2)', function () {
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    $owner = Proposals::tradesman($a);
+    $colleague = Proposals::tradesman($a);
+    $card = Proposals::id(Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]], $room, turnId: Turns::finished($a, AssistantMode::Tradesman, $owner, 'conversation'))));
+    cueingConsumers();
+
+    Proposals::answer($a, $colleague, $card, ['decision' => 'decline']);
+    cueingConsumers();
+
+    expect(cueingCueOf($a, 'proposal.settled')?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => 'room', 'subject_id' => $room])
+        ->and(cueingTurns($a))->toBe([['room', $room]])
+        ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation'))->toHaveCount(0);
+});
+
 it('návrh nad zakázkou, který nevyšel: podnět a myšlení nad zakázkou; nad zakázkou, která mezitím zmizela, nic (#1158)', function (bool $vanished) {
     $a = Companies::create('Hájek podlahy');
     $job = Jobs::create($a, People::create($a, 'Petr Svoboda', '+420602333444'), 'Koupelna Svoboda');

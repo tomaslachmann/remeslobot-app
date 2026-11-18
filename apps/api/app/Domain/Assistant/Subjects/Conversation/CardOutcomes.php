@@ -9,6 +9,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
@@ -32,13 +33,14 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types, private ProposalWording $wording) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
+     * @param  array<string, true>  $saidInHistory  návrhy, jejichž znění a odpověď už historie nese (odpověď v rozhovoru)
      * @return array<string, array<string, mixed>> podle ID návrhu; otevřená karta chybí
      */
-    public function of(array $proposals): array
+    public function of(array $proposals, array $saidInHistory = []): array
     {
         $settled = array_values(array_filter($proposals, fn (Proposal $proposal) => $proposal->outcome !== null));
         if ($settled === []) {
@@ -58,7 +60,7 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
-                ...$this->said($proposal),
+                ...$this->said($proposal, $saidInHistory),
                 'result' => $proposal->outcome?->value,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,
@@ -77,20 +79,22 @@ final readonly class CardOutcomes
     }
 
     /**
-     * Znění karty a odpověď řemeslníka slovy modulu druhu ({@see SpokenAnswerType}); karta bez znění dá svůj
-     * text, jako ve složce. Druh, který registr už nezná, nedá nic.
+     * Znění karty ({@see ProposalWording}, jako ve složce) a odpověď řemeslníka slovy modulu druhu
+     * ({@see SpokenAnswerType}). Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé.
      *
+     * @param  array<string, true>  $saidInHistory
      * @return array{text: string|null, answer: string|null}
      */
-    private function said(Proposal $proposal): array
+    private function said(Proposal $proposal, array $saidInHistory): array
     {
+        if (isset($saidInHistory[$proposal->id])) {
+            return ['text' => null, 'answer' => null];
+        }
         $type = $this->types->find($proposal->type);
-        $spoken = $type instanceof SpokenAnswerType ? $type : null;
-        $text = $proposal->payload['text'] ?? null;
 
         return [
-            'text' => $spoken?->spokenQuestion($proposal) ?? ($type !== null && is_string($text) ? $text : null),
-            'answer' => $spoken?->spokenAnswer($proposal),
+            'text' => $this->wording->of($proposal),
+            'answer' => $type instanceof SpokenAnswerType ? $type->spokenAnswer($proposal) : null,
         ];
     }
 

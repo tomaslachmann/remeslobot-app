@@ -44,7 +44,7 @@ final readonly class EntryDigest
         $tradesman = $citable ? $this->kinds->writtenBy(EntryAuthor::Tradesman) : [];
         $proposals = $this->referenced($entries);
         $answers = $this->answersOf($entries, $proposals);
-        $outcomes = $this->outcomes->of($proposals);
+        $outcomes = $this->outcomes->of($proposals, $this->answeredIn($entries, $answers));
         $facts = $this->facts($entries);
 
         return array_map(function (ConversationEntry $entry) use ($answers, $outcomes, $facts, $timezone, $tradesman): array {
@@ -65,6 +65,25 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Návrhy, na které historie nese odpověď řemeslníka se zněním (`in_reply_to`): výsledek je nemusí opakovat.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @param  array<string, array{in_reply_to: mixed, from: string|null}>  $answers
+     * @return array<string, true>
+     */
+    private function answeredIn(array $entries, array $answers): array
+    {
+        $answered = [];
+        foreach ($entries as $entry) {
+            if ($entry->proposal_id !== null && ($answers[$entry->id]['in_reply_to'] ?? null) !== null) {
+                $answered[$entry->proposal_id] = true;
+            }
+        }
+
+        return $answered;
     }
 
     /**

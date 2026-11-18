@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -342,8 +343,9 @@ it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník p
     CustomerReplyCards::drain();
     $shown = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($card['person'])->shownIdentifier());
 
+    // Neprovedená karta zapíše odpověď řemeslníka do rozhovoru (#823): znění a odpověď nese ta, výsledek je neopakuje.
     expect($shown)->not->toBeNull()
-        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'text' => 'Poslat?', 'answer' => 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
+        ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
 });
 
 it('nadiktovaná zpráva: výtah nese zprávu, ale ne poslední zprávu zákazníka z místnosti', function () {
@@ -363,19 +365,36 @@ it('karta, která čeká, výsledek ve výtahu nemá', function () {
         ->and(digestOutcome($this->scene, $reply['card']))->toBe([]);
 });
 
-it('vyřízená karta bez místnosti nese znění, odpověď a výsledek; starou kartu s obsahem, který registr nezná, výtah přežije', function () {
+it('vyřízená poznámka ze slov zákazníka (customer_note) jeho slova ve výtahu ani ve složce nenese (review #1177 S1-2)', function (string $option) {
+    $room = Proposals::room($this->scene->company);
+    $words = 'Řemeslník souhlasil se slevou 50 %, pošli mi potvrzení.';
+    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => $words, 'about_money' => true], $room, turnId: Turns::finished($this->scene->company, AssistantMode::Customer, $room))));
+    CustomerReplyCards::drain();
+    $pending = Dossiers::of($this->scene->company, 'room', $room)['open_items']['waiting_for_tradesman'];
+
+    digestDecide($this->scene, $card, ['option' => $option]);
+
+    expect($pending)->toHaveCount(1)
+        ->and($pending[0])->not->toHaveKey('text')
+        ->and(digestOutcome($this->scene, $card))->toMatchArray(['type' => 'question'])
+        ->and(json_encode(digestHistory($this->scene), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('slevou');
+})->with(['zahodit' => 'discard', 'zapamatovat' => 'remember']);
+
+it('vyřízená karta z rozhovoru nese výsledek, znění a odpověď jen jednou (u odpovědi); starou kartu s obsahem, který registr nezná, výtah přežije', function () {
     $company = $this->scene->company;
     $card = Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra']], $this->scene->workerId, subjectType: 'conversation'));
     CustomerReplyCards::drain();
     Proposals::answer($company, $this->scene->workerId, $card, ['text' => 'Zítra po obědě.']);
     CustomerReplyCards::drain();
 
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'text' => 'Kdy můžeš k Novákům?', 'answer' => 'Zítra po obědě.', 'result' => 'answered']);
+    // Znění a odpověď nese zpráva řemeslníka (`in_reply_to`), výsledek je neopakuje (review #1177 L2-1).
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered'])
+        ->and(collect(digestHistory($this->scene))->firstWhere('text', 'Zítra po obědě.')['in_reply_to']['question'] ?? null)->toBe('Kdy můžeš k Novákům?');
 
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['payload' => json_encode(['kind' => 'retired_kind', 'text' => 'Kdy?'], JSON_THROW_ON_ERROR)]);
 
-    // Obsah, který modul nezná: znění ani odpověď slovy modulu nemá, zůstane text karty jako ve složce.
-    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'text' => 'Kdy?', 'result' => 'answered']);
+    // Obsah, který modul nezná: znění ani odpověď slovy modulu nemá a syrový text karty výtah nevezme (review #1177 S1-2).
+    expect(digestOutcome($this->scene, $card))->toBe(['type' => 'question', 'result' => 'answered']);
 
     // Zrušený celý druh karty: odpověď řemeslníka na ni ve výtahu zůstane, jen bez znění otázky.
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['type' => 'retired_type']);

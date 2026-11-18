@@ -66,14 +66,28 @@ final class ScheduleSlots
     }
 
     /**
-     * Části termínů pro model: celé jméno zákazníka, krátké je ve výsledku nástroje zbytečný kontext.
+     * Části termínů pro model: celé jméno zákazníka, krátké je ve výsledku nástroje zbytečný kontext;
+     * u každé `weekday`, aby den v týdnu model nepočítal z data ({@see self::withWeekday()}).
      *
      * @param  list<array<string, mixed>>  $parts
      * @return list<array<string, mixed>>
      */
     public static function forModel(array $parts): array
     {
-        return array_map(fn (array $part): array => array_diff_key($part, ['customer_short' => true]), $parts);
+        return self::withWeekday(array_map(fn (array $part): array => array_diff_key($part, ['customer_short' => true]), $parts));
+    }
+
+    /**
+     * Položky s časem `start` (části termínů, volná okna) doplněné o `weekday`, český den v týdnu
+     * podle zápisu začátku s posunem pásma firmy (přelom měsíce i změna času se počítají z toho
+     * posunu, ne z UTC). Jen pro model: bloky mají schéma bez něj. Položka bez platného času zůstane.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    public static function withWeekday(array $items): array
+    {
+        return array_map(fn (array $item): array => [...$item, ...self::weekdayOf($item, 'weekday')], $items);
     }
 
     /**
@@ -117,7 +131,7 @@ final class ScheduleSlots
     public static function orderedBrief(array $slots, array $keep, string $list): array
     {
         return self::briefWith($slots, $keep, $list, fn (array $briefs): array => array_map(
-            fn (array $item, int $index): array => ['n' => $index + 1, ...self::weekdayOf($item), ...$item],
+            fn (array $item, int $index): array => ['n' => $index + 1, ...self::weekdayOf($item, 'day'), ...$item],
             $briefs,
             array_keys($briefs),
         ));
@@ -142,7 +156,7 @@ final class ScheduleSlots
             return array_map(function (array $item) use ($rows): array {
                 $date = self::dateOf($item);
 
-                return [...($date === null ? [] : ['n' => $rows[$date] + 1]), ...self::weekdayOf($item), ...$item];
+                return [...($date === null ? [] : ['n' => $rows[$date] + 1]), ...self::weekdayOf($item, 'day'), ...$item];
             }, $briefs);
         });
     }
@@ -191,14 +205,17 @@ final class ScheduleSlots
     }
 
     /**
+     * Den v týdnu položky pod klíčem `$key` (`day` ve výtahu, `weekday` pro model); jediné místo,
+     * které ho z `start` počítá. Bez platného času prázdné pole.
+     *
      * @param  array<array-key, mixed>  $item
-     * @return array{day?: string}
+     * @return array<string, string>
      */
-    private static function weekdayOf(array $item): array
+    private static function weekdayOf(array $item, string $key): array
     {
         $start = IsoTimeRange::instant($item['start'] ?? null);
 
-        return $start === null ? [] : ['day' => SpokenTime::weekday($start)];
+        return $start === null ? [] : [$key => SpokenTime::weekday($start)];
     }
 
     /**

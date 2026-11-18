@@ -140,10 +140,25 @@ it('bez kurzoru vrátí nejnovější zprávy, starší dočte s before_id prvn�
         ->and(array_column($older, 'body'))->toBe(['zpráva 1', 'zpráva 2']);
 });
 
+/**
+ * Odpověď místnosti bez `morning_at`. Ten se objeví jen mimo okno zpráv firmy (#465) a počítá se
+ * z hodin databáze, takže by test závisel na hodině běhu; jeho tvar hlídají testy #1176.
+ *
+ * @param  TestResponse<Response>  $response
+ * @return array<string, mixed>
+ */
+function roomWithoutMorning(TestResponse $response): array
+{
+    $room = $response->assertOk()->json();
+    unset($room['morning_at']);
+
+    return $room;
+}
+
 it('místnost nese člověka a jeho zakázky od nejnovější', function () {
     $room = roomHistoryOfHorakova($this);
 
-    $this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertOk()->assertExactJson([
+    expect(roomWithoutMorning($this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")))->toEqual([
         'id' => $room['room'],
         'person' => ['id' => $room['person'], 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null, 'identifier' => '+420 731 000 111'],
         'jobs' => [['id' => $room['floor'], 'title' => 'Podlaha 2026'], ['id' => $room['bathroom'], 'title' => 'Koupelna 2024']],
@@ -158,7 +173,7 @@ it('místnost bez člověka nemá člověka ani zakázky a historie zákazníka 
     $company = Companies::find($companyId);
     $room = Rooms::hiddenCall($company, 'hovor-1')->roomId;
 
-    $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->assertExactJson(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null, 'reply_mode' => null]);
+    expect(roomWithoutMorning($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")))->toEqual(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null, 'reply_mode' => null]);
     expect($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}/messages")->json('messages.0'))
         ->toMatchArray(['author_kind' => 'customer', 'author_person_id' => null, 'author_name' => null, 'author_short_name' => null, 'author_identifier' => null, 'channel' => 'phone']);
 });

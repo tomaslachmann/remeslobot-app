@@ -58,8 +58,7 @@ function roomHistoryOfHorakova(TestCase $test): array
     $floor = Jobs::create($company, $person, 'Podlaha 2026');
     $test->travelTo('2024-05-14 10:00');
     $bathroom = Jobs::create($company, $person, 'Koupelna 2024');
-    // Den v okně zpráv firmy: v noci by místnost nesla i `morning_at` (#465) a odpověď by se lišila podle hodiny běhu.
-    $test->travelTo('2026-11-04 10:00');
+    $test->travelBack();
     $room = Rooms::sms($company, '+420 731 000 111', 'Na začátek.')->roomId;
 
     return ['token' => $token, 'company' => $company, 'room' => $room, 'person' => $person, 'floor' => $floor, 'bathroom' => $bathroom];
@@ -141,10 +140,25 @@ it('bez kurzoru vrátí nejnovější zprávy, starší dočte s before_id prvn�
         ->and(array_column($older, 'body'))->toBe(['zpráva 1', 'zpráva 2']);
 });
 
+/**
+ * Odpověď místnosti bez `morning_at`. Ten se objeví jen mimo okno zpráv firmy (#465) a počítá se
+ * z hodin databáze, takže by test závisel na hodině běhu; jeho tvar hlídají testy #1176.
+ *
+ * @param  TestResponse<Response>  $response
+ * @return array<string, mixed>
+ */
+function roomWithoutMorning(TestResponse $response): array
+{
+    $room = $response->assertOk()->json();
+    unset($room['morning_at']);
+
+    return $room;
+}
+
 it('místnost nese člověka a jeho zakázky od nejnovější', function () {
     $room = roomHistoryOfHorakova($this);
 
-    $this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertOk()->assertExactJson([
+    expect(roomWithoutMorning($this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")))->toEqual([
         'id' => $room['room'],
         'person' => ['id' => $room['person'], 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null, 'identifier' => '+420 731 000 111'],
         'jobs' => [['id' => $room['floor'], 'title' => 'Podlaha 2026'], ['id' => $room['bathroom'], 'title' => 'Koupelna 2024']],
@@ -155,13 +169,11 @@ it('místnost nese člověka a jeho zakázky od nejnovější', function () {
 });
 
 it('místnost bez člověka nemá člověka ani zakázky a historie zákazníka nemá jméno', function () {
-    // Den v okně zpráv firmy, ať odpověď nezávisí na hodině běhu (#465 `morning_at`).
-    $this->travelTo('2026-11-04 10:00');
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
     $company = Companies::find($companyId);
     $room = Rooms::hiddenCall($company, 'hovor-1')->roomId;
 
-    $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->assertExactJson(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null, 'reply_mode' => null]);
+    expect(roomWithoutMorning($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")))->toEqual(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null, 'reply_mode' => null]);
     expect($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}/messages")->json('messages.0'))
         ->toMatchArray(['author_kind' => 'customer', 'author_person_id' => null, 'author_name' => null, 'author_short_name' => null, 'author_identifier' => null, 'channel' => 'phone']);
 });

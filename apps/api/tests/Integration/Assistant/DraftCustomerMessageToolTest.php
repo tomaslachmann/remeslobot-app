@@ -7,7 +7,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
-use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
@@ -230,13 +229,13 @@ it('izolace firem: člověk z jiné firmy dopadne jako neexistující, jménem i
 
     $byId = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT], checked: false);
 
-    expect(draftResult($byId))->toBe(PersonTargets::NOBODY)
+    expect(draftResult($byId))->toBe(DraftCustomerMessageTool::NOBODY)
         ->and(draftCards($this->scene))->toBe([])
         ->and(draftCards($other))->toBe([]);
 
     $byName = draftCall($this->scene, checked: false);
 
-    expect(draftResult($byName))->toBe(PersonTargets::NOBODY)
+    expect(draftResult($byName))->toBe(DraftCustomerMessageTool::NOBODY)
         ->and(draftCards($this->scene))->toBe([]);
 });
 

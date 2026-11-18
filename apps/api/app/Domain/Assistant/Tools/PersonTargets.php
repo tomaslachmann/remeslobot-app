@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -11,7 +12,8 @@ use App\Domain\People\PersonSearch;
 use Illuminate\Support\Str;
 
 /**
- * Koho nástroj myslí: `person_id` z předchozího výsledku, jinak lidé podle jména `name` z volání.
+ * Koho nástroj myslí: `person_id` z předchozího výsledku (holé ID, nebo adresa záznamu `people/{id}`
+ * z řádku či záznamu šuplíku, #1183), jinak lidé podle jména `name` z volání.
  * Sdílí ho nástroje, které model posílá s člověkem podle jména. Volá se v kontextu firmy.
  */
 final class PersonTargets
@@ -21,7 +23,7 @@ final class PersonTargets
         .'"person_id":{"type":"string","description":"ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí."}},"required":["name"]}';
 
     /** První věta pro model, když jménu nikdo neodpovídá; na co se řemeslníka zeptat, se podle nástroje liší. */
-    private const string NO_MATCH = 'Nikoho takového mezi lidmi firmy nemáš.';
+    public const string NO_MATCH = 'Nikoho takového mezi lidmi firmy nemáš.';
 
     /** Pro model, když jménu v rozhovoru s řemeslníkem nikdo neodpovídá. */
     public const string NOBODY = self::NO_MATCH.' Zeptej se řemeslníka, koho myslí.';
@@ -31,10 +33,10 @@ final class PersonTargets
      */
     public static function of(ToolCall $call, int $limit): array
     {
-        $id = $call->input['person_id'] ?? null;
+        $id = self::personId($call);
 
-        if (is_string($id) && $id !== '') {
-            $person = Str::isUuid($id) ? Person::query()->find($id) : null;
+        if ($id !== null) {
+            $person = $id === '' ? null : Person::query()->find($id);
 
             return $person === null ? [] : [$person];
         }
@@ -51,8 +53,7 @@ final class PersonTargets
      */
     public static function certain(ToolCall $call, int $limit): array
     {
-        $id = $call->input['person_id'] ?? null;
-        $byId = is_string($id) && $id !== '';
+        $byId = self::personId($call) !== null;
         $name = is_string($call->input['name'] ?? null) ? trim($call->input['name']) : '';
         // Přesný identifikátor má přednost: číslo může být i částí jména někoho jiného.
         $byIdentifier = $byId ? null : app(PersonLookup::class)->byAnyIdentifier($name);
@@ -62,6 +63,28 @@ final class PersonTargets
         $people = self::of($call, $limit);
 
         return count($people) === 1 && ($byId || $people[0]->display_name === $name) ? [$people[0], []] : [null, $people];
+    }
+
+    /**
+     * ID člověka z `person_id`: holé ID, nebo adresa záznamu druhu `people`, jak ji model viděl u řádku
+     * nebo v záznamu šuplíku ({@see RecordAddress}). `null`, když volání `person_id` nemá; `''`, když
+     * v něm je něco jiného, a volání tak nikoho neurčuje.
+     */
+    private static function personId(ToolCall $call): ?string
+    {
+        $id = $call->input['person_id'] ?? null;
+        $id = is_string($id) ? trim($id) : '';
+
+        if ($id === '' || Str::isUuid($id)) {
+            return $id === '' ? null : $id;
+        }
+        try {
+            $address = RecordAddress::parse($id);
+        } catch (Rejection) {
+            return '';
+        }
+
+        return $address->kind === PeopleRecordKind::NAME ? $address->id : '';
     }
 
     /**

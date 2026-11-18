@@ -24,5 +24,7 @@ final readonly class OutboundMessage
         public RenderedTemplate|ApprovedReply|CheckedReply|TradesmanText $content,
         public InitiatedBy $initiatedBy,
         public AssistantPersona $persona,
+        /** Počká na okno zpráv firmy, i když ji původ tichými hodinami nedrží („Ráno v …“, #465). */
+        public bool $waitsForWindow = false,
     ) {}
 }

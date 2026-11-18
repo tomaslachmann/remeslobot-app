@@ -116,6 +116,7 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
@@ -224,7 +225,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, RememberTool::class, ForgetMemoryTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, RememberTool::class, ForgetMemoryTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);

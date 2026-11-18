@@ -7,8 +7,9 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 
 /**
- * „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, a kanál, který
- * vybral z nabídky místnosti (bez něj výchozí). Kanál mimo nabídku odmítne doména.
+ * „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, kanál, který
+ * vybral z nabídky místnosti (bez něj výchozí), a volba „Ráno v …“ (#465). Kanál mimo nabídku
+ * odmítne doména.
  */
 final class WriteRoomMessageRequest extends FormRequest
 {
@@ -37,6 +38,7 @@ final class WriteRoomMessageRequest extends FormRequest
         return [
             'text' => ['required', 'string', 'max:'.self::MAX_TEXT],
             'channel' => ['sometimes', 'nullable', 'string', 'max:32'],
+            'morning' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -50,5 +52,11 @@ final class WriteRoomMessageRequest extends FormRequest
     public function channel(): ?string
     {
         return $this->filled('channel') ? $this->string('channel')->value() : null;
+    }
+
+    /** Řemeslník zvolil „Ráno v …“ místo „Poslat“ (#465); bez volby `false`. */
+    public function morning(): bool
+    {
+        return $this->boolean('morning');
     }
 }

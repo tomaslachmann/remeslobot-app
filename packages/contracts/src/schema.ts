@@ -862,7 +862,9 @@ export interface paths {
          *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
          *     `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
          *     zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
-         *     null, když jím teď doručit nejde nebo zákazník nic nenapsal.
+         *     null, když jím teď doručit nejde nebo zákazník nic nenapsal. `morning_at` je okamžik, kdy by
+         *     zpráva „Píšu sám“ s volbou „Ráno v …“ odešla (začátek okna zpráv firmy); jen mezi 22:00
+         *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465).
          */
         get: operations["companies.rooms.show"];
         put?: never;
@@ -898,17 +900,20 @@ export interface paths {
          *
          *     Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
          *     jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
-         *     nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
-         *     jde zpráva kanálem, kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď
-         *     (201) je zařazená zpráva ve tvaru historie: mailem a SMS odejde po minutě na vrácení,
-         *     výlohou hned. Kanál mimo nabídku (i výchozí, kterým doručit nejde) je odmítnutí
+         *     nepočítá. `channel` vybere kanál z `channels` místnosti; bez něj jde zpráva kanálem, kterým
+         *     zákazník psal naposledy (`reply_channel` místnosti). Odpověď (201) je zařazená zpráva ve
+         *     tvaru historie: mailem a SMS odejde po minutě na vrácení, výlohou hned; tiché hodiny ji
+         *     nedrží. S `morning` true („Ráno v …“, #465) počká na začátek okna zpráv firmy (`morning_at`
+         *     místnosti) a do té doby jde vrátit (`undo_until`); když je okno otevřené, odejde jako bez
+         *     volby, a firma s vypnutým oknem zpráv volbu odmítne `initiation_closed`. Kanál mimo nabídku
+         *     (i výchozí, kterým doručit nejde) je odmítnutí
          *     `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
          *     místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
          *     `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201), i když zákazník mezitím napsal
          *     další zprávu nebo se místnost přesměrovala. Odmítnutý pokus vrátí stejný klíč znovu stejně
          *     odmítnutý, i když by zpráva teď projít mohla: poslat ji jde až s novým klíčem. Když už je
-         *     zpráva zařazená, je jiný text, jiný výslovně vybraný kanál nebo jiný člen firmy se stejným
-         *     klíčem `idempotency_key_reused`.
+         *     zpráva zařazená, je jiný text, jiný výslovně vybraný kanál, jiná volba `morning` nebo jiný
+         *     člen firmy se stejným klíčem `idempotency_key_reused`.
          */
         post: operations["companies.rooms.messages.write"];
         delete?: never;
@@ -940,6 +945,33 @@ export interface paths {
          *     Opakovaný požadavek se stejným `Idempotency-Key` vrátí totéž.
          */
         post: operations["companies.rooms.messages.undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/rooms/{room}/reply-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mluvím jen já: řemeslník zapne (`silent`) nebo vypne (`normal`) režim člověka místnosti
+         * @description Přepnout ho mohou všichni aktivní členové firmy.
+         *
+         *     V režimu `silent` parťák zákazníkovi sám nic neodpoví: zákazník dostane jen šablonu předání
+         *     a odpověď parťáka jde řemeslníkovi jako karta ke schválení (invariant návrhu §1.3). Režim patří
+         *     člověku, platí tedy i v místnosti, kam se mu píše po přiřazení. Odpověď je místnost ve tvaru
+         *     hlavičky (jako čtení místnosti) s novým `reply_mode`; stejný režim znovu nic nemění. Místnost
+         *     bez člověka (skryté číslo) režim nemá: odmítnutí `room_without_person`. Opakovaný požadavek se
+         *     stejným `Idempotency-Key` vrátí místnost v aktuálním stavu.
+         */
+        put: operations["companies.rooms.reply-mode.update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2051,6 +2083,12 @@ export interface components {
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
+        /**
+         * ReplyMode
+         * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
+         * @enum {string}
+         */
+        ReplyMode: "normal" | "silent";
         /** RoomAssignmentRequest */
         RoomAssignmentRequest: {
             /** Format: uuid */
@@ -2097,6 +2135,13 @@ export interface components {
         RoomPersonRequest: {
             name: string;
         };
+        /**
+         * RoomReplyModeRequest
+         * @description Režim člověka místnosti, který řemeslník zapnul: `normal`, nebo `silent` („mluvím jen já“, #182).
+         */
+        RoomReplyModeRequest: {
+            reply_mode: components["schemas"]["ReplyMode"];
+        };
         /** RoomResource */
         RoomResource: {
             id: string;
@@ -2120,6 +2165,9 @@ export interface components {
             jobs: components["schemas"]["RoomJobResource"][];
             channels: string[];
             reply_channel: string | null;
+            /** @enum {string|null} */
+            reply_mode: "normal" | "silent" | null;
+            morning_at?: string;
         };
         /** RoomUnassignmentResource */
         RoomUnassignmentResource: {
@@ -2323,12 +2371,14 @@ export interface components {
         };
         /**
          * WriteRoomMessageRequest
-         * @description „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, a kanál, který
-         *     vybral z nabídky místnosti (bez něj výchozí). Kanál mimo nabídku odmítne doména.
+         * @description „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, kanál, který
+         *     vybral z nabídky místnosti (bez něj výchozí), a volba „Ráno v …“ (#465). Kanál mimo nabídku
+         *     odmítne doména.
          */
         WriteRoomMessageRequest: {
             text: string;
             channel?: string | null;
+            morning?: boolean;
         };
     };
     responses: {
@@ -3925,6 +3975,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomMessageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.reply-mode.update": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomReplyModeRequest"];
+            };
+        };
+        responses: {
+            /** @description `RoomResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

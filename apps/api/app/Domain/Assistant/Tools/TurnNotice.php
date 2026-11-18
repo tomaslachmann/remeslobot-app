@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaisedProposal;
@@ -45,5 +46,24 @@ final readonly class TurnNotice
         $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, $payload, $key));
 
         return RaisedProposal::require($result, "{$what} ({$key})");
+    }
+
+    /**
+     * Oznámení s textem `$text` nad subjektem tahu, které stejné čekající nezaloží podruhé (#1157): klíč skupiny
+     * je otisk druhu, subjektu a přesného znění ({@see RaiseProposal::groupKey()}), stejné čekající oznámení
+     * akce odmítne jako {@see RaiseProposal::ALREADY_PENDING}. Vrátí výsledek akce; co z něj řekne modelu,
+     * rozhodne nástroj. Obnovený tah dostane výsledek pod klíčem volání.
+     */
+    public function tellOnce(ToolCall $call, ToolRun $run, string $text): Result
+    {
+        $key = TurnKey::notice($run->idempotencyKey);
+        $done = $this->actions->completed($run->actor(), RaiseProposal::class, $key);
+        if ($done !== null) {
+            return $done;
+        }
+        $subject = $this->subjects->proposalSubjectOf($run->turn);
+        $groupKey = RaiseProposal::groupKey(NoticeType::NAME, $subject, $text);
+
+        return $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $key, groupKey: $groupKey));
     }
 }

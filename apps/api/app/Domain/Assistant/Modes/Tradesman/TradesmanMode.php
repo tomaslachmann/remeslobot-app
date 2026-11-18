@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -51,6 +52,8 @@ use Closure;
  */
 final readonly class TradesmanMode implements TurnMode
 {
+    use NoModeContext;
+
     public function __construct(
         private ConversationDelivery $delivery,
         private ConversationStream $stream,

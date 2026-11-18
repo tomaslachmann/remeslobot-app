@@ -31,7 +31,7 @@ function harness() {
   const reads: ((messages: readonly RoomMessage[]) => void)[] = [];
   const offer = { channels: [] as string[] };
   const source: RoomSource = {
-    room: async () => ({ id: 'room', person: null, jobs: [], channels: offer.channels, reply_channel: null }),
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: offer.channels, reply_channel: null, reply_mode: null }),
     messages: () => new Promise((resolve) => reads.push(resolve)),
     write: async ({ text }) => shown(text),
     undo: async (id) => ({ ...shown(id), status: 'undone' }),
@@ -166,7 +166,7 @@ it('dávno zapsaná zpráva, která v další odpovědi není, se na konec nepř
 });
 
 it('„Zkusit znovu“ obnovení hlavičky po úspěchu proužek nenechá viset', async () => {
-  const replies = [Promise.reject(networkFailure), Promise.resolve({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null })];
+  const replies = [Promise.reject(networkFailure), Promise.resolve({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null, reply_mode: null })];
   const source: RoomSource = {
     room: () => replies.shift() ?? Promise.reject(networkFailure),
     messages: async () => [],
@@ -188,7 +188,7 @@ async function narrowing() {
   const reads: { resolve: (messages: readonly RoomMessage[]) => void; reject: (failure: unknown) => void }[] = [];
   let first = true;
   const source: RoomSource = {
-    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null, reply_mode: null }),
     messages: () => {
       if (first) {
         first = false;
@@ -374,7 +374,7 @@ it('zpráva vrácená mezi dvěma čteními se při návratu k poslednímu stavu
 it('výpadek filtru bez dat k vrácení zůstane chybou s „Zkusit znovu“', async () => {
   const replies: Promise<readonly RoomMessage[]>[] = [Promise.reject(networkFailure), Promise.resolve(page('c'))];
   const source: RoomSource = {
-    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null, reply_mode: null }),
     messages: () => replies.shift() ?? Promise.reject(networkFailure),
     write: async () => Promise.reject(networkFailure),
     undo: async () => Promise.reject(networkFailure),
@@ -407,7 +407,7 @@ it('zastaralé čtení filtru nepřepíše zprávy, které mezitím došly, kdy�
 it('bez signálu a bez zpráv k zachování filtr dál zkusí načíst a řekne proč ne', async () => {
   onlineManager.setOnline(false);
   const source: RoomSource = {
-    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null }),
+    room: async () => ({ id: 'room', person: null, jobs: [], channels: [], reply_channel: null, reply_mode: null }),
     messages: () => Promise.reject(networkFailure),
     write: async () => Promise.reject(networkFailure),
     undo: async () => Promise.reject(networkFailure),

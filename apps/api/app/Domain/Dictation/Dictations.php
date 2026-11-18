@@ -19,6 +19,7 @@ use App\Domain\Dictation\Actions\StartDictation;
 use App\Domain\Dictation\Approval\BlockApproval;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Corrections\OpenCorrections;
+use App\Domain\Dictation\Fills\BlockFills;
 use App\Domain\Dictation\Passes\DictationPasses;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Questions\FinalQuestions;
@@ -59,6 +60,7 @@ final readonly class Dictations
         private DictationLimits $limits,
         private BlockApproval $approval,
         private Totals $totals,
+        private BlockFills $fills,
     ) {}
 
     /**
@@ -168,6 +170,7 @@ final readonly class Dictations
                 $corrections = OpenCorrections::after($corrections, $pass->raised, $block, $pass->block);
                 [$block, $remainder] = [$pass->block, $pass->remainder === '' ? null : $pass->remainder];
             }
+            $block = $this->fills->of($companyId, $block);
             $questions = CompanyContext::run($companyId, fn () => $this->questions->of($companyId, $block, $corrections));
             $this->run($actor, new FinishDictation($dictationId, $dictation->last_seq, count($segments), $block->toArray(), self::arrays($corrections), $questions, $remainder));
             $this->approval->raise($companyId, $dictationId);

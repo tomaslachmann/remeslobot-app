@@ -20,7 +20,6 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Push\SendPush;
-use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -103,16 +102,14 @@ final readonly class TurnQuestion
     /** Odkaz `waiting_for` radí jen režimu, který čekající otázky vidí (stejná podmínka jako v `ask_tradesman`). */
     private function alreadyPending(ToolRun $run, Result $result): ToolOutcome
     {
-        $waiting = $result->data['pending_proposal_id'] ?? null;
         $hint = $this->modes->of($run->turn->mode)->seesPendingQuestions() ? self::WAITING_FOR_HINT : '';
 
-        return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, is_string($waiting) ? $waiting : '?').$hint);
+        return ToolOutcome::fromAction($result, sprintf(self::ALREADY_PENDING, RaiseProposal::pendingId($result) ?? '?').$hint);
     }
 
     /**
-     * Klíč skupiny otázky (#226, rozhodnutí orchestrátora 17. 11. 2026): otisk subjektu, druhu návrhu a přesného
-     * znění. Obsah bez znění (termín, kolize) klíč nemá a pojistka ho nehlídá. Jazyk kód nečte (ADR 0041):
-     * stejnou otázku jinými slovy pozná jen model.
+     * Klíč skupiny otázky ({@see RaiseProposal::groupKey()}). Obsah bez znění (termín, kolize) klíč nemá a pojistka
+     * ho nehlídá.
      *
      * @param  array<string, mixed>  $content
      */
@@ -120,9 +117,7 @@ final readonly class TurnQuestion
     {
         $text = $this->contents->tryOf($content)?->spokenQuestion($content);
 
-        return $text === null ? null : 'question:'.hash('sha256', CanonicalJson::encode([
-            'type' => QuestionType::NAME, 'subject_type' => $subject->type, 'subject_id' => $subject->id, 'text' => $text,
-        ]));
+        return $text === null ? null : RaiseProposal::groupKey(QuestionType::NAME, $subject, $text);
     }
 
     /**

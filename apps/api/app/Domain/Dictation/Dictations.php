@@ -171,7 +171,7 @@ final readonly class Dictations
                 [$block, $remainder] = [$pass->block, $pass->remainder === '' ? null : $pass->remainder];
             }
             $block = $this->fills->of($companyId, $block);
-            $questions = $this->questions->of($companyId, $block, $corrections);
+            $questions = CompanyContext::run($companyId, fn () => $this->questions->of($companyId, $block, $corrections));
             $this->run($actor, new FinishDictation($dictationId, $dictation->last_seq, count($segments), $block->toArray(), self::arrays($corrections), $questions, $remainder));
             $this->approval->raise($companyId, $dictationId);
 

@@ -37,7 +37,8 @@ interface SentenceKind extends Named
     /**
      * Otázky nad celým blokem po domluvení, které pravidlo nad jednou hodnotou neumí: chybějící
      * údaj, bez kterého druh nemůže dát návrh, nebo vztah dvou slotů (konec před začátkem). Každá
-     * je otázka slotu, kterého se týká; prázdný seznam, když blok nic nechybí. Nečte text přepisu.
+     * je otázka slotu, kterého se týká; prázdný seznam, když blok nic nechybí. Nečte text přepisu;
+     * data firmy (ceník u řečené ceny, #1162) čte ve firmě z kontextu.
      *
      * @return list<SlotQuestion>
      */

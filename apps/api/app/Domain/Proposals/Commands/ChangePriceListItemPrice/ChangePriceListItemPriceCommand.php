@@ -22,8 +22,8 @@ use Illuminate\Support\Str;
  * verze), nová cena a původ. Návrh, který by nešel provést, nevznikne. Položka patří firmě, ne
  * subjektu návrhu, proto subjekt neřeší. Text karty skládá ze vstupu ({@see ComposesText}).
  *
- * Návrh zakládá hotový blok položky ceníku z diktátu.
- * TODO(#1162): založí ho i odpověď „změň ceník“ na otázku k řečené ceně.
+ * Návrh zakládá hotový blok položky ceníku z diktátu, když řemeslník na otázku k řečené ceně
+ * odpověděl „změnit ceník“ (návrh §3.4, #1162); rozdíl ceny sám návrh nezaloží.
  */
 final readonly class ChangePriceListItemPriceCommand implements ComposesText
 {

@@ -318,7 +318,7 @@ it('9: odmítnutí při zařazení se přehraje, zpráva se nezařazuje znovu', 
             $this->sends++;
             $forged = $this->sends === 1 ? (string) Str::uuid7() : $message->replyToId;
 
-            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->persona), $idempotencyKey);
+            return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->persona, $message->waitsForWindow), $idempotencyKey);
         }
 
         public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
@@ -386,18 +386,18 @@ it('11: stejný klíč v jiné firmě zprávu založí ve své firmě', function
     replayExpectSent($second, $foreign['room'], 1);
 });
 
-it('souběh: první pokus doběhl během druhého a zákazník napsal, druhý vrátí tutéž zprávu', function () {
+it('souběh: první pokus doběhl během druhého a zákazník napsal, druhý vrátí tutéž zprávu, jen se stejnou volbou ráno', function (bool $firstMorning, bool $secondMorning, int $status) {
     $room = replayRoom($this);
     Outbound::write($room['company'], $room, 'sms');
     $input = $room['input'];
-    app()->instance(OutboundMessages::class, new readonly class($input) implements OutboundMessages
+    app()->instance(OutboundMessages::class, new readonly class($input, $firstMorning) implements OutboundMessages
     {
-        public function __construct(private string $earlierInput) {}
+        public function __construct(private string $earlierInput, private bool $firstMorning) {}
 
         public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
         {
             $queue = app(OutboundQueue::class);
-            $queue->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $this->earlierInput, $message->content, $message->initiatedBy, $message->persona), $idempotencyKey);
+            $queue->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $this->earlierInput, $message->content, $message->initiatedBy, $message->persona, $this->firstMorning), $idempotencyKey);
 
             return $queue->send($actor, $message, $idempotencyKey);
         }
@@ -408,11 +408,16 @@ it('souběh: první pokus doběhl během druhého a zákazník napsal, druhý vr
         }
     });
 
-    $response = replayWrite($this, $room, ['text' => 'Text.'], (string) Str::uuid7())->assertCreated();
+    $response = replayWrite($this, $room, ['text' => 'Text.', 'morning' => $secondMorning], (string) Str::uuid7())->assertStatus($status);
 
-    expect($response->json('body'))->toBe('Text.');
+    expect($status === 201 ? $response->json('body') : $response->json('code'))->toBe($status === 201 ? 'Text.' : REPLAY_REUSED);
     replayExpectSent($room['company'], $room['room'], 1);
-});
+})->with([
+    'Poslat a Poslat' => [false, false, 201],
+    'ráno a ráno' => [true, true, 201],
+    'Poslat a ráno je konflikt' => [false, true, 422],
+    'ráno a Poslat je konflikt' => [true, false, 422],
+]);
 
 it('text se znakem NUL je odmítnutí i v opakování a nic se nepošle', function () {
     $room = replayRoom($this);

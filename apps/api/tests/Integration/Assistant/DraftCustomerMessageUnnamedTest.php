@@ -203,6 +203,22 @@ it('místnost bez člověka (skryté číslo) nikoho neurčí: karta ani zpráva
         ->and(CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->count()))->toBe(0);
 });
 
+it('místnost bez člověka spolu se jménem nebo person_id: rozpor, ne „nikdo“, a karta nevznikne', function (Closure $named) {
+    $target = unnamedCustomer($this->scene);
+    $hidden = (string) Rooms::sms($this->scene->company, null, 'Ozvěte se mi.')->roomId;
+    unnamedDrain();
+
+    $model = unnamedTurn($this->scene, ['room_id' => $hidden, ...$named($target)], checked: false);
+    $result = RecordTools::results($model)[0];
+
+    expect($result['text'])->toBe(DraftCustomerMessageTool::CONFLICT)
+        ->and($result['error'])->toBeTrue()
+        ->and(unnamedCards($this->scene))->toBe([]);
+})->with([
+    'person_id' => [fn (array $target) => ['person_id' => $target['person']]],
+    'číslo jako jméno' => [fn (array $target) => ['name' => '+420731000333']],
+]);
+
 it('přesměrovaná místnost určí zákazníka cílové místnosti a karta jde do ní', function () {
     $target = unnamedCustomer($this->scene);
     $old = (string) Rooms::sms($this->scene->company, null, 'Tady ten z Korunní.')->roomId;

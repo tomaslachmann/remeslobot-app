@@ -232,7 +232,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
      * Koho volání určuje jistě: zákazník místnosti `room_id` (i přesměrované), jinak člověk podle
      * {@see PersonTargets::certain()}. Místnost, která ve firmě není nebo nemá člověka, neurčuje nikoho.
      * Nese-li volání vedle `room_id` i `person_id` nebo `name`, musí obojí dát téhož jistého člověka;
-     * jinak selže zavřeně a karta nevznikne nikomu.
+     * jinak selže zavřeně a karta nevznikne nikomu. Platí i pro místnost, která nikoho neurčuje: rozpor, ne „nikdo“.
      *
      * @return array{0: ?Person, 1: list<Person>}|ToolOutcome
      */
@@ -248,8 +248,11 @@ final readonly class DraftCustomerMessageTool implements TurnTool
             $personId = null;
         }
         $customer = $personId === null ? null : Person::query()->find($personId);
-        if ($customer === null || (self::given($call, 'person_id') === null && self::given($call, 'name') === null)) {
+        if (self::given($call, 'person_id') === null && self::given($call, 'name') === null) {
             return [$customer, []];
+        }
+        if ($customer === null) {
+            return ToolOutcome::error(self::CONFLICT);
         }
 
         return PersonTargets::certain($call, self::CANDIDATES)[0]?->id === $customer->id ? [$customer, []] : ToolOutcome::error(self::CONFLICT);

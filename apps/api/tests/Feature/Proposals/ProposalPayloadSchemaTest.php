@@ -37,7 +37,7 @@ function payloadSamples(): array
         'notice' => ['notice', ['text' => 'Novák zaplatil.', 'customer_input_id' => $id]],
         'approval' => ['approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => ['fail' => false]]]],
         'poll' => ['poll', ['scale' => 5]],
-        'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek']]],
+        'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek'], 'topic_kind' => 'work_date']],
         'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.', 'about_money' => true]],
         'weekend_reminders' => ['question', ['kind' => 'weekend_reminders']],
         'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => $id, 'attempt' => 1]]],

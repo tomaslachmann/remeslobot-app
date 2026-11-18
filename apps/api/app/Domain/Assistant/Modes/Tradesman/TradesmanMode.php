@@ -94,6 +94,11 @@ final readonly class TradesmanMode implements TurnMode
         return 8;
     }
 
+    public function toolCallLimitIsHard(): bool
+    {
+        return true;
+    }
+
     /** Po stropu záloha: řemeslník dostane, co tah nestihl. */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {

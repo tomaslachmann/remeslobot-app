@@ -39,7 +39,7 @@ use Closure;
 /**
  * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
  * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
- * strop 5 volání ostatních nástrojů, provedená odpověď se do něj nepočítá.
+ * měkká hranice 5 volání ostatních nástrojů (od ní výsledky tlačí k odpovědi, #1189), provedená odpověď se do ní nepočítá.
  *
  * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
  * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá; odpovědí na kartě schválení
@@ -90,12 +90,19 @@ final readonly class CustomerMode implements TurnMode
         return MemoryAudience::customer($customer, CompanyContext::run($turn->companyId, fn () => app(JobsUnderReview::class)->ofPerson($customer)));
     }
 
+    /** Hranice, od které výsledky nástrojů tlačí model k odpovědi; tah tu nekončí (#1189). */
     public function toolCallLimit(): int
     {
         return 5;
     }
 
-    /** Zákazník po stropu dostane šablonu předání a řemeslník předání (invariant návrh §1.3). */
+    /** Domluva termínu s adresou se do pěti volání vejde jen bez jediné opravy; zákazníkovi se informace neodepírá. */
+    public function toolCallLimitIsHard(): bool
+    {
+        return false;
+    }
+
+    /** Nenastane, hranice zákazníka je měkká ({@see toolCallLimitIsHard()}); pro jistotu platí invariant návrh §1.3: šablona předání a předání řemeslníkovi. */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);

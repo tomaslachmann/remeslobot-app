@@ -70,6 +70,11 @@ final readonly class DictationMode implements TurnMode
         return 0;
     }
 
+    public function toolCallLimitIsHard(): bool
+    {
+        return true;
+    }
+
     /** Diktát nástroje nevolá; po stropu záloha. */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {

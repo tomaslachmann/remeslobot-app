@@ -98,6 +98,11 @@ final readonly class DrawerSearchMode implements TurnMode
         return 12;
     }
 
+    public function toolCallLimitIsHard(): bool
+    {
+        return true;
+    }
+
     /** Po stropu záloha: hledání skončí bez vynucené odpovědi. */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {

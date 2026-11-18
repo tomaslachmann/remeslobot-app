@@ -108,14 +108,15 @@ it('odpověď na posledním volání stropu: tah je hotový bez předání', fun
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('strop nechá místo na odpověď: po pěti voláních ostatních nástrojů odpověď ještě odejde', function () {
+it('po pěti voláních ostatních nástrojů výsledek tlačí k odpovědi a odpověď odejde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([...otherCalls(5), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::results($model)[4][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: 0.')
+    expect(ReplyTurns::results($model)[3][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: 1.')
+        ->and(ReplyTurns::results($model)[4][0])->toContain('Dokonči konverzaci', 'Nástroje dál fungují a vrací všechna data')
         ->and(LookupTool::$runs)->toHaveCount(5)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
         ->and(Turns::all($a)[0]->state)->toBe('done')
@@ -152,54 +153,53 @@ it('neúspěšná odpověď z rozpočtu ostatních nástrojů neubírá', functi
     expect(ReplyTurns::results($model)[1][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: 4.');
 });
 
-it('nález po stropu a pak jiný nástroj: brána ho odmítne a tah končí zálohou stropu', function () {
+it('nález po hranici a pak jiný nástroj: nástroj se provede a tah doběhne odpovědí, ne zálohou', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
         ...otherCalls(5),
         ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkFinds('Přijedeme zítra'),
         Reply::withToolCall('lookup', [], id: 'call_6'),
-        Reply::withText('Tohle se už nezavolá.'),
+        ReplyTurns::call('Termín upřesníme.', [], 'call_second'), ReplyTurns::checkPasses(),
     ]);
 
     Turns::run($a, $room);
 
-    expect($model->remaining())->toBe(1)
-        ->and(LookupTool::$runs)->toHaveCount(5)
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff(Turns::all($a)[0], FallbackReason::ToolLimit->value, true)]);
+    expect($model->remaining())->toBe(0)
+        ->and(LookupTool::$runs)->toHaveCount(6)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Termín upřesníme.'])
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('odpověď s NUL ve vstupu nejde zacyklit: brána ji odmítá, počítá se do stropu a tah končí zálohou stropu', function () {
+it('odpověď s NUL ve vstupu brána odmítne a model ji zopakuje: po opravě tah doběhne odpovědí', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
         ...array_map(fn (int $i) => ReplyTurns::call("Kde\0 to je?", [], "call_nul_{$i}"), range(1, 6)),
-        Reply::withText('Tohle se už nezavolá.'),
+        ReplyTurns::call('Kde to je?', [], 'call_fixed'), ReplyTurns::checkPasses(),
     ]);
 
     Turns::run($a, $room);
 
-    expect($model->prompts())->toHaveCount(6)
-        ->and($model->remaining())->toBe(1)
-        ->and(ReplyTurns::checkCalls($model))->toBe([])
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff(Turns::all($a)[0], FallbackReason::ToolLimit->value, true)]);
+    expect($model->remaining())->toBe(0)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('jiný nástroj po stropu: brána ho odmítne, model se už nevolá a tah končí zálohou stropu', function () {
+it('tah s osmi voláními nástrojů doběhne odpovědí zákazníkovi, ne zálohou předání (#1189)', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([...otherCalls(6), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([...otherCalls(8), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, $room);
     $turn = Turns::all($a)[0];
 
-    expect($model->remaining())->toBe(1)
-        ->and(LookupTool::$runs)->toHaveCount(5)
-        ->and(Turns::steps($a))->toContain('gate_decision:reject')
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, FallbackReason::ToolLimit->value, true)])
+    expect($model->remaining())->toBe(0)
+        ->and(LookupTool::$runs)->toHaveCount(8)
+        ->and(Turns::steps($a))->not->toContain('gate_decision:reject')
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::handoffs($a))->toBe([])
         ->and($turn->state)->toBe('done');
 });
 

@@ -79,6 +79,11 @@ final readonly class PhoneTestMode implements TurnMode
         return $this->customer->toolCallLimit();
     }
 
+    public function toolCallLimitIsHard(): bool
+    {
+        return $this->customer->toolCallLimitIsHard();
+    }
+
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return $this->customer->atToolLimit($turn);

@@ -1,9 +1,12 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\TurnFailed;
@@ -192,21 +195,20 @@ it('tah, ve kterém otázka nevznikla, dostane předání jako dřív', function
     expect(questionKinds($a))->toBe(['handoff']);
 });
 
-it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), předání dostane', function () {
+it('po ask_tradesman tah, který skončí jinou zálohou (vyčerpané pokusy modelu), předání dostane', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 5)),
-        Reply::withText('Tohle se už nezavolá.'),
+        fn () => throw ModelFailed::because('Anthropic nedostupný.'),
     ]);
 
-    Turns::run($a, $room);
+    expect(fn () => dispatch(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer)))->toThrow(TurnFailed::class);
     [$turn] = Turns::all($a);
 
-    // Strop volání otázku za dostatečnou nemá: řemeslník se dozví i čekající nástroje.
+    // Vyčerpané pokusy otázku za dostatečnou nemají: řemeslník se dozví i čekající nástroje.
     expect(questionKinds($a))->toEqualCanonicalizing(['text', 'handoff'])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)]);
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'retries_exhausted', customerNotified: true)]);
 });
 
 it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže místnosti', function () {

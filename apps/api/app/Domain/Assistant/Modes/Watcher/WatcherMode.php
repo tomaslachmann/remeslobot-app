@@ -92,6 +92,11 @@ final readonly class WatcherMode implements ThinkingMode
         return 4;
     }
 
+    public function toolCallLimitIsHard(): bool
+    {
+        return true;
+    }
+
     /**
      * Na stropu volání totéž jako na konci tahu ({@see conclusion()}): tah, který jednal, zapíše `acted`, jinak
      * vynucené rozhodnutí místo zálohy (tabulka testů #224: „5 volání nástrojů“).

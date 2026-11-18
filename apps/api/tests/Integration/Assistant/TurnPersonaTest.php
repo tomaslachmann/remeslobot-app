@@ -117,11 +117,12 @@ it('verze agenta a vrstvy 1–3 se se změnou persony nemění, vrstva 4 ano', f
         ->and(array_unique(array_column(Turns::all($company), 'agent_version')))->toHaveCount(1);
 });
 
-it('vrstva 3 nese počet volání nástrojů v tahu ze stropu režimu, ne číslo v textu', function () {
+it('vrstva 3 nese počet volání nástrojů v tahu z hranice režimu: zákazník měkkou, řemeslník tvrdou', function () {
     $limit = app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
     TradesmanTestMode::$limit = 3;
 
-    expect(personaTurnPrompt()->stablePrefix[1]->text)->toContain("Na tento tah máš nejvýš {$limit} volání nástrojů.", 'Odpověď přes reply_customer se do nich nepočítá')
+    expect(personaTurnPrompt()->stablePrefix[1]->text)->toContain("Obvykle ti na tah stačí {$limit} volání nástrojů.", 'žádná informace se nezamlčí', 'Odpověď přes reply_customer se do nich nepočítá')
+        ->not->toContain('tah skončí')
         ->and(tradesmanTurnPrompt()->stablePrefix[1]->text)->toBe("Testovací režim řemeslníka.\nNa tento tah máš nejvýš 3 volání nástrojů. Po posledním tah skončí a co se do nich nevejde, se ztratí.");
 });
 

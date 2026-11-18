@@ -47,3 +47,14 @@ it('opakovaný seed místnost ani zprávu nezdvojí', function () {
     expect(demoReach($this->company, '+420777000111'))->toBe($first)
         ->and(CompanyContext::run($this->company, fn () => DB::table('room_messages')->count()))->toBe(2);
 });
+
+it('seed místnosti nespustí tah zákazníka ani podnět', function () {
+    app()->instance('env', 'local');
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    expect(CompanyContext::run($this->company, fn () => [
+        DB::table('domain_events')->where('type', 'room.message_received')->count(),
+        DB::table('assistant_cues')->count(),
+        DB::table('assistant_turns')->count(),
+    ]))->toBe([0, 0, 0]);
+});

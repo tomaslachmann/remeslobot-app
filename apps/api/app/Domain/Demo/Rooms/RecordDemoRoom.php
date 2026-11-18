@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Domain\Demo\Rooms;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\People\Person;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Internal\RoomRecords;
+use App\Domain\Rooms\MessageDirection;
+
+/**
+ * Ukázková místnost ukázkového zákazníka pro `demo:seed` (#1187): jedna příchozí SMS, na kterou jde
+ * řemeslníkovi psát. Zapisuje jen systém a záměrně bez události `room.message_received`: ta by
+ * spustila tah zákazníka na modelu a podnět Hlídače. Skutečné zprávy chodí přes `Inbox`.
+ */
+final readonly class RecordDemoRoom implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever
+{
+    public function __construct(
+        public string $personId,
+        public string $providerMessageId,
+        public string $body,
+    ) {}
+
+    /** @throws Rejection `demo_only` */
+    public function handle(ActionContext $context): array
+    {
+        if ($context->actor->kind !== ActorKind::System) {
+            throw new Rejection('demo_only', 'Ukázkovou místnost zakládá jen demo:seed.');
+        }
+        $person = Person::query()->findOrFail($this->personId);
+        $room = RoomRecords::forPerson($context, $person->id);
+        $message = $room->messages()->firstOrCreate(
+            ['provider' => 'demo', 'provider_message_id' => $this->providerMessageId],
+            ['direction' => MessageDirection::Inbound, 'author_kind' => AuthorKind::Customer, 'author_person_id' => $person->id, 'channel' => 'sms', 'body' => $this->body],
+        );
+
+        return ['room_id' => $room->id, 'message_id' => $message->id];
+    }
+}

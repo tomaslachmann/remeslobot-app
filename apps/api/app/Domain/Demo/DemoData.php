@@ -10,6 +10,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Demo\Calendar\RecordDemoCalendar;
+use App\Domain\Demo\Rooms\RecordDemoRoom;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
@@ -18,7 +19,6 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
-use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\Inbox;
 use App\Support\Database\Transaction;
 use App\Support\Database\TransactionLock;
@@ -146,17 +146,15 @@ final readonly class DemoData
 
     /**
      * Zákazník bez místnosti nemá kam psát: odpovědět se dá jen na jeho zprávu (#1187). Každý ukázkový
-     * zákazník proto má jednu příchozí SMS z falešného čísla, jako by se ozval. Zapisuje se akcí
-     * `ReceiveMessage`, ne přes `Inbox`: registrace běží v transakci a model se tu volat nemá. Opakování
-     * uloženou zprávu pozná podle ID poskytovatele a nic nezapíše.
+     * zákazník proto má jednu příchozí SMS z falešného čísla. Zapisuje se bez události příjmu, aby
+     * seed nespouštěl tah zákazníka ani podnět ({@see RecordDemoRoom}). Opakování nic nezdvojí.
      */
     private function seedRooms(TurnWorld $world, Actor $system): void
     {
         foreach ([self::JANA, self::PETR] as $phone) {
             $id = 'demo:seed:room:'.$phone;
-            $result = $this->actions->run($system, new ReceiveMessage(
-                channel: 'sms', provider: 'demo', providerMessageId: $id,
-                body: 'Dobrý den, ozývám se kvůli zakázce.', authorPersonId: $this->personId($world, $phone),
+            $result = $this->actions->run($system, new RecordDemoRoom(
+                $this->personId($world, $phone), $id, 'Dobrý den, ozývám se kvůli zakázce.',
             ), $id);
             if (! $result->ok()) {
                 throw new RuntimeException('Místnost ukázkového zákazníka nešla založit: '.$result->reason);

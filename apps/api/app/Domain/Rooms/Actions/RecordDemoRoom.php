@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Demo\Rooms;
+namespace App\Domain\Rooms\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
 
@@ -25,6 +26,7 @@ final readonly class RecordDemoRoom implements Action, ConcernsNoCustomer, Confi
         public string $personId,
         public string $providerMessageId,
         public string $body,
+        public string $channel,
     ) {}
 
     /** @throws Rejection `demo_only` */
@@ -37,7 +39,7 @@ final readonly class RecordDemoRoom implements Action, ConcernsNoCustomer, Confi
         $room = RoomRecords::forPerson($context, $person->id);
         $message = $room->messages()->firstOrCreate(
             ['provider' => 'demo', 'provider_message_id' => $this->providerMessageId],
-            ['direction' => MessageDirection::Inbound, 'author_kind' => AuthorKind::Customer, 'author_person_id' => $person->id, 'channel' => 'sms', 'body' => $this->body],
+            ['direction' => MessageDirection::Inbound, 'author_kind' => AuthorKind::Customer, 'author_person_id' => $person->id, 'channel' => InboundChecks::channel($this->channel)->name(), 'body' => $this->body],
         );
 
         return ['room_id' => $room->id, 'message_id' => $message->id];

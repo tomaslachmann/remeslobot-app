@@ -10,7 +10,6 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Demo\Calendar\RecordDemoCalendar;
-use App\Domain\Demo\Rooms\RecordDemoRoom;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
@@ -19,6 +18,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
+use App\Domain\Rooms\Actions\RecordDemoRoom;
 use App\Domain\Rooms\Inbox;
 use App\Support\Database\Transaction;
 use App\Support\Database\TransactionLock;
@@ -154,7 +154,7 @@ final readonly class DemoData
         foreach ([self::JANA, self::PETR] as $phone) {
             $id = 'demo:seed:room:'.$phone;
             $result = $this->actions->run($system, new RecordDemoRoom(
-                $this->personId($world, $phone), $id, 'Dobrý den, ozývám se kvůli zakázce.',
+                $this->personId($world, $phone), $id, 'Dobrý den, ozývám se kvůli zakázce.', 'sms',
             ), $id);
             if (! $result->ok()) {
                 throw new RuntimeException('Místnost ukázkového zákazníka nešla založit: '.$result->reason);

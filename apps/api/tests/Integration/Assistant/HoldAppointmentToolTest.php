@@ -283,7 +283,22 @@ it('job_id null s jedinou otevřenou zakázkou: výsledek podržení nese job_id
 
     expect($result->isError)->toBeFalse()
         ->and(HoldTurns::facts($result))->toMatchArray(['job_id' => $scene->jobId, 'job_title' => 'Koupelna Nováková', 'new_enquiry_job_id' => null])
-        ->and($result->text)->toContain('Zakázku určil kód');
+        ->and($result->text)->toContain('Zakázku určil kód')
+        // Kolo 2, S1: termín už stojí, znovu podržet ve stejném čase nepůjde; jinou práci řekne řemeslníkovi.
+        ->and($result->text)->toContain('ask_tradesman')
+        ->and($result->text)->not->toContain('termín podrž s jejím job_id');
+});
+
+// Review #1206, kolo 2, L1: název zakázky může zadat i řemeslník, do textu pro model jde na jednom řádku.
+it('název zakázky, kterou vybral kód, je ve výsledku podržení na jednom řádku bez řídicích znaků', function () {
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
+    $jobId = Jobs::create($scene->company, $scene->customerId, "Koupelna\nNováková\u{202E}\x07");
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Výměna baterie'));
+
+    expect(HoldTurns::facts($result))->toMatchArray(['job_id' => $jobId, 'job_title' => 'Koupelna Nováková'])
+        ->and($result->text)->not->toContain("\u{202E}");
 });
 
 it('job_id null s jedinou otevřenou zakázkou: i odmítnuté podržení nese job_id a název zakázky, kterou vybral kód', function () {
@@ -296,6 +311,8 @@ it('job_id null s jedinou otevřenou zakázkou: i odmítnuté podržení nese jo
         ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
         ->and($result->text)->toContain('Zakázku určil kód')
         ->and(HoldTurns::facts($result))->toMatchArray(['job_id' => $scene->jobId, 'job_title' => 'Koupelna Nováková'])
+        // Nic nestojí, takže jinou práci jde založit a podržet s jejím job_id.
+        ->and($result->text)->toContain('termín podrž s jejím job_id')
         ->and(HoldTurns::appointments($scene))->toBe([]);
 });
 

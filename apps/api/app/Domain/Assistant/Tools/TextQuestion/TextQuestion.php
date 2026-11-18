@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 
 /**
  * Otázka větou parťáka, jak ji mají `ask_tradesman` i `ask_for_decision` (#715): meze vstupu, možnosti
@@ -17,6 +18,9 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * tlačítka odpovědi (≤ 6, aby se vešly na obrazovku bez posouvání, každá ≤ 80 znaků, nejvýš dva
  * řádky tlačítka). Schéma není strict, takže meze ověří brána (krok `tool_input`) a do rozpočtu
  * strict schémat se nepočítají.
+ *
+ * Téma rozhodnutí (`topic_kind`, {@see DecisionTopic}) určí model a otázka ho nese; k jednomu tématu čeká
+ * nejvýš jedna karta ({@see OneCardPerTopic}, #1181). Bez tématu otázka žádné nemá.
  */
 final readonly class TextQuestion
 {
@@ -34,16 +38,25 @@ final readonly class TextQuestion
         .'Žádná možnost není z tvého pohledu a nežádá po tobě úkon, který nemáš mezi nástroji. '
         .'Řemeslník smí vždy odpovědět i vlastními slovy, proto možnost „jiná odpověď“ nepřidávej.';
 
-    public function __construct(private TurnQuestion $question) {}
+    /** Téma rozhodnutí (#1181); stejný výčet jako `topic_kind` u předání. */
+    private const string TOPIC_DESCRIPTION = 'O čem řemeslník otázkou rozhoduje: discount (sleva), complaint (reklamace), '
+        .'work_date (termín práce), other (cokoli jiného). K jednomu tématu kromě other čeká u řemeslníka nejvýš jedna karta, '
+        .'i karta termínu, kterou založilo podržení: když už čeká, nová otázka nevznikne a dostaneš ID čekající karty.';
 
-    /** Vlastnosti schématu `question` a `options`, s popisem otázky daným nástrojem. */
+    public function __construct(private TurnQuestion $question, private OneCardPerTopic $topics) {}
+
+    /** Vlastnosti schématu `question`, `options` a `topic_kind`, s popisem otázky daným nástrojem. */
     public static function properties(string $questionDescription): string
     {
         return '"question":{"type":"string","maxLength":'.self::MAX_QUESTION_LENGTH.',"description":"'.$questionDescription.'"},'
-            .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"}';
+            .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"},'
+            .'"'.DecisionTopic::FIELD.'":{"type":"string","enum":'.json_encode(DecisionTopic::TOPICS, JSON_THROW_ON_ERROR).',"description":"'.self::TOPIC_DESCRIPTION.'"}';
     }
 
-    /** Položí otázku z `question` a `options`, případně místo čekající otázky `$replaces`; model dostane `$asked`. */
+    /**
+     * Položí otázku z `question`, `options` a `topic_kind`, případně místo čekající otázky `$replaces`; model dostane
+     * `$asked`, nebo ID karty, která k tématu už čeká.
+     */
     public function ask(ToolCall $call, ToolRun $run, string $asked, ?string $replaces = null): ToolOutcome
     {
         $question = $call->input['question'] ?? null;
@@ -52,8 +65,9 @@ final readonly class TextQuestion
         }
 
         $options = $call->input['options'] ?? [];
-        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options])];
+        $topic = $call->input[DecisionTopic::FIELD] ?? null;
+        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), ...($topic === null ? [] : [DecisionTopic::FIELD => $topic])];
 
-        return $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
+        return $this->topics->refusal($run, $content, $replaces) ?? $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
     }
 }

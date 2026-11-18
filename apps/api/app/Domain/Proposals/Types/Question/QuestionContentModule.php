@@ -29,10 +29,10 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
-    /** Výchozí: obsah rozhodnutí o věci neblokuje (#1181). */
-    public function awaitsDecision(array $payload): bool
+    /** Výchozí: téma, které obsah nese v poli `topic_kind` (otázka z nástroje, předání z tvrzení), jinak žádné. */
+    public function decisionTopic(array $payload): ?string
     {
-        return false;
+        return DecisionTopic::of($payload);
     }
 
     /** Výchozí: odpověď žádná zpráva parťákovi není. */

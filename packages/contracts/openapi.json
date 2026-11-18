@@ -6630,6 +6630,15 @@
                                                 "items": {
                                                     "type": "string"
                                                 }
+                                            },
+                                            "topic_kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "discount",
+                                                    "complaint",
+                                                    "work_date",
+                                                    "other"
+                                                ]
                                             }
                                         },
                                         "required": [

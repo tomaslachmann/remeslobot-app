@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\IsoTimeRange;
 
@@ -97,10 +98,10 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
         return [(string) PayloadFields::id($payload, 'appointment_id', 'invalid_payload'), (string) PayloadFields::id($payload, 'kept_appointment_id', 'invalid_payload')];
     }
 
-    /** Karta čeká na rozhodnutí řemeslníka o termínu: druhá otázka na totéž se nezakládá (#1181). */
-    public function awaitsDecision(array $payload): bool
+    /** Karta rozhoduje o termínu: k témuž tématu druhá otázka nevznikne (#1181). */
+    public function decisionTopic(array $payload): string
     {
-        return true;
+        return DecisionTopic::WORK_DATE;
     }
 
     /**

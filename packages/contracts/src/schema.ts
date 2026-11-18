@@ -1882,6 +1882,8 @@ export interface components {
                 kind: "text";
                 text: string;
                 options?: string[];
+                /** @enum {string} */
+                topic_kind?: "discount" | "complaint" | "work_date" | "other";
             } | {
                 /** @enum {string} */
                 kind: "customer_note";

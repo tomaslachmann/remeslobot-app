@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Registry\Named;
 
@@ -19,6 +20,7 @@ use App\Support\Registry\Named;
  * - `customer_notified`: dostane zákazník šablonu předání;
  * - `topic_kind`, `requested_discount_bp`, `quote_id`: nepovinné, když to Bára předala sama tvrzením
  *   `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta).
+ *   Téma je i téma rozhodnutí karty ({@see DecisionTopic}, #1181); záloha tahu ho nemá.
  *
  * Tah je v `proposals.turn_id`.
  *
@@ -28,8 +30,8 @@ final readonly class HandoffContent extends QuestionContentModule
 {
     public const string NAME = 'handoff';
 
-    /** O čem má řemeslník rozhodnout (návrh §2.2). */
-    public const array TOPICS = ['discount', 'complaint', 'work_date', 'other'];
+    /** O čem má řemeslník rozhodnout (návrh §2.2): sdílený výčet témat rozhodnutí (#1181). */
+    public const array TOPICS = DecisionTopic::TOPICS;
 
     private const int MAX_DISCOUNT_BP = 10000;
 
@@ -114,12 +116,6 @@ final readonly class HandoffContent extends QuestionContentModule
         if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
             throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
         }
-    }
-
-    /** Karta čeká na rozhodnutí řemeslníka o předání: druhá otázka na totéž se nezakládá (#1181). */
-    public function awaitsDecision(array $payload): bool
-    {
-        return true;
     }
 
     public function options(array $payload): array

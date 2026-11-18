@@ -23,8 +23,6 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  *
  * Ptá se jím i Hlídač (#1157): myšlení mluví s řemeslníkem, ne se zákazníkem, a otázka jde bez schválení
  * (třída rizika je založení návrhu). Čekající otázky Hlídač nevidí, odkazy na ně nemá ani tady.
- * Rozhodnutí, o kterém už rozhoduje karta subjektu (termín z tahu zákazníka, předání), se druhou otázkou nezakládá:
- * výsledek ukáže kartu ({@see OpenDecisionCards}, #1181).
  * TODO(#1178): odpověď na otázku z myšlení zatím nový tah Hlídače nebudí; až ji podnět přinese, platí i {@see self::ASKED}.
  */
 final readonly class AskForDecisionTool implements TradesmanQuestionTool
@@ -48,7 +46,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     /** Výsledek pro model: odpověď ještě nemá, tak s ní nepočítá. */
     public const string ASKED = 'Otázka je položená. Odpověď ještě nemáš, tak s ní zatím nepočítej; přijde jako další vstup.';
 
-    public function __construct(private TextQuestion $question, private OpenDecisionCards $cards) {}
+    public function __construct(private TextQuestion $question) {}
 
     public function name(): string
     {
@@ -82,11 +80,6 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $deciding = $this->cards->refusal($run->turn);
-        if ($deciding !== null) {
-            return ToolOutcome::error($deciding);
-        }
-
         return $this->question->ask($call, $run, self::ASKED);
     }
 }

@@ -5,11 +5,13 @@ namespace App\Domain\Proposals\Types\Question\Contents\Text;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
- * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […]}`. Řemeslník vybere
- * jednu z nabídnutých možností, nebo odpoví vlastními slovy.
+ * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […], "topic_kind"?: …}`. Řemeslník vybere
+ * jednu z nabídnutých možností, nebo odpoví vlastními slovy. Téma rozhodnutí (`topic_kind`, {@see DecisionTopic})
+ * určil model voláním nástroje (#1181); otázka bez tématu žádné nemá.
  */
 final readonly class TextContent extends QuestionContentModule
 {
@@ -24,7 +26,7 @@ final readonly class TextContent extends QuestionContentModule
     {
         return PayloadSchema::object(
             ['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT],
-            ['options' => PayloadSchema::listOf(PayloadSchema::TEXT)],
+            ['options' => PayloadSchema::listOf(PayloadSchema::TEXT), DecisionTopic::FIELD => PayloadSchema::names(...DecisionTopic::TOPICS)],
         );
     }
 
@@ -35,6 +37,9 @@ final readonly class TextContent extends QuestionContentModule
 
         if (array_key_exists('options', $payload)) {
             PayloadFields::texts($payload, 'options', $code);
+        }
+        if (array_key_exists(DecisionTopic::FIELD, $payload)) {
+            PayloadFields::oneOf($payload, DecisionTopic::FIELD, DecisionTopic::TOPICS, $code);
         }
     }
 

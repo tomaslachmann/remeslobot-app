@@ -78,13 +78,14 @@ interface QuestionContent extends Named
     public function spokenQuestion(array $payload): ?string;
 
     /**
-     * Čeká řemeslník touto kartou na rozhodnutí o věci (termín, předání), na kterou se nemá ptát
-     * druhá karta (#1181)? Rozhoduje obsah, ne znění: kód jazyku nerozumí (ADR 0041). Výchozí `false`: ostatní
-     * obsah (textová otázka, poznámka) žádné rozhodnutí o věci neblokuje.
+     * Téma rozhodnutí, o kterém řemeslník touto kartou rozhoduje ({@see DecisionTopic}, #1181), nebo `null`.
+     * K jednomu tématu u subjektu čeká nejvýš jedna karta. Termínové karty mají téma termínu; otázka z nástroje
+     * a předání z tvrzení nesou téma, které určil model. Rozhoduje obsah, ne znění: kód jazyku nerozumí (ADR 0041).
+     * Výchozí: téma z pole `topic_kind`, když ho obsah nese.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah
      */
-    public function awaitsDecision(array $payload): bool;
+    public function decisionTopic(array $payload): ?string;
 
     /**
      * Smí otázku s tímto obsahem Bára sama zavřít podle odpovědi řemeslníka v rozhovoru (#616)?

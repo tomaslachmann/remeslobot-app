@@ -293,6 +293,64 @@ it('get_free_time: firma bez pracovní doby je chyba pro model, ne blok', functi
         ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
 });
 
+/** Dny v týdnu částí termínů (`weekday`) v tom, co dostal model, v pořadí částí. */
+function modelWeekdays(Appointments $scene, string $tool, array $input, string $field = 'appointments'): array
+{
+    return array_map(fn (array $part) => substr($part['start'], 0, 10).' '.$part['weekday'], json_decode(readTool($scene, $tool, $input)['text'], true)['body'][$field]);
+}
+
+it('model dostane u každého termínu den v týdnu; blok ho nemá', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->agreed(Appointments::slot('2026-11-13 08:00'));
+    $jana->agreed(Appointments::slot('2026-11-15 08:00'));
+
+    expect(modelWeekdays($scene, WeekScheduleTool::NAME, ['date' => '2026-11-11']))->toBe(['2026-11-13 pátek', '2026-11-15 neděle'])
+        ->and(TradesmanTurns::lastBlock($scene)['slots']['appointments'][0])->not->toHaveKey('weekday');
+    app(BlockTypes::class)->validate('schedule_week', TradesmanTurns::lastBlock($scene)['slots']);
+});
+
+it('den v týdnu sedí přes přelom měsíce i roku', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->agreed(Appointments::slot('2026-11-30 08:00'));
+    $jana->agreed(Appointments::slot('2026-12-01 08:00'));
+    $jana->agreed(Appointments::slot('2026-12-31 08:00'));
+    $jana->agreed(Appointments::slot('2027-01-01 08:00'));
+
+    expect(modelWeekdays($scene, WeekScheduleTool::NAME, ['date' => '2026-11-30']))->toBe(['2026-11-30 pondělí', '2026-12-01 úterý'])
+        ->and(modelWeekdays($scene, WeekScheduleTool::NAME, ['date' => '2026-12-31']))->toBe(['2026-12-31 čtvrtek', '2027-01-01 pátek']);
+});
+
+it('den v týdnu sedí přes změnu času (podle místního dne, ne UTC)', function () {
+    $this->travelTo(Appointments::at('2026-10-19 10:00'));
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    // Sobota v letním čase (+02:00), neděle, kdy se čas vrací (+01:00), a pondělí po ní.
+    $jana->agreed(Appointments::slot('2026-10-24 00:30'));
+    $jana->agreed(Appointments::slot('2026-10-25 00:30'));
+    $jana->agreed(Appointments::slot('2026-10-26 00:30'));
+
+    expect(modelWeekdays($scene, WeekScheduleTool::NAME, ['date' => '2026-10-21']))->toBe(['2026-10-24 sobota', '2026-10-25 neděle'])
+        ->and(modelWeekdays($scene, DayScheduleTool::NAME, ['date' => '2026-10-26']))->toBe(['2026-10-26 pondělí']);
+});
+
+it('den v týdnu mají i měsíc, návštěvy a volná okna pro model', function () {
+    $scene = Appointments::scene();
+    $this->travelTo(Appointments::at('2026-10-01 10:00'));
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->agreed(Appointments::slot('2026-10-05 08:00'));
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $jana->agreed(Appointments::slot('2026-11-30 08:00'));
+    $jana->agreed(Appointments::slot('2026-11-12 09:00'));
+
+    $free = json_decode(readTool($scene, FreeTimeTool::NAME, ['from' => '2026-11-12', 'to' => '2026-11-13'])['text'], true)['body']['windows'];
+
+    expect(modelWeekdays($scene, MonthScheduleTool::NAME, ['month' => '2026-11']))->toBe(['2026-11-12 čtvrtek', '2026-11-30 pondělí'])
+        ->and(modelWeekdays($scene, VisitsTool::NAME, ['name' => 'Nováková'], 'visits'))->toBe(['2026-10-05 pondělí'])
+        ->and(array_map(fn (array $window) => substr($window['start'], 0, 10).' '.$window['weekday'], $free))->toBe(['2026-11-12 čtvrtek', '2026-11-12 čtvrtek', '2026-11-13 pátek']);
+});
+
 it('kalendář kolegy v bloku není: den, týden, měsíc ani návštěvy', function (string $tool, array $input, string $field) {
     $scene = Appointments::scene();
     $this->travelTo(Appointments::at('2026-11-02 10:00'));

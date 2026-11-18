@@ -85,6 +85,18 @@ it('na kartu předání se řemeslník zeptá „S čím si nevíš rady?“ a t
         ->and($conversation)->not->toHaveKey('open_proposals_not_listed');
 });
 
+it('otevřený návrh k termínu nese u částí termínu i den v týdnu (#1185)', function () {
+    $scene = Appointments::scene();
+    // Pátek 13. 11. 2026 v 8:00 firemního času.
+    $appointment = $scene->held($scene->customer(), Appointments::slot('2026-11-13 08:00'));
+    Proposals::raise($scene->company, NoticeType::NAME, ['text' => 'Zákazník chce pátek v osm.'], $appointment, subjectType: 'appointment');
+
+    $appointments = openProposalsAsk($scene)['open_proposals'][0]['appointments'];
+
+    expect($appointments)->toHaveCount(1)
+        ->and($appointments[0])->toMatchArray(['start' => '2026-11-13T08:00:00+01:00', 'weekday' => 'pátek']);
+});
+
 it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpovídá (#801)', function () {
     $scene = Appointments::scene();
     People::create($scene->company, 'Jana Horáková', '+420602111222');

@@ -51,6 +51,7 @@ export const room: Room = {
   ],
   channels: ['sms'],
   reply_channel: 'sms',
+  reply_mode: 'normal',
 };
 
 let ids = 0;

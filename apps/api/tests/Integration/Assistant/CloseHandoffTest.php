@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Proposal;
@@ -38,7 +39,6 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
-use Tests\Support\Outbound\SetReplyMode;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 

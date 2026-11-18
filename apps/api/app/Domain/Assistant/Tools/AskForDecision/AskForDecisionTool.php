@@ -23,7 +23,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  *
  * Ptá se jím i Hlídač (#1157): myšlení mluví s řemeslníkem, ne se zákazníkem, a otázka jde bez schválení
  * (třída rizika je založení návrhu). Čekající otázky Hlídač nevidí, odkazy na ně nemá ani tady.
- * TODO(#1158): odpověď na otázku z myšlení zatím nový tah Hlídače nebudí; až ji podnět přinese, platí i {@see self::ASKED}.
+ * TODO(#1178): odpověď na otázku z myšlení zatím nový tah Hlídače nebudí; až ji podnět přinese, platí i {@see self::ASKED}.
  */
 final readonly class AskForDecisionTool implements TradesmanQuestionTool
 {
@@ -32,7 +32,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     /**
      * TODO(#707): k ladění s promptfoo. „Každé rozhodnutí je samostatná otázka“ proti sdílenému textu
      * možností (otázka na víc rozhodnutí je bez možností) a nepovinné `options` proti slibu možností.
-     * TODO(#1158): popis sdílí rozhovor s řemeslníkem i myšlení. V myšlení „napiš rovnou do odpovědi“ neplatí
+     * TODO(#1178): popis sdílí rozhovor s řemeslníkem i myšlení. V myšlení „napiš rovnou do odpovědi“ neplatí
      * (text mimo nástroje nikdo nečte, vyvažují to instrukce Hlídače) a odpověď zatím jako další vstup nepřijde.
      */
     private const string DESCRIPTION = 'Zeptej se řemeslníka, když potřebuješ jeho rozhodnutí; jeho odpověď ti přijde jako další vstup. '

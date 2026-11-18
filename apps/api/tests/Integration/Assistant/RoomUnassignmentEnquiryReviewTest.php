@@ -11,6 +11,7 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
@@ -18,7 +19,6 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
-use App\Domain\Assistant\Tools\SaveJobAddress\AddressJob;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -119,7 +119,7 @@ function reviewVisible(mixed $test): array
 
 it('případ 1 a 2: poptávka ze smíšeného tahu zůstane Janě, řemeslník dostane kartu a Bára ji do rozhodnutí nevidí', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
 
     $jobs = reviewJobs($this);
@@ -141,7 +141,7 @@ it('případ 1 a 2: poptávka ze smíšeného tahu zůstane Janě, řemeslník d
 
 it('případ 2: uložení adresy bez job_id poptávku ke kontrole nevezme', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     [$held] = reviewJobs($this);
 
@@ -155,7 +155,7 @@ it('případ 2: uložení adresy bez job_id poptávku ke kontrole nevezme', func
 
 it('případ 3: po „beru na vědomí“ Bára na poptávku zase naváže', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     [$card] = reviewCards($this);
 
@@ -165,7 +165,7 @@ it('případ 3: po „beru na vědomí“ Bára na poptávku zase naváže', fun
 
 it('případ 4: poptávka z tahu jen nad Janinou zprávou ke kontrole nejde', function () {
     RoomReturnScene::meet($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Oprava kohoutku']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Oprava kohoutku', 'separate_job' => false]);
     RoomReturnScene::assign($this);
     RoomReturnScene::petrWrites($this);
     reviewUndo($this);
@@ -177,7 +177,7 @@ it('případ 4: poptávka z tahu jen nad Janinou zprávou ke kontrole nejde', fu
 
 it('případ 5: opakované zpracování vrácení kartu nezdvojí, ani když ji řemeslník už rozhodl', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     RoomReturnScene::replay($this);
     [$card] = reviewCards($this);
@@ -205,20 +205,20 @@ it('případ 6: poptávku, kterou založilo uložení adresy ve smíšeném tahu
 
 it('případ 2: uložení adresy s job_id poptávky ke kontrole adresu neuloží a Bára se dozví, že zakázka není otevřená', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     [$held] = reviewJobs($this);
 
     Rooms::sms($this->company, '+420731000111', 'Adresa je Dlouhá 12, Kolín.');
     [$outcome] = AddressTurns::turn($this->company, $this->jana->roomId, ['address' => AddressTurns::TEXT, 'job_id' => $held['id']]);
 
-    expect($outcome->text)->toBe(AddressJob::NOT_OPEN_JOB)
+    expect($outcome->text)->toBe(EnquiryOfTurn::NOT_OPEN_JOB)
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $held['id'])->value('job_site_address')))->toBeNull();
 });
 
 it('případ 3: stažená karta kontrolu taky končí a Bára poptávku zase vidí', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     [$card] = reviewCards($this);
 
@@ -229,8 +229,8 @@ it('případ 3: stažená karta kontrolu taky končí a Bára poptávku zase vid
 it('případ 1: dvě poptávky v jednom smíšeném tahu dostanou každá svou kartu', function () {
     RoomReturnScene::build($this);
     FakeModel::swap([
-        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna kotle'], id: 'call_first'),
-        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava kohoutku'], id: 'call_second'),
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false], id: 'call_first'),
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava kohoutku', 'separate_job' => true], id: 'call_second'),
         Reply::withText('Vyřídím.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -265,7 +265,7 @@ it('případ 6: poptávku, kterou ve smíšeném tahu založilo podržení term�
 
 it('případ 7: řemeslník si k zakázce ke kontrole dál zapamatuje, co řekl', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     [$held] = reviewJobs($this);
     $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->owner->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
@@ -280,7 +280,7 @@ it('případ 7: řemeslník si k zakázce ke kontrole dál zapamatuje, co řekl'
 
 it('případ 7: paměť zakázky ke kontrole zákazník neslyší, po rozhodnutí řemeslníka ano', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     reviewUndo($this);
     [$held] = reviewJobs($this);
     [$card] = reviewCards($this);
@@ -324,7 +324,7 @@ it('případ 8: tah, který vrácení předběhlo až po kontrole zastavení, po
         }
     });
 
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     app(EventConsumers::class)->run();
 
     expect(RecordingDecision::output('call_mixed')->isError)->toBeTrue()
@@ -334,7 +334,7 @@ it('případ 8: tah, který vrácení předběhlo až po kontrole zastavení, po
 
 it('případ 9: zakázka, kterou řemeslník před vrácením dal jinému člověku, kartu nedostane', function () {
     RoomReturnScene::build($this);
-    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle']);
+    reviewTurn($this, OpenEnquiryTool::NAME, ['title' => 'Výměna kotle', 'separate_job' => false]);
     $karel = People::create($this->company, 'Karel', '+420602999888');
     DB::connection(Connections::OWNER)->table('jobs')->where('company_id', $this->company->id)->update(['customer_person_id' => $karel]);
     reviewUndo($this);

@@ -5,9 +5,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
-use App\Domain\Assistant\Tools\SaveJobAddress\AddressJob;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Geocoding\AddressCandidate;
@@ -311,7 +311,7 @@ it('u víc otevřených zakázek vybírá Bára: bez job_id se nic neuloží, s 
 
     // ID zakázky Bára může poslat i velkými písmeny; výsledek ho vrací tak, jak ho má zakázka.
     expect($unclear->isError)->toBeTrue()
-        ->and($unclear->text)->toBe(AddressJob::MANY_JOBS)
+        ->and($unclear->text)->toBe(EnquiryOfTurn::MANY_JOBS)
         ->and($chosen->text)->toBe(SaveJobAddressTool::notFound($second))
         ->and(Jobs::load($a, $first)->site())->toBeNull()
         ->and(Jobs::load($a, $second)->site())->toEqual(new JobSite(AddressTurns::TEXT))
@@ -341,7 +341,7 @@ it('uzavřená zakázka zákazníka adresu nedostane', function () {
     [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'job_id' => $closed]);
 
     expect($outcome->isError)->toBeTrue()
-        ->and($outcome->text)->toBe(AddressJob::NOT_OPEN_JOB)
+        ->and($outcome->text)->toBe(EnquiryOfTurn::NOT_OPEN_JOB)
         ->and(Jobs::load($a, $closed)->site())->toBeNull();
 });
 
@@ -354,7 +354,7 @@ it('izolace firem: zakázku jiné firmy nástroj nezná a adresa uložená v jed
     [$refused, $saved] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'job_id' => $foreign], ['address' => AddressTurns::TEXT]);
 
     expect($refused->isError)->toBeTrue()
-        ->and($refused->text)->toBe(AddressJob::NOT_OPEN_JOB)
+        ->and($refused->text)->toBe(EnquiryOfTurn::NOT_OPEN_JOB)
         ->and($saved->isError)->toBeFalse()
         ->and(Jobs::load($a, $jobId)->site())->toEqual(new JobSite(AddressTurns::TEXT))
         ->and(Jobs::load($b, $foreign)->site())->toBeNull()
@@ -386,7 +386,7 @@ it('místnost bez známého zákazníka adresu neuloží', function () {
     [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'title' => 'Oprava kohoutku']);
 
     expect($outcome->isError)->toBeTrue()
-        ->and($outcome->text)->toBe(AddressJob::NO_CUSTOMER)
+        ->and($outcome->text)->toBe(EnquiryOfTurn::NO_CUSTOMER)
         ->and(AddressTurns::jobs($a))->toBe([]);
 });
 

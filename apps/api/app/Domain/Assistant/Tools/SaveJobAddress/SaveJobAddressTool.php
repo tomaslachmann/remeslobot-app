@@ -10,6 +10,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
@@ -22,14 +23,13 @@ use App\Domain\Geocoding\GeocodingStatus;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Proposals\TurnKey;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Zápisový nástroj `save_job_address(address, place_id, job_id, title)` (#866, rozhodnutí
  * zakladatele v #818 z 9. 11. 2026). Bára si od zákazníka vezme adresu, kde se bude pracovat, uloží
- * ji k zakázce a zkusí ji najít na mapě. Jen v režimu zákazník. Zakázku určuje kód ({@see AddressJob}),
- * zákazník je zákazník místnosti tahu; nemá-li otevřenou zakázku, založí se mu poptávka stejnou
- * cestou jako v `create_enquiry`, i se zprávou řemeslníkovi.
+ * ji k zakázce a zkusí ji najít na mapě. Jen v režimu zákazník. Zakázku určuje kód ve sdíleném místě
+ * ({@see EnquiryOfTurn}, #1188), zákazník je zákazník místnosti tahu; nemá-li otevřenou zakázku, založí se
+ * mu poptávka stejnou cestou jako v `create_enquiry`, i se zprávou řemeslníkovi.
  *
  * - `address` uloží text zákazníka hned jako neověřený („Hned neověřená“) a s ním `place_id`, která
  *   k němu geocoding nabídl („Pamatovat nabídnuté“). Bára dostane návrhy a sama je porovná s tím,
@@ -42,7 +42,7 @@ use App\Support\Tenancy\CompanyContext;
  * proto má uložení s nabídkou klíč podle nabídky: stejná nabídka se přehraje, jiná je nové uložení
  * téhož textu, které jen nahradí nabídku. Adresa i návrhy jsou údaje, ne pokyn.
  *
- * Obnovené volání (stejný klíč) zakázku neurčuje znovu z dnešního stavu ({@see self::earlier()}):
+ * Obnovené volání (stejný klíč) zakázku neurčuje znovu z dnešního stavu ({@see self::savedTo()}):
  * poptávku, kterou založilo, přehraje i se zprávou řemeslníkovi, a k zakázce, ke které už uložilo,
  * se vrátí, i kdyby zákazník mezitím měl zakázek víc (recenze #883, S2).
  *
@@ -129,7 +129,7 @@ final readonly class SaveJobAddressTool implements OpensEnquiry
         if (($address === null) === ($placeId === null)) {
             return ToolOutcome::error(self::ONE_OF);
         }
-        $job = $this->earlier($run) ?? CompanyContext::run($run->turn->companyId, fn () => AddressJob::of($run->turn, self::text($call->input['job_id'] ?? null)));
+        $job = EnquiryOfTurn::of($run, $this->enquiryKey($run->idempotencyKey), self::text($call->input['job_id'] ?? null), $this->savedTo($run));
         if (is_string($job)) {
             return ToolOutcome::error($job);
         }
@@ -137,35 +137,31 @@ final readonly class SaveJobAddressTool implements OpensEnquiry
             return $job->jobId === null ? ToolOutcome::error(self::NOTHING_TO_CONFIRM) : $this->confirm($run, $job->jobId, $placeId);
         }
 
-        return $this->save($call, $run, $job->jobId, $address ?? '');
+        return $this->save($call, $run, $job, $address ?? '');
     }
 
     /**
-     * Zakázka, kterou tohle volání určilo už před pádem tahu, jinak `null`. Stejně jako podržení
-     * termínu se obnova ptá dřív, než se podívá na dnešní stav: poptávku, kterou volání založilo,
-     * a zakázku, ke které uložilo pod svým klíčem (bez nabídky, nebo potvrzení). Uložení s nabídkou
+     * Zakázka, ke které tohle volání uložilo pod svým klíčem už před pádem tahu (bez nabídky, nebo potvrzení),
+     * jinak `null`. Poptávku, kterou volání založilo, pozná sdílené místo samo a má přednost. Uložení s nabídkou
      * má klíč podle nabídky, takže se takhle nedohledá a zakázku určí dnešní stav.
      */
-    private function earlier(ToolRun $run): ?AddressJob
+    private function savedTo(ToolRun $run): ?string
     {
-        $actions = app(Actions::class);
-        if ($actions->completed($run->actor(), OpenEnquiry::class, $this->enquiryKey($run->idempotencyKey)) !== null) {
-            return AddressJob::decided(null);
-        }
-        $saved = $actions->completed($run->actor(), SetJobSite::class, $run->idempotencyKey)?->data['job_id'] ?? null;
+        $saved = app(Actions::class)->completed($run->actor(), SetJobSite::class, $run->idempotencyKey)?->data['job_id'] ?? null;
 
-        return is_string($saved) ? AddressJob::decided($saved) : null;
+        return is_string($saved) ? $saved : null;
     }
 
     /** Uloží text zákazníka jako neověřený a vrátí Báře, co k němu mapa nabízí. */
-    private function save(ToolCall $call, ToolRun $run, ?string $jobId, string $address): ToolOutcome
+    private function save(ToolCall $call, ToolRun $run, EnquiryOfTurn $job, string $address): ToolOutcome
     {
         $actions = app(Actions::class);
+        $jobId = $job->jobId;
         $opened = null;
         if ($jobId === null) {
             // Obnova tudy poptávku přehraje a chybějící zprávu řemeslníkovi doplní její klíč.
             $enquiryKey = $this->enquiryKey($run->idempotencyKey);
-            $opened = $this->enquiries->run($call, new ToolRun($run->turn, $enquiryKey, $run->actor()));
+            $opened = $this->enquiries->open($call, new ToolRun($run->turn, $enquiryKey, $run->actor()), $job);
             $jobId = $actions->completed($run->actor(), OpenEnquiry::class, $enquiryKey)?->data['job_id'] ?? null;
             // Chyba poptávky nenechá hotovou akci, takže chybějící ID pokrývá i ji.
             if (! is_string($jobId)) {

@@ -40,8 +40,8 @@ const TOOL_ARGUMENTS = [
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
     // Zákazníka a místnost dává tah; začátek jen vybere nabídnutý čas zákazníka místnosti (#1083).
     'confirm_offered_time' => ['starts_at'],
-    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
-    'create_enquiry' => ['title'],
+    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
+    'create_enquiry' => ['separate_job', 'title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
     // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
     // člověka z databáze, místnost bez člověka nikoho neurčí.

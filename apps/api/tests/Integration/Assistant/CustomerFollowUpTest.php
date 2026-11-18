@@ -192,7 +192,7 @@ it('v navazujícím tahu brána nic neudělá znovu: podržení ani poptávka ne
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník se ozve.']);
 })->with([
     'podržení' => [HoldAppointmentTool::NAME, ['kind' => 'survey', 'parts' => [['starts_at' => '2026-11-12T14:00:00+01:00', 'ends_at' => '2026-11-12T15:00:00+01:00']], 'job_id' => null, 'title' => 'Sleva']],
-    'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva']],
+    'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva', 'separate_job' => false]],
     'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Zvonit dvakrát.', 'about_money' => false]],
 ]);
 

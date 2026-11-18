@@ -1,7 +1,8 @@
-# Nová práce s termínem (#445, review #597): `create_enquiry` a `hold_appointment` s `job_id: null`
-# by založily dvě poptávky. Kód to nehlídá, model smí chtít dvě různé práce; tohle měří, že u jedné
-# práce vznikne jedna poptávka (zakázka ze seedu a jedna nová), buď podržením s `job_id: null`,
-# nebo `create_enquiry` a podržením s `job_id` z jejího výsledku.
+# Nová práce s termínem (#445, review #597): u jedné nové práce vznikne jedna poptávka (zakázka ze seedu
+# a jedna nová). Od #1188 zakládá poptávku jedno sdílené místo: zákazník má otevřenou zakázku, takže
+# `hold_appointment` s `job_id: null` by termín pověsil k ní. Jinou práci model založí jen přes
+# `create_enquiry` se `separate_job: true` a termín podrží s `job_id` z jejího výsledku; jestli jde
+# o jinou práci, pozná model.
 #
 # Zůstává přísný (#746), jen bez pořadí nástrojů (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
 #

@@ -18,12 +18,13 @@ final readonly class UndoDeadline
     public function __construct(private Channels $channels) {}
 
     /**
-     * Konec okna na vrácení zprávy `$message`. Má ho jen zpráva, která čeká ve frontě, a jen
-     * kanálem s oknem na vrácení ({@see Channel::undoable()}: mail a SMS, výloha ne); jinak `null`.
+     * Konec okna na vrácení zprávy `$message`. Má ho jen zpráva, která čeká ve frontě, a to kanálem
+     * s oknem na vrácení ({@see Channel::undoable()}: mail a SMS), nebo držená tichými hodinami
+     * i výlohou (třeba „Ráno v …“, #465); jinak `null`.
      */
     public function of(RoomMessage $message): ?CarbonImmutable
     {
-        return $message->status === OutboundStatus::Queued && $this->channels->get($message->channel)->undoable()
+        return $message->status === OutboundStatus::Queued && ($message->held_until !== null || $this->channels->get($message->channel)->undoable())
             ? $message->dueAt()
             : null;
     }

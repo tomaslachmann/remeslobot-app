@@ -22,7 +22,8 @@ use Tests\TestCase;
 /*
  * Vrátit čekající zprávu (#464) přes API a skutečné odchozí zprávy (#36, šev 3): řemeslník
  * zastaví zprávu, která ještě čeká ve frontě, dřív, než ji dispečer vezme. Historie u čekající
- * zprávy mailem a SMS říká, do kdy to jde (`undo_until`).
+ * zprávy mailem a SMS, a u zprávy držené tichými hodinami v každém kanálu, říká, do kdy to jde
+ * (`undo_until`).
  */
 
 const UNDO_PATH = '/companies/{company}/rooms/{room}/messages/{message}/undo';
@@ -230,15 +231,17 @@ it('čekající zpráva mailem a SMS nese undo_until, výloha a odeslaná null',
         ->toBe(['2026-11-03T09:01:00.000000Z', '2026-11-03T09:01:00.000000Z', null, null, null]);
 });
 
-it('u zprávy držené tichými hodinami je undo_until jejich konec', function () {
-    $room = undoRoom($this, local: '2026-11-03 20:00');
+it('zpráva Báry držená tichými hodinami má undo_until jejich konec v každém kanálu, i výlohou, a jde vrátit', function (string $channel) {
+    $room = undoRoom($this, $channel, '2026-11-03 20:00');
     $held = Outbound::queued($room['company'], Outbound::send($room['company'], $room['room'], new ReminderTemplate, InitiatedBy::Assistant));
 
     $message = collect(undoHistory($this, $room))->firstWhere('id', $held->id);
+    $undone = undoTap($this, $room, $held->id)->assertOk();
 
     expect(Outbound::zulu($held->held_until))->toBe('2026-11-04 07:00')
-        ->and($message['undo_until'] ?? null)->toBe('2026-11-04T07:00:00.000000Z');
-});
+        ->and($message['undo_until'] ?? null)->toBe('2026-11-04T07:00:00.000000Z')
+        ->and($undone->json('status'))->toBe('undone');
+})->with(['sms', 'storefront']);
 
 it('když okno na vrácení skončí až po tichých hodinách, je undo_until konec okna', function () {
     // Zařazeno v 07:59:30, tiché hodiny drží do 08:00, minuta na vrácení běží do 08:00:30.

@@ -73,7 +73,7 @@ final class RecordingOutbound implements OutboundMessages
         return $message->content->references()['template'] ?? null;
     }
 
-    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
     {
         return null;
     }

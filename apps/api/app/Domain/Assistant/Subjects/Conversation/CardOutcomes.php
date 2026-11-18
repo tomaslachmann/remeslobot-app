@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
@@ -33,7 +34,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types, private ProposalWording $wording) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types, private ProposalWording $wording, private CardConversation $cards) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
@@ -80,7 +81,9 @@ final readonly class CardOutcomes
 
     /**
      * Znění karty ({@see ProposalWording}, jako ve složce) a odpověď řemeslníka slovy modulu druhu
-     * ({@see SpokenAnswerType}). Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé.
+     * ({@see SpokenAnswerType}). Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď
+     * kolegy na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry
+     * (rozhodnutí orchestrátora k review #1177 L3-2).
      *
      * @param  array<string, true>  $saidInHistory
      * @return array{text: string|null, answer: string|null}
@@ -94,7 +97,7 @@ final readonly class CardOutcomes
 
         return [
             'text' => $this->wording->of($proposal),
-            'answer' => $type instanceof SpokenAnswerType ? $type->spokenAnswer($proposal) : null,
+            'answer' => $type instanceof SpokenAnswerType && ! $this->cards->answeredByColleague($proposal) ? $type->spokenAnswer($proposal) : null,
         ];
     }
 

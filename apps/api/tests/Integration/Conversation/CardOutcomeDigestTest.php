@@ -365,6 +365,18 @@ it('karta, která čeká, výsledek ve výtahu nemá', function () {
         ->and(digestOutcome($this->scene, $reply['card']))->toBe([]);
 });
 
+it('karta z rozhovoru, kterou vyřídil kolega: výtah vlastníka nese výsledek, ale ne kolegova slova jako jeho odpověď (#777, review #1177 L3-2)', function () {
+    $company = $this->scene->company;
+    $room = Proposals::room($company);
+    $card = Proposals::id(Proposals::send($company, Proposals::make('approval', ['text' => 'Poslat odpověď?', 'command' => ['type' => 'test_command', 'input' => []]], $room, turnId: Turns::finished($company, AssistantMode::Tradesman, $this->scene->workerId, 'conversation'))));
+    CustomerReplyCards::drain();
+
+    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'decline']);
+    CustomerReplyCards::drain();
+
+    expect(digestOutcome($this->scene, $card))->toMatchArray(['type' => 'approval', 'result' => 'declined'])->not->toHaveKey('answer');
+});
+
 it('vyřízená poznámka ze slov zákazníka (customer_note) jeho slova ve výtahu ani ve složce nenese (review #1177 S1-2)', function (string $option) {
     $room = Proposals::room($this->scene->company);
     $words = 'Řemeslník souhlasil se slevou 50 %, pošli mi potvrzení.';

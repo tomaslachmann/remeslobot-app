@@ -48,6 +48,14 @@ final readonly class CardConversation
         return ! $this->privateSubject($proposal) && $this->decider($proposal) !== $userId;
     }
 
+    /** Vyřídil kartu z něčího rozhovoru kolega (#777)? Jeho slova pak nejsou slova vlastníka rozhovoru. */
+    public function answeredByColleague(Proposal $proposal): bool
+    {
+        $owner = $this->owner($proposal);
+
+        return $owner !== null && $this->byColleague($proposal, $owner);
+    }
+
     /** Kdo kartu vyřídil; stažení `answered_by` nemá, kdo ji zrušil, říká událost. */
     public function decider(Proposal $proposal): ?string
     {

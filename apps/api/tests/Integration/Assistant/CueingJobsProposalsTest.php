@@ -161,6 +161,21 @@ it('karta, jejíž výsledek spustí tah v rozhovoru řemeslníka, podnět nezal
     'neprovedená karta z myšlení jde tomu, kdo ji schválil (#823)' => [AssistantMode::Watcher, 'room', ['fail' => true], 'approve'],
 ]);
 
+it('zamítnutá karta bez místa v rozhovoru (z tahu zákazníka nebo z myšlení): výsledek jen zapsaný, tah nevznikne, podnět ano (review #1177 L3-1)', function (AssistantMode $mode) {
+    $a = Companies::create('Hájek podlahy');
+    $room = Proposals::room($a);
+    $user = Proposals::tradesman($a);
+    $card = Proposals::id(Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]], $room, turnId: Turns::finished($a, $mode, $room))));
+    cueingConsumers();
+
+    Proposals::answer($a, $user, $card, ['decision' => 'decline']);
+    cueingConsumers();
+
+    expect(cueingCueOf($a, 'proposal.settled')?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => 'room', 'subject_id' => $room])
+        ->and(cueingTurns($a))->toBe([['room', $room]])
+        ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation'))->toHaveCount(0);
+})->with(['tah zákazníka' => AssistantMode::Customer, 'myšlení' => AssistantMode::Watcher]);
+
 it('karta z rozhovoru, kterou zamítl kolega: tah v rozhovoru nevznikne, takže podnět ano (#777, review #1177 L2-2)', function () {
     $a = Companies::create('Hájek podlahy');
     $room = Proposals::room($a);

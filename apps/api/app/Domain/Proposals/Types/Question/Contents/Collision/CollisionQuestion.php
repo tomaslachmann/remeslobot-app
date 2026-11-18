@@ -104,6 +104,12 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
         return DecisionTopic::WORK_DATE;
     }
 
+    /** Otázku srážky zakládá konzument logu z události termínu, mimo tah (`TradesmanQuestions`). */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
+    }
+
     /**
      * Otázka srážky nese, kdo co chtěl a proč to parťák nedokončil (srážka s návrhem řešení):
      * předání tahu nahrazuje, řemeslník dostane jedinou otázku (rozhodnutí k PR #401, srážka

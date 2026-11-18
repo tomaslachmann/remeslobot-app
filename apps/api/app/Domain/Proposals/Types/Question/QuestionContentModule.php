@@ -35,6 +35,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return DecisionTopic::of($payload);
     }
 
+    /** Výchozí: otázku zakládá tah nebo akce, ne konzument logu. */
+    public function raisedOutsideTurn(): bool
+    {
+        return false;
+    }
+
     /** Výchozí: odpověď žádná zpráva parťákovi není. */
     public function spokenQuestion(array $payload): ?string
     {

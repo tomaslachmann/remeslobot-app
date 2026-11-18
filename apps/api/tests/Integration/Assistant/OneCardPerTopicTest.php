@@ -52,6 +52,7 @@ use Tests\Support\Rooms;
  * | téma mimo výčet | otázka nevznikne |
  * | obnovené volání po pádu | model dostane uložený výsledek, ne odmítnutí na vlastní kartu |
  * | nahrazení bez `topic_kind` | nástupce převezme téma předchůdce, další otázka téhož tématu neprojde |
+ * | karta, na kterou dřívější volání tahu odkázalo, mezitím přestala čekat | další otázka k tématu vznikne |
  *
  * Podržení termínu a předání z tvrzení `handoff` vedle karty téhož tématu jsou v `OneCardPerTopicFlowTest`.
  */
@@ -261,4 +262,31 @@ it('nahrazení bez tématu převezme téma předchůdce: další otázka se slev
     expect($successor->payload)->not->toHaveKey('topic_kind')
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $successor->id, ': Zákazník chce slevu, objedná i schody. Dáš mu ji?').OneCardPerTopic::REPLACES_HINT)
         ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company, ProposalStatus::Pending)))->toBe([$successor->id]);
+});
+
+it('karta, na kterou dřívější volání tahu odkázalo, mezitím přestala čekat: další otázka k tématu vznikne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $card = topicCard($company, $room, TOPIC_CARD_REQUEST);
+    $ask = ['question' => TOPIC_TIME_QUESTION, 'topic_kind' => DecisionTopic::WORK_DATE];
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, $ask, id: 'call_0'),
+        function () use ($company, $card, $ask): Reply {
+            // Řemeslník kartu vyřídí mezi dvěma odpověďmi téhož tahu.
+            app(Actions::class)->run(Actor::assistant($company->id), new WithdrawProposal($card), 'withdraw:'.$card);
+
+            return Reply::withToolCall(AskTradesmanTool::NAME, $ask, id: 'call_1');
+        },
+        Reply::withText('Zeptám se.'),
+        ReplyTurns::forcedFails(),
+    ]);
+
+    Turns::run($company, $room);
+
+    $results = ReplyTurns::results($model);
+    $questions = topicCardsOf($company, ProposalStatus::Pending, 'question');
+    expect($results[0][0])->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $card, ''))
+        ->and($results[1][0])->toStartWith(AskTradesmanTool::ASKED)
+        ->and($questions)->toHaveCount(1)
+        ->and($questions[0]->payload)->toMatchArray(['kind' => 'text', 'topic_kind' => DecisionTopic::WORK_DATE]);
 });

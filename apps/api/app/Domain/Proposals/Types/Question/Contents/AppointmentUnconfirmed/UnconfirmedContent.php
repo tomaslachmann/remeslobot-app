@@ -43,6 +43,12 @@ final readonly class UnconfirmedContent extends QuestionContentModule
         return DecisionTopic::WORK_DATE;
     }
 
+    /** Otázku nepotvrzeného termínu zakládá konzument logu z události termínu, mimo tah (`TradesmanQuestions`). */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
+    }
+
     public function options(array $payload): array
     {
         return [self::RELEASE, self::WAIT];

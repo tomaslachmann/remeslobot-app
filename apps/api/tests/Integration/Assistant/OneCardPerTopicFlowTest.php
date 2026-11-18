@@ -35,6 +35,7 @@ use Tests\Support\Rooms;
  * | podržení a pak `reply_customer` s tvrzením `handoff` `work_date` v jednom tahu | jedna karta termínu, předání nevznikne |
  * | čeká karta termínu, další tah předá `work_date` tvrzením | jedna karta, řemeslník oznámení „Znovu píše zákazník“ |
  * | čeká otázka slevy z `ask_tradesman`, další tah předá slevu tvrzením | totéž |
+ * | čeká otázka `other` z `ask_tradesman`, další tah předá `other` tvrzením | nové předání vedle otázky, bez oznámení |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -146,7 +147,7 @@ it('podržení a pak tvrzení handoff s work_date v jednom tahu: jedna karta ter
         ->and(flowNotices($scene))->toBe([]);
 });
 
-it('k tématu čeká karta jiného druhu, další tah ho předá tvrzením: jedna karta a řemeslník oznámení', function (array $card, array $claim) {
+it('k tématu čeká karta, další tah předá věc tvrzením: totéž rozhodnutí je jedna karta s oznámením, other nové předání', function (array $card, array $claim, int $handoffs, array $notices) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = Proposals::id(Proposals::send($scene->company, new RaiseProposal('question', RoomSubject::NAME, $room, $card, (string) Str::uuid7())));
@@ -154,16 +155,28 @@ it('k tématu čeká karta jiného druhu, další tah ho předá tvrzením: jedn
 
     flowTurn($scene, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', ...$claim]])]);
 
-    expect(array_map(fn (Proposal $question) => $question->id, flowProposals($scene, 'question')))->toBe([$id])
-        ->and(Turns::handoffs($scene->company))->toBe([])
-        ->and(flowNotices($scene))->toBe([TurnQuestion::CUSTOMER_BACK]);
+    expect(array_map(fn (Proposal $question) => $question->id, flowProposals($scene, 'question'))[0])->toBe($id)
+        ->and(flowProposals($scene, 'question'))->toHaveCount(1 + $handoffs)
+        ->and(Turns::handoffs($scene->company))->toHaveCount($handoffs)
+        ->and(flowNotices($scene))->toBe($notices);
 })->with([
     'karta termínu a předání termínu' => [
         ['kind' => 'appointment_request', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1],
         ['topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null],
+        0,
+        [TurnQuestion::CUSTOMER_BACK],
     ],
     'otázka slevy a předání slevy s částkou' => [
         ['kind' => 'text', 'text' => 'Zákazník chce slevu. Dáš mu ji?', 'topic_kind' => DecisionTopic::DISCOUNT],
         ['topic_kind' => DecisionTopic::DISCOUNT, 'requested_discount_bp' => 2000],
+        0,
+        [TurnQuestion::CUSTOMER_BACK],
+    ],
+    // „Jiné“ není jedno rozhodnutí (#399): předání other se shoduje jen s předáním other, ne s otázkou other.
+    'otázka other a předání other' => [
+        ['kind' => 'text', 'text' => 'Odvezeš i starý kotel?', 'topic_kind' => DecisionTopic::OTHER],
+        ['topic_kind' => DecisionTopic::OTHER, 'requested_discount_bp' => null],
+        1,
+        [],
     ],
 ]);

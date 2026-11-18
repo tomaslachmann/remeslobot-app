@@ -12,13 +12,15 @@ use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
+use App\Domain\Proposals\Subjects\Job\JobSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\RuleTarget;
 
 /**
  * Zakázka (i bez vlastní místnosti): stav, zákazník a jeho místnost, ve které se o zakázce mluví
- * v její kapitole. Návrhy řemeslníkovi nad zakázkou registr návrhů zatím nezná; nad zakázkou žádné
- * nevznikají (TODO(#1158), až myšlení začne zakládat návrhy nad zakázkou; jako `JobTurnSubject`).
+ * v její kapitole. Čekající návrhy jsou ty nad zakázkou ({@see JobSubject}, #1158): tam je zakládá myšlení
+ * nad zakázkou (`JobTurnSubject`).
  */
 final readonly class JobDossier implements DossierSubject
 {
@@ -44,7 +46,7 @@ final readonly class JobDossier implements DossierSubject
             'person_id' => $job->customer_person_id,
             'job_id' => $job->id,
             'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),
-            'proposal_subject' => null,
+            'proposal_subject' => new SubjectRef(JobSubject::NAME, $job->id),
             'memory' => [new Touched(MemorySubject::Job, $job->id), new Touched(MemorySubject::Person, $job->customer_person_id)],
             'rule_target' => new RuleTarget($job->customer_person_id, $job->id, $roles),
         ];

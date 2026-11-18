@@ -116,14 +116,13 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /**
-     * Za subjektem jeho složka (#1146): kdo to je, co je otevřené a co se dělo. Složka se bere
-     * z kontejneru až tady: závisí na registru režimů.
-     *
-     * TODO(#1158): `Dossier::for(ThinkingMode $mode, AssistantTurn $turn)` s `$this` místo `app()` (bez cyklu i guardu).
+     * Za subjektem jeho složka (#1146): kdo to je, co je otevřené a co se dělo; myslící režim ji žádá sám za sebe
+     * (#1158). Z kontejneru až tady: složka přes otevřené návrhy (`ProposalTypes` → `ApprovalType` →
+     * `CustomerReplyCommand` → `TurnOrigins`) závisí na registru režimů, injekce do konstruktoru by byla kruh.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        return new ModeContext(afterSubject: [app(Dossier::class)->for($turn)]);
+        return new ModeContext(afterSubject: [app(Dossier::class)->for($this, $turn)]);
     }
 
     public function thinking(): Thinking
@@ -176,13 +175,12 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /**
-     * Hlídač zakládá otázky a oznámení řemeslníkovi (#1157); jestli výsledek karty z myšlení patří tomu, kdo ji
-     * vyřídil, rozhodne TODO(#1158) (#802). Do té doby
-     * výsledek do žádného rozhovoru nejde.
+     * Karta z myšlení v žádném rozhovoru nevznikla, stejně jako karta z rozhovoru se zákazníkem: kdo ji vyřídil,
+     * se Báry na ni může dál ptát, tak výsledek patří do jeho rozhovoru (#802, #1158).
      */
     public function cardOutcomeGoesToDecider(): bool
     {
-        return false;
+        return true;
     }
 
     /** Myšlení nikdo živě nečte. */

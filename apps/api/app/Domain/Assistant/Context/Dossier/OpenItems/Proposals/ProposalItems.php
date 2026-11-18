@@ -7,19 +7,20 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
 /**
  * Co Bára řemeslníkovi k subjektu navrhla a on ještě nerozhodl (CONTEXT: Návrh), nejdéle čekající
- * první, i ze spojených míst ({@see PendingProposals::ofMerged()}). Bára je napsala sama, proto
- * nese i jejich text, když ho návrh má.
+ * první, i ze spojených míst ({@see PendingProposals::ofMerged()}). Nese i jejich znění, jak ho Bára napsala
+ * ({@see ProposalWording}); slova zákazníka bez obalu ne (#1158, review #1177 S1-2).
  */
 final readonly class ProposalItems implements OpenItemSource
 {
     public const string NAME = 'waiting_for_tradesman';
 
-    public function __construct(private PendingProposals $pending, private ProposalTypes $types) {}
+    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording) {}
 
     public function name(): string
     {
@@ -40,7 +41,7 @@ final readonly class ProposalItems implements OpenItemSource
             'id' => $proposal->id,
             'type' => $proposal->type,
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
-            ...(is_string($text = $proposal->payload['text'] ?? null) ? ['text' => $text] : []),
+            ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
         ], array_slice($pending, 0, $limit));
     }
 }

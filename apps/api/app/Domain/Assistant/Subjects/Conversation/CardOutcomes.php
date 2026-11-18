@@ -5,9 +5,13 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
@@ -16,7 +20,8 @@ use Carbon\CarbonImmutable;
 /**
  * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
  * vyřídila, má v dalším tahu jako data. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
- * vědomí a zákazníkovi neodpověděl), výsledek, zákazník a místnost, kterou má subjekt karty,
+ * vědomí a zákazníkovi neodpověděl), znění karty a odpověď řemeslníka, jak je řekne modul druhu
+ * (karta z myšlení nemá jiný obsah, #1158; text bez znění jako ve složce), výsledek, zákazník a místnost, kterou má subjekt karty,
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}
  * znaků a stav: zpráva ve frontě nebo vrácená neodešla). U karty nad termínem i ten termín, jak
  * je teď (potvrzení zákazníkovi jde mimo zprávu karty a termín se může později zrušit). Kdo a co
@@ -29,13 +34,14 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types, private ProposalWording $wording, private CardConversation $cards) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
+     * @param  array<string, true>  $saidInHistory  návrhy, jejichž znění a odpověď už historie nese (odpověď v rozhovoru)
      * @return array<string, array<string, mixed>> podle ID návrhu; otevřená karta chybí
      */
-    public function of(array $proposals): array
+    public function of(array $proposals, array $saidInHistory = []): array
     {
         $settled = array_values(array_filter($proposals, fn (Proposal $proposal) => $proposal->outcome !== null));
         if ($settled === []) {
@@ -55,6 +61,7 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
+                ...$this->said($proposal, $saidInHistory),
                 'result' => $proposal->outcome?->value,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,
@@ -70,6 +77,28 @@ final readonly class CardOutcomes
         }
 
         return $outcomes;
+    }
+
+    /**
+     * Znění karty ({@see ProposalWording}, jako ve složce) a odpověď řemeslníka slovy modulu druhu
+     * ({@see SpokenAnswerType}). Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď
+     * kolegy na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry
+     * (rozhodnutí orchestrátora k review #1177 L3-2).
+     *
+     * @param  array<string, true>  $saidInHistory
+     * @return array{text: string|null, answer: string|null}
+     */
+    private function said(Proposal $proposal, array $saidInHistory): array
+    {
+        if (isset($saidInHistory[$proposal->id])) {
+            return ['text' => null, 'answer' => null];
+        }
+        $type = $this->types->find($proposal->type);
+
+        return [
+            'text' => $this->wording->of($proposal),
+            'answer' => $type instanceof SpokenAnswerType && ! $this->cards->answeredByColleague($proposal) ? $type->spokenAnswer($proposal) : null,
+        ];
     }
 
     /**

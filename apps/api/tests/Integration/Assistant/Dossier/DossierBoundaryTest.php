@@ -69,14 +69,11 @@ it('složka nikdy neobsahuje data jiné firmy, ani když obě firmy mají tého�
     expect(Dossiers::text($a->company, CueSubject::ROOM, Dossiers::room($a->company, $a->customerId)))->toContain(DOSSIER_SECRET_A);
 });
 
-it('složka před zákazníkem není: tah, který nemyslí, ji nedostane, ani v anonymní místnosti', function () {
+it('myšlení má složku i v anonymní místnosti; před zákazníkem ji hlídá typ `Dossier::for(ThinkingMode …)` a tah zákazníka níž (#1158)', function () {
     $a = Appointments::scene();
     $anonymous = Rooms::receive($a->company, new IncomingMessage('sms', 'test', 'anon', 'Dobrý den, kdo jste?', conversationKey: 'anon'))->roomId;
 
     foreach ([Dossiers::room($a->company, $a->customerId), $anonymous] as $room) {
-        foreach ([AssistantMode::Customer, AssistantMode::Tradesman] as $mode) {
-            expect(fn () => Dossiers::text($a->company, CueSubject::ROOM, $room, $mode))->toThrow(LogicException::class, 'před zákazníkem');
-        }
         expect(Dossiers::text($a->company, CueSubject::ROOM, $room))->toStartWith('Složka:');
     }
 });

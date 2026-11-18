@@ -9,13 +9,13 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\Proposals\Subjects\Job\JobSubject;
 use Illuminate\Support\Str;
-use LogicException;
 
 /**
  * Zakázka jako subjekt myslícího tahu (CONTEXT: Myslící tah; ADR 0044). Tah nad zakázkou začne
- * z podnětů (#1093) a jeho vstupy dává zdroj podnětů, ne subjekt. Popis zakázky (složku) a kam jde
- * otázka řemeslníkovi přinese TODO(#1158).
+ * z podnětů (#1093) a jeho vstupy dává zdroj podnětů, ne subjekt. Co o zakázce tah ví, nese její složka
+ * (`JobDossier`); otázka i oznámení řemeslníkovi jdou nad zakázku ({@see JobSubject}, #1158).
  */
 final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject, TurnSubject
 {
@@ -49,13 +49,13 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
         return new TurnInputs([], null);
     }
 
-    /** Popis zakázky pro tah zatím prázdný; složku zakázky přinese TODO(#1158). */
+    /** Vlastní popis zakázka nemá: všechno o ní je ve složce, kterou myslící tah dostane za subjektem (#1158). */
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
         return '';
     }
 
-    /** Nic, co by tah předběhlo, tu nevzniká: registr návrhů zakázku nezná; TODO(#1158). */
+    /** Zakázka se nepřiřazuje ani nevrací jako místnost (#692), takže tah nad ní nic nepředběhne (#1158). */
     public function overtaken(AssistantTurn $turn): bool
     {
         return false;
@@ -63,6 +63,6 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
 
     public function proposalSubject(): string
     {
-        throw new LogicException('Návrh nad zakázkou zatím nejde založit.');
+        return JobSubject::NAME;
     }
 }

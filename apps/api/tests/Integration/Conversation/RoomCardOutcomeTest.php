@@ -254,15 +254,24 @@ it('karta z tahu pro zákazníka: vyřídil ji kolega, záznam je v jeho rozhovo
     outcomeTurns(0);
 });
 
-it('karta z tahu diktátu nebo Hlídače do rozhovoru toho, kdo ji vyřídil, nejde', function (AssistantMode $mode) {
+it('karta z tahu diktátu do rozhovoru toho, kdo ji vyřídil, nejde', function () {
     $company = $this->scene->company;
     $room = Proposals::room($company);
 
-    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, $mode, $room), 'room', $room), 'approve');
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, AssistantMode::Dictation, $room), 'room', $room), 'approve');
 
     expect(outcomeKinds($this->scene))->toBe([]);
     outcomeTurns(0);
-})->with([AssistantMode::Dictation, AssistantMode::Watcher]);
+});
+
+it('karta z myšlení Hlídače nad místností i zakázkou: po vyřízení je odkaz v rozhovoru toho, kdo ji vyřídil, a tah nevznikne (#1158)', function (string $subjectType) {
+    $company = $this->scene->company;
+    $subject = $subjectType === 'job' ? $this->scene->jobId : Proposals::room($company);
+
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, AssistantMode::Watcher, $subject, $subjectType), $subjectType, $subject), 'approve');
+
+    expectOutcomeWithoutTurn($this->scene);
+})->with(['místnost' => 'room', 'zakázka' => 'job']);
 
 it('výsledek karty není věc: nepočítá se a věta o změnách kvůli němu nevznikne', function () {
     config(['ai.change_sentence.prepare' => true]);
@@ -282,6 +291,24 @@ it('Bára v dalším tahu výsledek karty má v historii a vstupem je jen nová 
     expect($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('Ukaž mi tu odpověď.')
         ->and(json_encode($model->prompts()[0], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain($card);
+});
+
+it('karta z myšlení Hlídače: další tah toho, kdo ji vyřídil, má v historii její znění i odpověď (#1158, review #1177 S2)', function () {
+    $company = $this->scene->company;
+    $turn = Turns::finished($company, AssistantMode::Watcher, $this->scene->jobId, 'job');
+    $question = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Mám Novákové připomenout fakturu?'], $this->scene->jobId, key: (string) Str::uuid7(), subjectType: 'job', turnId: $turn)));
+    $notice = Proposals::id(Proposals::send($company, Proposals::make('notice', ['text' => 'Koupelna je hotová, ale není vyfakturovaná.'], $this->scene->jobId, key: (string) Str::uuid7(), subjectType: 'job', turnId: $turn)));
+    outcomeDrain();
+    Proposals::answer($company, $this->scene->workerId, $question, ['text' => 'Ano, zítra ráno.']);
+    Proposals::answer($company, $this->scene->workerId, $notice, ['acknowledged' => true]);
+    outcomeDrain();
+
+    $model = TradesmanTurns::ask($this->scene, 'Připomněla jsi jí to?', [Reply::withText('Ještě ne.')]);
+
+    expect(json_encode($model->prompts()[0], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))
+        ->toContain('Mám Novákové připomenout fakturu?')
+        ->toContain('Ano, zítra ráno.')
+        ->toContain('Koupelna je hotová, ale není vyfakturovaná.');
 });
 
 function replayOutcome(Appointments $scene, string $card): void

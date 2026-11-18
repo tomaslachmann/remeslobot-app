@@ -142,6 +142,8 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
+        // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.
+        'App\Domain\Rooms\Actions\RecordDemoRoom' => $settings,
         'App\Domain\Rooms\Actions\SettleAssignmentReturn' => $free,
         'App\Domain\Rooms\Actions\UnassignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,

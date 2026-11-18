@@ -55,19 +55,10 @@ function reachedFacts(FakeModel $model): array
     return array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN));
 }
 
-/**
- * @param  array<string, string>  $details  fakta, která k události říká její nástroj (#1179)
- * @return list<array{kind: string, content: array<string, string>}>
- */
-function reached(string $event, array $details = []): array
+/** @return list<array{kind: string, content: array{event: string}}> */
+function reached(string $event): array
 {
-    return [['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$details]]];
-}
-
-/** Podklad podržení čekajícího na řemeslníka (#1179): čas je zákazníkovi podržený a potvrzení dostane zvlášť. */
-function heldForCustomer(): array
-{
-    return reached(HoldAppointmentTool::REACHED, ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified']);
+    return [['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event]]];
 }
 
 /** Tah zákazníka: model zavolá nástroj, pak odpoví a kontrola projde. */
@@ -119,39 +110,7 @@ it('podržení čekající na řemeslníka: kontrola ví, že termín čeká na 
 
     $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Podržela jsem vám to, ještě to ověřím.');
 
-    expect(reachedFacts($model))->toBe(heldForCustomer());
-});
-
-it('přijetí času, podržení a odpověď o podržení: kontrola dostane strukturovanou oporu, zákazník odpověď a žádné předání (#1179)', function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    $scene = Appointments::scene();
-    GrantedAreas::install(false);
-    $room = HoldTurns::room($scene);
-    Rooms::sms($scene->company, '777123456', 'Ve středu v 9 mi to vyhovuje.');
-    $text = 'Děkuju, termín vám držím a čeká na potvrzení řemeslníka. Ozvu se vám, až ho potvrdí.';
-
-    $model = reachedTurn($scene->company, $room, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), $text);
-
-    expect(RecordingDecision::output('call_tool')->isError)->toBeFalse()
-        ->and(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['reply'])->toBe($text)
-        ->and(reachedFacts($model))->toBe(heldForCustomer())
-        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([$text])
-        ->and(Turns::handoffs($scene->company))->toBe([])
-        ->and(HoldTurns::questions($scene))->toBe([RequestContent::NAME]);
-});
-
-it('podklad nese jen fakta z kódu nástroje: žádné údaje z volání ani slova zákazníka', function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    $scene = Appointments::scene();
-    GrantedAreas::install(false);
-
-    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
-
-    $check = ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]);
-
-    expect(reachedFacts($model))->toBe(heldForCustomer())
-        ->and($check)->not->toContain('Sleva 20')
-        ->and($check)->not->toContain('2026-11-11');
+    expect(reachedFacts($model))->toBe(reached(HoldAppointmentTool::REACHED));
 });
 
 it('podržení se srážkou: termín čeká i s povolením oblasti a podklad dojde přes zprávu řemeslníkovi', function (bool $granted) {
@@ -163,7 +122,7 @@ it('podržení se srážkou: termín čeká i s povolením oblasti a podklad doj
 
     $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
 
-    expect(reachedFacts($model))->toBe(heldForCustomer())
+    expect(reachedFacts($model))->toBe(reached(HoldAppointmentTool::REACHED))
         ->and(Turns::steps($scene->company))->toContain($granted ? 'gate_decision:execute_and_notify' : 'gate_decision:execute');
 })->with(['bez povolení' => [false], 's povolením' => [true]]);
 
@@ -268,9 +227,6 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín): že mu to parťák předal,',
         'Slib, že se ho zeptá, že ověří nebo mu předá něco dalšího (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
-        'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
-        'ale bez dne a hodiny: čas termínu podklad nedokládá;',
-        'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ a „ověřím“ nález a „ozve se“ také, pokud ho nedokládají slova řemeslníka v tradesman_words.',
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',

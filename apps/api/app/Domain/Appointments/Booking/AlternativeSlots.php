@@ -4,6 +4,8 @@ namespace App\Domain\Appointments\Booking;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Calendar\OccupyingAppointments;
+use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Availability;
@@ -40,6 +42,7 @@ final readonly class AlternativeSlots
         private Availability $availability,
         private AppointmentKinds $kinds,
         private HoldDeadline $deadline,
+        private StoredAppointments $appointments,
     ) {}
 
     /** @return list<TimeRange> */
@@ -121,11 +124,13 @@ final readonly class AlternativeSlots
      * lhůtě a kratší než čas daného druhu vypadne. `null` = spočítat nejdou (viz výše); neznámé
      * není volné, proto to není totéž co prázdná okna.
      *
+     * @param  list<string>  $except
+     *
      * TODO(#143): okna až podle adresy zákazníka z geokódování a podle vzdálenosti od bydliště,
      * pracoviště a ostatních schůzek; zakladatel: „nejdriv se bara zepta na adresu, co projde pres
      * geo coding a az potom navrhne schuzky zalozene i na vzdalenosti“.
      */
-    public function windows(string $workerUserId, AppointmentKind $kind, TimeRange $period, CarbonImmutable $now): ?OfferableWindows
+    public function windows(string $workerUserId, AppointmentKind $kind, TimeRange $period, CarbonImmutable $now, array $except = []): ?OfferableWindows
     {
         $earliest = $this->earliest($workerUserId, $now);
         if ($earliest === null) {
@@ -133,7 +138,7 @@ final readonly class AlternativeSlots
         }
         // Jen od lhůty dál: na dny před ní se kalendář ani svátky neptají, minulost pokrývat nemusí.
         $range = $period->end > $earliest ? new TimeRange(max($period->start, $earliest), $period->end) : null;
-        $snapshot = $this->calendar->snapshot($workerUserId, $range ?? new TimeRange($earliest, $earliest->addMinute()));
+        $snapshot = $this->calendar->snapshot($workerUserId, $range ?? new TimeRange($earliest, $earliest->addMinute()), $except === [] ? null : new OccupyingAppointments($this->appointments, $except));
         if ($snapshot instanceof CalendarNotConfigured) {
             return null;
         }

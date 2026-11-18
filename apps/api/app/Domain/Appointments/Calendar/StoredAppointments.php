@@ -18,7 +18,19 @@ final readonly class StoredAppointments implements AppointmentSource
 {
     public function forWorker(string $workerUserId, TimeRange $range): array
     {
-        return $this->booked($this->occupyingQuery($workerUserId, $range));
+        return $this->forWorkerExcept($workerUserId, $range, []);
+    }
+
+    /**
+     * Čekající i domluvené části jako {@see self::forWorker()}, bez termínů `$except` (termín, který
+     * se právě nabízí tomuhle zákazníkovi, svůj čas neblokuje; {@see OccupyingAppointments}).
+     *
+     * @param  list<string>  $except
+     * @return list<BookedTime>
+     */
+    public function forWorkerExcept(string $workerUserId, TimeRange $range, array $except): array
+    {
+        return $this->booked($this->occupyingQuery($workerUserId, $range)->whereNotIn('appointment_id', $except));
     }
 
     /**

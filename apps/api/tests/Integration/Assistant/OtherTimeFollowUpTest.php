@@ -6,6 +6,7 @@ use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
@@ -345,6 +346,17 @@ it('9: čas, který se kryje s čekajícím podržením jiného zákazníka: ž�
         ->and(timeCards($this))->toBe([]);
 });
 
+it('9: čas, který se kryje s nabídkou řemeslníka jinému zákazníkovi: žádná karta a Bára dostane proč (#1184)', function () {
+    [, $request] = heldBySuggestion($this);
+    $other = $this->scene->otherCustomer();
+    $other->held($other->tradesman(), Appointments::slot('2026-11-12 09:00'));
+
+    $model = otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:30'));
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::COLLIDES)
+        ->and(timeCards($this))->toBe([]);
+});
+
 it('10: podržení mezi „Jiný čas“ a navazujícím tahem skončí: nástroj neprojde', function (Closure $end) {
     [$appointment, $request] = heldBySuggestion($this);
 
@@ -424,4 +436,21 @@ it('9: práce na dvě části: srážka jen druhé části s podržením jiného
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::COLLIDES)
         ->and(timeCards($this))->toBe([]);
+});
+
+it('13: v navazujícím tahu po potvrzení termín, který se zákazníkovi nabízí, sám sebe z volna nevyřadí (#1184)', function () {
+    [, $request] = heldBySuggestion($this);
+    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
+    [$card] = timeCards($this);
+    CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
+
+    $model = FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)[1], [
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-12', 'to' => '2026-11-12'], id: 'call_slots'),
+        ReplyTurns::call(OFFER),
+        ReplyTurns::checkPasses(),
+    ]);
+    $windows = json_decode(explode("\n", ReplyTurns::results($model)[0][0])[0], true)['body']['windows'];
+
+    expect(array_map(fn (array $window) => [$window['starts_at'], $window['ends_at']], $windows))
+        ->toBe([['2026-11-12T08:00:00+01:00', '2026-11-12T16:00:00+01:00']]);
 });

@@ -12,7 +12,7 @@ use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Internal\FollowUpAppointments;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -22,8 +22,6 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Support\Tenancy\CompanyContext;
@@ -63,7 +61,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
 
     public const string INVALID_TIME = 'Části času potřebují začátek a konec v ISO 8601 s posunem, začátek před koncem. Nic se nenavrhlo; oprav čas a zavolej nástroj znovu.';
 
-    public function __construct(private TurnQuestion $question, private TurnFollowUps $followUps, private ProposalTypes $types) {}
+    public function __construct(private TurnQuestion $question, private FollowUpAppointments $followUps) {}
 
     public function name(): string
     {
@@ -149,13 +147,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
     /** Podržení čekající na řemeslníka, na které odkazuje karta navazujícího tahu; jiná karta žádné nemá. */
     private function heldAppointment(AssistantTurn $turn): ?Appointment
     {
-        $proposalId = $this->followUps->of($turn);
-        $proposal = $proposalId === null ? null : Proposal::query()->find($proposalId);
-        try {
-            $ids = $proposal === null ? [] : ($this->types->find($proposal->type)?->appointmentIds($proposal) ?? []);
-        } catch (Rejection) {
-            return null;
-        }
+        $ids = $this->followUps->of($turn);
 
         return count($ids) === 1
             ? Appointment::query()->whereKey($ids[0])->where('state', AppointmentState::AwaitingTradesman->value)->first()

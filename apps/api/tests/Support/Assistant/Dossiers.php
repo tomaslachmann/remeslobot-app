@@ -5,6 +5,8 @@ namespace Tests\Support\Assistant;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Modes\ThinkingMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -16,14 +18,14 @@ use Illuminate\Support\Str;
 /** Složka subjektu (#225) přes veřejné `Dossier::for()` pro tah nad subjektem, ve firmě z kontextu. */
 final class Dossiers
 {
-    /**
-     * Složka jako text pro model: pro tah v režimu `$mode` (výchozí je myšlení), začatý v `$at`.
-     */
-    public static function text(Company $company, string $type, string $id, AssistantMode $mode = AssistantMode::Watcher, ?CarbonImmutable $at = null): string
+    /** Složka jako text pro model: pro myslící tah Hlídače nad subjektem, začatý v `$at`. */
+    public static function text(Company $company, string $type, string $id, ?CarbonImmutable $at = null): string
     {
-        $turn = new AssistantTurn((string) Str::uuid7(), $company->id, $mode, $type, $id, null, (string) Str::uuid7(), 'test-1', $at ?? CarbonImmutable::now());
+        $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Watcher, $type, $id, null, (string) Str::uuid7(), 'test-1', $at ?? CarbonImmutable::now());
+        $watcher = app(TurnModes::class)->of(AssistantMode::Watcher);
+        assert($watcher instanceof ThinkingMode);
 
-        return CompanyContext::run($company->id, fn () => app(Dossier::class)->for($turn));
+        return CompanyContext::run($company->id, fn () => app(Dossier::class)->for($watcher, $turn));
     }
 
     /**

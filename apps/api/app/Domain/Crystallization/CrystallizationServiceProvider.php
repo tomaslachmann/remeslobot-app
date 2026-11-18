@@ -11,6 +11,8 @@ use App\Domain\Crystallization\Values\Clear\ClearValue;
 use App\Domain\Crystallization\Values\Day\DayValue;
 use App\Domain\Crystallization\Values\FreeItem\FreeItemValue;
 use App\Domain\Crystallization\Values\Item\ItemValue;
+use App\Domain\Crystallization\Values\Job\JobValue;
+use App\Domain\Crystallization\Values\NewJob\NewJobValue;
 use App\Domain\Crystallization\Values\NewPerson\NewPersonValue;
 use App\Domain\Crystallization\Values\Number\NumberValue;
 use App\Domain\Crystallization\Values\Person\PersonValue;
@@ -41,7 +43,7 @@ final class CrystallizationServiceProvider extends ServiceProvider
         $this->app->tag([
             PersonValue::class, NewPersonValue::class, ItemValue::class, FreeItemValue::class,
             NumberValue::class, UnitValue::class, PriceValue::class, TimeValue::class, DayValue::class,
-            AppointmentKindValue::class, TextValue::class, ClearValue::class,
+            AppointmentKindValue::class, TextValue::class, ClearValue::class, JobValue::class, NewJobValue::class,
         ], self::VALUE_KINDS);
 
         SentenceKinds::bind($this->app, self::SENTENCE_KINDS);

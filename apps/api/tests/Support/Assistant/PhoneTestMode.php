@@ -11,7 +11,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
-use App\Domain\Assistant\Modes\ScriptedMode;
+use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -27,11 +27,11 @@ use App\Domain\Rooms\InitiatedBy;
 use Closure;
 
 /**
- * Režim `phone` jen pro test: hovor modul režimu zatím nemá (TODO(#45) v {@see ScriptedMode}),
+ * Režim `phone` jen pro test: hovor modul režimu zatím nemá (TODO(#45) v {@see TurnMode::context()}),
  * nástroje ho ale deklarují. Chová se jako zákaznický režim a zastoupí ho i v jeho kanálech, jen
  * tah běží jako `phone`, takže brána rozhoduje v režimu hovoru.
  */
-final readonly class PhoneTestMode implements ScriptedMode
+final readonly class PhoneTestMode implements TurnMode
 {
     public function __construct(private CustomerMode $customer) {}
 
@@ -119,9 +119,9 @@ final readonly class PhoneTestMode implements ScriptedMode
         return $this->customer->seesPendingQuestions();
     }
 
-    public function openingBrief(AssistantTurn $turn, TurnInputs $inputs): ?string
+    public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        return $this->customer->openingBrief($turn, $inputs);
+        return $this->customer->context($turn, $inputs);
     }
 
     public function sources(): array

@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\FollowUps\FollowUps;
@@ -18,6 +19,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
 
 /**
@@ -44,6 +46,25 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
 {
     /** Pod klíčem skupiny už jiný návrh čeká (#226). */
     public const string ALREADY_PENDING = 'already_pending';
+
+    /**
+     * Klíč skupiny věty řemeslníkovi (#226, #1157; rozhodnutí orchestrátora 17. 11. 2026): otisk druhu návrhu,
+     * subjektu a přesného znění. Jazyk kód nečte (ADR 0041): stejnou věc jinými slovy pozná jen model.
+     */
+    public static function groupKey(string $type, SubjectRef $subject, string $text): string
+    {
+        return $type.':'.hash('sha256', CanonicalJson::encode([
+            'type' => $type, 'subject_type' => $subject->type, 'subject_id' => $subject->id, 'text' => $text,
+        ]));
+    }
+
+    /** ID návrhu, který pod klíčem skupiny čeká, z odmítnutí {@see self::ALREADY_PENDING}; jinak `null`. */
+    public static function pendingId(Result $result): ?string
+    {
+        $waiting = $result->data['pending_proposal_id'] ?? null;
+
+        return is_string($waiting) ? $waiting : null;
+    }
 
     /**
      * @param  array<string, mixed>  $payload

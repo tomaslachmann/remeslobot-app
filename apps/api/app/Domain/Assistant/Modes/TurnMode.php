@@ -81,6 +81,17 @@ interface TurnMode extends Named
     /** Krátký blok instrukcí režimu (vrstva 3), stejný pro všechny firmy. */
     public function instructions(): string;
 
+    /**
+     * Co režim přidá do kontextu tahu za firmu (vrstva 4) a kolem popisu subjektu (vrstva 5). Jen
+     * režim se zákazníkem má scénář a větu o začátku odpovědi, jen myslící tah složku subjektu;
+     * režim bez vlastních částí použije {@see NoModeContext}. Čte ve firmě tahu z `CompanyContext::run()`
+     * volajícího.
+     *
+     * TODO(#45): scénář dostane hovor, až bude mít modul režimu.
+     * TODO(#227): scénář dostane Hlídač, až bude zákazníkovi psát přes `reply_customer`.
+     */
+    public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext;
+
     public function thinking(): Thinking;
 
     /** `null` = výchozí úsilí z konfigurace. */

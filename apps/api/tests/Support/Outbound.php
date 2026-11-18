@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Appointments\Reminders\ReminderTemplate as AppointmentReminder;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Company;
+use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\IncomingMessage;
@@ -37,7 +38,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
-use Tests\Support\Outbound\SetReplyMode;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Outbound\VisitTemplate;
 

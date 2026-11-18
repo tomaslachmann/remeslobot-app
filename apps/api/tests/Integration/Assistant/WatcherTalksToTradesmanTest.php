@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
@@ -10,6 +12,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -33,6 +36,9 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | fake model poprvé zavolá `ask_for_decision` nebo `notify_tradesman` | proběhne bez schválení, tah zapíše `acted` |
  * | `notify_tradesman` s prázdným textem | chyba nástroje, nic nevznikne |
  * | stejné oznámení u řemeslníka už čeká | `already_pending` s ID čekajícího, druhé nevznikne; jiný text projde |
+ * | oznámení delší než `TextQuestion::MAX_QUESTION_LENGTH` | chyba vstupu nástroje, karta nevznikne |
+ * | čeká otázka se zněním X a model pošle oznámení se zněním X | oznámení projde, karty jsou dvě (druh je v otisku) |
+ * | tah po `notify_tradesman` spadne a obnoví se | jedna karta, `NOTIFIED`, rozhodnutí `acted` s ID karty |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -47,10 +53,16 @@ beforeEach(function () {
     RecordingOutbound::reset();
 });
 
-/** Myslící tah nad místností s podnětem `event`; vrátí model tahu. @param list<Reply> $replies */
-function watcherTalks(Company $company, string $room, array $replies): FakeModel
+/** Založí podnět `event` k místnosti. */
+function watcherCue(Company $company, string $room): void
 {
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+}
+
+/** Myslící tah nad místností s podnětem `event`; vrátí model tahu. @param list<Reply|\Closure(Prompt): Reply> $replies */
+function watcherTalks(Company $company, string $room, array $replies): FakeModel
+{
+    watcherCue($company, $room);
     $model = FakeModel::swap($replies);
     Turns::run($company, $room, AssistantMode::Watcher);
 
@@ -118,4 +130,52 @@ it('stejné čekající oznámení se nepošle podruhé (already_pending), jiný
     expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(NotifyTradesmanTool::ALREADY_PENDING, $first->id))
         ->and(ReplyTurns::results($other)[0][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)
         ->and(array_map(fn (Proposal $card) => $card->payload['text'], watcherCards($company)))->toBe(['Novák pořád nezaplatil zálohu.', 'Novák poslal zálohu jen napůl.']);
+});
+
+it('oznámení delší než mez: model dostane chybu vstupu nástroje a karta nevznikne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $tooLong = str_repeat('a', TextQuestion::MAX_QUESTION_LENGTH + 1);
+
+    $model = watcherTalks($company, $room, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $tooLong], id: 'call_long'), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ToolInputStep::INVALID_INPUT)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(watcherCards($company))->toBe([]);
+});
+
+it('čekající otázka se zněním X neblokuje oznámení se zněním X: druh je v otisku, karty jsou dvě (#1157)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $wording = 'Zákazník čeká na odpověď ohledně čtvrtka.';
+
+    watcherTalks($company, $room, [Reply::withToolCall(AskForDecisionTool::NAME, ['question' => $wording], id: 'call_ask'), ReplyTurns::silent()]);
+    $model = watcherTalks($company, $room, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $wording], id: 'call_notify'), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)
+        ->and(array_map(fn (Proposal $card) => [$card->type, $card->payload['text']], watcherCards($company)))->toBe([['question', $wording], ['notice', $wording]]);
+});
+
+it('tah spadne po oznámení a obnoví se: jedna karta, NOTIFIED a rozhodnutí acted s ID karty (klíč volání se použije znovu)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    watcherCue($company, $room);
+    $model = FakeModel::swap([
+        Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Novák pořád nezaplatil zálohu.'], id: 'call_notify'),
+        fn () => throw new RuntimeException('Worker spadl po nástroji.'),
+        Reply::withText('Hotovo.'),
+    ]);
+
+    expect(fn () => Turns::run($company, $room, AssistantMode::Watcher))->toThrow(RuntimeException::class);
+    expect(watcherCards($company))->toHaveCount(1);
+    Turns::run($company, $room, AssistantMode::Watcher);
+
+    [$card] = watcherCards($company);
+    [$decision] = watcherDecisions($company);
+    expect(watcherCards($company))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(watcherDecisions($company))->toHaveCount(1)
+        ->and($decision->kind)->toBe(DecisionKind::Acted)
+        ->and($decision->proposal_id)->toBe($card->id);
 });

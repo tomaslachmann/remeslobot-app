@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -18,6 +19,7 @@ use App\Domain\Rooms\RoomTimeline;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Rooms\RoomMessagesRequest;
+use App\Http\Requests\Rooms\RoomReplyModeRequest;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Resources\Rooms\RoomMessageResource;
 use App\Http\Resources\Rooms\RoomMessagesResource;
@@ -32,7 +34,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Místnost se zákazníkem v aplikaci (#183): kdo v ní je, na které zakázky jde historii zúžit,
- * historie zpráv s autorem a kanálem, „Píšu sám“ (#180) a „Vrátit“ čekající zprávy (#464). Čte
+ * historie zpráv s autorem a kanálem, „Píšu sám“ (#180), „Vrátit“ čekající zprávy (#464) a režim
+ * „mluvím jen já“ (#182). Čte
  * se ve firmě z požadavku; místnost ani zakázka jiné firmy pod RLS neexistuje (404).
  * TODO(#596): omezení čtení a akcí podle rolí.
  */
@@ -164,6 +167,36 @@ final class RoomController extends Controller
 
         // Opakovaný požadavek po výmazu člověka (#73) zprávu už nenajde.
         return new RoomMessageResource(RoomMessage::query()->find($id) ?? throw new NotFoundHttpException);
+    }
+
+    /**
+     * Mluvím jen já: řemeslník zapne (`silent`) nebo vypne (`normal`) režim člověka místnosti.
+     *
+     * Přepnout ho mohou všichni aktivní členové firmy.
+     *
+     * V režimu `silent` parťák zákazníkovi sám nic neodpoví: zákazník dostane jen šablonu předání
+     * a odpověď parťáka jde řemeslníkovi jako karta ke schválení (invariant návrhu §1.3). Režim patří
+     * člověku, platí tedy i v místnosti, kam se mu píše po přiřazení. Odpověď je místnost ve tvaru
+     * hlavičky (jako čtení místnosti) s novým `reply_mode`; stejný režim znovu nic nemění. Místnost
+     * bez člověka (skryté číslo) režim nemá: odmítnutí `room_without_person`. Opakovaný požadavek se
+     * stejným `Idempotency-Key` vrátí místnost v aktuálním stavu.
+     *
+     * @throws Rejection
+     */
+    public function replyMode(RoomReplyModeRequest $request, Actions $actions, string $company, string $room): RoomResource
+    {
+        $found = RoomRedirect::resolve(strtolower($room));
+        if ($found->person_id === null) {
+            throw new Rejection('room_without_person', 'V místnosti zatím není člověk, režim nemá komu nastavit.');
+        }
+        $action = new SetReplyMode($found->person_id, $request->mode());
+        $result = $actions->run(Actor::tradesman(strtolower($company), UserContext::active()), $action, RequireIdempotencyKey::key($request));
+        if (! $result->ok()) {
+            // Člověk je pod zámkem řádku, neúspěch je vždy odmítnutí (422).
+            throw ActionFailure::rejection($result);
+        }
+
+        return $this->show($company, $found->id);
     }
 
     /** @return list<Job> */

@@ -17,8 +17,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -98,6 +100,21 @@ it('odpověď bez tvrzení projde kontrolou a jde na kartu s customer_reply, zá
         ->toBe([['template' => HandoffTemplate::NAME, 'idempotency_key' => TurnKey::pending(TurnKey::call($turn->id, 1, 0))]])
         ->and(Turns::handoffs($company))->toBe([])
         ->and($turn->state)->toBe('done');
+});
+
+it('řemeslník zapne režim v místnosti přes API: odpověď jde na kartu, zákazník dostane jen šablonu předání (#182)', function () {
+    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($companyId);
+    $room = ReplyTurns::room($company);
+    $this->withToken($token)->putJson("/api/companies/{$companyId}/rooms/{$room}/reply-mode", ['reply_mode' => 'silent'], IdempotencyKey::header())->assertOk();
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(silentCards($company))->toHaveCount(1)
+        ->and(silentCardInput(silentCards($company)[0])['reply']['text'])->toBe('Pošlete mi prosím fotku baterie.')
+        ->and(silentOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('ani povolená oblast odpověď s cenou nepustí: jde na kartu a zákazník šablonu předání', function () {

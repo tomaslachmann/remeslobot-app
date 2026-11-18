@@ -3,7 +3,7 @@ import type { Room } from '@/room/history/roomSource';
 import { roomContext } from './roomPerson';
 
 const person = { id: 'person-1', name: 'Karel Novák', short_name: 'Novák', initial: 'N', name_forms: null, identifier: null };
-const room = (extra: object, jobs: Room['jobs'] = []): Room => ({ id: 'room-1', person: { ...person, ...extra }, jobs, channels: ['storefront'], reply_channel: 'storefront' });
+const room = (extra: object, jobs: Room['jobs'] = []): Room => ({ id: 'room-1', person: { ...person, ...extra }, jobs, channels: ['storefront'], reply_channel: 'storefront', reply_mode: 'normal' });
 
 it('bez kontaktu zůstane řádka, jak byla', () => {
   expect(roomContext(room({}), null)).toBe('Místnost · Novák vidí tvoje i Bářiny zprávy');

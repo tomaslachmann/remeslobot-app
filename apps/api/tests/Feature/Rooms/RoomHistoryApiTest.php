@@ -149,6 +149,7 @@ it('místnost nese člověka a jeho zakázky od nejnovější', function () {
         'jobs' => [['id' => $room['floor'], 'title' => 'Podlaha 2026'], ['id' => $room['bathroom'], 'title' => 'Koupelna 2024']],
         'channels' => ['sms'],
         'reply_channel' => 'sms',
+        'reply_mode' => 'normal',
     ]);
 });
 
@@ -157,7 +158,7 @@ it('místnost bez člověka nemá člověka ani zakázky a historie zákazníka 
     $company = Companies::find($companyId);
     $room = Rooms::hiddenCall($company, 'hovor-1')->roomId;
 
-    $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->assertExactJson(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null]);
+    $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->assertExactJson(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null, 'reply_mode' => null]);
     expect($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}/messages")->json('messages.0'))
         ->toMatchArray(['author_kind' => 'customer', 'author_person_id' => null, 'author_name' => null, 'author_short_name' => null, 'author_identifier' => null, 'channel' => 'phone']);
 });

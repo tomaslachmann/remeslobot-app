@@ -40,7 +40,8 @@ use Carbon\CarbonImmutable;
  * Zařadí odchozí zprávu parťáka, nebo řemeslníka, který píše sám (#180), do místnosti ve stavu
  * `queued` (agregát zpráva, §9.4).
  * Odešle ji až dispečer po commitu: po konci okna na vrácení ({@see UndoWindow}: mail a SMS 1 minuta,
- * jinak hned) a u zahajované zprávy po konci tichých hodin.
+ * jinak hned) a u zahajované zprávy po konci tichých hodin. Stejně počká zpráva, kterou řemeslník
+ * v noci poslal „Ráno v …“ (`waitsForWindow`, #465), a do té doby jde vrátit.
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
@@ -63,6 +64,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $approvedBy = null,
         /** Za koho zpráva mluví: parťák, nebo řemeslník, který píše sám (#180). */
         public AuthorKind $author = AuthorKind::Assistant,
+        /** Počká na okno zpráv a zeď i bez původu, který tiché hodiny drží: řemeslník zvolil „Ráno v …“ (#465). */
+        public bool $waitsForWindow = false,
     ) {}
 
     public function customerId(): ?string
@@ -102,7 +105,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
         $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
-        $opensAt = app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
+        $opensAt = $this->waitsForWindow || app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
             ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.')
             : $now;
 

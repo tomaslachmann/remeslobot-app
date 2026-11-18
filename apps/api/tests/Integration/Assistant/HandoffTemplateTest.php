@@ -245,8 +245,8 @@ final class CrashingOnceOutbound implements OutboundMessages
         return app(OutboundQueue::class)->send($actor, $message, $idempotencyKey);
     }
 
-    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
     {
-        return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey);
+        return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey, $waitsForWindow);
     }
 }

@@ -8,6 +8,9 @@ namespace App\Domain\Proposals\Types\Question;
  * určuje model, kód jen hlídá, že k jednomu tématu čeká nejvýš jedna karta; z textu ho kód neodvozuje (ADR 0041).
  *
  * `other` je „cokoli jiného“, ne jedno rozhodnutí: různé jiné věci jsou různé karty (#399), proto klíč nemá.
+ *
+ * Výčet je uzavřený a nemá růst v seznam druhů rozhodnutí (`price`, `address`…): Bára je asistent, ne formulář
+ * (#1196). Téma je jen malý klíč proti zdvojeným kartám, ne registr polí ani databáze možností.
  */
 final class DecisionTopic
 {

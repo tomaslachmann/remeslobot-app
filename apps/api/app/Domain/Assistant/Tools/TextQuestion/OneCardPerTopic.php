@@ -2,18 +2,20 @@
 
 namespace App\Domain\Assistant\Tools\TextQuestion;
 
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\PendingQuestions;
+use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
-use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
-use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -21,30 +23,41 @@ use App\Support\Tenancy\CompanyContext;
  * u subjektu tahu nejvýš jedna karta, ať ji založil kterýkoli tah nebo nástroj (karta termínu z podržení, předání
  * z tvrzení, otázka). Platí stejně pro tah zákazníka i pro Hlídače. Téma nové otázky určil model, téma čekající
  * karty říká její obsah ({@see QuestionContent::decisionTopic()}); text kód neporovnává (ADR 0041). Jiné téma
- * projde. Pojistka `group_key` (#226) dál hlídá stejné znění bez tématu.
+ * projde. Pojistka `group_key` (#226) dál hlídá stejné znění bez tématu. Čekající kartu hledá {@see TopicCards}.
  *
- * Druhé volání bez nové informace nic nezaloží a model dostane ID čekající karty; jako odkaz `waiting_for` se
- * počítá za otázku, která je u řemeslníka ({@see ToolOutcome::$pendingQuestion}), takže předání nevznikne.
- * S novou informací kartu nahradí odkaz `replaces` ({@see TurnQuestion}); nahrazovaná karta se proto nepočítá.
- * Karty ze spojených míst počítají také ({@see PendingProposals::ofMerged()}).
+ * Druhé volání bez nové informace nic nezaloží a model dostane ID čekající karty; počítá se za otázku, která je
+ * u řemeslníka ({@see ToolOutcome::$pendingQuestion}), takže předání nevznikne. Kartu, kterou tah smí nahradit,
+ * nahradí s novou informací odkaz `replaces` ({@see TurnQuestion}); nahrazovaná karta se proto nepočítá. Kartu,
+ * kterou nahradit nejde (termín), dostane řemeslník s oznámením, že zákazník píše znovu ({@see TurnQuestion::waiting()}),
+ * ať se nová informace neztratí; jen v režimu, který čekající otázky vidí (Hlídač zákazníka nezastupuje).
+ * Otázka, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat (srážka z konzumenta logu po
+ * podržení), se počítá také, podle tématu svého modulu obsahu.
  *
  * TODO(#1200): karta zatím nenese zakázku, takže „stejná zakázka“ je subjekt tahu (místnost zákazníka); až karty
- * dostanou `job_id`, klíč bude zakázka a téma.
+ * dostanou `job_id`, klíč bude zakázka a téma. Kontrola a založení nejsou pod jedním zámkem: tahy jedné místnosti
+ * řadí `SubjectLock`, ale spojená místa mají vlastní zámek, takže dva souběžné tahy nad spojenými místy můžou
+ * založit dvě karty téhož tématu. Klíč zakázky (#1200) okraj odstraní, do té doby se nechává.
  */
 final readonly class OneCardPerTopic
 {
     /** Pro model, když k tématu už karta čeká; `%s` je ID karty, druhé `%s` její znění (nebo nic). */
     public const string ALREADY_DECIDING = 'K tomuhle tématu už u řemeslníka čeká karta (id %s%s). Druhou nezakládej, odpověď přijde z ní.';
 
-    /** Rada k {@see self::ALREADY_DECIDING} jen v režimu, který čekající otázky vidí a smí je nahradit. */
+    /** Pro model, když otázku k tématu už v tahu zajistilo jiné volání a karta ještě nevznikla (srážka termínu). */
+    public const string ASKED_IN_TURN = 'K tomuhle tématu už řemeslník z tohoto tahu otázku dostane. Druhou nezakládej, odpověď přijde z ní.';
+
+    /** Rada k {@see self::ALREADY_DECIDING} jen u karty, kterou tah vidí a smí nahradit (`replaceable`). */
     public const string REPLACES_HINT = ' Když zákazník k téže věci přinesl něco nového a karta má v pending_questions replaceable, nahraď ji přes replaces.';
 
     public function __construct(
+        private TopicCards $cards,
         private TurnSubjects $subjects,
-        private PendingProposals $pending,
+        private PendingQuestions $questions,
         private QuestionContents $contents,
         private ProposalWording $wording,
         private TurnModes $modes,
+        private TurnQuestion $question,
+        private TurnJournal $journal,
     ) {}
 
     /**
@@ -53,34 +66,45 @@ final readonly class OneCardPerTopic
      *
      * @param  array<string, mixed>  $content
      */
-    public function refusal(ToolRun $run, array $content, ?string $replaces): ?ToolOutcome
+    public function refusal(ToolCall $call, ToolRun $run, array $content, ?string $replaces): ?ToolOutcome
     {
         $topic = DecisionTopic::of($content);
-        $card = $topic === null ? null : $this->pendingOf($run, $topic, $replaces === null ? null : strtolower($replaces));
-        if ($card === null) {
+        if ($topic === null) {
             return null;
         }
+        $replaced = $replaces === null ? null : strtolower($replaces);
+        $card = $this->cards->first($run->turn, $run->idempotencyKey, fn (Proposal $card, Proposal $origin, ?string $cardTopic) => $card->id !== $replaced && $cardTopic === $topic);
 
-        $wording = CompanyContext::run($run->turn->companyId, fn () => $this->wording->of($card));
-        $hint = $this->modes->of($run->turn->mode)->seesPendingQuestions() ? self::REPLACES_HINT : '';
-        $kind = $card->payload['kind'] ?? null;
-
-        return new ToolOutcome(sprintf(self::ALREADY_DECIDING, $card->id, $wording === null ? '' : ': '.$wording).$hint, pendingQuestion: is_string($kind) ? $kind : null);
+        return $card === null ? $this->askedInTurn($run, $topic) : $this->deciding($call, $run, $card);
     }
 
-    /** Nejstarší čekající karta subjektu tahu s tématem `$topic`, mimo `$replaced`. */
-    private function pendingOf(ToolRun $run, string $topic, ?string $replaced): ?Proposal
+    /** Karta k tématu čeká: model dostane její ID a znění, řemeslník u karty, kterou nahradit nejde, oznámení. */
+    private function deciding(ToolCall $call, ToolRun $run, Proposal $card): ToolOutcome
     {
+        $wording = CompanyContext::run($run->turn->companyId, fn () => $this->wording->of($card));
+        $known = sprintf(self::ALREADY_DECIDING, $card->id, $wording === null ? '' : ': '.$wording);
+        $kind = $card->payload['kind'] ?? null;
+        if (! $this->modes->of($run->turn->mode)->seesPendingQuestions()) {
+            return new ToolOutcome($known, pendingQuestion: is_string($kind) ? $kind : null);
+        }
+
         $subject = $this->subjects->proposalSubjectOf($run->turn);
+        if (CompanyContext::run($run->turn->companyId, fn () => $this->questions->refusesReplacing($run->turn, $subject, $card->id))) {
+            return $this->question->waiting($call, $run, $card->id, $known);
+        }
 
-        return CompanyContext::run($run->turn->companyId, function () use ($subject, $topic, $replaced): ?Proposal {
-            foreach ($this->pending->ofMerged($subject, QuestionType::NAME) as $card) {
-                if ($card->id !== $replaced && $this->contents->tryOf($card->payload)?->decisionTopic($card->payload) === $topic) {
-                    return $card;
-                }
+        return new ToolOutcome($known.self::REPLACES_HINT, pendingQuestion: is_string($kind) ? $kind : null);
+    }
+
+    /** Otázka k tématu, kterou volání tahu zajistilo mimo tah ({@see ToolOutcome::$pendingQuestion}), nebo `null`. */
+    private function askedInTurn(ToolRun $run, string $topic): ?ToolOutcome
+    {
+        foreach ($this->journal->steps($run->turn)->pendingQuestions() as $kind) {
+            if ($this->contents->find($kind)?->decisionTopic([]) === $topic) {
+                return new ToolOutcome(self::ASKED_IN_TURN, pendingQuestion: $kind);
             }
+        }
 
-            return null;
-        });
+        return null;
     }
 }

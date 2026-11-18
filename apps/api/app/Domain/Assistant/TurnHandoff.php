@@ -4,14 +4,15 @@ namespace App\Domain\Assistant;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
 
@@ -28,7 +29,7 @@ final readonly class TurnHandoff
 {
     public function __construct(
         private Proposals $proposals,
-        private PendingProposals $pending,
+        private TopicCards $cards,
         private TurnSubjects $subjects,
         private TurnJournal $journal,
     ) {}
@@ -54,48 +55,37 @@ final readonly class TurnHandoff
     }
 
     /**
-     * Otázka předání téhož tématu a částky, která z dřívějšího tahu v místnosti ještě čeká na
-     * řemeslníka (#629); `null`, když nečeká. Nová částka, kterou zákazník řekl, musí k řemeslníkovi
-     * dojít, proto jiná částka založí novou otázku; `null` žádnou novou částku nepřináší. Rozlišuje se
-     * jen podle polí tvrzení, jazyk kód nečte (ADR 0041). Předání z tohoto tahu se nepočítá: to je
-     * obnova, ne zákazník, který se ptá znovu.
+     * Karta, která k rozhodnutí z tvrzení `handoff` (#629) v místnosti už čeká na řemeslníka; `null`, když
+     * nečeká. Jedno rozhodnutí je jedna karta (#1181): ke klíčovanému tématu ({@see DecisionTopic}) se počítá
+     * jakákoli čekající karta téhož tématu ({@see TopicCards}), i karta termínu z podržení nebo otázka
+     * z `ask_tradesman`, takže řemeslník nedostane druhou kartu k termínu ani ke slevě. Předání `other` se
+     * shoduje jen s předáním `other`: „jiné“ není jedno rozhodnutí (#399), opakované předání ale ano.
+     * Rozlišuje se jen podle polí tvrzení, jazyk kód nečte (ADR 0041). Předání tohoto tahu (jeho klíč) se
+     * nepočítá: to je obnova, ne zákazník, který se ptá znovu.
      *
-     * Nahrazené předání čeká dál v podobě svého nástupce (#221): rozhoduje předání, kterým řetěz
-     * nahrazení začal, a vrátí se ID čekajícího nástupce, ať řemeslník nedostane druhou kartu téže věci.
-     * Shoda slevy se bere z toho předání na začátku řetězu: když zákazník slevu změnil a Bára to vepsala do
-     * nástupce (text kód nečte), nové tvrzení se změněnou částkou založí novou kartu (rozhodnutí
-     * orchestrátora v review #1107: okraj, nechat).
+     * Nová částka, kterou zákazník řekl, musí k řemeslníkovi dojít (#629): když řetěz začal předáním s jinou
+     * částkou, založí se nová karta; `null` žádnou novou částku nepřináší. Shoda slevy se bere z předání na
+     * začátku řetězu nahrazení (#221): když zákazník slevu změnil a Bára to vepsala do nástupce (text kód
+     * nečte), nové tvrzení se změněnou částkou založí novou kartu (rozhodnutí orchestrátora v review #1107:
+     * okraj, nechat). Otázka bez částky (karta z `ask_tradesman`) se jako jiná částka nebere.
      *
      * @param  array<string, mixed>  $topic
      */
     public function waiting(AssistantTurn $turn, array $topic): ?string
     {
-        $subject = $this->subjects->proposalSubjectOf($turn);
+        $kind = $topic['topic_kind'] ?? null;
+        $keyed = DecisionTopic::of($topic);
         $discount = $topic['requested_discount_bp'] ?? null;
 
-        return CompanyContext::run($turn->companyId, function () use ($turn, $subject, $topic, $discount): ?string {
-            foreach ($this->pending->ofMerged($subject, QuestionType::NAME) as $question) {
-                $origin = $this->origin($question);
-                $payload = $origin->payload;
-                if ($origin->turn_id !== $turn->id && ($payload['kind'] ?? null) === HandoffContent::NAME && ($payload['topic_kind'] ?? null) === $topic['topic_kind']
-                    && ($discount === null || ($payload['requested_discount_bp'] ?? null) === $discount)) {
-                    return $question->id;
-                }
+        return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $discount): bool {
+            $payload = $origin->payload;
+            $handoff = ($payload['kind'] ?? null) === HandoffContent::NAME;
+            if ($handoff && $discount !== null && ($payload['requested_discount_bp'] ?? null) !== $discount) {
+                return false;
             }
 
-            return null;
-        });
-    }
-
-    /** Otázka, kterou řetěz nahrazení `$question` začal; nenahrazená otázka je počátkem sama. */
-    private function origin(Proposal $question): Proposal
-    {
-        $origin = $question;
-        while (($prior = $origin->predecessor()) !== null) {
-            $origin = $prior;
-        }
-
-        return $origin;
+            return ($keyed !== null && $cardTopic === $keyed) || ($handoff && ($payload['topic_kind'] ?? null) === $kind);
+        })?->id;
     }
 
     /**

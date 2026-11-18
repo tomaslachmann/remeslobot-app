@@ -1,0 +1,169 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
+use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
+
+/*
+ * Jedno rozhodnutí, jedna karta (#1181) ve skutečném toku tahu zákazníka, šev 3 s fake modelem:
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | `hold_appointment` a pak `ask_tradesman` s `work_date` v jednom tahu | jedna karta termínu, otázka nevznikne |
+ * | totéž se srážkou (otázku srážky zakládá konzument logu až po tahu) | jedna otázka srážky |
+ * | `confirm_offered_time` bez nabídnutého času, pak podržení a otázka na termín | jedna karta termínu |
+ * | podržení a pak `reply_customer` s tvrzením `handoff` `work_date` v jednom tahu | jedna karta termínu, předání nevznikne |
+ * | čeká karta termínu, další tah předá `work_date` tvrzením | jedna karta, řemeslník oznámení „Znovu píše zákazník“ |
+ * | čeká otázka slevy z `ask_tradesman`, další tah předá slevu tvrzením | totéž |
+ *
+ * „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Turns::registerTestModules();
+    Proposals::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    GrantedAreas::install(false);
+});
+
+afterEach(fn () => HoldTurns::repair());
+
+const FLOW_TIME_QUESTION = 'Zákazník chce středu 11. 11. v 9:00. Potvrdíš ho?';
+
+/**
+ * Tah zákazníka scény, ve kterém model postupně dostane odpovědi `$replies` a pak už nic; vrátí model.
+ *
+ * @param  list<Reply|Closure>  $replies
+ */
+function flowTurn(Appointments $scene, array $replies): FakeModel
+{
+    $model = FakeModel::swap([...$replies, Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    Turns::run($scene->company, HoldTurns::room($scene));
+
+    return $model;
+}
+
+function flowAskDate(string $id = 'call_ask'): Reply
+{
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => FLOW_TIME_QUESTION, 'topic_kind' => DecisionTopic::WORK_DATE], id: $id);
+}
+
+function flowHold(Appointments $scene): Reply
+{
+    return HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+}
+
+/** @return list<Proposal> návrhy firmy druhu `$type` od nejstaršího, k místnosti i k termínu */
+function flowProposals(Appointments $scene, string $type): array
+{
+    return CompanyContext::run($scene->company->id, fn () => array_values(Proposal::query()->where('type', $type)->orderBy('created_at')->orderBy('id')->get()->all()));
+}
+
+/** @return list<string> texty zpráv řemeslníkovi */
+function flowNotices(Appointments $scene): array
+{
+    return array_map(fn (Proposal $notice) => (string) ($notice->payload['text'] ?? ''), flowProposals($scene, 'notice'));
+}
+
+/** Výsledek volání `ask_tradesman` z posledního volání modelu v tahu. */
+function flowAskResult(FakeModel $model): string
+{
+    $results = ReplyTurns::results($model);
+
+    return $results[array_key_last($results)][0];
+}
+
+it('podržení a pak ask_tradesman s work_date v jednom tahu: jedna karta termínu, otázka nevznikne', function () {
+    $scene = Appointments::scene();
+
+    $model = flowTurn($scene, [flowHold($scene), flowAskDate()]);
+    HoldTurns::consumers();
+
+    [$card] = flowProposals($scene, 'question');
+    expect(HoldTurns::questions($scene))->toBe(['appointment_request'])
+        ->and(flowAskResult($model))->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $card->id, ''))
+        // Kartu řemeslník z tohoto tahu právě dostal: oznámení by byl šum.
+        ->and(flowNotices($scene))->toBe([])
+        ->and(Turns::handoffs($scene->company))->toBe([]);
+});
+
+it('podržení se srážkou a pak ask_tradesman s work_date: jen otázka srážky, i když vznikne až po tahu', function () {
+    $scene = Appointments::scene();
+    $other = $scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    $model = flowTurn($scene, [flowHold($scene), flowAskDate()]);
+    HoldTurns::consumers();
+
+    expect(flowAskResult($model))->toStartWith(OneCardPerTopic::ASKED_IN_TURN)
+        ->and(HoldTurns::questions($scene))->toBe(['appointment_collision'])
+        ->and(Turns::handoffs($scene->company))->toBe([]);
+});
+
+it('confirm_offered_time bez nabídnutého času, pak podržení a otázka na termín: jedna karta termínu', function () {
+    $scene = Appointments::scene();
+    $confirm = Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00'], id: 'call_confirm');
+
+    $model = flowTurn($scene, [$confirm, flowHold($scene), flowAskDate()]);
+    HoldTurns::consumers();
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ConfirmOfferedTimeTool::NOT_OFFERED)
+        ->and(HoldTurns::questions($scene))->toBe(['appointment_request'])
+        ->and(Turns::handoffs($scene->company))->toBe([]);
+});
+
+it('podržení a pak tvrzení handoff s work_date v jednom tahu: jedna karta termínu, předání nevznikne', function () {
+    $scene = Appointments::scene();
+
+    flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null]])]);
+    HoldTurns::consumers();
+
+    expect(HoldTurns::questions($scene))->toBe(['appointment_request'])
+        ->and(flowNotices($scene))->toBe([]);
+});
+
+it('k tématu čeká karta jiného druhu, další tah ho předá tvrzením: jedna karta a řemeslník oznámení', function (array $card, array $claim) {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    $id = Proposals::id(Proposals::send($scene->company, new RaiseProposal('question', RoomSubject::NAME, $room, $card, (string) Str::uuid7())));
+    Rooms::sms($scene->company, '+420777123456', 'Tak jak to bude?');
+
+    flowTurn($scene, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', ...$claim]])]);
+
+    expect(array_map(fn (Proposal $question) => $question->id, flowProposals($scene, 'question')))->toBe([$id])
+        ->and(Turns::handoffs($scene->company))->toBe([])
+        ->and(flowNotices($scene))->toBe([TurnQuestion::CUSTOMER_BACK]);
+})->with([
+    'karta termínu a předání termínu' => [
+        ['kind' => 'appointment_request', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1],
+        ['topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null],
+    ],
+    'otázka slevy a předání slevy s částkou' => [
+        ['kind' => 'text', 'text' => 'Zákazník chce slevu. Dáš mu ji?', 'topic_kind' => DecisionTopic::DISCOUNT],
+        ['topic_kind' => DecisionTopic::DISCOUNT, 'requested_discount_bp' => 2000],
+    ],
+]);

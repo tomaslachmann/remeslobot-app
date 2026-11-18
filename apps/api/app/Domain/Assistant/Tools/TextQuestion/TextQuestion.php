@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\TextQuestion;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
@@ -20,7 +21,8 @@ use App\Domain\Proposals\Types\Question\DecisionTopic;
  * strict schémat se nepočítají.
  *
  * Téma rozhodnutí (`topic_kind`, {@see DecisionTopic}) určí model a otázka ho nese; k jednomu tématu čeká
- * nejvýš jedna karta ({@see OneCardPerTopic}, #1181). Bez tématu otázka žádné nemá.
+ * nejvýš jedna karta ({@see OneCardPerTopic}, #1181). Bez tématu otázka žádné nemá; nástupce z `replaces` bez
+ * tématu převezme téma předchůdce, stejně jako nástupce předání ({@see TopicCards}).
  */
 final readonly class TextQuestion
 {
@@ -68,6 +70,6 @@ final readonly class TextQuestion
         $topic = $call->input[DecisionTopic::FIELD] ?? null;
         $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), ...($topic === null ? [] : [DecisionTopic::FIELD => $topic])];
 
-        return $this->topics->refusal($run, $content, $replaces) ?? $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
+        return $this->topics->refusal($call, $run, $content, $replaces) ?? $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
     }
 }

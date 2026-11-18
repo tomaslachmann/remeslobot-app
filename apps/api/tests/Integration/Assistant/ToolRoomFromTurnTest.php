@@ -33,8 +33,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],
-    'ask_for_decision' => ['options', 'question'],
-    'ask_tradesman' => ['options', 'question', 'replaces', 'waiting_for'],
+    'ask_for_decision' => ['options', 'question', 'topic_kind'],
+    'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
     // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],

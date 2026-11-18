@@ -4,21 +4,23 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
-use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
@@ -44,11 +46,14 @@ use Tests\Support\Rooms;
  * | čeká karta termínu, otázka bez tématu nebo s `other` | otázka projde (žádný klíč) |
  * | čekají dvě otázky `other`, další `other` | projde („jiné“ není jedno rozhodnutí, #399) |
  * | karta termínu v jiné místnosti, nebo už stažená | otázka projde |
- * | tah zákazníka: karta termínu čeká, `ask_tradesman` s `work_date` | nic nevznikne ani předání, rada k `replaces` |
- * | tah zákazníka: otázka slevy čeká, nová informace přes `replaces` | karta se nahradí, čeká zase jedna |
+ * | tah zákazníka: karta termínu čeká, `ask_tradesman` s `work_date` | nic nevznikne ani předání, řemeslník dostane oznámení |
+ * | tah zákazníka: otázka slevy čeká | bez `replaces` odmítnuto s radou k `replaces`; s `replaces` nahrazeno, čeká zase jedna |
  * | tah zákazníka: sleva a termín v jednom tahu | dvě karty, každá se svým tématem |
  * | téma mimo výčet | otázka nevznikne |
- * | rada v chybě `confirm_offered_time` | vede k `hold_appointment`, ne rovnou k `ask_tradesman` |
+ * | obnovené volání po pádu | model dostane uložený výsledek, ne odmítnutí na vlastní kartu |
+ * | nahrazení bez `topic_kind` | nástupce převezme téma předchůdce, další otázka téhož tématu neprojde |
+ *
+ * Podržení termínu a předání z tvrzení `handoff` vedle karty téhož tématu jsou v `OneCardPerTopicFlowTest`.
  */
 
 uses(CleanDatabase::class);
@@ -99,10 +104,10 @@ function customerAsks(Company $company, string $room, array $calls): FakeModel
 }
 
 /** @return list<Proposal> */
-function topicCardsOf(Company $company, ?ProposalStatus $status = null): array
+function topicCardsOf(Company $company, ?ProposalStatus $status = null, ?string $type = null): array
 {
     return CompanyContext::run($company->id, fn () => Proposal::query()->when($status !== null, fn ($query) => $query->where('status', $status))
-        ->orderBy('created_at')->orderBy('id')->get()->all());
+        ->when($type !== null, fn ($query) => $query->where('type', $type))->orderBy('created_at')->orderBy('id')->get()->all());
 }
 
 it('k tématu čeká karta: Hlídač druhou nezaloží a výsledek ukáže ID karty', function (array $payload, string $topic) {
@@ -163,7 +168,7 @@ it('karta termínu v jiné místnosti nebo už stažená: otázka na termín pro
     expect(ReplyTurns::results($model)[0][0])->toStartWith(AskForDecisionTool::ASKED);
 })->with(['jiná místnost' => [true], 'stažená' => [false]]);
 
-it('tah zákazníka: k termínu čeká karta, ask_tradesman nic nezaloží, předání nevznikne a model dostane radu k replaces', function () {
+it('tah zákazníka: k termínu čeká karta, kterou nahradit nejde: ask_tradesman nic nezaloží, předání nevznikne a řemeslník dostane oznámení', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     $card = topicCard($company, $room, TOPIC_CARD_REQUEST);
@@ -172,8 +177,11 @@ it('tah zákazníka: k termínu čeká karta, ask_tradesman nic nezaloží, pře
 
     [$result, $isError] = ReplyTurns::results($model)[0];
     expect($isError)->toBeFalse()
-        ->and($result)->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $card, '').OneCardPerTopic::REPLACES_HINT)
-        ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company)))->toBe([$card]);
+        ->and($result)->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $card, ''))
+        ->and($result)->not->toContain(OneCardPerTopic::REPLACES_HINT)
+        ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company, type: 'question')))->toBe([$card])
+        ->and(array_map(fn (Proposal $proposal) => $proposal->payload['text'], topicCardsOf($company, type: 'notice')))->toBe([TurnQuestion::CUSTOMER_BACK])
+        ->and(Turns::handoffs($company))->toBe([]);
 });
 
 it('tah zákazníka: s novou informací otázku slevy nahradí přes replaces, čeká zase jedna', function () {
@@ -190,7 +198,8 @@ it('tah zákazníka: s novou informací otázku slevy nahradí přes replaces, �
 
     $results = ReplyTurns::results($model);
     $pending = topicCardsOf($company, ProposalStatus::Pending);
-    expect($results[0][0])->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $first, ': Zákazník chce slevu. Dáš mu ji?'))
+    expect($results[0][0])->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $first, ': Zákazník chce slevu. Dáš mu ji?').OneCardPerTopic::REPLACES_HINT)
+        ->and(topicCardsOf($company, type: 'notice'))->toBe([])
         ->and($results[1][1])->toBeFalse()
         ->and($results[1][0])->toStartWith(AskTradesmanTool::ASKED)
         ->and($pending)->toHaveCount(1)
@@ -221,11 +230,35 @@ it('téma mimo výčet: otázka nevznikne', function () {
         ->and(topicCardsOf($company))->toBe([]);
 });
 
-it('výčet témat je jeden: předání i otázka sdílejí témata rozhodnutí', function () {
-    expect(HandoffContent::TOPICS)->toBe(DecisionTopic::TOPICS);
+it('obnovené volání po pádu najde vlastní kartu: model dostane stejný výsledek, ne odmítnutí, a druhá karta nevznikne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $input = ['question' => 'Zákazník chce slevu. Dáš mu ji?', 'topic_kind' => DecisionTopic::DISCOUNT];
+    customerAsks($company, $room, [[AskTradesmanTool::NAME, $input]]);
+    [$card] = topicCardsOf($company);
+    $turn = CompanyContext::run($company->id, fn () => TurnRecord::query()->findOrFail($card->turn_id))->turn();
+
+    $outcome = app(AskTradesmanTool::class)->run(new ToolCall('call_0', AskTradesmanTool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), new ToolRun($turn, (string) $card->idempotency_key, Actor::assistant($company->id)));
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toStartWith(AskTradesmanTool::ASKED)
+        ->and($outcome->proposalId)->toBe($card->id)
+        ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company)))->toBe([$card->id]);
 });
 
-it('chyba confirm_offered_time radí podržet termín, na stejný čas se přes ask_tradesman neptá', function () {
-    expect(ConfirmOfferedTimeTool::NOT_OFFERED)->toContain('hold_appointment')
-        ->and(ConfirmOfferedTimeTool::NOT_OFFERED)->toContain('neptej');
+it('nahrazení bez tématu převezme téma předchůdce: další otázka se slevou druhou kartu nezaloží', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu. Dáš mu ji?', 'topic_kind' => DecisionTopic::DISCOUNT]]]);
+    $first = topicCardsOf($company)[0]->id;
+    Rooms::sms($company, '+420777123456', 'Objednám i schody.');
+    customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu, objedná i schody. Dáš mu ji?', 'replaces' => $first]]]);
+    [$successor] = topicCardsOf($company, ProposalStatus::Pending);
+    Rooms::sms($company, '+420777123456', 'Tak co ta sleva?');
+
+    $model = customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Dáš zákazníkovi tu slevu?', 'topic_kind' => DecisionTopic::DISCOUNT]]]);
+
+    expect($successor->payload)->not->toHaveKey('topic_kind')
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $successor->id, ': Zákazník chce slevu, objedná i schody. Dáš mu ji?').OneCardPerTopic::REPLACES_HINT)
+        ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company, ProposalStatus::Pending)))->toBe([$successor->id]);
 });

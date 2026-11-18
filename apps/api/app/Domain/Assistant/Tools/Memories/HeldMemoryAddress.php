@@ -27,15 +27,14 @@ final readonly class HeldMemoryAddress
      */
     public function id(string $address, Actor $actor): ?string
     {
+        $id = RecordAddress::idOf($address, MemoriesRecordKind::NAME);
+        if ($id === null) {
+            return null;
+        }
         try {
-            $parsed = RecordAddress::parse($address);
-            if ($parsed->kind !== MemoriesRecordKind::NAME) {
-                return null;
-            }
-
-            return $this->kinds->row($parsed->toString(), $actor) === null ? null : $parsed->id;
+            return $this->kinds->row((new RecordAddress(MemoriesRecordKind::NAME, $id))->toString(), $actor) === null ? null : $id;
         } catch (Rejection) {
-            // Text, který adresa není.
+            // Druh paměti registr nezná: paměť, kterou by Bára držela, není.
             return null;
         }
     }

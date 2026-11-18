@@ -66,7 +66,7 @@ final class PersonTargets
 
     /**
      * ID člověka z `person_id`: holé ID, nebo adresa záznamu druhu `people`, jak ji model viděl u řádku
-     * nebo v záznamu šuplíku ({@see PeopleRecordKind::personIdIn()}). `null`, když volání `person_id` nemá; `''`, když
+     * nebo v záznamu šuplíku ({@see RecordAddress::idOf()}). `null`, když volání `person_id` nemá; `''`, když
      * v něm je něco jiného, a volání tak nikoho neurčuje.
      */
     private static function personId(ToolCall $call): ?string
@@ -78,7 +78,7 @@ final class PersonTargets
             return $id === '' ? null : $id;
         }
 
-        return PeopleRecordKind::personIdIn($id) ?? '';
+        return RecordAddress::idOf($id, PeopleRecordKind::NAME) ?? '';
     }
 
     /**

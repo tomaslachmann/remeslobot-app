@@ -12,6 +12,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -23,6 +24,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -187,6 +189,58 @@ it('adresa jiného druhu ani nesmysl v identitě nikoho neurčí', function (str
     'zakázka místo člověka' => ['person_id', fn (array $target, Appointments $scene) => "jobs/{$scene->jobId}"],
     'člověk jako zakázka' => ['person_id', fn (array $target) => "jobs/{$target['person']}"],
     'místnost, která není' => ['room_id', fn () => 'není-to-uuid'],
+]);
+
+it('místnost bez člověka (skryté číslo) nikoho neurčí: karta ani zpráva nevznikne', function () {
+    unnamedCustomer($this->scene);
+    $hidden = (string) Rooms::sms($this->scene->company, null, 'Ozvěte se mi.')->roomId;
+    unnamedDrain();
+
+    $model = unnamedTurn($this->scene, ['room_id' => $hidden], checked: false);
+
+    expect(RecordTools::results($model)[0]['text'])->toBe(DraftCustomerMessageTool::NOBODY)
+        ->and(unnamedCards($this->scene))->toBe([])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->count()))->toBe(0);
+});
+
+it('přesměrovaná místnost určí zákazníka cílové místnosti a karta jde do ní', function () {
+    $target = unnamedCustomer($this->scene);
+    $old = (string) Rooms::sms($this->scene->company, null, 'Tady ten z Korunní.')->roomId;
+    unnamedDrain();
+    DB::connection(Connections::OWNER)->table('rooms')->where('id', $old)->update(['assigned_room_id' => $target['room']]);
+
+    unnamedTurn($this->scene, ['room_id' => $old]);
+
+    expect(array_column(unnamedCards($this->scene), 'subject_id'))->toBe([$target['room']]);
+});
+
+it('room_id a člověk podle person_id nebo jména na různé lidi: volání selže zavřeně a karta nevznikne nikde', function (Closure $other) {
+    $target = unnamedCustomer($this->scene);
+    $jana = People::create($this->scene->company, 'Jana Nováková', '+420777555444');
+    Rooms::sms($this->scene->company, '+420777555444', 'Kdy dorazíte?');
+    unnamedDrain();
+
+    $model = unnamedTurn($this->scene, ['room_id' => $target['room'], ...$other($jana)], checked: false);
+    $result = RecordTools::results($model)[0];
+
+    expect($result['text'])->toBe(DraftCustomerMessageTool::CONFLICT)
+        ->and($result['error'])->toBeTrue()
+        ->and(unnamedCards($this->scene))->toBe([]);
+})->with([
+    'celé jméno jiného' => [fn (string $jana) => ['name' => 'Jana Nováková']],
+    'person_id jiného' => [fn (string $jana) => ['person_id' => $jana]],
+    'část jména, která nikoho jistě neurčí' => [fn (string $jana) => ['name' => 'Nováková']],
+]);
+
+it('room_id spolu s číslem nebo adresou téhož člověka kartu založí', function (Closure $same) {
+    $target = unnamedCustomer($this->scene);
+
+    unnamedTurn($this->scene, ['room_id' => $target['room'], ...$same($target)]);
+
+    expect(array_column(unnamedCards($this->scene), 'subject_id'))->toBe([$target['room']]);
+})->with([
+    'číslo v name' => [fn (array $target) => ['name' => '+420731000333']],
+    'adresa v person_id' => [fn (array $target) => ['person_id' => "people/{$target['person']}"]],
 ]);
 
 it('schéma: jméno je volitelné a příjemce jde určit místností', function () {

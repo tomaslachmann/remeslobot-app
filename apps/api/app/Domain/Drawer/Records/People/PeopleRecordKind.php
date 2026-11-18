@@ -65,22 +65,6 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
 
     public function __construct(private PersonSearch $people, private JobStatusPolicy $policy) {}
 
-    /**
-     * ID člověka na adrese záznamu `people/{id}`, jak ji poslal model (#1183); `null`, když to adresa
-     * člověka není. Jen ji rozloží: kdo ID čte, čte v kontextu firmy, takže cizí člověk se nenajde.
-     */
-    public static function personIdIn(string $address): ?string
-    {
-        try {
-            $parsed = RecordAddress::parse($address);
-        } catch (Rejection) {
-            // Text, který adresa není.
-            return null;
-        }
-
-        return $parsed->kind === self::NAME ? $parsed->id : null;
-    }
-
     public function name(): string
     {
         return self::NAME;

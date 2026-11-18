@@ -71,9 +71,10 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         .'Začni rovnou věcí, bez pozdravu a bez představování: kdo od tebe v tomhle kanálu ještě nic nedostal, tomu se před zprávu samo přidá „Dobrý den“ a představení. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
         .'Komu to jde, urči jistě: person_id, room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
-        .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Oslovení jménem pak vynech.';
+        .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Zákazníka pak jménem neoslovuj. '
+        .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne.';
 
-    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména ho vynech.';
+    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
     private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
 
@@ -93,6 +94,9 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     /** Pro model, když volání nikoho neurčuje: zákazník bez jména se hledá ve šuplíku, ne u řemeslníka (#1183). */
     public const string NOBODY = PersonTargets::NO_MATCH.' Karta nevznikla. Když je to zákazník bez jména, najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Řemeslníka se zeptej, koho myslí, jen když ho tak nenajdeš.';
+
+    /** Pro model, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk (#1183). */
+    public const string CONFLICT = 'Karta nevznikla: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
 
     public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
 
@@ -204,7 +208,11 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     /** Karta se zněním pro člověka, kterého volání určuje jistě, nebo co s voláním dál. */
     private function card(ToolCall $call, ToolRun $run, string $text): Deferral|ToolOutcome
     {
-        [$person, $candidates] = $this->target($call);
+        $target = $this->target($call);
+        if ($target instanceof ToolOutcome) {
+            return $target;
+        }
+        [$person, $candidates] = $target;
 
         if ($person === null) {
             return $candidates === [] ? new ToolOutcome(self::NOBODY)
@@ -223,22 +231,36 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     /**
      * Koho volání určuje jistě: zákazník místnosti `room_id` (i přesměrované), jinak člověk podle
      * {@see PersonTargets::certain()}. Místnost, která ve firmě není nebo nemá člověka, neurčuje nikoho.
+     * Nese-li volání vedle `room_id` i `person_id` nebo `name`, musí obojí dát téhož jistého člověka;
+     * jinak selže zavřeně a karta nevznikne nikomu.
      *
-     * @return array{0: ?Person, 1: list<Person>}
+     * @return array{0: ?Person, 1: list<Person>}|ToolOutcome
      */
-    private function target(ToolCall $call): array
+    private function target(ToolCall $call): array|ToolOutcome
     {
-        $room = $call->input['room_id'] ?? null;
-        if (! is_string($room) || trim($room) === '') {
+        $room = self::given($call, 'room_id');
+        if ($room === null) {
             return PersonTargets::certain($call, self::CANDIDATES);
         }
         try {
-            $personId = RoomCustomer::of(trim($room));
+            $personId = RoomCustomer::of($room);
         } catch (ModelNotFoundException) {
             $personId = null;
         }
+        $customer = $personId === null ? null : Person::query()->find($personId);
+        if ($customer === null || (self::given($call, 'person_id') === null && self::given($call, 'name') === null)) {
+            return [$customer, []];
+        }
 
-        return [$personId === null ? null : Person::query()->find($personId), []];
+        return PersonTargets::certain($call, self::CANDIDATES)[0]?->id === $customer->id ? [$customer, []] : ToolOutcome::error(self::CONFLICT);
+    }
+
+    /** Neprázdný textový argument volání, jinak `null`. */
+    private static function given(ToolCall $call, string $argument): ?string
+    {
+        $value = $call->input[$argument] ?? null;
+
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
     /**

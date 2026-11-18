@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldScene;
@@ -36,6 +37,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -192,7 +194,7 @@ it('firma v jiném pásmu: volné časy i lhůta podržení mají její posun, n
 
 // Review #401, S1: čas, který podržet nejde, se u nové poptávky ověří dřív, než poptávka vznikne.
 it('čas před lhůtou u nové poptávky poptávku nezaloží: nevznikne zakázka ani termín', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-10 09:00'), null, 'Zaměření koupelny'));
@@ -206,7 +208,7 @@ it('čas před lhůtou u nové poptávky poptávku nezaloží: nevznikne zakázk
 });
 
 it('žádost bez otevřené zakázky založí poptávku zákazníka tahu s názvem z argumentu a termín k ní', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'));
@@ -219,7 +221,7 @@ it('žádost bez otevřené zakázky založí poptávku zákazníka tahu s názv
 
 // Review #597, S2: název jde od zákazníka přes model do zakázky i do textů řemeslníkovi.
 it('název nové poptávky z podržení je na jednom řádku bez řídicích znaků', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, "Zaměření\nkoupelny\u{202E}\x07"));
@@ -228,19 +230,19 @@ it('název nové poptávky z podržení je na jednom řádku bez řídicích zna
 });
 
 it('název jen z řídicích znaků je jako žádný: nic se nezaloží a model dostane instruktivní chybu', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, "\u{202E}\x07"));
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toContain('Nová poptávka potřebuje název')
+        ->and($result->text)->toContain('nová poptávka potřebuje název')
         ->and(HoldTurns::enquiries($scene))->toBe([]);
 });
 
 // Review #401, L5: zpráva řemeslníkovi řekne i o poptávce, kterou nástroj založil (ze stavu, ne z druhu).
 it('s povolením oblasti zpráva řemeslníkovi řekne, že k termínu vznikla nová poptávka', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(true, onlyFor: $scene->customerId);
 
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'));
@@ -258,6 +260,30 @@ it('žádost k otevřené zakázce zákazníka poptávku nezaloží', function (
         ->and(HoldTurns::appointments($scene)[0]->job_id)->toBe($scene->jobId);
 });
 
+// #1188: s jednou otevřenou zakázkou určí zakázku sdílené místo poptávky, ne `job_id: null` jako „nová práce“.
+it('job_id null u zákazníka s jedinou otevřenou zakázkou: termín patří k ní a druhá poptávka nevznikne', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'));
+
+    expect(HoldTurns::enquiries($scene))->toBe([])
+        ->and(HoldTurns::appointments($scene)[0]->job_id)->toBe($scene->jobId)
+        ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBeNull();
+});
+
+it('job_id null u zákazníka s víc otevřenými zakázkami: nic se nepodrží a model dostane, ať zakázku vybere', function () {
+    $scene = Appointments::scene();
+    Jobs::create($scene->company, $scene->customerId, 'Oprava schodů');
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'));
+
+    expect($result->text)->toBe(EnquiryOfTurn::MANY_JOBS)
+        ->and(HoldTurns::appointments($scene))->toBe([])
+        ->and(HoldTurns::enquiries($scene))->toHaveCount(1);
+});
+
 // Review #401, L1: `job_id` musí být mezi otevřenými zakázkami zákazníka tahu (G5), jinak se nic nestane.
 it('zakázka, která není otevřenou zakázkou zákazníka tahu: nic se nepodrží ani nezaloží', function (Closure $jobId) {
     $scene = Appointments::scene();
@@ -265,7 +291,7 @@ it('zakázka, která není otevřenou zakázkou zákazníka tahu: nic se nepodr�
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $jobId($scene)));
 
-    expect($result->text)->toBe(HoldScene::NOT_OPEN_JOB)
+    expect($result->text)->toBe(EnquiryOfTurn::NOT_OPEN_JOB)
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::enquiries($scene))->toBe([]);
 })->with([
@@ -293,7 +319,7 @@ it('zákazník chce termín práce: volný čas bez povolení čeká na potvrzen
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     $this->travelTo(CarbonImmutable::parse('2026-11-09T23:30:00Z'));
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
     $room = (string) Rooms::sms($scene->company, '777123456', 'Mohl byste se ve čtvrtek v devět zastavit na dvouhodinovou opravu podlahy?')->roomId;
     $slot = Appointments::slot('2026-11-12 09:00', 120);
@@ -330,7 +356,7 @@ it('zákazník chce termín práce: volný čas bez povolení čeká na potvrzen
 });
 
 it('obsazený čas práce se nepodrží ani nezaloží poptávku a žádost se předá', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 09:00+01,2026-11-12 11:00+01)']);
     GrantedAreas::install(false);
 
@@ -380,7 +406,7 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
 
     Turns::run($scene->company, $room);
 
-    expect(RecordingDecision::output('call_hold')->text)->toBe(HoldScene::NO_CUSTOMER)
+    expect(RecordingDecision::output('call_hold')->text)->toBe(EnquiryOfTurn::NO_CUSTOMER)
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
 });

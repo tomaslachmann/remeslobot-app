@@ -74,7 +74,7 @@ it('poptávka: kontrola ví, že řemeslník dostal zprávu, odpověď odejde a 
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
 
-    $model = reachedTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně']);
+    $model = reachedTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně', 'separate_job' => false]);
 
     expect(reachedFacts($model))->toBe(reached(OpenEnquiryTool::REACHED))
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Předala jsem to řemeslníkovi, ozve se vám.'])
@@ -99,7 +99,7 @@ it('slova zákazníka v podkladu nejsou: název poptávky ani text poznámky kon
         ->and(array_keys($facts[0]['content']))->toBe(['event'])
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain($customerWords);
 })->with([
-    'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva 20 % slíbená v úterý'], 'Sleva 20'],
+    'poptávka' => [OpenEnquiryTool::NAME, ['title' => 'Sleva 20 % slíbená v úterý', 'separate_job' => false], 'Sleva 20'],
     'poznámka' => [NoteFromCustomerTool::NAME, ['text' => 'Slíbili jste mi slevu 20 %.', 'about_money' => true], 'Slíbili'],
 ]);
 
@@ -171,7 +171,7 @@ it('nástroj, který selhal, podklad nedá', function (Closure $failing) {
     'poptávka bez známého zákazníka' => [function () {
         $a = Companies::create('Hájek instalatérství');
 
-        return reachedTurn($a, (string) Rooms::sms($a, null, 'Potřebuju vyměnit baterii.')->roomId, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie']);
+        return reachedTurn($a, (string) Rooms::sms($a, null, 'Potřebuju vyměnit baterii.')->roomId, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false]);
     }],
 ]);
 
@@ -192,7 +192,7 @@ it('dvě volání téhož nástroje v tahu: podklad jen jednou', function () {
 it('co se stalo v dřívějším tahu, oporu nedá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    reachedTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie']);
+    reachedTurn($a, $room, OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false]);
     Rooms::sms($a, '+420777123456', 'Tak co, už něco víte?');
     $model = FakeModel::swap([ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
 
@@ -244,7 +244,7 @@ it('samotné uložení kontaktu není předání: kontrola o něm žádný podkl
 
 it('sloupec nese jen jméno události z kódu, u výsledku nástroje', function () {
     $a = Companies::create('Hájek instalatérství');
-    $model = reachedTurn($a, ReplyTurns::room($a), OpenEnquiryTool::NAME, ['title' => 'Výměna baterie']);
+    $model = reachedTurn($a, ReplyTurns::room($a), OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false]);
     $steps = DB::connection(Connections::OWNER)->table('assistant_turn_steps');
     expect(reachedFacts($model))->toHaveCount(1);
 

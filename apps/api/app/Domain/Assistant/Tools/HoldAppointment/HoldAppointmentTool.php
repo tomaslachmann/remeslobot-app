@@ -18,6 +18,7 @@ use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -44,8 +45,10 @@ use LogicException;
  * - Kryje-li se s jiným čekajícím termínem, čeká a řemeslník dostane jedinou otázku, otázku srážky
  *   ({@see CollisionQuestions}, s povolením navíc zprávu); ta nahrazuje předání tahu (rozhodnutí
  *   k PR #401, srážka termínu v tahu zákazníka).
- * - Nepatří-li žádost k otevřené zakázce zákazníka (`job_id` null), založí poptávku zákazníka tahu
- *   ({@see OpenEnquiry}); název je z argumentu, zákazník a subjekt vždy z tahu ({@see HoldScene}).
+ * - `job_id` null: zakázku určí sdílené místo poptávky ({@see HoldScene}, #1188). Má-li zákazník jednu
+ *   otevřenou zakázku, termín patří k ní; nemá-li žádnou, založí poptávku zákazníka tahu ({@see OpenEnquiry}).
+ *   Název je z argumentu, zákazník a subjekt vždy z tahu. Jinou práci téhož zákazníka zakládá jen
+ *   `create_enquiry` se `separate_job`, podržení s jejím `job_id`.
  *   Poptávka a termín jsou dva agregáty, tedy dvě akce za sebou (ADR 0038); dřív, než poptávka
  *   vznikne, nástroj čas ověří stejnou kontrolou jako akce, aby nezůstala poptávka bez termínu.
  *
@@ -55,9 +58,8 @@ use LogicException;
  * nezná (`time_taken`), poptávka zůstane: poptávka a termín jsou dva agregáty a dvě akce (ADR 0038),
  * takže založenou poptávku nejde vrátit spolu s termínem a zavřít ji by znamenalo vymyslet jí stav
  * a důvod. Řemeslník ji uvidí v předání tahu (žádná otázka ho nenahradila). Model dostane
- * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky; ke které zakázce
- * žádost patří, posuzuje model (G5) podle zakázek z nástroje `list_open_jobs` (kontext tahu je nenese,
- * zakladatel 4. 11. 2026: „Zakázky jen nástrojem“), kód to nehádá.
+ * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky.
+ * Obnovené volání, které poptávku už založilo, ji dostane ze sdíleného místa zpět, ne jako otevřenou zakázku.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
@@ -94,8 +96,8 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
         $schema = StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
             'parts' => ['type' => 'array', 'description' => 'Části termínu po sobě; zaměření má jednu.', 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
-            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem list_open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu, nebo job_id z výsledku create_enquiry). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
-            'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
+            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří (z list_open_jobs, z new_enquiry_job_id tohoto nástroje v tahu nebo z výsledku create_enquiry). Nutné, jen když jich zákazník má víc. null: s jednou otevřenou zakázkou termín patří k ní, bez otevřené zakázky založí novou poptávku. Jinou práci založ nejdřív přes create_enquiry se separate_job.'],
+            'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název práce pro novou poptávku, když zákazník žádnou otevřenou zakázku nemá; jinak null.'],
         ]);
 
         return new Tool(self::NAME, 'Podrží zákazníkovi zaměření nebo práci ve volném čase z list_free_slots, který si sám vybral nebo přesně řekl. Výsledek řekne, zda čeká na potvrzení řemeslníka, nebo je domluvený.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
@@ -142,11 +144,12 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
             // řemeslníkovi doplní jejich klíče.
             return $this->held($call, $run, $earlier, $request, self::jobOf($enquiry));
         }
-        $scene = CompanyContext::run($run->turn->companyId, fn () => HoldScene::of($run->turn, $request));
+        $chosen = EnquiryOfTurn::of($run, $this->enquiryKey($run->idempotencyKey), $request->jobId);
+        $scene = is_string($chosen) ? $chosen : HoldScene::of($run, $chosen);
         if (is_string($scene)) {
             return ToolOutcome::error($scene);
         }
-        $jobId = $scene->jobId;
+        $jobId = $scene->enquiry->jobId;
         if ($jobId === null) {
             // Poptávku, kterou volání už založilo, kontrola před ní neopakuje (B1).
             $enquiry ??= $this->openEnquiry($run, $scene, $request);
@@ -156,7 +159,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
             $jobId = self::jobOf($enquiry) ?? throw new LogicException('Poptávka nevrátila ID zakázky.');
         }
         $hold = $actions->run($run->actor(), new HoldAppointment($jobId, $scene->workerUserId, $request->kind, $request->parts), $run->idempotencyKey);
-        $enquiryJobId = $scene->jobId === null ? $jobId : null;
+        $enquiryJobId = $scene->enquiry->jobId === null ? $jobId : null;
 
         return $hold->ok()
             ? $this->held($call, $run, $hold, $request, $enquiryJobId)
@@ -169,16 +172,19 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
      */
     private function openEnquiry(ToolRun $run, HoldScene $scene, HoldRequest $request): Result|ToolOutcome
     {
+        if ($request->title === null) {
+            return ToolOutcome::error(HoldRequest::NO_TITLE);
+        }
         try {
             CompanyContext::run($run->turn->companyId, function () use ($run, $scene, $request): void {
                 $party = app(Parties::class)->of($run->actor());
                 $offered = app(OfferedTimes::class);
-                $offered->check($party, $scene->workerUserId, $request->kind, $request->parts, offeredTo: $scene->customerId, awaitsConfirmation: $offered->awaitsConfirmation($party, $run->actor()));
+                $offered->check($party, $scene->workerUserId, $request->kind, $request->parts, offeredTo: $scene->enquiry->customerId, awaitsConfirmation: $offered->awaitsConfirmation($party, $run->actor()));
             });
         } catch (Rejection $rejection) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
         }
-        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($scene->customerId, (string) $request->title, $scene->sourceChannel, $run->turn->subjectId, $run->turn->id), $this->enquiryKey($run->idempotencyKey));
+        $enquiry = $scene->enquiry->open($run, $request->title, $this->enquiryKey($run->idempotencyKey));
 
         return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
     }

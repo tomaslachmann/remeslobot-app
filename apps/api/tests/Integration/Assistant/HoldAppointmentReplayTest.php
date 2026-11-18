@@ -64,7 +64,7 @@ function holdCrashed(Appointments $scene, array $input, string $table, ?string $
 }
 
 it('obnovený tah po pádu před výsledkem nástroje nepodrží podruhé ani nezaloží druhou poptávku či otázku', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'assistant_turn_steps', 'tool_result');
@@ -77,7 +77,7 @@ it('obnovený tah po pádu před výsledkem nástroje nepodrží podruhé ani ne
 });
 
 it('s povolením: obnova po pádu před výsledkem vrátí domluvený termín, ne „čas není volný“', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(true, onlyFor: $scene->customerId);
 
     $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'assistant_turn_steps', 'tool_result');
@@ -95,7 +95,7 @@ it('s povolením: obnova po pádu před výsledkem vrátí domluvený termín, n
 });
 
 it('s povolením: obnova po pádu při zápisu zprávy řemeslníkovi zprávu doplní, přesně jednu', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(true, onlyFor: $scene->customerId);
 
     $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'proposals');
@@ -110,7 +110,7 @@ it('s povolením: obnova po pádu při zápisu zprávy řemeslníkovi zprávu do
 });
 
 it('bez povolení: obnova po půlnoci (lhůta se posunula) vrátí podržený termín a jedinou otázku', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     // Po půlnoci je lhůta středa 11. 11. 12:00, takže kontrola předem by středu 9:00 odmítla.
@@ -146,7 +146,7 @@ it('s povolením a otevřenou zakázkou: obnova po pádu zprávy vrátí termín
 
 // Review #401, kolo 2, L1: pád mezi poptávkou a podržením; obnova poptávku použije a kontrolu předem neopakuje.
 it('obnova po pádu mezi poptávkou a podržením: rozhodne akce a model dostane ID založené poptávky', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
     // Po půlnoci je lhůta středa 11. 11. 12:00, takže středu 9:00 odmítne akce (`before_hold_deadline`).
@@ -162,7 +162,7 @@ it('obnova po pádu mezi poptávkou a podržením: rozhodne akce a model dostane
 });
 
 it('souběh po založení poptávky: model dostane její ID a další pokus v tahu ji použije, druhá nevznikne', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
     HoldTurns::timeTakenMeanwhile();
     FakeModel::swap([
@@ -186,7 +186,7 @@ it('souběh po založení poptávky: model dostane její ID a další pokus v ta
 });
 
 it('souběh po založení poptávky bez dalšího pokusu: poptávka zůstane a řemeslník dostane předání', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
     HoldTurns::timeTakenMeanwhile();
 

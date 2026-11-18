@@ -18,6 +18,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
+use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\Inbox;
 use App\Support\Database\Transaction;
 use App\Support\Database\TransactionLock;
@@ -59,6 +60,8 @@ final readonly class DemoData
             if ($this->actions->completed($system, RecordPersonNameForms::class, self::KEY) === null) {
                 $this->seedCompany($world, $system, $userId);
             }
+            // Mimo hlídanou dávku: firma, která ukázku už má, místnosti dostane při příštím `demo:seed`.
+            $this->seedRooms($world, $system);
 
             $today = CarbonImmutable::now($world->read(fn () => Company::current()->timezone->name))->startOfDay();
             $key = 'demo:seed:appointments:'.$today->toDateString();
@@ -139,6 +142,26 @@ final readonly class DemoData
             'short_name' => 'Dvořák', 'initial' => 'D', 'genitive' => 'Dvořáka',
             'dative' => 'Dvořákovi', 'accusative' => 'Dvořáka', 'instrumental' => 'Dvořákem',
         ], self::KEY);
+    }
+
+    /**
+     * Zákazník bez místnosti nemá kam psát: odpovědět se dá jen na jeho zprávu (#1187). Každý ukázkový
+     * zákazník proto má jednu příchozí SMS z falešného čísla, jako by se ozval. Zapisuje se akcí
+     * `ReceiveMessage`, ne přes `Inbox`: registrace běží v transakci a model se tu volat nemá. Opakování
+     * uloženou zprávu pozná podle ID poskytovatele a nic nezapíše.
+     */
+    private function seedRooms(TurnWorld $world, Actor $system): void
+    {
+        foreach ([self::JANA, self::PETR] as $phone) {
+            $id = 'demo:seed:room:'.$phone;
+            $result = $this->actions->run($system, new ReceiveMessage(
+                channel: 'sms', provider: 'demo', providerMessageId: $id,
+                body: 'Dobrý den, ozývám se kvůli zakázce.', authorPersonId: $this->personId($world, $phone),
+            ), $id);
+            if (! $result->ok()) {
+                throw new RuntimeException('Místnost ukázkového zákazníka nešla založit: '.$result->reason);
+            }
+        }
     }
 
     private function jobId(TurnWorld $world, string $customer, string $title): string

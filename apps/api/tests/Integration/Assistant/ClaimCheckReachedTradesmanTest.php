@@ -147,8 +147,11 @@ it('podklad nese jen fakta z kódu nástroje: žádné údaje z volání ani slo
 
     $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Sleva 20 % slíbená v úterý'), 'Ještě to ověřím.');
 
+    $check = ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]);
+
     expect(reachedFacts($model))->toBe(heldForCustomer())
-        ->and(json_encode(reachedFacts($model), JSON_UNESCAPED_UNICODE))->not->toContain('Sleva 20', '2026-11-11');
+        ->and($check)->not->toContain('Sleva 20')
+        ->and($check)->not->toContain('2026-11-11');
 });
 
 it('podržení se srážkou: termín čeká i s povolením oblasti a podklad dojde přes zprávu řemeslníkovi', function (bool $granted) {
@@ -265,7 +268,8 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín): že mu to parťák předal,',
         'Slib, že se ho zeptá, že ověří nebo mu předá něco dalšího (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
-        'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že čas je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má;',
+        'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
+        'ale bez dne a hodiny: čas termínu podklad nedokládá;',
         'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ a „ověřím“ nález a „ozve se“ také, pokud ho nedokládají slova řemeslníka v tradesman_words.',
         OpenEnquiryTool::REACHED.' = ',

@@ -216,7 +216,9 @@ it('žádost bez otevřené zakázky založí poptávku zákazníka tahu s názv
 
     expect([$enquiry->customer_person_id, $enquiry->title, $enquiry->status->value, $enquiry->source_channel])->toBe([$scene->customerId, 'Zaměření koupelny', 'enquiry', 'sms'])
         ->and(HoldTurns::appointments($scene)[0]->job_id)->toBe($enquiry->id)
-        ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id);
+        ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id)
+        // Zakázku nevybral kód z otevřených, vznikla nová (review #1206, S1).
+        ->and(HoldTurns::facts($result))->not->toHaveKeys(['job_id', 'job_title']);
 });
 
 // Review #597, S2: název jde od zákazníka přes model do zakázky i do textů řemeslníkovi.
@@ -270,6 +272,41 @@ it('job_id null u zákazníka s jedinou otevřenou zakázkou: termín patří k 
     expect(HoldTurns::enquiries($scene))->toBe([])
         ->and(HoldTurns::appointments($scene)[0]->job_id)->toBe($scene->jobId)
         ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBeNull();
+});
+
+// Review #1206, S1: když zakázku vybral kód, model se z výsledku dozví, u které práce termín visí.
+it('job_id null s jedinou otevřenou zakázkou: výsledek podržení nese job_id a název zakázky, kterou vybral kód', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Výměna baterie'));
+
+    expect($result->isError)->toBeFalse()
+        ->and(HoldTurns::facts($result))->toMatchArray(['job_id' => $scene->jobId, 'job_title' => 'Koupelna Nováková', 'new_enquiry_job_id' => null])
+        ->and($result->text)->toContain('Zakázku určil kód');
+});
+
+it('job_id null s jedinou otevřenou zakázkou: i odmítnuté podržení nese job_id a název zakázky, kterou vybral kód', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-10 09:00'), null, 'Výměna baterie'));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
+        ->and($result->text)->toContain('Zakázku určil kód')
+        ->and(HoldTurns::facts($result))->toMatchArray(['job_id' => $scene->jobId, 'job_title' => 'Koupelna Nováková'])
+        ->and(HoldTurns::appointments($scene))->toBe([]);
+});
+
+it('zakázku vybral model: výsledek podržení job_id ani název zakázky nenese', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    expect(HoldTurns::facts($result))->not->toHaveKeys(['job_id', 'job_title'])
+        ->and($result->text)->not->toContain('Zakázku určil kód');
 });
 
 it('job_id null u zákazníka s víc otevřenými zakázkami: nic se nepodrží a model dostane, ať zakázku vybere', function () {

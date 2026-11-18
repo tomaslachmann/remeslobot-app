@@ -94,6 +94,19 @@ it('s povolením: obnova po pádu před výsledkem vrátí domluvený termín, n
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
+// Review #1206, S1: obnovené podržení, ke kterému zakázku vybral kód, ji ve výsledku nese také.
+it('obnova po pádu podržení s job_id null u jediné otevřené zakázky: výsledek nese job_id a název zakázky', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Výměna baterie'), 'assistant_turn_steps', 'tool_result');
+
+    expect($result->isError)->toBeFalse()
+        ->and(HoldTurns::facts($result))->toMatchArray(['job_id' => $scene->jobId, 'job_title' => 'Koupelna Nováková', 'new_enquiry_job_id' => null])
+        ->and(HoldTurns::appointments($scene))->toHaveCount(1)
+        ->and(HoldTurns::enquiries($scene))->toBe([]);
+});
+
 it('s povolením: obnova po pádu při zápisu zprávy řemeslníkovi zprávu doplní, přesně jednu', function () {
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(true, onlyFor: $scene->customerId);

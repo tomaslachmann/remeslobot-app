@@ -17,6 +17,7 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -28,6 +29,7 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\Actions\OpenEnquiry;
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Support\Tenancy\CompanyContext;
@@ -48,7 +50,8 @@ use LogicException;
  * - `job_id` null: zakázku určí sdílené místo poptávky ({@see HoldScene}, #1188). Má-li zákazník jednu
  *   otevřenou zakázku, termín patří k ní; nemá-li žádnou, založí poptávku zákazníka tahu ({@see OpenEnquiry}).
  *   Název je z argumentu, zákazník a subjekt vždy z tahu. Jinou práci téhož zákazníka zakládá jen
- *   `create_enquiry` se `separate_job`, podržení s jejím `job_id`.
+ *   `create_enquiry` se `separate_job`, podržení s jejím `job_id`. Když zakázku vybral kód, výsledek
+ *   (podržený i odmítnutý) nese její `job_id` a název, aby model poznal, u které práce termín je (review #1206, S1).
  *   Poptávka a termín jsou dva agregáty, tedy dvě akce za sebou (ADR 0038); dřív, než poptávka
  *   vznikne, nástroj čas ověří stejnou kontrolou jako akce, aby nezůstala poptávka bez termínu.
  *
@@ -136,13 +139,12 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
             return ToolOutcome::error($request);
         }
         $actions = app(Actions::class);
-        $enquiry = $actions->completed($run->actor(), OpenEnquiry::class, $this->enquiryKey($run->idempotencyKey));
         $earlier = $actions->completed($run->actor(), HoldAppointment::class, $run->idempotencyKey);
         if ($earlier !== null) {
             // Obnovené volání (review #401, B1): podržení už proběhlo a kontroly před ním by narazily
             // na ně samo (vlastní čas, posunutá lhůta). Původní výsledek; chybějící otázku i zprávu
             // řemeslníkovi doplní jejich klíče.
-            return $this->held($call, $run, $earlier, $request, self::jobOf($enquiry));
+            return $this->held($call, $run, $earlier, $request, self::jobOf(EnquiryOfTurn::openedEarlier($run, $this->enquiryKey($run->idempotencyKey))));
         }
         $chosen = EnquiryOfTurn::of($run, $this->enquiryKey($run->idempotencyKey), $request->jobId);
         $scene = is_string($chosen) ? $chosen : HoldScene::of($run, $chosen);
@@ -152,7 +154,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
         $jobId = $scene->enquiry->jobId;
         if ($jobId === null) {
             // Poptávku, kterou volání už založilo, kontrola před ní neopakuje (B1).
-            $enquiry ??= $this->openEnquiry($run, $scene, $request);
+            $enquiry = $scene->enquiry->opened ?? $this->openEnquiry($run, $scene, $request);
             if ($enquiry instanceof ToolOutcome) {
                 return $enquiry;
             }
@@ -189,6 +191,21 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
         return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
     }
 
+    /**
+     * Zakázka, ke které podržení `$jobId` pověsilo sdílené místo poptávky, ne model (review #1206, S1): model
+     * poslal `job_id` null a poptávka nevznikla, takže je to jediná otevřená zakázka zákazníka. Výsledek ji nese,
+     * aby model poznal, u které práce termín je. Rozhoduje se podle struktury volání, ne podle názvu (ADR 0041).
+     * Čte ve firmě tahu.
+     *
+     * @return ?array{id: string, title: string, status: string, has_address: bool}
+     */
+    private static function pickedJob(HoldRequest $request, ?string $jobId, ?string $enquiryJobId): ?array
+    {
+        $job = $request->jobId === null && $enquiryJobId === null && $jobId !== null ? Job::query()->find($jobId) : null;
+
+        return $job === null ? null : CustomerJobs::facts($job);
+    }
+
     private static function jobOf(?Result $enquiry): ?string
     {
         $jobId = $enquiry?->data['job_id'] ?? null;
@@ -198,12 +215,13 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
 
     private function refused(ToolRun $run, string $reason, string $code, HoldScene $scene, HoldRequest $request, ?Result $hold = null, ?string $enquiryJobId = null): ToolOutcome
     {
-        [$slots, $timezone] = CompanyContext::run($run->turn->companyId, fn () => [
+        [$slots, $timezone, $picked] = CompanyContext::run($run->turn->companyId, fn () => [
             in_array($code, self::TIME_REFUSALS, true) ? app(AlternativeSlots::class)->of($scene->workerUserId, $request->kind, $request->parts[0]) : [],
             Company::current()->timezone,
+            self::pickedJob($request, $scene->enquiry->jobId, $enquiryJobId),
         ]);
 
-        return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId), true, $hold?->invocationId);
+        return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId, $picked), true, $hold?->invocationId);
     }
 
     /**
@@ -215,17 +233,19 @@ final readonly class HoldAppointmentTool implements OpensEnquiry
     private function held(ToolCall $call, ToolRun $run, Result $hold, HoldRequest $request, ?string $enquiryJobId): ToolOutcome
     {
         $kept = HoldTexts::collidesWith($hold);
-        [$slots, $collision, $notice, $timezone] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
+        [$slots, $collision, $notice, $timezone, $picked] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
             $timezone = Company::current()->timezone;
+            $appointment = Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail();
 
             return [
-                $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail()),
+                $kept === null ? [] : app(AlternativeSlots::class)->for($appointment),
                 $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
                 HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)),
                 $timezone,
+                self::pickedJob($request, $appointment->job_id, $enquiryJobId),
             ];
         });
-        $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone);
+        $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {
             return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null);

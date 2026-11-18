@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Actions\Result;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
@@ -51,15 +52,22 @@ final readonly class HoldTexts
     /** Poptávka vznikla, ale termín k ní ne (souběh): další pokus k téže žádosti ji použije. */
     private const string ENQUIRY_KEPT = ' Poptávka zákazníka už vznikla (new_enquiry_job_id); další podržení k téže žádosti pošli s job_id = new_enquiry_job_id, ne null.';
 
+    /**
+     * Zakázku k podržení vybral kód, ne model (review #1206, S1): `job_id` bylo null a zákazník má jedinou
+     * otevřenou zakázku. Model se dozví, u které práce podržení je, a jinou práci pozná sám.
+     */
+    private const string PICKED_JOB = ' Zakázku určil kód: job_id bylo null a zákazník má jedinou otevřenou zakázku (job_id, job_title), podržení patří k ní. Když zákazník chce jinou práci, založ ji přes create_enquiry se separate_job: true a termín podrž s jejím job_id.';
+
     /** Zpráva řemeslníkovi, když nástroj k termínu založil novou poptávku (L5 z review #401). */
     private const array ENQUIRY_NOTICE = [' K termínu jsem založila novou poptávku.', ' K termínu jsem založil novou poptávku.'];
 
     /**
-     * Text pro model po podržení, které prošlo.
+     * Text pro model po podržení, které prošlo; `$pickedJob` je zakázka, kterou k němu vybral kód.
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
+     * @param  ?array{id: string, title: string}  $pickedJob
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone): string
+    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone, ?array $pickedJob = null): string
     {
         $state = self::state($hold);
         $text = (self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."))
@@ -67,12 +75,12 @@ final readonly class HoldTexts
 
         $expires = $hold->data['hold_expires_at'] ?? null;
 
-        return self::withFacts($text, $freeSlots, $timezone, [
+        return self::withPickedJob($text, $freeSlots, $timezone, [
             'appointment_id' => $hold->data['appointment_id'] ?? null,
             'state' => $state,
             'hold_expires_at' => is_string($expires) ? IsoTimeRange::instantIn(CarbonImmutable::parse($expires), $timezone) : null,
             'new_enquiry_job_id' => $enquiryJobId,
-        ]);
+        ], $pickedJob);
     }
 
     /**
@@ -80,12 +88,13 @@ final readonly class HoldTexts
      * a s poptávkou, kterou volání před podržením založilo (`$enquiryJobId`, review #401, L6).
      *
      * @param  list<TimeRange>  $freeSlots
+     * @param  ?array{id: string, title: string}  $pickedJob  zakázka, kterou k podržení vybral kód
      */
-    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId = null): string
+    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId = null, ?array $pickedJob = null): string
     {
         $text = "Termín se nepodržel: {$reason}".($enquiryJobId === null ? '' : self::ENQUIRY_KEPT);
 
-        return self::withFacts($text, $freeSlots, $timezone, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId]);
+        return self::withPickedJob($text, $freeSlots, $timezone, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId], $pickedJob);
     }
 
     /**
@@ -122,6 +131,23 @@ final readonly class HoldTexts
         $state = $hold->data['state'] ?? null;
 
         return is_string($state) ? $state : throw new LogicException('Podržení nemá stav.');
+    }
+
+    /**
+     * Fakta výsledku a k nim zakázka, kterou vybral kód (`job_id`, `job_title`). Název je od zákazníka přes model,
+     * proto na jednom řádku bez řídicích znaků.
+     *
+     * @param  list<TimeRange>  $freeSlots
+     * @param  array<string, mixed>  $facts
+     * @param  ?array{id: string, title: string}  $pickedJob
+     */
+    private static function withPickedJob(string $text, array $freeSlots, Timezone $timezone, array $facts, ?array $pickedJob): string
+    {
+        if ($pickedJob === null) {
+            return self::withFacts($text, $freeSlots, $timezone, $facts);
+        }
+
+        return self::withFacts($text.self::PICKED_JOB, $freeSlots, $timezone, [...$facts, 'job_id' => $pickedJob['id'], 'job_title' => TradesmanProfile::clean($pickedJob['title'])]);
     }
 
     /**

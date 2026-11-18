@@ -116,6 +116,12 @@ final readonly class HandoffContent extends QuestionContentModule
         }
     }
 
+    /** Karta čeká na rozhodnutí řemeslníka o předání: druhá otázka na totéž se nezakládá (#1181). */
+    public function awaitsDecision(array $payload): bool
+    {
+        return true;
+    }
+
     public function options(array $payload): array
     {
         return [];

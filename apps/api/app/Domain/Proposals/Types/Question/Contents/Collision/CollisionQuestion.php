@@ -97,6 +97,12 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
         return [(string) PayloadFields::id($payload, 'appointment_id', 'invalid_payload'), (string) PayloadFields::id($payload, 'kept_appointment_id', 'invalid_payload')];
     }
 
+    /** Karta čeká na rozhodnutí řemeslníka o termínu: druhá otázka na totéž se nezakládá (#1181). */
+    public function awaitsDecision(array $payload): bool
+    {
+        return true;
+    }
+
     /**
      * Otázka srážky nese, kdo co chtěl a proč to parťák nedokončil (srážka s návrhem řešení):
      * předání tahu nahrazuje, řemeslník dostane jedinou otázku (rozhodnutí k PR #401, srážka

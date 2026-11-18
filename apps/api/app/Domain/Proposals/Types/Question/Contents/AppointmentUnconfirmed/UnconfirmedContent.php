@@ -36,6 +36,12 @@ final readonly class UnconfirmedContent extends QuestionContentModule
         PayloadFields::count($payload, 'version', $code);
     }
 
+    /** Karta čeká na rozhodnutí řemeslníka o termínu: druhá otázka na totéž se nezakládá (#1181). */
+    public function awaitsDecision(array $payload): bool
+    {
+        return true;
+    }
+
     public function options(array $payload): array
     {
         return [self::RELEASE, self::WAIT];

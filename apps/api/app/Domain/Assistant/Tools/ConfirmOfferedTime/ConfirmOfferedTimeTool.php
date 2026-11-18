@@ -66,7 +66,9 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
         .'Zákazník už ví, že je domluveno a na kdy: čas znovu neříkej a odpověz jen na to, co ještě chce. Když se na čas sám ptá, řekni mu ho tvrzením appointment.';
 
     public const string NOT_OFFERED = 'S tímhle začátkem na zákazníka nečeká žádný čas, který mu řemeslník sám nabídl. Nic se nepotvrdilo. '
-        .'Termín, který čeká na řemeslníka, ani čas, který řemeslník neschválil, za zákazníka nepotvrdíš: řekni zákazníkovi, že to ověříš, a zeptej se řemeslníka přes ask_tradesman.';
+        .'Termín, který čeká na řemeslníka, ani čas, který řemeslník neschválil, za zákazníka nepotvrdíš. '
+        .'Když zákazník chce konkrétní čas, který jde podržet, podrž ho nástrojem hold_appointment: řemeslník dostane jedinou kartu s termínem a na tentýž čas se ho přes ask_tradesman neptej. '
+        .'Přes ask_tradesman se ptej jen na to, co karta termínu nepokrývá, a když podržet nejde.';
 
     public const string INVALID_TIME = 'starts_at potřebuje čas v ISO 8601 s posunem. Nic se nepotvrdilo; oprav ho a zavolej nástroj znovu.';
 

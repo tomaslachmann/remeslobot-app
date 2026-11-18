@@ -29,6 +29,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
+    /** Výchozí: obsah rozhodnutí o věci neblokuje (#1181). */
+    public function awaitsDecision(array $payload): bool
+    {
+        return false;
+    }
+
     /** Výchozí: odpověď žádná zpráva parťákovi není. */
     public function spokenQuestion(array $payload): ?string
     {

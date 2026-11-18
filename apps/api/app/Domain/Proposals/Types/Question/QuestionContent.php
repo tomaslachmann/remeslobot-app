@@ -78,6 +78,15 @@ interface QuestionContent extends Named
     public function spokenQuestion(array $payload): ?string;
 
     /**
+     * Čeká řemeslník touto kartou na rozhodnutí o věci (termín, předání), na kterou se nemá ptát
+     * druhá karta (#1181)? Rozhoduje obsah, ne znění: kód jazyku nerozumí (ADR 0041). Výchozí `false`: ostatní
+     * obsah (textová otázka, poznámka) žádné rozhodnutí o věci neblokuje.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function awaitsDecision(array $payload): bool;
+
+    /**
      * Smí otázku s tímto obsahem Bára sama zavřít podle odpovědi řemeslníka v rozhovoru (#616)?
      * Výchozí `false`: všechno ostatní zůstává na tlačítkách, kde řemeslník vidí, co potvrzuje
      * (zakladatel 8. 11. 2026: „Jen předání (Recommended)“).

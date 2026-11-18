@@ -39,6 +39,21 @@ final readonly class RecordAddress
         }
     }
 
+    /**
+     * ID záznamu druhu `$kind` z adresy, jak ji poslal model; `null`, když text adresa není, nebo
+     * ukazuje na jiný druh. Jen ji rozloží: jestli záznam je, rozhodne až čtení ve firmě.
+     */
+    public static function idOf(string $address, string $kind): ?string
+    {
+        try {
+            $parsed = self::parse($address);
+        } catch (Rejection) {
+            return null;
+        }
+
+        return $parsed->kind === $kind ? $parsed->id : null;
+    }
+
     public function toString(): string
     {
         return "{$this->kind}/{$this->id}";

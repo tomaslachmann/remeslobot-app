@@ -227,20 +227,20 @@ final readonly class CustomerOutbox
     /**
      * Uložený výsledek zprávy poslané pod klíčem `$idempotencyKey`, nebo `null`, když žádná nebyla
      * (#771): zařazená zpráva, nebo původní odmítnutí, stejný klíč dá vždy stejný výsledek.
-     * Porovnává se to, co opravdu záleží na požadavku: text, a kanál jen když ho řemeslník vybral
-     * (`$via`), výchozí se odvozuje z poslední příchozí zprávy. Uložená místnost je ta, která
+     * Porovnává se to, co opravdu záleží na požadavku: text, volba „Ráno v …“ (`$waitsForWindow`)
+     * a kanál jen když ho řemeslník vybral (`$via`), výchozí se odvozuje z poslední příchozí zprávy. Uložená místnost je ta, která
      * byla aktuální při prvním pokusu, takže stačí, aby s `$roomId` byla teď jedna
      * ({@see RoomRedirect::merged()}). Záznam odmítnutí hranice text ani kanál nemá (osobní údaje
      * se v něm nemnoží), porovná se u něj aktér a místnost.
      *
      * @throws IdempotencyKeyConflict klíč patří jinému příkazu
      */
-    public function stored(Actor $actor, string $roomId, string $body, ?string $via, string $idempotencyKey): ?Result
+    public function stored(Actor $actor, string $roomId, string $body, ?string $via, string $idempotencyKey, bool $waitsForWindow): ?Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $rooms = CompanyContext::run($companyId, fn () => RoomRedirect::merged($roomId));
 
-        return $this->container->make(OutboundMessages::class)->stored($actor, $rooms, $body, $via, $idempotencyKey)
+        return $this->container->make(OutboundMessages::class)->stored($actor, $rooms, $body, $via, $idempotencyKey, $waitsForWindow)
             ?? $this->actions->rejectedWith($actor, RefuseOutbound::class, RefuseOutbound::key($idempotencyKey), [], ['roomId' => $rooms]);
     }
 

@@ -321,9 +321,9 @@ it('9: odmítnutí při zařazení se přehraje, zpráva se nezařazuje znovu', 
             return app(OutboundQueue::class)->send($actor, new OutboundMessage($message->companyId, $message->roomId, $message->channel, $forged, $message->content, $message->initiatedBy, $message->persona), $idempotencyKey);
         }
 
-        public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+        public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
         {
-            return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey);
+            return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey, $waitsForWindow);
         }
     };
     app()->instance(OutboundMessages::class, $port);
@@ -402,9 +402,9 @@ it('souběh: první pokus doběhl během druhého a zákazník napsal, druhý vr
             return $queue->send($actor, $message, $idempotencyKey);
         }
 
-        public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+        public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
         {
-            return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey);
+            return app(OutboundQueue::class)->stored($actor, $roomIds, $body, $channel, $idempotencyKey, $waitsForWindow);
         }
     });
 

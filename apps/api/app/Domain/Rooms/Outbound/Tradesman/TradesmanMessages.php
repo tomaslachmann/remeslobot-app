@@ -72,14 +72,14 @@ final readonly class TradesmanMessages
      * `initiation_closed`.
      *
      * @throws LogicException aktér není řemeslník sám (parťák pod jeho jménem psát nesmí)
-     * @throws IdempotencyKeyConflict klíč patří jinému textu, kanálu, místnosti nebo členovi firmy
+     * @throws IdempotencyKeyConflict klíč patří jinému textu, kanálu, volbě „Ráno v …“, místnosti nebo členovi firmy
      */
     public function write(Actor $tradesman, string $roomId, string $text, ?string $channel, string $idempotencyKey, bool $morning = false): Result
     {
         if ($tradesman->kind !== ActorKind::Tradesman) {
             throw new LogicException('„Píšu sám“ posílá jen řemeslník osobně, parťák za něj ne.');
         }
-        $stored = $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey);
+        $stored = $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey, $morning);
         if ($stored !== null) {
             return $stored;
         }
@@ -88,7 +88,7 @@ final readonly class TradesmanMessages
             return $this->outbox->send($tradesman, $roomId, new TradesmanText($text), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $morning);
         } catch (IdempotencyKeyConflict $conflict) {
             // Souběh: první pokus skončil mezi čtením výše a zámkem klíče a zákazník mezitím napsal.
-            return $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey) ?? throw $conflict;
+            return $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey, $morning) ?? throw $conflict;
         }
     }
 }

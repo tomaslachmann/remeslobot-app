@@ -48,9 +48,9 @@ final readonly class OutboundQueue implements OutboundMessages
         return DispatchMessage::afterQueued($message->companyId, $result);
     }
 
-    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey): ?Result
+    public function stored(Actor $actor, array $roomIds, string $body, ?string $channel, string $idempotencyKey, bool $waitsForWindow): ?Result
     {
-        $input = ['body' => $body, ...($channel === null ? [] : ['channel' => $channel])];
+        $input = ['body' => $body, 'waitsForWindow' => $waitsForWindow, ...($channel === null ? [] : ['channel' => $channel])];
         $sameRoom = ['roomId' => $roomIds];
 
         return $this->actions->completedWith($actor, QueueMessage::class, $idempotencyKey, $input, $sameRoom)

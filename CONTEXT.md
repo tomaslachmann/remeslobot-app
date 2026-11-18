@@ -471,7 +471,7 @@ _Kód_: QuietHours, InitiationWindow, MessageWindow, TradesmanMessages::morning
 _Avoid_: noční klid, pracovní doba (to je kalendář firmy)
 
 **Okno na vrácení**:
-Minuta po zařazení zprávy mailem nebo SMS, kdy ji řemeslník může ťuknutím Vrátit zastavit. Výloha a hovor ho nemají.
+Minuta po zařazení zprávy mailem nebo SMS, kdy ji řemeslník může ťuknutím Vrátit zastavit. Výloha a hovor ho nemají. Zprávu, kterou drží tiché hodiny (zpráva parťáka i „Ráno v …“ řemeslníka), jde vrátit až do jejich konce v každém kanálu, i výlohou.
 _Kód_: `dispatch_after`, `undo_until`, UndoMessage
 _Avoid_: storno, smazání zprávy
 

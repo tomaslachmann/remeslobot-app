@@ -2,11 +2,14 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
 use Tests\TestCase;
@@ -55,10 +58,21 @@ function morningOffered(TestCase $test, array $room): mixed
  * @param  array<string, mixed>  $body
  * @return TestResponse<Response>
  */
-function morningWrite(TestCase $test, array $room, array $body): TestResponse
+function morningWrite(TestCase $test, array $room, array $body, ?string $key = null): TestResponse
 {
     return $test->withToken($room['token'])
-        ->postJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}/messages", $body, IdempotencyKey::header());
+        ->postJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}/messages", $body, IdempotencyKey::header($key));
+}
+
+/**
+ * Okno zpráv firmy: Po–Pá (a v sobotu, když `$saturday`) v úseku `$range`, v neděli zavřeno.
+ *
+ * @param  array{string, string}  $range
+ * @return array<int, list<array{string, string}>>
+ */
+function morningWeek(array $range, bool $saturday): array
+{
+    return [1 => [$range], 2 => [$range], 3 => [$range], 4 => [$range], 5 => [$range], 6 => $saturday ? [$range] : [], 7 => []];
 }
 
 /** @return list<string> SMS, které zákazníkovi odešly */
@@ -77,6 +91,19 @@ it('v noci nabídne ráno na začátek okna zpráv firmy, přes den ne', functio
     'v 6:00 už ne' => ['2026-11-04 06:00', 'chybí'],
     've 21:59 ještě ne' => ['2026-11-03 21:59', 'chybí'],
     'v poledne ne' => ['2026-11-03 12:00', 'chybí'],
+]);
+
+it('noc i ráno počítá podle pásma a okna firmy', function (string $local, Closure $setup, string $morning) {
+    $room = morningRoom($this, $local);
+    $setup($room['company']);
+
+    expect(morningOffered($this, $room))->toBe($morning);
+})->with([
+    // Pražský čas na hodinách testu; 23:30 v Londýně je 0:30 v Praze, 21:30 v Londýně je 22:30 v Praze.
+    'Londýn ve 23:30 na 8:00 londýnského času' => ['2026-11-04 00:30', fn (Company $company) => CompanyActions::run($company, new SetRawTimezone('Europe/London')), '2026-11-04T08:00:00.000000Z'],
+    'Londýn ve 21:30 ještě ne, i když v Praze je noc' => ['2026-11-03 22:30', fn (Company $company) => CompanyActions::run($company, new SetRawTimezone('Europe/London')), 'chybí'],
+    'okno od 5:00: ráno až ve zdi v 6:00' => ['2026-11-03 23:30', fn (Company $company) => Outbound::window($company, morningWeek(['05:00', '18:00'], saturday: false)), '2026-11-04T05:00:00.000000Z'],
+    'sobotní okno: z pátku v noci sobota 8:00' => ['2026-11-06 23:00', fn (Company $company) => Outbound::window($company, morningWeek(['08:00', '18:00'], saturday: true)), '2026-11-07T07:00:00.000000Z'],
 ]);
 
 it('firma s vypnutým oknem zpráv ráno nenabídne a volbu odmítne', function () {
@@ -163,3 +190,32 @@ it('volba ráno je jen ano, nebo ne', function () {
 
     expect(Outbound::outgoing($room['company'], $room['room']))->toBe([]);
 });
+
+it('stejný klíč s jinou volbou ráno je konflikt a zpráva zůstane jedna, jak byla', function (array $first, array $second) {
+    $room = morningRoom($this, '2026-11-03 23:30');
+    $key = (string) Str::uuid7();
+
+    $sent = morningWrite($this, $room, ['text' => 'Zítra v 8.', ...$first], $key)->assertCreated();
+    $again = morningWrite($this, $room, ['text' => 'Zítra v 8.', ...$second], $key)->assertUnprocessable();
+
+    ApiContract::matches($again, 'POST', '/companies/{company}/rooms/{room}/messages');
+    expect($again->json('code'))->toBe('idempotency_key_reused')
+        ->and(array_map(fn ($message) => $message->id, Outbound::outgoing($room['company'], $room['room'])))->toBe([$sent->json('id')]);
+})->with([
+    'nejdřív Poslat, pak ráno' => [[], ['morning' => true]],
+    'nejdřív ráno, pak Poslat' => [['morning' => true], []],
+]);
+
+it('stejný klíč se stejnou volbou vrátí tutéž zprávu', function (array $choice) {
+    $room = morningRoom($this, '2026-11-03 23:30');
+    $key = (string) Str::uuid7();
+
+    $first = morningWrite($this, $room, ['text' => 'Zítra v 8.', ...$choice], $key)->assertCreated()->json();
+
+    expect(morningWrite($this, $room, ['text' => 'Zítra v 8.', ...$choice], $key)->assertCreated()->json())->toBe($first)
+        ->and(Outbound::outgoing($room['company'], $room['room']))->toHaveCount(1);
+})->with([
+    'ráno' => [['morning' => true]],
+    'Poslat' => [[]],
+    'Poslat s false' => [['morning' => false]],
+]);

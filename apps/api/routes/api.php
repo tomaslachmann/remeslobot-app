@@ -110,6 +110,9 @@ Route::middleware('user')->group(function () {
         // Vrátit (#464): řemeslník zastaví čekající odchozí zprávu dřív, než odejde.
         Route::post('/companies/{company}/rooms/{room}/messages/{message}/undo', [RoomController::class, 'undo'])->whereUuid(['company', 'room', 'message'])
             ->middleware('idempotent')->name('companies.rooms.messages.undo');
+        // Mluvím jen já (#182): řemeslník zapne nebo vypne, že parťák zákazníkovi sám neodpovídá.
+        Route::put('/companies/{company}/rooms/{room}/reply-mode', [RoomController::class, 'replyMode'])->whereUuid(['company', 'room'])
+            ->middleware('idempotent')->name('companies.rooms.reply-mode.update');
         // Návrhy parťáka pro mobil (#170).
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])

@@ -21,8 +21,9 @@ use Illuminate\Http\Resources\MissingValue;
  * `unverified_contacts` jsou telefon nebo e-mail, které uvedl sám zákazník a nikdo je neověřil (#804): druh
  * a hodnota v zápisu pro čtení; chybí, když žádný neuvedl.
  * `channels` jsou kanály, kterými jde zákazníkovi teď napsat („Píšu sám“, #180), `reply_channel`
- * výchozí z nich, nebo `null`. `morning_at` je okamžik, kdy by zpráva s volbou „Ráno v …“ odešla
- * (#465); chybí přes den nebo když firma okno zpráv vypnula, mobil pak volbu neukáže.
+ * výchozí z nich, nebo `null`. `reply_mode` je režim člověka místnosti (`silent` = „mluvím jen já“,
+ * #182), `null` u místnosti bez člověka. `morning_at` je okamžik, kdy by zpráva s volbou „Ráno v …“
+ * odešla (#465); chybí přes den nebo když firma okno zpráv vypnula, mobil pak volbu neukáže.
  *
  * @property Room $resource
  */
@@ -36,7 +37,7 @@ final class RoomResource extends JsonResource
         parent::__construct($room);
     }
 
-    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, unverified_contacts: list<array{type: string, value: string}>|MissingValue}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null, morning_at: string|MissingValue} */
+    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null, unverified_contacts: list<array{type: string, value: string}>|MissingValue}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null, reply_mode: 'normal'|'silent'|null, morning_at: string|MissingValue} */
     public function toArray(Request $request): array
     {
         return [
@@ -45,6 +46,7 @@ final class RoomResource extends JsonResource
             'jobs' => RoomJobResource::collection($this->jobs),
             'channels' => $this->offer->channels,
             'reply_channel' => $this->offer->replyChannel,
+            'reply_mode' => $this->person?->reply_mode->value,
             /**
              * @var string
              *

@@ -257,6 +257,7 @@ return [
         'value' => 'hodnota odpovědi',
         'channel' => 'kanál',
         'morning' => 'volba „Ráno v …“',
+        'reply_mode' => 'režim „mluvím jen já“',
         'Idempotency-Key' => 'klíč požadavku',
         'kind' => 'druh záznamu',
         'cursor' => 'kurzor další stránky',

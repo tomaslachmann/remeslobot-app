@@ -121,6 +121,8 @@ function approvedActionClasses(): array
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
         'App\Domain\People\Actions\RecordUnverifiedContact' => $free,
         'App\Domain\People\Actions\ResolveSender' => $people,
+        // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
+        'App\Domain\People\Actions\SetReplyMode' => $always,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,

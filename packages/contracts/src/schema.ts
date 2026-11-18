@@ -951,6 +951,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/rooms/{room}/reply-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mluvím jen já: řemeslník zapne (`silent`) nebo vypne (`normal`) režim člověka místnosti
+         * @description Přepnout ho mohou všichni aktivní členové firmy.
+         *
+         *     V režimu `silent` parťák zákazníkovi sám nic neodpoví: zákazník dostane jen šablonu předání
+         *     a odpověď parťáka jde řemeslníkovi jako karta ke schválení (invariant návrhu §1.3). Režim patří
+         *     člověku, platí tedy i v místnosti, kam se mu píše po přiřazení. Odpověď je místnost ve tvaru
+         *     hlavičky (jako čtení místnosti) s novým `reply_mode`; stejný režim znovu nic nemění. Místnost
+         *     bez člověka (skryté číslo) režim nemá: odmítnutí `room_without_person`. Opakovaný požadavek se
+         *     stejným `Idempotency-Key` vrátí místnost v aktuálním stavu.
+         */
+        put: operations["companies.rooms.reply-mode.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/rooms/{room}/assignment/people": {
         parameters: {
             query?: never;
@@ -2056,6 +2083,12 @@ export interface components {
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
+        /**
+         * ReplyMode
+         * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
+         * @enum {string}
+         */
+        ReplyMode: "normal" | "silent";
         /** RoomAssignmentRequest */
         RoomAssignmentRequest: {
             /** Format: uuid */
@@ -2102,6 +2135,13 @@ export interface components {
         RoomPersonRequest: {
             name: string;
         };
+        /**
+         * RoomReplyModeRequest
+         * @description Režim člověka místnosti, který řemeslník zapnul: `normal`, nebo `silent` („mluvím jen já“, #182).
+         */
+        RoomReplyModeRequest: {
+            reply_mode: components["schemas"]["ReplyMode"];
+        };
         /** RoomResource */
         RoomResource: {
             id: string;
@@ -2125,6 +2165,8 @@ export interface components {
             jobs: components["schemas"]["RoomJobResource"][];
             channels: string[];
             reply_channel: string | null;
+            /** @enum {string|null} */
+            reply_mode: "normal" | "silent" | null;
             morning_at?: string;
         };
         /** RoomUnassignmentResource */
@@ -3933,6 +3975,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomMessageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.reply-mode.update": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomReplyModeRequest"];
+            };
+        };
+        responses: {
+            /** @description `RoomResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

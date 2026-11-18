@@ -58,7 +58,8 @@ function roomHistoryOfHorakova(TestCase $test): array
     $floor = Jobs::create($company, $person, 'Podlaha 2026');
     $test->travelTo('2024-05-14 10:00');
     $bathroom = Jobs::create($company, $person, 'Koupelna 2024');
-    $test->travelBack();
+    // Den v okně zpráv firmy: v noci by místnost nesla i `morning_at` (#465) a odpověď by se lišila podle hodiny běhu.
+    $test->travelTo('2026-11-04 10:00');
     $room = Rooms::sms($company, '+420 731 000 111', 'Na začátek.')->roomId;
 
     return ['token' => $token, 'company' => $company, 'room' => $room, 'person' => $person, 'floor' => $floor, 'bathroom' => $bathroom];
@@ -154,6 +155,8 @@ it('místnost nese člověka a jeho zakázky od nejnovější', function () {
 });
 
 it('místnost bez člověka nemá člověka ani zakázky a historie zákazníka nemá jméno', function () {
+    // Den v okně zpráv firmy, ať odpověď nezávisí na hodině běhu (#465 `morning_at`).
+    $this->travelTo('2026-11-04 10:00');
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
     $company = Companies::find($companyId);
     $room = Rooms::hiddenCall($company, 'hovor-1')->roomId;

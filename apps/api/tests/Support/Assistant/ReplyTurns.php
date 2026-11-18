@@ -26,6 +26,9 @@ final class ReplyTurns
     /** Šablona k odpovědi na kartě schválení (#630), persona žena. */
     public const string PENDING_TEXT = 'Ráda to pro vás ověřím a ozvu se vám.';
 
+    /** Důvod nálezu z {@see checkFinds()}; model dostane citaci i důvod. */
+    public const string FINDING_REASON = 'nemá oporu';
+
     /** @param  list<array<string, mixed>>  $claims */
     public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
     {
@@ -99,12 +102,15 @@ final class ReplyTurns
 
     public static function checkPasses(): Reply
     {
-        return Reply::withText(json_encode(['unsupported_claims' => false, 'found' => []], JSON_THROW_ON_ERROR));
+        return Reply::withText(json_encode(['findings' => []], JSON_THROW_ON_ERROR));
     }
 
-    public static function checkFinds(string ...$found): Reply
+    /** Verdikt kontroly s nálezem ke každé citaci (#1208); důvod je u všech stejný. */
+    public static function checkFinds(string ...$quotes): Reply
     {
-        return Reply::withText(json_encode(['unsupported_claims' => true, 'found' => $found], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $findings = array_map(fn (string $quote) => ['quote' => $quote, 'reason' => self::FINDING_REASON, 'is_finding' => true], $quotes);
+
+        return Reply::withText(json_encode(['findings' => $findings], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public static function room(Company $company): string

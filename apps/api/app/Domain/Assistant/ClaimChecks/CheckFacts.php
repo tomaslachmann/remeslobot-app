@@ -10,6 +10,10 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -18,11 +22,14 @@ use App\Support\Tenancy\CompanyContext;
  * (#745, s fakty, které k události říká její nástroj, {@see ReachDetails}, #1179) a podklady ze zdroje tahu, třeba slova řemeslníka v navazujícím tahu (#731). Není to druh
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
- * je řemeslník.
+ * je řemeslník. Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaid()}, #1208).
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools) {}
+    /** Kolik posledních zpráv místnosti se prohledá, stejně jako historie zákaznického tahu. */
+    private const int HISTORY_LIMIT = 20;
+
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -36,6 +43,24 @@ final readonly class CheckFacts
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
 
         return [...$questions, ...$reached, ...$source, ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => $speaksFor]])];
+    }
+
+    /**
+     * Co v rozhovoru napsal zákazník (#1208): jeho zprávy z posledních zpráv místnosti tahu, od nejstarší.
+     * Bára smí zopakovat, co zákazník řekl (plocha, místo, jím navržený čas); kód text nečte, jen ho předá.
+     * Místnost, která zmizela, zprávy nemá.
+     *
+     * @return list<string>
+     */
+    public function customerSaid(AssistantTurn $turn): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn): array {
+            $room = RoomRedirect::find($turn->subjectId);
+            $messages = $room === null ? [] : $this->timeline->before($room->id, null, self::HISTORY_LIMIT);
+            $customer = array_filter($messages, fn (RoomMessage $message) => $message->author_kind === AuthorKind::Customer);
+
+            return array_values(array_map(fn (RoomMessage $message) => $message->body, $customer));
+        });
     }
 
     /**

@@ -147,7 +147,7 @@ it('souhrn pro CI jmenuje nastavení tahu', function () {
 });
 
 it('kontrola tvrzení: v aplikaci off a low, v evalu přepsání tahu', function () {
-    $model = new FakeModel([Reply::withText('{"unsupported_claims":false,"found":[]}'), Reply::withText('{"unsupported_claims":false,"found":[]}')]);
+    $model = new FakeModel([Reply::withText('{"findings":[]}'), Reply::withText('{"findings":[]}')]);
     $check = app(ClaimCheck::class, ['model' => $model]);
     $company = Companies::create('Hájek instalatérství');
     $subject = ['reply' => 'Přijedeme.', 'claims' => [], 'facts' => []];

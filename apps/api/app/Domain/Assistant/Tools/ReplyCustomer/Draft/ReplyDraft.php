@@ -167,8 +167,8 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Kontrola dostane text Báry se zástupnými místy, tvrzení ověřená kódem i s frázemi a podklady od kódu
-     * ({@see CheckFacts}): posuzuje jen, co Bára napsala sama. Výtka Báru nevede k dalšímu tvrzení: na
+     * Kontrola dostane text Báry se zástupnými místy, tvrzení ověřená kódem i s frázemi, podklady od kódu
+     * ({@see CheckFacts}) a zprávy zákazníka (#1208): posuzuje jen, co Bára napsala sama. Výtka Báru nevede k dalšímu tvrzení: na
      * otázku zákazníkovi žádné nepotřebuje (#854).
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
@@ -178,7 +178,7 @@ final readonly class ReplyDraft
      */
     private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
     {
-        $findings = $this->check->findings($turn->companyId, CustomerReplyCheck::NAME, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts]);
+        $findings = $this->check->findings($turn->companyId, CustomerReplyCheck::NAME, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts, 'customer_said' => $this->facts->customerSaid($turn)]);
 
         if ($findings === []) {
             return $reply;

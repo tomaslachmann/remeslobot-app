@@ -20,8 +20,12 @@ use UnexpectedValueException;
 /**
  * Kontrolní volání modelu (návrh §2.2): volný text ověřit kódem nejde, proto model posoudí, jestli
  * v něm Bára neříká něco, co nemá oporu. Co hledá a o co se smí opřít, říká druh kontroly
- * ({@see CheckKind}, #846); první je odpověď zákazníkovi. Volání, strict výstup
- * `{unsupported_claims, found}` a jeho čtení jsou pro všechny druhy stejné.
+ * ({@see CheckKind}, #846); první je odpověď zákazníkovi. Volání, strict výstup a jeho čtení jsou pro
+ * všechny druhy stejné.
+ *
+ * Verdikt je po nálezech (#1208): každé místo má citaci, důvod a vlastní rozhodnutí, schváleno je, když
+ * žádné místo není nález. Souhrnný příznak verdikt nemá: model si s ním odporoval (napsal, že nález
+ * nevzniká, a přesto text zamítl). Jak nález psát, říká schéma, druhy to neopakují.
  *
  * Volání nemá nástroje, takže nic neprovede, a jde jen přes port modelu; do kroků tahu nepatří
  * (obnova tahu pokračuje z poslední odpovědi modelu), je v záznamech volání pod účelem svého druhu.
@@ -53,6 +57,9 @@ final readonly class ClaimCheck
      * Dodává ho kód, jen když jméno zná; řemeslník je v odpovědi zákazníkovi tenhle člověk.
      */
     public const string SPEAKS_FOR = 'speaks_for';
+
+    /** Nález, který model nevypsal (výstup mimo schéma): text dál nesmí. */
+    private const string UNSPECIFIED = 'nález bez upřesnění';
 
     public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
 
@@ -87,10 +94,7 @@ final readonly class ClaimCheck
             system: '',
             messages: [Message::user($kind->heading()."\n".json_encode($subject, StrictSchema::JSON_FLAGS))],
             purpose: $kind->name(),
-            outputSchema: new OutputSchema('claim_check', json_encode(StrictSchema::object([
-                'unsupported_claims' => ['type' => 'boolean'],
-                'found' => ['type' => 'array', 'items' => ['type' => 'string']],
-            ]), StrictSchema::JSON_FLAGS)),
+            outputSchema: new OutputSchema('claim_check', json_encode(self::verdict(), StrictSchema::JSON_FLAGS)),
             // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
             effort: $this->modes->sideCallEffort(),
             thinking: $this->modes->sideCallThinking(),
@@ -100,15 +104,51 @@ final readonly class ClaimCheck
     }
 
     /**
-     * Rozporná odpověď modelu text nepustí: stačí příznak, nebo nález.
+     * Schéma verdiktu: posouzená místa, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
+     * je až za důvodem: model na skutečném modelu do seznamu psal i místa, o kterých sám napsal, že nález nejsou.
+     *
+     * @return array<string, mixed>
+     */
+    private static function verdict(): array
+    {
+        return StrictSchema::object([
+            'findings' => [
+                'type' => 'array',
+                'description' => 'Nálezy: každý údaj nebo slib v textu, který nemá oporu, jednou. Prázdný seznam znamená, že text smí dál.',
+                'items' => StrictSchema::object([
+                    'quote' => ['type' => 'string', 'description' => 'Věta nebo její část, doslova z posuzovaného textu.'],
+                    'reason' => ['type' => 'string', 'description' => 'Krátce, proč oporu nemá a co by ji dalo.'],
+                    'is_finding' => ['type' => 'boolean', 'description' => 'true = oporu nemá a text kvůli tomu nesmí dál; false = z důvodu plyne, že oporu má nebo ji nepotřebuje.'],
+                ]),
+            ],
+        ]);
+    }
+
+    /**
+     * Nálezy jako věty pro model, který text napsal; místo s `is_finding = false` nález není. Odpověď bez
+     * seznamu nálezů text nepustí a místo bez rozhodnutí je nález (fail-closed).
      *
      * @param  array<string, mixed>  $answer
      * @return list<string>
      */
     private static function parsed(array $answer): array
     {
-        $found = array_values(array_filter(is_array($answer['found'] ?? null) ? $answer['found'] : [], is_string(...)));
+        $findings = $answer['findings'] ?? null;
+        if (! is_array($findings)) {
+            return [self::UNSPECIFIED];
+        }
+        $found = array_filter($findings, fn (mixed $finding) => ! is_array($finding) || ($finding['is_finding'] ?? true) !== false);
 
-        return $found === [] && ($answer['unsupported_claims'] ?? true) !== false ? ['nález bez upřesnění'] : $found;
+        return array_values(array_map(self::finding(...), $found));
+    }
+
+    private static function finding(mixed $finding): string
+    {
+        $quote = is_array($finding) && is_string($finding['quote'] ?? null) ? $finding['quote'] : '';
+        $reason = is_array($finding) && is_string($finding['reason'] ?? null) ? $finding['reason'] : '';
+
+        $parts = array_filter([$quote === '' ? '' : "„{$quote}“", $reason], fn (string $part) => $part !== '');
+
+        return $parts === [] ? self::UNSPECIFIED : implode(': ', $parts);
     }
 }

@@ -236,7 +236,7 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
     // Řádek #222 „tah customer odpověděl“: skutečný tah s `reply_customer`, pak konzumenti.
     FakeModel::swap([
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde vám kape?', 'claims' => []]),
-        Reply::withText('{"unsupported_claims":false,"found":[]}'),
+        Reply::withText('{"findings":[]}'),
     ]);
     app(AssistantTurns::class)->run($a->id, RoomTurnSubject::NAME, (string) $room, AssistantMode::Customer);
     runCueConsumers();

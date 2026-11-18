@@ -12,11 +12,10 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
-use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
@@ -27,7 +26,10 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\Proposals;
 
 /*
  * Myšlení nad zakázkou zakládá návrhy nad zakázkou (#1158, ADR 0044), šev 3 s fake modelem:
@@ -36,7 +38,8 @@ use Tests\Support\CompanyActions;
  * |---|---|
  * | Hlídač nad zakázkou oznámí řemeslníkovi | karta nad zakázkou čeká, tah zapíše `acted`, krok deníku nese tah |
  * | Hlídač nad zakázkou se zeptá, další myšlení nad toutéž zakázkou | otázka je ve složce jako čekající věc |
- * | karta nad zakázkou | z karty se přejde do místnosti zákazníka zakázky |
+ * | stejné oznámení nad zakázkou ještě čeká | `already_pending`, nad jinou zakázkou projde |
+ * | návrh nad zakázkou, která není, nebo nad zakázkou jiné firmy | 404, karta nevznikne |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -51,12 +54,13 @@ beforeEach(function () {
     $this->scene = Appointments::scene();
 });
 
-/** Myšlení nad zakázkou scény z podnětu `event`; vrátí model tahu. @param list<Reply> $replies */
-function jobThought(Appointments $scene, array $replies): FakeModel
+/** Myšlení nad zakázkou (výchozí je zakázka scény) z podnětu `event`; vrátí model tahu. @param list<Reply> $replies */
+function jobThought(Appointments $scene, array $replies, ?string $jobId = null): FakeModel
 {
-    CompanyActions::run($scene->company, new RecordCue('job', $scene->jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    $jobId ??= $scene->jobId;
+    CompanyActions::run($scene->company, new RecordCue('job', $jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     $model = FakeModel::swap($replies);
-    app(AssistantTurns::class)->run($scene->company->id, 'job', $scene->jobId, AssistantMode::Watcher);
+    app(AssistantTurns::class)->run($scene->company->id, 'job', $jobId, AssistantMode::Watcher);
 
     return $model;
 }
@@ -78,7 +82,9 @@ it('oznámení z myšlení nad zakázkou: karta nad zakázkou čeká, tah tím r
         ->and([$card->type, $card->subject_type, $card->subject_id, $card->status])->toBe(['notice', JobSubject::NAME, $this->scene->jobId, ProposalStatus::Pending])
         ->and([$decision->kind, $decision->proposal_id])->toBe([DecisionKind::Acted, $card->id])
         ->and([$step->kind, $step->turn_id])->toBe([StepKind::Proposed, $decision->turn_id])
-        ->and($card->turn_id)->toBe($decision->turn_id);
+        ->and($card->turn_id)->toBe($decision->turn_id)
+        // Zákazník karty pro akce nad ní, které ho deklarují (ConcernsCustomer): zákazník zakázky.
+        ->and(CompanyContext::run($this->scene->company->id, fn () => ProposalCustomer::of($card->id)))->toBe($this->scene->customerId);
 });
 
 it('otázka z myšlení nad zakázkou: další myšlení nad toutéž zakázkou ji má ve složce jako čekající', function () {
@@ -91,13 +97,26 @@ it('otázka z myšlení nad zakázkou: další myšlení nad toutéž zakázkou 
         ->and($model->prompts()[0]->system)->toContain($question->id);
 });
 
-it('karta nad zakázkou vede do místnosti zákazníka zakázky; zakázka, která není, místnost nemá a karta nad ní nevznikne', function () {
-    $room = CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::roomIdOfPerson($this->scene->customerId));
-    $subject = app(ProposalSubjects::class)->get(JobSubject::NAME);
-    $missing = (string) Str::uuid7();
+it('stejné čekající oznámení nad zakázkou se nepošle podruhé; nad jinou zakázkou projde (review #1177 L5)', function () {
+    $other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň Nováková');
+    $notify = fn (string $id, ?string $job = null) => jobThought($this->scene, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Faktura za koupelnu pořád není.'], id: $id), ReplyTurns::silent()], $job);
 
-    expect(CompanyContext::run($this->scene->company->id, fn () => $subject->roomIds([$this->scene->jobId, $missing])))->toBe([$this->scene->jobId => $room])
-        ->and(CompanyContext::run($this->scene->company->id, fn () => $subject->customerId($this->scene->jobId)))->toBe($this->scene->customerId)
-        ->and($room)->not->toBeNull()
-        ->and(fn () => CompanyContext::run($this->scene->company->id, fn () => $subject->assertExists($missing)))->toThrow(ModelNotFoundException::class);
+    $notify('call_first');
+    [$first] = jobCards($this->scene);
+    $again = $notify('call_again');
+    $elsewhere = $notify('call_other', $other);
+
+    expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(NotifyTradesmanTool::ALREADY_PENDING, $first->id))
+        ->and(ReplyTurns::results($elsewhere)[0][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)
+        ->and(array_map(fn (Proposal $card) => $card->subject_id, jobCards($this->scene)))->toBe([$this->scene->jobId, $other]);
 });
+
+it('karta nad zakázkou, která není, nebo nad zakázkou jiné firmy nevznikne: 404 (review #1177 L3, L4)', function (Closure $job) {
+    $id = $job();
+
+    expect(fn () => Proposals::raise($this->scene->company, 'notice', ['text' => 'Hotovo.'], $id, subjectType: JobSubject::NAME))->toThrow(ModelNotFoundException::class)
+        ->and(jobCards($this->scene))->toBe([]);
+})->with([
+    'zakázka není' => fn () => (string) Str::uuid7(),
+    'zakázka jiné firmy' => fn () => Appointments::scene(Companies::create('Novák střechy'), '602333444')->jobId,
+]);

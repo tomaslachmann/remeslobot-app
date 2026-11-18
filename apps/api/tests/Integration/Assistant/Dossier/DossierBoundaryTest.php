@@ -5,9 +5,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\MemoryBriefs;
-use App\Domain\Assistant\Modes\ThinkingMode;
-use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Company\Membership;
 use App\Domain\Events\CueSubject;
 use App\Domain\Memories\MemoryAudience;
@@ -72,13 +69,10 @@ it('složka nikdy neobsahuje data jiné firmy, ani když obě firmy mají tého�
     expect(Dossiers::text($a->company, CueSubject::ROOM, Dossiers::room($a->company, $a->customerId)))->toContain(DOSSIER_SECRET_A);
 });
 
-it('složka před zákazníkem není: bere jen myslící režim, rozhovory nemyslí; myšlení ji má i v anonymní místnosti', function () {
+it('myšlení má složku i v anonymní místnosti; před zákazníkem ji hlídá typ `Dossier::for(ThinkingMode …)` a tah zákazníka níž (#1158)', function () {
     $a = Appointments::scene();
     $anonymous = Rooms::receive($a->company, new IncomingMessage('sms', 'test', 'anon', 'Dobrý den, kdo jste?', conversationKey: 'anon'))->roomId;
-    $modes = app(TurnModes::class);
 
-    // `Dossier::for()` bere jen ThinkingMode (#1158), takže jiný režim ji o složku požádat nemůže.
-    expect(array_values(array_map(fn (TurnMode $mode) => $mode->name(), array_filter($modes->all(), fn (TurnMode $mode) => $mode instanceof ThinkingMode))))->toBe([AssistantMode::Watcher->value]);
     foreach ([Dossiers::room($a->company, $a->customerId), $anonymous] as $room) {
         expect(Dossiers::text($a->company, CueSubject::ROOM, $room))->toStartWith('Složka:');
     }

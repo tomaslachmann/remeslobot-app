@@ -125,6 +125,21 @@ it('termín zákazníka bez místnosti volbu nedostane', function () {
     expect(listedCustomerRooms($this)->json('proposals.0'))->toHaveKey('room_id', null)->not->toHaveKey('customer');
 });
 
+it('návrh nad zakázkou vede do místnosti zákazníka zakázky (#1158)', function () {
+    $person = customerWithRoom($this->company);
+    $room = Proposals::room($this->company, ROOM_CUSTOMER_PHONE);
+    raiseCustomerNotice($this, Jobs::create($this->company, $person), 'job');
+
+    expect(listedCustomerRooms($this)->json('proposals.0'))->toMatchArray(['room_id' => $room])
+        ->and(listedCustomerRooms($this)->json('proposals.0.customer.name'))->toBe('Jana Horáková');
+});
+
+it('zakázka zákazníka bez místnosti volbu nedostane (#1158)', function () {
+    raiseCustomerNotice($this, Jobs::create($this->company, People::create($this->company, 'Jana Horáková', ROOM_CUSTOMER_PHONE)), 'job');
+
+    expect(listedCustomerRooms($this)->json('proposals.0'))->toHaveKey('room_id', null)->not->toHaveKey('customer');
+});
+
 it('návrh z rozhovoru místnost ani zákazníka nemá', function () {
     raiseCustomerNotice($this, $this->owner->id, 'conversation');
 
@@ -135,7 +150,11 @@ it('firma A u návrhu nevidí místnost ani jméno zákazníka firmy B', functio
     $scene = Appointments::scene(Companies::create('Novák instalace'), '602333444');
     $person = customerWithRoom($scene->company, 'Tajný Zákazník', ROOM_CUSTOMER_PHONE);
     $foreignRoom = Proposals::room($scene->company, ROOM_CUSTOMER_PHONE);
-    $subject = $subjectType === 'room' ? $foreignRoom : appointmentOf($scene, $person);
+    $subject = match ($subjectType) {
+        'room' => $foreignRoom,
+        'appointment' => appointmentOf($scene, $person),
+        'job' => Jobs::create($scene->company, $person),
+    };
     $notice = raiseCustomerNotice($this, Proposals::room($this->company, '+420731000999'));
     // Návrh firmy A, který na cizí subjekt míří: uložený odkaz RLS neprojde a ven se nedostane.
     CompanyActions::run($this->company, new RunStatement('update proposals set subject_type = ?, subject_id = ? where id = ?', [$subjectType, $subject, $notice]));
@@ -144,7 +163,7 @@ it('firma A u návrhu nevidí místnost ani jméno zákazníka firmy B', functio
 
     expect($list->json('proposals.0'))->toHaveKey('id', $notice)->toHaveKey('room_id', null)->not->toHaveKey('customer')
         ->and($list->getContent())->not->toContain($foreignRoom)->not->toContain('Tajný Zákazník')->not->toContain($person);
-})->with(['místnost' => 'room', 'termín' => 'appointment']);
+})->with(['místnost' => 'room', 'termín' => 'appointment', 'zakázka' => 'job']);
 
 it('cizí návrh ve výpisu není, ani jeho zákazník', function () {
     $other = Companies::create('Novák instalace');

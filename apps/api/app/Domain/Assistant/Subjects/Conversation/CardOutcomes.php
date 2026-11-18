@@ -8,6 +8,8 @@ use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
@@ -16,7 +18,8 @@ use Carbon\CarbonImmutable;
 /**
  * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
  * vyřídila, má v dalším tahu jako data. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
- * vědomí a zákazníkovi neodpověděl), výsledek, zákazník a místnost, kterou má subjekt karty,
+ * vědomí a zákazníkovi neodpověděl), znění karty a odpověď řemeslníka, jak je řekne modul druhu
+ * (karta z myšlení nemá jiný obsah, #1158; text bez znění jako ve složce), výsledek, zákazník a místnost, kterou má subjekt karty,
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}
  * znaků a stav: zpráva ve frontě nebo vrácená neodešla). U karty nad termínem i ten termín, jak
  * je teď (potvrzení zákazníkovi jde mimo zprávu karty a termín se může později zrušit). Kdo a co
@@ -29,7 +32,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
@@ -55,6 +58,7 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
+                ...$this->said($proposal),
                 'result' => $proposal->outcome?->value,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,
@@ -70,6 +74,24 @@ final readonly class CardOutcomes
         }
 
         return $outcomes;
+    }
+
+    /**
+     * Znění karty a odpověď řemeslníka slovy modulu druhu ({@see SpokenAnswerType}); karta bez znění dá svůj
+     * text, jako ve složce. Druh, který registr už nezná, nedá nic.
+     *
+     * @return array{text: string|null, answer: string|null}
+     */
+    private function said(Proposal $proposal): array
+    {
+        $type = $this->types->find($proposal->type);
+        $spoken = $type instanceof SpokenAnswerType ? $type : null;
+        $text = $proposal->payload['text'] ?? null;
+
+        return [
+            'text' => $spoken?->spokenQuestion($proposal) ?? ($type !== null && is_string($text) ? $text : null),
+            'answer' => $spoken?->spokenAnswer($proposal),
+        ];
     }
 
     /**

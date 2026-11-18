@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Subjects\Job;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use Illuminate\Support\Str;
@@ -29,7 +30,7 @@ final readonly class JobSubject implements ProposalSubject
 
     public function customerId(string $id): string
     {
-        return AggregateLookup::find(Job::class, $id)->customer_person_id;
+        return JobCustomer::of($id);
     }
 
     /** Místnost zákazníka zakázky; zákazník, který ještě nepsal, ji nemá (jako u termínu, #547). */

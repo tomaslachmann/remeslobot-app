@@ -10,6 +10,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\WithdrawnBy;
 
 /**
@@ -21,15 +22,16 @@ use App\Domain\Proposals\WithdrawnBy;
  * `StaleQuestions` u termínů), podnět by ho budil vlastní technickou výměnou. Kdo stáhl, říká
  * aktér události `proposal.withdrawn` ({@see WithdrawnBy}; řeší se až při čtení, typy událostí se
  * s logem sestavují). Nad kým, řekne
- * modul subjektu návrhu ({@see ProposalSubject::cueSubject()}): podnět má jen návrh v místnosti,
- * což je moje rozhodnutí (implementace).
+ * modul subjektu návrhu ({@see ProposalSubject::cueSubject()}): místnost, zakázka (#1158).
+ *
+ * Jedna karta, jedna reakce (rozhodnutí orchestrátora k review #1177 S1, zapsané v #1158): když výsledek
+ * karty spustí tah v rozhovoru řemeslníka (karta z jeho rozhovoru, #761, nebo neprovedená karta, jejíž
+ * výsledek jde tomu, kdo ji vyřídil, #823), zareaguje Bára tam a podnět nevznikne. Pozná to port
+ * {@see TurnOrigins}, ne režim tahu.
  */
 final class ProposalSettled implements Cueing
 {
-    /**
-     * Výsledky, nad kterými se parťák zamyslí. Podnět dává subjekt karty, ne režim tahu, který ji založil:
-     * karta z tahu `tradesman` nad místností tak založí podnět vedle navazujícího tahu v rozhovoru (#761, #1158).
-     */
+    /** Výsledky, nad kterými se parťák zamyslí; podnět dává subjekt karty. */
     private const array CUES = [SettlementOutcome::Declined, SettlementOutcome::Withdrawn, SettlementOutcome::Failed];
 
     public function name(): string
@@ -66,6 +68,20 @@ final class ProposalSettled implements Cueing
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        return $proposal === null ? null : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
+        return $proposal === null || self::followedUpInConversation($proposal, $outcome)
+            ? null
+            : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
+    }
+
+    /** Spustí výsledek karty tah v rozhovoru řemeslníka (stejné podmínky jako zápis do rozhovoru, #761, #823)? */
+    private static function followedUpInConversation(Proposal $proposal, SettlementOutcome $outcome): bool
+    {
+        if ($proposal->turn_id === null) {
+            return false;
+        }
+        $origins = app(TurnOrigins::class);
+
+        return $origins->conversationOwner($proposal->turn_id) !== null
+            || ($outcome === SettlementOutcome::Failed && $origins->outcomeGoesToDecider($proposal->turn_id));
     }
 }

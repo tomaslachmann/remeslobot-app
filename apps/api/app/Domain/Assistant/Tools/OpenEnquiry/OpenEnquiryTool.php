@@ -2,31 +2,34 @@
 
 namespace App\Domain\Assistant\Tools\OpenEnquiry;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Push\SendPush;
-use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Nová poptávka `create_enquiry(title)` v rozhovoru se zákazníkem (#445, zakladatel 4. 11. 2026:
+ * Nová poptávka `create_enquiry(title, separate_job)` v rozhovoru se zákazníkem (#445, zakladatel 4. 11. 2026:
  * „Ano, z každé nové žádosti“; „Bára založí poptávku, když zákazník chce novou práci a žádná
  * otevřená zakázka k tomu nepatří; řemeslník ji vidí hned“), i bez podržení termínu. Založení jde
  * stejnou volnou akcí {@see OpenEnquiry} jako u podržení, žádná druhá cesta. Zákazník a zdroj jsou
- * z tahu, nikdy argument modelu; ke které zakázce žádost patří, posuzuje model podle `list_open_jobs`.
+ * z tahu, nikdy argument modelu.
+ *
+ * Kdy poptávka vznikne, určuje sdílené místo {@see EnquiryOfTurn} (#1188, návrh #1196): má-li zákazník
+ * otevřenou zakázku, nástroj nic nezaloží a vrátí ji modelu (upřesnění od zákazníka tak nezaloží druhou
+ * poptávku na tutéž práci). Jinou práci téhož zákazníka založí jen `separate_job: true`; jestli jde o jinou
+ * práci, pozná model, kód nerozhoduje podle slov (ADR 0041).
  *
  * „Vidí hned“ zatím platí jen v datech: tah založí zprávu řemeslníkovi (oznámení, {@see TurnNotice}),
  * stejný druh jako u „proveď a oznam“; nový druh upozornění nevzniká a předání tahu zpráva nenahrazuje.
@@ -44,11 +47,12 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
     /** Událost u řemeslníka pro kontrolu odpovědi (#745). */
     public const string REACHED = 'enquiry_opened';
 
-    public const string NO_CUSTOMER = 'Zákazník v místnosti není známý, poptávku založit nejde. Nic se nezaložilo; poptávku založí řemeslník.';
+    public const string EXISTING = 'Když žádost patří k ní (u víc zakázek k jedné z nich), pokračuj s jejím job_id a řemeslník novou zprávu nedostane. '
+        .'Jen když zákazník chce jinou práci, zavolej create_enquiry znovu se separate_job: true.';
 
-    private const string DESCRIPTION = 'Založí novou poptávku, když zákazník chce novou práci a žádná jeho otevřená '
-        .'zakázka z list_open_jobs k ní nepatří, i bez termínu. Řemeslník o ní dostane zprávu. Dotaz k otevřené '
-        .'zakázce poptávku nezakládá. Termín k nové práci podržíš s job_id z výsledku.';
+    private const string DESCRIPTION = 'Založí poptávku, když zákazník chce práci, i bez termínu. Řemeslník o ní dostane zprávu. '
+        .'Má-li zákazník otevřenou zakázku, nic nezaloží a vrátí ji: upřesnění, dotaz nebo termín k ní poptávku nezakládá. '
+        .'Termín k poptávce podržíš s job_id z výsledku.';
 
     /** Zpráva řemeslníkovi podle rodu persony: ženský, mužský tvar. */
     private const array NOTICE = ['Zákazník chce novou práci, založila jsem poptávku: %s', 'Zákazník chce novou práci, založil jsem poptávku: %s'];
@@ -64,6 +68,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
     {
         $schema = StrictSchema::object([
             'title' => ['type' => 'string', 'description' => 'Krátký název práce, kterou zákazník chce, do 255 znaků.'],
+            'separate_job' => ['type' => 'boolean', 'description' => 'true jen když zákazník chce jinou práci, než je jeho otevřená zakázka; jinak false.'],
         ]);
 
         return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
@@ -97,25 +102,45 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        $enquiry = EnquiryOfTurn::forNewWork($run, $this->enquiryKey($run->idempotencyKey), ($call->input['separate_job'] ?? false) === true);
+        if (is_string($enquiry)) {
+            return ToolOutcome::error($enquiry);
+        }
+
+        return $enquiry->existing === [] ? $this->open($call, $run, $enquiry) : new ToolOutcome(self::existing($enquiry->existing));
+    }
+
+    /**
+     * Založí poptávku, kterou určilo sdílené místo ({@see EnquiryOfTurn}), pod klíčem běhu `$run` a řemeslníkovi
+     * založí zprávu. Uložení adresy sem volá s klíčem své poptávky.
+     */
+    public function open(ToolCall $call, ToolRun $run, EnquiryOfTurn $enquiry): ToolOutcome
+    {
         $input = $call->input['title'] ?? null;
         $title = TradesmanProfile::clean(is_string($input) ? $input : null) ?? '';
-        [$customerId, $channel, $persona] = CompanyContext::run($run->turn->companyId, fn () => [
-            RoomCustomer::of($run->turn->subjectId),
-            TurnChannel::of($run->turn),
-            app(AssistantPersonas::class)->of($run->turn->companyId),
-        ]);
-        if ($customerId === null) {
-            return ToolOutcome::error(self::NO_CUSTOMER);
+        $opened = $enquiry->open($run, $title, $run->idempotencyKey);
+        $jobId = $opened->data['job_id'] ?? null;
+        if (! $opened->ok() || ! is_string($jobId)) {
+            return ToolOutcome::fromAction($opened, "Poptávku nešlo založit: {$opened->reason}");
         }
-        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($customerId, $title, $channel, $run->turn->subjectId, $run->turn->id), $run->idempotencyKey);
-        $jobId = $enquiry->data['job_id'] ?? null;
-        if (! $enquiry->ok() || ! is_string($jobId)) {
-            return ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit: {$enquiry->reason}");
-        }
+        $persona = CompanyContext::run($run->turn->companyId, fn () => app(AssistantPersonas::class)->of($run->turn->companyId));
         $text = sprintf($persona->gender->pick(...self::NOTICE), $title);
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o nové poptávce');
 
-        return (new ToolOutcome(self::created($jobId), false, $enquiry->invocationId, $proposalId))->reached(self::REACHED);
+        return (new ToolOutcome(self::created($jobId), false, $opened->invocationId, $proposalId))->reached(self::REACHED);
+    }
+
+    /**
+     * Zákazník má otevřenou zakázku a model neřekl, že jde o jinou práci: nic se nezaložilo (#1188). Název je
+     * od zákazníka, proto na jednom řádku bez řídicích znaků.
+     *
+     * @param  non-empty-list<array{id: string, title: string, status: string, has_address: bool}>  $jobs
+     */
+    public static function existing(array $jobs): string
+    {
+        $lines = array_map(fn (array $job) => '- '.TradesmanProfile::clean($job['title'])." (job_id {$job['id']})", $jobs);
+
+        return "Nic se nezaložilo: zákazník už má otevřenou zakázku.\n".implode("\n", $lines)."\n".self::EXISTING;
     }
 
     /** Instruktivní výsledek pro model (návrh §1.3). */

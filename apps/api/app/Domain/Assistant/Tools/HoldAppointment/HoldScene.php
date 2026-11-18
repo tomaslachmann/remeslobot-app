@@ -2,16 +2,16 @@
 
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
-use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Assistant\Tools\TurnChannel;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Worker\TurnWorker;
-use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
 
 /**
- * Pro koho a ke které zakázce se podrží: zákazník je zákazník místnosti tahu (G5, nikdy argument
- * modelu), zakázka jedna z jeho otevřených zakázek, nebo nová poptávka, a zdroj poptávky kanál
- * zprávy, na kterou tah odpovídá. Místnost bez člověka skončí předáním (G5).
+ * Pro koho a ke které zakázce se podrží: zákazníka a zakázku určuje sdílené místo poptávky
+ * ({@see EnquiryOfTurn}, #1188). Zákazník je zákazník místnosti tahu (G5, nikdy argument modelu)
+ * a zakázka jedna z jeho otevřených zakázek: s `job_id: null` jeho jediná otevřená, a nemá-li
+ * žádnou, nová poptávka. Místnost bez člověka skončí předáním (G5).
  *
  * Termín udělá jediný aktivní člen firmy. Ve firmě s víc členy parťák nehádá, kdo pojede: termín
  * domluví řemeslník (předání).
@@ -19,38 +19,18 @@ use App\Domain\Rooms\RoomCustomer;
  */
 final readonly class HoldScene
 {
-    public const string NO_CUSTOMER = 'Zákazník v místnosti není známý, termín mu podržet nejde. Nic se nepodrželo; termín domluví řemeslník.';
-
     public const string NO_WORKER = 'Firma má víc členů a není jasné, kdo termín udělá. Nic se nepodrželo; termín domluví řemeslník.';
 
-    public const string NOT_OPEN_JOB = CustomerJobs::NOT_OPEN.' Nic se nepodrželo; přečti je nástrojem list_open_jobs a pošli ID odtud, nebo job_id null pro novou poptávku.';
-
     private function __construct(
-        public string $customerId,
+        public EnquiryOfTurn $enquiry,
         public string $workerUserId,
-        public ?string $jobId,
-        public string $sourceChannel,
     ) {}
 
-    /**
-     * Scéna podržení, nebo instruktivní důvod pro model, proč podržet nejde. Čte ve firmě
-     * z `CompanyContext::run()` volajícího.
-     */
-    public static function of(AssistantTurn $turn, HoldRequest $request): self|string
+    /** Scéna podržení k zakázce `$enquiry`, nebo instruktivní důvod pro model, proč podržet nejde. */
+    public static function of(ToolRun $run, EnquiryOfTurn $enquiry): self|string
     {
-        $customerId = RoomCustomer::of($turn->subjectId);
-        if ($customerId === null) {
-            return self::NO_CUSTOMER;
-        }
-        $worker = TurnWorker::userId();
-        if ($worker === null) {
-            return self::NO_WORKER;
-        }
-        $jobId = $request->jobId === null ? null : app(CustomerJobs::class)->openId($customerId, $request->jobId);
-        if ($request->jobId !== null && $jobId === null) {
-            return self::NOT_OPEN_JOB;
-        }
+        $worker = CompanyContext::run($run->turn->companyId, fn () => TurnWorker::userId());
 
-        return new self($customerId, $worker, $jobId, TurnChannel::of($turn));
+        return $worker === null ? self::NO_WORKER : new self($enquiry, $worker);
     }
 }

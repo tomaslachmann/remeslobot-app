@@ -8,7 +8,10 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
@@ -20,6 +23,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\CompanyActions;
 
 /**
  * Harness pro testy nástroje podržení `hold_appointment` přes tah zákazníka (#345): vstup
@@ -29,7 +33,7 @@ final class HoldTurns
 {
     /**
      * Vstup nástroje: termín druhu `$kind` v čase `$slot` (nebo částech po sobě) k zakázce `$jobId`
-     * (`null` = nová poptávka `$title`).
+     * (`null` = jediná otevřená zakázka zákazníka, nebo nová poptávka `$title`).
      *
      * @param  TimeRange|list<TimeRange>  $slot
      * @return array<string, mixed>
@@ -40,6 +44,17 @@ final class HoldTurns
         $parts = array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), is_array($slot) ? $slot : [$slot]);
 
         return ['kind' => $kind, 'parts' => $parts, 'job_id' => $jobId, 'title' => $title];
+    }
+
+    /**
+     * Scéna, jejíž zákazník nemá otevřenou zakázku: zakázku scény uzavře, takže podržení s `job_id: null`
+     * založí poptávku (#1188). S otevřenou zakázkou by termín patřil k ní.
+     */
+    public static function withoutOpenJob(Appointments $scene): Appointments
+    {
+        Appointments::ok(CompanyActions::run($scene->company, new OverrideJobStatus($scene->jobId, JobStatus::Lost, 1, CloseReason::CustomerRejected)));
+
+        return $scene;
     }
 
     /** Místnost zákazníka scény. */

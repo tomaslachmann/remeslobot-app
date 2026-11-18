@@ -29,7 +29,8 @@ use Tests\Support\Rooms;
  * Strop poptávek od zákazníka (#235, zakladatel 16. 11. 2026: „3 za den (Recommended)“): jednomu zákazníkovi
  * vzniknou z rozhovoru nejvýš 3 poptávky za den firmy; nad stropem akce `OpenEnquiry` poptávku nezaloží a Bára
  * dostane ve výsledku nástroje, ať věc předá řemeslníkovi. Přes šev tahu s fake modelem; předem založené poptávky
- * jdou stejnou akcí jako z nástroje.
+ * jdou stejnou akcí jako z nástroje. Zákazník s otevřenou zakázkou dostane další poptávku jen jako jinou práci
+ * (`separate_job`, #1188), proto ho tu model posílá u každého volání.
  */
 
 uses(CleanDatabase::class);
@@ -66,7 +67,7 @@ function limitEnquiries(Company $company, ReceivedMessage $message, int $count):
 function limitTurn(Company $company, ReceivedMessage $message, int $calls): void
 {
     FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => "Nová práce {$i}"], id: "call_{$i}"), range(1, $calls)),
+        ...array_map(fn (int $i) => Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => "Nová práce {$i}", 'separate_job' => true], id: "call_{$i}"), range(1, $calls)),
         Reply::withText('Vyřídím.'),
         ReplyTurns::forcedFails(),
     ]);

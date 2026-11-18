@@ -140,11 +140,11 @@ test('příznak povolení čtou jen strana parťáka v termínech a Actions::run
 /*
  * Poptávka z rozhovoru se zákazníkem je volná jen v nástroji podržení termínu (rozhodnutí
  * manažera G5 k #345) a v nástroji nové poptávky (#445, zakladatel: „Ano, z každé nové žádosti“).
- * Jinde se zakázka zakládá přes `CreateJob`, který parťák v rozhovoru se zákazníkem dostane jen
- * s povolením.
+ * Zakládá ji jediné sdílené místo poptávky, které ty nástroje používají (#1188). Jinde se zakázka
+ * zakládá přes `CreateJob`, který parťák v rozhovoru se zákazníkem dostane jen s povolením.
  */
-test('volnou poptávku OpenEnquiry zakládají jen nástroje podržení termínu a nové poptávky', function () {
+test('volnou poptávku OpenEnquiry zakládá jen sdílené místo poptávky', function () {
     $creators = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => preg_match('~\bnew\s+(?:\\\\?App\\\\Domain\\\\Jobs\\\\Actions\\\\)?OpenEnquiry\s*\(~', PhpFiles::withoutComments($code)) === 1));
 
-    expect($creators)->toBe(['app/Domain/Assistant/Tools/HoldAppointment/HoldAppointmentTool.php', 'app/Domain/Assistant/Tools/OpenEnquiry/OpenEnquiryTool.php']);
+    expect($creators)->toBe(['app/Domain/Assistant/Tools/EnquiryOfTurn/EnquiryOfTurn.php']);
 });

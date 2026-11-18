@@ -29,6 +29,18 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
+    /** Výchozí: téma, které obsah nese v poli `topic_kind` (otázka z nástroje, předání z tvrzení), jinak žádné. */
+    public function decisionTopic(array $payload): ?string
+    {
+        return DecisionTopic::of($payload);
+    }
+
+    /** Výchozí: otázku zakládá tah nebo akce, ne konzument logu. */
+    public function raisedOutsideTurn(): bool
+    {
+        return false;
+    }
+
     /** Výchozí: odpověď žádná zpráva parťákovi není. */
     public function spokenQuestion(array $payload): ?string
     {

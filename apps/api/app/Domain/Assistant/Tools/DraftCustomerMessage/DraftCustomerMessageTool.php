@@ -31,16 +31,19 @@ use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * Zpráva zákazníkovi na pokyn řemeslníka `draft_customer_message(name, person_id, text, claims)` (#631):
+ * Zpráva zákazníkovi na pokyn řemeslníka `draft_customer_message(name, person_id, room_id, text, claims)` (#631):
  * řemeslník řekne „Napiš Novákové, že přijdu později“, Bára připraví znění, on ho na kartě schválí
  * a ona ho odešle. Nástroj vždy jen založí návrh, zákazníkovi z něj nic neodejde; třída rizika je
  * založení návrhu (invariant §1.3, `TradesmanModeTest`). Po schválení zprávu předá odložený příkaz
  * `customer_reply` stejnou hranicí jako každou jinou schválenou odpověď.
  *
- * Příjemce je vždy z databáze: člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets})
- * a jeho místnost; model žádnou adresu ani kanál nedodává a cizí člověk dopadne jako neexistující.
+ * Příjemce je vždy z databáze: člověk z firmy tahu, kterého volání určuje jistě ({@see PersonTargets}),
+ * nebo zákazník místnosti `room_id` z rozhovoru, a jeho místnost; model žádnou adresu ani kanál nedodává
+ * a cizí člověk dopadne jako neexistující. Jméno potřeba není (#1183): zákazníka známého jen číslem
+ * a místností určí jeho ID, které model najde přes zakázku nebo adresu ve šuplíku, číslo nebo místnost.
  * Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne.
  *
  * Diktuju (návrh §2.2 V2, #181): je to varianta `reply_customer` pro stranu řemeslníka. Zpráva stojí na tvrzeních
@@ -61,16 +64,21 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     private const int CANDIDATES = 5;
 
     private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
+        .'Na jeho pokyn ji připrav rovnou, i s cenou nebo odpovědí, kterou ti řekl: neptej se ho předem, jestli to máš napsat, schválí to na kartě se zprávou. '
         .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „pan Hájek přijde později“: jménem toho, kdo vzkazuje, s oslovením pan nebo paní, když ho znáš. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
         .'Do claims dej, o co se zpráva opírá: jeho zprávy, ve kterých ti to řekl. Před kartou se zpráva porovná s jeho slovy a co neřekl, kartu nezaloží. '
         .'Začni rovnou věcí, bez pozdravu a bez představování: kdo od tebe v tomhle kanálu ještě nic nedostal, tomu se před zprávu samo přidá „Dobrý den“ a představení. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
-        .'Komu to jde, řekni jménem v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova). Celým jménem, číslem nebo person_id to jde rovnou; podle části jména dostaneš kandidáty.';
+        .'Komu to jde, urči jistě: person_id, room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
+        .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Zákazníka pak jménem neoslovuj. '
+        .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne.';
 
-    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten.';
+    private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
-    private const string PERSON_DESCRIPTION = 'ID člověka z předchozího výsledku s kandidáty.';
+    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
+
+    private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš v rozhovoru.';
 
     private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, bez pozdravu a představení. Představení se před ni případně přidá samo, jinak ji dostane přesně takhle.';
 
@@ -83,6 +91,12 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     public const string NO_TEXT = 'Bez znění není co poslat. Napiš, co má zákazník dostat.';
 
     public const string AFTER_CANDIDATES = 'Karta nevznikla. Sedí-li jeho věta na jediného kandidáta, i jen příjmením, pošli to hned znovu s jeho person_id, na kartě uvidí celé jméno a číslo. Když je jich víc nebo věta nesedí, zeptej se ho, koho myslí.';
+
+    /** Pro model, když volání nikoho neurčuje: zákazník bez jména se hledá ve šuplíku, ne u řemeslníka (#1183). */
+    public const string NOBODY = PersonTargets::NO_MATCH.' Karta nevznikla. Když je to zákazník bez jména, najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Řemeslníka se zeptej, koho myslí, jen když ho tak nenajdeš.';
+
+    /** Pro model, když `room_id` a člověk podle `person_id` nebo `name` nejsou tentýž jistý člověk (#1183). */
+    public const string CONFLICT = 'Karta nevznikla: room_id a person_id nebo jméno neukazují na téhož člověka. Pošli to znovu jen s jedním z nich, s tím, které sedí na to, koho myslí řemeslník.';
 
     public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat. Karta nevznikla. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
 
@@ -109,6 +123,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
             'properties' => [
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => self::NAME_DESCRIPTION],
                 'person_id' => ['type' => 'string', 'description' => self::PERSON_DESCRIPTION],
+                'room_id' => ['type' => 'string', 'description' => self::ROOM_DESCRIPTION],
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
                 'claims' => [
                     'type' => 'array',
@@ -119,7 +134,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
                     'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->side(tradesman: true))],
                 ],
             ],
-            'required' => ['name', 'text', 'claims'],
+            'required' => ['text', 'claims'],
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -193,10 +208,15 @@ final readonly class DraftCustomerMessageTool implements TurnTool
     /** Karta se zněním pro člověka, kterého volání určuje jistě, nebo co s voláním dál. */
     private function card(ToolCall $call, ToolRun $run, string $text): Deferral|ToolOutcome
     {
-        [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
+        $target = $this->target($call);
+        if ($target instanceof ToolOutcome) {
+            return $target;
+        }
+        [$person, $candidates] = $target;
 
         if ($person === null) {
-            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
+            return $candidates === [] ? new ToolOutcome(self::NOBODY)
+                : PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
         $room = RoomCustomer::roomIdOfPerson($person->id);
         $channel = $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
@@ -206,6 +226,44 @@ final readonly class DraftCustomerMessageTool implements TurnTool
             $this->sentence($run, $person, AiDisclosure::owedIn($room, $channel)),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),
         );
+    }
+
+    /**
+     * Koho volání určuje jistě: zákazník místnosti `room_id` (i přesměrované), jinak člověk podle
+     * {@see PersonTargets::certain()}. Místnost, která ve firmě není nebo nemá člověka, neurčuje nikoho.
+     * Nese-li volání vedle `room_id` i `person_id` nebo `name`, musí obojí dát téhož jistého člověka;
+     * jinak selže zavřeně a karta nevznikne nikomu. Platí i pro místnost, která nikoho neurčuje: rozpor, ne „nikdo“.
+     *
+     * @return array{0: ?Person, 1: list<Person>}|ToolOutcome
+     */
+    private function target(ToolCall $call): array|ToolOutcome
+    {
+        $room = self::given($call, 'room_id');
+        if ($room === null) {
+            return PersonTargets::certain($call, self::CANDIDATES);
+        }
+        try {
+            $personId = RoomCustomer::of($room);
+        } catch (ModelNotFoundException) {
+            $personId = null;
+        }
+        $customer = $personId === null ? null : Person::query()->find($personId);
+        if (self::given($call, 'person_id') === null && self::given($call, 'name') === null) {
+            return [$customer, []];
+        }
+        if ($customer === null) {
+            return ToolOutcome::error(self::CONFLICT);
+        }
+
+        return PersonTargets::certain($call, self::CANDIDATES)[0]?->id === $customer->id ? [$customer, []] : ToolOutcome::error(self::CONFLICT);
+    }
+
+    /** Neprázdný textový argument volání, jinak `null`. */
+    private static function given(ToolCall $call, string $argument): ?string
+    {
+        $value = $call->input[$argument] ?? null;
+
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
     /**

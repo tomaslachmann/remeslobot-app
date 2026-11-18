@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\IsoTimeRange;
 
@@ -95,6 +96,18 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
     public function appointmentIds(array $payload): array
     {
         return [(string) PayloadFields::id($payload, 'appointment_id', 'invalid_payload'), (string) PayloadFields::id($payload, 'kept_appointment_id', 'invalid_payload')];
+    }
+
+    /** Karta rozhoduje o termínu: k témuž tématu druhá otázka nevznikne (#1181). */
+    public function decisionTopic(array $payload): string
+    {
+        return DecisionTopic::WORK_DATE;
+    }
+
+    /** Otázku srážky zakládá konzument logu z události termínu, mimo tah (`TradesmanQuestions`). */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
     }
 
     /**

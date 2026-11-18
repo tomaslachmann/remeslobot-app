@@ -9,6 +9,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Proposals\Types\RoomReturn;
 
@@ -55,6 +56,12 @@ final readonly class RequestContent extends QuestionContentModule
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
+    }
+
+    /** Karta rozhoduje o termínu: k témuž tématu druhá otázka nevznikne (#1181). */
+    public function decisionTopic(array $payload): string
+    {
+        return DecisionTopic::WORK_DATE;
     }
 
     public function options(array $payload): array

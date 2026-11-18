@@ -78,6 +78,24 @@ interface QuestionContent extends Named
     public function spokenQuestion(array $payload): ?string;
 
     /**
+     * Téma rozhodnutí, o kterém řemeslník touto kartou rozhoduje ({@see DecisionTopic}, #1181), nebo `null`.
+     * K jednomu tématu u subjektu čeká nejvýš jedna karta. Termínové karty mají téma termínu; otázka z nástroje
+     * a předání z tvrzení nesou téma, které určil model. Rozhoduje obsah, ne znění: kód jazyku nerozumí (ADR 0041).
+     * Výchozí: téma z pole `topic_kind`, když ho obsah nese.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function decisionTopic(array $payload): ?string;
+
+    /**
+     * Zakládá otázku s tímto obsahem konzument logu mimo tah (srážka, nepotvrzený termín)? Volání, které ji
+     * zajistilo, ji pak nese jako `pendingQuestion` dřív, než vznikne, a k tématu karty se počítá (#1181).
+     * Odkaz na kartu, která už existuje, se tak nepočítá: o tom, jestli čeká, rozhoduje sama karta.
+     * Výchozí `false`.
+     */
+    public function raisedOutsideTurn(): bool;
+
+    /**
      * Smí otázku s tímto obsahem Bára sama zavřít podle odpovědi řemeslníka v rozhovoru (#616)?
      * Výchozí `false`: všechno ostatní zůstává na tlačítkách, kde řemeslník vidí, co potvrzuje
      * (zakladatel 8. 11. 2026: „Jen předání (Recommended)“).

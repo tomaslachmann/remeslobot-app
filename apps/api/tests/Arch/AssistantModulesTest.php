@@ -122,8 +122,9 @@ test('test aktéra nástrojů umí selhat', function (string $code) {
 ]);
 
 test('nástroj, který zakládá poptávku, říká její klíč: po vrácení přiřazení se podle něj dohledá (#738)', function () {
-    // Poptávku zakládá akce `OpenEnquiry` přímo, nebo nástroj nové poptávky, kterého jiný nástroj použije.
-    $rule = '~\\bnew\\s+(?:\\\\?App\\\\Domain\\\\Jobs\\\\Actions\\\\)?OpenEnquiry\\s*\\(|\\bOpenEnquiryTool\\b~';
+    // Poptávku zakládá akce `OpenEnquiry` přímo, sdílené místo poptávky (#1188), nebo nástroj nové poptávky,
+    // kterého jiný nástroj použije.
+    $rule = '~\\bnew\\s+(?:\\\\?App\\\\Domain\\\\Jobs\\\\Actions\\\\)?OpenEnquiry\\s*\\(|\\bOpenEnquiryTool\\b|\\bEnquiryOfTurn\\b~';
     $openers = array_keys(array_filter(PhpFiles::under('app'), function (string $code, string $path) use ($rule) {
         $class = PhpFiles::classOf($path);
 

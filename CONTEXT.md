@@ -521,6 +521,11 @@ Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pom
 _Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `superseded_proposals`, `QuestionContent::supersedable()`
 _Avoid_: přepsání otázky, nová verze otázky
 
+**Téma rozhodnutí**:
+O čem řemeslník kartou rozhoduje: sleva, reklamace, termín práce, nebo jiné. Jedno rozhodnutí je jedna karta: k jednomu tématu čeká u místnosti nejvýš jedna karta, různá témata smí čekat vedle sebe. Karta termínu má téma termínu, u otázky a předání téma určí parťák. Druhá otázka k tématu nevznikne a parťák dostane čekající kartu; s novou informací ji nahradí. „Jiné“ jedno rozhodnutí není, takové otázky stojí samostatně (#1181).
+_Kód_: `DecisionTopic`, `topic_kind`, `QuestionContent::decisionTopic()`, `OneCardPerTopic`
+_Avoid_: kategorie otázky, typ karty
+
 **Obnovení otázky**:
 Vrácení přiřazení zavře otázku, kterou Bára položila nad zprávou vrácené místnosti. Pokud ta otázka nahradila starší, kterou řemeslník ještě nerozhodl, Bára tu starší vrátí a řemeslník ji uvidí jako předtím, včetně už odeslané připomínky; v rozhovoru řekne, co udělala. Otázka, která vznikla taky nad vrácenou zprávou, se nevrací (rozhodnutí zakladatele 9. 11. 2026, #794). Stopa „staženo, nahrazeno novější otázkou“ ve dni zůstává.
 _Kód_: `RestoreProposal`, `QuestionRestoredNote`

@@ -33,17 +33,19 @@ const TOOL_ARGUMENTS = [
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],
-    'ask_for_decision' => ['options', 'question'],
-    'ask_tradesman' => ['options', 'question', 'replaces', 'waiting_for'],
+    'ask_for_decision' => ['options', 'question', 'topic_kind'],
+    'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
     // zavře jen to, co čeká na něj, a zákazníkovi nic neposílá.
     'close_handoff' => ['proposal_id', 'said', 'tell_customer'],
     // Zákazníka a místnost dává tah; začátek jen vybere nabídnutý čas zákazníka místnosti (#1083).
     'confirm_offered_time' => ['starts_at'],
-    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
-    'create_enquiry' => ['title'],
+    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce a jestli jde o jinou práci (#1188).
+    'create_enquiry' => ['separate_job', 'title'],
     // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
-    'draft_customer_message' => ['claims', 'name', 'person_id', 'text'],
+    // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
+    // člověka z databáze, místnost bez člověka nikoho neurčí.
+    'draft_customer_message' => ['claims', 'name', 'person_id', 'room_id', 'text'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák

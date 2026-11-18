@@ -10,6 +10,7 @@ use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -36,6 +37,8 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * možnosti jsou odpovědi řemeslníka v 1. osobě na celou otázku, místo kombinací otázka bez možností.
  *
  * Opakování téže otázky k témuž subjektu zastaví kód ({@see TurnQuestion}, #226): model dostane důvod ve výsledku.
+ * Druhou kartu k témuž tématu rozhodnutí (`topic_kind`) taky ne: výsledek ukáže čekající kartu, i kartu termínu
+ * z podržení ({@see OneCardPerTopic}, #1181). Pravidlo i pole sdílí s `ask_for_decision` přes {@see TextQuestion}.
  *
  * Čekající otázky (#397): `replaces` a `waiting_for` odkazují na otázku z kontextu tahu. Smí je jen
  * režim, který čekající otázky vidí ({@see TurnModes}). Co s nimi, řeší {@see TurnQuestion}. Nahradit jde
@@ -62,6 +65,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '
         .'(třeba montáž a cenu té montáže), nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš. '
         .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností. '
+        .'Čas, který jsi podržela (hold_appointment), už má u řemeslníka kartu: na tentýž čas se neptej znovu. '
         .'V rozhovoru se zákazníkem: když se jen ptá na stav již položené otázky, pošli pouze waiting_for; žádná nová otázka nevznikne. '
         .self::ANOTHER;
 

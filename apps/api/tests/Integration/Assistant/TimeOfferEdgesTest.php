@@ -34,7 +34,7 @@ beforeEach(function () {
 afterEach(fn () => Turns::repairInserts());
 
 it('nový zákazník bez zakázky: čas nabídnutý v pondělí jde v úterý podržet', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
     $during = Appointments::slot('2026-11-11 08:00');
     TimeOfferFixtures::offer($scene, $during);
@@ -48,7 +48,7 @@ it('nový zákazník bez zakázky: čas nabídnutý v pondělí jde v úterý po
 });
 
 it('nový zákazník s povolenou oblastí: po 18:00 čas projde a je domluvený', function () {
-    $scene = Appointments::scene();
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $during = Appointments::slot('2026-11-11 08:00');
     TimeOfferFixtures::offer($scene, $during);

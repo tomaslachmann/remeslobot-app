@@ -3,8 +3,10 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
@@ -27,10 +29,11 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
- * `create_enquiry(title)` (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“): zákazník chce
+ * `create_enquiry(title, separate_job)` (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“): zákazník chce
  * novou práci, parťák založí poptávku akcí `OpenEnquiry` i bez termínu a tah založí řemeslníkovi
- * zprávu k subjektu tahu. Zákazník a zdroj jsou z tahu, nikdy argument modelu. Ke které zakázce
- * žádost patří, posuzuje model; to měří eval (`customer-new-work-enquiry`, `customer-existing-job-no-enquiry`).
+ * zprávu k subjektu tahu. Zákazník a zdroj jsou z tahu, nikdy argument modelu. Má-li zákazník otevřenou
+ * zakázku, nástroj nic nezaloží a vrátí ji; jinou práci založí jen se `separate_job` (#1188). Jestli jde o jinou
+ * práci, posuzuje model; to měří eval (`customer-new-work-enquiry`, `customer-existing-job-no-enquiry`).
  */
 
 uses(CleanDatabase::class);
@@ -59,7 +62,7 @@ function enquiryNotices(Company $company): array
 function enquiryTurn(Company $company, ?string $from, array $input): array
 {
     $message = Rooms::sms($company, $from, 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.');
-    $model = FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, $input, id: 'call_enquiry'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
+    $model = FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, $input + ['separate_job' => false], id: 'call_enquiry'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::run($company, (string) $message->roomId);
 
     return [$message, $model];
@@ -69,7 +72,7 @@ function enquiryTurn(Company $company, ?string $from, array $input): array
 function enquiryRecovery(Company $company, string $table, ?string $kind = null): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
-    FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie'], id: 'call_enquiry'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie', 'separate_job' => false], id: 'call_enquiry'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
@@ -110,7 +113,7 @@ it('nová práce a odpověď přes reply_customer: poptávka vznikne a předán�
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
     FakeModel::swap([
-        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně'], id: 'call_enquiry'),
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně', 'separate_job' => false], id: 'call_enquiry'),
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde se bude pracovat?', 'claims' => []], id: 'call_reply'),
         Reply::withText('{"findings":[]}'),
     ]);
@@ -147,6 +150,60 @@ it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru
 
     expect(RecordingDecision::output('call_jobs')->text)->toContain(enquiryJobs($a)[0]['id'])
         ->and(enquiryJobs($a))->toHaveCount(1);
+});
+
+/** Další zpráva téhož zákazníka (`$text`), na kterou model zavolá `create_enquiry` se vstupem `$input`; vrátí výstup volání. */
+function enquiryFollowUp(Company $company, string $text, array $input): ToolOutcome
+{
+    $room = (string) Rooms::sms($company, '+420777123456', $text)->roomId;
+    FakeModel::swap([Reply::withToolCall(OpenEnquiryTool::NAME, $input, id: 'call_follow_up'), Reply::withText('Vyřídím.'), ReplyTurns::forcedFails()]);
+    Turns::run($company, $room);
+
+    return RecordingDecision::output('call_follow_up');
+}
+
+// #1188 (zkouška scénáře 11, 18. 11. 2026): upřesnění času ve stejné místnosti založilo druhou poptávku na tutéž práci.
+it('upřesnění v další zprávě druhou poptávku nezaloží: zůstane jedna zakázka i zpráva a model dostane její job_id a název', function () {
+    $a = Companies::create('Hájek instalatérství');
+    enquiryTurn($a, '+420777123456', ['title' => 'Pokládka vinylu, obývák cca 20 m²']);
+
+    $outcome = enquiryFollowUp($a, 'Hodil by se mi čtvrtek 19. 11. ve 14:00.', ['title' => 'Pokládka vinylu', 'separate_job' => false]);
+    [$job] = enquiryJobs($a);
+
+    expect(enquiryJobs($a))->toHaveCount(1)
+        ->and(enquiryNotices($a))->toHaveCount(1)
+        ->and($outcome->isError)->toBeFalse()
+        ->and($outcome->reachedTradesman)->toBeNull()
+        ->and($outcome->text)->toBe("Nic se nezaložilo: zákazník už má otevřenou zakázku.\n- Pokládka vinylu, obývák cca 20 m² (job_id {$job['id']})\n".OpenEnquiryTool::EXISTING);
+});
+
+it('jiná práce téhož zákazníka se separate_job založí druhou poptávku a řemeslník o ní dostane zprávu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    enquiryTurn($a, '+420777123456', ['title' => 'Pokládka vinylu v obýváku']);
+
+    $outcome = enquiryFollowUp($a, 'Ještě bych chtěl obložit schody.', ['title' => 'Obložení schodů', 'separate_job' => true]);
+    $jobs = enquiryJobs($a);
+
+    expect(array_column($jobs, 'title'))->toBe(['Pokládka vinylu v obýváku', 'Obložení schodů'])
+        ->and(array_column($jobs, 'customer_person_id'))->each->toBe($jobs[0]['customer_person_id'])
+        ->and(array_column(enquiryNotices($a), 'text'))->toBe([
+            'Zákazník chce novou práci, založila jsem poptávku: Pokládka vinylu v obýváku',
+            'Zákazník chce novou práci, založila jsem poptávku: Obložení schodů',
+        ])
+        ->and($outcome->text)->toBe(OpenEnquiryTool::created($jobs[1]['id']));
+});
+
+it('bez separate_job a s víc otevřenými zakázkami nic nezaloží a vrátí modelu všechny', function () {
+    $a = Companies::create('Hájek instalatérství');
+    enquiryTurn($a, '+420777123456', ['title' => 'Pokládka vinylu v obýváku']);
+    enquiryFollowUp($a, 'Ještě bych chtěl obložit schody.', ['title' => 'Obložení schodů', 'separate_job' => true]);
+
+    $outcome = enquiryFollowUp($a, 'A kdy byste mohl?', ['title' => 'Schody', 'separate_job' => false]);
+    $jobs = enquiryJobs($a);
+
+    expect($jobs)->toHaveCount(2)
+        ->and(enquiryNotices($a))->toHaveCount(2)
+        ->and($outcome->text)->toContain("Pokládka vinylu v obýváku (job_id {$jobs[0]['id']})", "Obložení schodů (job_id {$jobs[1]['id']})", OpenEnquiryTool::EXISTING);
 });
 
 // Review #597, S2: název jde od cizího člověka přes model do zakázky i do zprávy řemeslníkovi; v té
@@ -190,7 +247,7 @@ it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žád
 
     expect(enquiryJobs($a))->toBe([])
         ->and(enquiryNotices($a))->toBe([])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', OpenEnquiryTool::NO_CUSTOMER, isError: true)));
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
 });
 
 it('poptávka bez názvu nevznikne a řemeslník žádnou zprávu nedostane', function (string $title) {

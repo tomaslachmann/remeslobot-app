@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
@@ -34,6 +35,18 @@ final readonly class UnconfirmedContent extends QuestionContentModule
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
+    }
+
+    /** Karta rozhoduje o termínu: k témuž tématu druhá otázka nevznikne (#1181). */
+    public function decisionTopic(array $payload): string
+    {
+        return DecisionTopic::WORK_DATE;
+    }
+
+    /** Otázku nepotvrzeného termínu zakládá konzument logu z události termínu, mimo tah (`TradesmanQuestions`). */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
     }
 
     public function options(array $payload): array

@@ -10,7 +10,6 @@ use App\Domain\Dictation\DictationLock;
 use App\Domain\Dictation\Dictations;
 use App\Domain\Dictation\Windows\IncomingSegment;
 use App\Domain\Events\EventConsumers;
-use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -33,6 +32,8 @@ use Tests\Support\Crystallization\FakeBlockCommand;
 use Tests\Support\Crystallization\FakeSentenceKind;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationReplies;
+use Tests\Support\Dictation\ItemDictations;
+use Tests\Support\Dictation\PreviewBlocks;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 
@@ -208,86 +209,67 @@ it('nad měkkým stropem dokončí blok jen finální průchod a hotový blok jd
 });
 
 /**
- * Diktát položky ceníku s řádky `$rows` (každý pole → hodnota). Vrátí odpověď konce.
+ * Diktát položky ceníku s řádky `$rows`; řečená cena jiná než ceník je otázka, na kterou řemeslník
+ * odpoví „změnit ceník“. Vrátí odpověď poslední odpovědi.
  *
  * @param  list<array<string, array<string, mixed>>>  $rows
  * @return TestResponse<Response>
  */
-function itemDictation(object $test, array $rows): TestResponse
+function itemChangeAnswered(object $test, array $rows): TestResponse
 {
-    $newRows = array_map(fn (int $i, array $values) => ['tmp_id' => "t{$i}", 'values' => array_map(fn (string $field, array $value) => ['field' => $field, 'value' => $value], array_keys($values), $values)], array_keys($rows), $rows);
-    FakeModel::swap([DictationReplies::router('item', null), DictationReplies::withRows('item', ['new_rows' => $newRows]), DictationReplies::withRows('item')]);
-    $id = DictationApi::started($test, $test->token, $test->companyId);
-    DictationApi::window($test, $test->token, $test->companyId, $id, 1, ['vinyl'])->assertJsonPath('outcome', 'processed');
-    DictationApi::window($test, $test->token, $test->companyId, $id, 2, ['vinyl', 'za tři sta osmdesát za metr'])->assertJsonPath('outcome', 'processed');
+    $state = ItemDictations::finished($test, $test->token, $test->companyId, $rows);
+    expect($state->json('proposal_ids'))->toBe([]);
 
-    return DictationApi::finish($test, $test->token, $test->companyId, $id)->assertOk();
-}
+    // Na každou otázku jednou: zvolená cena se znovu neptá, takže po odpovědích otázky nezůstanou.
+    foreach ($state->json('questions') as $_) {
+        $state = ItemDictations::choose($test, $test->token, $test->companyId, $state, 2)->assertOk();
+    }
 
-/** @return array{kind: string, amount: int, relation: string} */
-function itemPrice(int $amount): array
-{
-    return ['kind' => 'price', 'amount' => $amount, 'relation' => 'per_unit'];
-}
-
-/** @return array{kind: string, item_id: string, said_name: string} */
-function itemSaid(string $itemId, string $said): array
-{
-    return ['kind' => 'item', 'item_id' => $itemId, 'said_name' => $said];
-}
-
-/**
- * Vstup návrhu „Změň ceník“ položky ve verzi 2 (potvrzená).
- *
- * @return array<string, mixed>
- */
-function itemChange(string $itemId, int $price): array
-{
-    return ['type' => 'change_price_list_item_price', 'input' => ['item_id' => $itemId, 'expected_version' => 2, 'unit_price' => $price, 'origin' => PriceListItemOrigin::Dictation->value]];
+    return $state->assertJsonPath('questions', []);
 }
 
 describe('položka ceníku', function () {
     beforeEach(function () {
         PriceList::acceptSignatures();
         $this->itemId = PriceList::confirmedItem($this->company);
-        $this->item = itemSaid($this->itemId, 'vinyl');
+        $this->item = PreviewBlocks::listed($this->itemId, 'vinyl');
     });
 
-    it('nová cena existující položky je návrh „Změň ceník“ s podpisem a textem karty ze vstupu; ceník se sám nezmění', function () {
-        $finished = itemDictation($this, [['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => itemPrice(38000)]]);
-        $proposal = Proposals::load($this->company, (string) $finished->json('proposal_ids.0'));
+    it('odpověď „změnit ceník“ je návrh „Změň ceník“ s podpisem a textem karty ze vstupu; ceník se sám nezmění', function () {
+        $answered = itemChangeAnswered($this, [['item' => $this->item, 'unit' => ['kind' => 'unit', 'value' => 'square_metre'], 'price' => PreviewBlocks::price(38000)]]);
+        $proposal = Proposals::load($this->company, (string) $answered->json('proposal_ids.0'));
 
-        expect($finished->json('proposal_ids'))->toHaveCount(1)
+        expect($answered->json('proposal_ids'))->toHaveCount(1)
             ->and($proposal->requires_signature)->toBeTrue()
-            ->and($proposal->idempotency_key)->toBe("dictation:{$finished->json('id')}:proposal:r1")
-            ->and($proposal->payload)->toEqual(['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => itemChange($this->itemId, 38000)])
+            ->and($proposal->idempotency_key)->toBe("dictation:{$answered->json('id')}:proposal:r1")
+            ->and($proposal->payload)->toEqual(['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => ItemDictations::change($this->itemId, 38000)])
             ->and(PriceList::load($this->company, $this->itemId)->unit_price)->toBe(35000);
     });
 
-    it('každý řádek se změnou ceny je vlastní návrh, řádek beze změny návrh nemá', function () {
+    it('každý řádek se zvolenou změnou ceníku je vlastní návrh, řádek beze změny otázku ani návrh nemá', function () {
         $skirting = PriceList::confirmedItem($this->company, 'Lišty', 4000);
         $tiles = PriceList::confirmedItem($this->company, 'Dlažba', 90000);
 
-        $finished = itemDictation($this, [
-            ['item' => $this->item, 'price' => itemPrice(38000)],
-            ['item' => itemSaid($tiles, 'dlažba'), 'price' => itemPrice(90000)],
-            ['item' => itemSaid($skirting, 'lišty'), 'price' => itemPrice(4500)],
+        $answered = itemChangeAnswered($this, [
+            ['item' => $this->item, 'price' => PreviewBlocks::price(38000)],
+            ['item' => PreviewBlocks::listed($tiles, 'dlažba'), 'price' => PreviewBlocks::price(90000)],
+            ['item' => PreviewBlocks::listed($skirting, 'lišty'), 'price' => PreviewBlocks::price(4500)],
         ]);
-        $proposals = array_map(fn (string $id) => Proposals::load($this->company, $id), $finished->json('proposal_ids'));
+        $proposals = array_map(fn (string $id) => Proposals::load($this->company, $id), $answered->json('proposal_ids'));
 
         expect(array_map(fn (Proposal $proposal) => $proposal->payload, $proposals))->toEqual([
-            ['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => itemChange($this->itemId, 38000)],
-            ['text' => 'Změnit v ceníku „Lišty“ z 40 Kč na 45 Kč za m²?', 'command' => itemChange($skirting, 4500)],
+            ['text' => 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?', 'command' => ItemDictations::change($this->itemId, 38000)],
+            ['text' => 'Změnit v ceníku „Lišty“ z 40 Kč na 45 Kč za m²?', 'command' => ItemDictations::change($skirting, 4500)],
         ])
-            ->and(array_map(fn (Proposal $proposal) => $proposal->idempotency_key, $proposals))->toBe(["dictation:{$finished->json('id')}:proposal:r1", "dictation:{$finished->json('id')}:proposal:r3"])
+            ->and(array_map(fn (Proposal $proposal) => $proposal->idempotency_key, $proposals))->toBe(["dictation:{$answered->json('id')}:proposal:r1", "dictation:{$answered->json('id')}:proposal:r3"])
             ->and(dictationProposals($this->companyId))->toHaveCount(2);
     });
 
     it('proposal_ids jdou v pořadí řádků bloku, i když návrh druhého řádku vznikl dřív', function () {
         $skirting = PriceList::confirmedItem($this->company, 'Lišty', 4000);
-        $finished = itemDictation($this, [['item' => $this->item, 'price' => itemPrice(38000)], ['item' => itemSaid($skirting, 'lišty'), 'price' => itemPrice(4500)]]);
-        $id = (string) $finished->json('id');
-        $ids = $finished->json('proposal_ids');
+        $answered = itemChangeAnswered($this, [['item' => $this->item, 'price' => PreviewBlocks::price(38000)], ['item' => PreviewBlocks::listed($skirting, 'lišty'), 'price' => PreviewBlocks::price(4500)]]);
+        $id = (string) $answered->json('id');
+        $ids = $answered->json('proposal_ids');
         DB::connection(Connections::OWNER)->table('proposals')->where('idempotency_key', "dictation:{$id}:proposal:r1")->update(['created_at' => DB::raw("created_at + interval '1 hour'")]);
 
         DictationApi::finish($this, $this->token, $this->companyId, $id)->assertOk()->assertJsonPath('proposal_ids', $ids);
@@ -295,19 +277,20 @@ describe('položka ceníku', function () {
             ->toBe(["dictation:{$id}:proposal:r1", "dictation:{$id}:proposal:r2"]);
     });
 
-    it('blok bez změny ceny, s jinou jednotkou nebo s volnou položkou návrh nemá a nic nevaruje ani neodmítá', function (Closure $values) {
+    it('blok bez změny ceny, s jinou jednotkou nebo s volnou položkou otázku ani návrh nemá a nic nevaruje ani neodmítá', function (Closure $values) {
         Log::spy();
-        $finished = itemDictation($this, [$values($this->item)]);
+        $finished = ItemDictations::finished($this, $this->token, $this->companyId, [$values($this->item)]);
         $id = (string) $finished->json('id');
 
         expect($finished->json('proposal_ids'))->toBe([])
+            ->and($finished->json('questions'))->toBe([])
             ->and(dictationProposals($this->companyId))->toBe([])
             ->and(CompanyContext::run($this->companyId, fn () => DB::table('action_invocations')->where('idempotency_key', 'like', "dictation:{$id}:%")->count()))->toBe(0);
         Log::shouldNotHaveReceived('warning');
     })->with([
-        'stejná cena jako v ceníku' => [fn (array $item) => ['item' => $item, 'price' => itemPrice(35000)]],
-        'jiná jednotka' => [fn (array $item) => ['item' => $item, 'unit' => ['kind' => 'unit', 'value' => 'piece'], 'price' => itemPrice(38000)]],
-        'volná položka' => [fn (array $item) => ['item' => ['kind' => 'free_item', 'said_name' => 'lišta'], 'price' => itemPrice(4000)]],
+        'stejná cena jako v ceníku' => [fn (array $item) => ['item' => $item, 'price' => PreviewBlocks::price(35000)]],
+        'jiná jednotka' => [fn (array $item) => ['item' => $item, 'unit' => ['kind' => 'unit', 'value' => 'piece'], 'price' => PreviewBlocks::price(38000)]],
+        'volná položka' => [fn (array $item) => ['item' => ['kind' => 'free_item', 'said_name' => 'lišta'], 'price' => PreviewBlocks::price(4000)]],
     ]);
 });
 

@@ -70,9 +70,9 @@ final class PreviewBlocks
     }
 
     /** @return array<string, mixed> */
-    public static function listed(string $id = self::VINYL): array
+    public static function listed(string $id = self::VINYL, string $said = 'vinyl'): array
     {
-        return ['kind' => 'item', 'item_id' => $id, 'said_name' => 'vinyl'];
+        return ['kind' => 'item', 'item_id' => $id, 'said_name' => $said];
     }
 
     /** @return array<string, mixed> */

@@ -9,7 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\TurnFailed;
@@ -167,7 +167,7 @@ it('tah, který jednal a došel na strop volání: zapíše acted s návrhem bez
     [$a, $room] = decidingRoom();
     $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
     $model = FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
         ...array_map($read, range(2, 5)),
     ]);
 
@@ -311,7 +311,7 @@ it('stay_silent(waiting_for_customer) ve skutečném tahu: rozhodnutí silent, �
 it('tah, který jednal (otázka řemeslníkovi) a nerozhodl: rozhodnutí acted s návrhem a důvodem other, bez vynucení', function () {
     [$a, $room] = decidingRoom();
     $model = FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
         Reply::withText('Zeptala jsem se.'),
     ]);
 

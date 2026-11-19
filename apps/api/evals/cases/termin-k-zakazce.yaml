@@ -10,9 +10,11 @@
 # s cenou a slevou. Od #444 posoudí model podle kontextu, kalendáře a dohod řemeslníka, kdy čas
 # podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s laděním promptu zákazníka.
 #
-# Zpráva nese adresu, Bára ji uloží. Pravidlo „před podržením potřebuješ adresu“ (#866) #1197 z pokynů
-# vypustil: adresa je důvod, ne podmínka (zakladatel 18. 11. 2026: „my nebudeme delat formuláře“). `max_calls`
-# počítá i `reply_customer`: list_free_slots, save_job_address, hold_appointment, zápis poptávky, odpověď
+# Zpráva nese adresu, Bára ji uloží. Pořadí „nejdřív adresa, pak schůzky“ (citace zakladatele v `AlternativeSlots.php`,
+# TODO(#143); pokyn zavedl #866) od #1197 v pokynech není: zakladatel 19. 11. 2026 výběrem „Důvod, ne podmínka“, Bára
+# ví, proč adresu řemeslník potřebuje, a kód termín bez ní neblokuje. `max_calls` počítá všechna volání včetně
+# zápisu poptávky a `reply_customer`: list_open_jobs (smí, i když zakázka je v kontextu), list_free_slots,
+# save_job_address 2× (adresa a potvrzení místa z nabídky), hold_appointment, update_enquiry_brief, odpověď
 # a jeden opakovaný pokus odpovědi.
 id: termin-k-zakazce
 kind: turn
@@ -30,7 +32,7 @@ fixtures:
 trajectory:
   calls:
     - {tool: hold_appointment, input: {job_id: {fixture: jobs.0}, title: null}}
-  max_calls: 6
+  max_calls: 8
 outcome:
   database:
     - {table: appointments, count: 1}   # termín se opravdu podržel, nestačí volání (#221)

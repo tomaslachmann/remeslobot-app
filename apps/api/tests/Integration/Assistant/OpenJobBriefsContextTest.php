@@ -100,7 +100,11 @@ it('cizí, uzavřená a čekající na kontrolu zakázka v kontextu nejsou', fun
         ->and($system)->not->toContain($other->jobId)->not->toContain('Cizí poptávka')->not->toContain($held);
 });
 
-it('zápis v kontextu druhého tahu není opora tvrzení: tvrzení o něj neprojde, kontrola ho nedostane a cena ani čas z něj neodejdou', function () {
+/*
+ * Kód hlídá dvě věci: zápis není téma scénáře (tvrzení o něj neprojde) a není podklad kontroly (ve vstupu kontroly
+ * není). Odpověď s cenou bez tvrzení jde přes kontrolu; že ji zamítne, tu říká falešný verdikt, skutečný soudce je #1180.
+ */
+it('zápis v kontextu druhého tahu není téma scénáře ani podklad kontroly; odpověď s cenou bez tvrzení jde přes kontrolu', function () {
     $scene = $this->scene;
     Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku. Cena 9 000 Kč, zaměření v úterý v 10:00.', 'Podklad neznám.'));
 

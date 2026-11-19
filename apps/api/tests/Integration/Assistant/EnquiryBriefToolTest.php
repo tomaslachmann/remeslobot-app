@@ -5,9 +5,11 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\NotesTool;
+use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -166,5 +168,7 @@ it('zápis má každá strana vlastním nástrojem: zákazník a telefon update_
 });
 
 it('pokyny režimu zákazník vedou k zápisu poptávky a k rozdělaným zakázkám v kontextu (část 3)', function () {
-    expect(app(CustomerMode::class)->instructions())->toContain(UpdateEnquiryBriefTool::NAME, 'open_jobs', 'separate_job', 'ask_tradesman');
+    // Klíč místnosti v backticku, jak ho pokyny píšou: holé `open_jobs` by našlo i nástroj list_open_jobs.
+    expect(app(CustomerMode::class)->instructions())
+        ->toContain(UpdateEnquiryBriefTool::NAME, '`open_jobs`', OpenEnquiryTool::NAME.', i když', 'separate_job', AskTradesmanTool::NAME.' a zákazníkovi řekni');
 });

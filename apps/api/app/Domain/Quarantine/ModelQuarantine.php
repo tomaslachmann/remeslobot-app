@@ -3,6 +3,7 @@
 namespace App\Domain\Quarantine;
 
 use App\Domain\Ai\ConfiguredModel;
+use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Models;
@@ -33,6 +34,8 @@ use UnexpectedValueException;
  * Selhání nic neztratí: výpadek modelu, odpověď mimo schéma, uříznutá odpověď i hodnota, kterou
  * nejde uložit (znak NUL, odmítne ji už {@see Reply::outputObject()}), vrátí {@see Extraction::failed()}.
  * Odmítnutí modelem je podezření.
+ *
+ * Extrakce (`intent`, `request_summary` i seznamy) je jen v latince ({@see self::written()}).
  */
 final readonly class ModelQuarantine implements Quarantine
 {
@@ -53,7 +56,7 @@ final readonly class ModelQuarantine implements Quarantine
         $companyId = CompanyContext::current() ?? throw new LogicException('Karanténa běží jen za firmu (CompanyContext::actingFor).');
 
         try {
-            $extraction = self::extraction($this->model->port()->reply($this->prompt($text, $source)));
+            $extraction = $this->written($this->prompt($text, $source), $companyId, $source);
         } catch (ModelFailed|InvalidArgumentException $e) {
             Log::warning('Karanténa zprávu nepřečetla.', ['company_id' => $companyId, 'source' => $source, 'exception' => $e]);
 
@@ -68,6 +71,49 @@ final readonly class ModelQuarantine implements Quarantine
 
         // Telefon bez předvolby normalizuje region firmy, ten se čte ve firmě.
         return CompanyContext::run($companyId, fn (): Extraction => $extraction->without($this->identifiers->matchesAny(...)));
+    }
+
+    /**
+     * Extrakce jen v latince (#1209, zakladatel 19. 11. 2026: „Latinka všude, i za cenu okraje“): `intent`, `request_summary`
+     * i položky `dates`, `amounts` a `addresses` model píše česky a jména i adresy přepíše do latinky. Text s jiným
+     * písmem se vrátí modelu jednou k přepsání ({@see LatinOnly}), když to nevyjde ani podruhé, extrakce se nepovede
+     * jako při jiné chybě.
+     *
+     * @throws ModelFailed
+     * @throws InvalidArgumentException
+     */
+    private function written(Prompt $prompt, string $companyId, string $source): Extraction
+    {
+        $reply = $this->model->port()->reply($prompt);
+        $extraction = self::extraction($reply);
+        $foreign = self::foreignWord($extraction);
+        if ($foreign === null) {
+            return $extraction;
+        }
+        $again = $this->model->port()->reply($prompt->followedBy(Message::assistant($reply), Message::user(LatinOnly::rebuke($foreign))));
+        $extraction = self::extraction($again);
+        if (self::foreignWord($extraction) === null) {
+            return $extraction;
+        }
+        Log::warning('Karanténa vrátila text v jiném písmu než latince i po výtce.', ['company_id' => $companyId, 'source' => $source]);
+
+        return Extraction::failed();
+    }
+
+    /** První slovo mimo latinku v extrakci; `null`, když je čistá (nebo se nepřečetla). */
+    private static function foreignWord(Extraction $extraction): ?string
+    {
+        if (! $extraction->read) {
+            return null;
+        }
+        foreach ([$extraction->intent, $extraction->requestSummary, ...$extraction->dates, ...$extraction->amounts, ...$extraction->addresses] as $text) {
+            $word = LatinOnly::in($text);
+            if ($word !== null) {
+                return $word;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -16,6 +16,7 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Tah `tradesman` složí větu o změnách od Minule (#461, vize 5.1) jedním voláním modelu přes port:
@@ -73,6 +74,12 @@ final readonly class ChangeSentenceWriter
      */
     public function write(string $companyId, Prompt $prompt): ?string
     {
-        return CompanyContext::actingFor($companyId, fn (): Reply => $this->model->port()->reply($prompt))->outputText('sentence', self::MAX_LENGTH);
+        $reply = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->port()->reply($prompt));
+        $sentence = $reply->outputText('sentence', self::MAX_LENGTH);
+        if ($sentence === null && $reply->outputForeignWord('sentence') !== null) {
+            Log::warning('Věta o změnách je v jiném písmu než latince, platí věta z kódu.', ['company_id' => $companyId, 'foreign_script' => $reply->outputForeignWord('sentence')]);
+        }
+
+        return $sentence;
     }
 }

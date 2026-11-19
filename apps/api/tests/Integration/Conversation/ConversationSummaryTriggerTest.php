@@ -182,6 +182,7 @@ it('když model selže nebo vrátí nepoužitelnou odpověď, shrnutí nevznikne
     'selhání modelu' => [fn () => throw ModelFailed::because('výpadek')],
     'text místo JSON' => [fn () => Reply::withText('Řešili jste dlažbu.')],
     'prázdné shrnutí' => [fn () => ConversationSummaries::reply('   ')],
+    'jiné písmo než latinka (#1209)' => [fn () => ConversationSummaries::reply('Řešili jste обычně dlažbu.')],
     'příliš dlouhé' => [fn () => ConversationSummaries::reply(Str::repeat('a', ConversationSummaryComposer::MAX_LENGTH + 1))],
 ]);
 

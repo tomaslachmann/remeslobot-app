@@ -114,7 +114,7 @@ final readonly class ConversationSummaryComposer
         }
         $text = $reply->outputText('summary', self::MAX_LENGTH);
         if ($text === null) {
-            Log::warning('Model vrátil místo shrnutí rozhovoru nepoužitelnou odpověď, platí záznamy.', ['company_id' => $companyId, 'user_id' => $owner]);
+            Log::warning('Model vrátil místo shrnutí rozhovoru nepoužitelnou odpověď, platí záznamy.', ['company_id' => $companyId, 'user_id' => $owner, 'foreign_script' => $reply->outputForeignWord('summary')]);
 
             return;
         }

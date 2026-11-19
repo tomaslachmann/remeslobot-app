@@ -7,6 +7,7 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Charset\Cyrillic;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -34,6 +35,9 @@ use InvalidArgumentException;
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu, {@see TurnRestore}), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
+ *
+ * Odpověď s písmeny azbuky ({@see Cyrillic}, #1209) režim nedostane: jde zpět Báře k přepsání stejným mechanismem
+ * jako výtka režimu, se stejným stropem a zálohou.
  *
  * Konec tahu předá režim ({@see TurnMode::finish()}). Když odpověď vrátí s výtkou (#923), dostane ji
  * Bára jako další zprávu tahu a smyčka běží dál, i s nástroji, dokud režim konec nepřijme; nejvýš
@@ -160,7 +164,8 @@ final readonly class TurnLoop
                 return;
             }
             $returned = $this->journal->steps($turn)->returnedAnswers($replySeq);
-            $finish = $mode->finish(new TurnEnd($turn, $inputs, $reply, $returned));
+            $foreign = Cyrillic::in($reply->text());
+            $finish = $foreign !== null ? TurnFinish::retry(Cyrillic::rebuke($foreign)) : $mode->finish(new TurnEnd($turn, $inputs, $reply, $returned));
 
             if ($finish->retry !== null && $returned >= self::MAX_RETURNED_ANSWERS) {
                 $finish = $finish->withoutRetry();

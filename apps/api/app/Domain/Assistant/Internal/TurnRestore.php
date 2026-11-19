@@ -97,11 +97,11 @@ final readonly class TurnRestore
      */
     public function callUnder(AssistantTurn $turn, string $callKey, string $toolName): ?ToolCall
     {
-        $steps = CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where('turn_id', $turn->id)
-            ->whereIn('kind', [TurnStepKind::GateDecision->value, TurnStepKind::ModelReply->value])->orderBy('seq')->get()->all());
-        $decision = array_values(array_filter($steps, fn (TurnStepRecord $step) => $step->kind === TurnStepKind::GateDecision && $step->tool_name === $toolName
+        $steps = fn (TurnStepKind $kind) => CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where('turn_id', $turn->id)
+            ->where('kind', $kind->value)->orderBy('seq')->get()->all());
+        $decision = array_values(array_filter($steps(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name === $toolName
             && TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index) === $callKey))[0] ?? null;
-        $reply = $decision === null ? null : array_values(array_filter($steps, fn (TurnStepRecord $step) => $step->kind === TurnStepKind::ModelReply && $step->seq === $decision->reply_seq))[0] ?? null;
+        $reply = $decision === null ? null : array_values(array_filter($steps(TurnStepKind::ModelReply), fn (TurnStepRecord $step) => $step->seq === $decision->reply_seq))[0] ?? null;
 
         if ($decision === null || $reply === null) {
             return null;

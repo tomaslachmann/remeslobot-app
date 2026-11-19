@@ -100,7 +100,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     private const array NOTICE_RESUMED = ['Zákazníkovi jsem rovnou odpověděla.', 'Zákazníkovi jsem rovnou odpověděl.'];
 
     /** Věta karty s odpovědí, která čeká na souhlas: ženský, mužský tvar. */
-    public const array CARD = ['Zákazníkovi bych odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych odpověděl takhle. Můžu to poslat?'];
+    private const array CARD = ['Zákazníkovi bych odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych odpověděl takhle. Můžu to poslat?'];
 
     public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
 
@@ -147,7 +147,19 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         }
         $draft = $this->draft($call, $run, sends: false);
 
-        return is_array($draft) ? $this->card($run, $draft) : $draft;
+        return is_array($draft) ? $this->card($run->turn, $draft) : $draft;
+    }
+
+    /**
+     * Tatáž karta pro odpověď z volání `$call`, která prošla a zařadila se, ale převzetí ji zastavilo, protože řemeslník
+     * mezitím zapnul „mluvím jen já“ (#1175). Nese text `$text`, který zákazník měl dostat, a tvrzení volání: schválení je
+     * ověří znovu (#630) a zapíše nabídnuté časy (#714).
+     */
+    public function cardFor(AssistantTurn $turn, ToolCall $call, string $text): Deferral
+    {
+        $draft = $call->input['text'] ?? null;
+
+        return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => ReplyClaims::claims($call)]);
     }
 
     public function modes(): array
@@ -225,10 +237,8 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $draft
      */
-    private function card(ToolRun $run, array $draft): Deferral
+    private function card(AssistantTurn $turn, array $draft): Deferral
     {
-        $turn = $run->turn;
-
         return new Deferral(
             app(TurnSubjects::class)->proposalSubjectOf($turn),
             $this->persona($turn)->gender->pick(...self::CARD),

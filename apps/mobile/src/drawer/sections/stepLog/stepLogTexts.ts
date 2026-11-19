@@ -105,6 +105,7 @@ export const stepLogTexts = {
     initiated_limit: anyone('by překročila denní strop zpráv'),
     initiation_closed: yours('jsi jí psaní zákazníkům sama od sebe vypnula', 'jsi jí psaní zákazníkům sama od sebe vypnul'),
     room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
+    silent_mode: yours('jsi zákazníkovi zapnula „mluvím jen já“', 'jsi zákazníkovi zapnul „mluvím jen já“'),
   } as Readonly<Record<string, ByGender<string>>>,
   /** Vrácení, které server odmítl (`code`); jiný kód řekne větou ze serveru. */
   undoRefused: {

@@ -11,6 +11,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
@@ -84,6 +85,31 @@ final readonly class TurnRestore
         $succeeded = array_map(fn (ToolResult $result) => $result->toolCallId, array_filter($blocks, fn ($block) => $block instanceof ToolResult && ! $block->isError));
 
         return array_values(array_filter($blocks, fn ($block) => $block instanceof ToolCall && $block->name === $toolName && in_array($block->id, $succeeded, true)));
+    }
+
+    /**
+     * Volání nástroje `$toolName` pod klíčem idempotence `$callKey` ({@see TurnKey::call()}), jak ho model poslal, i vynucené
+     * ({@see TurnAnswer::calls()}): z rozhodnutí brány o volání a z uložené odpovědi modelu, ve které přišlo. `null`, když tah
+     * pod klíčem takové volání nemá (klíč odvozený z klíče volání, třeba šablona k odpovědi na kartě). Čte ho dispečer
+     * u odpovědi, kterou zastavil režim „mluvím jen já“ (#1175): karta nese tvrzení volání.
+     *
+     * @throws InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion když záznam odpovědi nejde obnovit
+     */
+    public function callUnder(AssistantTurn $turn, string $callKey, string $toolName): ?ToolCall
+    {
+        $steps = CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where('turn_id', $turn->id)
+            ->whereIn('kind', [TurnStepKind::GateDecision->value, TurnStepKind::ModelReply->value])->orderBy('seq')->get()->all());
+        $decision = array_values(array_filter($steps, fn (TurnStepRecord $step) => $step->kind === TurnStepKind::GateDecision && $step->tool_name === $toolName
+            && TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index) === $callKey))[0] ?? null;
+        $reply = $decision === null ? null : array_values(array_filter($steps, fn (TurnStepRecord $step) => $step->kind === TurnStepKind::ModelReply && $step->seq === $decision->reply_seq))[0] ?? null;
+
+        if ($decision === null || $reply === null) {
+            return null;
+        }
+        [$prompt, $answer] = $this->restore($turn, (string) $reply->model_call_id);
+        $call = TurnAnswer::calls($prompt, $answer, (int) $reply->seq)[(int) $decision->tool_index] ?? null;
+
+        return $call?->name === $toolName ? $call : null;
     }
 
     /**

@@ -16,4 +16,10 @@ interface RelayedAnswerType extends ProposalType
      * v rozhovoru řemeslníka.
      */
     public function relayedQuestion(Proposal $proposal): ?string;
+
+    /**
+     * Totéž znění pro člověka a pro kontrolu odpovědi, bez pokynů pro Báru (#1235); `null` = znění nemá. Oznámení
+     * řemeslníkovi a podklad kontroly ho berou místo {@see self::relayedQuestion()}.
+     */
+    public function plainQuestion(Proposal $proposal): ?string;
 }

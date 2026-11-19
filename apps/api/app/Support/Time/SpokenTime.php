@@ -64,6 +64,17 @@ final class SpokenTime
         return self::onDay($timezone->localDate($during->start)).' od '.$during->start->setTimezone($timezone->name)->format('G:i').' do '.$during->end->setTimezone($timezone->name)->format('G:i');
     }
 
+    /**
+     * Okno tak, jak je napsané v časech s posunem pásma („čtvrtek 12. 11. od 9:00 do 10:00“): pro text, který zná jen
+     * časy z obsahu karty a pásmo firmy nemá po ruce. Přes půlnoc říká i den konce.
+     */
+    public static function written(CarbonImmutable $start, CarbonImmutable $end): string
+    {
+        $endDay = $start->format('Y-m-d') === $end->format('Y-m-d') ? '' : self::localDay($end).' ';
+
+        return self::localDay($start).' od '.$start->format('G:i').' do '.$endDay.$end->format('G:i');
+    }
+
     /** Den do věty s předložkou („v pátek 13. listopadu“); měsíc slovem, aby věta mohla pokračovat i skončit. */
     public static function onDay(LocalDate $date): string
     {
@@ -86,6 +97,12 @@ final class SpokenTime
         $local = $at->setTimezone($timezone->name);
 
         return (in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v').' '.$local->format('G:i');
+    }
+
+    /** Den, jak ho okamžik nese (podle jeho posunu, ne podle pásma firmy). */
+    private static function localDay(CarbonImmutable $at): string
+    {
+        return self::day(LocalDate::fromString($at->format('Y-m-d')));
     }
 
     private static function formatted(DateTimeImmutable $at, Timezone $timezone, string $pattern): string

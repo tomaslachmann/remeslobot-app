@@ -189,7 +189,7 @@ final readonly class TurnQuestion
      * k #626), se stejným kritériem jako {@see askedIn()}: poznámka zákazníka předání nenahrazuje, takže
      * sem její věta nepatří. Všechno v podobě, jakou smí tah znát ({@see PendingQuestions::view()}), bez
      * příznaku `replaceable` a bez možností: ty by v kontrole mohly podepřít cenu nebo termín. K té, kterou tah sám položil a text nemá,
-     * znění, na co se tah ptal, jak ho říká modul obsahu ({@see QuestionContent::relayedQuestion()}, #1179), aby kontrola
+     * znění, na co se tah ptal, jak ho říká modul obsahu ({@see QuestionContent::plainQuestion()}, #1179, #1235: bez pokynu pro Báru), aby kontrola
      * poznala, k jaké věci otázka je; nic dalšího nedokládá. Krok nese jen druh odkazu, proto
      * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
      * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
@@ -224,7 +224,7 @@ final readonly class TurnQuestion
     private function asking(array $question, array $payloads): array
     {
         $payload = isset($question['text']) || ! is_string($question['id'] ?? null) ? null : ($payloads[$question['id']] ?? null);
-        $asked = $payload === null ? null : $this->contents->tryOf($payload)?->relayedQuestion($payload);
+        $asked = $payload === null ? null : $this->contents->tryOf($payload)?->plainQuestion($payload);
 
         return $asked === null ? [] : ['question' => $asked];
     }

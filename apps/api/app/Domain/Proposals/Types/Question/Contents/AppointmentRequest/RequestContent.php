@@ -109,6 +109,12 @@ final readonly class RequestContent extends QuestionContentModule
         return ($answer['option'] ?? null) === self::DECLINE;
     }
 
+    /** Pro řemeslníka a kontrolu: věc bez názvů možností; ty řemeslník vidí na tlačítkách (#1235). */
+    public function plainQuestion(array $payload): string
+    {
+        return 'Zákazník si podržel termín a čeká na tvoje potvrzení. Potvrdíš ho, mám mu navrhnout jiný čas, nebo ho odmítneš?';
+    }
+
     /**
      * Pro navazující tah: na co se Bára ptala a co znamená možnost, kterou řemeslník ťukl. Aplikace větu skládá
      * sama; zprávou v rozhovoru řemeslníka odpověď není, ani když příkaz selže (review #1081, S2).

@@ -28,7 +28,7 @@ final readonly class QuestionPush implements PushCategory
     {
         $type = $this->types->get($open->proposal->type);
         $text = ($type instanceof SpokenAnswerType ? $type->spokenQuestion($open->proposal) : null)
-            ?? ($type instanceof RelayedAnswerType ? $type->relayedQuestion($open->proposal) : null);
+            ?? ($type instanceof RelayedAnswerType ? $type->plainQuestion($open->proposal) : null);
 
         return $text !== null && $text !== '' ? $text : 'Čeká na tebe otázka.';
     }

@@ -65,7 +65,7 @@ const design: LoggedStep[] = [
 ];
 
 const statuses: components['schemas']['OutboundStatus'][] = ['queued', 'dispatching', 'sent', 'delivered', 'read', 'failed', 'unknown', 'undone', 'withdrawn'];
-const withdrawalReasons = ['customer_wrote', 'expired', 'past_valid_until', 'appointment_not_agreed', 'initiated_limit', 'initiation_closed', 'room_unassigned', null];
+const withdrawalReasons = ['customer_wrote', 'expired', 'past_valid_until', 'appointment_not_agreed', 'initiated_limit', 'initiation_closed', 'room_unassigned', 'silent_mode', null];
 const failures: components['schemas']['Outcome'][] = ['rejected', 'rejected_hard_limit', 'rejected_signature', 'conflict'];
 const settlements: (components['schemas']['SettlementOutcome'] | null)[] = [null, 'approved', 'declined', 'answered', 'withdrawn', 'failed'];
 

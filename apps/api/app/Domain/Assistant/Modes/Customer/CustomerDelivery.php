@@ -167,9 +167,10 @@ final readonly class CustomerDelivery
     /**
      * Šablona `$template` jako odpověď tahu na vstup `$replyTo` pod klíčem `$key`, s původem z modulu šablony. Když pod klíčem zpráva už je
      * (tah spadl po zařazení), vrátí se bez porovnání textu: text šablony skládá persona a zastupovaný člen
-     * (#1061) a mezi pádem a novým pokusem se smí změnit, třeba když model doplní tvary jména.
+     * (#1061) a mezi pádem a novým pokusem se smí změnit, třeba když model doplní tvary jména. Jde mimo bránu se stropem
+     * verdiktu nastaveným výslovně. Stejnou cestou jde i šablona předání k odpovědi, kterou zastavil režim „mluvím jen já“ (#1175).
      */
-    private function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo): Result
+    public function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo): Result
     {
         if (CompanyContext::run($turn->companyId, fn (): bool => $this->outbox->hasMessage([$key]))) {
             return new Result(Outcome::Ok, null, replayed: true);

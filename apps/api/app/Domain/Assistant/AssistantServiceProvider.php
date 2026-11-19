@@ -50,6 +50,7 @@ use App\Domain\Assistant\Gate\GateSteps;
 use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistStep;
 use App\Domain\Assistant\Gate\RiskClass\RiskClassStep;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
+use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
 use App\Domain\Assistant\Gate\Source\SourceStep;
 use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
@@ -246,6 +247,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
         $this->app->tag([AppointmentItems::class, ProposalItems::class], self::OPEN_ITEMS);

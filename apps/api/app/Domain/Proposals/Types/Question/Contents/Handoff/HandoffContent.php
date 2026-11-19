@@ -17,7 +17,8 @@ use App\Support\Registry\Named;
  * - `reason`: kód důvodu (modul zálohy tahu, třeba `retries_exhausted`);
  * - `after_input_id`, `last_input_id`: rozsah vstupů subjektu, kdo co chtěl;
  * - `pending_tools`: volání nástrojů bez výsledku, co se mělo stát;
- * - `customer_notified`: dostane zákazník šablonu předání;
+ * - `customer_notified`: dostane zákazník šablonu předání, nebo ji má z dřívějška a pořád čeká, takže mu ji tah
+ *   podruhé neposlal (#1182);
  * - `topic_kind`, `requested_discount_bp`, `quote_id`: nepovinné, když to Bára předala sama tvrzením
  *   `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta).
  *   Téma je i téma rozhodnutí karty ({@see DecisionTopic}, #1181); záloha tahu ho nemá.

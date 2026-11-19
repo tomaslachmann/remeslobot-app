@@ -7,13 +7,12 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Co zákazník v místnosti od nás už má (#1182): podle stavu a původu odchozích zpráv, ne podle jejich textu
- * (ADR 0041). Počítají se jen zprávy, které mu zůstaly: odešly, nebo na odeslání čekají; vrácené, stažené
- * a nedoručené ({@see OutboundStatus::dropped()}) ne. Místnost bere i se sloučenými ({@see RoomRedirect::merged()}).
- * Čte ve firmě z `CompanyContext::run()` volajícího.
+ * (ADR 0041). Počítají se jen zprávy, které mu zůstaly ({@see RoomMessage::kept()}): odešly, nebo na odeslání čekají;
+ * vrácené, stažené a nedoručené ({@see OutboundStatus::dropped()}) ne. Místnost bere i se sloučenými
+ * ({@see RoomRedirect::merged()}). Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class RoomResponses
 {
@@ -30,7 +29,8 @@ final readonly class RoomResponses
         $inputs = RoomMessage::query()->select('id')->whereIn('room_id', $rooms)->where('direction', MessageDirection::Inbound)
             ->whereRaw('(created_at, id) >= (select created_at, id from room_messages where id = ?)', [$inputId]);
 
-        return $this->kept($rooms)->whereNotIn('initiated_by', $this->origins->limited())->whereIn('reply_to_id', $inputs)->exists();
+        return RoomMessage::kept()->whereIn('room_id', $rooms)->whereNotIn('initiated_by', $this->origins->limited())
+            ->whereIn('reply_to_id', $inputs)->exists();
     }
 
     /**
@@ -43,20 +43,8 @@ final readonly class RoomResponses
         $rooms = RoomRedirect::merged($roomId);
         $last = RoomMessage::keptTemplate($template)->whereIn('room_id', $rooms)->orderByDesc('created_at')->orderByDesc('id')->value('id');
 
-        return is_string($last) && $this->kept($rooms)->whereIn('initiated_by', $this->origins->answering())
+        return is_string($last) && RoomMessage::kept()->whereIn('room_id', $rooms)->whereIn('initiated_by', $this->origins->answering())
             ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$last])
             ->doesntExist();
-    }
-
-    /**
-     * Odchozí zprávy místností `$rooms`, které zákazníkovi zůstaly.
-     *
-     * @param  list<string>  $rooms
-     * @return Builder<RoomMessage>
-     */
-    private function kept(array $rooms): Builder
-    {
-        return RoomMessage::query()->whereIn('room_id', $rooms)->where('direction', MessageDirection::Outbound)
-            ->whereNotIn('status', OutboundStatus::dropped());
     }
 }

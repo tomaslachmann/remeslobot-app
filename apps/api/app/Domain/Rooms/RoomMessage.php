@@ -140,16 +140,24 @@ final class RoomMessage extends Model
     }
 
     /**
-     * Odchozí zprávy se šablonou zprávy `$template`, které zákazníkovi zůstaly: odešly, nebo na odeslání čekají.
-     * Vrácené, stažené a nedoručené ({@see OutboundStatus::dropped()}) ne, ty zákazník nemá. Čte ve firmě
-     * z kontextu volajícího.
+     * Odchozí zprávy, které zákazníkovi zůstaly: odešly, nebo na odeslání čekají. Vrácené, stažené a nedoručené
+     * ({@see OutboundStatus::dropped()}) ne, ty zákazník nemá. Čte ve firmě z kontextu volajícího.
+     *
+     * @return Builder<self>
+     */
+    public static function kept(): Builder
+    {
+        return self::query()->where('direction', MessageDirection::Outbound)->whereNotIn('status', OutboundStatus::dropped());
+    }
+
+    /**
+     * Odchozí zprávy se šablonou zprávy `$template`, které zákazníkovi zůstaly ({@see self::kept()}).
      *
      * @return Builder<self>
      */
     public static function keptTemplate(string $template): Builder
     {
-        return self::query()->where('direction', MessageDirection::Outbound)->where('template', $template)
-            ->whereNotIn('status', OutboundStatus::dropped());
+        return self::kept()->where('template', $template);
     }
 
     /**

@@ -4,14 +4,11 @@ namespace App\Domain\Appointments\Confirmations;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rooms\RoomRedirect;
 use App\Support\Json\JsonObjects;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
@@ -108,7 +105,7 @@ final readonly class UnheardConfirmations
      */
     private function awaitsCard(string $roomId, string $appointmentId): bool
     {
-        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', RoomRedirect::merged($roomId))->whereIn('status', ProposalStatus::open())
+        return RoomSubject::openIn($roomId)
             ->whereJsonContains('payload->command->input->reply->claims', [['kind' => AppointmentClaim::NAME, 'appointment_id' => $appointmentId]])
             ->exists();
     }
@@ -120,9 +117,8 @@ final readonly class UnheardConfirmations
      */
     private function after(RoomMessage $confirmation): Builder
     {
-        return RoomMessage::query()->where('room_id', $confirmation->room_id)->where('direction', MessageDirection::Outbound)
+        return RoomMessage::kept()->where('room_id', $confirmation->room_id)
             ->whereKeyNot($confirmation->id)
-            ->whereNotIn('status', OutboundStatus::dropped())
             ->whereRaw('created_at >= (select created_at from room_messages where id = ?)', [$confirmation->id]);
     }
 }

@@ -9,6 +9,8 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -23,8 +25,10 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
@@ -47,9 +51,14 @@ beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     GrantedAreas::install(false);
+    // Konzumenti událostí začínají „od teď“ (`StartFrom::Now`): kurzor musí stát před kartami testu.
+    app(EventConsumers::class)->run();
 });
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 const WAITING_ONCE_PHONE = '+420777123456';
 
@@ -87,8 +96,6 @@ function waitingOnceHandoff(string $callId = 'call_reply'): Reply
  */
 function waitingOnceCardTurn(Company $company, Reply $answer, ?Closure $meanwhile = null): string
 {
-    // Konzumenti událostí začínají „od teď“ (`StartFrom::Now`): kurzor musí stát před odpovědí na kartu.
-    app(EventConsumers::class)->run();
     $room = FollowUpTurns::room($company);
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => CardAnswers::QUESTION, 'options' => [CardAnswers::OPTION, CardAnswers::PRICE], 'topic_kind' => 'other'], id: 'call_ask'),
@@ -221,18 +228,24 @@ it('tah bez odpovědi po čekajícím předání: řemeslník dostane předání
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done']);
 });
 
-it('po odpovědi zákazníkovi předání odejde znovu', function () {
+it('po odpovědi zákazníkovi předání odejde znovu, k nové zprávě; bez další odpovědi už ne', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     FakeModel::swap([waitingOnceHandoff()]);
     Turns::run($company, $room);
     RecordingOutbound::write($company, $room);
-    Rooms::sms($company, WAITING_ONCE_PHONE, 'A ta sleva platí i na baterii?');
+    $again = Rooms::sms($company, WAITING_ONCE_PHONE, 'A ta sleva platí i na baterii?');
     FakeModel::swap([waitingOnceHandoff('call_again')]);
+    Turns::run($company, $room);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak co?');
+    FakeModel::swap([waitingOnceHandoff('call_third')]);
 
     Turns::run($company, $room);
 
-    expect(array_column(waitingOnceOutbound($company, $room), 'initiated_by'))->toBe(['handoff', 'reply', 'handoff']);
+    $second = CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('template', HandoffTemplate::NAME)
+        ->orderByDesc('created_at')->orderByDesc('id')->value('reply_to_id'));
+    expect(array_column(waitingOnceOutbound($company, $room), 'initiated_by'))->toBe(['handoff', 'reply', 'handoff'])
+        ->and($second)->toBe($again->messageId);
 });
 
 it('vrácené nebo nedoručené předání zákazník nemá: další předání odejde', function (string $status) {
@@ -251,3 +264,89 @@ it('vrácené nebo nedoručené předání zákazník nemá: další předání 
         ['template' => HandoffTemplate::NAME, 'initiated_by' => 'handoff', 'status' => 'queued'],
     ]);
 })->with(['vrácené' => 'undone', 'nedoručené' => 'failed']);
+
+it('řemeslník věc vyřídil mimo zprávy a karta předání už nečeká: na novou věc zákazník šablonu předání dostane znovu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([waitingOnceHandoff()]);
+    Turns::run($company, $room);
+    DB::connection(Connections::OWNER)->table('proposals')->where('type', 'question')->update(['status' => 'withdrawn']);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'A dáte slevu i na baterii?');
+    FakeModel::swap([waitingOnceHandoff('call_again')]);
+
+    Turns::run($company, $room);
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME, HandoffTemplate::NAME])
+        ->and(Turns::handoffs($company))->toHaveCount(2);
+});
+
+it('mezi předáními jen „ověřím a ozvu se“: ta odpovědí není, druhá šablona předání neodejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([waitingOnceHandoff()]);
+    Turns::run($company, $room);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'A kolik by stál vinyl na 12 m²?');
+    FakeModel::swap([waitingOncePriceCall(PriceList::confirmedItem($company), 12, 'call_price'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak jak to vypadá s tou slevou?');
+    FakeModel::swap([waitingOnceHandoff('call_again')]);
+
+    Turns::run($company, $room);
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME, ReplyPendingTemplate::NAME]);
+});
+
+it('„mluvím jen já“: zamítnutá druhá karta „ozve se vám sám“ nepošle a řemeslníkovi nehlásí, že zprávu poslat nešlo', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($company);
+    Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'A kdy byste mohli přijet?');
+    FakeModel::swap([ReplyTurns::call('Kde přesně baterie kape?', [], 'call_second'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+
+    Proposals::answer($company, Proposals::tradesman($company), FollowUpTurns::cards($company)[1]->id, ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->count()))->toBe(0);
+});
+
+it('„mluvím jen já“ zastaví odpověď ve frontě, předání už čeká: karta vznikne, druhá šablona předání neodejde', function () {
+    Outbound::at('2026-11-03 10:00');
+    $company = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([waitingOnceHandoff()]);
+    Turns::run($company, $room);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'A kdy byste mohli přijet?');
+    FakeModel::swap([ReplyTurns::call('Pošlete mi prosím fotku baterie.', [], 'call_second'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+
+    Outbound::silent($company, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room)));
+    Outbound::dispatch('2026-11-03 10:02');
+    Turns::drainEvents();
+
+    $outbound = waitingOnceOutbound($company, $room);
+    expect(array_column($outbound, 'template'))->toBe([HandoffTemplate::NAME, null])
+        ->and($outbound[1]['status'])->toBe('withdrawn')
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(1);
+});
+
+it('karta předání čeká v místnosti sloučené s místností zákazníka: druhá šablona předání neodejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana', WAITING_ONCE_PHONE);
+    $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'Dáte mi slevu?', conversationKey: 'hidden'));
+    FakeModel::swap([Reply::withText('Předám.')]);
+    Turns::run($company, (string) $hidden->roomId);
+    $room = (string) CompanyActions::run($company, new AssignRoom((string) $hidden->roomId, $person))->data['room_id'];
+    // Šablonu předání zákazník má (k přesunuté zprávě), karta k ní čeká ve zdrojové místnosti.
+    expect(Outbound::send($company, $room, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Handoff, (string) $hidden->messageId)->ok())->toBeTrue();
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak co ta sleva?');
+    FakeModel::swap([waitingOnceHandoff('call_again')]);
+
+    Turns::run($company, $room);
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME])
+        ->and(Turns::handoffs($company))->toHaveCount(2);
+});

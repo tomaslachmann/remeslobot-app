@@ -160,7 +160,7 @@ it('šablonu z volání odchozí zprávy odmítnou: tah skončí zálohou před�
         ->and($turn->state)->toBe('done');
 });
 
-it('otázka téhož tématu mezitím přestane čekat: tah skončí zálohou a řemeslník dostane nové předání, zákazník druhou šablonu ne (#1182)', function () {
+it('otázka téhož tématu mezitím přestane čekat: šablona z volání nejde, tah skončí zálohou a řemeslník dostane nové předání', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [templateHandoff()])]);
@@ -179,7 +179,8 @@ it('otázka téhož tématu mezitím přestane čekat: tah skončí zálohou a �
     Turns::run($company, $room);
     [$first, $second] = Turns::all($company);
 
-    expect(templateSent($company))->toBe([['template' => HandoffTemplate::NAME, 'key' => templateKey($first)]])
+    // Karta předání už nečeká, řemeslník věc zavřel: zákazník šablonu předání dostane znovu (#1182).
+    expect(templateSent($company))->toBe([['template' => HandoffTemplate::NAME, 'key' => templateKey($first)], ['template' => HandoffTemplate::NAME, 'key' => TurnKey::final($second->id)]])
         ->and(array_column(Turns::handoffs($company), 'key'))->toBe([TurnKey::handoff($first->id), TurnKey::handoff($second->id)])
         ->and(Turns::handoffs($company)[1]['payload'])->not->toHaveKey('topic_kind')
         ->and($second->state)->toBe('done');

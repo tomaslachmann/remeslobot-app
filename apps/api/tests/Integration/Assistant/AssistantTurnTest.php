@@ -62,12 +62,14 @@ it('první zpráva parťáka v kanálu říká jménem persony, že píše AI as
     $room = Rooms::room($a, (string) $sms->roomId);
     FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), ReplyTurns::forcedFails(), Reply::withText('Přijedu zítra.'), ReplyTurns::forcedFails(), Reply::withText('Díky.'), ReplyTurns::forcedFails()]);
 
-    // Předání odejde podruhé až po odpovědi zákazníkovi (#1182), tu mezi tahy zapíše odchozí zpráva parťáka.
+    // Předání odejde podruhé až po odpovědi zákazníkovi (#1182). Tu mezi tahy zapíše odpověď parťáka, která čeká ve frontě:
+    // zákazníkovi nedošla, takže o oznámení AI dál rozhoduje jen šablona předání.
+    $answered = fn () => DB::connection(Connections::OWNER)->table('room_messages')->where('id', RecordingOutbound::write($a, $room->id))->update(['status' => 'queued']);
     Turns::run($a, $room->id);
-    RecordingOutbound::write($a, $room->id);
+    $answered();
     Rooms::sms($a, CUSTOMER_PHONE, 'A kdy můžete přijet?');
     Turns::run($a, $room->id);
-    RecordingOutbound::write($a, $room->id);
+    $answered();
     Rooms::receive($a, new IncomingMessage('email', 'postmark', 'mail-1', 'Posílám fotku.', senderAddress: 'jana@example.cz', roomPersonId: $room->person_id));
     Turns::run($a, $room->id);
 

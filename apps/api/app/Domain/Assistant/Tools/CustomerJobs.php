@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use Illuminate\Support\Collection;
@@ -9,9 +10,8 @@ use Illuminate\Support\Collection;
 /**
  * Zakázky zákazníka tahu pro model (#345 G5, část 4c): jediný tvar zakázky (`id`, `title`,
  * `status`, `has_address`) pro čtecí nástroje subjektu `list_open_jobs` a `get_job_status`, aby
- * model viděl zakázku v obou stejně a `id` mohl poslat dalšímu nástroji. Kontext tahu (vrstva 5) zakázky nenese:
- * model je čte jen nástrojem (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“). Čte ve firmě
- * z `CompanyContext::run()` volajícího (RLS).
+ * model viděl zakázku v obou stejně a `id` mohl poslat dalšímu nástroji. Stejný tvar nese od #1197 i kontext
+ * tahu (vrstva 5) se zápisem poptávky ({@see OpenJobBriefs}). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
  * `has_address` říká jen, jestli zakázka má místo realizace (#866), aby se Bára na adresu neptala
  * podruhé; adresu samu tvar nenese.

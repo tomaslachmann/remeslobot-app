@@ -115,7 +115,7 @@ it('nová práce a odpověď přes reply_customer: poptávka vznikne a předán�
     FakeModel::swap([
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně', 'separate_job' => false], id: 'call_enquiry'),
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde se bude pracovat?', 'claims' => []], id: 'call_reply'),
-        Reply::withText('{"unsupported_claims":false,"found":[]}'),
+        Reply::withText('{"checked":[]}'),
     ]);
 
     Turns::run($a, $room);

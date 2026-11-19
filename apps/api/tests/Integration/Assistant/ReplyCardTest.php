@@ -226,7 +226,7 @@ it('kontrola u karty najde slib bez tvrzení: karta nevznikne, model má další
 
     Turns::run($company, $room);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith('Odpověď neodešla, tohle v ní nemá oporu: sleva 20 %.')
+    expect(ReplyTurns::results($model)[0][0])->toStartWith('Odpověď neodešla, tohle v ní nemá oporu: „sleva 20 %“: nemá oporu.')
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(replyCards($company))->toHaveCount(1)
         ->and(json_decode(replyCards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')

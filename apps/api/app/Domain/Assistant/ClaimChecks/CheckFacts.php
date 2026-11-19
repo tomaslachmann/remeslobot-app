@@ -5,11 +5,19 @@ namespace App\Domain\Assistant\ClaimChecks;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Subjects\HistoryEnvelope;
+use App\Domain\Assistant\Subjects\TurnClock;
+use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\CustomerTurnWindow;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -18,11 +26,14 @@ use App\Support\Tenancy\CompanyContext;
  * (#745, s fakty, které k události říká její nástroj, {@see ReachDetails}, #1179) a podklady ze zdroje tahu, třeba slova řemeslníka v navazujícím tahu (#731). Není to druh
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
- * je řemeslník.
+ * je řemeslník. Co v tahu doložil sám nástroj ({@see CheckEvidence}, #1208), třeba pohled do kalendáře.
+ * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaid()}, #1208).
+ *
+ * @phpstan-import-type Envelope from HistoryEnvelope
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools) {}
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -30,12 +41,52 @@ final readonly class CheckFacts
     public function of(AssistantTurn $turn): array
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
-        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$this->details($event)]], $this->journal->steps($turn)->reachedTradesman());
+        $steps = $this->journal->steps($turn);
+        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$this->details($event)]], $steps->reachedTradesman());
         $source = CompanyContext::run($turn->companyId, fn (): array => $this->sources->of($turn)->checkFacts($turn));
+        $evidence = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof CheckEvidence && $steps->succeeded($tool->name()));
 
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
 
-        return [...$questions, ...$reached, ...$source, ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => $speaksFor]])];
+        return [...$questions, ...$reached, ...$source, ...array_values(array_map(fn (CheckEvidence $tool) => $tool->checkEvidence(), $evidence)), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => $speaksFor]])];
+    }
+
+    /**
+     * Co v rozhovoru napsal zákazník (#1208): jeho zprávy z okna, které tah viděl (historie a vstupy až po
+     * poslední vstup tahu, ne co dorazilo za běhu), od nejstarší. Ve stejném obalu jako historie tahu
+     * ({@see HistoryEnvelope}), i s příznakem karantény: zpráva podezřelá z injekce nic nedokládá. Kód text nečte,
+     * jen ho předá. Místnost, která zmizela, zprávy nemá.
+     *
+     * @return list<Envelope>
+     */
+    public function customerSaid(AssistantTurn $turn): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn): array {
+            $room = RoomRedirect::find($turn->subjectId);
+            $customer = array_filter($room === null ? [] : $this->seen($room->id, $turn->lastInputId), fn (RoomMessage $message) => $message->author_kind === AuthorKind::Customer);
+            $timezone = TurnClock::timezone();
+
+            return array_values(array_map(fn (RoomMessage $message) => HistoryEnvelope::of($message, $timezone), $customer));
+        });
+    }
+
+    /**
+     * Zprávy místnosti končící posledním vstupem tahu včetně, nejvýš historie a dávka vstupů zákaznického tahu
+     * ({@see CustomerTurnWindow}); tah bez vstupu ze zpráv (tah z podnětů, #1093) do konce místnosti.
+     * Okno tahu to není přesně: tah počítá historii před prvním vstupem a vstupy filtruje podle kanálu, takže u tahu
+     * s jedním vstupem tu může být až o dávku starších zpráv víc. Navíc tu jsou jen slova zákazníka, která nic
+     * nedokládají (instrukce kontroly), proto se přesná logika tahu neopakuje (review #1225, kolo 2).
+     *
+     * @return list<RoomMessage>
+     */
+    private function seen(string $roomId, ?string $lastInputId): array
+    {
+        $window = CustomerTurnWindow::HISTORY + CustomerTurnWindow::INPUTS;
+        $last = $lastInputId === null ? null : RoomMessage::query()->where('room_id', $roomId)->find($lastInputId);
+
+        return $last === null
+            ? $this->timeline->before($roomId, null, $window)
+            : [...$this->timeline->before($roomId, $last->id, $window - 1), $last];
     }
 
     /**

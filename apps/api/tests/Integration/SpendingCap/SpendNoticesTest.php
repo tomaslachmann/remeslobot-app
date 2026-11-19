@@ -61,6 +61,13 @@ const SPEND_NOTICES = [
     ],
 ];
 
+/** Věty parťáka v mužském rodě a tykání (liší se jen věta při 80 %). */
+const SPEND_NOTICES_MALE_PARTNER = [
+    'Z mého měsíčního objemu je tenhle měsíc pryč už 33 %, tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.',
+    'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat ti je. Abych ušetřil, dívám se teď na novinky jednou za půl hodiny.',
+    'Z mého měsíčního objemu je tenhle měsíc pryč už 100 %, takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám ti je; začátkem dalšího měsíce zase pojedu naplno.',
+];
+
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague'));
     $this->company = Companies::create('Hájek podlahy');
@@ -178,7 +185,7 @@ it('věty oznámení podle oslovení řemeslníka', function (TradesmanAddress $
     spendNoticeSteps($this->company);
 
     // Věta o myšlení je v rodě parťáka: „ušetřila“ / „ušetřil“.
-    $expected = array_map(fn (string $text) => $gender === AssistantGender::Male ? str_replace('ušetřila', 'ušetřil', $text) : $text, array_column(SPEND_NOTICES, $address->value));
+    $expected = $gender === AssistantGender::Male ? SPEND_NOTICES_MALE_PARTNER : array_column(SPEND_NOTICES, $address->value);
 
     expect(spendNoticeTexts($this->company, $this->owner->id))->toBe($expected);
 })->with([

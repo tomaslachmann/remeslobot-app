@@ -9,16 +9,18 @@ final class SilenceCommand extends Command
 {
     protected $signature = 'assistant:silence {--days=30 : Za kolik posledních dní firmy se tahy počítají}';
 
-    protected $description = 'Podíl myslících tahů, které skončily mlčením (stay_silent), po druhu podnětu. Jen čte.';
+    protected $description = 'Podíl myslících tahů, které skončily mlčením (stay_silent), po druhu podnětu. Jen čte. Tah s víc druhy podnětů se počítá u každého z nich, takže součet tahů může být vyšší než počet tahů. Okno dnů je v časové zóně aplikace.';
 
     public function handle(): int
     {
         $since = now()->subDays(max(1, (int) $this->option('days')))->toDateString();
 
         $this->table(
-            ['Druh podnětu', 'Tahy', 'Mlčení', 'Podíl'],
-            array_map(fn (array $row) => [$row['cue_kind'], $row['turns'], $row['silent'], sprintf('%.1f %%', $row['share'] * 100)], SilenceByCueKind::since($since)),
+            ['Druh podnětu', 'Tahy', 'Mlčení', 'Bez rozhodnutí', 'Podíl mlčení'],
+            array_map(fn (array $row) => [$row['cue_kind'], $row['turns'], $row['silent'], $row['no_decision'], sprintf('%.1f %%', $row['share'] * 100)], SilenceByCueKind::since($since)),
         );
+
+        $this->line('Tah s víc druhy podnětů se počítá u každého z nich; okno je v zóně aplikace.');
 
         return self::SUCCESS;
     }

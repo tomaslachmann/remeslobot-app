@@ -12,8 +12,8 @@ export interface CheckOutput {
   output: string;
 }
 
-// Pint píše průběh jako řádky samých teček; prázdné a tečkové řádky nic neříkají.
-const PROGRESS_LINE = /^[\s.]*$/;
+// Pint píše průběh jako řádky teček a značek ⨯; ty a prázdné řádky nic neříkají.
+const PROGRESS_LINE = /^[\s.⨯]*$/;
 
 function checkSection({ name, output }: CheckOutput): string {
   const lines = output.split('\n').filter((line) => !PROGRESS_LINE.test(line));

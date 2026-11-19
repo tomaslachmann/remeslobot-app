@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Responses;
+
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Co zákazník v místnosti od nás už má (#1182): podle stavu a původu odchozích zpráv, ne podle jejich textu
+ * (ADR 0041). Počítají se jen zprávy, které mu zůstaly: odešly, nebo na odeslání čekají; vrácené, stažené
+ * a nedoručené ({@see OutboundStatus::dropped()}) ne. Místnost bere i se sloučenými ({@see RoomRedirect::merged()}).
+ * Čte ve firmě z `CompanyContext::run()` volajícího.
+ */
+final readonly class RoomResponses
+{
+    public function __construct(private MessageOrigins $origins) {}
+
+    /**
+     * Dostal zákazník na svou zprávu `$inputId`, nebo na kteroukoli pozdější, už nějakou reakci: odpověď, šablonu tahu
+     * nebo zprávu řemeslníka? Zpráva, kterou parťák zahajuje sám (potvrzení termínu, připomínka), reakcí není, i když
+     * míří na jeho poslední zprávu: zahajované jsou právě původy, které drží strop ({@see MessageOrigins::limited()}, ADR 0041).
+     */
+    public function respondedTo(string $roomId, string $inputId): bool
+    {
+        $rooms = RoomRedirect::merged($roomId);
+        $inputs = RoomMessage::query()->select('id')->whereIn('room_id', $rooms)->where('direction', MessageDirection::Inbound)
+            ->whereRaw('(created_at, id) >= (select created_at, id from room_messages where id = ?)', [$inputId]);
+
+        return $this->kept($rooms)->whereNotIn('initiated_by', $this->origins->limited())->whereIn('reply_to_id', $inputs)->exists();
+    }
+
+    /**
+     * Čeká zákazník od poslední zprávy se šablonou `$template` pořád na odpověď? Má ji a po ní mu nepřišla zpráva,
+     * která zprávy zákazníka kryje ({@see MessageOrigins::answering()}: odpověď, i schválená z karty, nebo zpráva
+     * řemeslníka). Šablona předání ani „ověřím a ozvu se“ odpovědí nejsou (#529).
+     */
+    public function awaitsAnswerAfter(string $roomId, string $template): bool
+    {
+        $rooms = RoomRedirect::merged($roomId);
+        $last = RoomMessage::keptTemplate($template)->whereIn('room_id', $rooms)->orderByDesc('created_at')->orderByDesc('id')->value('id');
+
+        return is_string($last) && ! $this->kept($rooms)->whereIn('initiated_by', $this->origins->answering())
+            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$last])
+            ->exists();
+    }
+
+    /**
+     * Odchozí zprávy místností `$rooms`, které zákazníkovi zůstaly.
+     *
+     * @param  list<string>  $rooms
+     * @return Builder<RoomMessage>
+     */
+    private function kept(array $rooms): Builder
+    {
+        return RoomMessage::query()->whereIn('room_id', $rooms)->where('direction', MessageDirection::Outbound)
+            ->whereNotIn('status', OutboundStatus::dropped());
+    }
+}

@@ -184,7 +184,7 @@ it('tah bez odpovědi vedle čekajícího předání: jedna karta s tématem, ž
     expect(Turns::handoffs($company))->toHaveCount(2)
         ->and(Turns::handoffs($company)[1]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'customer_notified' => true])
         ->and(handoffClaimNotices($company))->toBe([])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('s povolením odejde cena s větou o slevě a sleva jde stejně řemeslníkovi', function () {
@@ -343,7 +343,7 @@ it('dvě předání i napodruhé a napotřetí: tah skončí obyčejným předá
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
-it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník dostane zprávu a zákazník šablonu', function (?int $discount) {
+it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník dostane zprávu, druhou šablonu předání zákazník nedostane (#1182)', function (?int $discount) {
     [$company, $room] = handoffClaimRoom();
     handoffClaimWaiting($company, $room, 'Tak jak to vypadá s tou slevou?');
     $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [handoffClaim('discount', $discount)])]);
@@ -353,7 +353,7 @@ it('zákazník se zeptá znovu na totéž: nová karta nevznikne, řemeslník do
     expect(Turns::handoffs($company))->toHaveCount(1)
         ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['requested_discount_bp' => 2000])
         ->and(handoffClaimNotices($company))->toBe([TurnQuestion::CUSTOMER_BACK])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(array_column(Turns::all($company), 'state'))->toBe(['done', 'done'])
         ->and($model->remaining())->toBe(0);
 })->with(['stejná částka' => 2000, 'bez částky' => null]);
@@ -367,7 +367,7 @@ it('čeká karta na 20 % a zákazník napíše 30 %: řemeslník dostane novou k
 
     expect(array_map(fn (array $handoff) => $handoff['payload']['requested_discount_bp'], Turns::handoffs($company)))->toBe([2000, 3000])
         ->and(handoffClaimNotices($company))->toBe([])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi', function () {

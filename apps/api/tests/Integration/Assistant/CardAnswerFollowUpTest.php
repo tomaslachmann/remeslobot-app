@@ -140,14 +140,14 @@ it('3: možnost se slevou jde řemeslníkovi ke schválení a sama neodejde; sch
     cardTapped($this, $card, CardAnswers::PRICE);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
-    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, ReplyTurns::PENDING_TEXT])
+    expect(FollowUpTurns::outbound($this->company, $room))->toBe($before)
         ->and(FollowUpTurns::cards($this->company))->toHaveCount(1)
         ->and(json_decode(FollowUpTurns::cards($this->company)[0]->payload, true)['command']['input']['reply']['text'])->toBe($text);
 
     Proposals::answer($this->company, $this->scene->workerId, FollowUpTurns::cards($this->company)[0]->id, ['decision' => 'approve']);
     Turns::drainEvents();
 
-    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, ReplyTurns::PENDING_TEXT, $text]);
+    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, $text]);
     Queue::assertPushed(RunFollowUpTurn::class, 1);
 });
 

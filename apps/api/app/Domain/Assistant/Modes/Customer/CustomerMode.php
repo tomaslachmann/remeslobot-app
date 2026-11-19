@@ -230,12 +230,12 @@ final readonly class CustomerMode implements TurnMode
     }
 
     /**
-     * Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. Vyřízený je i navazující
-     * tah, ve kterém Bára podle řemeslníka zákazníkovi nic nenapíše ({@see SkipCustomerReplyTool}, #827).
+     * Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. Vyřízený je i navazující tah, ve kterém Bára podle
+     * řemeslníka nic nenapíše ({@see SkipCustomerReplyTool}, #827), a tah s kartou, ke které zákazník šablonu nepotřeboval (#1182).
      */
     public function answered(AssistantTurn $turn): bool
     {
-        return $this->reply->replied($turn) || $this->skip->skipped($turn);
+        return $this->reply->replied($turn) || $this->skip->skipped($turn) || $this->delivery->spared($turn);
     }
 
     /**

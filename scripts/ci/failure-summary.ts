@@ -12,8 +12,11 @@ export interface CheckOutput {
   output: string;
 }
 
+// Pint píše průběh jako řádky samých teček; prázdné a tečkové řádky nic neříkají.
+const PROGRESS_LINE = /^[\s.]*$/;
+
 function checkSection({ name, output }: CheckOutput): string {
-  const lines = output.trimEnd().split('\n');
+  const lines = output.split('\n').filter((line) => !PROGRESS_LINE.test(line));
   const shown = lines.slice(0, MAX_CHECK_LINES).join('\n');
   const hidden = lines.length - MAX_CHECK_LINES;
   return [`### ${name}`, `\`\`\`text\n${shown}\n\`\`\``, ...(hidden > 0 ? [`… a dalších ${hidden} řádků v logu běhu.`] : [])].join('\n\n');

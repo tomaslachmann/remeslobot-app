@@ -24,6 +24,12 @@ test('kontrola, která shodila job, ukáže svůj výstup vedle testů', () => {
   assert.match(text, /Spadlé testy \(1\)/);
 });
 
+test('řádky s průběhem pintu se z výstupu kontroly vynechají', () => {
+  const text = failureSummary([], [{ name: 'pint', output: '\n  ......................\n  ...⨯.....\n  ⨯ app/Foo.php class_definition\n' }]);
+  assert.match(text, /⨯ app\/Foo\.php class_definition/);
+  assert.doesNotMatch(text, /\.\.\.\.\./);
+});
+
 test('dlouhý výstup kontroly se zkrátí a řekne kolik řádků vynechal', () => {
   const output = Array.from({ length: 100 }, (_, index) => `řádek ${index}`).join('\n');
   const text = failureSummary([], [{ name: 'phpstan', output }]);

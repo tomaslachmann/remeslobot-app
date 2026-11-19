@@ -186,7 +186,7 @@ jobs:
         run: |
           mkdir -p storage/junit
           status=0
-          vendor/bin/phpstan analyse --no-progress --memory-limit=1G > storage/junit/phpstan.txt 2>&1 || status=$?
+          vendor/bin/phpstan analyse --no-progress --error-format=raw --memory-limit=1G > storage/junit/phpstan.txt 2>&1 || status=$?
           cat storage/junit/phpstan.txt
           if [ "$status" -eq 0 ]; then rm storage/junit/phpstan.txt; fi
           exit "$status"

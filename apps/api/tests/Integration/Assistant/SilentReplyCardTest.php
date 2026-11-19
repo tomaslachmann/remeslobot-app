@@ -127,7 +127,7 @@ it('ani povolená oblast odpověď s cenou nepustí: jde na kartu a zákazník �
     Turns::run($company, $room);
 
     expect(silentCards($company))->toHaveCount(1)
-        ->and(silentCardInput(silentCards($company)[0])['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')
+        ->and(silentCardInput(silentCards($company)[0])['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde 4–5 tisíc.')
         ->and(silentOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->count()))->toBe(0);
 });

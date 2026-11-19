@@ -126,7 +126,7 @@ it('cena na kartu, sleva otázkou: bez povolení karta s cenou a větou o slevě
     $card = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->get()->all());
 
     expect($card)->toHaveCount(1)
-        ->and(json_decode($card[0]->payload, true)['command']['input']['reply']['text'])->toBe('Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.')
+        ->and(json_decode($card[0]->payload, true)['command']['input']['reply']['text'])->toBe('Vyjde to 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.')
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
         ->and(Turns::steps($company))->toContain('gate_decision:propose')
         ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)->not->toContain(HandoffClaim::class)
@@ -146,7 +146,7 @@ it('po schválení karty zákazník uslyší cenu i to, že se na slevu zeptá',
     Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
 
-    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.'])
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Vyjde to 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.'])
         ->and(Turns::handoffs($company))->toHaveCount(1);
 });
 
@@ -194,7 +194,7 @@ it('s povolením odejde cena s větou o slevě a sleva jde stejně řemeslníkov
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
-    $sent = 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
+    $sent = 'Vyjde to 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
 
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([$sent])
         ->and(Turns::handoffs($company))->toHaveCount(1)
@@ -404,7 +404,7 @@ it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zpr�
     FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
-    $sent = 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
+    $sent = 'Vyjde to 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
 
     expect(handoffClaimNotices($company))->toEqualCanonicalizing([TurnQuestion::CUSTOMER_BACK, "Zákazníkovi jsem rovnou odpověděla: „{$sent}“"]);
 });

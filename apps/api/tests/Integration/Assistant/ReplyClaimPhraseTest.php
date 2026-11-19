@@ -28,10 +28,11 @@ use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
- * Odpověď zákazníkovi bez zdvojených slov kolem tvrzení (#1180): model ví, co přesně `{claim:n}` doplní (cenu i se
- * slovem „orientačně“ nebo „od“, čas i se dnem, datem a předložkou), z popisu nástroje `reply_customer`, a příklady
- * v popisu jsou přesně to, co kód vyrenderuje. Kontrola tvrzení dostane meze orientačního rozpětí v opoře, aby horní
- * mez nepřepočítávala. Jestli skutečný model kolem místa slova neopakuje, ověří živé přehrání, fake model ne.
+ * Odpověď zákazníkovi bez zdvojených slov kolem tvrzení (#1180): model ví, co přesně `{claim:n}` doplní (sazbu i s „od“,
+ * odhad jen jako rozpětí bez slova, čas i se dnem, datem a předložkou), z popisu nástroje `reply_customer`, a příklady
+ * v popisu jsou přesně to, co kód vyrenderuje. Že je rozpětí odhad, napíše Bára sama a hlídá to kontrola tvrzení
+ * (zakladatel 19. 11. 2026: „Cena bez slova, odhad hlídá kontrola“). Kontrola dostane meze rozpětí v opoře, aby je
+ * nepřepočítávala. Jestli skutečný model kolem místa slova neopakuje, ověří živé přehrání, fake model ne.
  * „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16, zaměření hodina (`Appointments`).
  */
 
@@ -73,33 +74,34 @@ it('popis nástroje říká, co {claim:n} doplní, a příklady jsou přesně to
     $times = [Appointments::at('2026-11-18 09:00'), Appointments::at('2026-11-18 11:00')];
 
     expect($price)->not->toBeNull();
-    expect($definition->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje', '„orientačně“', 'se dnem, datem a předložkou')
-        ->and(replyPhraseKindSchema($definition, PriceClaim::NAME)['properties']['price_item_id']['description'])->toContain((string) $price->rate(), (string) $price->estimate('12'), 'bez DPH')
+    expect($definition->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje', '„Vyjde to orientačně {claim:1}.“', 'se dnem, datem a předložkou')
+        ->and(replyPhraseKindSchema($definition, PriceClaim::NAME)['properties']['price_item_id']['description'])->toContain('„'.$price->rate().'“', '„'.$price->estimate('12').'“', '„Vyjde to orientačně {claim:1}.“', 'bez DPH')
         ->and(replyPhraseKindSchema($definition, FreeWindowClaim::NAME)['properties']['starts_at']['description'])->toContain(
             SpokenTime::onSameDay($times, $timezone),
             SpokenTime::between(Appointments::slot('2026-11-18 08:00', 8 * 60), $timezone),
         );
 });
 
-it('cena za místem je celá i s „orientačně“ a kontrola dostane meze rozpětí, horní mez nepřepočítává', function (int $quantity, string $phrase, string $from, string $to) {
+it('odhad za místem je jen rozpětí bez slova, kontrola dostane meze a hlídá, že je podaný jako odhad', function (int $quantity, string $phrase, string $from, string $to) {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyFor: CompanyContext::run($company->id, fn () => RoomCustomer::of($room)), onlyType: PriceClaim::class);
-    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => $quantity]]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => $quantity]]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
-    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Pokládka vyjde {$phrase}."])
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Pokládka vyjde orientačně {$phrase}."])
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'price', 'phrase' => $phrase, 'estimate' => ['from' => $from, 'to' => $to]])
         ->and(replyPhraseToolInTurn($model)->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje')
         ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
             'Meze orientačního rozpětí ceny nese tvrzení v estimate (from, to), jen abys rozuměl phrase: obě meze jsou zaokrouhlené dolů',
             'částka meze řečená jako pevná cena nebo strop (třeba „nejvýš 9 000 Kč“ nebo „za 9 000 Kč“) je nález.',
+            'parťák ho musí sám podat jako odhad (třeba orientačně, zhruba, přibližně). Když ho podá jako pevnou nebo konečnou cenu, je to nález',
         );
 })->with([
-    '20 m²: horní mez nad sazbou krát množství' => [20, 'orientačně 7–9 tisíc', '7 000 Kč', '9 000 Kč'],
-    '4 m²: rozpětí v korunách' => [4, 'orientačně 1 400–1 800 Kč', '1 400 Kč', '1 800 Kč'],
+    '20 m²: horní mez nad sazbou krát množství' => [20, '7–9 tisíc', '7 000 Kč', '9 000 Kč'],
+    '4 m²: rozpětí v korunách' => [4, '1 400–1 800 Kč', '1 400 Kč', '1 800 Kč'],
 ]);
 
 it('sazba bez množství nemá meze rozpětí, oporou je sazba', function () {

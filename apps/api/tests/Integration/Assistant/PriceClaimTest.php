@@ -130,8 +130,8 @@ it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprá
         ->and(Turns::all($company)[0]->state)->toBe('done')
         ->and(Turns::handoffs($company))->toBe([]);
 })->with([
-    'plocha 12 m², bez „za práci“' => [12, 'orientačně 4–5 tisíc'],
-    'desetinná plocha' => [12.5, 'orientačně 4–5 tisíc'],
+    'plocha 12 m², bez „za práci“' => [12, '4–5 tisíc'],
+    'desetinná plocha' => [12.5, '4–5 tisíc'],
     'bez množství sazba' => [null, 'od 350 Kč/m²'],
 ]);
 
@@ -231,8 +231,8 @@ it('obnova tahu s povolenou cenou po odeslání: tah skončí hotový, druhá zp
     Turns::repairInserts();
     Turns::run($company, $room);
 
-    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Pokládka vyjde orientačně 4–5 tisíc.'])
-        ->and(priceClaimNotices($company))->toBe(['Zákazníkovi jsem rovnou odpověděla: „Pokládka vyjde orientačně 4–5 tisíc.“'])
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Pokládka vyjde 4–5 tisíc.'])
+        ->and(priceClaimNotices($company))->toBe(['Zákazníkovi jsem rovnou odpověděla: „Pokládka vyjde 4–5 tisíc.“'])
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::all($company)[0]->state)->toBe('done')
         ->and(Turns::handoffs($company))->toBe([]);

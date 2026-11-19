@@ -43,13 +43,15 @@ final readonly class ScriptPrice
 
     /**
      * Orientační rozpětí (zakladatel 7. 11. 2026: „Dolů a +30 % (Recommended)“), meze z {@see bounds()}.
-     * Text bez „za práci“ (zakladatel 7. 11. 2026: „Bez „za práci“ (Recommended)“).
+     * Text bez „za práci“ (zakladatel 7. 11. 2026: „Bez „za práci“ (Recommended)“) a bez slova „orientačně“:
+     * že jde o odhad, řekne Bára sama a hlídá to kontrola tvrzení (zakladatel 19. 11. 2026, #1180: „Cena bez
+     * slova, odhad hlídá kontrola“). Slovo ve frázi model kolem místa opakoval.
      */
     public function estimate(string $quantity): ?string
     {
         $bounds = $this->bounds($quantity);
 
-        return $bounds === null ? null : 'orientačně '.$this->range(...$bounds).$this->taxNote();
+        return $bounds === null ? null : $this->range(...$bounds).$this->taxNote();
     }
 
     /**

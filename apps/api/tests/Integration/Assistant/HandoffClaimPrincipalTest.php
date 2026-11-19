@@ -47,7 +47,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-const PRINCIPAL_DISCOUNT_REPLY = 'Vyjde to orientačně 4–5 tisíc, na slevu se zeptám pana Hájka.';
+const PRINCIPAL_DISCOUNT_REPLY = 'Vyjde to 4–5 tisíc, na slevu se zeptám pana Hájka.';
 
 /** @return array{Company, string, User} firma s panem Hájkem, místnost se zákazníkem a vlastník */
 function principalHandoffRoom(): array

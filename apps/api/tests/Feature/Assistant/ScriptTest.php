@@ -90,13 +90,13 @@ it('zákazník uvede plochu: orientační rozpětí z potvrzené pokládky, dol�
         ->and($script->price($material))->toBeNull()
         ->and($script->promptText())->not->toContain('Vinylový materiál');
 })->with([
-    '12 m²' => ['12', 'orientačně 4–5 tisíc'],
-    '20 m²' => ['20', 'orientačně 7–9 tisíc'],
-    '40 m²' => ['40', 'orientačně 14–18 tisíc'],
-    'pod pět tisíc celé tisíce' => ['8', 'orientačně 2 000–3 000 Kč'],
-    'malá plocha' => ['2', 'orientačně 700–900 Kč'],
-    'meze by vyšly stejně' => ['3', 'orientačně 1 000–1 300 Kč'],
-    'desetinné množství' => ['12.5', 'orientačně 4–5 tisíc'],
+    '12 m²' => ['12', '4–5 tisíc'],
+    '20 m²' => ['20', '7–9 tisíc'],
+    '40 m²' => ['40', '14–18 tisíc'],
+    'pod pět tisíc celé tisíce' => ['8', '2 000–3 000 Kč'],
+    'malá plocha' => ['2', '700–900 Kč'],
+    'meze by vyšly stejně' => ['3', '1 000–1 300 Kč'],
+    'desetinné množství' => ['12.5', '4–5 tisíc'],
 ]);
 
 it('meze rozpětí pro kontrolu tvrzení jsou meze z věty, bez rozpětí žádné (#1180)', function (string $quantity, ?array $bounds) {
@@ -115,7 +115,7 @@ it('položka pod korunu: spodní mez nespadne na nulu', function () {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company, 'Drobnost', 90);
 
-    expect(customerScript($company)->price($id)?->estimate('1'))->toBe('orientačně 0,90–1,10 Kč');
+    expect(customerScript($company)->price($id)?->estimate('1'))->toBe('0,90–1,10 Kč');
 });
 
 it('množství, ze kterého rozpětí nejde: žádná částka', function (string $quantity) {
@@ -158,9 +158,9 @@ it('plátce DPH s cenami bez daně: sazba, rozpětí i jeho meze řeknou „bez 
         ->and($price?->estimate('20'))->toBe($estimate)
         ->and($price?->estimateBounds('20'))->toBe(['from' => "7 000 Kč{$note}", 'to' => "9 000 Kč{$note}"]);
 })->with([
-    'plátce, ceny bez DPH' => [true, 'net', 'od 350 Kč/m² bez DPH', 'orientačně 7–9 tisíc bez DPH', ' bez DPH'],
-    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m²', 'orientačně 7–9 tisíc', ''],
-    'neplátce' => [false, 'net', 'od 350 Kč/m²', 'orientačně 7–9 tisíc', ''],
+    'plátce, ceny bez DPH' => [true, 'net', 'od 350 Kč/m² bez DPH', '7–9 tisíc bez DPH', ' bez DPH'],
+    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m²', '7–9 tisíc', ''],
+    'neplátce' => [false, 'net', 'od 350 Kč/m²', '7–9 tisíc', ''],
 ]);
 
 it('nepotvrzená položka: cena se neříká', function () {

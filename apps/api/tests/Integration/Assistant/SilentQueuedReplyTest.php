@@ -43,7 +43,7 @@ uses(CleanDatabase::class);
 
 const SILENT_QUEUED_REPLY = 'Pošlete mi prosím fotku baterie.';
 
-const SILENT_QUEUED_PRICE = 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.';
+const SILENT_QUEUED_PRICE = 'Pokládka vinylu na 12 m² vyjde 4–5 tisíc.';
 
 beforeEach(function () {
     Proposals::registerTestModules();

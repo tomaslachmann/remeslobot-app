@@ -9,10 +9,11 @@ use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Storefront\StorefrontTransport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -35,6 +36,7 @@ use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\FixedTurnOrigins;
 use Tests\TestCase;
 
 uses(CleanDatabase::class);
@@ -302,17 +304,40 @@ it('zprávu parťáka výloha podepíše jménem persony', function () {
     expect($author)->toBe(['kind' => 'assistant', 'name' => 'Bára']);
 });
 
-it('zprávu z diktátu, kterou složila Bára a schválil řemeslník, výloha podepíše Bárou', function () {
+it('zprávu z diktátu, kterou řemeslník schválil, výloha podepíše jeho jménem a bez označení AI', function () {
+    $company = Companies::create('Výloha');
+    $approver = Proposals::namedTradesman($company, 'Jan Hájek');
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    FixedTurnOrigins::allow(InitiatedBy::Tradesman);
+
+    $author = liveAuthor($this, $company, "/api/storefront/{$company->slug}/live", function (RoomMessage $input) use ($company, $approver) {
+        $proposal = Proposals::approval($company, $input->room_id, ['type' => 'customer_reply', 'input' => [
+            'initiated_by' => 'tradesman', 'reply' => ['text' => 'Přijedu v 8.'], 'reply_to_input_id' => null,
+        ]]);
+        Proposals::answer($company, $approver, $proposal, ['decision' => 'approve']);
+        app(EventConsumers::class)->run();
+        $sent = array_values(array_filter(Outbound::outgoing($company, $input->room_id), fn (RoomMessage $message) => $message->proposal_id === $proposal));
+        expect($sent)->toHaveCount(1)->and($sent[0]->author_kind)->toBe(AuthorKind::Tradesman);
+
+        return $sent[0];
+    });
+
+    expect($author)->toBe(['kind' => 'tradesman', 'name' => 'Jan Hájek']);
+});
+
+it('odpověď Báry v rozhovoru se zákazníkem, kterou řemeslník schválil, zůstává zprávou Báry', function () {
     $company = Companies::create('Výloha');
     app()->bind(OutboundMessages::class, OutboundQueue::class);
+    FixedTurnOrigins::allow(InitiatedBy::Reply);
 
     $author = liveAuthor($this, $company, "/api/storefront/{$company->slug}/live", function (RoomMessage $input) use ($company) {
         $proposal = Proposals::approval($company, $input->room_id, ['type' => 'customer_reply', 'input' => [
             'initiated_by' => 'reply', 'reply' => ['text' => 'Přijedu v 8.'], 'reply_to_input_id' => $input->id,
         ]]);
-        $reply = new ApprovedReply($proposal, ['text' => 'Přijedu v 8.'], Proposals::tradesman($company));
+        Proposals::answer($company, Proposals::tradesman($company), $proposal, ['decision' => 'approve']);
+        app(EventConsumers::class)->run();
 
-        return Outbound::queued($company, Outbound::send($company, $input->room_id, $reply, InitiatedBy::Reply, $input->id));
+        return array_values(array_filter(Outbound::outgoing($company, $input->room_id), fn (RoomMessage $message) => $message->proposal_id === $proposal))[0];
     });
 
     expect($author)->toBe(['kind' => 'assistant', 'name' => 'Bára']);

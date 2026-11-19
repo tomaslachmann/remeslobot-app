@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use Carbon\CarbonImmutable;
 
@@ -26,6 +27,8 @@ final readonly class ApprovedReply implements OutboundContent
         public string $proposalId,
         public array $reply,
         public string $approvedBy,
+        /** Diktát řemeslníka, který schválil ({@see MessageOrigin::writtenByTradesman()}): jeho zpráva, ne zpráva parťáka (#1211). */
+        public bool $writtenByTradesman = false,
     ) {}
 
     public function text(AssistantPersona $persona): string
@@ -51,10 +54,10 @@ final readonly class ApprovedReply implements OutboundContent
         return false;
     }
 
-    /** Odpověď složil parťák; řemeslník ji jen schválil. */
+    /** Odpověď složil parťák a řemeslník ji schválil; diktát řemeslníka je jeho zpráva. */
     public function author(): AuthorKind
     {
-        return AuthorKind::Assistant;
+        return $this->writtenByTradesman ? AuthorKind::Tradesman : AuthorKind::Assistant;
     }
 
     public function sendWindow(): string
@@ -69,6 +72,6 @@ final readonly class ApprovedReply implements OutboundContent
 
     public function references(): array
     {
-        return ['proposal_id' => $this->proposalId, 'approved_by' => $this->approvedBy];
+        return ['proposal_id' => $this->proposalId, 'approved_by' => $this->approvedBy, ...($this->writtenByTradesman ? ['author_user_id' => $this->approvedBy] : [])];
     }
 }

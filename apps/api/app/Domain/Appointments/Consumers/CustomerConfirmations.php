@@ -9,6 +9,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Confirmations\UndeliveredConfirmation;
+use App\Domain\Appointments\Confirmations\UnheardConfirmations;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
@@ -41,8 +42,8 @@ use Carbon\CarbonImmutable;
  * rovnou, ne až se zpráva stáhne ({@see UndeliveredConfirmation}): zakladatel 9. 11. 2026, „Jako
  * připomínka (Recommended)“. Závisí-li to na jeho odpovědi o víkendu, napevno nic neslíbí.
  *
- * TODO(#793): když zákazník mezitím napíše, přeověření `customer_wrote` potvrzení stáhne a výsledek
- * slíbeného ověření se nedozví; Bára dostane fakt, že termín je potvrzený, a řekne to sama.
+ * Když zákazník mezitím napíše, přeověření `customer_wrote` potvrzení stáhne; tah, který na jeho zprávu
+ * odpovídá, dostane termín v `unheard_confirmations` a Bára mu to řekne sama ({@see UnheardConfirmations}, #793).
  *
  * Začíná od nasazení: starším domluveným termínům potvrzení nepatří.
  */

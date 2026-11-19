@@ -13,7 +13,7 @@ use App\Support\Tenancy\CompanyContext;
  * Fakta podržení čekajícího na řemeslníka pro kontrolu odpovědi (#1179): z kódu, ne z volání ani ze slov
  * zákazníka. Čas je zákazníkovi podržený, čeká na potvrzení řemeslníka a potvrzení dostane zákazník zvlášť
  * (šablona konzumentu `appointments.customer_confirmations`, #673); k tomu `parts`, na kdy termín drží.
- * TODO(#793): když zákazník mezitím napíše, potvrzení se stáhne a zákazník se ho zatím nedozví.
+ * Když zákazník mezitím napíše a potvrzení se stáhne, řekne mu ho Bára v tahu na jeho zprávu (#793).
  */
 final class HeldReachDetails
 {

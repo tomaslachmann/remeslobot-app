@@ -138,6 +138,7 @@ final readonly class AlternativeSlots
         }
         // Jen od lhůty dál: na dny před ní se kalendář ani svátky neptají, minulost pokrývat nemusí.
         $range = $period->end > $earliest ? new TimeRange(max($period->start, $earliest), $period->end) : null;
+        // Bez výjimky zůstává výchozí zdroj kalendáře (v kontejneru vázaný na `StoredAppointments`, testy ho přebíjejí).
         $snapshot = $this->calendar->snapshot($workerUserId, $range ?? new TimeRange($earliest, $earliest->addMinute()), $except === [] ? null : new OccupyingAppointments($this->appointments, $except));
         if ($snapshot instanceof CalendarNotConfigured) {
             return null;

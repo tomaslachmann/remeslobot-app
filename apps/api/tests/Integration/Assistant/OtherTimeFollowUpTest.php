@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
@@ -34,6 +36,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
@@ -183,6 +186,7 @@ it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu
         ->and(array_column($this->scene->events(), 'type'))->not->toContain('appointment.released')
         ->and($input)->toMatchArray(['body' => 'confirm', 'from' => 'tradesman_answer'])
         ->and($input['in_reply_to']['question'])->toContain('2026-11-12T09:00:00+01:00')
+        ->and($input['in_reply_to']['question'])->toContain("appointment_id {$appointment}")
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('2026-11-12T09:00:00+01:00')
         ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFER]);
 });
@@ -438,19 +442,38 @@ it('9: práce na dvě části: srážka jen druhé části s podržením jiného
         ->and(timeCards($this))->toBe([]);
 });
 
-it('13: v navazujícím tahu po potvrzení termín, který se zákazníkovi nabízí, sám sebe z volna nevyřadí (#1184)', function () {
-    [, $request] = heldBySuggestion($this);
+it('13: po potvrzení Bára řekne zákazníkovi čas přes free_window a appointment; cizí čekající termín dál blokuje (#1184)', function () {
+    [$appointment, $request] = heldBySuggestion($this);
     otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
     [$card] = timeCards($this);
     CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
+    GrantedAreas::install(true);
+    $other = $this->scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-12 10:00'));
+    // První okno z výsledku `list_free_slots`, jak ho model dostal v promptu.
+    $window = function (Prompt $prompt): string {
+        foreach ($prompt->messages as $message) {
+            foreach ($message->content as $block) {
+                if ($block instanceof ToolResult) {
+                    return json_decode(explode("\n", $block->content)[0], true)['body']['windows'][0]['id'];
+                }
+            }
+        }
+        throw new LogicException('Model nedostal výsledek list_free_slots.');
+    };
 
     $model = FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)[1], [
         Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-12', 'to' => '2026-11-12'], id: 'call_slots'),
-        ReplyTurns::call(OFFER),
+        fn (Prompt $prompt) => ReplyTurns::call('Mám volno {claim:1}.', [['kind' => 'free_window', 'window_id' => $window($prompt), 'starts_at' => ['2026-11-12T09:00:00+01:00']]], 'call_first'),
+        ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment]], 'call_second'),
         ReplyTurns::checkPasses(),
     ]);
     $windows = json_decode(explode("\n", ReplyTurns::results($model)[0][0])[0], true)['body']['windows'];
 
-    expect(array_map(fn (array $window) => [$window['starts_at'], $window['ends_at']], $windows))
-        ->toBe([['2026-11-12T08:00:00+01:00', '2026-11-12T16:00:00+01:00']]);
+    // Okno 10–11 blokuje podržení jiného zákazníka, 9–10 je termín, který se tomuhle zákazníkovi nabízí.
+    expect(array_map(fn (array $item) => [$item['starts_at'], $item['ends_at']], $windows))
+        ->toBe([['2026-11-12T08:00:00+01:00', '2026-11-12T10:00:00+01:00'], ['2026-11-12T11:00:00+01:00', '2026-11-12T16:00:00+01:00']])
+        ->and(ReplyTurns::results($model)[1][0])->toContain($appointment)
+        ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
+        ->and(FollowUpTurns::outbound($this->company, $this->room))->toContain('Počítáme s vámi ve čtvrtek 12. listopadu v 9:00.');
 });

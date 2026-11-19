@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\FreeSlots;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
@@ -20,7 +19,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Calendar\AppointmentKind;
-use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -122,7 +120,7 @@ final readonly class FreeSlotsTool implements Free, TurnTool
         if ($input->to->compare($timezone->localDate($now->setTimezone($timezone->name)->addYears(self::MAX_YEARS_AHEAD))) > 0) {
             return ToolOutcome::error(self::TOO_FAR);
         }
-        $free = app(AlternativeSlots::class)->windows($worker, $kind, $timezone->days($input->from, $input->to), $now, $this->offered($run->turn));
+        $free = app(AlternativeSlots::class)->windows($worker, $kind, $timezone->days($input->from, $input->to), $now, $this->followUps->awaitingCustomer($run->turn));
         if ($free === null) {
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }
@@ -134,18 +132,5 @@ final readonly class FreeSlotsTool implements Free, TurnTool
             'minutes' => $free->minutes,
             'windows' => array_map(fn (TimeRange $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window, $timezone)], $free->windows),
         ]);
-    }
-
-    /**
-     * Termíny, které se zákazníkovi právě nabízejí a čekají na něj, v navazujícím tahu ke kartě o nich (po potvrzení
-     * jiného času podržení, #1184): do volna se nepočítají, ať termín sám sebe z nabídky nevyřadí.
-     *
-     * @return list<string>
-     */
-    private function offered(AssistantTurn $turn): array
-    {
-        $ids = $this->followUps->of($turn);
-
-        return $ids === [] ? [] : array_values(array_filter($ids, fn (string $id): bool => Appointment::query()->whereKey($id)->where('state', AppointmentState::AwaitingCustomer->value)->exists()));
     }
 }

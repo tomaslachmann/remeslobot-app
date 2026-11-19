@@ -5,7 +5,6 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
-use App\Domain\Assistant\Tools\EnquiryBrief\EnquiryBriefWrite;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
@@ -71,7 +70,7 @@ it('zákazník: zápis jde akcí k otevřené zakázce zákazníka místnosti a 
 
     expect(briefAbout($scene))->toBe(BRIEF_ABOUT)
         ->and($command)->toBe(KeepEnquiryBrief::class)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(EnquiryBriefWrite::WRITTEN, $scene->jobId))->not->toContain('9 000');
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Zápis poptávky (job_id '.$scene->jobId.') je přepsaný. Je to podklad pro řemeslníka a další tahy, ne opora pro cenu, čas ani slib.')->not->toContain('9 000');
 });
 
 it('zákazník: zakázka jiného zákazníka brána odmítne a zápis nevznikne', function () {

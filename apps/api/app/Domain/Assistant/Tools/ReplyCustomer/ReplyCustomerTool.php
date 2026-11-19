@@ -72,10 +72,11 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         .'Piš vlastními slovy. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
         .'Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
-        .'Cenu řekneš jen z potvrzeného ceníku ve scénáři, tvrzením price: místo částky napiš {claim:n} a částka se doplní sama. '
+        .'Cenu řekneš jen z potvrzeného ceníku ve scénáři, tvrzením price: místo ceny napiš {claim:n} a doplní se celá i se slovem „od“ nebo „orientačně“, třeba „Vyjde to {claim:1}.“ '
         .'Odpověď s cenou může počkat na souhlas řemeslníka. Cenu, která v ceníku není, neříkej, tu řekne řemeslník. '
         .'Čas říkáš stejně: volný čas na zaměření ze scénáře tvrzením slot, další volný čas nebo okno z list_free_slots tvrzením free_window, termín tohoto zákazníka tvrzením appointment, den ze scénáře (třeba kdy je řemeslník zpátky) tvrzením dated_topic. '
-        .'Místo času napiš {claim:n}, doplní se sám i s předložkou, třeba „Můžu vám nabídnout {claim:1}.“ Odpověď s časem může počkat na souhlas řemeslníka. '
+        .'Místo času napiš {claim:n}, doplní se sám i se dnem, datem a předložkou, třeba „Můžu vám nabídnout {claim:1}.“ Odpověď s časem může počkat na souhlas řemeslníka. '
+        .'Co doplní {claim:n}, text kolem už neopakuje: „orientačně“, „od“, částku, den, datum ani hodinu u místa nepiš, jinak je zákazník dostane dvakrát. '
         .'Termín, který čeká na potvrzení řemeslníka, neříkej, řekni zákazníkovi, že to ověříš. Když volno není nebo tomu brání dohoda, zeptej se řemeslníka přes ask_tradesman. '
         .'Když o něčem musí rozhodnout řemeslník (sleva, reklamace, termín práce, který nejde domluvit přes volné časy), nic neslibuj a přidej tvrzení handoff: řekneš mu to ty. Když je to jediné tvrzení, tvůj text se neposílá a zákazník dostane krátkou větu, že mu to řekne řemeslník sám. Když zákazníkovi říkáš i něco jiného (třeba cenu), dej do textu {claim:n} za tvrzení handoff: doplní se tam část věty, že se zeptáš, třeba „Vyjde to {claim:1}, {claim:2}.“ Novou otázku přes ask_tradesman k tomu nepokládej. Co už u řemeslníka čeká (pending_questions), znovu nepředávej: pošli ask_tradesman jen s waiting_for; když zákazník přinesl něco nového a otázka má replaceable, nahraď ji přes ask_tradesman (replaces) a tvrzení handoff k tomu nepřidávej. '
         .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';

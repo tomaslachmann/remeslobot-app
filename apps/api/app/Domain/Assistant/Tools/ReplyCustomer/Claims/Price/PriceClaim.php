@@ -15,6 +15,9 @@ use App\Domain\Units\Quantity\Quantity;
  * rozpětí „orientačně 4–5 tisíc“ ({@see ScriptPrice::estimate()}), bez „za práci“ (zakladatel
  * 7. 11. 2026: „Bez „za práci“ (Recommended)“). Model částku nepíše.
  *
+ * Opora s množstvím nese i meze rozpětí (`estimate`, {@see ScriptPrice::estimateBounds()}), aby kontrola
+ * tvrzení horní mez s rezervou nepřepočítávala ze sazby a množství a nebrala ji jako bez opory (#1180).
+ *
  * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“: bez povolení jde odpověď na návrh,
  * s povolením odejde sama a řemeslník dostane zprávu (zakladatel 7. 11. 2026: „Bez ceny a termínu
  * sama (Recommended)“). Položka mimo scénář (nepotvrzená, cizí, vymyšlená) oporu nedá a zákazník ji
@@ -35,7 +38,7 @@ final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'price_item_id' => ['type' => 'string', 'description' => 'id položky ze scénáře (prices). Do textu dej {claim:n}, částka se doplní sama; sám ji nepiš.'],
+            'price_item_id' => ['type' => 'string', 'description' => 'id položky ze scénáře (prices). Do textu dej {claim:n}: doplní se celá cena i se slovem před ní, bez množství sazba „od 350 Kč/m²“ (rate z prices), s množstvím „orientačně 4–5 tisíc“, a když cena nezahrnuje DPH, i „bez DPH“. Částku ani tato slova kolem {claim:n} nepiš.'],
             'quantity' => [
                 'type' => ['number', 'null'],
                 'description' => 'Kolik toho zákazník chce, v jednotce položky (unit), třeba 12 pro 12 m². Bez množství null: doplní se sazba „od“.',
@@ -47,12 +50,15 @@ final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
     {
         $price = $this->price($claim, $script);
         $quantity = self::quantity($claim);
-
-        if ($price === null || ($quantity === null ? $price->rate() : $price->estimate($quantity)) === null) {
+        if ($price === null) {
             return null;
         }
+        if ($quantity === null) {
+            return $price->rate() === null ? null : [...$price->data(), 'quantity' => null];
+        }
+        $bounds = $price->estimateBounds($quantity);
 
-        return [...$price->data(), 'quantity' => $quantity];
+        return $bounds === null ? null : [...$price->data(), 'quantity' => $quantity, 'estimate' => $bounds];
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string

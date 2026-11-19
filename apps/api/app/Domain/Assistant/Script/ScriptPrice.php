@@ -42,12 +42,37 @@ final readonly class ScriptPrice
     }
 
     /**
-     * Orientační rozpětí (zakladatel 7. 11. 2026: „Dolů a +30 % (Recommended)“): dolní mez je částka
-     * zaokrouhlená dolů, horní částka + 30 %, také zaokrouhlená dolů, krok podle řádu částky.
-     * Když by obě meze vyšly stejně (3 m² po 350 Kč), krok se zjemní, aby to rozpětí zůstalo
-     * (moje volba). Text bez „za práci“ (zakladatel 7. 11. 2026: „Bez „za práci“ (Recommended)“).
+     * Orientační rozpětí (zakladatel 7. 11. 2026: „Dolů a +30 % (Recommended)“), meze z {@see bounds()}.
+     * Text bez „za práci“ (zakladatel 7. 11. 2026: „Bez „za práci“ (Recommended)“).
      */
     public function estimate(string $quantity): ?string
+    {
+        $bounds = $this->bounds($quantity);
+
+        return $bounds === null ? null : 'orientačně '.$this->range(...$bounds).$this->taxNote();
+    }
+
+    /**
+     * Meze téhož rozpětí jako {@see estimate()} jako částky („7 000 Kč“, „9 000 Kč“): opora tvrzení `price`
+     * je nese, aby kontrola tvrzení horní mez nepřepočítávala ze sazby a množství (#1180).
+     *
+     * @return array{from: string, to: string}|null
+     */
+    public function estimateBounds(string $quantity): ?array
+    {
+        $bounds = $this->bounds($quantity);
+
+        return $bounds === null ? null : ['from' => SpokenAmount::of($bounds[0]), 'to' => SpokenAmount::of($bounds[1])];
+    }
+
+    /**
+     * Meze v haléřích: dolní je částka zaokrouhlená dolů, horní částka + 30 %, také zaokrouhlená dolů,
+     * krok podle řádu částky. Když by obě meze vyšly stejně (3 m² po 350 Kč), krok se zjemní, aby to
+     * rozpětí zůstalo (moje volba). `null` = z množství částka nevyjde.
+     *
+     * @return array{int, int}|null
+     */
+    private function bounds(string $quantity): ?array
     {
         try {
             $amount = (new LineItem($quantity, $this->item->unit_price, 'non_payer'))->amount();
@@ -65,7 +90,7 @@ final readonly class ScriptPrice
             $step = intdiv($step, 10);
         } while (($lower === $upper || $lower === 0) && $step > 0);
 
-        return 'orientačně '.$this->range($lower, $upper).$this->taxNote();
+        return [$lower, $upper];
     }
 
     private function range(int $lower, int $upper): string

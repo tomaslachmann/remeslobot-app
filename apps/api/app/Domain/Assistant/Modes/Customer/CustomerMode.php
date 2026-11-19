@@ -39,7 +39,8 @@ use Closure;
 /**
  * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
  * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
- * strop 5 volání ostatních nástrojů, provedená odpověď se do něj nepočítá.
+ * rada po 5 voláních ostatních nástrojů (výsledky tlačí k odpovědi) a tvrdá pojistka 20 volání (#1189, rozhodnutí zakladatele),
+ * po ní záloha předání (invariant §1.3); provedená odpověď se do nich nepočítá.
  *
  * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
  * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá; odpovědí na kartě schválení
@@ -92,20 +93,20 @@ final readonly class CustomerMode implements TurnMode
 
     public function toolCallLimit(): int
     {
+        return 20;
+    }
+
+    public function toolCallAdvice(): int
+    {
         return 5;
     }
 
-    /** Zákazník po stropu dostane šablonu předání a řemeslník předání (invariant návrh §1.3). */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
-    /**
-     * Odpověď má místo vždycky, i s dalším pokusem z návrhu §2.2. Provedená volání hlídá nástroj
-     * ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), volání, která brána odmítla, se do stropu počítají,
-     * takže tah nemůže běžet donekonečna.
-     */
+    /** Místo na odpověď je vždycky (§2.2); odmítnutá volání se do pojistky počítají ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), po ní jde zákazníkovi šablona ({@see atToolLimit()}). */
     public function answerTool(): string
     {
         return ReplyCustomerTool::NAME;

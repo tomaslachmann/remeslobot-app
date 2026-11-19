@@ -19,7 +19,7 @@ final readonly class TradesmanText implements OutboundContent
     /** Okno zpráv textu řemeslníka: okno firmy; podle něj čeká i volba „Ráno v …“ ({@see TradesmanMessages::morning()}). */
     public const string WINDOW = CompanyWindow::NAME;
 
-    public function __construct(public string $text) {}
+    public function __construct(public string $text, private ?string $authorUserId = null) {}
 
     /** Text beze změny; persona parťáka se ho netýká. */
     public function text(AssistantPersona $persona): string
@@ -55,8 +55,9 @@ final readonly class TradesmanText implements OutboundContent
         return null;
     }
 
+    /** Člen firmy, který text napsal: výloha ho podepíše jeho jménem (#1211). */
     public function references(): array
     {
-        return [];
+        return $this->authorUserId === null ? [] : ['author_user_id' => $this->authorUserId];
     }
 }

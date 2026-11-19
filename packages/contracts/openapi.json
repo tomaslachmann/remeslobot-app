@@ -3585,12 +3585,32 @@
                                                     },
                                                     "cursor": {
                                                         "type": "string"
+                                                    },
+                                                    "author": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "assistant",
+                                                                    "tradesman"
+                                                                ]
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "kind",
+                                                            "name"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
                                                     "id",
                                                     "text",
-                                                    "cursor"
+                                                    "cursor",
+                                                    "author"
                                                 ]
                                             }
                                         }

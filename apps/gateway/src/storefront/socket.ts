@@ -124,7 +124,7 @@ export function storefrontSockets(options: StorefrontOptions = {}): SocketChanne
           send({ type: 'typing', active: typing });
         }
         for (const message of data.messages) {
-          send({ type: 'message', id: message.id, text: message.text, cursor: message.cursor });
+          send({ type: 'message', id: message.id, text: message.text, cursor: message.cursor, author: { kind: message.author.kind, name: message.author.name } });
           cursor = message.cursor;
           lastChange = Date.now();
         }

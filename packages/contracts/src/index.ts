@@ -8,7 +8,7 @@ export type Unit = components['schemas']['Unit'];
 export { unitCatalog } from './unit-catalog.ts';
 export type { FailureCategory, ModelEvent, ModelEventType, StopReason } from './events.ts';
 export type { ConversationStreamMessage, ConversationStreamMessageType, ConversationTurnEvent } from './conversation.ts';
-export type { StorefrontEvent } from './storefront.ts';
+export type { StorefrontAuthor, StorefrontEvent } from './storefront.ts';
 export type { Middleware } from 'openapi-fetch';
 
 /**

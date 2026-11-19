@@ -11,6 +11,10 @@ use App\Domain\Rooms\Channels\Phone\PhoneChannel;
 use App\Domain\Rooms\Channels\Share\ShareChannel;
 use App\Domain\Rooms\Channels\Sms\SmsChannel;
 use App\Domain\Rooms\Channels\Sms\SmsTransport;
+use App\Domain\Rooms\Channels\Storefront\Authors\Assistant\AssistantAuthor;
+use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthor;
+use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthors;
+use App\Domain\Rooms\Channels\Storefront\Authors\Tradesman\TradesmanAuthor;
 use App\Domain\Rooms\Channels\Storefront\StorefrontChannel;
 use App\Domain\Rooms\Channels\Storefront\StorefrontTransport;
 use App\Domain\Rooms\Channels\Transport;
@@ -74,6 +78,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Odeslání kanálů ({@see Transport}); kanál bez odeslání nechá zprávy ve frontě. */
     public const string TRANSPORTS = 'rooms.transports';
 
+    /** Autoři odchozích zpráv výlohy ({@see StorefrontAuthor}). */
+    public const string STOREFRONT_AUTHORS = 'rooms.storefront_authors';
+
     /** Původy odchozí zprávy ({@see MessageOrigin}). */
     public const string ORIGINS = 'rooms.origins';
 
@@ -116,6 +123,9 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
+
+        $this->app->tag([AssistantAuthor::class, TradesmanAuthor::class], self::STOREFRONT_AUTHORS);
+        StorefrontAuthors::bind($this->app, self::STOREFRONT_AUTHORS);
 
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);

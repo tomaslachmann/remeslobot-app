@@ -53,9 +53,9 @@ interface OutboundContent
 
     /**
      * Odkud obsah je, v datech zprávy: šablona (`template`), návrh a kdo ho schválil
-     * (`proposal_id`, `approved_by`), nebo nic (text z tahu pod klíčem zprávy).
+     * (`proposal_id`, `approved_by`), kdo ji napsal (`author_user_id`, řemeslník sám), nebo nic (text z tahu pod klíčem zprávy).
      *
-     * @return array{template?: string, proposal_id?: string, approved_by?: string}
+     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string}
      */
     public function references(): array;
 }

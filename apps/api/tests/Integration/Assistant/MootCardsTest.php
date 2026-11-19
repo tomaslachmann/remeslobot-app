@@ -1,0 +1,120 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Appointments;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Proposals;
+
+/*
+ * Karta, které vyřízení jiné karty vzalo smysl, se stáhne (#1181, kritérium 4), šev konzumenta `proposal.settled`:
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | řemeslník odpoví na otázku tématu, u subjektu čeká druhá téhož tématu | druhá stažená |
+ * | čeká karta jiného tématu, téma `other`, karta v jiné místnosti | zůstanou |
+ * | čeká karta termínu (vlastní příkaz) téhož tématu | zůstane |
+ * | odpověď se zpracuje podruhé | nic se nezdvojí, stav stejný |
+ * | stažení karty (Bárou) | další karty se nestahují |
+ *
+ * Konzument vidí jen commitnuté události, proto čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    // Konzument začíná od nasazení (`StartFrom::Now`): kurzor si založí dřív, než se karty vyřídí.
+    app(EventConsumers::class)->run();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+});
+
+/** @param array<string, mixed> $payload */
+function mootCard(Company $company, string $room, array $payload): string
+{
+    return Proposals::id(Proposals::raise($company, 'question', $payload, $room));
+}
+
+function mootText(string $text, string $topic): array
+{
+    return ['kind' => 'text', 'text' => $text, DecisionTopic::FIELD => $topic];
+}
+
+function mootSettle(Company $company, string $id): void
+{
+    Proposals::answer($company, Proposals::tradesman($company), $id, ['text' => 'Ano, dám.']);
+    Proposals::followUp();
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+}
+
+function mootStatus(Company $company, string $id): ProposalStatus
+{
+    return Proposals::load($company, $id)->status;
+}
+
+it('řemeslník vyřídí otázku tématu: druhá otázka téhož tématu u subjektu se stáhne, ostatní zůstanou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = Proposals::room($company);
+    $answered = mootCard($company, $room, mootText('Dáš slevu?', DecisionTopic::DISCOUNT));
+    $moot = mootCard($company, $room, mootText('Jakou slevu dáš?', DecisionTopic::DISCOUNT));
+    $complaint = mootCard($company, $room, mootText('Přijedeš na reklamaci?', DecisionTopic::COMPLAINT));
+    $other = mootCard($company, $room, mootText('Odvezeš kotel?', DecisionTopic::OTHER));
+    $elsewhere = mootCard($company, Proposals::room($company, '+420777999888'), mootText('Dáš slevu?', DecisionTopic::DISCOUNT));
+    $appointment = mootCard($company, $room, ['kind' => 'appointment_request', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1]);
+
+    mootSettle($company, $answered);
+
+    expect(mootStatus($company, $answered))->toBe(ProposalStatus::Answered)
+        ->and(mootStatus($company, $moot))->toBe(ProposalStatus::Withdrawn)
+        ->and(array_map(fn (string $id) => mootStatus($company, $id), [$complaint, $other, $elsewhere, $appointment]))->toBe(array_fill(0, 4, ProposalStatus::Pending));
+});
+
+it('karta termínu téhož tématu se nestahuje: její termín má vlastní stav a příkaz', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = Proposals::room($company);
+    $answered = mootCard($company, $room, mootText('Potvrdíš čtvrtek?', DecisionTopic::WORK_DATE));
+    $appointment = mootCard($company, $room, ['kind' => 'appointment_request', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1]);
+    $moot = mootCard($company, $room, mootText('Máš ten termín volný?', DecisionTopic::WORK_DATE));
+
+    mootSettle($company, $answered);
+
+    expect(mootStatus($company, $appointment))->toBe(ProposalStatus::Pending)
+        ->and(mootStatus($company, $moot))->toBe(ProposalStatus::Withdrawn);
+});
+
+it('opakované zpracování stažení nezdvojí: karta zůstane stažená, události stažení je jedna', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = Proposals::room($company);
+    $answered = mootCard($company, $room, mootText('Dáš slevu?', DecisionTopic::DISCOUNT));
+    $moot = mootCard($company, $room, mootText('Jakou slevu dáš?', DecisionTopic::DISCOUNT));
+
+    mootSettle($company, $answered);
+    app(EventConsumers::class)->run();
+
+    $withdrawn = CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'proposal.withdrawn')->where('aggregate_id', $moot)->count());
+    expect(mootStatus($company, $moot))->toBe(ProposalStatus::Withdrawn)
+        ->and($withdrawn)->toBe(1);
+});
+
+it('staženou kartu konzument neřeší: další karty téhož tématu zůstanou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = Proposals::room($company);
+    $withdrawn = mootCard($company, $room, mootText('Dáš slevu?', DecisionTopic::DISCOUNT));
+    $other = mootCard($company, $room, mootText('Jakou slevu dáš?', DecisionTopic::DISCOUNT));
+
+    app(Actions::class)->run(Actor::assistant($company->id), new WithdrawProposal($withdrawn), 'moot-withdraw');
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect(mootStatus($company, $other))->toBe(ProposalStatus::Pending);
+});

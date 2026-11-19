@@ -3,9 +3,13 @@
 namespace App\Domain\Assistant\Subjects;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
@@ -28,6 +32,7 @@ final readonly class TopicCards
         private TurnSubjects $subjects,
         private PendingProposals $pending,
         private QuestionContents $contents,
+        private TurnJournal $journal,
     ) {}
 
     /**
@@ -51,6 +56,46 @@ final readonly class TopicCards
 
             return null;
         });
+    }
+
+    /**
+     * Čekající karty subjektu `$subject` (i ze spojených míst) tématu `$topic`, nejstarší první; ve firmě z kontextu.
+     * Pro vyřízení jedné karty, které vzalo smysl ostatním kartám téhož tématu (#1181).
+     *
+     * @return list<Proposal>
+     */
+    public function pendingOf(SubjectRef $subject, string $topic): array
+    {
+        return array_values(array_filter(
+            $this->pending->ofMerged($subject, QuestionType::NAME),
+            fn (Proposal $card) => $this->topicOf($card) === $topic,
+        ));
+    }
+
+    /** Téma karty, i nahrazené (nejbližší karta řetězu, která ho nese), nebo `null`; ve firmě z kontextu. */
+    public function topicOf(Proposal $card): ?string
+    {
+        return $this->topic($this->chain($card));
+    }
+
+    /**
+     * Druh otázky k tématu `$topic`, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat
+     * ({@see ToolOutcome::$pendingQuestion}, {@see QuestionContent::raisedOutsideTurn()}:
+     * srážka z konzumenta logu po podržení), nebo `null`. Podle tématu modulu obsahu. Odkaz kroku na existující kartu
+     * (odmítnutí pravidlem jedna karta k tématu, `waiting_for`) se nepočítá: když ji řemeslník mezitím vyřídil,
+     * otázka smí vzniknout, a obnova volání složí výsledek ze stejných dat. Okraj: otázka srážky, kterou řemeslník
+     * vyřídí ještě v běhu tahu, se počítá dál. Jediné místo pro `ask_tradesman` i předání z tvrzení `handoff`.
+     */
+    public function securedInTurn(AssistantTurn $turn, string $topic): ?string
+    {
+        foreach ($this->journal->steps($turn)->pendingQuestions() as $kind) {
+            $content = $this->contents->find($kind);
+            if ($content !== null && $content->raisedOutsideTurn() && $content->decisionTopic([]) === $topic) {
+                return $kind;
+            }
+        }
+
+        return null;
     }
 
     /**

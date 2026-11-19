@@ -33,6 +33,8 @@ use Tests\Support\Rooms;
  * | totéž se srážkou (otázku srážky zakládá konzument logu až po tahu) | jedna otázka srážky |
  * | `confirm_offered_time` bez nabídnutého času, pak podržení a otázka na termín | jedna karta termínu |
  * | podržení a pak `reply_customer` s tvrzením `handoff` `work_date` v jednom tahu | jedna karta termínu, předání nevznikne |
+ * | podržení se srážkou a pak tvrzení `handoff` `work_date` v jednom tahu | jen otázka srážky, předání nevznikne |
+ * | `ask_tradesman` s `work_date` a pak podržení se srážkou v jednom tahu | zapsáno, co se děje (obrácené pořadí) |
  * | čeká karta termínu, další tah předá `work_date` tvrzením | jedna karta, řemeslník oznámení „Znovu píše zákazník“ |
  * | čeká otázka slevy z `ask_tradesman`, další tah předá slevu tvrzením | totéž |
  * | čeká otázka `other` z `ask_tradesman`, další tah předá `other` tvrzením | nové předání vedle otázky, bez oznámení |
@@ -145,6 +147,29 @@ it('podržení a pak tvrzení handoff s work_date v jednom tahu: jedna karta ter
 
     expect(HoldTurns::questions($scene))->toBe(['appointment_request'])
         ->and(flowNotices($scene))->toBe([]);
+});
+
+it('podržení se srážkou a pak tvrzení handoff s work_date v jednom tahu: jen otázka srážky, předání nevznikne', function () {
+    $scene = Appointments::scene();
+    $other = $scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null]])]);
+    HoldTurns::consumers();
+
+    expect(HoldTurns::questions($scene))->toBe(['appointment_collision'])
+        ->and(Turns::handoffs($scene->company))->toBe([]);
+});
+
+it('ask_tradesman s work_date a pak podržení se srážkou v jednom tahu: obě otázky vzniknou, protože podržení téma nehlídá', function () {
+    $scene = Appointments::scene();
+    $other = $scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    flowTurn($scene, [flowAskDate(), flowHold($scene)]);
+    HoldTurns::consumers();
+
+    expect(HoldTurns::questions($scene))->toBe(['text', 'appointment_collision']);
 });
 
 it('k tématu čeká karta, další tah předá věc tvrzením: totéž rozhodnutí je jedna karta s oznámením, other nové předání', function (array $card, array $claim, int $handoffs, array $notices) {

@@ -109,9 +109,9 @@ final readonly class ReplyHandoff
         $template = $notified ? HandoffTemplate::NAME : null;
 
         if ($waiting === null) {
-            $this->raise($call, $run, $notified, $topic);
+            $secured = $this->raise($call, $run, $notified, $topic);
 
-            return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, template: $template);
+            return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, template: $template, pendingQuestion: $secured);
         }
         $known = $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
 
@@ -121,15 +121,20 @@ final readonly class ReplyHandoff
     }
 
     /**
-     * Otázka předání; když modulu druhu stačí otázka, kterou tah už položil, druhá karta nevznikne (#830).
+     * Otázka předání; když modulu druhu stačí otázka, kterou tah už položil, druhá karta nevznikne (#830). Ani když
+     * tah k témuž rozhodnutí zajistil otázku mimo tah (srážka po podržení, #1181): vrátí její druh, aby ji výsledek
+     * nesl jako otázku u řemeslníka a záloha předání nevznikla.
      *
      * @param  array<string, mixed>  $topic
      */
-    private function raise(ToolCall $call, ToolRun $run, bool $customerNotified, array $topic): void
+    private function raise(ToolCall $call, ToolRun $run, bool $customerNotified, array $topic): ?string
     {
-        if (! $this->replyClaims->questionSuffices($call) || ! $this->questions->askedIn($run->turn)) {
+        $secured = $this->handoff->securedInTurn($run->turn, $topic);
+        if ($secured === null && (! $this->replyClaims->questionSuffices($call) || ! $this->questions->askedIn($run->turn))) {
             $this->handoff->ask($run->turn, FallbackReason::NoCustomerReply, $customerNotified, [], $topic);
         }
+
+        return $secured;
     }
 
     /**

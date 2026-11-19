@@ -4320,6 +4320,11 @@ export interface operations {
                             id: string;
                             text: string;
                             cursor: string;
+                            author: {
+                                /** @enum {string} */
+                                kind: "assistant" | "tradesman";
+                                name: string;
+                            };
                         }[];
                     };
                 };

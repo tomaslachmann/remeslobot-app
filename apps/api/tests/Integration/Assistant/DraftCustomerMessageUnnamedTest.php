@@ -51,7 +51,7 @@ beforeEach(function () {
     unnamedDrain();
 });
 
-const UNNAMED_TEXT = 'Slevu pan Hájek nedá, lišty vám ale udělá za 1 500 Kč.';
+const UNNAMED_TEXT = 'Slevu nedám, lišty vám ale udělám za 1 500 Kč.';
 
 const UNNAMED_INSTRUCTION = 'Napiš tomu zákazníkovi z Korunní, že slevu nedám, ale lišty mu udělám za 1 500 Kč.';
 
@@ -125,7 +125,7 @@ it('„napiš tomu zákazníkovi z Korunní“: Bára ho najde přes zakázku ve
         ->and(array_column($cards, 'type'))->toBe(['approval'])
         ->and($cards[0]['subject_type'])->toBe('room')
         ->and($cards[0]['subject_id'])->toBe($target['room'])
-        ->and(json_decode($cards[0]['payload'], true)['text'])->toBe('Komu: +420 731 000 333. Napsala bych takhle a napřed se představím. Můžu to poslat?')
+        ->and(json_decode($cards[0]['payload'], true)['text'])->toBe('Komu: +420 731 000 333. Napsala bych takhle. Můžu to poslat?')
         ->and(CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->count()))->toBe(0);
 
     Proposals::answer($this->scene->company, $this->scene->workerId, (string) $cards[0]['id'], ['decision' => 'approve']);

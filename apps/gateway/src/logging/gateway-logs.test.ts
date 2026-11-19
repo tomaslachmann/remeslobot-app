@@ -57,7 +57,7 @@ function runningStorefront(reply: (request: Request) => Response | Promise<Respo
   return start({ storefront: { api, origin: ORIGIN, limits: { activePollMs: 5 } } });
 }
 
-const answer = (messages: { id: string; text: string; cursor: string }[] = []) =>
+const answer = (messages: { id: string; text: string; cursor: string; author: { kind: 'assistant' | 'tradesman'; name: string } }[] = []) =>
   Response.json({ typing: false, messages, session_key: SESSION });
 
 it('výpadek GET /me zanechá řádek bez textu chyby a aplikace dostane 503', async () => {
@@ -176,7 +176,7 @@ it('výloha: chyba dalšího čtení zanechá řádek bez relace a textu, spojen
     calls += 1;
     if (calls > 1) throw new Error(LEAK);
 
-    return answer([{ id: 'a', text: TEXT, cursor: '1:1' }]);
+    return answer([{ id: 'a', text: TEXT, cursor: '1:1', author: { kind: 'assistant', name: 'Bára' } }]);
   });
 
   expect(await storefront(app).closed).toBe(1013);

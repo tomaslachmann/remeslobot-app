@@ -43,4 +43,9 @@ final readonly class ReplyPendingOrigin implements MessageOrigin
     {
         return false;
     }
+
+    public function writtenByTradesman(): bool
+    {
+        return false;
+    }
 }

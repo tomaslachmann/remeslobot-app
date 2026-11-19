@@ -60,8 +60,8 @@ const running = (api: ReturnType<typeof createApiClient>, limits: Partial<Storef
   start({ storefront: { api, origin, trustedProxies, limits: { activePollMs: 10, ...limits } } });
 
 it('předá jen typing a celou zprávu, po výpadku dočte od klientova kurzoru', async () => {
-  const first = { id: 'first', text: 'První odpověď.', cursor: '1:2' };
-  const second = { id: 'second', text: 'Druhá odpověď.', cursor: '2:3' };
+  const first = { id: 'first', text: 'První odpověď.', cursor: '1:2', author: { kind: 'tradesman', name: 'Jan Hájek' } };
+  const second = { id: 'second', text: 'Druhá odpověď.', cursor: '2:3', author: { kind: 'assistant', name: 'Bára' } };
   let typing = true;
   let messages: (typeof first)[] = [];
   const { api } = laravel((url, request) => {
@@ -72,7 +72,7 @@ it('předá jen typing a celou zprávu, po výpadku dočte od klientova kurzoru'
     return Response.json({
       typing,
       session_key: 'relace',
-      messages: messages.filter((message) => message.cursor > (after ?? '0:0')).map((message) => ({ ...message, text_delta: 'skryté' })),
+      messages: messages.filter((message) => message.cursor > (after ?? '0:0')).map((message) => ({ ...message, text_delta: 'skryté', author: { ...message.author, secret: 'skryté' } })),
       events: [{ type: 'text_delta', text: 'skryté' }, { type: 'block' }, { type: 'proposal' }],
     });
   });

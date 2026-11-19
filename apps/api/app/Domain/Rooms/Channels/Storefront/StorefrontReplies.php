@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Channels\Storefront;
 
 use App\Domain\Events\EventLog;
+use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthors;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -17,13 +18,13 @@ final readonly class StorefrontReplies
     /** Tolik zpráv se pošle najednou; gateway při plné stránce čte hned dál (`PAGE_SIZE` tam). */
     private const int PAGE_SIZE = 50;
 
-    public function __construct(private StorefrontMessages $messages, private EventLog $log) {}
+    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors) {}
 
     /**
      * Jen potvrzeně odeslané zprávy navázané na vstup téže relace výlohy. Přesměrování místnosti
      * nepřebíráme. Kurzor je pozice logu, aby později odeslaná starší zpráva nebyla přeskočena.
      *
-     * @return array{room_id: string|null, messages: list<array{id: string, text: string, cursor: string}>}
+     * @return array{room_id: string|null, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}}>}
      */
     public function since(string $companyId, string $session, string $after): array
     {
@@ -42,24 +43,30 @@ final readonly class StorefrontReplies
         });
     }
 
-    /** @return list<array{id: string, text: string, cursor: string}> */
+    /** @return list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}}> */
     private function replies(string $roomId, string $personId, string $after): array
     {
-        /** @var array<string, string> $replies */
+        /** @var array<string, RoomMessage> $replies */
         $replies = [];
         // Bez vlastní odpovědi v místnosti se do logu vůbec nejde: to je obvyklé dotazování.
         $sent = $this->log->settledAfter(MessageStatusChanged::class, function () use (&$replies, $roomId, $personId): array {
-            /** @var array<string, string> $replies */
-            $replies = self::query($roomId, $personId)->pluck('body', 'id')->all();
+            $replies = self::query($roomId, $personId)->get()->keyBy('id')->all();
 
             return array_keys($replies);
         }, ['status' => OutboundStatus::Sent->value], $after, self::PAGE_SIZE);
 
-        return array_map(fn (array $event): array => [
-            'id' => $event['aggregate_id'],
-            'text' => $replies[$event['aggregate_id']],
-            'cursor' => $event['position'],
-        ], $sent);
+        return array_map(function (array $event) use ($replies): array {
+            $message = $replies[$event['aggregate_id']];
+            $author = $this->authors->of($message->author_kind);
+
+            return [
+                'id' => $event['aggregate_id'],
+                'text' => $message->body,
+                'cursor' => $event['position'],
+                // Odchozí zprávu výlohy píše jen parťák, nebo řemeslník sám: to jsou moduly registru.
+                'author' => ['kind' => $author->name(), 'name' => $author->displayName($message)],
+            ];
+        }, $sent);
     }
 
     /** @return EloquentBuilder<RoomMessage> */

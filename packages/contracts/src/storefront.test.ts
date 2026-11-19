@@ -4,7 +4,7 @@ import type { StorefrontEvent } from './storefront.ts';
 
 const events = [
   { type: 'typing', active: true },
-  { type: 'message', id: 'reply', text: 'Celá zpráva.', cursor: '1:2' },
+  { type: 'message', id: 'reply', text: 'Celá zpráva.', cursor: '1:2', author: { kind: 'assistant', name: 'Bára' } },
 ] satisfies StorefrontEvent[];
 
 it('slovník událostí výlohy odpovídá typům', () => {

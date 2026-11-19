@@ -113,7 +113,9 @@ docker compose run --rm test composer test                 # celá sada
   gh run download <id> -n test-failures-1 -D "$(mktemp -d)"  # pokus 1; v adresáři je failures.md a failures.json
   ```
 
-  Bez artefaktu (zelený běh, nebo pád před testy, třeba instalace Composeru) je příčina v `gh run view <id> --log-failed`.
+  Čti shora: první červený krok je příčina. Když padne příprava (třeba instalace Composeru), další kroky padnou jen jako následek; artefakt pak vznikne, ale je prázdný, a příčina je v `gh run view <id> --log-failed`. Pád kontraktu (migrace, scramble, kontrola kontraktu) v přehledu chybí, protože přehled běží před nimi; ukáže ho červený krok a log. Zelený běh artefakt nemá.
+
+  Phpstan běží s `--error-format=raw`, takže se ztrácí jeho anotace v diffu PR. Je to vědomé rozhodnutí: chyby `soubor:řádek:zpráva` jsou v `failures.md`, kdo anotace chce, přepne formát v `ci.yml`.
 - **Červený `main` kvůli testům** se po opakování automaticky vrátí (`.github/workflows/revert-red-main.yml`): revert, nové PR se stejnými změnami a komentář se spadlými asercemi. Token je secret `CI_REVERT_TOKEN`.
 - **Každý paralelní proces má vlastní databázi** `remeslobot_{číslo}_test` pro všechna spojení (`Tests\Support\Database\ParallelDatabase`). Před smazáním ověří, že na ni míří všechna spojení (i přes `DB_*_URL`). Vzniká kopií šablony `remeslobot_test_template`, na kterou se nikdo nepřipojí, takže převezme práva schématu a výchozí práva z `docker/postgres/roles.sql` (CONNECT mají role přes PUBLIC); při dalším běhu se založí znovu. Šablonu udělá první paralelní běh kopií `remeslobot_test`: ta v tu chvíli nesmí mít jiné spojení (sériový běh, psql, databázový klient), jinak běh skončí hláškou, kdo je připojený. Dva paralelní běhy v jednom projektu souběžně nejdou. Kopie, šablona i kopie z běhu s víc procesy zůstávají do `docker compose down -v`; po změně `roles.sql` je smaže a založí znovu právě `down -v`.
 - **Opcache je zapnutá i pro CLI** a ověřuje změnu souborů při každém načtení, takže upravený kód platí hned.

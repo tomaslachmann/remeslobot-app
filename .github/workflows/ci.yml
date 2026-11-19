@@ -181,6 +181,8 @@ jobs:
           cat storage/junit/pint.txt
           if [ "$status" -eq 0 ]; then rm storage/junit/pint.txt; fi
           exit "$status"
+      # Formát raw: řádek `soubor:řádek:zpráva` pro failures.md. Ztrácí se tím anotace phpstanu
+      # v diffu PR, je to vědomé rozhodnutí (#1237).
       - name: Statická analýza (phpstan)
         if: ${{ !cancelled() }}
         run: |

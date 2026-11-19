@@ -131,7 +131,7 @@ test('selhání filtru nevydá žádný výstup pro přeskočení', (t) => {
 
 type Full = {
   concurrency: { group: string; 'cancel-in-progress': string };
-  jobs: { api: { steps: { name?: string; if?: string; run?: string; uses?: string }[] } };
+  jobs: { api: { steps: { name?: string; if?: string; run?: string; uses?: string; 'continue-on-error'?: unknown }[] } };
 };
 const full = parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Full;
 
@@ -147,4 +147,8 @@ test('v jobu api běží kroky po pintu i po pádu předchozí kontroly, aby jed
   for (const candidate of afterPint) {
     assert.match(candidate.if ?? '', /!cancelled\(\)|failure\(\)/, `krok „${candidate.name ?? candidate.run ?? candidate.uses}“ se po pádu kontroly přeskočí`);
   }
+});
+
+test('kontroly v jobu api nepoužívají continue-on-error, aby zelené CI nelhalo', () => {
+  assert.deepEqual(full.jobs.api.steps.filter((candidate) => 'continue-on-error' in candidate), []);
 });

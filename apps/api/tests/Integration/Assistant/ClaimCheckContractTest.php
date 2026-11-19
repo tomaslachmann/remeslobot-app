@@ -77,7 +77,7 @@ it('kontrola dostane text Báry se zástupným místem, tvrzení s frází zvlá
     Turns::run($scene->company, $room);
     $input = ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0]);
 
-    expect(array_keys($input))->toBe(['reply', 'claims', 'facts'])
+    expect(array_keys($input))->toBe(['reply', 'claims', 'facts', 'customer_said'])
         ->and($input['reply'])->toBe('Můžu vám nabídnout {claim:1}.')
         ->and($input['claims'])->toHaveCount(1)
         ->and($input['claims'][0])->toMatchArray(['kind' => 'slot', 'phrase' => CONTRACT_TUESDAY])
@@ -99,7 +99,7 @@ it('vymyšlený čas vedle platného tvrzení: kontrola ho vidí jako slova Bár
 
     expect(ReplyTurns::checkInput($first)['reply'])->toBe('Můžu {claim:1} nebo ve 14:00.')
         ->and(ReplyTurns::checkInput($first)['claims'][0]['phrase'])->toBe(CONTRACT_TUESDAY)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Odpověď neodešla, tohle v ní nemá oporu: ve 14:00.')->toContain('tvrzení nepotřebuješ')
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Odpověď neodešla, tohle v ní nemá oporu: „ve 14:00“: nemá oporu.')->toContain('tvrzení nepotřebuješ')
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::checkInput($second)['reply'])->toBe('Můžu {claim:1}.')
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu '.CONTRACT_TUESDAY.'.'])
@@ -142,7 +142,7 @@ it('chyba kontraktu poslední pokus nespotřebuje: po nálezu a nepoužitém tvr
     Turns::run($scene->company, $room);
     $results = ReplyTurns::results($model);
 
-    expect($results[0][0])->toContain('nemá oporu: v úterý v 10', 'na otázku zákazníkovi tvrzení nepotřebuješ')
+    expect($results[0][0])->toContain('nemá oporu: „v úterý v 10“', 'na otázku zákazníkovi tvrzení nepotřebuješ')
         ->and($results[1][0])->toContain('Tvrzení 1 není v textu použité')
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['V kolik se vám hodí?'])

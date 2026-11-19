@@ -190,7 +190,7 @@ it('selhání kontrolního volání: nic neodejde, job to zkusí znovu a pak odp
 it('useknutá odpověď kontroly je selhání, ne souhlas, i s úplným JSON: nic neodejde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    FakeModel::swap([ReplyTurns::call('Kde to je?'), new Reply([new Text('{"unsupported_claims":false,"found":[]}')], StopReason::MaxTokens)]);
+    FakeModel::swap([ReplyTurns::call('Kde to je?'), new Reply([new Text('{"checked":[]}')], StopReason::MaxTokens)]);
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
     expect(Turns::outbound($a, $room))->toBe([]);

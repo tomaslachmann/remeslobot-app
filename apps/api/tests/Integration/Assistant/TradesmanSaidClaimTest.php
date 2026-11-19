@@ -172,7 +172,7 @@ it('co řemeslník neřekl, kontrola zastaví: karta nevznikne a model dostane n
     ]);
     saidDrain();
 
-    expect(saidResults($model))->toBe(['Karta nevznikla. Tohle ve zprávě řemeslník neřekl: oprava vyjde na 5 000 Kč. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.', DraftCustomerMessageTool::READY])
+    expect(saidResults($model))->toBe(['Karta nevznikla. Tohle ve zprávě řemeslník neřekl: „oprava vyjde na 5 000 Kč“: nemá oporu. Oprav to a zavolej nástroj znovu, nebo se ho zeptej.', DraftCustomerMessageTool::READY])
         ->and(saidCards($this->scene))->toHaveCount(1)
         ->and(json_decode(saidCards($this->scene)[0]['payload'], true)['command']['input']['reply'])->toBe(['text' => SAID_TEXT])
         ->and(saidOutbound($this->scene))->toBe([]);
@@ -246,7 +246,7 @@ it('pokusy mají strop: po třetím neúspěchu Bára dostane pokyn to nezkouše
 
     expect(saidChecks($model))->toHaveCount(3)
         ->and($results[1])->toEndWith('Oprav to a zavolej nástroj znovu, nebo se ho zeptej.')
-        ->and($results[2])->toBe(DictationCheck::GAVE_UP.' Tohle ve zprávě řemeslník neřekl: zítra.')
+        ->and($results[2])->toBe(DictationCheck::GAVE_UP.' Tohle ve zprávě řemeslník neřekl: „zítra“: '.ReplyTurns::FINDING_REASON.'.')
         ->and($results[3])->toBe(DictationCheck::GAVE_UP)
         ->and(saidCards($this->scene))->toBe([]);
 });
@@ -311,7 +311,7 @@ it('selhání kontroly je zavřené: karta nevznikne, tah spadne a job ho zopaku
         ->and(saidOutbound($this->scene))->toBe([]);
 })->with([
     'výpadek poskytovatele' => [fn (Prompt $prompt): Reply => throw ModelFailed::because('Výpadek poskytovatele.')],
-    'useknutá odpověď i s úplným JSON' => [fn (Prompt $prompt): Reply => new Reply([new Text('{"unsupported_claims":false,"found":[]}')], StopReason::MaxTokens)],
+    'useknutá odpověď i s úplným JSON' => [fn (Prompt $prompt): Reply => new Reply([new Text('{"checked":[]}')], StopReason::MaxTokens)],
 ]);
 
 it('obnovený tah po druhém zamítnutí: kontrola se neopakuje, pokus se nepočítá dvakrát a třetí volání kontrolu ještě zavolá', function () {
@@ -332,7 +332,7 @@ it('obnovený tah po druhém zamítnutí: kontrola se neopakuje, pokus se nepoč
     // Přehrané druhé volání je už započítané: s dalším neúspěchem by pokusy došly a Bára by dostala GAVE_UP o pokus dřív.
     expect(saidChecks($model))->toHaveCount(3)
         ->and($results[1])->toStartWith(DictationCheck::NOT_DRAFTED)
-        ->and($results[2])->toStartWith(DictationCheck::GAVE_UP.' Tohle ve zprávě řemeslník neřekl: zítra.')
+        ->and($results[2])->toStartWith(DictationCheck::GAVE_UP.' Tohle ve zprávě řemeslník neřekl: „zítra“: '.ReplyTurns::FINDING_REASON.'.')
         ->and($model->remaining())->toBe(0)
         ->and(saidCards($this->scene))->toBe([]);
 });

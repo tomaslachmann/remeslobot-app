@@ -18,6 +18,7 @@ use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\CustomerTurnWindow;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -39,9 +40,9 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
      * Platí i pro čtení rozsahu založeného tahu: rozsah dávku nepřeroste, dokud režimy nad místností
      * vstupy za běhu neberou (`TurnMode::takesInputsMidTurn()` je `false`, #844).
      */
-    private const int INPUT_LIMIT = 20;
+    private const int INPUT_LIMIT = CustomerTurnWindow::INPUTS;
 
-    private const int HISTORY_LIMIT = 20;
+    private const int HISTORY_LIMIT = CustomerTurnWindow::HISTORY;
 
     public function __construct(
         private RoomTimeline $timeline,

@@ -264,16 +264,16 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
     Turns::run($a, ReplyTurns::room($a));
 
     expect(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
-        'Slib, že mu to předá nebo se ozve, má oporu v tvrzení tradesman_question k téže věci, nebo v podkladu reached_tradesman.',
-        'že to ověří a že se parťák nebo řemeslník ozve, bez určení kdy.',
+        'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
+        'že mu to parťák předal a že se parťák nebo řemeslník ozve, bez určení kdy.',
         'Cenu, slevu, termín ani dostupnost nepodpírá.',
-        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín): že mu to parťák předal,',
-        'Slib, že se ho zeptá, že ověří nebo mu předá něco dalšího (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
+        'Dokládá jen tohle, a jen u té jedné věci, kterou událost pojmenovává (nová poptávka, poznámka, podržený termín): že mu to parťák předal',
+        'Že parťák řemeslníkovi už předal něco dalšího nebo se na to zeptal (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
         'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
         'ale bez dne a hodiny: čas termínu podklad nedokládá;',
         'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
-        'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ a „ověřím“ nález a „ozve se“ také, pokud ho nedokládají slova řemeslníka v tradesman_words.',
+        'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',

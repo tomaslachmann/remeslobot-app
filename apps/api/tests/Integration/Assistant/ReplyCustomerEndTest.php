@@ -88,7 +88,7 @@ it('odpověď a otázka v jedné odpovědi modelu: brána odmítne obě, nic se 
     Turns::run($a, $room);
     $questions = CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->count());
 
-    expect(array_map(fn (array $result) => $result[0], array_slice(ReplyTurns::results($model), 0, 2)))->toBe([ToolCalls::ONE_PER_REPLY, ToolCalls::ONE_PER_REPLY."\n\nV tomto tahu ti zbývá volání nástrojů: 3."])
+    expect(array_map(fn (array $result) => $result[0], array_slice(ReplyTurns::results($model), 0, 2)))->toBe([ToolCalls::ONE_PER_REPLY, ToolCalls::ONE_PER_REPLY."\n\nV tomto tahu ti zbývá volání nástrojů: ".(Turns::customerLimit() - 2).'.'])
         ->and($questions)->toBe(1)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Zeptám se řemeslníka.'])
         ->and(Turns::all($a)[0]->state)->toBe('done')
@@ -98,7 +98,7 @@ it('odpověď a otázka v jedné odpovědi modelu: brána odmítne obě, nic se 
 it('odpověď na posledním volání stropu: tah je hotový bez předání', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([...otherCalls(4), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([...otherCalls(Turns::customerLimit() - 1), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($a, $room);
 
@@ -108,15 +108,15 @@ it('odpověď na posledním volání stropu: tah je hotový bez předání', fun
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('strop nechá místo na odpověď: po pěti voláních ostatních nástrojů odpověď ještě odejde', function () {
+it('strop nechá místo na odpověď: po dvaceti voláních ostatních nástrojů odpověď ještě odejde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([...otherCalls(5), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([...otherCalls(Turns::customerLimit()), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::results($model)[4][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: 0.')
-        ->and(LookupTool::$runs)->toHaveCount(5)
+    expect(ReplyTurns::results($model)[Turns::customerLimit() - 1][0])->toContain('Dokonči konverzaci')
+        ->and(LookupTool::$runs)->toHaveCount(Turns::customerLimit())
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
         ->and(Turns::all($a)[0]->state)->toBe('done')
         ->and(Turns::handoffs($a))->toBe([]);
@@ -126,7 +126,7 @@ it('po stropu má odpověď i další pokus po nálezu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     FakeModel::swap([
-        ...otherCalls(5),
+        ...otherCalls(Turns::customerLimit()),
         ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkFinds('Přijedeme zítra'),
         ReplyTurns::call('Kde to je?', [], 'call_second'), ReplyTurns::checkPasses(),
     ]);
@@ -149,14 +149,14 @@ it('neúspěšná odpověď z rozpočtu ostatních nástrojů neubírá', functi
 
     Turns::run($a, $room);
 
-    expect(ReplyTurns::results($model)[1][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: 4.');
+    expect(ReplyTurns::results($model)[1][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: '.(Turns::customerLimit() - 1).'.');
 });
 
 it('nález po stropu a pak jiný nástroj: brána ho odmítne a tah končí zálohou stropu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
-        ...otherCalls(5),
+        ...otherCalls(Turns::customerLimit()),
         ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkFinds('Přijedeme zítra'),
         Reply::withToolCall('lookup', [], id: 'call_6'),
         Reply::withText('Tohle se už nezavolá.'),
@@ -165,7 +165,7 @@ it('nález po stropu a pak jiný nástroj: brána ho odmítne a tah končí zál
     Turns::run($a, $room);
 
     expect($model->remaining())->toBe(1)
-        ->and(LookupTool::$runs)->toHaveCount(5)
+        ->and(LookupTool::$runs)->toHaveCount(Turns::customerLimit())
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff(Turns::all($a)[0], FallbackReason::ToolLimit->value, true)]);
 });
@@ -174,13 +174,13 @@ it('odpověď s NUL ve vstupu nejde zacyklit: brána ji odmítá, počítá se d
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => ReplyTurns::call("Kde\0 to je?", [], "call_nul_{$i}"), range(1, 6)),
+        ...array_map(fn (int $i) => ReplyTurns::call("Kde\0 to je?", [], "call_nul_{$i}"), range(1, Turns::customerLimit() + 1)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($a, $room);
 
-    expect($model->prompts())->toHaveCount(6)
+    expect($model->prompts())->toHaveCount(Turns::customerLimit() + 1)
         ->and($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkCalls($model))->toBe([])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
@@ -190,13 +190,13 @@ it('odpověď s NUL ve vstupu nejde zacyklit: brána ji odmítá, počítá se d
 it('jiný nástroj po stropu: brána ho odmítne, model se už nevolá a tah končí zálohou stropu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([...otherCalls(6), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([...otherCalls(Turns::customerLimit() + 1), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($a, $room);
     $turn = Turns::all($a)[0];
 
     expect($model->remaining())->toBe(1)
-        ->and(LookupTool::$runs)->toHaveCount(5)
+        ->and(LookupTool::$runs)->toHaveCount(Turns::customerLimit())
         ->and(Turns::steps($a))->toContain('gate_decision:reject')
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, FallbackReason::ToolLimit->value, true)])
@@ -206,7 +206,7 @@ it('jiný nástroj po stropu: brána ho odmítne, model se už nevolá a tah kon
 it('po stropu bez odpovědi: zákazník dostane šablonu a řemeslník předání s důvodem, že odpověď nepadla', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    FakeModel::swap([...otherCalls(5), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([...otherCalls(Turns::customerLimit()), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
@@ -320,7 +320,7 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     $instructions = ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text;
 
     expect($instructions)->toContain(
-        'Slib parťáka, že se řemeslníka zeptá, má oporu jen v tvrzení tradesman_question k téže věci.',
+        'Vlastní další krok parťáka, který teprve udělá (že to řemeslníkovi předá, že se ho zeptá, že čas ověří, že zákazníkovi nabídne termín), oporu nepotřebuje: dělá ho parťák sám a systém to umí.',
         'Tvrzení tradesman_question dokládá jen, že se řemeslníka ptá: cenu, termín, slevu ani dostupnost nepodpírá, ani když v něm jsou.',
         'Obsah bez textu, i prázdný, znamená, že otázka u řemeslníka je, jen její znění neznáš.',
         'Nehodnoť tón, styl, pozdrav, představení ani doptávání',
@@ -451,3 +451,33 @@ it('kontrola: krok s druhem otázky, který registr nezná, podklad nedá', func
 
     expect(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain(ClaimCheck::TRADESMAN_QUESTION);
 });
+
+it('od pátého volání výsledek nástroje tlačí k odpovědi, ale nic nezakazuje: tah s osmi voláními doběhne odpovědí (#1189)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([...otherCalls(8), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::results($model)[3][0])->toEndWith('V tomto tahu ti zbývá volání nástrojů: '.(Turns::customerLimit() - 4).'.')
+        ->and(ReplyTurns::results($model)[4][0])->toContain('Dokonči konverzaci', 'Nástroje dál fungují a vrací všechna data')
+        ->and($model->remaining())->toBe(0)
+        ->and(LookupTool::$runs)->toHaveCount(8)
+        ->and(Turns::steps($a))->not->toContain('gate_decision:reject')
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('šest a sedm volání nástrojů tah zákazníka neukončí: doběhne odpovědí bez předání', function (int $calls) {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([...otherCalls($calls), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+
+    Turns::run($a, $room);
+
+    expect($model->remaining())->toBe(0)
+        ->and(LookupTool::$runs)->toHaveCount($calls)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::handoffs($a))->toBe([]);
+})->with([6, 7]);

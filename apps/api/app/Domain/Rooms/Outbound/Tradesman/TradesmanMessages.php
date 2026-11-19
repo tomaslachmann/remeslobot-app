@@ -85,7 +85,7 @@ final readonly class TradesmanMessages
         }
 
         try {
-            return $this->outbox->send($tradesman, $roomId, new TradesmanText($text), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $morning);
+            return $this->outbox->send($tradesman, $roomId, new TradesmanText($text, $tradesman->id), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true, waitsForWindow: $morning);
         } catch (IdempotencyKeyConflict $conflict) {
             // Souběh: první pokus skončil mezi čtením výše a zámkem klíče a zákazník mezitím napsal.
             return $this->outbox->stored($tradesman, $roomId, $text, $channel, $idempotencyKey, $morning) ?? throw $conflict;

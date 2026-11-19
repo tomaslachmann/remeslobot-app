@@ -1,4 +1,4 @@
-import type { StorefrontEvent } from '@remeslobot/contracts';
+import type { StorefrontAuthor, StorefrontEvent } from '@remeslobot/contracts';
 
 // Běží v prohlížeči jako obyčejný skript: žádné importy kódu, jen typy.
 const view = document.querySelector<HTMLElement>('#storefront-live');
@@ -12,6 +12,9 @@ const MAX_FAILED_ATTEMPTS = 8;
 
 /** Server spojení ukončil záměrně (přístup, dlouhý klid); znovu až po návratu na stránku. */
 const STAY_CLOSED = [1000, 1008];
+
+/** Kdo zprávu napsal; parťák je k jménu označený jako AI (pevná hranice: zákazník vždy pozná, že mluví s AI). */
+const signature = ({ kind, name }: StorefrontAuthor) => (kind === 'assistant' ? `${name} (AI)` : name);
 
 if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && replies && typing) {
   const writing = `${view.dataset.assistant} píše…`;
@@ -40,7 +43,7 @@ if (view?.dataset.slug && view.dataset.gateway && view.dataset.assistant && repl
         if (seen.has(event.id)) return;
         seen.add(event.id);
         const reply = document.createElement('p');
-        reply.textContent = event.text;
+        reply.textContent = `${signature(event.author)}: ${event.text}`;
         replies.append(reply);
       }
     };

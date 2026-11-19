@@ -91,7 +91,8 @@ async function browser() {
   };
 }
 
-const message = (id: string, cursor: string) => ({ type: 'message', id, text: `Text ${id}`, cursor });
+const tradesman = { kind: 'tradesman', name: 'Jan Hájek' };
+const message = (id: string, cursor: string, author: object = tradesman) => ({ type: 'message', id, text: `Text ${id}`, cursor, author });
 
 it('ukáže psaní jménem z persony a po výpadku se znovu připojí od kurzoru bez zdvojení', async () => {
   const page = await browser();
@@ -114,7 +115,15 @@ it('ukáže psaní jménem z persony a po výpadku se znovu připojí od kurzoru
   // Laravel znovu pošle i to, co klient už má, a pak zmeškanou zprávu.
   page.last().deliver(message('a', '1:1'));
   page.last().deliver(message('b', '2:1'));
-  expect(page.replies).toEqual(['Text a', 'Text b']);
+  expect(page.replies).toEqual(['Jan Hájek: Text a', 'Jan Hájek: Text b']);
+});
+
+it('u zprávy ukáže autora: řemeslníka jeho jménem, Báru jejím jménem s označením AI', async () => {
+  const page = await browser();
+
+  page.last().deliver(message('a', '1:1'));
+  page.last().deliver(message('b', '2:1', { kind: 'assistant', name: 'Bára' }));
+  expect(page.replies).toEqual(['Jan Hájek: Text a', 'Bára (AI): Text b']);
 });
 
 it('kód 1008 a 1000 znovupřipojení ukončí; po návratu na stránku se zkusí znovu', async () => {

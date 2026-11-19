@@ -23,6 +23,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Evals/Kinds/Turn/Fixtures/Fixtures.php' => 'Evals/Kinds/Turn',
         'Evals/Kinds/Turn/Outcome/OutcomeChecks.php' => 'Evals/Kinds/Turn',
         'Proposals/Types/Question/QuestionContents.php' => 'Proposals/Types/Question',
+        'Rooms/Channels/Storefront/Authors/StorefrontAuthors.php' => 'Rooms/Channels/Storefront',
     ];
 
     // Výpočty dokladů fungují bez kontejneru: varianty registruje sám registr.

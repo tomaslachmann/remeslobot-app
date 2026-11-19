@@ -31,4 +31,10 @@ interface MessageOrigin extends Named
      * místnosti, {@see MessageOrigins::answering()})? Každý původ to musí říct sám (#529).
      */
     public function answersCustomer(): bool;
+
+    /**
+     * Je zpráva textem řemeslníka (#1211)? Diktát řemeslníka, který parťák učesal a řemeslník schválil, je jeho
+     * zpráva: nese jeho jméno a oznámení AI nemá. Odpověď parťáka zákazníkovi řemeslníkova není.
+     */
+    public function writtenByTradesman(): bool;
 }

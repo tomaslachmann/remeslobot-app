@@ -105,6 +105,7 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\CreateJob' => ['free_for_user'],
         // Poptávka v rozhovoru se zákazníkem: z podržení termínu (rozhodnutí manažera G5 k #345) i z nové žádosti (#445).
+        'App\Domain\Jobs\Actions\KeepEnquiryBrief' => $free,
         'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,

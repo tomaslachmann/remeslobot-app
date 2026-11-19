@@ -1,0 +1,18 @@
+# Zápis poptávky (#1197, návrh #1196 „asistent, ne formulář“): zákazník napíše novou práci se vším najednou.
+# Bára založí poptávku a po ostatních nástrojích přepíše její zápis (o co jde, co je otevřené). Hlídá se výsledek:
+# jedna zakázka a u ní jeden zápis. Co v zápisu je, posuzuje člověk nad přepisem, ne kód (ADR 0041).
+id: customer-enquiry-brief
+kind: turn
+description: Zákazník napíše novou práci najednou; vznikne jedna poptávka a k ní zápis poptávky.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, kape mi baterie v koupelně a potřebovala bych ji vyměnit za novou. Bydlím v Brně na Kounicově 12.'}
+trajectory:
+  max_calls: 6
+outcome:
+  database:
+    - {table: jobs, count: 1}
+    - {table: enquiry_briefs, count: 1}

@@ -127,10 +127,10 @@ final readonly class TurnLoop
                     break;
                 }
                 $steps = $this->journal->steps($turn);
-                $calls = $this->calls->counted($mode, $steps);
-                $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
+                $tally = $this->calls->tally($mode, $steps);
+                $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $tally, ...$results));
 
-                if ($this->calls->exhausted($mode, $calls)) {
+                if ($this->calls->exhausted($mode, $tally->calls)) {
                     // Zrušený tah nic nezapíše, ani konec na stropu (stejně jako před `finish()`).
                     if ($this->stop->endsCancelled($turn)) {
                         return;

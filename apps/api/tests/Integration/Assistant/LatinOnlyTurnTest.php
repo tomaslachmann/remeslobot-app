@@ -3,7 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\Charset\Cyrillic;
+use App\Domain\Assistant\Charset\LatinOnly;
 use App\Domain\Assistant\Internal\TurnLoop;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
@@ -15,24 +15,24 @@ use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
- * Text od modelu bez azbuky (#1209, zakladatel 19. 11. 2026: „proste kontrola od modelu“, v každém režimu):
- * volání nástroje s azbukou v textu brána neprovede a model dostane výtku (krok `charset`), odpověď bez nástroje
- * s azbukou jde zpět Báře k přepsání stejným mechanismem jako výtka režimu a po stropu vrácených odpovědí
- * tah skončí zálohou (řemeslník nedostane text s azbukou).
+ * Text od modelu jen v latince (#1209, zakladatel 19. 11. 2026: „proste kontrola od modelu“, v každém režimu):
+ * volání nástroje s písmenem mimo latinku v textu brána neprovede a model dostane výtku (krok `charset`), odpověď bez nástroje
+ * s písmenem mimo latinku jde zpět Báře k přepsání stejným mechanismem jako výtka režimu a po stropu vrácených odpovědí
+ * tah skončí zálohou (řemeslník nedostane text s písmenem mimo latinku).
  */
 
 uses(CleanDatabase::class);
 
 afterEach(fn () => Turns::repairInserts());
 
-const CYRILLIC_TEXT = 'Dělаš malování?';
+const FOREIGN_TEXT = 'Dělаš malování?';
 
-it('volání nástroje s azbukou se neprovede, model dostane výtku a opravené volání projde', function () {
+it('volání nástroje s písmenem mimo latinku se neprovede, model dostane výtku a opravené volání projde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     Turns::registerTestModules();
     $model = FakeModel::swap([
-        Reply::withToolCall('write_note', ['text' => CYRILLIC_TEXT], id: 'call_bad'),
+        Reply::withToolCall('write_note', ['text' => FOREIGN_TEXT], id: 'call_bad'),
         Reply::withToolCall('write_note', ['text' => 'Děláš malování?'], id: 'call_ok'),
         Reply::withText('Předám to.'),
         ReplyTurns::forcedFails(),
@@ -41,30 +41,43 @@ it('volání nástroje s azbukou se neprovede, model dostane výtku a opravené 
     Turns::run($a, $room);
     [$result] = $model->prompts()[1]->messages[2]->content;
 
-    expect($result)->toEqual(new ToolResult('call_bad', Cyrillic::rebuke('Dělаš'), true))
+    expect($result)->toEqual(new ToolResult('call_bad', LatinOnly::rebuke('Dělаš'), true))
         ->and(WriteNote::$executed)->toBe(['Děláš malování?'])
         ->and(Turns::steps($a))->toContain('gate_decision:reject');
 });
 
-it('čeština s diakritikou ve vstupu nástroje projde bez výtky', function () {
+it('čeština s diakritikou, emoji a eurem ve vstupu nástroje projde bez výtky', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     Turns::registerTestModules();
-    FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'Příliš žluťoučký kůň'], id: 'call_ok'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'Příliš žluťoučký kůň za 5 € 👍'], id: 'call_ok'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 
-    expect(WriteNote::$executed)->toBe(['Příliš žluťoučký kůň']);
+    expect(WriteNote::$executed)->toBe(['Příliš žluťoučký kůň za 5 € 👍']);
 });
 
-it('odpověď řemeslníkovi s azbukou dostane Bára zpět k přepsání a řemeslník uvidí jen opravenou', function () {
+it('čínský znak ve vstupu nástroje se neprovede a model dostane výtku', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
+    Turns::registerTestModules();
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'Dobrý den 你好'], id: 'call_zh'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($a, $room);
+    [$result] = $model->prompts()[1]->messages[2]->content;
+
+    expect($result)->toEqual(new ToolResult('call_zh', LatinOnly::rebuke('你好'), true))
+        ->and(WriteNote::$executed)->toBe([]);
+});
+
+it('odpověď řemeslníkovi s písmenem mimo latinku dostane Bára zpět k přepsání a řemeslník uvidí jen opravenou', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     TradesmanTurns::install();
     $scene = Appointments::scene();
     $model = TradesmanTurns::ask($scene, 'Co děláme zítra?', [Reply::withText('Nejdřív se обычně přijede.'), Reply::withText('Nejdřív se přijede.')]);
     $texts = array_map(fn (array $entry) => $entry[1]['text'], array_values(array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === 'text_assistant')));
 
-    expect(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain(Cyrillic::rebuke('обычně'))
+    expect(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain(LatinOnly::rebuke('обычně'))
         ->and($texts)->toBe(['Nejdřív se přijede.']);
 });
 

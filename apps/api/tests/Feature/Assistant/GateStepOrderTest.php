@@ -10,8 +10,8 @@ use App\Domain\Assistant\Gate\GateSteps;
  * - `turn_source` hned po něm (#731): zdroj tahu (navazující tah) zápisové nástroje odmítne dřív, než se čte jejich vstup;
  * - `tool_input` před rozsahem: rozsah čte zákazníka z argumentů volání, které už musí odpovídat
  *   schématu (review #373 L4);
- * - `charset` hned za vstupem (#1209): azbuku hledá ve vstupu, který už odpovídá schématu, a před rozsahem a rizikem,
- *   ať text s azbukou nic nenačte ani nenavrhne;
+ * - `charset` hned za vstupem (#1209): písmena mimo latinku hledá ve vstupu, který už odpovídá schématu, a před rozsahem a rizikem,
+ *   ať text s jiným písmem nic nenačte ani nenavrhne;
  * - `customer_scope` před třídou rizika: povolení oblasti se hledá jen v rozsahu zákazníka tahu,
  *   o cizím zákazníkovi se brána na povolení vůbec neptá (#344);
  * - `risk_class` před tvrzeními: rozhoduje o volání, které ostatní kroky pustily;

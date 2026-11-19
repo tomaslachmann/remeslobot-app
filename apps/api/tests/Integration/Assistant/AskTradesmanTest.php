@@ -87,7 +87,7 @@ it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, volá
         'tool_call_id' => 'call_ask',
         'agent_version' => $turn->agent_version,
     ]])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_ask', AskTradesmanTool::ASKED)))
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_ask', AskTradesmanTool::ASKED)))
         // Instruktivní výsledek (návrh §1.3): model nesmí slíbit, co závisí na odpovědi.
         ->and(AskTradesmanTool::ASKED)->toBe('Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.')
         ->and(Turns::steps($a))->toContain('gate_decision:execute');
@@ -197,7 +197,7 @@ it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), před
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 5)),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, Turns::customerLimit())),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 

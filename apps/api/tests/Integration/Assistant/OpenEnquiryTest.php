@@ -102,7 +102,7 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
             'subject' => RoomSubject::NAME.":{$message->roomId}",
             'tool_call_id' => 'call_enquiry',
         ]])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']))))
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']))))
         // Tah skončil textem bez `reply_customer` a vynucená odpověď (#1070) neprošla, proto předání zůstává.
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
@@ -247,7 +247,7 @@ it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žád
 
     expect(enquiryJobs($a))->toBe([])
         ->and(enquiryNotices($a))->toBe([])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
 });
 
 it('poptávka bez názvu nevznikne a řemeslník žádnou zprávu nedostane', function (string $title) {

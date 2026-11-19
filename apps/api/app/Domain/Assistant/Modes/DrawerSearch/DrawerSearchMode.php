@@ -18,6 +18,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\NoModeContext;
+use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -49,19 +50,18 @@ use Throwable;
  * odpověď je věta se záznamy z `answer_search` ({@see handOver()}), nebo závěrečný text bez
  * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}).
  *
- * Bára hledá za toho, kdo se ptá: subjekt tahu je on a otázka je vstup tahu, jako v rozhovoru.
- * Jeho hledání vidí jen on, proto se k němu zapisuje v jeho `UserContext`.
+ * Bára hledá za toho, kdo se ptá: subjekt tahu je on, otázka je vstup tahu a zapisuje se v jeho `UserContext`.
  *
  * Když tah sečetl peníze nebo mu věta neprošla, jde k hledání jen věta přes `answer_search`: stav ani
  * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see unchecked()}, #930).
  *
- * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): i když
- * tah skončí zálohou, dostane tam větu, ať to zkusí říct jinak ({@see afterFallback()}). Tah, který
- * skončil poslední pojistkou jádra a k hledání nic nezapsal, dorovná {@see DrawerSearch::caughtUp()}.
+ * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): po záloze tam
+ * dostane větu, ať to zkusí jinak ({@see afterFallback()}). Tah po pojistce jádra bez zápisu dorovná {@see DrawerSearch::caughtUp()}.
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
     use NoModeContext;
+    use NoToolCallAdvice;
 
     public function __construct(private TurnJournal $journal) {}
 

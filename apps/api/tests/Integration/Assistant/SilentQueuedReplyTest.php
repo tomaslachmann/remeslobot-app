@@ -5,6 +5,7 @@ use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
@@ -13,7 +14,9 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\ReplyTurns;
@@ -30,8 +33,9 @@ use Tests\Support\Risk\GrantedAreas;
  * „Mluvím jen já“ zapnuté, zatímco zpráva tahu zákazníka čeká minutu na vrácení (#1175, rozhodnutí 1 v #182): dispečer ji
  * stáhne a u odpovědi se stažení chová jako krok brány `silent_customer` (#1071). Odpověď jde řemeslníkovi jako tatáž
  * karta `customer_reply` z téhož tahu i s tvrzeními volání (#630, #714) a zákazník dostane šablonu předání. Šablona
- * „ověřím a ozvu se“ ke kartě, která z tahu už je, dá jen šablonu předání. Karta schválená po vypnutí režimu odejde jako
- * odpověď (rozhodnutí 2 v #182); zamítnutá už „ozve se vám sám“ nepošle. Šev 3: tah s fake modelem nad skutečným
+ * „ověřím a ozvu se“ ke kartě, která z tahu už je, dá jen šablonu předání. Bez karty předání neodejde. Karta schválená po
+ * vypnutí režimu odejde jako odpověď (rozhodnutí 2 v #182) a tvrzení se při schválení znovu ověří; zamítnutá už „ozve se
+ * vám sám“ nepošle. Šev 3: tah s fake modelem nad skutečným
  * režimem zákazník. Tah zapisuje vlastním spojením, proto čistá databáze.
  */
 
@@ -154,6 +158,38 @@ it('šablona „ověřím a ozvu se“ ke kartě z tahu: zákazník dostane jen 
         ->and(json_decode(silentQueuedCards($this->company)[0]->payload, true)['command']['input']['reply']['text'])->toBe(SILENT_QUEUED_PRICE);
 });
 
+it('cena se po vzniku karty změnila: schválení tvrzení znovu ověří a nic neodejde', function () {
+    GrantedAreas::install(true);
+    $item = PriceList::confirmedItem($this->company);
+    silentAfterQueued($this, [ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
+    $card = silentQueuedCards($this->company)[0]->id;
+    expect(PriceList::changePrice($this->company, $item, 90000)->ok())->toBeTrue();
+    CompanyActions::run($this->company, new SetReplyMode(silentQueuedPerson($this->company, $this->room), ReplyMode::Normal));
+
+    Proposals::answer($this->company, Proposals::tradesman($this->company), $card, ['decision' => 'approve']);
+    Turns::drainEvents();
+    $settled = CompanyContext::run($this->company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+
+    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
+        ->and(array_column(silentQueuedOutbound($this->company, $this->room), 'body'))->toBe([SILENT_QUEUED_PRICE, ReplyTurns::HANDOFF_TEXT]);
+});
+
+it('volání odpovědi nejde obnovit: karta nevznikne a zákazník nedostane ani předání', function () {
+    FakeModel::swap([ReplyTurns::call(SILENT_QUEUED_REPLY), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $this->room);
+    // Záznam volání modelu mezitím zmizel (retence, výmaz).
+    DB::connection(Connections::RETENTION)->table('model_calls')->delete();
+    Outbound::silent($this->company, silentQueuedPerson($this->company, $this->room));
+    Outbound::dispatch('2026-11-03 10:02');
+    Turns::drainEvents();
+
+    expect(silentQueuedOutbound($this->company, $this->room))->toBe([
+        ['body' => SILENT_QUEUED_REPLY, 'template' => null, 'status' => 'withdrawn', 'status_reason' => 'silent_mode', 'initiated_by' => 'reply'],
+    ])
+        ->and(silentQueuedCards($this->company))->toBe([]);
+});
+
 it('karta schválená po vypnutí režimu odejde zákazníkovi jako odpověď', function () {
     silentAfterQueued($this, [ReplyTurns::call(SILENT_QUEUED_REPLY), ReplyTurns::checkPasses()]);
     $card = silentQueuedCards($this->company)[0]->id;
@@ -172,6 +208,8 @@ it('karta schválená po vypnutí režimu odejde zákazníkovi jako odpověď', 
 it('zamítnutá karta už „ozve se vám sám“ nepošle: šablonu předání zákazník dostal', function () {
     silentAfterQueued($this, [ReplyTurns::call(SILENT_QUEUED_REPLY), ReplyTurns::checkPasses()]);
     $card = silentQueuedCards($this->company)[0]->id;
+    // Mimo režim by „ozve se vám sám“ ven smělo: zastaví ho jen to, že předání pod klíčem tahu už odešlo.
+    CompanyActions::run($this->company, new SetReplyMode(silentQueuedPerson($this->company, $this->room), ReplyMode::Normal));
 
     Proposals::answer($this->company, Proposals::tradesman($this->company), $card, ['decision' => 'decline']);
     Turns::drainEvents();

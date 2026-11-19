@@ -89,7 +89,7 @@ final readonly class TurnRestore
 
     /**
      * Volání nástroje `$toolName` pod klíčem idempotence `$callKey` ({@see TurnKey::call()}), jak ho model poslal, i vynucené
-     * ({@see TurnAnswer::calls()}): z rozhodnutí brány o volání a z uložené odpovědi modelu, ve které přišlo. `null`, když tah
+     * ({@see TurnAnswer::calls()}) z uložené odpovědi modelu, ve které přišlo ({@see TurnSteps::replyUnder()}). `null`, když tah
      * pod klíčem takové volání nemá (klíč odvozený z klíče volání, třeba šablona k odpovědi na kartě). Čte ho dispečer
      * u odpovědi, kterou zastavil režim „mluvím jen já“ (#1175): karta nese tvrzení volání.
      *
@@ -97,15 +97,16 @@ final readonly class TurnRestore
      */
     public function callUnder(AssistantTurn $turn, string $callKey, string $toolName): ?ToolCall
     {
-        $steps = fn (TurnStepKind $kind) => CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where('turn_id', $turn->id)
-            ->where('kind', $kind->value)->orderBy('seq')->get()->all());
-        $decision = array_values(array_filter($steps(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name === $toolName
-            && TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index) === $callKey))[0] ?? null;
-        $reply = $decision === null ? null : array_values(array_filter($steps(TurnStepKind::ModelReply), fn (TurnStepRecord $step) => $step->seq === $decision->reply_seq))[0] ?? null;
+        [$reply, $index] = $this->journal->steps($turn)->replyUnder($callKey, $toolName) ?? [null, 0];
 
-        if ($decision === null || $reply === null) {
+        if ($reply === null) {
             return null;
         }
+        [$prompt, $answer] = $this->restore($turn, (string) $reply->model_call_id);
+        $call = TurnAnswer::calls($prompt, $answer, (int) $reply->seq)[$index] ?? null;
+
+        return $call?->name === $toolName ? $call : null;
+    }
         [$prompt, $answer] = $this->restore($turn, (string) $reply->model_call_id);
         $call = TurnAnswer::calls($prompt, $answer, (int) $reply->seq)[(int) $decision->tool_index] ?? null;
 

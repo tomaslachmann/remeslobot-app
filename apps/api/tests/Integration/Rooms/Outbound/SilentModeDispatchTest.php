@@ -2,8 +2,10 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -14,6 +16,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
@@ -23,7 +26,7 @@ use Tests\Support\Proposals;
 /*
  * „Mluvím jen já“ zapnuté po zařazení zprávy (#1175, rozhodnutí 1 a 2 v #182): režim se kontroluje i při převzetí
  * k odeslání. Zpráva, která v režimu ven nesmí, neodejde: dispečer ji stáhne s důvodem `silent_mode`. Kartu a šablonu
- * předání dostane jen odpověď z tahu zákazníka (šev 3, `SilentQueuedReplyTest`); zpráva odjinud (zahajovaná, připomínka)
+ * předání dostane jen odpověď z tahu zákazníka (šev 3, `SilentQueuedReplyTest`); zpráva odjinud (zahajovaná, připomínka, z tahu Hlídače)
  * se jen stáhne, Bára v režimu sama nezahajuje (rozhodnutí manažera k review #1241). Přeověření a tiché hodiny mají
  * přednost. Text řemeslníka („Píšu sám“) odejde. Šev 1: odchozí zprávy a dispečer. Konzumenti vidí jen commitnuté
  * události, proto bez obalující transakce.
@@ -71,6 +74,22 @@ it('zpráva mimo tah zákazníka čekající ve frontě po zapnutí režimu neod
         ->and(silentTemplates($a, $customer['room']))->toBe([ReminderTemplate::NAME])
         ->and(Outbound::sms())->toBe([]);
 })->with(['odpověď mimo tah' => InitiatedBy::Reply, 'zahajovaná' => InitiatedBy::Assistant]);
+
+it('zpráva z tahu, který není tah zákazníka (Hlídač, rozhovor s řemeslníkem), se jen stáhne: bez karty a bez předání', function (AssistantMode $mode) {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'sms');
+    $key = TurnKey::call(Turns::finished($a, $mode, $customer['room']), 1, 0);
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input'], $key));
+    Outbound::silent($a, $customer['person']);
+
+    Outbound::dispatch('2026-11-03 10:02');
+    silentSettle();
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('silent_mode')
+        ->and(Outbound::proposals($a))->toBe([])
+        ->and(silentTemplates($a, $customer['room']))->toBe([ReminderTemplate::NAME])
+        ->and(Outbound::sms())->toBe([]);
+})->with(['Hlídač' => AssistantMode::Watcher, 'řemeslník' => AssistantMode::Tradesman]);
 
 it('zahajovaná zpráva držená tichými hodinami: ráno se po zapnutí režimu stáhne, bez karty a bez předání', function () {
     $a = Companies::create('Hájek podlahy');

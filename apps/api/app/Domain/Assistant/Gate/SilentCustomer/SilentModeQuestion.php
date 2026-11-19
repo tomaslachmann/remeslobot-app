@@ -56,9 +56,12 @@ final readonly class SilentModeQuestion implements WithdrawalQuestion
         return ClaimMessage::SILENT_MODE;
     }
 
+    /** Karta i předání mají klíč z klíče zprávy ({@see prefix()}); zpráva bez klíče otázku nemá a prefix nenajde nic. */
     public function keyPrefix(string $messageId): string
     {
-        return "outbound:silent:{$messageId}:";
+        $key = RoomMessage::query()->whereKey($messageId)->value('idempotency_key');
+
+        return is_string($key) ? self::prefix($key) : "outbound:silent:{$messageId}:";
     }
 
     public function closingNote(RoomMessage $message): ClosingNote
@@ -84,13 +87,19 @@ final readonly class SilentModeQuestion implements WithdrawalQuestion
 
             return $card;
         }
-        $sent = $this->delivery->send($actor, $turn, HandoffTemplate::NAME, "{$key}:silent_handoff", $replyTo);
+        $sent = $this->delivery->send($actor, $turn, HandoffTemplate::NAME, self::prefix($key).'handoff', $replyTo);
 
         if (! $sent->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu předání ke zprávě zastavené režimem „mluvím jen já“.', ['message_id' => $message->id, 'code' => $sent->data['code'] ?? null, 'reason' => $sent->reason]);
         }
 
         return $card ?? $sent;
+    }
+
+    /** Začátek klíčů karty a předání ke zprávě s klíčem `$key`: začíná klíčem tahu, takže předání pozná i {@see CustomerLeftWaiting}. */
+    private static function prefix(string $key): string
+    {
+        return "{$key}:silent_";
     }
 
     /**
@@ -107,7 +116,7 @@ final readonly class SilentModeQuestion implements WithdrawalQuestion
         if ($call === null) {
             return null;
         }
-        $run = new ToolRun($turn, "{$key}:silent_card", $actor);
+        $run = new ToolRun($turn, self::prefix($key).'card', $actor);
 
         return $this->proposals->raise($actor, $run->approval($call, $this->reply->cardFor($turn, $call, $text)));
     }

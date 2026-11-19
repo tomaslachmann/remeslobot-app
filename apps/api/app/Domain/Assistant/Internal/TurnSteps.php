@@ -224,6 +224,15 @@ final readonly class TurnSteps
         return array_values(array_map($this->callKey(...), $calls));
     }
 
+    /** @return array{TurnStepRecord, int}|null odpověď modelu, ve které přišlo volání `$toolName` s klíčem `$callKey`, a jeho index (#1175) */
+    public function replyUnder(string $callKey, string $toolName): ?array
+    {
+        $decision = array_values(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $this->callKey($step) === $callKey))[0] ?? null;
+        $reply = $decision === null ? null : array_values(array_filter($this->of(TurnStepKind::ModelReply), fn (TurnStepRecord $step) => $step->seq === $decision->reply_seq))[0] ?? null;
+
+        return $decision === null || $reply === null ? null : [$reply, (int) $decision->tool_index];
+    }
+
     /** Má volání s klíčem idempotence `$callKey` už krok `tool_result`? */
     public function hasResultUnder(string $callKey): bool
     {
@@ -271,13 +280,7 @@ final readonly class TurnSteps
 
     private function call(TurnStepKind $kind, int $replySeq, int $index): ?TurnStepRecord
     {
-        foreach ($this->of($kind) as $step) {
-            if ($step->reply_seq === $replySeq && $step->tool_index === $index) {
-                return $step;
-            }
-        }
-
-        return null;
+        return array_values(array_filter($this->of($kind), fn (TurnStepRecord $step) => $step->reply_seq === $replySeq && $step->tool_index === $index))[0] ?? null;
     }
 
     /**

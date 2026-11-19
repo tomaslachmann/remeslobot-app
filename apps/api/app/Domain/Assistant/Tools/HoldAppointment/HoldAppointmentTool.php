@@ -34,6 +34,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use LogicException;
 
 /**
@@ -70,7 +71,7 @@ use LogicException;
  *
  * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
  * řemeslníka, tvrzení oporu nedá a Bára zákazníkovi řekne, že to ověří. Že mu termín drží a ozve se, až ho
- * řemeslník potvrdí, dokládá kontrole podklad `reached_tradesman` s fakty podržení ({@see self::reachDetails()}, #1179).
+ * řemeslník potvrdí, dokládá kontrole podklad `reached_tradesman` s fakty podržení ({@see HeldReachDetails}, #1179).
  * Volná okna a časy z `list_free_slots` řekne zákazníkovi tvrzením `free_window` (#711).
  * Termín, který potvrdí řemeslník z karty, zákazníkovi potvrdí šablona (konzument
  * `appointments.customer_confirmations`, #673); řekne jen začátek, délku práce zákazník říct nemusel.
@@ -81,14 +82,6 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
     public const string REACHED = 'appointment_awaiting_tradesman';
-
-    /**
-     * Co podržení čekající na řemeslníka dokládá navíc (#1179): čas je zákazníkovi podržený, čeká na potvrzení
-     * řemeslníka a potvrzení dostane zákazník zvlášť (šablona konzumentu `appointments.customer_confirmations`, #673).
-     * K tomu `parts`, na kdy termín drží ({@see self::awaiting()}).
-     * TODO(#793): když zákazník mezitím napíše, potvrzení se stáhne a zákazník se ho zatím nedozví.
-     */
-    private const array REACH_DETAILS = ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified'];
 
     /** Odmítnutí času, ke kterým model dostane volné časy, které nabídnout jde. */
     private const array TIME_REFUSALS = ['before_hold_deadline', 'time_not_free', 'time_taken', 'invalid_length', 'invalid_times'];
@@ -142,35 +135,9 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
-    public function reachDetails(string $event, AssistantTurn $turn, array $results): array
+    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
     {
-        if ($event !== self::REACHED) {
-            return [];
-        }
-        $awaiting = CompanyContext::run($turn->companyId, fn () => self::awaiting($results));
-
-        return $awaiting === null ? self::REACH_DETAILS : [...self::REACH_DETAILS, 'parts' => $awaiting['parts']];
-    }
-
-    /**
-     * Termín, který podržení v tahu doopravdy podrželo (výsledek příkazu, nejnovější první) a který dál čeká na
-     * řemeslníka, jak ho zná kód (#1179): den a hodina podrženého času. Jinak `null`: termín, který řemeslník
-     * mezitím potvrdil nebo který skončil, podržený už není.
-     *
-     * @param  list<Result>  $results
-     * @return array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}|null
-     */
-    private static function awaiting(array $results): ?array
-    {
-        foreach (array_reverse($results) as $result) {
-            $id = $result->data['appointment_id'] ?? null;
-            $appointment = is_string($id) ? Appointment::query()->find($id) : null;
-            if ($appointment?->state === AppointmentState::AwaitingTradesman) {
-                return $appointment->facts(Company::current()->timezone);
-            }
-        }
-
-        return null;
+        return $event === self::REACHED ? HeldReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

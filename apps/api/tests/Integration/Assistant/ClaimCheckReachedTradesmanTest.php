@@ -1,22 +1,32 @@
 <?php
 
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\HoldAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
@@ -56,7 +66,7 @@ function reachedFacts(FakeModel $model): array
 }
 
 /**
- * @param  array<string, string>  $details  fakta, která k události říká její nástroj (#1179)
+ * @param  array<string, mixed>  $details  fakta, která k události říká její nástroj (#1179)
  * @return list<array{kind: string, content: array<string, string>}>
  */
 function reached(string $event, array $details = []): array
@@ -137,6 +147,43 @@ it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění 
         ->and($questions[0]['content'])->not->toHaveKey('text')
         ->and($questions[0]['content']['question'])->toBe((new RequestContent)->relayedQuestion([]));
 });
+
+it('otázka položená jiným tahem znění nedostane, ani bez textu (#1179, zakladatel: „Text jen z tahů zákazníka“)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $room = HoldTurns::room($scene);
+    reachedTurn($scene->company, $room, HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    $waiting = (string) CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
+    Rooms::sms($scene->company, '777123456', 'Tak co, platí to?');
+    $model = FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting], id: 'call_wait'),
+        ReplyTurns::call('Ještě čekám, až to pan Novák potvrdí.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+    $questions = array_values(array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_QUESTION));
+
+    expect(array_column(array_column($questions, 'content'), 'id'))->toBe([$waiting])
+        ->and($questions[0]['content'])->not->toHaveKey('question');
+});
+
+it('termín, který řemeslník mezitím potvrdil nebo odmítl, čas podržení nedá (#1179)', function (Closure $meanwhile) {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Customer, RoomSubject::NAME, HoldTurns::room($scene), null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $results = [new Result(Outcome::Ok, null, ['appointment_id' => $id])];
+    $before = HeldReachDetails::of($turn, $results);
+
+    $meanwhile($scene, $id);
+
+    expect(reached(HoldAppointmentTool::REACHED, $before))->toBe(heldForCustomer())
+        ->and(HeldReachDetails::of($turn, $results))->toBe(array_diff_key($before, ['parts' => true]));
+})->with([
+    'potvrzený' => [fn (Appointments $scene, string $id) => $scene->confirm($scene->tradesman(), $id)],
+    'odmítnutý' => [fn (Appointments $scene, string $id) => $scene->decline($scene->tradesman(), $id)],
+]);
 
 it('přijetí času, podržení a odpověď o podržení: kontrola dostane strukturovanou oporu, zákazník odpověď a žádné předání (#1179)', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -300,8 +347,8 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',
         // Termíny, o kterých rozhoduje řemeslník, a dny pohledu do kalendáře (#1179).
-        'Odpověděl-li řemeslník v tradesman_words confirm na otázku s tímto časem, čas potvrdil: parťák smí říct, že ho potvrdil, a zeptat se zákazníka, jestli se mu hodí.',
-        'domluvený je až po přijetí zákazníkem a jako domluvený ho parťák říct nesmí.',
+        'awaiting_customer = za řemeslníka je čas vyřízený a čeká se jen na odpověď zákazníka; dokládá čas, který řemeslník zákazníkovi nabízí, ne domluvený termín, ten je až po přijetí zákazníkem.',
+        'nebo že místo něj potvrdil jiný, z čehož plyne, že mu ten původní nevyhovuje',
         'Pohled do kalendáře platí jen pro dny v days podkladu calendar_checked (od from do to); čas v jiném dni jím podložený není.',
         'bez výpisu volných časů, který kontrola nedostává',
         'Na co se ptá, říká content.text nebo content.question',

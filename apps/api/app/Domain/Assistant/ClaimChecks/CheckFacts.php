@@ -104,7 +104,7 @@ final readonly class CheckFacts
         $detailing = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof ReachDetails);
         $results = fn (string $tool): array => array_values(array_filter(array_map(fn (string $id) => $this->actions->outcomeOf(Actor::assistant($turn->companyId), $id), $steps->invocations($tool)), fn (?Result $result) => $result !== null));
 
-        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, $results($tool->name())), $detailing)));
+        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $results($tool->name())), $detailing)));
     }
 
     /**

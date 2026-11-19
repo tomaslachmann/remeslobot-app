@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
+use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Replies\HandoffTemplate;
@@ -115,7 +116,21 @@ function unheardIds(FakeModel $model): array
 
 function unheardConfirmation(Appointments $scene): RoomMessage
 {
-    return CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('template', 'appointment_confirmed')->sole());
+    return CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('template', 'appointment_confirmed')->orderBy('created_at')->orderBy('id')->firstOrFail());
+}
+
+/** @return list<RoomMessage> všechna potvrzení termínu v místnosti, od nejstaršího */
+function allConfirmations(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('template', 'appointment_confirmed')->orderBy('created_at')->orderBy('id')->get()->all());
+}
+
+/** Zpracuje všechny čekající události (pojistka potvrzení je konzument zařazené zprávy). */
+function drainConsumers(): void
+{
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
 }
 
 /** Odpověď parťáka, která nese tvrzení. */
@@ -307,4 +322,46 @@ it('bez povolení oblasti: odpověď s tvrzením jde na kartu, po schválení se
     expect(toldReply($this->scene)->proposal_id)->toBe($card->id)
         ->and(toldReply($this->scene)->claims)->toBe([['kind' => 'appointment', 'appointment_id' => $id]])
         ->and(unheardRoom($after->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('pojistka: Bára termín v odpovědi neřekla, hned po ní odejde potvrzení znovu a další tah fakt nedostane', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+    drainConsumers();
+    $reply = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('body', 'Na lištu se zeptám.')->sole());
+    [$original, $fallback] = allConfirmations($this->scene);
+    $bodies = array_column(Turns::outbound($this->scene->company, $this->room), 'body');
+
+    Outbound::dispatch('2026-11-09 10:05');
+    $after = customerTurn($this->scene, 'Díky.', [ReplyTurns::call('Rádo se stalo.'), ReplyTurns::checkPasses()]);
+
+    expect($fallback->idempotency_key)->toBe(ConfirmationKey::after($id, $reply->id))
+        ->and(array_slice($bodies, -2))->toBe(['Na lištu se zeptám.', $fallback->body])
+        ->and(Rooms::message($this->scene->company, $original->id)->status_reason)->toBe('customer_wrote')
+        ->and(Rooms::message($this->scene->company, $fallback->id)->status)->not->toBeIn([OutboundStatus::Queued, OutboundStatus::Withdrawn])
+        ->and(unheardRoom($after->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('pojistka nejde, když Bára termín řekla tvrzením', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
+    drainConsumers();
+
+    expect(allConfirmations($this->scene))->toHaveCount(1);
+});
+
+it('čekající karta s tvrzením: fakt se nenabízí a pojistka nejde; po zamítnutí karty se fakt nabízí znovu', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    GrantedAreas::install();
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
+    drainConsumers();
+    $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
+
+    $waiting = customerTurn($this->scene, 'Tak co?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => 'decline']);
+    $declined = customerTurn($this->scene, 'Tak co ta lišta?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+
+    expect(allConfirmations($this->scene))->toHaveCount(1)
+        ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations')
+        ->and(unheardIds($declined))->toBe([$id]);
 });

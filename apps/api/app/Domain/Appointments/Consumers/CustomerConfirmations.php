@@ -19,12 +19,15 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
+use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 
 /**
@@ -43,7 +46,8 @@ use Carbon\CarbonImmutable;
  * připomínka (Recommended)“. Závisí-li to na jeho odpovědi o víkendu, napevno nic neslíbí.
  *
  * Když zákazník mezitím napíše, přeověření `customer_wrote` potvrzení stáhne; tahy na jeho zprávy dostávají
- * termín v `unheard_confirmations`, dokud mu ho Bára sama neřekne ({@see UnheardConfirmations}, #793).
+ * termín v `unheard_confirmations`, dokud mu ho Bára sama neřekne ({@see UnheardConfirmations}, #793). Když ho
+ * v odpovědi neřekne, odejde potvrzení znovu hned po ní (pojistka, {@see self::afterUnheard()}).
  *
  * Začíná od nasazení: starším domluveným termínům potvrzení nepatří.
  */
@@ -56,6 +60,7 @@ final readonly class CustomerConfirmations implements Consumer
         private MessageWindows $windows,
         private WindowQuestion $question,
         private QuietHours $quietHours,
+        private UnheardConfirmations $unheard,
     ) {}
 
     public function name(): string
@@ -70,6 +75,11 @@ final readonly class CustomerConfirmations implements Consumer
 
     public function handle(StoredEvent $event): void
     {
+        if ($event->is(MessageQueued::class)) {
+            $this->afterUnheard($event);
+
+            return;
+        }
         if (! $event->is(AppointmentAgreed::class) || $event->actorKind !== ActorKind::Tradesman->value) {
             return;
         }
@@ -84,12 +94,35 @@ final readonly class CustomerConfirmations implements Consumer
             return;
         }
 
+        $this->confirm($event->companyId, $appointment, $roomId, ConfirmationKey::of($appointment->id));
+    }
+
+    /**
+     * Pojistka (#793, zakladatel 19. 11. 2026: „Pojistka šablonou“): Bára zákazníkovi napsala a termín, který neslyšel
+     * ({@see UnheardConfirmations}), mu neřekla tvrzením `appointment`. Potvrzení pak odejde znovu hned po její zprávě,
+     * s klíčem z její zprávy. Zprávu řemeslníka ani potvrzení samo pojistka nespouští; čekající karta s tvrzením
+     * k termínu ji nespustí, zamítnutá už ano.
+     */
+    private function afterUnheard(StoredEvent $event): void
+    {
+        $message = RoomMessage::query()->find($event->aggregateId);
+        if ($message === null || $message->author_kind !== AuthorKind::Assistant || $message->template === AppointmentConfirmedTemplate::NAME) {
+            return;
+        }
+        foreach ($this->unheard->appointments($message->room_id) as $appointment) {
+            $this->confirm($event->companyId, $appointment, $message->room_id, ConfirmationKey::after($appointment->id, $message->id));
+        }
+    }
+
+    /** Potvrzení termínu `$appointment` šablonou do místnosti `$roomId` pod klíčem `$key`; řemeslníkovi řekne, když do začátku neodejde. */
+    private function confirm(string $companyId, Appointment $appointment, string $roomId, string $key): void
+    {
         $start = $appointment->startsAt();
         $template = $this->templates->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $start));
-        $sent = $this->outbox->send(Actor::assistant($event->companyId), $roomId, $template, InitiatedBy::Assistant, ConfirmationKey::of($appointment->id));
+        $sent = $this->outbox->send(Actor::assistant($companyId), $roomId, $template, InitiatedBy::Assistant, $key);
 
         if (! $sent->ok() || $this->tooLate($template->sendWindow(), $sent, $start)) {
-            $this->undelivered->tell($event->companyId, $appointment->id, $sent->ok() && $this->dependsOnWeekend($template->sendWindow(), $sent, $start));
+            $this->undelivered->tell($companyId, $appointment->id, $sent->ok() && $this->dependsOnWeekend($template->sendWindow(), $sent, $start));
         }
     }
 

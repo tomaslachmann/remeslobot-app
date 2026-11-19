@@ -17,13 +17,22 @@ final class ConfirmationKey
         return self::PREFIX.$appointmentId;
     }
 
-    /** Termín, ke kterému klíč patří; `null`, když je klíč odjinud. */
+    /**
+     * Klíč pojistky (#793): potvrzení znovu po Bářině zprávě `$messageId`, která zákazníkovi termín neřekla.
+     * Jedno na zprávu, takže ho nezdvojí ani opakované zpracování.
+     */
+    public static function after(string $appointmentId, string $messageId): string
+    {
+        return self::of($appointmentId).':'.$messageId;
+    }
+
+    /** Termín, ke kterému klíč patří (i klíč pojistky); `null`, když je klíč odjinud. */
     public static function appointmentId(string $key): ?string
     {
         if (! str_starts_with($key, self::PREFIX)) {
             return null;
         }
-        $id = substr($key, strlen(self::PREFIX));
+        $id = Str::before(substr($key, strlen(self::PREFIX)), ':');
 
         return Str::isUuid($id) ? $id : null;
     }

@@ -170,5 +170,5 @@ it('zápis má každá strana vlastním nástrojem: zákazník a telefon update_
 it('pokyny režimu zákazník vedou k zápisu poptávky a k rozdělaným zakázkám v kontextu (část 3)', function () {
     // Klíč místnosti v backticku, jak ho pokyny píšou: holé `open_jobs` by našlo i nástroj list_open_jobs.
     expect(app(CustomerMode::class)->instructions())
-        ->toContain(UpdateEnquiryBriefTool::NAME, '`open_jobs`', OpenEnquiryTool::NAME.', i když', 'separate_job', AskTradesmanTool::NAME.' a zákazníkovi řekni');
+        ->toContain(UpdateEnquiryBriefTool::NAME, '`open_jobs`', '`has_address`', OpenEnquiryTool::NAME.', i když', 'separate_job', AskTradesmanTool::NAME.' a zákazníkovi řekni');
 });

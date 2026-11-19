@@ -13,7 +13,9 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
@@ -110,8 +112,7 @@ function unheardConfirmation(Appointments $scene): RoomMessage
 /** @param  array<string, mixed>  $values */
 function changeConfirmation(Appointments $scene, array $values): void
 {
-    $id = unheardConfirmation($scene)->id;
-    CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->whereKey($id)->update($values));
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', unheardConfirmation($scene)->id)->update($values);
 }
 
 it('zákazník napíše dřív, než potvrzení odejde: tah na jeho zprávu dostane termín, Bára ho řekne tvrzením a šablona se stáhne', function () {

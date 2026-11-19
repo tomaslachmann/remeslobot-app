@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
@@ -169,4 +170,21 @@ it('opakovaný požadavek se stejnou místností vrátí tentýž záznam, jiná
     roomDictationPut($this, null, $entry)->assertStatus(422)->assertJsonPath('code', 'entry_id_taken');
 
     expect(TradesmanTurns::entries($this->scene))->toHaveCount(1);
+});
+
+it('diktát z jedné místnosti, volání s jinou: karta nevznikne, nic neodejde a jinému člověku jde zpráva přes person_id', function () {
+    $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
+    roomDictationDrain();
+    roomDictationPut($this, $this->room)->assertOk();
+
+    $model = roomDictationTurn($this, ['room_id' => (string) $other->roomId], checked: false);
+
+    expect(RecordTools::results($model)[0]['text'])->toBe(DictationRoom::MISMATCH)
+        ->and(roomDictationCards($this))->toBe([])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+
+    roomDictationPut($this, $this->room)->assertOk();
+    roomDictationTurn($this, ['person_id' => (string) $other->senderPersonId]);
+
+    expect(roomDictationCards($this)[0]['subject_id'])->toBe((string) $other->roomId);
 });

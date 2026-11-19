@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -172,6 +173,11 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         $text = is_string($input) ? trim($input) : '';
         if ($text === '') {
             return ToolOutcome::error(self::NO_TEXT);
+        }
+        // Místnost jiná než ta, ze které se diktovalo, zprávu nepošle ani zákazníkovi bez jména, kterého karta nerozliší (#1212).
+        $elsewhere = app(DictationRoom::class)->mismatch($call, $run);
+        if ($elsewhere !== null) {
+            return $elsewhere;
         }
         $target = CompanyContext::run($run->turn->companyId, fn (): Deferral|ToolOutcome => $this->card($call, $run, $text));
         if ($target instanceof ToolOutcome) {

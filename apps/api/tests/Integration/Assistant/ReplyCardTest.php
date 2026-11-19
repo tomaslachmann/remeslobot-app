@@ -69,7 +69,7 @@ function replyCardRoom(Company $company): string
 /** Odpověď modelu s cenou položky `$id` za 12 m². */
 function replyCardCall(string $id, string $callId = 'call_reply'): Reply
 {
-    return ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]], $callId);
+    return ReplyTurns::call('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]], $callId);
 }
 
 /** @return list<object> karty schválení firmy */
@@ -122,7 +122,7 @@ it('bez povolení oblasti: karta s orientační cenou, zákazník hned „ověř
         ->and(replyCards($company))->toHaveCount(1)
         ->and($payload['text'])->toBe('Zákazníkovi bych odpověděla takhle. Můžu to poslat?')
         ->and($payload['command']['type'])->toBe('customer_reply')
-        ->and($payload['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde 4–5 tisíc.')
+        ->and($payload['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')
         ->and($payload['command']['input']['initiated_by'])->toBe('reply')
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT])
         ->and(Turns::handoffs($company))->toBe([])
@@ -164,9 +164,9 @@ it('po schválení odejde odpověď s cenou, kterou řemeslník na kartě viděl
     Queue::assertNotPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation');
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde 4–5 tisíc.'])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.'])
         // Původ dává skutečný tah návrhu (režim zákazník dovolí `reply`), ne obsah karty.
-        ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('body', 'Pokládka vinylu na 12 m² vyjde 4–5 tisíc.')->value('initiated_by')))->toBe('reply');
+        ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('body', 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')->value('initiated_by')))->toBe('reply');
 });
 
 it('cena se po přípravě karty změnila: Bára dostane důvod, schválený text a příjemce', function () {
@@ -194,7 +194,7 @@ it('cena se po přípravě karty změnila: Bára dostane důvod, schválený tex
         ->and($input['from'])->toBe('failed_decision')
         ->and($input['in_reply_to'])->toMatchArray([
             'customer' => '+420 777 123 456',
-            'approved_message' => 'Pokládka vinylu na 12 m² vyjde 4–5 tisíc.',
+            'approved_message' => 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.',
         ]);
 });
 
@@ -218,7 +218,7 @@ it('kontrola u karty najde slib bez tvrzení: karta nevznikne, model má další
     $id = PriceList::confirmedItem($company);
     $room = replyCardRoom($company);
     $model = FakeModel::swap([
-        ReplyTurns::call('Vyjde to {claim:1} a sleva 20 % je jistá.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]),
+        ReplyTurns::call('Vyjde to orientačně {claim:1} a sleva 20 % je jistá.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]),
         ReplyTurns::checkFinds('sleva 20 %'),
         replyCardCall($id, 'call_second'),
         ReplyTurns::checkPasses(),
@@ -229,7 +229,7 @@ it('kontrola u karty najde slib bez tvrzení: karta nevznikne, model má další
     expect(ReplyTurns::results($model)[0][0])->toStartWith('Odpověď neodešla, tohle v ní nemá oporu: „sleva 20 %“: nemá oporu.')
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(replyCards($company))->toHaveCount(1)
-        ->and(json_decode(replyCards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde 4–5 tisíc.')
+        ->and(json_decode(replyCards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
@@ -308,5 +308,5 @@ it('izolace firem: karta firmy A se ověří proti scénáři A a firma B ji ov�
         ->and(Turns::outbound($b, $room))->toBe([]);
     replyCardApprove($a, $card);
 
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde 4–5 tisíc.']);
+    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.']);
 });

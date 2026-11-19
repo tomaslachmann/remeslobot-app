@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Tool;
+use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
@@ -73,9 +74,22 @@ it('popis nástroje říká, co {claim:n} doplní, a příklady jsou přesně to
     $definition = app(ReplyCustomerTool::class)->definition();
     $times = [Appointments::at('2026-11-18 09:00'), Appointments::at('2026-11-18 11:00')];
 
+    $priceDescription = replyPhraseKindSchema($definition, PriceClaim::NAME)['properties']['price_item_id']['description'];
+
     expect($price)->not->toBeNull();
-    expect($definition->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje', '„Vyjde to orientačně {claim:1}.“', 'se dnem, datem a předložkou')
-        ->and(replyPhraseKindSchema($definition, PriceClaim::NAME)['properties']['price_item_id']['description'])->toContain('„'.$price->rate().'“', '„'.$price->estimate('12').'“', '„Vyjde to orientačně {claim:1}.“', 'bez DPH')
+    expect($definition->description)->toContain(
+        'Co doplní {claim:n}, text kolem už neopakuje: částku, „od“, „bez DPH“, den, datum ani hodinu u místa nepiš, jinak je zákazník dostane dvakrát.',
+        '„Vyjde to orientačně {claim:1}.“',
+        '„Vyjde to orientačně {claim:1}, {claim:2}.“',
+        'se dnem, datem a předložkou',
+    )
+        ->and($definition->description)->not->toContain('„orientačně“')
+        ->and($definition->description)->not->toContain('„Vyjde to {claim:')
+        ->and($priceDescription)->toContain('„'.$price->rate().'“', '„'.$price->estimate('12').'“', '„Vyjde to orientačně {claim:1}.“', 'bez DPH')
+        ->and($priceDescription)->not->toContain('„orientačně“')
+        ->and($priceDescription)->not->toContain('„Vyjde to {claim:')
+        ->and(app(CustomerReplyCheck::class)->instructions())->toContain('Phrase složil kód a oporu má celá, se vším, co v ní je (částka, rozpětí, „od“, den, čas):')
+        ->and(app(CustomerReplyCheck::class)->instructions())->not->toContain('„orientačně“')
         ->and(replyPhraseKindSchema($definition, FreeWindowClaim::NAME)['properties']['starts_at']['description'])->toContain(
             SpokenTime::onSameDay($times, $timezone),
             SpokenTime::between(Appointments::slot('2026-11-18 08:00', 8 * 60), $timezone),

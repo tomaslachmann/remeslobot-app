@@ -43,7 +43,7 @@ uses(CleanDatabase::class);
 
 const SILENT_QUEUED_REPLY = 'Pošlete mi prosím fotku baterie.';
 
-const SILENT_QUEUED_PRICE = 'Pokládka vinylu na 12 m² vyjde 4–5 tisíc.';
+const SILENT_QUEUED_PRICE = 'Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.';
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -79,7 +79,7 @@ function silentQueuedPriceReply(Company $company): array
 {
     $item = PriceList::confirmedItem($company);
 
-    return [ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]]), ReplyTurns::checkPasses()];
+    return [ReplyTurns::call('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]]), ReplyTurns::checkPasses()];
 }
 
 function silentQueuedPerson(Company $company, string $room): string
@@ -139,7 +139,7 @@ it('odpověď s cenou, která odešla s povolenou oblastí: karta nese tvrzení 
     $sent = silentQueuedOutbound($this->company, $this->room);
 
     expect($reply['text'])->toBe(SILENT_QUEUED_PRICE)
-        ->and($reply['draft'])->toBe('Pokládka vinylu na 12 m² vyjde {claim:1}.')
+        ->and($reply['draft'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.')
         ->and($reply['claims'])->toHaveCount(1)
         ->and($reply['claims'][0]['kind'])->toBe('price')
         ->and(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
@@ -161,7 +161,7 @@ it('šablona „ověřím a ozvu se“ ke kartě z tahu: zákazník dostane jen 
 it('cena se po vzniku karty změnila: schválení tvrzení znovu ověří a nic neodejde', function () {
     GrantedAreas::install(true);
     $item = PriceList::confirmedItem($this->company);
-    silentAfterQueued($this, [ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
+    silentAfterQueued($this, [ReplyTurns::call('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $item, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
     $card = silentQueuedCards($this->company)[0]->id;
     expect(PriceList::changePrice($this->company, $item, 90000)->ok())->toBeTrue();
     CompanyActions::run($this->company, new SetReplyMode(silentQueuedPerson($this->company, $this->room), ReplyMode::Normal));

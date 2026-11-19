@@ -86,7 +86,7 @@ it('bez povolení oblasti jde odpověď s potvrzenou cenou na kartu a zákazník
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
-    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 
@@ -104,7 +104,7 @@ it('povolení pro jiného zákazníka nebo jiný typ cenu bez karty nepustí', f
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyFor: $otherCustomer ? '0190a0a0-0000-7000-8000-000000000000' : null, onlyType: $otherCustomer ? null : InfoClaim::class);
-    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -113,15 +113,15 @@ it('povolení pro jiného zákazníka nebo jiný typ cenu bez karty nepustí', f
         ->and(priceClaimNotices($company))->toBe([]);
 })->with(['jiný zákazník' => true, 'jiný typ' => false]);
 
-it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprávu', function (int|float|null $quantity, string $phrase) {
+it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprávu', function (int|float|null $quantity, string $draft, string $phrase) {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyFor: priceClaimCustomer($company, $room), onlyType: PriceClaim::class);
-    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, $quantity)]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call($draft, [priceClaim($id, $quantity)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
-    $sent = "Pokládka vyjde {$phrase}.";
+    $sent = str_replace('{claim:1}', $phrase, $draft);
 
     expect(Turns::steps($company))->toContain('gate_decision:execute_and_notify')
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'price', 'id' => $id, 'phrase' => $phrase])
@@ -130,9 +130,9 @@ it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprá
         ->and(Turns::all($company)[0]->state)->toBe('done')
         ->and(Turns::handoffs($company))->toBe([]);
 })->with([
-    'plocha 12 m², bez „za práci“' => [12, '4–5 tisíc'],
-    'desetinná plocha' => [12.5, '4–5 tisíc'],
-    'bez množství sazba' => [null, 'od 350 Kč/m²'],
+    'plocha 12 m², bez „za práci“' => [12, 'Pokládka vyjde orientačně {claim:1}.', '4–5 tisíc'],
+    'desetinná plocha' => [12.5, 'Pokládka vyjde orientačně {claim:1}.', '4–5 tisíc'],
+    'bez množství sazba' => [null, 'Pokládka je {claim:1}.', 'od 350 Kč/m²'],
 ]);
 
 it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou předání a otázkou řemeslníkovi', function (string $case, int|float|null $quantity) {
@@ -140,7 +140,7 @@ it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou p
     $id = priceClaimOffScriptItem($company, $case);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true);
-    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, $quantity)]), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($id, $quantity)]), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
     $turn = Turns::all($company)[0];
@@ -167,7 +167,7 @@ it('izolace firem: potvrzená položka firmy A v tahu firmy B zákazníkovi B ne
     PriceList::confirmedItem($b, 'Malování', 9000);
     $room = ReplyTurns::room($b);
     GrantedAreas::install(true);
-    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($foreign, 12)])]);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($foreign, 12)])]);
 
     Turns::run($b, $room);
 
@@ -181,7 +181,7 @@ it('jiné tvrzení bez opory vedle ceny nechá dnešní další pokus a brána s
     $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
     $model = FakeModel::swap([
-        ReplyTurns::call('Pokládka vyjde {claim:2}.', [['kind' => 'info', 'topic_id' => 'neexistuje'], priceClaim($id, 12)]),
+        ReplyTurns::call('Pokládka vyjde orientačně {claim:2}.', [['kind' => 'info', 'topic_id' => 'neexistuje'], priceClaim($id, 12)]),
         ReplyTurns::call('Kde se bude pracovat?', [], 'call_second'),
         ReplyTurns::checkPasses(),
     ]);
@@ -224,15 +224,15 @@ it('obnova tahu s povolenou cenou po odeslání: tah skončí hotový, druhá zp
     $id = PriceList::confirmedItem($company);
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true, onlyType: PriceClaim::class);
-    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses()]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
     Turns::repairInserts();
     Turns::run($company, $room);
 
-    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Pokládka vyjde 4–5 tisíc.'])
-        ->and(priceClaimNotices($company))->toBe(['Zákazníkovi jsem rovnou odpověděla: „Pokládka vyjde 4–5 tisíc.“'])
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Pokládka vyjde orientačně 4–5 tisíc.'])
+        ->and(priceClaimNotices($company))->toBe(['Zákazníkovi jsem rovnou odpověděla: „Pokládka vyjde orientačně 4–5 tisíc.“'])
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::all($company)[0]->state)->toBe('done')
         ->and(Turns::handoffs($company))->toBe([]);
@@ -249,7 +249,7 @@ it('cena, která dostala oporu až po rozhodnutí brány, neodejde nad strop ver
     Turns::repairInserts();
     $turn = app(TurnJournal::class)->running($company->id, RoomTurnSubject::NAME, $room);
     $actor = Actor::assistant($company->id);
-    $call = ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)])->toolCalls()[0];
+    $call = ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($id, 12)])->toolCalls()[0];
 
     $outcome = app(ReplyCustomerTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 99, 0), $ceiling === null ? $actor : $actor->under($ceiling)));
 
@@ -273,7 +273,7 @@ it('bez povolení rozhodne nejpřísnější tvrzení: cena vedle volného tvrze
     GrantedAreas::install(false);
     $claims = $priceFirst ? [priceClaim($id, 12), $free] : [$free, priceClaim($id, 12)];
     $place = $priceFirst ? 1 : 2;
-    FakeModel::swap([ReplyTurns::call("Podlahy děláme, pokládka vyjde {claim:{$place}}.", $claims), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call("Podlahy děláme, pokládka vyjde orientačně {claim:{$place}}.", $claims), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 

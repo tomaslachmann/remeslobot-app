@@ -122,12 +122,12 @@ it('ani povolená oblast odpověď s cenou nepustí: jde na kartu a zákazník �
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $room = silentCardRoom($company);
-    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
     expect(silentCards($company))->toHaveCount(1)
-        ->and(silentCardInput(silentCards($company)[0])['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde 4–5 tisíc.')
+        ->and(silentCardInput(silentCards($company)[0])['reply']['text'])->toBe('Pokládka vinylu na 12 m² vyjde orientačně 4–5 tisíc.')
         ->and(silentOutbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->count()))->toBe(0);
 });

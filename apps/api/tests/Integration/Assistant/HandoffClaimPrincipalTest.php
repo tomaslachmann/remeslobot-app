@@ -47,7 +47,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-const PRINCIPAL_DISCOUNT_REPLY = 'Vyjde to 4–5 tisíc, na slevu se zeptám pana Hájka.';
+const PRINCIPAL_DISCOUNT_REPLY = 'Vyjde to orientačně 4–5 tisíc, na slevu se zeptám pana Hájka.';
 
 /** @return array{Company, string, User} firma s panem Hájkem, místnost se zákazníkem a vlastník */
 function principalHandoffRoom(): array
@@ -64,7 +64,7 @@ function principalDiscountCard(Company $company, string $room): string
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     FakeModel::swap([
-        ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]]),
+        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]]),
         ReplyTurns::checkPasses(),
     ]);
     Turns::run($company, $room);

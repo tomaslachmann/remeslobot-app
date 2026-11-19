@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -44,7 +45,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * nebo zákazník místnosti `room_id` z rozhovoru, a jeho místnost; model žádnou adresu ani kanál nedodává
  * a cizí člověk dopadne jako neexistující. Jméno potřeba není (#1183): zákazníka známého jen číslem
  * a místností určí jeho ID, které model najde přes zakázku nebo adresu ve šuplíku, číslo nebo místnost.
- * Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne.
+ * Řemeslník diktující z místnosti zákazníka (#1212) pošle `room_id` už se zprávou v rozhovoru ({@see TextUserKind::ROOM}),
+ * parťák ho dostane vedle jejího textu a pošle ho sem. Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne.
  *
  * Diktuju (návrh §2.2 V2, #181): je to varianta `reply_customer` pro stranu řemeslníka. Zpráva stojí na tvrzeních
  * strany řemeslníka (`tradesman_said`: jeho zpráva v rozhovoru) a kontrolní volání ji porovná s tím, co řekl
@@ -72,13 +74,14 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
         .'Komu to jde, urči jistě: person_id, room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
         .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Zákazníka pak jménem neoslovuj. '
+        .'Zpráva řemeslníka, která nese room_id, je psaná z místnosti zákazníka: „napiš mu“ a „řekni mu“ míří na něj, tak pošli ten room_id a nic dalšího. Jiné určení v jeho slovech (jiný člověk, číslo) má přednost a room_id vynech. '
         .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne.';
 
     private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
     private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
 
-    private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš v rozhovoru.';
+    private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 
     private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, bez pozdravu a představení. Představení se před ni případně přidá samo, jinak ji dostane přesně takhle.';
 
@@ -170,6 +173,11 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         $text = is_string($input) ? trim($input) : '';
         if ($text === '') {
             return ToolOutcome::error(self::NO_TEXT);
+        }
+        // Místnost jiná než ta, ze které se diktovalo, zprávu nepošle ani zákazníkovi bez jména, kterého karta nerozliší (#1212).
+        $elsewhere = app(DictationRoom::class)->mismatch($call, $run);
+        if ($elsewhere !== null) {
+            return $elsewhere;
         }
         $target = CompanyContext::run($run->turn->companyId, fn (): Deferral|ToolOutcome => $this->card($call, $run, $text));
         if ($target instanceof ToolOutcome) {

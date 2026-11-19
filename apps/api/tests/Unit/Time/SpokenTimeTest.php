@@ -67,3 +67,11 @@ it('okamžik s rokem je v pásmu firmy a rok nese z místního data', function (
 it('okamžik s rokem bere i Carbon', function () {
     expect(SpokenTime::withYear(CarbonImmutable::parse('2026-07-15T06:30:00Z'), Timezone::fromName('Europe/Prague')))->toBe('středa 15. 7. 2026, 8:30');
 });
+
+it('okno z časů s posunem se řekne v jejich pásmu, bez pásma firmy (#1235)', function (string $start, string $end, string $spoken) {
+    expect(SpokenTime::written(CarbonImmutable::createFromFormat(DATE_ATOM, $start), CarbonImmutable::createFromFormat(DATE_ATOM, $end)))->toBe($spoken);
+})->with([
+    'téhož dne' => ['2026-11-26T09:00:00+01:00', '2026-11-26T11:30:00+01:00', 'čtvrtek 26. 11. od 9:00 do 11:30'],
+    'v létě' => ['2026-07-15T14:00:00+02:00', '2026-07-15T16:00:00+02:00', 'středa 15. 7. od 14:00 do 16:00'],
+    'přes půlnoc' => ['2026-11-11T22:00:00+01:00', '2026-11-12T01:00:00+01:00', 'středa 11. 11. od 22:00 do čtvrtek 12. 11. 1:00'],
+]);

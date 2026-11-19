@@ -67,6 +67,20 @@ function customerMemoryRoom(Prompt $prompt): array
     return json_decode($json, true, flags: JSON_THROW_ON_ERROR)['room'];
 }
 
+/** Prompt jako {@see customerMemoryPrompt()}, jen bez `open_jobs` v popisu místnosti, kde `job_id` být smí (#1197). */
+function customerMemoryPromptWithoutOpenJobs(Prompt $prompt): string
+{
+    $room = customerMemoryRoom($prompt);
+    unset($room['open_jobs']);
+    $before = strstr($prompt->system, "{\n    \"room\"", true) ?: throw new LogicException('Prompt nemá popis místnosti.');
+
+    return implode("\n", [
+        ...array_map(fn (PrefixSegment $segment) => $segment->text, $prompt->stablePrefix),
+        $before.json_encode(['room' => $room], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        Turns::inputsOf($prompt),
+    ]);
+}
+
 function customerMemoryTurn(Company $company, AssistantMode $mode, string $roomId): AssistantTurn
 {
     return new AssistantTurn((string) Str::uuid7(), $company->id, $mode, RoomTurnSubject::NAME, $roomId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
@@ -153,8 +167,9 @@ function expectOnlyCustomerFacts(Prompt $prompt, array $world, Appointments $sce
         ->and($text)->not->toContain('memories/')
         ->and($text)->not->toContain('Pavel Zedník')
         ->and($text)->not->toContain($scene->customerId)
-        // `job_id` zakázky nese kontext v `open_jobs` (#1197); paměť ho nenese.
-        ->and(json_encode($memory, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain($scene->jobId)
+        // `job_id` zakázky nese kontext jen v `open_jobs` (#1197): paměť, historie ani nic jiného ho nenese.
+        ->and(array_column(customerMemoryRoom($prompt)['open_jobs'] ?? [], 'id'))->toContain($scene->jobId)
+        ->and(customerMemoryPromptWithoutOpenJobs($prompt))->not->toContain($scene->jobId)
         ->and(array_diff(array_merge(...array_map(fn (array $item) => array_keys($item), $memory['items'])), ['about', 'text', 'from', 'valid_until']))->toBe([]);
 
     foreach ($world['allowed'] as $sentence) {

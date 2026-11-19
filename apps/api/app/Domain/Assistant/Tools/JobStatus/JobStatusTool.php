@@ -42,7 +42,7 @@ final readonly class JobStatusTool implements Free, TurnTool
         .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Termíny zakázky ani jedno nenese; jestli zakázka termín má, zjistíš jen tady.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z nástroje list_open_jobs."}'
+        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
         .'},"required":["job_id"]}';
 
     public function name(): string

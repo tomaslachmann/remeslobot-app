@@ -94,8 +94,10 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
             return ToolOutcome::error(self::NOT_OPEN);
         }
 
-        $text = fn (string $key): string => is_string($call->input[$key] ?? null) ? $call->input[$key] : '';
-        $result = app(Actions::class)->run($run->actor(), new KeepEnquiryBrief($jobId, $text('about'), $text('open')), $run->idempotencyKey);
+        $about = $call->input['about'] ?? null;
+        $open = $call->input['open'] ?? null;
+        $brief = new KeepEnquiryBrief($jobId, is_string($about) ? $about : '', is_string($open) ? $open : '');
+        $result = app(Actions::class)->run($run->actor(), $brief, $run->idempotencyKey);
 
         return ToolOutcome::fromAction($result, $result->ok() ? sprintf(self::WRITTEN, $jobId) : "Zápis se neuložil: {$result->reason}");
     }

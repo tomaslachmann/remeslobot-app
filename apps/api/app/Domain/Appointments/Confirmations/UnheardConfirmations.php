@@ -8,7 +8,9 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\RoomMessage;
+use App\Support\Json\JsonObjects;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Str;
 
 /**
  * Termíny, které řemeslník potvrdil a zákazník se to nedozvěděl, protože mu mezitím napsal (#793): potvrzení
@@ -63,13 +65,19 @@ final readonly class UnheardConfirmations
     /**
      * Odešla zákazníkovi po potvrzení odpověď (nebo odchází: čeká ve frontě), která mu termín řekla tvrzením
      * `appointment`? Pozná se ze strukturovaných tvrzení zprávy, ne z jejího textu. Vrácená nebo stažená se nepočítá.
+     * UUID v tvrzeních ukládají odchozí zprávy malými písmeny ({@see JsonObjects::canonicalUuids()}).
+     * Zprávu, kterou řemeslník napsal sám („Píšu sám“), pozná jen podle tvrzení, která nemá: čas pak Bára
+     * řekne znovu (vědomý okraj z review #1238).
+     *
+     * TODO(#258): odpověď vyslovená v hovoru nejde přes odchozí zprávy a tvrzení nenese; až ji zápis hovoru do
+     * místnosti uloží, musí nést i tvrzení, jinak Bára termín zopakuje.
      */
     private function told(RoomMessage $confirmation, string $appointmentId): bool
     {
         return RoomMessage::query()->where('room_id', $confirmation->room_id)->where('direction', MessageDirection::Outbound)
             ->whereNotIn('status', OutboundStatus::dropped())
             ->whereRaw('created_at >= (select created_at from room_messages where id = ?)', [$confirmation->id])
-            ->whereJsonContains('claims', [['kind' => AppointmentClaim::NAME, 'appointment_id' => $appointmentId]])
+            ->whereJsonContains('claims', [['kind' => AppointmentClaim::NAME, 'appointment_id' => Str::lower($appointmentId)]])
             ->exists();
     }
 }

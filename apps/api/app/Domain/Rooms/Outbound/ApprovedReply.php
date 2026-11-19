@@ -7,6 +7,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
 
 /**
@@ -88,13 +89,8 @@ final readonly class ApprovedReply implements OutboundContent
      */
     private function claims(): array
     {
-        $claims = $this->reply['claims'] ?? null;
-        if (! is_array($claims) || $claims === []) {
-            return [];
-        }
-        /** @var list<array<string, mixed>> $listed */
-        $listed = array_values(array_map(fn (mixed $claim): array => is_array($claim) ? $claim : [], $claims));
+        $claims = JsonObjects::listed($this->reply['claims'] ?? null);
 
-        return ['claims' => $listed];
+        return $claims === [] ? [] : ['claims' => $claims];
     }
 }

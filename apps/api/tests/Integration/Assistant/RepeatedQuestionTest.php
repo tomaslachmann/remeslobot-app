@@ -71,14 +71,14 @@ function grouped(string $room, string $groupKey): RaiseProposal
 it('čeká otázka k Novákovi a model chce tutéž znovu: odmítnuto s důvodem ve výsledku nástroje, jiná otázka projde', function () {
     $a = Companies::create('Hájek instalatérství');
     novakTurn($a, 'Odvezete starý kotel?', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REPEATED_QUESTION], id: 'call_first'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REPEATED_QUESTION], id: 'call_first'),
         Reply::withText('Zeptám se.'),
         ReplyTurns::forcedFails(),
     ]);
 
     $model = novakTurn($a, 'A můžu platit kartou?', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REPEATED_QUESTION], id: 'call_again'),
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu platit kartou?'], id: 'call_card'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REPEATED_QUESTION], id: 'call_again'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu platit kartou?'], id: 'call_card'),
         Reply::withText('Zeptám se.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -93,16 +93,16 @@ it('čeká otázka k Novákovi a model chce tutéž znovu: odmítnuto s důvodem
 
 it('nahrazení přes replaces: nástupce Y nese klíč svého znění, takže znovu odmítne Y, ne nahrazenou X', function () {
     $a = Companies::create('Hájek instalatérství');
-    novakTurn($a, 'Odvezete starý kotel?', [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REPEATED_QUESTION], id: 'call_x'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    novakTurn($a, 'Odvezete starý kotel?', [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REPEATED_QUESTION], id: 'call_x'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     novakTurn($a, 'Je to Junkers, asi 20 let.', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REFINED_QUESTION, 'replaces' => questionWith($a, REPEATED_QUESTION)->id], id: 'call_y'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REFINED_QUESTION, 'replaces' => questionWith($a, REPEATED_QUESTION)->id], id: 'call_y'),
         Reply::withText('Doplnila jsem to.'),
         ReplyTurns::forcedFails(),
     ]);
 
     $model = novakTurn($a, 'Odvezete ho tedy?', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REFINED_QUESTION], id: 'call_y_again'),
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REPEATED_QUESTION], id: 'call_x_again'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REFINED_QUESTION], id: 'call_y_again'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REPEATED_QUESTION], id: 'call_x_again'),
         Reply::withText('Zeptám se.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -116,9 +116,9 @@ it('nahrazení přes replaces: nástupce Y nese klíč svého znění, takže zn
 
 it('tutéž otázku k jinému subjektu pojistka nezastaví', function () {
     $a = Companies::create('Hájek instalatérství');
-    novakTurn($a, 'Odvezete starý kotel?', [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REPEATED_QUESTION], id: 'call_novak'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    novakTurn($a, 'Odvezete starý kotel?', [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REPEATED_QUESTION], id: 'call_novak'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     $room = (string) Rooms::sms($a, '+420602111222', 'Odvezete i můj kotel?')->roomId;
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => REPEATED_QUESTION], id: 'call_other'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => REPEATED_QUESTION], id: 'call_other'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
 

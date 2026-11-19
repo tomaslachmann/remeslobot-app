@@ -38,7 +38,7 @@ final class CardAnswers
      */
     public static function ask(Company $company, string $room, array $options = [self::OPTION, 'Ne', self::PRICE]): string
     {
-        FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => self::QUESTION, 'options' => $options], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+        FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => self::QUESTION, 'options' => $options, 'topic_kind' => 'other'], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
         Turns::run($company, $room);
 
         return CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->orderByDesc('created_at')->firstOrFail()->id);

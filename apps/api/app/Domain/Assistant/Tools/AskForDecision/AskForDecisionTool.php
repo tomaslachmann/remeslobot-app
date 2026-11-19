@@ -55,7 +55,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).'},"required":["question"]}');
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).'},"required":["question","topic_kind"]}');
     }
 
     public function riskType(): string

@@ -88,7 +88,7 @@ it('oznámení z myšlení nad zakázkou: karta nad zakázkou čeká, tah tím r
 });
 
 it('otázka z myšlení nad zakázkou: další myšlení nad toutéž zakázkou ji má ve složce jako čekající', function () {
-    jobThought($this->scene, [Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Mám Novákové připomenout fakturu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
+    jobThought($this->scene, [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákové připomenout fakturu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
     [$question] = jobCards($this->scene);
 
     $model = jobThought($this->scene, [ReplyTurns::silent()]);

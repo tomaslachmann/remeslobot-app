@@ -79,7 +79,7 @@ function relayQuestions(Company $company): int
 function relayTapped(Appointments $scene, string $option): string
 {
     $room = FollowUpTurns::room($scene->company);
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš suť?', 'options' => [$option, 'Ne']], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš suť?', 'options' => [$option, 'Ne']], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::run($scene->company, $room);
     $card = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('subject_id', $room)->where('type', 'question')->firstOrFail()->id);
     Proposals::answer($scene->company, $scene->workerId, $card, ['option' => $option]);
@@ -90,7 +90,7 @@ function relayTapped(Appointments $scene, string $option): string
 
 function relayAsk(): Reply
 {
-    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask');
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask');
 }
 
 it('1: odpověď bez ceny s prázdnými tvrzeními odejde zákazníkovi a karta nevznikne', function () {

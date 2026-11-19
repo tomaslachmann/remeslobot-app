@@ -457,7 +457,7 @@ it('výpis návrhů dá aplikaci téma a slevu předání a sedí na kontrakt', 
 it('předání po ask_tradesman v témže tahu slevu neztratí a šablona je jedna', function () {
     [$company, $room] = handoffClaimRoom();
     FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
         ReplyTurns::call('Zeptám se.', [handoffClaim()]),
     ]);
 

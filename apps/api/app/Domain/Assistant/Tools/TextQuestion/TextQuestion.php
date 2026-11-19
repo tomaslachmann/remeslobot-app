@@ -41,9 +41,12 @@ final readonly class TextQuestion
         .'Řemeslník smí vždy odpovědět i vlastními slovy, proto možnost „jiná odpověď“ nepřidávej.';
 
     /** Téma rozhodnutí (#1181); stejný výčet jako `topic_kind` u předání. */
-    private const string TOPIC_DESCRIPTION = 'O čem řemeslník otázkou rozhoduje: discount (sleva), complaint (reklamace), '
+    private const string TOPIC_DESCRIPTION = 'Povinné. O čem řemeslník otázkou rozhoduje: discount (sleva), complaint (reklamace), '
         .'work_date (termín práce), other (cokoli jiného). K jednomu tématu kromě other čeká u řemeslníka nejvýš jedna karta, '
         .'i karta termínu, kterou založilo podržení: když už čeká, nová otázka nevznikne a dostaneš ID čekající karty.';
+
+    /** Bez tématu by se pojistka „jedno rozhodnutí, jedna karta“ obešla (zkouška 18. 11., scénář 11). */
+    public const string NO_TOPIC = 'Pošli topic_kind: o čem řemeslník otázkou rozhoduje (discount, complaint, work_date, nebo other, když nic z toho nesedí). Nic se nezaložilo.';
 
     public function __construct(private TurnQuestion $question, private OneCardPerTopic $topics) {}
 
@@ -68,7 +71,10 @@ final readonly class TextQuestion
 
         $options = $call->input['options'] ?? [];
         $topic = $call->input[DecisionTopic::FIELD] ?? null;
-        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), ...($topic === null ? [] : [DecisionTopic::FIELD => $topic])];
+        if (! is_string($topic) || ! in_array($topic, DecisionTopic::TOPICS, true)) {
+            return ToolOutcome::error(self::NO_TOPIC);
+        }
+        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), DecisionTopic::FIELD => $topic];
 
         return $this->topics->refusal($call, $run, $content, $replaces) ?? $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
     }

@@ -73,6 +73,28 @@ final readonly class ApprovedReply implements OutboundContent
     public function references(): array
     {
         // U diktátu je autorem ten, kdo zprávu schválil; je to tentýž člen, který ji nadiktoval (#1211).
-        return ['proposal_id' => $this->proposalId, 'approved_by' => $this->approvedBy, ...($this->writtenByTradesman ? ['author_user_id' => $this->approvedBy] : [])];
+        return [
+            'proposal_id' => $this->proposalId,
+            'approved_by' => $this->approvedBy,
+            ...($this->writtenByTradesman ? ['author_user_id' => $this->approvedBy] : []),
+            ...$this->claims(),
+        ];
+    }
+
+    /**
+     * Tvrzení odpovědi z karty (#630), jak je řemeslník schválil, zůstanou u zprávy (#793); bez nich nic.
+     *
+     * @return array{claims?: list<array<string, mixed>>}
+     */
+    private function claims(): array
+    {
+        $claims = $this->reply['claims'] ?? null;
+        if (! is_array($claims) || $claims === []) {
+            return [];
+        }
+        /** @var list<array<string, mixed>> $listed */
+        $listed = array_values(array_map(fn (mixed $claim): array => is_array($claim) ? $claim : [], $claims));
+
+        return ['claims' => $listed];
     }
 }

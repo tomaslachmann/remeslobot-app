@@ -6,6 +6,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -27,8 +29,8 @@ use Tests\Support\Rooms;
  * Potvrzení, které zákazník kvůli své zprávě nedostal (#793; zakladatel 9. 11. 2026: „Bára to řekne sama
  * (Recommended)“, 14. 11. 2026: „V tahu na novou zprávu (Recommended)“). Řemeslník potvrdí termín, který
  * Bára podržela, a dřív, než šablona odejde, zákazník napíše: přeověření `customer_wrote` šablonu stáhne
- * a tah na jeho zprávu dostane termín v `unheard_confirmations`. Model je fake, zbytek je skutečný.
- * „Teď“ je pondělí 9. 11. 2026 10:00.
+ * a tahy na jeho zprávy dostávají termín v `unheard_confirmations`, dokud mu ho Bára neřekne tvrzením
+ * (rozhodnutí manažera z review #1238). Model je fake, zbytek je skutečný. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 uses(CleanDatabase::class);
 
@@ -63,14 +65,27 @@ function confirmedAfterHold(Appointments $scene, TimeRange $slot): string
     return HoldTurns::appointments($scene)[0]->id;
 }
 
-/** Zákazník napíše `$text` a proběhne tah s odpověďmi `$replies`; vrátí model tahu. */
-function customerTurn(Appointments $scene, string $text, array $replies): FakeModel
+/** Proběhne tah na zprávy, které zákazník už napsal, s odpověďmi `$replies`; vrátí model tahu. */
+function unheardTurn(Appointments $scene, array $replies): FakeModel
 {
-    Rooms::sms($scene->company, '777123456', $text);
     $model = FakeModel::swap([...$replies, ReplyTurns::forcedFails()]);
     Turns::run($scene->company, HoldTurns::room($scene));
 
     return $model;
+}
+
+/** Zákazník napíše `$text` a proběhne tah s odpověďmi `$replies`; vrátí model tahu. */
+function customerTurn(Appointments $scene, string $text, array $replies): FakeModel
+{
+    Rooms::sms($scene->company, '777123456', $text);
+
+    return unheardTurn($scene, $replies);
+}
+
+/** Odpověď, která zákazníkovi termín `$id` řekne tvrzením, a kontrola, která ji pustí. */
+function toldReplies(string $id): array
+{
+    return [ReplyTurns::call('Pan Novák termín potvrdil, počítáme s vámi {claim:1}. Na lištu se ho zeptám.', [['kind' => 'appointment', 'appointment_id' => $id]]), ReplyTurns::checkPasses()];
 }
 
 /** @return array<string, mixed> místnost z popisu subjektu, jak ji tah dostal (vrstva 5) */
@@ -81,39 +96,97 @@ function unheardRoom(Prompt $prompt): array
     return json_decode(substr($prompt->system, (int) strpos($prompt->system, $marker) + strlen($marker)), true, flags: JSON_THROW_ON_ERROR)['room'];
 }
 
+/** @return list<string> id termínů, které tah dostal v `unheard_confirmations` */
+function unheardIds(FakeModel $model): array
+{
+    return array_column(unheardRoom($model->prompts()[0])['unheard_confirmations'] ?? [], 'id');
+}
+
 function unheardConfirmation(Appointments $scene): RoomMessage
 {
     return CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('template', 'appointment_confirmed')->sole());
+}
+
+/** @param  array<string, mixed>  $values */
+function changeConfirmation(Appointments $scene, array $values): void
+{
+    $id = unheardConfirmation($scene)->id;
+    CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->whereKey($id)->update($values));
 }
 
 it('zákazník napíše dřív, než potvrzení odejde: tah na jeho zprávu dostane termín, Bára ho řekne tvrzením a šablona se stáhne', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
     expect(unheardConfirmation($this->scene)->status)->toBe(OutboundStatus::Queued);
 
-    $model = customerTurn($this->scene, 'A vezmete i lištu?', [
-        ReplyTurns::call('Pan Novák termín potvrdil, počítáme s vámi {claim:1}. Na lištu se ho zeptám.', [['kind' => 'appointment', 'appointment_id' => $id]]),
-        ReplyTurns::checkPasses(),
-    ]);
+    $model = customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
     Outbound::dispatch('2026-11-09 10:05');
     $confirmation = unheardConfirmation($this->scene);
+    $told = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->whereNotNull('claims')->sole());
 
     expect(unheardRoom($model->prompts()[0])['unheard_confirmations'])->toBe([[
         'id' => $id, 'state' => AppointmentState::Agreed->value, 'parts' => [['starts_at' => '2026-11-12T11:00:00+01:00', 'ends_at' => '2026-11-12T12:00:00+01:00']],
     ]])
         ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toContain('Pan Novák termín potvrdil, počítáme s vámi '.UNHEARD_THURSDAY.'. Na lištu se ho zeptám.')
+        ->and($told->claims)->toBe([['kind' => 'appointment', 'appointment_id' => $id]])
         ->and($confirmation->status)->toBe(OutboundStatus::Withdrawn)
         ->and($confirmation->status_reason)->toBe('customer_wrote');
 });
 
-it('fakt dostane jen tah na zprávu, která potvrzení stáhla: další tah už ne', function () {
+it('fakt se nabízí každému tahu na novou zprávu, dokud Bára termín tvrzením neřekne; pak už ne', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
-    $first = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+    $skipped = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
     Outbound::dispatch('2026-11-09 10:05');
 
-    $model = customerTurn($this->scene, 'Tak co ta lišta?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+    $told = customerTurn($this->scene, 'Tak co ta lišta?', toldReplies($id));
+    $after = customerTurn($this->scene, 'Díky.', [ReplyTurns::call('Rádo se stalo.'), ReplyTurns::checkPasses()]);
 
-    expect(array_column(unheardRoom($first->prompts()[0])['unheard_confirmations'], 'id'))->toBe([$id])
-        ->and(unheardRoom($model->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+    expect(unheardIds($skipped))->toBe([$id])
+        ->and(unheardIds($told))->toBe([$id])
+        ->and(unheardRoom($after->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('potvrzení stažené dřív, než tah na zprávu proběhl, dá fakt taky', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    Rooms::sms($this->scene->company, '777123456', 'A vezmete i lištu?');
+    Outbound::dispatch('2026-11-09 10:05');
+    expect(unheardConfirmation($this->scene)->status_reason)->toBe('customer_wrote');
+
+    $model = unheardTurn($this->scene, [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+
+    expect(unheardIds($model))->toBe([$id]);
+});
+
+it('potvrzení stažené z jiného důvodu fakt nedá', function () {
+    confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    changeConfirmation($this->scene, ['status' => OutboundStatus::Withdrawn->value, 'status_reason' => 'past_valid_until']);
+
+    $model = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+
+    expect(unheardRoom($model->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('potvrzení, které už převzal odesílatel, fakt nedá', function () {
+    confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    Outbound::dispatch('2026-11-09 10:05');
+    expect(unheardConfirmation($this->scene)->status)->not->toBeIn([OutboundStatus::Queued, OutboundStatus::Withdrawn]);
+
+    $model = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+
+    expect(unheardRoom($model->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('po „Poslat i tak“ se počítá jen zpráva, kterou zákazník napsal po souhlasu', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    Rooms::sms($this->scene->company, '777123456', 'A vezmete i lištu?');
+    $consent = Outbound::at('2026-11-09 10:02');
+    changeConfirmation($this->scene, ['confirmed_at' => $consent->format('Y-m-d H:i:s.uP'), 'attempt' => 2]);
+
+    $before = unheardTurn($this->scene, [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+    Outbound::at('2026-11-09 10:03');
+    $after = customerTurn($this->scene, 'Tak co ta lišta?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+
+    expect(unheardRoom($before->prompts()[0]))->not->toHaveKey('unheard_confirmations')
+        ->and(unheardIds($after))->toBe([$id]);
 });
 
 it('termín, který mezitím skončil, se zákazníkovi neříká', function () {
@@ -123,4 +196,12 @@ it('termín, který mezitím skončil, se zákazníkovi neříká', function () 
     $model = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
 
     expect(unheardRoom($model->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('schválená odpověď z karty nese svá tvrzení do zprávy', function () {
+    $claims = [['kind' => 'appointment', 'appointment_id' => 'termin']];
+
+    expect((new ApprovedReply('navrh', ['text' => 'Platí to.', 'claims' => $claims], 'clen'))->references())
+        ->toBe(['proposal_id' => 'navrh', 'approved_by' => 'clen', 'claims' => $claims])
+        ->and((new ApprovedReply('navrh', ['text' => 'Platí to.'], 'clen'))->references())->not->toHaveKey('claims');
 });

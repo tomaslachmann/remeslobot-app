@@ -42,8 +42,8 @@ use Carbon\CarbonImmutable;
  * rovnou, ne až se zpráva stáhne ({@see UndeliveredConfirmation}): zakladatel 9. 11. 2026, „Jako
  * připomínka (Recommended)“. Závisí-li to na jeho odpovědi o víkendu, napevno nic neslíbí.
  *
- * Když zákazník mezitím napíše, přeověření `customer_wrote` potvrzení stáhne; tah, který na jeho zprávu
- * odpovídá, dostane termín v `unheard_confirmations` a Bára mu to řekne sama ({@see UnheardConfirmations}, #793).
+ * Když zákazník mezitím napíše, přeověření `customer_wrote` potvrzení stáhne; tahy na jeho zprávy dostávají
+ * termín v `unheard_confirmations`, dokud mu ho Bára sama neřekne ({@see UnheardConfirmations}, #793).
  *
  * Začíná od nasazení: starším domluveným termínům potvrzení nepatří.
  */

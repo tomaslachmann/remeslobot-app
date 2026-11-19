@@ -17,12 +17,6 @@ final class ConfirmationKey
         return self::PREFIX.$appointmentId;
     }
 
-    /** Vzor `LIKE` pro klíče všech potvrzení termínů (#793). */
-    public static function pattern(): string
-    {
-        return self::PREFIX.'%';
-    }
-
     /** Termín, ke kterému klíč patří; `null`, když je klíč odjinud. */
     public static function appointmentId(string $key): ?string
     {

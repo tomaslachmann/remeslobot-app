@@ -94,7 +94,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
         $owner = TradesmanProfile::ownerName($turn->companyId);
         $timezone = TurnClock::timezone();
         $jobs = $this->jobs->of($inputs->personId);
-        $unheard = $this->confirmations->of(RoomRedirect::resolve($turn->subjectId)->id, array_map(fn (TurnInput $input) => $input->id, $inputs->items), $timezone);
+        $unheard = $inputs->isEmpty() ? [] : $this->confirmations->of(RoomRedirect::resolve($turn->subjectId)->id, $timezone);
         // TODO(#261): přidat do kontextu zákaznického tahu dohody řemeslníka o termínech v příslušném rozsahu.
         $room = [
             // Dnešek v pásmu firmy (#444), aby model přepočítal „příští středu“ na datum.
@@ -109,7 +109,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
             ],
             // Rozdělané zakázky zákazníka se zápisem poptávky (#1197 část 2); bez nich klíč chybí.
             ...($jobs === [] ? [] : ['open_jobs' => $jobs]),
-            // Termín, který řemeslník potvrdil a zákazník to kvůli své nové zprávě nedostal; řekne mu ho Bára (#793).
+            // Termín, který řemeslník potvrdil a zákazník to kvůli své zprávě nedostal; Bára mu ho řekne v tahu na novou zprávu (#793).
             ...($unheard === [] ? [] : ['unheard_confirmations' => $unheard]),
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
                 ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId))]

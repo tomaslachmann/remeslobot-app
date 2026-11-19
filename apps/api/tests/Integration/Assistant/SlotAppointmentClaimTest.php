@@ -183,7 +183,7 @@ it('čas mimo scénář neodejde ani s povolením: tah skončí předáním a mo
         return ['kind' => 'appointment', 'appointment_id' => $id];
     }],
     'den, který scénář nemá' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'return_date']],
-    'téma bez dne' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'work_intake']],
+    'téma bez dne' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'company_profile']],
 ]);
 
 it('termín zákazníka místnosti: čas skládá kód, kontrola vidí stav a s povolením odejde sám', function () {

@@ -113,7 +113,7 @@ it('tvary jména se mezi kartou a schválením změnily: karta neodejde (CHANGED
 
 it('kontrola odpovědi dostane, za koho Bára mluví, ve všech pádech', function () {
     [$company, $room] = principalHandoffRoom();
-    $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'work_intake']]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'company_profile']]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 

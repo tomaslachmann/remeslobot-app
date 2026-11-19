@@ -198,7 +198,7 @@ it('odpověď bez ceny odejde sama a brána se na povolení ceny neptá', functi
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     GrantedAreas::install(false);
-    FakeModel::swap([ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'work_intake']]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'company_profile']]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -280,6 +280,6 @@ it('bez povolení rozhodne nejpřísnější tvrzení: cena vedle volného tvrze
     expect(Turns::steps($company))->toContain('gate_decision:propose')->not->toContain('gate_decision:execute')
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 })->with([
-    'info' => [['kind' => 'info', 'topic_id' => 'work_intake']],
+    'info' => [['kind' => 'info', 'topic_id' => 'company_profile']],
     'public_profile' => [['kind' => 'public_profile', 'field' => 'trade']],
 ])->with(['cena první' => true, 'cena druhá' => false]);

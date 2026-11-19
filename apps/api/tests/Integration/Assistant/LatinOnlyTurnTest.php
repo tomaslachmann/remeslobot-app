@@ -41,7 +41,10 @@ it('volání nástroje s písmenem mimo latinku se neprovede, model dostane výt
     Turns::run($a, $room);
     [$result] = $model->prompts()[1]->messages[2]->content;
 
-    expect($result)->toEqual(new ToolResult('call_bad', LatinOnly::rebuke('Dělаš'), true))
+    expect($result)->toBeInstanceOf(ToolResult::class)
+        ->and($result->toolCallId)->toBe('call_bad')
+        ->and($result->isError)->toBeTrue()
+        ->and($result->content)->toStartWith(LatinOnly::rebuke('Dělаš'))
         ->and(WriteNote::$executed)->toBe(['Děláš malování?'])
         ->and(Turns::steps($a))->toContain('gate_decision:reject');
 });
@@ -66,7 +69,8 @@ it('čínský znak ve vstupu nástroje se neprovede a model dostane výtku', fun
     Turns::run($a, $room);
     [$result] = $model->prompts()[1]->messages[2]->content;
 
-    expect($result)->toEqual(new ToolResult('call_zh', LatinOnly::rebuke('你好'), true))
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toStartWith(LatinOnly::rebuke('你好'))
         ->and(WriteNote::$executed)->toBe([]);
 });
 

@@ -19,7 +19,9 @@ use App\Support\Time\IsoTimeRange;
  * Jiný čas podržení, který Bára vybrala z rozhovoru a z kalendáře poté, co řemeslník u podržení ťukl „Jiný čas“
  * ({@see RequestContent}; #1073, zakladatel 14. 11. 2026: „Bára navrhne čas sama (Recommended)“): řemeslník ho
  * potvrdí, nebo opraví vlastními slovy. `{"kind": "appointment_time", "appointment_id": …, "version": …,
- * "parts": [{"starts_at": …, "ends_at": …}, …]}`; verze je verze podržení v době otázky. Větu složí aplikace.
+ * "parts": [{"starts_at": …, "ends_at": …}, …], "held_parts": […]}`; verze je verze podržení v době otázky a
+ * `held_parts` jeho čas v té době: po potvrzení ho termín už nemá, a navazující tah ho zákazníkovi říká jako
+ * původní (#1184). Větu složí aplikace.
  *
  * `confirm` podržení přesune na nový čas za řemeslníka a termín čeká na zákazníka
  * ({@see ProposeAppointmentTimeCommand}); po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
@@ -43,6 +45,7 @@ final readonly class TimeContent extends QuestionContentModule
             'appointment_id' => PayloadSchema::ID,
             'version' => PayloadSchema::COUNT,
             'parts' => PayloadSchema::listOf(self::part()),
+            'held_parts' => PayloadSchema::listOf(self::part()),
         ]);
     }
 
@@ -61,15 +64,16 @@ final readonly class TimeContent extends QuestionContentModule
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
-        $parts = is_array($payload['parts']) ? $payload['parts'] : [];
-
-        if (IsoTimeRange::listFromFields($parts) === null) {
-            throw new Rejection($code, 'Části nového času potřebují začátek a konec v ISO 8601 s posunem a kladnou délku.');
-        }
-        foreach ($parts as $part) {
-            /** @var array<string, mixed> $fields */
-            $fields = is_array($part) ? $part : [];
-            PayloadSchema::only($fields, self::part(), $code);
+        foreach (['parts', 'held_parts'] as $field) {
+            $parts = is_array($payload[$field]) ? $payload[$field] : [];
+            if (IsoTimeRange::listFromFields($parts) === null) {
+                throw new Rejection($code, 'Části nového i podrženého času potřebují začátek a konec v ISO 8601 s posunem a kladnou délku.');
+            }
+            foreach ($parts as $part) {
+                /** @var array<string, mixed> $fields */
+                $fields = is_array($part) ? $part : [];
+                PayloadSchema::only($fields, self::part(), $code);
+            }
         }
     }
 
@@ -117,18 +121,29 @@ final readonly class TimeContent extends QuestionContentModule
      */
     public function relayedQuestion(array $payload): ?string
     {
-        $parts = $payload['parts'] ?? null;
-        if (IsoTimeRange::listFromFields($parts) === null) {
+        $times = self::times($payload['parts'] ?? null);
+        $held = self::times($payload['held_parts'] ?? null);
+        if ($times === null || $held === null) {
             return null;
         }
-        /** @var list<array{starts_at: string, ends_at: string}> $parts ověřené části */
-        $times = implode(' a ', array_map(fn (array $part) => "{$part['starts_at']} až {$part['ends_at']}", $parts));
 
         // Potvrzený čas je termín čekající na zákazníka: Bára ho řekne tvrzením `appointment`, ne jako volný (#1184).
         $id = $payload['appointment_id'] ?? null;
         $hint = is_string($id) ? " Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): řekni ho zákazníkovi tvrzením appointment, ne jako volný." : '';
 
-        return "Místo podrženého času navrhuji zákazníkovi jiný čas: {$times}. Potvrdíš ho (confirm), nebo napíšeš jiný?{$hint}";
+        return "Místo podrženého času {$held}, který ti nevyhovoval, navrhuji zákazníkovi jiný čas: {$times}. Potvrdíš ho (confirm), nebo napíšeš jiný?{$hint}";
+    }
+
+    /** Části času, jak je karta nese („začátek až konec“, víc částí spojí „a“); `null`, když nejsou platné. */
+    private static function times(mixed $parts): ?string
+    {
+        if (IsoTimeRange::listFromFields($parts) === null) {
+            return null;
+        }
+        /** @var list<array{starts_at: string, ends_at: string}> $valid ověřené části */
+        $valid = $parts;
+
+        return implode(' a ', array_map(fn (array $part) => "{$part['starts_at']} až {$part['ends_at']}", $valid));
     }
 
     /** Karta zmizí, tak podržení nesmí zůstat viset bez otázky (stejně jako {@see RequestContent}, #692). */

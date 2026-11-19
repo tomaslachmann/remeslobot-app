@@ -2,8 +2,13 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRestore;
+use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Subjects\TurnClock;
@@ -33,7 +38,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline) {}
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private Actions $actions) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -42,13 +47,12 @@ final readonly class CheckFacts
     {
         $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], $this->questions->askedContents($turn));
         $steps = $this->journal->steps($turn);
-        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$this->details($event)]], $steps->reachedTradesman());
+        $reached = array_map(fn (string $event) => ['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$this->details($event, $turn, $steps)]], $steps->reachedTradesman());
         $source = CompanyContext::run($turn->companyId, fn (): array => $this->sources->of($turn)->checkFacts($turn));
-        $evidence = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof CheckEvidence && $steps->succeeded($tool->name()));
 
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
 
-        return [...$questions, ...$reached, ...$source, ...array_values(array_map(fn (CheckEvidence $tool) => $tool->checkEvidence(), $evidence)), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => $speaksFor]])];
+        return [...$questions, ...$reached, ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => $speaksFor]])];
     }
 
     /**
@@ -90,14 +94,33 @@ final readonly class CheckFacts
     }
 
     /**
-     * Fakta k události u řemeslníka od nástroje, který ji zná; událost bez nich má jen jméno.
+     * Fakta k události u řemeslníka od nástroje, který ji zná, z výsledků příkazů jeho úspěšných volání v tahu
+     * (záznam příkazu, ne slova modelu); událost bez nich má jen jméno.
      *
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
-    private function details(string $event): array
+    private function details(string $event, AssistantTurn $turn, TurnSteps $steps): array
     {
         $detailing = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof ReachDetails);
+        $results = fn (string $tool): array => array_values(array_filter(array_map(fn (string $id) => $this->actions->outcomeOf(Actor::assistant($turn->companyId), $id), $steps->invocations($tool)), fn (?Result $result) => $result !== null));
 
-        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event), $detailing)));
+        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $results($tool->name())), $detailing)));
+    }
+
+    /**
+     * Podklady, které doložil sám nástroj z volání, která v tahu skončila bez chyby ({@see CheckEvidence}).
+     *
+     * @return list<array{kind: string, content: array<string, mixed>}>
+     */
+    private function evidence(AssistantTurn $turn, TurnSteps $steps): array
+    {
+        $evidence = [];
+        foreach (array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof CheckEvidence && $steps->succeeded($tool->name())) as $tool) {
+            $calls = $this->restore->succeededCalls($turn, $tool->name());
+            $fact = $calls === [] ? null : $tool->checkEvidence($calls);
+            $evidence = $fact === null ? $evidence : [...$evidence, $fact];
+        }
+
+        return $evidence;
     }
 }

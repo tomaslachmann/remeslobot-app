@@ -240,7 +240,7 @@ it('S3: karta s jiným časem k podržení se zavře a podržení se uvolní, ne
     expect(Proposals::answer($this->company, $this->owner->id, $question->id, ['option' => 'propose'])->ok())->toBeTrue();
     app(EventConsumers::class)->run();
     [$held] = HoldTurns::appointments($scene);
-    $payload = ['kind' => 'appointment_time', 'appointment_id' => $held->id, 'version' => $held->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]];
+    $payload = ['kind' => 'appointment_time', 'appointment_id' => $held->id, 'version' => $held->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]];
     $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', $payload, $this->jana->roomId, key: 'other-time-card', turnId: $question->turn_id)));
 
     RoomReturnScene::undo($this);

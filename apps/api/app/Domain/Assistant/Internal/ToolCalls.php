@@ -34,7 +34,8 @@ use Illuminate\Support\Facades\Event;
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
  * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede. Nástroj na
- * odpověď ({@see TurnMode::answerTool()}) se po provedení do stropu nepočítá a strop ho nezastaví. V režimu
+ * odpověď ({@see TurnMode::answerTool()}) se po provedení do stropu nepočítá a strop ho nezastaví. Provedené
+ * poznámky ({@see NotesTool}) taky ne: mají vlastní pojistku se stejným stropem ({@see self::NOTES_OVER_LIMIT}). V režimu
  * bez paralelních volání nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním
  * by se tiše ztratilo. Odpověď na prvním místě se proto odmítne i s voláním za ní a model je zopakuje po
  * jednom; za jiným voláním se odmítne jen ona.
@@ -44,6 +45,8 @@ use Illuminate\Support\Facades\Event;
 final readonly class ToolCalls
 {
     public const string OVER_LIMIT = 'Strop volání nástrojů tahu je vyčerpaný. Odpověz bez dalších nástrojů.';
+
+    public const string NOTES_OVER_LIMIT = 'Zápis už v tomto tahu přepisuješ moc často. Dokonči tah bez dalšího zápisu.';
 
     public const string ONE_PER_REPLY = 'Na jednu odpověď smíš volat jen jeden nástroj. Další zavolej v příští odpovědi.';
 
@@ -64,13 +67,18 @@ final readonly class ToolCalls
      */
     public function run(AssistantTurn $turn, TurnMode $mode, int $replySeq, array $calls, TurnSteps $steps): array
     {
-        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool(), $this->decisions);
+        $notes = $this->notes($mode);
+        $work = $this->countedBefore($steps, $mode, $replySeq, $notes);
+        // Zbývá do stropu: pracovní volání a provedené poznámky, každé zvlášť se stropem režimu.
+        $left = ['work' => $mode->toolCallLimit() - $work, 'notes' => $mode->toolCallLimit() - ($this->countedBefore($steps, $mode, $replySeq, []) - $work)];
         $results = [];
         $endsTurn = false;
         $recalled = $steps->recalled();
 
         foreach ($calls as $index => $call) {
-            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget, count($calls));
+            $kind = in_array($call->name, $notes, true) ? 'notes' : 'work';
+            $over = $left[$kind]-- <= 0;
+            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $over ? $kind : null, count($calls));
             [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled);
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
@@ -80,19 +88,33 @@ final readonly class ToolCalls
     }
 
     /**
-     * Kolik volání nástrojů se tahu počítá do pojistky a do rady ({@see TurnSteps::countedCalls()}) a jestli poznámky
-     * tahu ({@see NotesTool}) zaostaly za dalším provedeným krokem. Provedené poznámky se do rady nepočítají, do pojistky
-     * ano, ať se tah nezacyklí. Pořadí se pozná z kroků tahu, ne z textu.
+     * Počítaná volání z odpovědí před odpovědí `$replySeq`, bez provedených volání nástrojů `$uncounted`.
+     *
+     * @param  list<string>  $uncounted
+     */
+    private function countedBefore(TurnSteps $steps, TurnMode $mode, int $replySeq, array $uncounted): int
+    {
+        $counted = $steps->countedCalls($mode->answerTool(), $this->decisions, $uncounted);
+
+        return count(array_filter($counted, fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
+    }
+
+    /**
+     * Kolik volání nástrojů se tahu počítá do rady a stropu ({@see TurnSteps::countedCalls()}), kolik bylo provedených
+     * poznámek ({@see NotesTool}) a jestli poznámky zaostaly za dalším provedeným krokem. Provedené poznámky pracovní
+     * rozpočet neberou; proti zacyklení mají vlastní pojistku. Pořadí se pozná z kroků tahu, ne z textu.
      */
     public function tally(TurnMode $mode, TurnSteps $steps): ToolCallTally
     {
-        $notes = array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof NotesTool)));
+        $notes = $this->notes($mode);
         $counted = $steps->countedCalls($mode->answerTool(), $this->decisions);
         $ran = array_values(array_map(fn (TurnStepRecord $step) => (string) $step->tool_name, array_filter($counted, fn (TurnStepRecord $step) => $this->decisions->get((string) $step->gate_decision)->runsTool())));
         $lastNote = array_key_last(array_filter($ran, fn (string $name) => in_array($name, $notes, true)));
         $behind = $lastNote !== null && array_diff(array_slice($ran, $lastNote + 1), $notes) !== [];
 
-        return new ToolCallTally(count($counted), count($steps->countedCalls($mode->answerTool(), $this->decisions, $notes)), $behind ? $ran[$lastNote] : null);
+        $work = count($steps->countedCalls($mode->answerTool(), $this->decisions, $notes));
+
+        return new ToolCallTally($work, count($counted) - $work, $behind ? $ran[$lastNote] : null);
     }
 
     /**
@@ -105,9 +127,20 @@ final readonly class ToolCalls
         return $mode->answerTool() === null ? $calls >= $mode->toolCallLimit() : $calls > $mode->toolCallLimit();
     }
 
-    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget, int $callsInReply): GateVerdict
+    /**
+     * Nástroje poznámek režimu ({@see NotesTool}).
+     *
+     * @return list<string>
+     */
+    private function notes(TurnMode $mode): array
     {
-        $refusal = $this->refusal($mode, $call, $index, $budget, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
+        return array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof NotesTool)));
+    }
+
+    /** @param  'work'|'notes'|null  $over  který strop volání přetáhlo, nebo `null` */
+    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply): GateVerdict
+    {
+        $refusal = $this->refusal($mode, $call, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
@@ -115,12 +148,12 @@ final readonly class ToolCalls
     }
 
     /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
-    private function refusal(TurnMode $mode, ToolCall $call, int $index, int $budget, int $callsInReply): ?string
+    private function refusal(TurnMode $mode, ToolCall $call, int $index, ?string $over, int $callsInReply): ?string
     {
         $answers = $call->name === $mode->answerTool();
 
-        if ($index >= $budget && ! $answers) {
-            return self::OVER_LIMIT;
+        if ($over !== null && ! $answers) {
+            return $over === 'notes' ? self::NOTES_OVER_LIMIT : self::OVER_LIMIT;
         }
 
         return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;

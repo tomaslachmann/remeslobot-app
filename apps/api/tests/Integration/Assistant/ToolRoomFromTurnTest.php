@@ -91,6 +91,8 @@ const TOOL_ARGUMENTS = [
     'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
     // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
+    // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
+    'update_job_brief' => ['about', 'job_id', 'open'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

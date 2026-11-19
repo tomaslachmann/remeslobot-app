@@ -65,6 +65,8 @@ function mootStatus(Company $company, string $id): ProposalStatus
 it('řemeslník vyřídí otázku tématu: druhá otázka téhož tématu u subjektu se stáhne, ostatní zůstanou', function () {
     $company = Companies::create('Hájek podlahy');
     $room = Proposals::room($company);
+    // Otázka, která čekala dřív než vyřízená karta, může patřit k jiné zakázce téhož zákazníka: zůstane.
+    $older = mootCard($company, $room, mootText('Dáš slevu na jinou zakázku?', DecisionTopic::DISCOUNT));
     $answered = mootCard($company, $room, mootText('Dáš slevu?', DecisionTopic::DISCOUNT));
     $moot = mootCard($company, $room, mootText('Jakou slevu dáš?', DecisionTopic::DISCOUNT));
     $complaint = mootCard($company, $room, mootText('Přijedeš na reklamaci?', DecisionTopic::COMPLAINT));
@@ -76,7 +78,7 @@ it('řemeslník vyřídí otázku tématu: druhá otázka téhož tématu u subj
 
     expect(mootStatus($company, $answered))->toBe(ProposalStatus::Answered)
         ->and(mootStatus($company, $moot))->toBe(ProposalStatus::Withdrawn)
-        ->and(array_map(fn (string $id) => mootStatus($company, $id), [$complaint, $other, $elsewhere, $appointment]))->toBe(array_fill(0, 4, ProposalStatus::Pending));
+        ->and(array_map(fn (string $id) => mootStatus($company, $id), [$older, $complaint, $other, $elsewhere, $appointment]))->toBe(array_fill(0, 5, ProposalStatus::Pending));
 });
 
 it('karta termínu téhož tématu se nestahuje: její termín má vlastní stav a příkaz', function () {
@@ -133,6 +135,7 @@ it('podržení termínu vyprší, karta termínu se stáhne: textové otázky k 
     $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
     $room = HoldTurns::room($scene);
     $version = $scene->load($id)->version;
+    $older = mootCard($scene->company, $room, mootText('Posunete střechu na pátek?', DecisionTopic::WORK_DATE));
     $card = mootCard($scene->company, $room, ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => $version]);
     $questions = [
         mootCard($scene->company, $room, mootText('Potvrdit ho mám?', DecisionTopic::WORK_DATE)),
@@ -148,5 +151,5 @@ it('podržení termínu vyprší, karta termínu se stáhne: textové otázky k 
 
     expect(mootStatus($scene->company, $card))->toBe(ProposalStatus::Withdrawn)
         ->and(array_map(fn (string $question) => mootStatus($scene->company, $question), $questions))->toBe([ProposalStatus::Withdrawn, ProposalStatus::Withdrawn])
-        ->and(mootStatus($scene->company, $other))->toBe(ProposalStatus::Pending);
+        ->and(array_map(fn (string $id) => mootStatus($scene->company, $id), [$other, $older]))->toBe([ProposalStatus::Pending, ProposalStatus::Pending]);
 });

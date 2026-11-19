@@ -52,7 +52,7 @@ use Tests\Support\Rooms;
  * | tah zákazníka: sleva a termín v jednom tahu | dvě karty, každá se svým tématem |
  * | téma mimo výčet | otázka nevznikne |
  * | obnovené volání po pádu | model dostane uložený výsledek, ne odmítnutí na vlastní kartu |
- * | nahrazení bez `topic_kind` | nástupce převezme téma předchůdce, další otázka téhož tématu neprojde |
+ * | nahrazení s `topic_kind` other | nástupce převezme téma předchůdce, další otázka téhož tématu neprojde |
  * | karta, na kterou dřívější volání tahu odkázalo, mezitím přestala čekat | další otázka k tématu vznikne |
  *
  * Podržení termínu a předání z tvrzení `handoff` vedle karty téhož tématu jsou v `OneCardPerTopicFlowTest`.
@@ -247,7 +247,7 @@ it('obnovené volání po pádu najde vlastní kartu: model dostane stejný výs
         ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company)))->toBe([$card->id]);
 });
 
-it('nahrazení bez tématu převezme téma předchůdce: další otázka se slevou druhou kartu nezaloží', function () {
+it('nahrazení s other převezme téma předchůdce: další otázka se slevou druhou kartu nezaloží', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu. Dáš mu ji?', 'topic_kind' => DecisionTopic::DISCOUNT]]]);

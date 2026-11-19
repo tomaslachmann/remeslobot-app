@@ -68,12 +68,15 @@ final readonly class WithdrawMootCards implements Consumer
         if ($settled === null || $topic === null || Proposal::query()->where('supersedes_id', $settled->id)->exists() || $this->withdrawnHere($settled)) {
             return;
         }
+        // Jen karty založené po založení vyřízené karty a před jejím vyřízením: reakce na ni (otázka Hlídače k termínové kartě).
+        // Starší otázka může patřit k jiné zakázce téhož zákazníka a její stažení by znamenalo ztrátu požadavku.
+        // Pořadí dává `seq` událostí, sekundový `created_at` by karty ze stejné vteřiny nerozlišil. TODO(#1200): klíč je místnost.
         $decidedSeq = $this->decidedSeq($event, $settled);
-        $raised = $this->log->latestOf(ProposalRaised::class, array_map(fn (Proposal $card) => $card->id, $cards = $this->moot->of(new SubjectRef($settled->subject_type, $settled->subject_id), $topic)));
+        $raised = $this->log->latestOf(ProposalRaised::class, [$settled->id, ...array_map(fn (Proposal $card) => $card->id, $cards = $this->moot->of(new SubjectRef($settled->subject_type, $settled->subject_id), $topic))]);
+        $since = ($raised[$settled->id] ?? null)?->seq;
         foreach ($cards as $card) {
-            // Karta založená po vyřízení (Bára stáhla otázku a položila novou) smysl neztratila. Pořadí dává `seq` událostí,
-            // sekundový `created_at` by karty ze stejné vteřiny nerozlišil.
-            if ($card->id !== $settled->id && isset($raised[$card->id]) && $raised[$card->id]->seq < $decidedSeq) {
+            $seq = ($raised[$card->id] ?? null)?->seq;
+            if ($card->id !== $settled->id && $since !== null && $seq !== null && $seq > $since && $seq < $decidedSeq) {
                 $this->moot->withdraw($event->companyId, $card, "proposal.settled:{$event->id}:moot:{$card->id}");
             }
         }
@@ -90,9 +93,12 @@ final readonly class WithdrawMootCards implements Consumer
         return ($decided ?? $event)->seq;
     }
 
-    /** Stáhl kartu tento konzument (klíč stažení nese ID karty)? */
+    /** Stáhl kartu tento konzument nebo podržení termínu (klíč stažení končí `:moot:{id}`)? Původce dává příčina události. */
     private function withdrawnHere(Proposal $card): bool
     {
-        return DB::table('action_invocations')->where('idempotency_key', 'like', "proposal.settled:%:moot:{$card->id}")->exists();
+        $withdrawn = $this->log->latest(ProposalWithdrawn::class, $card->id);
+        $key = $withdrawn === null ? null : DB::table('action_invocations')->where('id', $withdrawn->causationId)->value('idempotency_key');
+
+        return is_string($key) && str_ends_with($key, ":moot:{$card->id}");
     }
 }

@@ -60,7 +60,8 @@ final readonly class MessageSteps
      */
     public function changed(RoomMessage $message, OutboundStatus $status, int $attempt, ?string $reason, string $invocationId): void
     {
-        if ($message->author_kind !== AuthorKind::Assistant || $status === OutboundStatus::Dispatching) {
+        // Zpráva s návrhem má krok od exekutora i tehdy, když je podle diktátu řemeslníkova (#1211); „Píšu sám“ ho nemá.
+        if (($message->author_kind !== AuthorKind::Assistant && $message->proposal_id === null) || $status === OutboundStatus::Dispatching) {
             return;
         }
         // Krok chybí (zpráva zařazená dřív, než ho zařazení zapisovalo; návrh bez kroku exekutora): nic.

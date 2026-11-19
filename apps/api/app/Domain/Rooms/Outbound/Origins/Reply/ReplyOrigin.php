@@ -39,4 +39,9 @@ final readonly class ReplyOrigin implements MessageOrigin
     {
         return true;
     }
+
+    public function writtenByTradesman(): bool
+    {
+        return false;
+    }
 }

@@ -7,6 +7,7 @@ use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -86,6 +87,8 @@ function waitingOnceHandoff(string $callId = 'call_reply'): Reply
  */
 function waitingOnceCardTurn(Company $company, Reply $answer, ?Closure $meanwhile = null): string
 {
+    // Konzumenti událostí začínají „od teď“ (`StartFrom::Now`): kurzor musí stát před odpovědí na kartu.
+    app(EventConsumers::class)->run();
     $room = FollowUpTurns::room($company);
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => CardAnswers::QUESTION, 'options' => [CardAnswers::OPTION, CardAnswers::PRICE], 'topic_kind' => 'other'], id: 'call_ask'),

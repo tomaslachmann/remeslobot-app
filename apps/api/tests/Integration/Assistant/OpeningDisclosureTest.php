@@ -142,6 +142,8 @@ describe('zákaznický tah', function () {
 
         expect(openingPrompt($company, $room)->system)->toContain(OPENING_MARK);
         Outbound::dispatch('2026-11-03 10:02');
+        // Předání odejde podruhé až po odpovědi zákazníkovi (#1182); odpověď parťáka mimo tah.
+        RecordingOutbound::write($company, $room);
 
         openingSms($company, 'A kolik to stojí?');
         expect(openingPrompt($company, $room)->system)->not->toContain(OPENING_MARK);
@@ -149,6 +151,7 @@ describe('zákaznický tah', function () {
 
         expect(array_map(fn (RoomMessage $message) => [$message->status, $message->ai_disclosure, $message->body], Outbound::outgoing($company, $room)))->toBe([
             [OutboundStatus::Sent, true, 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.'],
+            [OutboundStatus::Sent, false, 'Ozvu se.'],
             [OutboundStatus::Sent, false, 'Tohle vám řekne řemeslník sám, napíšu mu to.'],
         ]);
     });

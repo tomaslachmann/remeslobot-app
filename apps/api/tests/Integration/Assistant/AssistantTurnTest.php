@@ -32,6 +32,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Jádro tahu parťáka (#29) přes veřejné rozhraní: tah nad místností s fake modelem za portem
@@ -61,16 +62,21 @@ it('první zpráva parťáka v kanálu říká jménem persony, že píše AI as
     $room = Rooms::room($a, (string) $sms->roomId);
     FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), ReplyTurns::forcedFails(), Reply::withText('Přijedu zítra.'), ReplyTurns::forcedFails(), Reply::withText('Díky.'), ReplyTurns::forcedFails()]);
 
+    // Předání odejde podruhé až po odpovědi zákazníkovi (#1182), tu mezi tahy zapíše odchozí zpráva parťáka.
     Turns::run($a, $room->id);
+    RecordingOutbound::write($a, $room->id);
     Rooms::sms($a, CUSTOMER_PHONE, 'A kdy můžete přijet?');
     Turns::run($a, $room->id);
+    RecordingOutbound::write($a, $room->id);
     Rooms::receive($a, new IncomingMessage('email', 'postmark', 'mail-1', 'Posílám fotku.', senderAddress: 'jana@example.cz', roomPersonId: $room->person_id));
     Turns::run($a, $room->id);
 
     // Text modelu mimo `reply_customer` (#104) k zákazníkovi nejde: odejde šablona předání.
     expect(Turns::outbound($a, $room->id))->toBe([
         ['channel' => 'sms', 'body' => DISCLOSURE.' '.HANDOFF],
+        ['channel' => 'sms', 'body' => 'Ozvu se.'],
         ['channel' => 'sms', 'body' => HANDOFF],
+        ['channel' => 'sms', 'body' => 'Ozvu se.'],
         ['channel' => 'email', 'body' => DISCLOSURE.' '.HANDOFF],
     ])->and(array_column(Turns::all($a), 'state'))->toBe(['done', 'done', 'done']);
 });

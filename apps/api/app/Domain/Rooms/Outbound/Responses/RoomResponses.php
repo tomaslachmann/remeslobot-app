@@ -43,9 +43,9 @@ final readonly class RoomResponses
         $rooms = RoomRedirect::merged($roomId);
         $last = RoomMessage::keptTemplate($template)->whereIn('room_id', $rooms)->orderByDesc('created_at')->orderByDesc('id')->value('id');
 
-        return is_string($last) && ! $this->kept($rooms)->whereIn('initiated_by', $this->origins->answering())
+        return is_string($last) && $this->kept($rooms)->whereIn('initiated_by', $this->origins->answering())
             ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$last])
-            ->exists();
+            ->doesntExist();
     }
 
     /**

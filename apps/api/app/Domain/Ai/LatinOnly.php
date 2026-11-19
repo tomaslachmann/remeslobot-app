@@ -9,7 +9,7 @@ namespace App\Domain\Ai;
  * písmena jiného skriptu (azbuka, čínština, řečtina…) neprojdou. Číslice, interpunkce, mezery a symboly
  * (skript Common a Inherited: „“ – € ° % a emoji) projdou. Jde jen o skript Unicode, žádný slovník ani význam
  * věty (ADR 0041: strukturovaná kontrola je dovolená). Nález se vrací modelu k přepsání; co se s ním stane dál, řeší
- * místa, která kontrolu volají: krok brány pro volání nástrojů ({@see \App\Domain\Assistant\Gate\Charset\CharsetStep}),
+ * místa, která kontrolu volají: krok brány `charset` pro volání nástrojů,
  * konec tahu pro odpověď bez nástroje a {@see Reply::outputText()} pro volání modelu mimo tah (věta o změnách, shrnutí
  * rozhovoru): text s jiným písmem je tam nepoužitelný a platí záloha volajícího.
  */
@@ -37,7 +37,7 @@ final class LatinOnly
         }
         $offset = $match[0][1];
         $start = 0;
-        foreach ([" ", "\n", "\t", "\r"] as $space) {
+        foreach ([' ', "\n", "\t", "\r"] as $space) {
             $at = strrpos(substr($text, 0, $offset), $space);
             $start = $at === false ? $start : max($start, $at + 1);
         }

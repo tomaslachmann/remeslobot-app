@@ -99,7 +99,7 @@ it('měkký strop: tah po dávce 30 minut položí otázku řemeslníkovi', func
     expect(capStateOf($company))->toBe(SpendingCapState::Soft);
     $cue = cappedCue($company, $room);
     $model = FakeModel::swap([
-        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
         Reply::withText('Zeptala jsem se.'),
     ]);
 
@@ -113,7 +113,7 @@ it('měkký strop: tah po dávce 30 minut položí otázku řemeslníkovi', func
 
     expect($model->prompts())->toHaveCount(2)
         ->and(cappedCueOf($company, $cue)->status)->toBe(CueStatus::Thought)
-        ->and(json_decode((string) $question, true))->toBe(['kind' => 'text', 'text' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'])
+        ->and(json_decode((string) $question, true))->toBe(['kind' => 'text', 'text' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?', 'topic_kind' => 'other'])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 

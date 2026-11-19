@@ -102,7 +102,7 @@ it('poprvé zavolá otázku nebo oznámení řemeslníkovi: proběhne bez schvá
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([]);
 })->with([
-    'otázka' => [AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín, nabídnu mu čtvrtek?'], 'question', ['kind' => 'text', 'text' => 'Zákazník čeká na termín, nabídnu mu čtvrtek?'], AskForDecisionTool::ASKED],
+    'otázka' => [AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník čeká na termín, nabídnu mu čtvrtek?'], 'question', ['kind' => 'text', 'text' => 'Zákazník čeká na termín, nabídnu mu čtvrtek?', 'topic_kind' => 'other'], AskForDecisionTool::ASKED],
     'oznámení' => [NotifyTradesmanTool::NAME, ['text' => 'Novák pořád nezaplatil zálohu.'], 'notice', ['text' => 'Novák pořád nezaplatil zálohu.'], NotifyTradesmanTool::NOTIFIED],
 ]);
 
@@ -149,7 +149,7 @@ it('čekající otázka se zněním X neblokuje oznámení se zněním X: druh j
     $room = ReplyTurns::room($company);
     $wording = 'Zákazník čeká na odpověď ohledně čtvrtka.';
 
-    watcherTalks($company, $room, [Reply::withToolCall(AskForDecisionTool::NAME, ['question' => $wording], id: 'call_ask'), ReplyTurns::silent()]);
+    watcherTalks($company, $room, [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => $wording], id: 'call_ask'), ReplyTurns::silent()]);
     $model = watcherTalks($company, $room, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $wording], id: 'call_notify'), ReplyTurns::silent()]);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)

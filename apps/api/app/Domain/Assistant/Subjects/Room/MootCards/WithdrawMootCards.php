@@ -2,24 +2,19 @@
 
 namespace App\Domain\Assistant\Subjects\Room\MootCards;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Events\ProposalAnswered;
+use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,8 +40,7 @@ final readonly class WithdrawMootCards implements Consumer
 
     public function __construct(
         private TopicCards $cards,
-        private ProposalTypes $types,
-        private Actions $actions,
+        private MootCards $moot,
         private EventLog $log,
     ) {}
 
@@ -74,39 +68,31 @@ final readonly class WithdrawMootCards implements Consumer
         if ($settled === null || $topic === null || Proposal::query()->where('supersedes_id', $settled->id)->exists() || $this->withdrawnHere($settled)) {
             return;
         }
-        $decidedAt = $this->decidedAt($event, $settled);
-        foreach ($this->cards->pendingOf(new SubjectRef($settled->subject_type, $settled->subject_id), $topic) as $card) {
-            // Karta založená po vyřízení (Bára stáhla otázku a položila novou) smysl neztratila.
-            if ($card->id !== $settled->id && $card->created_at <= $decidedAt && ! $this->hasOwnCommand($card)) {
-                $this->actions->run(Actor::assistant($event->companyId), new WithdrawProposal($card->id), "proposal.settled:{$event->id}:moot:{$card->id}");
+        $decidedSeq = $this->decidedSeq($event, $settled);
+        $raised = $this->log->latestOf(ProposalRaised::class, array_map(fn (Proposal $card) => $card->id, $cards = $this->moot->of(new SubjectRef($settled->subject_type, $settled->subject_id), $topic)));
+        foreach ($cards as $card) {
+            // Karta založená po vyřízení (Bára stáhla otázku a položila novou) smysl neztratila. Pořadí dává `seq` událostí,
+            // sekundový `created_at` by karty ze stejné vteřiny nerozlišil.
+            if ($card->id !== $settled->id && isset($raised[$card->id]) && $raised[$card->id]->seq < $decidedSeq) {
+                $this->moot->withdraw($event->companyId, $card, "proposal.settled:{$event->id}:moot:{$card->id}");
             }
         }
     }
 
     /**
-     * Kdy se karta vyřídila: čas stažení nebo odpovědi, ne čas události `proposal.settled`, kterou exekutor zapíše
+     * Pořadí vyřízení karty v logu: stažení nebo odpověď, ne událost `proposal.settled`, kterou exekutor zapíše
      * později. Kartu, kterou Bára založila mezitím, vyřízení smyslu nezbavilo.
      */
-    private function decidedAt(StoredEvent $event, Proposal $settled): CarbonImmutable
+    private function decidedSeq(StoredEvent $event, Proposal $settled): int
     {
         $decided = $this->log->latest(ProposalWithdrawn::class, $settled->id) ?? $this->log->latest(ProposalAnswered::class, $settled->id);
 
-        return ($decided ?? $event)->occurredAt;
+        return ($decided ?? $event)->seq;
     }
 
     /** Stáhl kartu tento konzument (klíč stažení nese ID karty)? */
     private function withdrawnHere(Proposal $card): bool
     {
         return DB::table('action_invocations')->where('idempotency_key', 'like', "proposal.settled:%:moot:{$card->id}")->exists();
-    }
-
-    /** Odkazuje karta na termín (má vlastní příkaz)? Poškozený obsah se bere jako ano: nestahuje se. */
-    private function hasOwnCommand(Proposal $card): bool
-    {
-        try {
-            return ($this->types->find($card->type)?->appointmentIds($card) ?? []) !== [];
-        } catch (Rejection) {
-            return true;
-        }
     }
 }

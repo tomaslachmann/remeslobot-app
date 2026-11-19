@@ -72,7 +72,7 @@ function replacedHandoffTurn(Company $company, string $room, string $text, array
 
 function replacedHandoffReplace(string $handoff): Reply
 {
-    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu 10 %, je u nás už potřetí. Dáš mu ji?', 'replaces' => $handoff], id: 'call_replace');
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník chce slevu 10 %, je u nás už potřetí. Dáš mu ji?', 'replaces' => $handoff], id: 'call_replace');
 }
 
 /** @return list<Proposal> */

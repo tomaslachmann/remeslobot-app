@@ -143,7 +143,7 @@ it('vlastní kartu z téhož rozhovoru Bára stáhne: řemeslník ji už nevidí
 });
 
 it('otázku, kterou Bára položila v dřívějším tahu téhož rozhovoru, vezme zpátky stejně', function () {
-    TradesmanTurns::ask($this->scene, 'Kdy k Novákům?', [Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Středu, nebo čtvrtek?', 'options' => ['středa', 'čtvrtek']]), Reply::withText('Zeptala jsem se.')]);
+    TradesmanTurns::ask($this->scene, 'Kdy k Novákům?', [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Středu, nebo čtvrtek?', 'options' => ['středa', 'čtvrtek']]), Reply::withText('Zeptala jsem se.')]);
     withdrawToolDrain();
     $question = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'question')->sole());
 

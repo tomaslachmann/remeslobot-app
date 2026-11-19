@@ -17,6 +17,8 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
@@ -33,6 +35,7 @@ use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
@@ -95,6 +98,8 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     public function __construct(
         private TurnQuestion $question,
         private AppointmentKinds $kinds,
+        private MootCards $moot,
+        private TurnSubjects $subjects,
     ) {}
 
     public function name(): string
@@ -261,6 +266,9 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         });
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
+        if ($awaiting) {
+            $this->replaceOlderQuestions($run);
+        }
         if (! $awaiting || $collision !== null) {
             return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null);
         }
@@ -268,5 +276,21 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
 
         return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $hold->invocationId, $asked->proposalId, $notice, reachedTradesman: $asked->isError ? null : self::REACHED);
+    }
+
+    /**
+     * Karta termínu (žádost o termín, otázka srážky) je jediná karta k rozhodnutí o termínu (#1181): starší otázka
+     * téhož tématu k subjektu tahu, třeba z `ask_tradesman` v témž tahu, se stáhne. Nástupce nahradit nejde: karta
+     * termínu leží u termínu, ne v místnosti, a otázku srážky zakládá konzument logu až po tahu. Karty s termínem
+     * se nestahují ({@see MootCards}). Klíč stažení je z klíče volání, takže obnovené volání nic nezdvojí.
+     */
+    private function replaceOlderQuestions(ToolRun $run): void
+    {
+        $subject = $this->subjects->proposalSubjectOf($run->turn);
+        CompanyContext::run($run->turn->companyId, function () use ($run, $subject): void {
+            foreach ($this->moot->of($subject, DecisionTopic::WORK_DATE) as $card) {
+                $this->moot->withdraw($run->turn->companyId, $card, "{$run->idempotencyKey}:moot:{$card->id}");
+            }
+        });
     }
 }

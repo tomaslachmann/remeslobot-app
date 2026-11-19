@@ -34,7 +34,7 @@ use Tests\Support\Rooms;
  * | `confirm_offered_time` bez nabídnutého času, pak podržení a otázka na termín | jedna karta termínu |
  * | podržení a pak `reply_customer` s tvrzením `handoff` `work_date` v jednom tahu | jedna karta termínu, předání nevznikne |
  * | podržení se srážkou a pak tvrzení `handoff` `work_date` v jednom tahu | jen otázka srážky, předání nevznikne |
- * | `ask_tradesman` s `work_date` a pak podržení se srážkou v jednom tahu | zapsáno, co se děje (obrácené pořadí) |
+ * | `ask_tradesman` s `work_date` a pak podržení (i se srážkou) v jednom tahu | otázka se stáhne, čeká jen karta termínu |
  * | čeká karta termínu, další tah předá `work_date` tvrzením | jedna karta, řemeslník oznámení „Znovu píše zákazník“ |
  * | čeká otázka slevy z `ask_tradesman`, další tah předá slevu tvrzením | totéž |
  * | čeká otázka `other` z `ask_tradesman`, další tah předá `other` tvrzením | nové předání vedle otázky, bez oznámení |
@@ -161,16 +161,23 @@ it('podržení se srážkou a pak tvrzení handoff s work_date v jednom tahu: je
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
-it('ask_tradesman s work_date a pak podržení se srážkou v jednom tahu: obě otázky vzniknou, protože podržení téma nehlídá', function () {
+it('ask_tradesman s work_date a pak podržení v jednom tahu: otázka se stáhne, čeká jen karta termínu', function (bool $collision, string $kind) {
     $scene = Appointments::scene();
-    $other = $scene->otherCustomer();
-    $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+    if ($collision) {
+        $other = $scene->otherCustomer();
+        $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+    }
 
     flowTurn($scene, [flowAskDate(), flowHold($scene)]);
     HoldTurns::consumers();
 
-    expect(HoldTurns::questions($scene))->toBe(['text', 'appointment_collision']);
-});
+    $pending = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->where('status', 'pending')->get()->map(fn (Proposal $card) => $card->payload['kind'])->all());
+    expect($pending)->toBe([$kind])
+        ->and(HoldTurns::questions($scene))->toContain('text', $kind);
+})->with([
+    'srážka' => [true, 'appointment_collision'],
+    'bez srážky' => [false, 'appointment_request'],
+]);
 
 it('k tématu čeká karta, další tah předá věc tvrzením: totéž rozhodnutí je jedna karta s oznámením, other nové předání', function (array $card, array $claim, int $handoffs, array $notices) {
     $scene = Appointments::scene();

@@ -209,7 +209,7 @@ it('v navazujícím tahu se smí zeptat řemeslníka, otázka bránou projde', f
     $company = $this->scene->company;
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, FollowUpTurns::room($company)), FollowUpTurns::PLAIN);
 
-    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Mám mu napsat i cenu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám mu napsat i cenu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(ReplyTurns::results($model)[0][0])->not->toContain(FollowUpSource::NOT_HERE);

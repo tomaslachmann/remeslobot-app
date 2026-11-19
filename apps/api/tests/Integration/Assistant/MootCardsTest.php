@@ -116,8 +116,7 @@ it('karta tématu se stáhla: ostatní karty téhož tématu se stáhnou taky, n
     $sibling = mootCard($company, $room, mootText('Vrátit se k reklamaci?', DecisionTopic::COMPLAINT));
 
     app(Actions::class)->run(Actor::assistant($company->id), new WithdrawProposal($withdrawn), 'moot-withdraw');
-    // Čas události dává databáze a čas karty sekundy: karta založená po stažení musí vzniknout o vteřinu později.
-    sleep(2);
+    // Pořadí dává `seq` událostí, ne sekundový čas karty: karta založená ve stejné vteřině po stažení se nestahuje.
     $later = mootCard($company, $room, mootText('A ještě jednou, dáš slevu?', DecisionTopic::DISCOUNT));
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();

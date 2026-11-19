@@ -13,6 +13,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
+use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
@@ -128,7 +129,7 @@ it('k tématu čeká karta: Hlídač druhou nezaloží a výsledek ukáže ID ka
     'předání slevy' => [TOPIC_CARD_HANDOFF, DecisionTopic::DISCOUNT],
 ]);
 
-it('jiné téma, otázka bez tématu nebo s other: otázka vedle karty termínu projde', function (array $topic) {
+it('jiné téma nebo other: otázka vedle karty termínu projde', function (array $topic) {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     topicCard($company, $room, TOPIC_CARD_REQUEST);
@@ -140,7 +141,6 @@ it('jiné téma, otázka bez tématu nebo s other: otázka vedle karty termínu 
         ->and(topicCardsOf($company)[1]->payload)->toBe(['kind' => 'text', 'text' => 'Dáš zákazníkovi slevu 10 %?', ...$topic]);
 })->with([
     'sleva' => [['topic_kind' => DecisionTopic::DISCOUNT]],
-    'bez tématu' => [[]],
     'jiné' => [['topic_kind' => DecisionTopic::OTHER]],
 ]);
 
@@ -253,13 +253,13 @@ it('nahrazení bez tématu převezme téma předchůdce: další otázka se slev
     customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu. Dáš mu ji?', 'topic_kind' => DecisionTopic::DISCOUNT]]]);
     $first = topicCardsOf($company)[0]->id;
     Rooms::sms($company, '+420777123456', 'Objednám i schody.');
-    customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu, objedná i schody. Dáš mu ji?', 'replaces' => $first]]]);
+    customerAsks($company, $room, [[AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník chce slevu, objedná i schody. Dáš mu ji?', 'replaces' => $first]]]);
     [$successor] = topicCardsOf($company, ProposalStatus::Pending);
     Rooms::sms($company, '+420777123456', 'Tak co ta sleva?');
 
     $model = customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Dáš zákazníkovi tu slevu?', 'topic_kind' => DecisionTopic::DISCOUNT]]]);
 
-    expect($successor->payload)->not->toHaveKey('topic_kind')
+    expect($successor->payload['topic_kind'])->toBe('other')
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(OneCardPerTopic::ALREADY_DECIDING, $successor->id, ': Zákazník chce slevu, objedná i schody. Dáš mu ji?').OneCardPerTopic::REPLACES_HINT)
         ->and(array_map(fn (Proposal $proposal) => $proposal->id, topicCardsOf($company, ProposalStatus::Pending)))->toBe([$successor->id]);
 });
@@ -289,4 +289,16 @@ it('karta, na kterou dřívější volání tahu odkázalo, mezitím přestala �
         ->and($results[1][0])->toStartWith(AskTradesmanTool::ASKED)
         ->and($questions)->toHaveCount(1)
         ->and($questions[0]->payload)->toMatchArray(['kind' => 'text', 'topic_kind' => DecisionTopic::WORK_DATE]);
+});
+
+it('ask_tradesman bez topic_kind: otázka nevznikne a model dostane chybu, ať se pojistka neobejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+
+    $model = customerAsks($company, $room, [[AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu. Dáš mu ji?']]]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(TextQuestion::NO_TOPIC)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        // Tah skončil bez otázky, takže řemeslník dostane jen předání ze zálohy.
+        ->and(array_map(fn (Proposal $card) => $card->payload['kind'], topicCardsOf($company)))->toBe(['handoff']);
 });

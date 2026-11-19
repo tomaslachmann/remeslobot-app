@@ -72,6 +72,7 @@ final readonly class ApprovedReply implements OutboundContent
 
     public function references(): array
     {
+        // U diktátu je autorem ten, kdo zprávu schválil; je to tentýž člen, který ji nadiktoval (#1211).
         return ['proposal_id' => $this->proposalId, 'approved_by' => $this->approvedBy, ...($this->writtenByTradesman ? ['author_user_id' => $this->approvedBy] : [])];
     }
 }

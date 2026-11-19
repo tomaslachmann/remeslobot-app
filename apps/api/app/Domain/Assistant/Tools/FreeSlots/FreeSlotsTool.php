@@ -10,6 +10,7 @@ use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\FollowUpAppointments;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\SourcedResult;
@@ -55,7 +56,7 @@ final readonly class FreeSlotsTool implements Free, TurnTool
     private const string DESCRIPTION = 'Podíváš se řemeslníkovi do kalendáře, kdy má ve dnech od–do volno (nejvýš 31 dní a nejvýš rok dopředu). Vezmi období, na které se zákazník ptá; když žádné neřekne, dnešek a šest dalších dní. '
         .'Okna (windows) začínají až od earliest_start: dřívější čas řemeslník nestihne potvrdit, ten s ním domluví sám. minutes říká, jak dlouhý čas v okně vybrat; null znamená, že délku určí práce. Okno je volno, ne domluvený termín.';
 
-    public function __construct(private AppointmentKinds $kinds) {}
+    public function __construct(private AppointmentKinds $kinds, private FollowUpAppointments $followUps) {}
 
     public function name(): string
     {
@@ -119,7 +120,7 @@ final readonly class FreeSlotsTool implements Free, TurnTool
         if ($input->to->compare($timezone->localDate($now->setTimezone($timezone->name)->addYears(self::MAX_YEARS_AHEAD))) > 0) {
             return ToolOutcome::error(self::TOO_FAR);
         }
-        $free = app(AlternativeSlots::class)->windows($worker, $kind, $timezone->days($input->from, $input->to), $now);
+        $free = app(AlternativeSlots::class)->windows($worker, $kind, $timezone->days($input->from, $input->to), $now, $this->followUps->awaitingCustomer($run->turn));
         if ($free === null) {
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }

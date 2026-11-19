@@ -124,7 +124,11 @@ final readonly class TimeContent extends QuestionContentModule
         /** @var list<array{starts_at: string, ends_at: string}> $parts ověřené části */
         $times = implode(' a ', array_map(fn (array $part) => "{$part['starts_at']} až {$part['ends_at']}", $parts));
 
-        return "Místo podrženého času navrhuji zákazníkovi jiný čas: {$times}. Potvrdíš ho (confirm), nebo napíšeš jiný?";
+        // Potvrzený čas je termín čekající na zákazníka: Bára ho řekne tvrzením `appointment`, ne jako volný (#1184).
+        $id = $payload['appointment_id'] ?? null;
+        $hint = is_string($id) ? " Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): řekni ho zákazníkovi tvrzením appointment, ne jako volný." : '';
+
+        return "Místo podrženého času navrhuji zákazníkovi jiný čas: {$times}. Potvrdíš ho (confirm), nebo napíšeš jiný?{$hint}";
     }
 
     /** Karta zmizí, tak podržení nesmí zůstat viset bez otázky (stejně jako {@see RequestContent}, #692). */

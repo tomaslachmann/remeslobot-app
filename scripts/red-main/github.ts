@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, mkdtempSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFailures } from '../ci/failures-file.ts';
 import type { Failure, ParentState } from './decide.ts';
 
 const WORKFLOW = 'CI';
@@ -42,7 +43,7 @@ export function failures(repo: string, id: string, attempt: number): Failure[] {
   const directory = mkdtempSync(join(tmpdir(), 'red-main-'));
   const download = run('gh', ['run', 'download', id, '--repo', repo, '--name', `test-failures-${attempt}`, '--dir', directory]);
   if (!download.ok) return [];
-  return (JSON.parse(readFileSync(join(directory, 'failures.json'), 'utf8')) as { failures: Failure[] }).failures;
+  return readFailures(directory);
 }
 
 const SETTLE_POLLS = 60;

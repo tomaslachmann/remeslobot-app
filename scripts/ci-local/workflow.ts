@@ -35,7 +35,8 @@ export type Job = {
 
 type Raw = Record<string, unknown>;
 
-const WORKFLOW_KEYS = ['name', 'on', 'jobs'];
+// `concurrency` řídí jen rušení běhů na Actions (#1237); lokální běh ho nepotřebuje.
+const WORKFLOW_KEYS = ['name', 'on', 'concurrency', 'jobs'];
 const JOB_KEYS = ['runs-on', 'timeout-minutes', 'env', 'defaults', 'services', 'steps'];
 const STEP_KEYS = ['name', 'uses', 'with', 'run', 'if', 'env', 'working-directory'];
 const SERVICE_KEYS = ['image', 'env', 'ports', 'options'];

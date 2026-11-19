@@ -128,3 +128,27 @@ test('selhání filtru nevydá žádný výstup pro přeskočení', (t) => {
   assert.equal(git(shallow, 'diff', '--name-only', `${head}...${second}`), 'second.md');
   assert.equal(filter(shallow, output, head, second), '');
 });
+
+type Full = {
+  concurrency: { group: string; 'cancel-in-progress': string };
+  jobs: { api: { steps: { name?: string; if?: string; run?: string; uses?: string; 'continue-on-error'?: unknown }[] } };
+};
+const full = parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Full;
+
+test('rušení běhů se týká jen PR, běh na main a ruční běh má vlastní skupinu', () => {
+  assert.equal(full.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.match(full.concurrency.group, /pull_request' && format\('ci-pr-\{0\}', github\.ref\) \|\| format\('ci-run-\{0\}', github\.run_id\)/);
+});
+
+test('v jobu api běží kroky po pintu i po pádu předchozí kontroly, aby jedno kolo ukázalo všechny chyby', () => {
+  const steps = full.jobs.api.steps;
+  const afterPint = steps.slice(steps.findIndex((candidate) => candidate.name === 'Styl (pint)') + 1);
+  assert.ok(afterPint.length > 5);
+  for (const candidate of afterPint) {
+    assert.match(candidate.if ?? '', /!cancelled\(\)|failure\(\)/, `krok „${candidate.name ?? candidate.run ?? candidate.uses}“ se po pádu kontroly přeskočí`);
+  }
+});
+
+test('kontroly v jobu api nepoužívají continue-on-error, aby zelené CI nelhalo', () => {
+  assert.deepEqual(full.jobs.api.steps.filter((candidate) => 'continue-on-error' in candidate), []);
+});

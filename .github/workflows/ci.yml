@@ -7,6 +7,13 @@ on:
   # Ruční běh (třeba ověření runnerů RunsOn po změně infrastruktury).
   workflow_dispatch:
 
+# Nový push do PR zruší rozběhnutý starý běh téže větve (#1237). Běhy na main a ruční běhy se
+# nikdy neruší (revert červeného main potřebuje výsledek každého), proto mají vlastní skupinu
+# podle běhu.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Joby běží na self-hosted runnerech RunsOn v AWS zakladatele (rozhodnutí 4. 11. 2026),
 # GitHub za ně minuty neúčtuje. Štítek s run_id váže runner na jeden běh workflow.
 jobs:
@@ -150,17 +157,44 @@ jobs:
           extensions: pdo_pgsql, intl, zip, bcmath, pcntl
           coverage: none
       - run: composer install --no-interaction --no-progress --prefer-dist
+      # Node 24 potřebuje už přehled chyb (scripts/ci/write-failure-summary.ts), ne až kontrakt.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
       - run: cp .env.example .env && php artisan key:generate
       - name: Role a práva (docker/postgres/roles.sql)
         working-directory: .
         env:
           PGPASSWORD: remeslobot
         run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
-      - run: vendor/bin/pint --test
-      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
-      - run: php artisan config:clear --ansi
+      # Od tohoto místa běží kroky i po pádu předchozí kontroly (`!cancelled()`), aby jedno kolo
+      # ukázalo chyby stylu, phpstanu, testů i kontraktu najednou (#1237). Job selže, když selže
+      # kterýkoli krok. Výstup pintu a phpstanu zůstane v souboru jen při pádu kontroly, přehled
+      # chyb ho čte odtud.
+      - name: Styl (pint)
+        run: |
+          mkdir -p storage/junit
+          status=0
+          vendor/bin/pint --test > storage/junit/pint.txt 2>&1 || status=$?
+          cat storage/junit/pint.txt
+          if [ "$status" -eq 0 ]; then rm storage/junit/pint.txt; fi
+          exit "$status"
+      - name: Statická analýza (phpstan)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p storage/junit
+          status=0
+          vendor/bin/phpstan analyse --no-progress --memory-limit=1G > storage/junit/phpstan.txt 2>&1 || status=$?
+          cat storage/junit/phpstan.txt
+          if [ "$status" -eq 0 ]; then rm storage/junit/phpstan.txt; fi
+          exit "$status"
+      - if: ${{ !cancelled() }}
+        run: php artisan config:clear --ansi
       # Unit, Feature a Arch vždy celé a paralelně (#188).
       - name: Unit, Feature, Arch
+        if: ${{ !cancelled() }}
         run: vendor/bin/pest --parallel --exclude-testsuite=Integration --log-junit=storage/junit/fast.xml
         env:
           DB_HOST: 127.0.0.1
@@ -168,6 +202,7 @@ jobs:
       # celý server, proto samostatné databáze nestačí (#188, #834). Vypnutá trvanlivost zápisu
       # nemění MVCC ani izolaci; levnější je hlavně TRUNCATE před každým testem.
       - name: Postgres pro části Integration
+        if: ${{ !cancelled() }}
         working-directory: .
         env:
           PGPASSWORD: remeslobot
@@ -183,6 +218,7 @@ jobs:
           done
       # Na PR jen testy dotčené změnou, na main vždy celá sada (#834).
       - name: Integration po částech
+        if: ${{ !cancelled() }}
         run: php tests/ci/run-integration.php
         env:
           DB_HOST: 127.0.0.1
@@ -190,35 +226,40 @@ jobs:
           JUNIT_DIR: storage/junit
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      # Podklad pro automatický revert červeného main (revert-red-main.yml).
-      - name: Přehled spadlých testů
+      # failures.json je podklad pro automatický revert červeného main (revert-red-main.yml),
+      # failures.md krátký přehled pro agenta: `gh run download <id> -n test-failures-1` (#1237).
+      - name: Přehled chyb
         if: failure()
-        run: mkdir -p storage/junit && php tests/ci/failures.php storage/junit > storage/junit/failures.json
+        run: |
+          mkdir -p storage/junit
+          php tests/ci/failures.php storage/junit > storage/junit/failures.json
+          node ../../scripts/ci/write-failure-summary.ts storage/junit
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: test-failures-${{ github.run_attempt }}
-          path: apps/api/storage/junit/failures.json
+          path: |
+            apps/api/storage/junit/failures.json
+            apps/api/storage/junit/failures.md
           retention-days: 7
       # Export čte sloupce modelů, proto běží nad čerstvě zmigrovanou
       # remeslobot_test (stejně jako pnpm contracts) a nespoléhá na Pest.
       # Neodvoditelný typ export shodí.
-      - run: php artisan migrate:fresh --database=pgsql_owner --force
+      - if: ${{ !cancelled() }}
+        run: php artisan migrate:fresh --database=pgsql_owner --force
         env:
           DB_HOST: 127.0.0.1
           DB_DATABASE: remeslobot_test
-      - run: php artisan scramble:export --fail-on-unknown --path=../../packages/contracts/openapi.json
+      - if: ${{ !cancelled() }}
+        run: php artisan scramble:export --fail-on-unknown --path=../../packages/contracts/openapi.json
         env:
           DB_HOST: 127.0.0.1
           DB_DATABASE: remeslobot_test
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - if: ${{ !cancelled() }}
+        run: pnpm install --frozen-lockfile
         working-directory: .
       - name: Kontrakt odpovídá API
+        if: ${{ !cancelled() }}
         working-directory: .
         run: |
           pnpm --filter @remeslobot/contracts check:openapi

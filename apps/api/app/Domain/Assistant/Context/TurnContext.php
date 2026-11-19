@@ -52,7 +52,7 @@ final readonly class TurnContext
 
     private const string SOFT_TOOL_CALLS = 'Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.';
 
-    private const string SOFT_REMAINING = 'V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d. Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.';
+    private const string SOFT_REMAINING = 'V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.';
 
     public function __construct(
         private TurnModes $modes,
@@ -118,7 +118,7 @@ final readonly class TurnContext
         $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
         $advice = $mode->toolCallAdvice();
         $remaining = $advice !== null && $calls >= $advice
-            ? sprintf(self::SOFT_REMAINING, $calls, $advice)
+            ? sprintf(self::SOFT_REMAINING, $calls, $advice, max(0, $mode->toolCallLimit() - $calls))
             : sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $calls));
 
         return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\n{$remaining}", $last->isError)]);

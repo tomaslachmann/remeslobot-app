@@ -98,21 +98,21 @@ it('po pojistce 20 volání smí model už jen odpovědět: jiný nástroj brán
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 21)),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, Turns::customerLimit() + 1)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($a, $room);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(21)
+    expect($model->prompts())->toHaveCount(Turns::customerLimit() + 1)
         ->and($model->remaining())->toBe(1)
-        ->and(LookupTool::$runs)->toHaveCount(20)
+        ->and(LookupTool::$runs)->toHaveCount(Turns::customerLimit())
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)])
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => DISCLOSURE.' '.HANDOFF]])
         ->and($turn->state)->toBe('done')
         ->and(Turns::steps($a))->toBe([
-            ...array_merge(...array_fill(0, 20, ['model_reply', 'gate_decision:execute', 'tool_result'])),
+            ...array_merge(...array_fill(0, Turns::customerLimit(), ['model_reply', 'gate_decision:execute', 'tool_result'])),
             'model_reply', 'gate_decision:reject', 'tool_result',
             'proposal',
         ]);

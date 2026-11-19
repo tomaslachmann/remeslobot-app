@@ -106,7 +106,7 @@ final readonly class CustomerMode implements TurnMode
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
-    /** Odpověď má místo vždycky, i s dalším pokusem z návrhu §2.2; provedená volání hlídá nástroj ({@see ReplyCustomerTool::MAX_FAILED_CALLS}). */
+    /** Místo na odpověď je vždycky (§2.2); odmítnutá volání se do pojistky počítají ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), po ní jde zákazníkovi šablona ({@see atToolLimit()}). */
     public function answerTool(): string
     {
         return ReplyCustomerTool::NAME;

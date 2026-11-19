@@ -78,7 +78,7 @@ it('nástroj, který režim nemá, dostane se špatným vstupem „tu ho nemáš
     Turns::run($a, $room);
 
     expect(WriteNote::$executed)->toBe([])
-        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(19,
+        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(Turns::customerLimit() - 1,
             new ToolResult('call_foreign', 'Nástroj write_note tu nemáš. Pokračuj bez něj.', true),
         ));
 });
@@ -92,7 +92,7 @@ it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než br
     Turns::run($a, $room);
 
     expect(CountingGate::$decided)->toBe(['call_1'])
-        ->and(toolResultsSeen($model)->content[1])->toEqual(Turns::toolResults(18, new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true))->content[0]);
+        ->and(toolResultsSeen($model)->content[1])->toEqual(Turns::toolResults(Turns::customerLimit() - 2, new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true))->content[0]);
 });
 
 it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazníka z argumentu, dostane se špatným vstupem porušení schématu', function () {
@@ -128,7 +128,7 @@ it('NUL v argumentu neprovede nástroj, tah pokračuje a volání se započítá
 
     expect(Turns::all($company)[0]->state)->toBe('done')
         ->and(WriteNote::$executed)->toBe([])
-        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(19, new ToolResult('call_nul', ToolCalls::UNSAFE_INPUT, true)))
+        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_nul', ToolCalls::UNSAFE_INPUT, true)))
         // Bez útraty je i vynucená odpověď (#1070) mimo schéma.
         ->and(ModelCallRecords::all()->pluck('cost_microusd')->sort()->values()->all())->toBe([0, 0, 200])
         ->and($restored->inputRejected)->toBeTrue()
@@ -164,7 +164,7 @@ it('lookup s NUL se neprovede ani po obnově tahu před rozhodnutím brány', fu
 
     expect(LookupTool::$runs)->toBe([])
         ->and($model->prompts())->toHaveCount(3)
-        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(19, new ToolResult('lookup_nul', ToolCalls::UNSAFE_INPUT, true)))
+        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('lookup_nul', ToolCalls::UNSAFE_INPUT, true)))
         ->and(Turns::all($company)[0]->state)->toBe('done');
 })->with([
     'první běh' => [false],

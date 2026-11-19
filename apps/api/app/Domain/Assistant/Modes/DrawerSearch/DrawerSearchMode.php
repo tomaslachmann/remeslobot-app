@@ -55,13 +55,13 @@ use Throwable;
  * Když tah sečetl peníze nebo mu věta neprošla, jde k hledání jen věta přes `answer_search`: stav ani
  * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see unchecked()}, #930).
  *
- * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): i když
- * tah skončí zálohou, dostane tam větu, ať to zkusí říct jinak ({@see afterFallback()}). Tah, který
- * skončil poslední pojistkou jádra a k hledání nic nezapsal, dorovná {@see DrawerSearch::caughtUp()}.
+ * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): po záloze tam
+ * dostane větu, ať to zkusí jinak ({@see afterFallback()}). Tah po pojistce jádra bez zápisu dorovná {@see DrawerSearch::caughtUp()}.
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
-    use NoModeContext, NoToolCallAdvice;
+    use NoModeContext;
+    use NoToolCallAdvice;
 
     public function __construct(private TurnJournal $journal) {}
 

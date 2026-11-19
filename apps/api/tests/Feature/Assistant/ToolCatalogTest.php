@@ -45,7 +45,7 @@ const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'di
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
 
-it('strop volání a paralelní volání registrovaných režimů: zákazník 20 a jedno na odpověď (telefon 5 a řemeslník 8 až s jejich režimem)', function () {
+it('strop volání a paralelní volání registrovaných režimů: zákazník 20 a jedno na odpověď (telefon 20 a řemeslník 8 až s jejich režimem)', function () {
     $registry = app(TurnModes::class);
     $modes = array_combine($registry->names(), $registry->all());
     $limits = array_map(fn (TurnMode $mode) => $mode->toolCallLimit(), $modes);

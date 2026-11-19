@@ -12,14 +12,15 @@ use App\Domain\Assistant\Tools\NotesTool;
 final readonly class ToolCallTally
 {
     /**
-     * @param  int  $calls  volání do tvrdé pojistky ({@see TurnMode::toolCallLimit()})
-     * @param  int  $advised  volání do rady ({@see TurnMode::toolCallAdvice()}), bez provedených poznámek
+     * @param  int  $calls  volání do rady i stropu ({@see TurnMode::toolCallAdvice()}, {@see TurnMode::toolCallLimit()}),
+     *                      bez provedených poznámek
+     * @param  int  $notes  provedené poznámky ({@see NotesTool}); mají vlastní pojistku se stropem režimu
      * @param  string|null  $notesBehind  nástroj poznámek ({@see NotesTool}), po jehož posledním zápisu přišel další
      *                                    provedený krok; `null` = poznámky sedí, nebo v tahu žádné nejsou
      */
     public function __construct(
         public int $calls,
-        public int $advised,
+        public int $notes,
         public ?string $notesBehind = null,
     ) {}
 }

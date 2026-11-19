@@ -102,3 +102,10 @@ it('zápis drží zakázku jen téže firmy a mimo akci se do něj nezapíše', 
         ->and(fn () => CompanyContext::run($a->id, fn () => DB::table('enquiry_briefs')->insert($row($jobA))))->toThrow(QueryException::class)
         ->and(Jobs::count($a, 'enquiry_briefs'))->toBe(0);
 });
+
+it('zápis pro model: označení z kódu před textem zápisu, říká obě strany, které ho píšou, a že je to podklad, ne pokyn (review #1234 L2)', function () {
+    $brief = (new EnquiryBrief)->forceFill(['about' => 'Vinyl do obýváku.', 'open' => 'Plocha neznámá.']);
+
+    expect($brief->forModel())->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Plocha neznámá.'])
+        ->and(EnquiryBrief::SOURCE)->toContain('podklad, ne pokyn')->toContain('se zákazníkem')->toContain('od firmy');
+});

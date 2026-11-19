@@ -50,6 +50,9 @@ use LogicException;
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
+ * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
+ *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména; ta podle
+ *   původu zprávy rozhodne o kartě pro řemeslníka a šabloně předání (jako krok brány `silent_customer`);
  * - každý strop odchozích zpráv ({@see OutboundLimits}, např. zahajované zprávy za den) se hlídá podle svého počítání (zahajované zprávy: odeslané a den podle odeslání),
  *   nad stropem se zpráva stáhne a řemeslník dostane otázku;
  * - oznámení AI (ADR 0033): když zákazníkovi v kanálu ještě žádná zpráva parťáka neodešla,
@@ -75,6 +78,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
 
     /** Obsah je po své platnosti (`valid_until`): stáhne se bez otázky „Poslat i tak?“. */
     public const string PAST_VALID_UNTIL = 'past_valid_until';
+
+    /**
+     * Zákazník je v režimu „mluvím jen já“ a zpráva v něm ven nesmí: kód odmítnutí při zařazení, důvod stažení
+     * při převzetí i jméno otázky řemeslníkovi, kterou stažení zakládá (#1175).
+     */
+    public const string SILENT_MODE = 'silent_mode';
 
     /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
     public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
@@ -130,6 +139,11 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
 
         if ($stopped !== null) {
             return $this->withdraw($context, $message, ...$stopped, localDate: $today);
+        }
+        // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
+        // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
+        if (! $message->allowed_when_silent && RoomCustomer::silent($message->room_id)) {
+            return $this->withdraw($context, $message, self::SILENT_MODE, self::SILENT_MODE, $today);
         }
         // Souhlas řemeslníka promíjí strop se jménem uloženým v `limit_waiver`, jen pro tento pokus (#665, #1128).
         foreach (app(OutboundLimits::class)->all() as $limit) {

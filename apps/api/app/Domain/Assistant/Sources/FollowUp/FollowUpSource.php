@@ -59,7 +59,7 @@ final readonly class FollowUpSource implements TurnSource
     {
         $proposal = $this->proposal($turn);
         $said = $proposal?->answerWords();
-        $question = $this->question($proposal, plain: true);
+        $question = $this->plainQuestion($proposal);
 
         $message = $proposal?->answerMessage();
 
@@ -95,20 +95,21 @@ final readonly class FollowUpSource implements TurnSource
 
     /**
      * Na co se Bára řemeslníka zeptala, jak to říká obsah karty ({@see RelayedAnswerType::relayedQuestion()});
-     * předání svou otázku nemá. Kontrola odpovědi dostává znění bez pokynu pro Báru (`$plain`, #1235). Navazující tah vzniká jen z karty, která odpověď předává, nebo ze zavřeného
+     * předání svou otázku nemá. Navazující tah vzniká jen z karty, která odpověď předává, nebo ze zavřeného
      * předání; obojí je takový druh návrhu.
      */
-    private function question(?Proposal $proposal, bool $plain = false): ?string
+    private function question(?Proposal $proposal): ?string
     {
-        if ($proposal === null) {
-            return null;
-        }
-        $type = $this->types->find($proposal->type);
+        $type = $this->types->find($proposal->type ?? '');
 
-        if (! $type instanceof RelayedAnswerType) {
-            return null;
-        }
+        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
+    }
 
-        return $plain ? $type->plainQuestion($proposal) : $type->relayedQuestion($proposal);
+    /** Totéž znění pro kontrolu odpovědi, bez pokynu pro Báru ({@see RelayedAnswerType::plainQuestion()}, #1235). */
+    private function plainQuestion(?Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type ?? '');
+
+        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->plainQuestion($proposal) : null;
     }
 }

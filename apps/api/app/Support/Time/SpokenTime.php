@@ -4,7 +4,6 @@ namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
-use DateTimeZone;
 use IntlDateFormatter;
 
 /**
@@ -71,9 +70,9 @@ final class SpokenTime
      */
     public static function written(CarbonImmutable $start, CarbonImmutable $end): string
     {
-        $endDay = $start->format('Y-m-d') === $end->format('Y-m-d') ? '' : self::wallClock($end, 'EEEE d. M.').' ';
+        $endDay = $start->format('Y-m-d') === $end->format('Y-m-d') ? '' : self::localDay($end).' ';
 
-        return self::wallClock($start, 'EEEE d. M.').' od '.$start->format('G:i').' do '.$endDay.$end->format('G:i');
+        return self::localDay($start).' od '.$start->format('G:i').' do '.$endDay.$end->format('G:i');
     }
 
     /** Den do věty s předložkou („v pátek 13. listopadu“); měsíc slovem, aby věta mohla pokračovat i skončit. */
@@ -100,12 +99,10 @@ final class SpokenTime
         return (in_array($local->hour, self::HOURS_WITH_VE, true) ? 've' : 'v').' '.$local->format('G:i');
     }
 
-    /** Místní čas, jak ho okamžik nese (podle jeho posunu, ne podle pásma firmy). */
-    private static function wallClock(CarbonImmutable $at, string $pattern): string
+    /** Den, jak ho okamžik nese (podle jeho posunu, ne podle pásma firmy). */
+    private static function localDay(CarbonImmutable $at): string
     {
-        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, $pattern);
-
-        return (string) $formatter->format(new DateTimeImmutable($at->format('Y-m-d\TH:i:s'), new DateTimeZone('UTC')));
+        return self::day(LocalDate::fromString($at->format('Y-m-d')));
     }
 
     private static function formatted(DateTimeImmutable $at, Timezone $timezone, string $pattern): string

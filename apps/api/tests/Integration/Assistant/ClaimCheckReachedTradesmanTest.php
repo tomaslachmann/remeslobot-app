@@ -145,7 +145,8 @@ it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění 
 
     expect($questions)->toHaveCount(1)
         ->and($questions[0]['content'])->not->toHaveKey('text')
-        ->and($questions[0]['content']['question'])->toBe((new RequestContent)->plainQuestion([]));
+        ->and($questions[0]['content']['question'])->toBe((new RequestContent)->plainQuestion([]))
+        ->not->toContain('(confirm)')->not->toContain('(propose)')->not->toContain('(decline)');
 });
 
 it('otázka položená jiným tahem znění nedostane, ani bez textu (#1179, zakladatel: „Text jen z tahů zákazníka“)', function () {

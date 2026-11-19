@@ -49,7 +49,7 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'appointment_id' => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment nebo get_job_status). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
+            'appointment_id' => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment, get_job_status nebo z unheard_confirmations v místnosti). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
         ]);
     }
 

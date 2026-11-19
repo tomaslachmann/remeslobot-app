@@ -9,6 +9,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
+use App\Support\Json\JsonObjects;
 
 /**
  * Modul odchozích zpráv (#36) za portem {@see OutboundMessages}: složí text obsahu, zařadí
@@ -44,6 +45,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->content->author(),
             $message->waitsForWindow,
             $references['author_user_id'] ?? null,
+            isset($references['claims']) ? JsonObjects::canonicalUuids($references['claims']) : null,
         ), $idempotencyKey);
 
         return DispatchMessage::afterQueued($message->companyId, $result);

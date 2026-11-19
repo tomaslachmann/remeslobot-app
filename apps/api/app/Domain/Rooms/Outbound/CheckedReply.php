@@ -51,9 +51,9 @@ final readonly class CheckedReply implements OutboundContent
         return null;
     }
 
-    /** Text není ze šablony ani z návrhu: odkud je, říká krok tahu pod klíčem zprávy. */
+    /** Text není ze šablony ani z návrhu: odkud je, říká krok tahu pod klíčem zprávy. Tvrzení zůstanou u zprávy (#793). */
     public function references(): array
     {
-        return [];
+        return $this->claims === [] ? [] : ['claims' => $this->claims];
     }
 }

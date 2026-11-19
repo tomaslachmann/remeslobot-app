@@ -68,6 +68,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public bool $waitsForWindow = false,
         /** Člen firmy, který zprávu napsal sám; výloha ho podepíše (#1211). */
         public ?string $authorUserId = null,
+        /** @var list<array<string, mixed>>|null tvrzení odpovědi parťáka, jak prošla kontrolou (#793) */
+        public ?array $claims = null,
     ) {}
 
     public function customerId(): ?string
@@ -131,6 +133,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'proposal_id' => $this->proposalId,
             'approved_by' => $this->approvedBy,
             'author_user_id' => $this->authorUserId,
+            'claims' => $this->claims,
         ]);
         $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
 

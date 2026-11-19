@@ -25,6 +25,7 @@ use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\RoomCustomer;
+use App\Support\Json\JsonObjects;
 use LogicException;
 
 /**
@@ -72,13 +73,17 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     }
 
     /**
-     * Příkaz pro odpověď na kartě: jediné místo, kde se skládá jeho vstup.
+     * Příkaz pro odpověď na kartě: jediné místo, kde se skládá jeho vstup. UUID v tvrzeních ukládá malými písmeny
+     * jako odchozí zprávy, aby čekající kartu s tvrzením šlo najít přesnou shodou (#793).
      *
      * @param  array<string, mixed>  $reply  odpověď v tvaru `reply_customer`
      */
     public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId): CommandCall
     {
-        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $reply, 'reply_to_input_id' => $replyToInputId]);
+        $claims = JsonObjects::listed($reply['claims'] ?? null);
+        $stored = $claims === [] ? $reply : [...$reply, 'claims' => JsonObjects::canonicalUuids($claims)];
+
+        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId]);
     }
 
     public function validate(array $input, SubjectRef $subject): void

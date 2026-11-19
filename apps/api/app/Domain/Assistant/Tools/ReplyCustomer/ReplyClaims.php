@@ -24,6 +24,7 @@ use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Support\Json\JsonObjects;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -97,7 +98,7 @@ final readonly class ReplyClaims implements ApprovedClaims
             if ($approval === null) {
                 return null;
             }
-            [$script, $resolved] = $this->resolved($approval, self::listed($reply['claims'] ?? null));
+            [$script, $resolved] = $this->resolved($approval, JsonObjects::listed($reply['claims'] ?? null));
             $phrases = [];
 
             foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
@@ -125,7 +126,7 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey, CarbonImmutable $offeredAt): void
     {
-        $this->record($companyId, $roomId, self::listed($reply['claims'] ?? null), $sent, $idempotencyKey, $offeredAt, fn (): ?ScriptContent => $this->approvalScript($companyId, $roomId, $inputId));
+        $this->record($companyId, $roomId, JsonObjects::listed($reply['claims'] ?? null), $sent, $idempotencyKey, $offeredAt, fn (): ?ScriptContent => $this->approvalScript($companyId, $roomId, $inputId));
     }
 
     /** Scénář schválení pro kanál zprávy `$inputId`; `null`, když zpráva zmizela. Čte v kontextu firmy volajícího. */
@@ -241,7 +242,7 @@ final readonly class ReplyClaims implements ApprovedClaims
      */
     public static function claims(ToolCall $call): array
     {
-        return self::listed($call->input['claims'] ?? null);
+        return JsonObjects::listed($call->input['claims'] ?? null);
     }
 
     /**
@@ -269,12 +270,5 @@ final readonly class ReplyClaims implements ApprovedClaims
 
         // Druh strany řemeslníka (`ForTradesman`) odpověď zákazníkovi nezná, ani když ho model pošle.
         return is_string($name) ? $this->kinds->onSide($name, tradesman: false) : null;
-    }
-
-    /** @return list<array<string, mixed>> */
-    private static function listed(mixed $claims): array
-    {
-        /** @var list<array<string, mixed>> */
-        return is_array($claims) ? array_values(array_map(fn (mixed $claim): array => is_array($claim) ? $claim : [], $claims)) : [];
     }
 }

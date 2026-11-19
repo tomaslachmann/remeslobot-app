@@ -410,7 +410,7 @@ it('věta, že chtěný čas nejde: kontrola dostane oporu jen pro druhý čas a
 
     expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Ve čtvrtek v 10 to nejde, ale mám ve středu 11. listopadu v 8:00.'])
         ->and(array_column(ReplyTurns::checkedClaims($check), 'kind'))->toBe(['slot'])
-        ->and($check->stablePrefix[0]->text)->toContain('oporu má jen s podkladem calendar_checked, tedy když se parťák v tomhle tahu podíval do jeho volných časů; bez něj je to nález. Že se čas nestihne ověřit, nic neslibuje a oporu nepotřebuje.');
+        ->and($check->stablePrefix[0]->text)->toContain('oporu má jen s podkladem calendar_checked, tedy když se parťák v tomhle tahu podíval do jeho volných časů; bez něj je to nález.', 'Že se čas nestihne ověřit, nic neslibuje a oporu nepotřebuje.');
 });
 
 it('jiný čas bez opory neodejde, ani vedle věty, že chtěný čas nejde', function () {

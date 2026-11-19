@@ -11,6 +11,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
@@ -153,8 +154,9 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // zprávu zákazníkovi (zakladatel u #196). TODO(#227): nástroj Hlídače pro zákazníka se nad tvrdým
     // stropem nesmí nabídnout ani provést; tenhle seznam se pak rozšíří spolu s testem té pojistky.
     // Otázka a oznámení řemeslníkovi (#1157) nad tvrdým stropem smí: jdou řemeslníkovi, ne zákazníkovi.
+    // Zápis poptávky `update_job_brief` (#1197 část 2B) smí taky: je to poznámka firmy, zákazníkovi nic nejde.
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
-        AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME,
+        AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)

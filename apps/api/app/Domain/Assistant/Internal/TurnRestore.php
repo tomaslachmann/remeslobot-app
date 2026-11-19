@@ -8,6 +8,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Support\Tenancy\CompanyContext;
@@ -17,6 +18,7 @@ use InvalidArgumentException;
 /**
  * Rozpracovaný tah ze záznamu volání modelu ({@see TurnLoop}): rozhovor a odpověď posledního kroku
  * `model_reply`, ze kterých tah pokračuje, a co z té odpovědi zůstalo neprovedené, když tah končí zálohou.
+ * Z téhož rozhovoru i volání nástroje, která v tahu skončila bez chyby, se vstupem ({@see succeededCalls()}).
  */
 final readonly class TurnRestore
 {
@@ -61,6 +63,27 @@ final readonly class TurnRestore
         }
 
         return $steps->unfinished((int) $last->seq, array_map(fn (ToolCall $call) => $call->name, TurnAnswer::calls($prompt, $reply, (int) $last->seq)));
+    }
+
+    /**
+     * Volání nástroje `$toolName`, která tah poslal a která skončila bez chyby, se vstupem, jak je model poslal
+     * (#1179): rozhovor posledního uloženého kroku nese všechna dřívější volání tahu i jejich výsledky. Volání
+     * z téže odpovědi, jejíž výsledek model ještě neviděl, tu není. Záznam, který nejde obnovit, nedá nic.
+     *
+     * @return list<ToolCall>
+     */
+    public function succeededCalls(AssistantTurn $turn, string $toolName): array
+    {
+        $last = $this->journal->steps($turn)->lastReply();
+        try {
+            [$prompt] = $last === null ? [null] : $this->restore($turn, (string) $last->model_call_id);
+        } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {
+            return [];
+        }
+        $blocks = $prompt === null ? [] : array_merge([], ...array_map(fn ($message) => $message->content, $prompt->messages));
+        $succeeded = array_map(fn (ToolResult $result) => $result->toolCallId, array_filter($blocks, fn ($block) => $block instanceof ToolResult && ! $block->isError));
+
+        return array_values(array_filter($blocks, fn ($block) => $block instanceof ToolCall && $block->name === $toolName && in_array($block->id, $succeeded, true)));
     }
 
     /**

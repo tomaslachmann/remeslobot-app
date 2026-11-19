@@ -39,7 +39,7 @@ use Carbon\CarbonImmutable;
  * kterého ho Bára zákazníkovi řekne tvrzením `free_window` (#711). Na rozdíl od `get_free_time` (řemeslníkovi) neví-li
  * kalendář všechno, neřekne nic: neznámé není volné. Řemeslník je {@see TurnWorker}, zákazník
  * z místnosti tahu; nic z toho není argument modelu. Čte pod RLS firmy tahu. Třída rizika je čtení.
- * Úspěšné volání je podklad kontroly `calendar_checked` (#1208): Bára se podívala do kalendáře.
+ * Úspěšné volání je podklad kontroly `calendar_checked` (#1208): Bára se podívala do kalendáře, a do kterých dnů (#1179).
  */
 final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
 {
@@ -78,11 +78,13 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         return self::class;
     }
 
-    // TODO(#1179): podklad neříká, které dny Bára viděla; „úterý nejde“ projde i po pohledu jen na jiné dny.
-    // Rozsahy from/to úspěšných volání potřebují čtení vstupů z deníku tahu (TurnSteps je na stropu délky).
-    public function checkEvidence(): array
+    /** Které dny Bára v kalendáři viděla (#1179): rozsahy `from`–`to` úspěšných volání, jak je kód ověřil. */
+    public function checkEvidence(array $calls): ?array
     {
-        return ['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => self::NAME]];
+        $ranges = array_filter(array_map(fn (ToolCall $call) => InputDays::range($call), $calls), fn (InputDays|string $range) => $range instanceof InputDays);
+        $days = array_values(array_map(fn (InputDays $range) => ['from' => (string) $range->from, 'to' => (string) $range->to], $ranges));
+
+        return $days === [] ? null : ['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => self::NAME, 'days' => $days]];
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string

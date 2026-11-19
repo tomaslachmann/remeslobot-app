@@ -322,7 +322,8 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     expect($instructions)->toContain(
         'Vlastní další krok parťáka, který teprve udělá (že to řemeslníkovi předá, že se ho zeptá, že čas ověří, že zákazníkovi nabídne termín), oporu nepotřebuje: dělá ho parťák sám a systém to umí.',
         'Tvrzení tradesman_question dokládá jen, že se řemeslníka ptá: cenu, termín, slevu ani dostupnost nepodpírá, ani když v něm jsou.',
-        'Obsah bez textu, i prázdný, znamená, že otázka u řemeslníka je, jen její znění neznáš.',
+        'Na co se ptá, říká content.text nebo content.question; podle toho poznáš, ke které věci otázka je.',
+        'Obsah bez nich, i prázdný, znamená, že otázka u řemeslníka je, jen její znění neznáš.',
         'Nehodnoť tón, styl, pozdrav, představení ani doptávání',
     );
 });

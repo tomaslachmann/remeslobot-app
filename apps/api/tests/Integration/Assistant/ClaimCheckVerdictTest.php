@@ -198,7 +198,25 @@ it('po pohledu do volných časů dostane kontrola podklad calendar_checked', fu
 
     Turns::run($company, $room);
 
-    expect(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'])->toContain(['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => FreeSlotsTool::NAME]]);
+    expect(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'])->toContain(['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [['from' => '2026-11-10', 'to' => '2026-11-10']]]]);
+});
+
+it('podklad calendar_checked říká, do kterých dnů se Bára podívala: jen úspěšná volání, každé jednou (#1179)', function () {
+    $model = FakeModel::swap([
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-10', 'to' => '2026-11-11'], id: 'call_first'),
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2036-01-05', 'to' => '2036-01-05'], id: 'call_far'),
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-13', 'to' => '2026-11-13'], id: 'call_second'),
+        ReplyTurns::call('V pátek mám volno.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, HoldTurns::room($this->scene));
+
+    $calendar = array_values(array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::CALENDAR_CHECKED));
+
+    expect($calendar)->toBe([['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [
+        ['from' => '2026-11-10', 'to' => '2026-11-11'],
+        ['from' => '2026-11-13', 'to' => '2026-11-13'],
+    ]]]]);
 });
 
 /*

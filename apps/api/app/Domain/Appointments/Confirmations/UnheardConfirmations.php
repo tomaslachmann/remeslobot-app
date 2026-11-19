@@ -11,6 +11,7 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use App\Support\Json\JsonObjects;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
@@ -102,11 +103,12 @@ final readonly class UnheardConfirmations
 
     /**
      * Čeká u řemeslníka karta s odpovědí, která termín říká tvrzením (odpověď bez povolení oblasti)? Zákazníkovi
-     * ho řekne schválení; do té doby se fakt nenabízí, aby Bára nezaložila druhou kartu (review #1238).
+     * ho řekne schválení; do té doby se fakt nenabízí, aby Bára nezaložila druhou kartu (review #1238). Karta
+     * s nabídkou zrušení čeká taky; kartu mohl založit tah nad místností, která se mezitím sloučila.
      */
     private function awaitsCard(string $roomId, string $appointmentId): bool
     {
-        return Proposal::query()->where('subject_type', RoomSubject::NAME)->where('subject_id', $roomId)->where('status', ProposalStatus::Pending)
+        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', RoomRedirect::merged($roomId))->whereIn('status', ProposalStatus::open())
             ->whereJsonContains('payload->command->input->reply->claims', [['kind' => AppointmentClaim::NAME, 'appointment_id' => $appointmentId]])
             ->exists();
     }

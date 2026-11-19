@@ -14,11 +14,13 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -376,4 +378,77 @@ it('karta s id termínu velkými písmeny se uloží malými a počítá se jako
 
     expect($card->payload['command']['input']['reply']['claims'])->toBe([['kind' => 'appointment', 'appointment_id' => $id]])
         ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('pojistku spustí i šablona předání, a po dvou Bářiných zprávách po sobě je jen jedna', function () {
+    confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+    drainConsumers();
+    expect(allConfirmations($this->scene))->toHaveCount(2);
+
+    $input = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')->firstOrFail());
+    expect(Outbound::send($this->scene->company, $this->room, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Handoff, $input->id)->ok())->toBeTrue();
+    drainConsumers();
+
+    expect(allConfirmations($this->scene))->toHaveCount(2);
+});
+
+it('pojistka bez Bářiny odpovědi: šablona předání termín neřekla, potvrzení jde po ní', function () {
+    confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    $input = Rooms::sms($this->scene->company, '777123456', 'A vezmete i lištu?');
+    expect(Outbound::send($this->scene->company, $this->room, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Handoff, $input->messageId)->ok())->toBeTrue();
+    drainConsumers();
+
+    expect(allConfirmations($this->scene))->toHaveCount(2);
+});
+
+it('stažená pojistka: fakt se vrátí jednou a po další Bářině zprávě jde pojistka znovu', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+    drainConsumers();
+    Rooms::sms($this->scene->company, '777123456', 'A ještě dveře?');
+    Outbound::dispatch('2026-11-09 10:05');
+    [$original, $fallback] = allConfirmations($this->scene);
+    expect(Rooms::message($this->scene->company, $fallback->id)->status_reason)->toBe('customer_wrote');
+
+    $model = unheardTurn($this->scene, [ReplyTurns::call('Na dveře se zeptám.'), ReplyTurns::checkPasses()]);
+    drainConsumers();
+    $reply = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('body', 'Na dveře se zeptám.')->sole());
+
+    expect(unheardIds($model))->toBe([$id])
+        ->and(array_map(fn (RoomMessage $confirmation) => $confirmation->idempotency_key, allConfirmations($this->scene)))
+        ->toBe([$original->idempotency_key, $fallback->idempotency_key, ConfirmationKey::after($id, $reply->id)]);
+});
+
+it('zpráva řemeslníka pojistku nespustí', function () {
+    confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    Rooms::sms($this->scene->company, '777123456', 'A vezmete i lištu?');
+    expect(app(TradesmanMessages::class)->write(Outbound::tradesman($this->scene->company), $this->room, 'Lištu vezmu.', null, 'test:own')->ok())->toBeTrue();
+    drainConsumers();
+
+    expect(allConfirmations($this->scene))->toHaveCount(1);
+});
+
+it('karta s nabídkou zrušení pořád čeká: fakt se nenabízí', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    GrantedAreas::install();
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies($id));
+    $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card->id)->update(['status' => 'cancel_offered']);
+
+    $waiting = customerTurn($this->scene, 'Tak co?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+
+    expect(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});
+
+it('čekající karta s tvrzením v jiné místnosti fakt neschová', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    $other = Rooms::sms($this->scene->company, '777999888', 'Dobrý den.');
+    $reply = ['text' => 'Platí to.', 'claims' => [['kind' => 'appointment', 'appointment_id' => $id]]];
+    $card = Proposals::send($this->scene->company, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => $reply, 'reply_to_input_id' => $other->messageId]]], (string) $other->roomId));
+    expect($card->ok())->toBeTrue((string) $card->reason);
+
+    $model = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
+
+    expect(unheardIds($model))->toBe([$id]);
 });

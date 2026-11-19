@@ -78,6 +78,8 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         return self::class;
     }
 
+    // TODO(#1208): podklad neříká, které dny Bára viděla; „úterý nejde“ projde i po pohledu jen na jiné dny.
+    // Rozsahy from/to úspěšných volání potřebují čtení vstupů z deníku tahu (TurnSteps je na stropu délky).
     public function checkEvidence(): array
     {
         return ['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => self::NAME]];

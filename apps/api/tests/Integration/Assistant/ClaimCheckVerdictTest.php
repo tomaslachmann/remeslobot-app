@@ -3,6 +3,9 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
@@ -10,11 +13,14 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\HoldTurns;
@@ -152,7 +158,31 @@ it('zpráva zákazníka s karanténou dojde kontrole i s příznakem podezření
         ->and(end($said)['quarantine'])->toMatchArray(['status' => 'read', 'injection_suspected' => true]);
 });
 
-it('po pohledu do volných časů dostane kontrola podklad calendar_checked, bez něj ne', function () {
+it('zpráva zákazníka po posledním vstupu tahu do customer_said nepatří: tah ji neviděl', function () {
+    $room = HoldTurns::room($this->scene);
+    $last = (string) Rooms::sms($this->scene->company, '777123456', 'Na Lidické, druhé patro.')->messageId;
+    Rooms::sms($this->scene->company, '777123456', 'A ještě bych chtěl slevu 10 %.');
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Customer, RoomSubject::NAME, $room, null, $last, 'test-1', CarbonImmutable::now());
+
+    expect(array_column(app(CheckFacts::class)->customerSaid($turn), 'body'))->toBe(['Dobrý den, kape mi baterie.', VERDICT_VINYL, 'Na Lidické, druhé patro.']);
+});
+
+it('pohled do kalendáře, který skončil chybou, podklad calendar_checked nedá', function () {
+    $model = FakeModel::swap([
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2036-01-05', 'to' => '2036-01-05'], id: 'call_slots'),
+        ReplyTurns::call('Úterý v 10:00 už je obsazené.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, HoldTurns::room($this->scene));
+
+    [$result, $isError] = ReplyTurns::results($model)[0];
+
+    expect($isError)->toBeTrue()
+        ->and($result)->toStartWith(FreeSlotsTool::TOO_FAR)
+        ->and(array_column(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], 'kind'))->not->toContain(ClaimCheck::CALENDAR_CHECKED);
+});
+
+it('po pohledu do volných časů dostane kontrola podklad calendar_checked', function () {
     $company = $this->scene->company;
     $room = HoldTurns::room($this->scene);
     $model = FakeModel::swap([

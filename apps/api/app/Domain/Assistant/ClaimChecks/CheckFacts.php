@@ -71,8 +71,11 @@ final readonly class CheckFacts
     }
 
     /**
-     * Zprávy místnosti, které tah mohl vidět: nejvýš historie a dávka vstupů zákaznického tahu
-     * ({@see CustomerTurnWindow}) končící posledním vstupem tahu včetně; tah bez vstupu ze zpráv do konce místnosti.
+     * Zprávy místnosti končící posledním vstupem tahu včetně, nejvýš historie a dávka vstupů zákaznického tahu
+     * ({@see CustomerTurnWindow}); tah bez vstupu ze zpráv (tah z podnětů, #1093) do konce místnosti.
+     * Okno tahu to není přesně: tah počítá historii před prvním vstupem a vstupy filtruje podle kanálu, takže u tahu
+     * s jedním vstupem tu může být až o dávku starších zpráv víc. Navíc tu jsou jen slova zákazníka, která nic
+     * nedokládají (instrukce kontroly), proto se přesná logika tahu neopakuje (review #1225, kolo 2).
      *
      * @return list<RoomMessage>
      */

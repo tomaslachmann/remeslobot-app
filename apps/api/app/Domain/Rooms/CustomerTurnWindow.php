@@ -6,8 +6,8 @@ namespace App\Domain\Rooms;
 
 /**
  * Kolik zpráv místnosti vidí jeden zákaznický tah (ADR 0041, #731): historie před vstupy a dávka
- * nejstarších nezodpovězených vstupů, zbytek vezme další tah. Stejné okno bere kontrola jeho
- * odpovědi jako slova zákazníka (`customer_said`, #1208), ať soudce nevidí víc ani míň než tah.
+ * nejstarších nezodpovězených vstupů, zbytek vezme další tah. Kontrola jeho odpovědi z nich skládá
+ * strop pro slova zákazníka (`customer_said`, #1208): nejvýš tolik zpráv, kolik tah mohl vidět.
  */
 final class CustomerTurnWindow
 {

@@ -61,7 +61,8 @@ final readonly class ClaimCheck
 
     /**
      * Podklad kontroly: Bára se v tomhle tahu podívala do volných časů řemeslníka (#1208, zakladatel 19. 11. 2026:
-     * „Jen když se podívala do kalendáře (Recommended)“). Dodává ho nástroj ({@see CheckEvidence}), ne model.
+     * „Jen když se podívala do kalendáře (Recommended)“; „nejde“ podpírají i slova řemeslníka, zakladatel 19. 11. 2026:
+     * „Ano, jeho slova stačí (Recommended)“). Dodává ho nástroj ({@see CheckEvidence}), ne model.
      */
     public const string CALENDAR_CHECKED = 'calendar_checked';
 

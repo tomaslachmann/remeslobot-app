@@ -398,7 +398,7 @@ it('když srážka vrátí podržení do čekání, strop platí i s povolenou o
     }
 })->with(['před stropem' => ['2026-11-10 17:00', true], 'po stropu' => ['2026-11-10 18:30', false]]);
 
-it('věta, že chtěný čas nejde: kontrola dostane oporu jen pro druhý čas a pravidlo, že bez pohledu do kalendáře je to nález (#1208)', function () {
+it('věta, že chtěný čas nejde: kontrola dostane oporu jen pro druhý čas a pravidlo, že bez pohledu do kalendáře a bez slov řemeslníka je to nález (#1208)', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: SlotClaim::class);
@@ -410,7 +410,7 @@ it('věta, že chtěný čas nejde: kontrola dostane oporu jen pro druhý čas a
 
     expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Ve čtvrtek v 10 to nejde, ale mám ve středu 11. listopadu v 8:00.'])
         ->and(array_column(ReplyTurns::checkedClaims($check), 'kind'))->toBe(['slot'])
-        ->and($check->stablePrefix[0]->text)->toContain('oporu má jen s podkladem calendar_checked, tedy když se parťák v tomhle tahu podíval do jeho volných časů; bez něj je to nález.', 'Že se čas nestihne ověřit, nic neslibuje a oporu nepotřebuje.');
+        ->and($check->stablePrefix[0]->text)->toContain('Buď se parťák v tomhle tahu podíval do jeho volných časů (podklad calendar_checked)', 'Nebo to řekl sám řemeslník: plyne to z jeho slov v tradesman_words', 'Bez obojího je to nález.', 'Že se čas nestihne ověřit, nic neslibuje a oporu nepotřebuje.');
 });
 
 it('jiný čas bez opory neodejde, ani vedle věty, že chtěný čas nejde', function () {

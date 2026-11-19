@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Domain\Jobs\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Jobs\Briefs\EnquiryBrief;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\JobStatusPolicy;
+
+/**
+ * Přepíše celý zápis poptávky zakázky (#1197, návrh #1196 §3.3): `about` je, o co jde, `open`, co je otevřené
+ * a na kom to stojí (prázdné = nic). Text se nepřipisuje, nahrazuje; předchozí znění zůstává ve vstupu záznamu
+ * příkazu. Kód text nečte ani neověřuje (ADR 0041), hlídá jen hranice: zakázka je rozdělaná, `about` není
+ * prázdné a obě části mají strop délky, protože obsah řídí zákazník přes model. Stejný text znovu nic nemění.
+ *
+ * Zápis je podklad z rozhovoru: sám se nestane pamětí ani dohodou a cenu, čas ani slib nedokládá.
+ * Zakázka jiného zákazníka pod stropem brány neprojde (`ConcernsCustomer`), zakázka jiné firmy je 404.
+ * Třída rizika je volná: zápis bez dopadu ven.
+ *
+ * TODO(#296): text jmenuje lidi u zakázky i ve vstupu příkazu; výmaz člověka ho musí smazat na obou místech (ADR 0040).
+ *
+ * Odmítnutí: `job_closed`, `invalid_enquiry_brief`.
+ */
+final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
+{
+    /** Strop každé části zápisu ve znacích. */
+    public const int MAX_LENGTH = 1000;
+
+    public function __construct(
+        public string $jobId,
+        public string $about,
+        public string $open,
+    ) {}
+
+    public function customerId(): string
+    {
+        return JobCustomer::of($this->jobId);
+    }
+
+    /** @throws Rejection */
+    public function handle(ActionContext $context): array
+    {
+        $job = LockedAggregate::find(Job::class, $this->jobId);
+        if (app(JobStatusPolicy::class)->isTerminal($job->status)) {
+            throw new Rejection('job_closed', 'Uzavřená zakázka zápis poptávky nemá.');
+        }
+        [$about, $open] = [trim($this->about), trim($this->open)];
+        if ($about === '' || mb_strlen($about) > self::MAX_LENGTH || mb_strlen($open) > self::MAX_LENGTH) {
+            throw new Rejection('invalid_enquiry_brief', 'Zápis poptávky musí říct, o co jde, a každá jeho část má nejvýš '.self::MAX_LENGTH.' znaků.');
+        }
+        $brief = EnquiryBrief::ofJob($job->id) ?? new EnquiryBrief(['job_id' => $job->id, 'version' => 0]);
+        if ($brief->exists && $brief->about === $about && $brief->open === $open) {
+            return ['job_id' => $job->id, 'version' => $brief->version];
+        }
+        $brief->fill(['about' => $about, 'open' => $open, 'version' => $brief->version + 1])->save();
+
+        return ['job_id' => $job->id, 'version' => $brief->version];
+    }
+}

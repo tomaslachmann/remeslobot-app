@@ -5,13 +5,17 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\ToolCallTally;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
+use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Database\NulInJsonb;
 use Illuminate\Support\Facades\Event;
@@ -51,6 +55,7 @@ final readonly class ToolCalls
         private TurnJournal $journal,
         private TouchedMemories $memories,
         private RejectedCallSteps $rejected,
+        private TurnTools $tools,
     ) {}
 
     /**
@@ -74,10 +79,20 @@ final readonly class ToolCalls
         return [$results, $endsTurn];
     }
 
-    /** Kolik volání nástrojů se tahu počítá do stropu ({@see TurnSteps::toolCalls()}). */
-    public function counted(TurnMode $mode, TurnSteps $steps): int
+    /**
+     * Kolik volání nástrojů se tahu počítá do pojistky a do rady ({@see TurnSteps::countedCalls()}) a jestli poznámky
+     * tahu ({@see NotesTool}) zaostaly za dalším provedeným krokem. Provedené poznámky se do rady nepočítají, do pojistky
+     * ano, ať se tah nezacyklí. Pořadí se pozná z kroků tahu, ne z textu.
+     */
+    public function tally(TurnMode $mode, TurnSteps $steps): ToolCallTally
     {
-        return $steps->toolCalls($mode->answerTool(), $this->decisions);
+        $notes = array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof NotesTool)));
+        $counted = $steps->countedCalls($mode->answerTool(), $this->decisions);
+        $ran = array_values(array_map(fn (TurnStepRecord $step) => (string) $step->tool_name, array_filter($counted, fn (TurnStepRecord $step) => $this->decisions->get((string) $step->gate_decision)->runsTool())));
+        $lastNote = array_key_last(array_filter($ran, fn (string $name) => in_array($name, $notes, true)));
+        $behind = $lastNote !== null && array_diff(array_slice($ran, $lastNote + 1), $notes) !== [];
+
+        return new ToolCallTally(count($counted), count($steps->countedCalls($mode->answerTool(), $this->decisions, $notes)), $behind ? $ran[$lastNote] : null);
     }
 
     /**

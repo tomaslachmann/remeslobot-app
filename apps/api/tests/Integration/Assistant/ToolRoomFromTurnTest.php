@@ -89,6 +89,8 @@ const TOOL_ARGUMENTS = [
     'skip_customer_reply' => [],
     'stay_silent' => ['reason'],
     'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
+    // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.
+    'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

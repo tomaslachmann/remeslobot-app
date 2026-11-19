@@ -218,7 +218,7 @@ final readonly class EntryDigest
      * @param  list<ConversationEntry>  $entries
      * @return array<string, array<string, mixed>> podle ID záznamu
      */
-    private function facts(array $entries): array
+    public function facts(array $entries): array
     {
         $byKind = [];
         foreach ($entries as $entry) {

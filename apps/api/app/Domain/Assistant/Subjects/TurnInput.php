@@ -20,7 +20,7 @@ use Closure;
  * @phpstan-import-type Stored from Extraction
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
- * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, room_id?: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
  * @phpstan-type CueEnvelope array{source: string, kind: string, source_ref: string, due_at: string}
  */
 final readonly class TurnInput
@@ -55,6 +55,8 @@ final readonly class TurnInput
          * @var (Closure(Timezone): CueEnvelope)|null
          */
         public ?Closure $ownEnvelope = null,
+        /** Místnost, ze které řemeslník diktuje (#1212); pak obal nese `room_id`. */
+        public ?string $roomId = null,
     ) {}
 
     /**
@@ -73,6 +75,7 @@ final readonly class TurnInput
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),
             'body' => $this->body,
+            ...($this->roomId === null ? [] : ['room_id' => $this->roomId]),
             ...($this->quarantine === null ? [] : ['quarantine' => $this->quarantine->toArray()]),
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
             ...($this->from === null ? [] : ['from' => $this->from]),

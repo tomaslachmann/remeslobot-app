@@ -8,6 +8,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
+use App\Domain\Rooms\RoomRedirect;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Conversation\ConversationDayRequest;
@@ -96,14 +97,25 @@ final class ConversationController extends Controller
      * požadavek po výpadku vrátí tentýž záznam a druhý nezaloží. Stejné ID s jiným textem je
      * odmítnutí `entry_id_taken`. Odpověď parťáka (tah v režimu `tradesman`) tu ještě nevzniká.
      *
+     * Z místnosti zákazníka (diktát „Diktuju“, #1212) pošle aplikace i `room_id`. Parťák ji dostane
+     * u zprávy a zprávu zákazníkovi té místnosti připraví i tehdy, když zákazník nemá jméno; stejně jako
+     * jinde jde zpráva zákazníkovi až po schválení karty a po kontrole proti diktátu. Místnost,
+     * která v dané firmě není, je 404 a nic se nezapíše. Stejné ID záznamu s jinou místností je
+     * odmítnutí `entry_id_taken`.
+     *
      * @throws Rejection
      */
     public function message(MessageRequest $request, Conversation $conversation, string $company, string $entry): ConversationEntryResource
     {
         $userId = UserContext::active();
+        $room = $request->roomId();
+        // Místnost jiné firmy tu není vidět (RLS), takže skončí 404 dřív, než se cokoli zapíše.
+        if ($room !== null) {
+            CompanyContext::run(strtolower($company), fn () => RoomRedirect::resolve($room));
+        }
         $result = $conversation->append(
             Actor::tradesman($company, $userId),
-            new AppendEntry(strtolower($entry), $userId, TextUserKind::NAME, ['text' => $request->string('text')->value()]),
+            new AppendEntry(strtolower($entry), $userId, TextUserKind::NAME, ['text' => $request->string('text')->value(), ...($room === null ? [] : ['room_id' => $room])]),
         );
         if (! $result->ok()) {
             // Zápis záznamu verzi nehlídá, takže neúspěch je vždy odmítnutí (422), nikdy 409.

@@ -235,6 +235,7 @@ return [
         'before_id' => 'zpráva, před kterou číst',
         'after' => 'člověk, za kterým číst',
         'person_id' => 'člověk',
+        'room_id' => 'místnost',
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',

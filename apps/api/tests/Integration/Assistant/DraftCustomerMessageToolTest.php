@@ -64,7 +64,7 @@ beforeEach(function () {
     draftDrain();
 });
 
-const DRAFT_TEXT = 'Řemeslník dnes přijde asi o hodinu později.';
+const DRAFT_TEXT = 'Dnes přijdu asi o hodinu později.';
 
 const DRAFT_INSTRUCTION = 'Napiš Novákové, že přijdu později.';
 

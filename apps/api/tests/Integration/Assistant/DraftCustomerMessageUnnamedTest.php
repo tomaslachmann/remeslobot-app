@@ -51,7 +51,7 @@ beforeEach(function () {
     unnamedDrain();
 });
 
-const UNNAMED_TEXT = 'Slevu pan Hájek nedá, lišty vám ale udělá za 1 500 Kč.';
+const UNNAMED_TEXT = 'Slevu nedám, lišty vám ale udělám za 1 500 Kč.';
 
 const UNNAMED_INSTRUCTION = 'Napiš tomu zákazníkovi z Korunní, že slevu nedám, ale lišty mu udělám za 1 500 Kč.';
 

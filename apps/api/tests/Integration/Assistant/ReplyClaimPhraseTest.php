@@ -78,14 +78,14 @@ it('popis nástroje říká, co {claim:n} doplní, a příklady jsou přesně to
 
     expect($price)->not->toBeNull();
     expect($definition->description)->toContain(
-        'Co doplní {claim:n}, text kolem už neopakuje: částku, „od“, „bez DPH“, den, datum ani hodinu u místa nepiš, jinak je zákazník dostane dvakrát.',
+        'Co doplní {claim:n}, text kolem už neopakuje: u místa nepiš částku, „od“, „bez DPH“, den, datum, hodinu ani u předání věc a jméno řemeslníka, jinak je zákazník dostane dvakrát.',
         '„Vyjde to orientačně {claim:1}.“',
         '„Vyjde to orientačně {claim:1}, {claim:2}.“',
         'se dnem, datem a předložkou',
     )
         ->and($definition->description)->not->toContain('„orientačně“')
         ->and($definition->description)->not->toContain('„Vyjde to {claim:')
-        ->and($priceDescription)->toContain('„'.$price->rate().'“', '„'.$price->estimate('12').'“', '„Vyjde to orientačně {claim:1}.“', 'bez DPH')
+        ->and($priceDescription)->toContain('„'.$price->rate().'“', '„'.$price->estimate('12').'“', '„Vyjde to orientačně {claim:1}.“', 'Když cena nezahrnuje DPH, doplní se i „bez DPH“.')
         ->and($priceDescription)->not->toContain('„orientačně“')
         ->and($priceDescription)->not->toContain('„Vyjde to {claim:')
         ->and(app(CustomerReplyCheck::class)->instructions())->toContain('Phrase složil kód a oporu má celá, se vším, co v ní je (částka, rozpětí, „od“, den, čas):')
@@ -112,6 +112,7 @@ it('odhad za místem je jen rozpětí bez slova, kontrola dostane meze a hlídá
             'Meze orientačního rozpětí ceny nese tvrzení v estimate (from, to), jen abys rozuměl phrase: obě meze jsou zaokrouhlené dolů',
             'částka meze řečená jako pevná cena nebo strop (třeba „nejvýš 9 000 Kč“ nebo „za 9 000 Kč“) je nález.',
             'parťák ho musí sám podat jako odhad (třeba orientačně, zhruba, přibližně). Když ho podá jako pevnou nebo konečnou cenu, je to nález',
+            'Rozpětí bez slova, které ho podává jako odhad (třeba orientačně, zhruba), je nález, i když stojí po slovese jako „vyjde“ nebo „bude stát“: samo sloveso odhad neříká.',
         );
 })->with([
     '20 m²: horní mez nad sazbou krát množství' => [20, '7–9 tisíc', '7 000 Kč', '9 000 Kč'],

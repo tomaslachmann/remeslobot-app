@@ -20,6 +20,6 @@ final class NoAreaPermissions implements AreaPermissions
 {
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
-        return @file_get_contents(storage_path('tester-grant')) === '1';
+        return false;
     }
 }

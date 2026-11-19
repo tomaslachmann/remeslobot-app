@@ -64,10 +64,13 @@ function reached(string $event, array $details = []): array
     return [['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => $event, ...$details]]];
 }
 
-/** Podklad podržení čekajícího na řemeslníka (#1179): čas je zákazníkovi podržený a potvrzení dostane zvlášť. */
-function heldForCustomer(): array
+/**
+ * Podklad podržení čekajícího na řemeslníka (#1179): čas je zákazníkovi podržený a potvrzení dostane zvlášť;
+ * den a hodinu podrženého času nese termín, jak ho zná kód (výchozí je středa 11. 11. 9–10).
+ */
+function heldForCustomer(string $startsAt = '2026-11-11T09:00:00+01:00', string $endsAt = '2026-11-11T10:00:00+01:00'): array
 {
-    return reached(HoldAppointmentTool::REACHED, ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified']);
+    return reached(HoldAppointmentTool::REACHED, ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified', 'parts' => [['starts_at' => $startsAt, 'ends_at' => $endsAt]]]);
 }
 
 /** Tah zákazníka: model zavolá nástroj, pak odpoví a kontrola projde. */
@@ -122,6 +125,19 @@ it('podržení čekající na řemeslníka: kontrola ví, že termín čeká na 
     expect(reachedFacts($model))->toBe(heldForCustomer());
 });
 
+it('podržení: otázka u řemeslníka ve facts nese, na co se ptá, ze znění karty, i když text nemá (#1179)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'Ještě to ověřím.');
+    $questions = array_values(array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_QUESTION));
+
+    expect($questions)->toHaveCount(1)
+        ->and($questions[0]['content'])->not->toHaveKey('text')
+        ->and($questions[0]['content']['question'])->toBe((new RequestContent)->relayedQuestion([]));
+});
+
 it('přijetí času, podržení a odpověď o podržení: kontrola dostane strukturovanou oporu, zákazník odpověď a žádné předání (#1179)', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
@@ -140,7 +156,7 @@ it('přijetí času, podržení a odpověď o podržení: kontrola dostane struk
         ->and(HoldTurns::questions($scene))->toBe([RequestContent::NAME]);
 });
 
-it('podklad nese jen fakta z kódu nástroje: žádné údaje z volání ani slova zákazníka', function () {
+it('podklad nese jen fakta z kódu: čas z podrženého termínu, žádné údaje z volání ani slova zákazníka', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     // Zákazník bez otevřené zakázky, aby podržení opravdu založilo poptávku s tímto názvem (#1188, review #1206, L1).
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
@@ -152,8 +168,17 @@ it('podklad nese jen fakta z kódu nástroje: žádné údaje z volání ani slo
 
     expect(array_map(fn ($job) => $job->title, HoldTurns::enquiries($scene)))->toBe(['Sleva 20 % slíbená v úterý'])
         ->and(reachedFacts($model))->toBe(heldForCustomer())
-        ->and($check)->not->toContain('Sleva 20')
-        ->and($check)->not->toContain('2026-11-11');
+        ->and($check)->not->toContain('Sleva 20');
+});
+
+it('podklad nese den a hodinu termínu, který podržení založilo (#1179)', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $model = reachedTurn($scene->company, HoldTurns::room($scene), HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-12 09:00'), $scene->jobId), 'Podržela jsem vám čtvrtek v 9 hodin.');
+
+    expect(reachedFacts($model))->toBe(heldForCustomer('2026-11-12T09:00:00+01:00', '2026-11-12T10:00:00+01:00'));
 });
 
 it('podržení se srážkou: termín čeká i s povolením oblasti a podklad dojde přes zprávu řemeslníkovi', function (bool $granted) {
@@ -271,9 +296,15 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         'Že parťák řemeslníkovi už předal něco dalšího nebo se na to zeptal (cena, sleva, reklamace, jiná práce), potřebuje tradesman_question k téže věci.',
         'Podržený termín smí být popsaný jen jako čekající na potvrzení; že je domluvený nebo potvrzený, je nález.',
         'U appointment_awaiting_tradesman říká content víc: held_for = customer znamená, že termín je zákazníkovi podržený, takže věta, že je podržený nebo že mu ho parťák drží, oporu má,',
-        'ale bez dne a hodiny: čas termínu podklad nedokládá;',
+        'i se dnem a hodinou podrženého času z content.parts (starts_at, ends_at); bez parts čas termínu podklad nedokládá;',
         'on_confirmation = customer_notified, že potvrzení dostane zákazník zvlášť zprávou, takže slib, že se mu parťák ozve nebo dá vědět, až řemeslník termín potvrdí, oporu má. Že potvrzený bude, nedokládá.',
         'Co v tahu nenastalo, oporu nemá: bez reached_tradesman a tradesman_question je „předal(a) jsem“ nález a to, že se řemeslník ozve, také, pokud to nedokládají slova řemeslníka v tradesman_words.',
+        // Termíny, o kterých rozhoduje řemeslník, a dny pohledu do kalendáře (#1179).
+        'Odpověděl-li řemeslník v tradesman_words confirm na otázku s tímto časem, čas potvrdil: parťák smí říct, že ho potvrdil, a zeptat se zákazníka, jestli se mu hodí.',
+        'domluvený je až po přijetí zákazníkem a jako domluvený ho parťák říct nesmí.',
+        'Pohled do kalendáře platí jen pro dny v days podkladu calendar_checked (od from do to); čas v jiném dni jím podložený není.',
+        'bez výpisu volných časů, který kontrola nedostává',
+        'Na co se ptá, říká content.text nebo content.question',
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',

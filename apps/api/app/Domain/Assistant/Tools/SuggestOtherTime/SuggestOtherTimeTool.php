@@ -141,6 +141,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
             'appointment_id' => $appointment->id,
             'version' => $appointment->version,
             'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $parts),
+            'held_parts' => $appointment->facts($timezone)['parts'],
         ];
     }
 

@@ -188,7 +188,9 @@ final readonly class TurnQuestion
      * Co tah řemeslníkovi doopravdy položil, jako fakta pro kontrolu odpovědi (rozhodnutí manažera
      * k #626), se stejným kritériem jako {@see askedIn()}: poznámka zákazníka předání nenahrazuje, takže
      * sem její věta nepatří. Všechno v podobě, jakou smí tah znát ({@see PendingQuestions::view()}), bez
-     * příznaku `replaceable` a bez možností: ty by v kontrole mohly podepřít cenu nebo termín. Krok nese jen druh odkazu, proto
+     * příznaku `replaceable` a bez možností: ty by v kontrole mohly podepřít cenu nebo termín. K té, kterou tah sám položil a text nemá,
+     * znění, na co se tah ptal, jak ho říká modul obsahu ({@see QuestionContent::relayedQuestion()}, #1179), aby kontrola
+     * poznala, k jaké věci otázka je; nic dalšího nedokládá. Krok nese jen druh odkazu, proto
      * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
      * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
      *
@@ -205,8 +207,26 @@ final readonly class TurnQuestion
             $asked = [...$asked, ...($waiting === [] ? [[]] : $waiting)];
         }
 
+        // Jen otázky položené tímto tahem: znění otázky odjinud tah znát nesmí (zakladatel: „Text jen z tahů zákazníka“).
+        $payloads = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', array_column($asked, 'id'))->where('turn_id', $turn->id)->get(['id', 'payload'])->mapWithKeys(fn (Proposal $question) => [$question->id => $question->payload])->all());
+
         // Příznak nahrazení je pokyn pro tah (#221), kontrole odpovědi nic nedokládá.
-        return array_map(fn (array $question) => array_diff_key($question, ['replaceable' => true]), $asked);
+        return array_map(fn (array $question) => [...array_diff_key($question, ['replaceable' => true]), ...$this->asking($question, $payloads)], $asked);
+    }
+
+    /**
+     * Na co se otázka, kterou tah sám položil, ptá, když její text nevidí; obsah, který registr nezná, znění nemá.
+     *
+     * @param  array<string, mixed>  $question
+     * @param  array<string, array<string, mixed>>  $payloads
+     * @return array{question?: string}
+     */
+    private function asking(array $question, array $payloads): array
+    {
+        $payload = isset($question['text']) || ! is_string($question['id'] ?? null) ? null : ($payloads[$question['id']] ?? null);
+        $asked = $payload === null ? null : $this->contents->tryOf($payload)?->relayedQuestion($payload);
+
+        return $asked === null ? [] : ['question' => $asked];
     }
 
     /**

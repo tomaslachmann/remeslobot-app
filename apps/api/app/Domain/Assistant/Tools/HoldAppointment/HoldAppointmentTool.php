@@ -85,6 +85,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     /**
      * Co podržení čekající na řemeslníka dokládá navíc (#1179): čas je zákazníkovi podržený, čeká na potvrzení
      * řemeslníka a potvrzení dostane zákazník zvlášť (šablona konzumentu `appointments.customer_confirmations`, #673).
+     * K tomu `parts`, na kdy termín drží ({@see self::awaiting()}).
      * TODO(#793): když zákazník mezitím napíše, potvrzení se stáhne a zákazník se ho zatím nedozví.
      */
     private const array REACH_DETAILS = ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified'];
@@ -141,9 +142,35 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
-    public function reachDetails(string $event): array
+    public function reachDetails(string $event, AssistantTurn $turn, array $results): array
     {
-        return $event === self::REACHED ? self::REACH_DETAILS : [];
+        if ($event !== self::REACHED) {
+            return [];
+        }
+        $awaiting = CompanyContext::run($turn->companyId, fn () => self::awaiting($results));
+
+        return $awaiting === null ? self::REACH_DETAILS : [...self::REACH_DETAILS, 'parts' => $awaiting['parts']];
+    }
+
+    /**
+     * Termín, který podržení v tahu doopravdy podrželo (výsledek příkazu, nejnovější první) a který dál čeká na
+     * řemeslníka, jak ho zná kód (#1179): den a hodina podrženého času. Jinak `null`: termín, který řemeslník
+     * mezitím potvrdil nebo který skončil, podržený už není.
+     *
+     * @param  list<Result>  $results
+     * @return array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}|null
+     */
+    private static function awaiting(array $results): ?array
+    {
+        foreach (array_reverse($results) as $result) {
+            $id = $result->data['appointment_id'] ?? null;
+            $appointment = is_string($id) ? Appointment::query()->find($id) : null;
+            if ($appointment?->state === AppointmentState::AwaitingTradesman) {
+                return $appointment->facts(Company::current()->timezone);
+            }
+        }
+
+        return null;
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

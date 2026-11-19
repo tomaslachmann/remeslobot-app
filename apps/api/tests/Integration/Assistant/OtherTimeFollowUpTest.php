@@ -159,7 +159,7 @@ it('1: „Jiný čas“ spustí navazující tah; Bára dostane, na co řemesln�
         ->and($input)->toMatchArray(['body' => 'propose', 'from' => 'tradesman_answer'])
         ->and($input['in_reply_to']['question'])->toContain('(propose)')
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::ASKED)
-        ->and($card->payload)->toEqual(['kind' => 'appointment_time', 'appointment_id' => $appointment, 'version' => $this->scene->load($appointment)->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]])
+        ->and($card->payload)->toEqual(['kind' => 'appointment_time', 'appointment_id' => $appointment, 'version' => $this->scene->load($appointment)->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
         ->and($card->turn_id)->toBe(FollowUpTurns::turns($this->company)[0]->id)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
@@ -188,6 +188,9 @@ it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu
         ->and($input['in_reply_to']['question'])->toContain('2026-11-12T09:00:00+01:00')
         ->and($input['in_reply_to']['question'])->toContain("appointment_id {$appointment}")
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('2026-11-12T09:00:00+01:00')
+        // Původní podržený čas termín po přesunu už nemá; otázka karty ho nese, aby věta o něm oporu měla (#1184).
+        ->and($input['in_reply_to']['question'])->toContain('Místo podrženého času 2026-11-11T09:00:00+01:00 až 2026-11-11T10:00:00+01:00, který ti nevyhovoval')
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('2026-11-11T09:00:00+01:00')
         ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFER]);
 });
 

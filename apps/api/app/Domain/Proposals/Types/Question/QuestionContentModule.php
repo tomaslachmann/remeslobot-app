@@ -77,10 +77,16 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
-    /** Výchozí: navazující tah dostane totéž znění jako rozhovor. */
-    public function relayedQuestion(array $payload): ?string
+    /** Výchozí: člověk i kontrola dostanou totéž znění jako rozhovor (#1235). */
+    public function plainQuestion(array $payload): ?string
     {
         return $this->spokenQuestion($payload);
+    }
+
+    /** Výchozí: navazující tah dostane znění pro člověka. */
+    public function relayedQuestion(array $payload): ?string
+    {
+        return $this->plainQuestion($payload);
     }
 
     /** Výchozí: otázka z vrácených zpráv se zavře. */

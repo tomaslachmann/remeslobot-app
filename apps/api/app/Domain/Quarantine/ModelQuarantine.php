@@ -35,7 +35,7 @@ use UnexpectedValueException;
  * nejde uložit (znak NUL, odmítne ji už {@see Reply::outputObject()}), vrátí {@see Extraction::failed()}.
  * Odmítnutí modelem je podezření.
  *
- * Text, který model píše sám (`intent`, `request_summary`), je jen v latince ({@see self::written()}).
+ * Extrakce (`intent`, `request_summary` i seznamy) je jen v latince ({@see self::written()}).
  */
 final readonly class ModelQuarantine implements Quarantine
 {
@@ -74,10 +74,10 @@ final readonly class ModelQuarantine implements Quarantine
     }
 
     /**
-     * Extrakce s textem modelu (`intent`, `request_summary`) jen v latince (#1209, zakladatel 19. 11. 2026: „Latinka i v karanténě“):
-     * model je píše česky a jména přepíše. Text s jiným písmem se vrátí modelu jednou k přepsání ({@see LatinOnly}),
-     * když to nevyjde ani podruhé, extrakce se nepovede jako při jiné chybě. Seznamy `dates`, `amounts` a `addresses`
-     * jsou opis ze zprávy, ty se nekontrolují.
+     * Extrakce jen v latince (#1209, zakladatel 19. 11. 2026: „Latinka všude, i za cenu okraje“): `intent`, `request_summary`
+     * i položky `dates`, `amounts` a `addresses` model píše česky a jména i adresy přepíše do latinky. Text s jiným
+     * písmem se vrátí modelu jednou k přepsání ({@see LatinOnly}), když to nevyjde ani podruhé, extrakce se nepovede
+     * jako při jiné chybě.
      *
      * @throws ModelFailed
      * @throws InvalidArgumentException
@@ -100,10 +100,20 @@ final readonly class ModelQuarantine implements Quarantine
         return Extraction::failed();
     }
 
-    /** První slovo mimo latinku v textu, který napsal model; `null`, když je čistý (nebo se nepřečetl). */
+    /** První slovo mimo latinku v extrakci; `null`, když je čistá (nebo se nepřečetla). */
     private static function foreignWord(Extraction $extraction): ?string
     {
-        return $extraction->read ? LatinOnly::in($extraction->intent) ?? LatinOnly::in($extraction->requestSummary) : null;
+        if (! $extraction->read) {
+            return null;
+        }
+        foreach ([$extraction->intent, $extraction->requestSummary, ...$extraction->dates, ...$extraction->amounts, ...$extraction->addresses] as $text) {
+            $word = LatinOnly::in($text);
+            if ($word !== null) {
+                return $word;
+            }
+        }
+
+        return null;
     }
 
     /**

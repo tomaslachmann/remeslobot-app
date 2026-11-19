@@ -365,3 +365,15 @@ it('čekající karta s tvrzením: fakt se nenabízí a pojistka nejde; po zamí
         ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations')
         ->and(unheardIds($declined))->toBe([$id]);
 });
+
+it('karta s id termínu velkými písmeny se uloží malými a počítá se jako čekající', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    GrantedAreas::install();
+    customerTurn($this->scene, 'A vezmete i lištu?', toldReplies(Str::upper($id)));
+    $card = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->where('status', 'pending')->sole());
+
+    $waiting = customerTurn($this->scene, 'Tak co?', [ReplyTurns::call('Ještě čekám.'), ReplyTurns::checkPasses()]);
+
+    expect($card->payload['command']['input']['reply']['claims'])->toBe([['kind' => 'appointment', 'appointment_id' => $id]])
+        ->and(unheardRoom($waiting->prompts()[0]))->not->toHaveKey('unheard_confirmations');
+});

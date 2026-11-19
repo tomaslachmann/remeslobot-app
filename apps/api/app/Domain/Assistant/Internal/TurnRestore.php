@@ -107,11 +107,6 @@ final readonly class TurnRestore
 
         return $call?->name === $toolName ? $call : null;
     }
-        [$prompt, $answer] = $this->restore($turn, (string) $reply->model_call_id);
-        $call = TurnAnswer::calls($prompt, $answer, (int) $reply->seq)[(int) $decision->tool_index] ?? null;
-
-        return $call?->name === $toolName ? $call : null;
-    }
 
     /**
      * Rozhovor a odpověď posledního uloženého kroku ze záznamu volání modelu.

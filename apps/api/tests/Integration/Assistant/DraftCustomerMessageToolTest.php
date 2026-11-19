@@ -19,6 +19,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -144,7 +145,7 @@ it('„Napiš Novákové“: karta s tím, co odejde, bez souhlasu nic neodešlo
     expect(draftOutbound($this->scene))->toBe([])
         ->and($card['subject_type'])->toBe('room')
         ->and($card['subject_id'])->toBe($target['room'])
-        ->and($payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle a napřed se představím. Můžu to poslat?')
+        ->and($payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
         ->and($payload['command'])->toEqual(['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => DRAFT_TEXT], 'reply_to_input_id' => null]])
         ->and(draftResult($model))->toBe(DraftCustomerMessageTool::READY);
 
@@ -155,15 +156,17 @@ it('„Napiš Novákové“: karta s tím, co odejde, bez souhlasu nic neodešlo
         ->and($sent[0]->room_id)->toBe($target['room'])
         ->and($sent[0]->body)->toBe(DRAFT_TEXT)
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
-        ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
+        ->and($sent[0]->approved_by)->toBe($this->scene->workerId)
+        ->and($sent[0]->author_kind)->toBe(AuthorKind::Tradesman)
+        ->and($sent[0]->author_user_id)->toBe($this->scene->workerId);
 
-    // Po převzetí k odeslání: jeden pozdrav, ten z představení.
+    // Zpráva řemeslníka, jím schválená: odejde beze změny, bez představení AI (#1211).
     Outbound::dispatch('2026-11-09 10:05');
 
-    expect(draftOutbound($this->scene)[0]->body)->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka. '.DRAFT_TEXT);
+    expect(draftOutbound($this->scene)[0]->body)->toBe(DRAFT_TEXT);
 });
 
-it('další zpráva v kanálu představení nedostane: karta o něm nemluví a text odejde beze změny', function () {
+it('karta o představení nemluví a text odejde beze změny', function () {
     novakova($this->scene);
     draftCall($this->scene);
     draftAnswer($this->scene, 'approve');
@@ -374,7 +377,7 @@ it('věta karty je v rodě persony', function () {
 
     draftCall($this->scene);
 
-    expect(json_decode(draftCards($this->scene)[0]['payload'], true)['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsal bych takhle a napřed se představím. Můžu to poslat?');
+    expect(json_decode(draftCards($this->scene)[0]['payload'], true)['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsal bych takhle. Můžu to poslat?');
 });
 
 it('když po schválení není kam psát, jeho zpráva Báře to řekne lidsky a nic neodejde', function () {

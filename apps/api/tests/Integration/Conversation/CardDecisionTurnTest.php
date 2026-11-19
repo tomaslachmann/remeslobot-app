@@ -409,5 +409,5 @@ it('karta ze skutečného nástroje: po schválení je v rozhovoru jeho zpráva 
     expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_assistant', 'proposal_ref', 'text_user', 'text_assistant'])
         ->and($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('Schváleno, je to hotové.')
-        ->and($inputs[0]['in_reply_to']['question'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle a napřed se představím. Můžu to poslat?');
+        ->and($inputs[0]['in_reply_to']['question'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?');
 });

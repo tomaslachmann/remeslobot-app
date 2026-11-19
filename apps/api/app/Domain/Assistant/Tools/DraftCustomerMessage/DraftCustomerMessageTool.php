@@ -28,7 +28,6 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -70,7 +69,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
         .'Píšeš ji ty, jako ten, kdo pro něj pracuje, zákazník ví, že mu nepíše on: ne „přijdu později“, ale „pan Hájek přijde později“: jménem toho, kdo vzkazuje, s oslovením pan nebo paní, když ho znáš. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
         .'Do claims dej, o co se zpráva opírá: jeho zprávy, ve kterých ti to řekl. Před kartou se zpráva porovná s jeho slovy a co neřekl, kartu nezaloží. '
-        .'Začni rovnou věcí, bez pozdravu a bez představování: kdo od tebe v tomhle kanálu ještě nic nedostal, tomu se před zprávu samo přidá „Dobrý den“ a představení. '
+        .'Zpráva odejde jako jeho zpráva, pod jeho jménem a bez představení AI, přesně takhle. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
         .'Komu to jde, urči jistě: person_id, room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
         .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Zákazníka pak jménem neoslovuj. '
@@ -83,7 +82,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, bez pozdravu a představení. Představení se před ni případně přidá samo, jinak ji dostane přesně takhle.';
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka. Odejde přesně takhle, jako zpráva řemeslníka.';
 
     private const string CLAIMS_DESCRIPTION = 'O co se zpráva opírá, aspoň jedno tvrzení.';
 
@@ -105,9 +104,6 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
     private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
-
-    /** Věta karty, když zpráva začne představením; ženský, mužský tvar. */
-    private const array CARD_OPENING = ['Komu: %s. Napsala bych takhle a napřed se představím. Můžu to poslat?', 'Komu: %s. Napsal bych takhle a napřed se představím. Můžu to poslat?'];
 
     /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
@@ -231,7 +227,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
         return $room === null || $channel === null ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person])) : new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($run, $person, AiDisclosure::owedIn($room, $channel)),
+            $this->sentence($run, $person),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text], null),
         );
     }
@@ -279,11 +275,11 @@ final readonly class DraftCustomerMessageTool implements TurnTool
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    private function sentence(ToolRun $run, Person $person, bool $opens): string
+    private function sentence(ToolRun $run, Person $person): string
     {
         $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
         $recipient = array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null);
 
-        return sprintf($gender->pick(...($opens ? self::CARD_OPENING : self::CARD)), $recipient === [] ? self::UNNAMED : implode(', ', $recipient));
+        return sprintf($gender->pick(...self::CARD), $recipient === [] ? self::UNNAMED : implode(', ', $recipient));
     }
 }

@@ -188,3 +188,23 @@ it('diktát z jedné místnosti, volání s jinou: karta nevznikne, nic neodejde
 
     expect(roomDictationCards($this)[0]['subject_id'])->toBe((string) $other->roomId);
 });
+
+it('model cituje jen starší zprávu bez místnosti, ale diktát tahu nese místnost: jiná místnost ve volání kartu nezaloží', function () {
+    $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
+    roomDictationDrain();
+    roomDictationPut($this, null, text: 'Dnes jsem u nich byl.')->assertOk();
+    $older = TradesmanTurns::lastSaid($this->scene);
+    FakeModel::swap([Reply::withText('Rozumím.')]);
+    TradesmanTurns::run($this->scene);
+    roomDictationPut($this, $this->room)->assertOk();
+
+    $model = FakeModel::swap([
+        fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['text' => DICTATED_TEXT, 'room_id' => (string) $other->roomId, 'claims' => [['kind' => 'tradesman_said', 'conversation_entry_id' => $older]]], id: 'call_draft'),
+        Reply::withText('Nejde to.'),
+    ]);
+    TradesmanTurns::run($this->scene);
+
+    expect(RecordTools::results($model)[0]['text'])->toBe(DictationRoom::MISMATCH)
+        ->and(roomDictationCards($this))->toBe([])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});

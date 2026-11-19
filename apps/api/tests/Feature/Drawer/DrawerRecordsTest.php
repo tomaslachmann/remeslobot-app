@@ -3,6 +3,7 @@
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\NamePerson;
@@ -216,6 +217,19 @@ it('zákazník v detailu zakázky nese tvary jména od modelu stejně jako míst
         ->and($read->json('customer.short_name'))->toBe($room->json('person.short_name'))
         ->and($read->json('customer.name_forms'))->toEqual($room->json('person.name_forms'))
         ->and($without->json('customer'))->toMatchArray(['short_name' => null, 'initial' => null, 'name_forms' => null]);
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+});
+
+it('detail zakázky pro aplikaci zápis poptávky nenese: ten je jen pro Báru ve čtení zakázky (#1197 část 2B, review #1234 L1)', function () {
+    $job = drawerRecordsJob($this, 'Podlaha 2026');
+    expect(Jobs::run($this->firm, new KeepEnquiryBrief($job, 'Vinyl do obýváku, zápis pro Báru.', 'Plocha neznámá.'))->ok())->toBeTrue();
+
+    $read = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records/jobs/{$job}")->assertOk();
+    $list = drawerRecords($this, ['kind' => 'jobs'])->assertOk();
+
+    expect($read->json())->not->toHaveKey('enquiry_brief')
+        ->and($read->getContent())->not->toContain('zápis pro Báru')
+        ->and($list->getContent())->not->toContain('zápis pro Báru');
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
 });
 

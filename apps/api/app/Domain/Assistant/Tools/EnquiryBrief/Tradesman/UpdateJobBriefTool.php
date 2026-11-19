@@ -32,8 +32,9 @@ final readonly class UpdateJobBriefTool implements NotesTool
     public const string UNKNOWN_JOB = 'Takovou zakázku firma nemá. Zápis se neuložil; pošli job_id zakázky, o které je řeč.';
 
     private const string DESCRIPTION = 'Přepíše celý zápis poptávky u rozdělané zakázky: krátké poznámky o tom, o co jde a co je otevřené. '
-        .'Čte ho Bára v rozhovoru se zákazníkem i řemeslník na kartě. Současný zápis je ve čtení zakázky (get_record, enquiry_brief): '
-        .'přečti ho a nech v něm, co dál platí, přepisuje se celý. Interní věci o zákazníkovi do něj nepatří, ty patří do paměti. '
+        .'Čteš ho i v rozhovoru se zákazníkem a řemeslník ho vidí na kartě, proto do něj patří jen to, co se týká poptávky: '
+        .'nic interního o ceně, zákazníkovi ani firmě, aby se to do rozhovoru se zákazníkem nedostalo. '
+        .'Současný zápis je ve čtení zakázky (get_record, enquiry_brief): přečti ho a nech v něm, co dál platí, přepisuje se celý. '
         .'Volej ho až po ostatních nástrojích tahu.';
 
     public function name(): string

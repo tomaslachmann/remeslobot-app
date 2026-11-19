@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
+use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -15,6 +16,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 
 /*
@@ -42,6 +44,16 @@ function jobBriefCall(string $jobId, string $about, string $id = 'call_job_brief
 function jobBriefAbout(Appointments $scene): ?string
 {
     return CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId)?->about);
+}
+
+/** Zakázka jiné firmy se zápisem; řemeslník scény `$a` je členem obou firem, dělí je jen hranice firmy. */
+function jobBriefOtherCompany(Appointments $a): Appointments
+{
+    $b = Appointments::scene(Companies::create('Novák instalace'), '777999888');
+    Companies::addMember($b->company, (new User)->forceFill(['id' => $a->workerId]));
+    Jobs::run($b->company, new KeepEnquiryBrief($b->jobId, 'Kotel Bubeneč, zápis firmy B.', 'Typ kotle neznámý.'));
+
+    return $b;
 }
 
 it('řemeslník: přečte současný zápis přes get_record a přepíše ho akcí; neznámou zakázku odmítne', function () {
@@ -77,4 +89,22 @@ it('režim bez rady: zápisy rozpočet neberou, nad strop režimu je odmítne vl
         ->and($results[$limit][0])->toStartWith(ToolCalls::NOTES_OVER_LIMIT)
         ->and($results[$limit][1])->toBeTrue()
         ->and(jobBriefAbout($scene))->toBe("Vinyl, verze {$limit}.");
+});
+
+it('zakázka jiné firmy: zápis odmítne jako neznámou zakázku, cizí zápis zůstane a get_record z ní nic nevrátí (review #1234 S1)', function () {
+    $scene = $this->scene;
+    $b = jobBriefOtherCompany($scene);
+
+    $model = TradesmanTurns::ask($scene, 'Zapiš to Novákovi.', [
+        Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$b->jobId}"], id: 'call_read'),
+        jobBriefCall($b->jobId, 'Přepsáno z firmy A.'),
+        Reply::withText('Nenašla jsem ji.'),
+    ]);
+    $results = ReplyTurns::results($model);
+
+    expect($results[1][0])->toStartWith(UpdateJobBriefTool::UNKNOWN_JOB)
+        ->and($results[1][1])->toBeTrue()
+        ->and(jobBriefAbout($b))->toBe('Kotel Bubeneč, zápis firmy B.')
+        ->and(RecordTools::body(strstr($results[0][0], "\n\nV tomto tahu", true)))->toBe(['record' => null, 'hint' => GetRecordTool::MISSING])
+        ->and($results[0][0])->not->toContain('Bubeneč')->not->toContain('zápis firmy B');
 });

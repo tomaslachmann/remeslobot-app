@@ -111,6 +111,17 @@ final readonly class Reply
     }
 
     /**
+     * První slovo mimo latinku v textovém poli odpovědi podle schématu ({@see LatinOnly}), nebo `null`. Pro log volajícího,
+     * který text kvůli tomu zahodil ({@see outputText()}): ať je v něm vidět příčina.
+     */
+    public function outputForeignWord(string $field): ?string
+    {
+        $output = json_decode($this->text(), true);
+
+        return is_array($output) && is_string($output[$field] ?? null) ? LatinOnly::in($output[$field]) : null;
+    }
+
+    /**
      * @return list<ToolCall>
      */
     public function toolCalls(): array

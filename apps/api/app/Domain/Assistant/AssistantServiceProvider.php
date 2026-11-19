@@ -20,12 +20,8 @@ use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Context\MemoryRecall;
-use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
-use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Decisions\GateDecisions;
-use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
-use App\Domain\Assistant\Decisions\Reject\RejectDecision;
 use App\Domain\Assistant\Fallbacks\DailyTurnCap\DailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
@@ -43,19 +39,12 @@ use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
-use App\Domain\Assistant\Gate\Charset\CharsetStep;
-use App\Domain\Assistant\Gate\Claims\ClaimsStep;
-use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Gate\GateModules;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
-use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistStep;
-use App\Domain\Assistant\Gate\RiskClass\RiskClassStep;
-use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
-use App\Domain\Assistant\Gate\Source\SourceStep;
 use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
-use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
@@ -236,8 +225,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, TradesmanSaidClaim::class], self::CLAIM_KINDS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class], self::CHECK_KINDS);
-        $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
-        $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
+        GateModules::tag($this->app);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class,
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,

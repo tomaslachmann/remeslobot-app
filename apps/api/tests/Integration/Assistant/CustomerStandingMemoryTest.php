@@ -153,7 +153,8 @@ function expectOnlyCustomerFacts(Prompt $prompt, array $world, Appointments $sce
         ->and($text)->not->toContain('memories/')
         ->and($text)->not->toContain('Pavel Zedník')
         ->and($text)->not->toContain($scene->customerId)
-        ->and($text)->not->toContain($scene->jobId)
+        // `job_id` zakázky nese kontext v `open_jobs` (#1197); paměť ho nenese.
+        ->and(json_encode($memory, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain($scene->jobId)
         ->and(array_diff(array_merge(...array_map(fn (array $item) => array_keys($item), $memory['items'])), ['about', 'text', 'from', 'valid_until']))->toBe([]);
 
     foreach ($world['allowed'] as $sentence) {

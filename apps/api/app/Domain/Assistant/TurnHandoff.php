@@ -69,10 +69,6 @@ final readonly class TurnHandoff
      * nečte), nové tvrzení se změněnou částkou založí novou kartu (rozhodnutí orchestrátora v review #1107:
      * okraj, nechat). Otázka bez částky (karta z `ask_tradesman`) se jako jiná částka nebere.
      *
-     * TODO(#1181): otázku, kterou tah zajistil mimo tah a která ještě nevznikla (srážka po podržení ve stejném
-     * tahu), hlídá zatím jen `ask_tradesman` (`OneCardPerTopic::askedInTurn()`). Předání z tvrzení `handoff`
-     * `work_date` po podržení se srážkou ve stejném tahu proto založí vedle otázky srážky druhou kartu. Oprava:
-     * hledání přesunout do `TopicCards` a použít ho i v `ReplyHandoff` (review #1192 kolo 2, L2).
      *
      * @param  array<string, mixed>  $topic
      */
@@ -91,6 +87,19 @@ final readonly class TurnHandoff
 
             return ($keyed !== null && $cardTopic === $keyed) || ($handoff && ($payload['topic_kind'] ?? null) === $kind);
         })?->id;
+    }
+
+    /**
+     * Druh otázky k tématu předání, kterou tah zajistil mimo tah a která ještě nevznikla (srážka po podržení
+     * ve stejném tahu), nebo `null` ({@see TopicCards::securedInTurn()}). Druhá karta k témuž rozhodnutí nevznikne.
+     *
+     * @param  array<string, mixed>  $topic
+     */
+    public function securedInTurn(AssistantTurn $turn, array $topic): ?string
+    {
+        $keyed = DecisionTopic::of($topic);
+
+        return $keyed === null ? null : $this->cards->securedInTurn($turn, $keyed);
     }
 
     /**

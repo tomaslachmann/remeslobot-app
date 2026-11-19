@@ -202,7 +202,7 @@ it('odkaz na návrh zapsaný za blokem přemýšlení od bloku neodvede', functi
 
     TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [
         freeTimeOn('2026-11-10', 'Mrknu do kalendáře.'),
-        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Dopoledne, nebo odpoledne?']),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?']),
         function (): Reply {
             Turns::drainEvents();
 
@@ -221,7 +221,7 @@ it('na stropu nástrojů s odkazem na návrh za posledním blokem zůstane přem
 
     TradesmanTurns::ask($scene, 'Kdy mám volno?', [
         freeTimeOn('2026-11-09', 'Začnu dneškem.'),
-        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Dopoledne, nebo odpoledne?']),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?']),
         ...array_map(fn (string $day) => freeTimeOn($day), ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16']),
         function (): Reply {
             Turns::drainEvents();

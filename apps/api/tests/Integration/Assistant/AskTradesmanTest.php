@@ -77,11 +77,11 @@ function askTurn(Company $company, array $input, ?Closure $forced = null): array
 it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, voláním a verzí agenta', function () {
     $a = Companies::create('Hájek instalatérství');
 
-    [$room, $model] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek odpoledne?', 'options' => ['Ano', 'Ne, až pátek']]);
+    [$room, $model] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Můžu zákazníkovi nabídnout čtvrtek odpoledne?', 'options' => ['Ano', 'Ne, až pátek']]);
     $turn = Turns::all($a)[0];
 
     expect(askedQuestions($a))->toBe([[
-        'payload' => ['kind' => 'text', 'text' => 'Můžu zákazníkovi nabídnout čtvrtek odpoledne?', 'options' => ['Ano', 'Ne, až pátek']],
+        'payload' => ['kind' => 'text', 'text' => 'Můžu zákazníkovi nabídnout čtvrtek odpoledne?', 'options' => ['Ano', 'Ne, až pátek'], 'topic_kind' => 'other'],
         'subject' => RoomSubject::NAME.":{$room}",
         'turn_id' => $turn->id,
         'tool_call_id' => 'call_ask',
@@ -98,17 +98,17 @@ it('otázka bez možností i s prázdným seznamem možností je otázka bez mo�
 
     askTurn($a, $input);
 
-    expect(array_column(askedQuestions($a), 'payload'))->toBe([['kind' => 'text', 'text' => 'Kdy máte volno?']]);
+    expect(array_column(askedQuestions($a), 'payload'))->toBe([['kind' => 'text', 'text' => 'Kdy máte volno?', 'topic_kind' => 'other']]);
 })->with([
-    'bez možností' => [['question' => 'Kdy máte volno?']],
-    'prázdné možnosti' => [['question' => 'Kdy máte volno?', 'options' => []]],
+    'bez možností' => [['topic_kind' => 'other', 'question' => 'Kdy máte volno?']],
+    'prázdné možnosti' => [['topic_kind' => 'other', 'question' => 'Kdy máte volno?', 'options' => []]],
 ]);
 
 it('subjekt otázky dává tah, ne argument modelu', function () {
     $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
 
-    [$room] = askTurn($a, ['question' => 'Kdy máte volno?', 'room_id' => $other, 'subject_id' => $other]);
+    [$room] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Kdy máte volno?', 'room_id' => $other, 'subject_id' => $other]);
 
     expect(array_column(askedQuestions($a), 'subject'))->toBe([RoomSubject::NAME.":{$room}"]);
 });
@@ -125,7 +125,7 @@ it('otázka bez textu otázky se nepoloží a model dostane chybu vstupu', funct
 it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', function () {
     $a = Companies::create('Hájek instalatérství');
 
-    [, $model] = askTurn($a, ['question' => 'Kdy?', 'options' => ['Ano', 'Ano']]);
+    [, $model] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Kdy?', 'options' => ['Ano', 'Ano']]);
 
     expect(askedQuestions($a))->toBe([])
         ->and(json_encode($model->prompts()[1]->messages[2], JSON_UNESCAPED_UNICODE))->toContain('Otázku nešlo položit: Pole options se opakuje.');
@@ -136,7 +136,7 @@ it('otázka a možnosti na mezi schématu se položí: 500 znaků, 6 možností 
     $a = Companies::create('Hájek instalatérství');
     $options = array_map(fn (int $i) => str_repeat((string) $i, 80), range(1, 6));
 
-    askTurn($a, ['question' => str_repeat('ř', 500), 'options' => $options]);
+    askTurn($a, ['topic_kind' => 'other', 'question' => str_repeat('ř', 500), 'options' => $options]);
 
     expect(askedQuestions($a))->toHaveCount(1)
         ->and(askedQuestions($a)[0]['payload']['options'])->toBe($options);
@@ -152,9 +152,9 @@ it('příliš dlouhá otázka, moc možností nebo dlouhá možnost se nepolož�
         ->and($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT." {$path}: ");
 })->with([
-    'otázka nad 500 znaků' => [['question' => str_repeat('ř', 501)], '/question'],
-    'víc než 6 možností' => [['question' => 'Kdy?', 'options' => array_map('strval', range(1, 7))], '/options'],
-    'možnost nad 80 znaků' => [['question' => 'Kdy?', 'options' => ['Ano', str_repeat('x', 81)]], '/options/1'],
+    'otázka nad 500 znaků' => [['topic_kind' => 'other', 'question' => str_repeat('ř', 501)], '/question'],
+    'víc než 6 možností' => [['topic_kind' => 'other', 'question' => 'Kdy?', 'options' => array_map('strval', range(1, 7))], '/options'],
+    'možnost nad 80 znaků' => [['topic_kind' => 'other', 'question' => 'Kdy?', 'options' => ['Ano', str_repeat('x', 81)]], '/options/1'],
 ]);
 
 it('po ask_tradesman tah, který skončí textem, dostane vynucené volání a zákazník jeho odpověď, bez předání', function () {
@@ -163,7 +163,7 @@ it('po ask_tradesman tah, který skončí textem, dostane vynucené volání a z
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
 
-    [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?'], ReplyTurns::forced('Zeptám se řemeslníka a ozvu se vám.'));
+    [$room] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Můžu zákazníkovi nabídnout čtvrtek?'], ReplyTurns::forced('Zeptám se řemeslníka a ozvu se vám.'));
 
     expect(questionKinds($a))->toBe(['text'])
         ->and(Turns::handoffs($a))->toBe([])
@@ -175,7 +175,7 @@ it('po ask_tradesman tah, který skončí textem, dostane vynucené volání a z
 it('otázka z nástroje nahrazuje předání: když ani vynucené volání neodpoví, záloha předání otázku nepřidá, zákazník šablonu dostane', function () {
     $a = Companies::create('Hájek instalatérství');
 
-    [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?']);
+    [$room] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Můžu zákazníkovi nabídnout čtvrtek?']);
 
     expect(questionKinds($a))->toBe(['text'])
         ->and(Turns::handoffs($a))->toBe([])
@@ -196,7 +196,7 @@ it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), před
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
         ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, Turns::customerLimit())),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
@@ -211,7 +211,7 @@ it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), před
 
 it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže místnosti', function () {
     $a = Companies::create('Hájek instalatérství');
-    [$room] = askTurn($a, ['question' => 'Můžu nabídnout čtvrtek?']);
+    [$room] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?']);
     Rooms::sms($a, '+420777123456', 'A šlo by to i v pátek?');
     FakeModel::swap([Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
 
@@ -227,8 +227,8 @@ it('dvě různá ask_tradesman v jednom tahu zákazníka jsou dvě otázky, kaž
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek? A odvezete starý kotel?')->roomId;
     FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?', 'options' => ['Ano', 'Ne']], id: 'call_day'),
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeme starý kotel?', 'options' => ['Odvézt', 'Nechat']], id: 'call_boiler'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?', 'options' => ['Ano', 'Ne']], id: 'call_day'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeme starý kotel?', 'options' => ['Odvézt', 'Nechat']], id: 'call_boiler'),
         Reply::withText('Zeptám se řemeslníka na obojí a ozvu se.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -245,7 +245,7 @@ it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předá
     // #345 Q2: rozhoduje modul obsahu (výchozí `false`), ne jádro podle druhu.
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Řekněte mu, ať zvoní dvakrát.')->roomId;
-    $inputs = [NoteFromCustomerTool::NAME => ['text' => 'Zvonit dvakrát.', 'about_money' => false], AskTradesmanTool::NAME => ['question' => 'Můžu nabídnout čtvrtek?']];
+    $inputs = [NoteFromCustomerTool::NAME => ['text' => 'Zvonit dvakrát.', 'about_money' => false], AskTradesmanTool::NAME => ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?']];
     FakeModel::swap([
         ...array_map(fn (string $tool, int $i) => Reply::withToolCall($tool, $inputs[$tool], id: "call_{$i}"), $tools, array_keys($tools)),
         Reply::withText('Napíšu mu to.'),
@@ -263,7 +263,7 @@ it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předá
 it('obnovený tah otázku nezdvojí: pád po položení otázky a před výsledkem nástroje, nový běh, pořád jedna otázka', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
-    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);

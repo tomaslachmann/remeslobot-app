@@ -59,7 +59,7 @@ function handoffReplaceRefine(Company $company, string $room, string $replaces):
 {
     Rooms::sms($company, '+420777123456', 'Je to Junkers, asi 20 let.');
     $model = FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => HANDOFF_REPLACE_REFINED, 'replaces' => $replaces]),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => HANDOFF_REPLACE_REFINED, 'replaces' => $replaces]),
         Reply::withText('Doplnila jsem to.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -99,7 +99,7 @@ it('upřesnění nahradí předání textovou otázkou: řemeslník vidí jen no
         ->and($old->follow_up_at)->toBeNull()
         ->and($new->status)->toBe(ProposalStatus::Pending)
         ->and($new->supersedes_id)->toBe($handoff)
-        ->and($new->payload)->toBe(['kind' => 'text', 'text' => HANDOFF_REPLACE_REFINED])
+        ->and($new->payload)->toBe(['kind' => 'text', 'text' => HANDOFF_REPLACE_REFINED, 'topic_kind' => 'other'])
         ->and($new->follow_up_at?->equalTo($before->follow_up_at))->toBeTrue()
         ->and(Turns::handoffs($company))->toHaveCount(1)
         ->and(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain('Otázka čeká na řemeslníka');

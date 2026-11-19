@@ -96,7 +96,7 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
     Proposals::id(Proposals::raise($foreign, 'question', ['kind' => 'text', 'text' => 'Otázka z jiné firmy'], Proposals::room($foreign)));
 
     boilerTurn($company, 'Odvezete starý kotel?', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']]),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']]),
         Reply::withText('Zeptám se.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -104,7 +104,7 @@ it('předá modelu jen otázky místnosti, novou informací nahradí starou a na
     $this->travel(30)->minutes();
 
     $model = boilerTurn($company, 'Je to Junkers, asi 20 let.', [
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel Junkers, asi 20 let?', 'replaces' => $prior->id]),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš starý kotel Junkers, asi 20 let?', 'replaces' => $prior->id]),
         Reply::withText('Doplnila jsem to.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -198,7 +198,7 @@ it('otázku odjinud tah nenahradí: zůstane čekat a nová nevznikne', function
     $room = Proposals::room($company);
     $question = $seed($company, $room);
 
-    $outcome = askDirectly($company, $room, ['question' => 'Nová informace.', 'replaces' => $question]);
+    $outcome = askDirectly($company, $room, ['topic_kind' => 'other', 'question' => 'Nová informace.', 'replaces' => $question]);
 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toContain('Tuhle otázku nahradit nejde')
@@ -279,7 +279,7 @@ it('smíšená zpráva: po waiting_for model slyší, že další rozhodnutí m�
 
     $model = boilerTurn($company, 'Tak co? A kolik bude stát montáž?', [
         Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $waiting]),
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Kolik bude stát montáž?']),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Kolik bude stát montáž?']),
         Reply::withText('Zeptám se.'),
         ReplyTurns::forcedFails(),
     ]);
@@ -301,10 +301,10 @@ it('odkaz na čekající otázku musí být text a smí ho jen režim, který č
         ->and($outcome->text)->toContain($error)
         ->and(boilerProposals($company))->toBe([]);
 })->with([
-    'replaces číslo' => [['question' => 'Otázka?', 'replaces' => 123], AssistantMode::Customer, 'ID otázky jako text'],
-    'replaces seznam' => [['question' => 'Otázka?', 'replaces' => ['a']], AssistantMode::Customer, 'ID otázky jako text'],
+    'replaces číslo' => [['topic_kind' => 'other', 'question' => 'Otázka?', 'replaces' => 123], AssistantMode::Customer, 'ID otázky jako text'],
+    'replaces seznam' => [['topic_kind' => 'other', 'question' => 'Otázka?', 'replaces' => ['a']], AssistantMode::Customer, 'ID otázky jako text'],
     'waiting_for číslo' => [['waiting_for' => 123], AssistantMode::Customer, 'ID otázky jako text'],
-    'replaces v Hlídači' => [['question' => 'Otázka?', 'replaces' => '00000000-0000-4000-8000-000000000001'], AssistantMode::Watcher, 'jen v tahu zákazníka'],
+    'replaces v Hlídači' => [['topic_kind' => 'other', 'question' => 'Otázka?', 'replaces' => '00000000-0000-4000-8000-000000000001'], AssistantMode::Watcher, 'jen v tahu zákazníka'],
     'waiting_for v Hlídači' => [['waiting_for' => '00000000-0000-4000-8000-000000000001'], AssistantMode::Watcher, 'jen v tahu zákazníka'],
 ]);
 
@@ -332,7 +332,7 @@ it('nahrazení přes nástroj: otázka mezitím vyřízená je pro model chyba a
     $question = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
     expect(Proposals::answer($company, Proposals::tradesman($company), $question, ['text' => 'Odvezu.'])->ok())->toBeTrue();
 
-    $outcome = askDirectly($company, $room, ['question' => 'Odvezeš kotel Junkers?', 'replaces' => $question]);
+    $outcome = askDirectly($company, $room, ['topic_kind' => 'other', 'question' => 'Odvezeš kotel Junkers?', 'replaces' => $question]);
 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toContain('Otázka už je vyřízená')
@@ -350,7 +350,7 @@ it('nástupce po připomenutí předchůdce znovu nepřipomíná', function () {
     $reminded = Proposals::load($company, $question);
     expect($reminded->reminded_at)->not->toBeNull()->and($reminded->follow_up_at)->toBeNull();
 
-    $outcome = askDirectly($company, $room, ['question' => 'Odvezeš kotel Junkers?', 'replaces' => $question]);
+    $outcome = askDirectly($company, $room, ['topic_kind' => 'other', 'question' => 'Odvezeš kotel Junkers?', 'replaces' => $question]);
     $successor = Proposals::load($company, (string) $outcome->proposalId);
     expect($successor->supersedes_id)->toBe($question)
         ->and($successor->reminded_at?->equalTo($reminded->reminded_at))->toBeTrue()
@@ -367,7 +367,7 @@ it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastn
     $foreign = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva?'], Turns::finished($company, AssistantMode::Tradesman));
     $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], customerAsked($company, $room));
 
-    $refused = askDirectly($company, $room, ['question' => 'Nová informace.', 'replaces' => strtoupper($foreign)]);
+    $refused = askDirectly($company, $room, ['topic_kind' => 'other', 'question' => 'Nová informace.', 'replaces' => strtoupper($foreign)]);
     expect($refused->isError)->toBeTrue()
         ->and($refused->text)->toContain('Tuhle otázku nahradit nejde')
         ->and(Proposals::load($company, $foreign)->status)->toBe(ProposalStatus::Pending);
@@ -375,7 +375,7 @@ it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastn
     $waiting = askDirectly($company, $room, ['waiting_for' => strtoupper($own)]);
     expect($waiting->isError)->toBeFalse()->and($waiting->pendingQuestion)->toBe('text');
 
-    $replaced = askDirectly($company, $room, ['question' => 'Odvezeš kotel Junkers?', 'replaces' => strtoupper($own)]);
+    $replaced = askDirectly($company, $room, ['topic_kind' => 'other', 'question' => 'Odvezeš kotel Junkers?', 'replaces' => strtoupper($own)]);
     expect(Proposals::load($company, (string) $replaced->proposalId)->supersedes_id)->toBe($own);
 });
 
@@ -391,7 +391,7 @@ it('waiting_for spolu s další otázkou je chyba: model se to dozví a otázka 
         ->and(boilerProposals($company))->toHaveCount(1)
         ->and(Proposals::load($company, $waiting)->status)->toBe(ProposalStatus::Pending);
 })->with([
-    'otázka' => [['question' => 'Kolik bude stát montáž?']],
+    'otázka' => [['topic_kind' => 'other', 'question' => 'Kolik bude stát montáž?']],
     'možnosti' => [['options' => ['Ano', 'Ne']]],
     'nahrazení' => [['replaces' => '00000000-0000-4000-8000-000000000001']],
 ]);

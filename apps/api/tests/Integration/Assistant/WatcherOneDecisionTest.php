@@ -167,7 +167,7 @@ it('tah, který jednal a došel na strop volání: zapíše acted s návrhem bez
     [$a, $room] = decidingRoom();
     $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
     $model = FakeModel::swap([
-        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
         ...array_map($read, range(2, 5)),
     ]);
 
@@ -311,7 +311,7 @@ it('stay_silent(waiting_for_customer) ve skutečném tahu: rozhodnutí silent, �
 it('tah, který jednal (otázka řemeslníkovi) a nerozhodl: rozhodnutí acted s návrhem a důvodem other, bez vynucení', function () {
     [$a, $room] = decidingRoom();
     $model = FakeModel::swap([
-        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
         Reply::withText('Zeptala jsem se.'),
     ]);
 

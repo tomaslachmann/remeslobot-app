@@ -138,11 +138,20 @@ interface QuestionContent extends Named
 
     /**
      * Znění otázky jen pro navazující tah (#1073): obsah, jehož odpověď zprávou v rozhovoru není,
-     * ho říká tady, ne v {@see spokenQuestion()}. Výchozí je {@see spokenQuestion()}.
+     * ho říká tady, ne v {@see spokenQuestion()}. Výchozí je {@see plainQuestion()}.
      *
      * @param  array<string, mixed>  $payload  ověřený obsah
      */
     public function relayedQuestion(array $payload): ?string;
+
+    /**
+     * Znění otázky pro člověka a pro kontrolu odpovědi (#1235): řemeslník ho vidí v oznámení, kontrola z něj pozná,
+     * k jaké věci otázka je. Bez pokynů pro Báru a bez strojových zápisů (časy ISO 8601, názvy možností). Výchozí je
+     * {@see spokenQuestion()}; obsah, který nese pokyn jen v {@see relayedQuestion()}, ho přebije.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     */
+    public function plainQuestion(array $payload): ?string;
 
     /**
      * Co s otázkou, když se vrátí přiřazení místnosti, ze které vznikla (#692). Výchozí: zavře se.

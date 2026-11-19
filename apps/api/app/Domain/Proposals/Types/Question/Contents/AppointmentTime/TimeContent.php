@@ -14,6 +14,8 @@ use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\SpokenTime;
+use Carbon\CarbonImmutable;
 
 /**
  * Jiný čas podržení, který Bára vybrala z rozhovoru a z kalendáře poté, co řemeslník u podržení ťukl „Jiný čas“
@@ -116,34 +118,69 @@ final readonly class TimeContent extends QuestionContentModule
     }
 
     /**
-     * Pro navazující tah: na jaký čas se Bára ptala, v pásmu firmy, jak ho karta nese (aplikace větu skládá
-     * sama). Zprávou v rozhovoru řemeslníka odpověď není, ani když příkaz selže (review #1081, S2).
+     * Pro řemeslníka a kontrolu: na jaký čas se Bára ptala, česky v pásmu, které karta nese, bez pokynu pro Báru
+     * (#1235). Zprávou v rozhovoru řemeslníka odpověď není, ani když příkaz selže (review #1081, S2).
+     */
+    public function plainQuestion(array $payload): ?string
+    {
+        $sentence = self::sentence($payload, SpokenTime::written(...));
+
+        return $sentence === null ? null : "{$sentence} Potvrdíš ho, nebo napíšeš jiný?";
+    }
+
+    /**
+     * Pro navazující tah: věta s přesnými časy z karty (ISO 8601 s posunem, jak je Bára zná z nástrojů) a pokyn, jak
+     * Bára potvrzený čas zákazníkovi řekne. Potvrzený čas je termín čekající na zákazníka: řekne ho tvrzením
+     * `appointment`, ne jako volný (#1184).
      */
     public function relayedQuestion(array $payload): ?string
     {
-        $times = self::times($payload['parts'] ?? null);
-        $held = self::times($payload['held_parts'] ?? null);
-        if ($times === null || $held === null) {
+        $sentence = self::sentence($payload, fn (CarbonImmutable $start, CarbonImmutable $end) => "{$start->format(DATE_ATOM)} až {$end->format(DATE_ATOM)}");
+        if ($sentence === null) {
             return null;
         }
-
-        // Potvrzený čas je termín čekající na zákazníka: Bára ho řekne tvrzením `appointment`, ne jako volný (#1184).
+        $question = "{$sentence} Potvrdíš ho (confirm), nebo napíšeš jiný?";
         $id = $payload['appointment_id'] ?? null;
-        $hint = is_string($id) ? " Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): řekni ho zákazníkovi tvrzením appointment, ne jako volný." : '';
 
-        return "Místo podrženého času {$held}, který ti nevyhovoval, navrhuji zákazníkovi jiný čas: {$times}. Potvrdíš ho (confirm), nebo napíšeš jiný?{$hint}";
+        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): řekni ho zákazníkovi tvrzením appointment, ne jako volný.";
     }
 
-    /** Části času, jak je karta nese („začátek až konec“, víc částí spojí „a“); `null`, když nejsou platné. */
-    private static function times(mixed $parts): ?string
+    /**
+     * Věta o navrženém a podrženém čase; `null`, když části nejsou platné. Části zůstávají v pásmu, které karta nese
+     * (`TimeRange` je převádí na UTC).
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  callable(CarbonImmutable, CarbonImmutable): string  $say  jak se řekne jedna část
+     */
+    private static function sentence(array $payload, callable $say): ?string
     {
-        if (IsoTimeRange::listFromFields($parts) === null) {
+        $times = self::parts($payload['parts'] ?? null, $say);
+        $held = self::parts($payload['held_parts'] ?? null, $say);
+
+        return $times === null || $held === null ? null : "Místo podrženého času {$held}, který ti nevyhovoval, navrhuji zákazníkovi jiný čas: {$times}.";
+    }
+
+    /**
+     * Části času, víc částí spojí „a“; `null`, když nejsou platné.
+     *
+     * @param  callable(CarbonImmutable, CarbonImmutable): string  $say
+     */
+    private static function parts(mixed $parts, callable $say): ?string
+    {
+        if (IsoTimeRange::listFromFields($parts) === null || ! is_array($parts)) {
             return null;
         }
-        /** @var list<array{starts_at: string, ends_at: string}> $valid ověřené části */
-        $valid = $parts;
+        $said = [];
+        foreach ($parts as $part) {
+            $start = is_array($part) ? IsoTimeRange::instant($part['starts_at'] ?? null) : null;
+            $end = is_array($part) ? IsoTimeRange::instant($part['ends_at'] ?? null) : null;
+            if ($start === null || $end === null) {
+                return null;
+            }
+            $said[] = $say($start, $end);
+        }
 
-        return implode(' a ', array_map(fn (array $part) => "{$part['starts_at']} až {$part['ends_at']}", $valid));
+        return implode(' a ', $said);
     }
 
     /** Karta zmizí, tak podržení nesmí zůstat viset bez otázky (stejně jako {@see RequestContent}, #692). */

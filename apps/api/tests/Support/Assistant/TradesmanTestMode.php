@@ -99,9 +99,9 @@ final class TradesmanTestMode implements TurnMode
         return self::$limit;
     }
 
-    public function toolCallLimitIsHard(): bool
+    public function toolCallAdvice(): ?int
     {
-        return true;
+        return null;
     }
 
     public function atToolLimit(AssistantTurn $turn): TurnFinish

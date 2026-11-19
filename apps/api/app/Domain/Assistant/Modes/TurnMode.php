@@ -61,13 +61,11 @@ interface TurnMode extends Named
     public function toolCallLimit(): int;
 
     /**
-     * Je {@see toolCallLimit()} tvrdý strop (brána další volání odmítne a tah skončí podle
-     * {@see atToolLimit()}), nebo jen hranice, od které výsledky nástrojů tlačí model, aby konverzaci dokončil
-     * odpovědí? Měkká hranice nic nezakazuje a nic nezamlčuje: nástroje dál vracejí data, tah končí odpovědí,
-     * stropy útraty (`SpendingCap`) zůstávají. Rozhodnutí zakladatele k #1189: „nemůžeme
-     * odepřít informace“.
+     * Od kolika volání nástrojů výsledky tlačí model, aby konverzaci dokončil odpovědí, nebo `null` = netlačí.
+     * Je to rada pod tvrdým stropem {@see toolCallLimit()}: nic nezakazuje a nic nezamlčuje, nástroje dál
+     * vracejí data. Rozhodnutí zakladatele k #1189: „nemůžeme odepřít informace“, tvrdá je až vysoká pojistka.
      */
-    public function toolCallLimitIsHard(): bool;
+    public function toolCallAdvice(): ?int;
 
     /**
      * Jak tah skončí, když dojde na strop volání ({@see toolCallLimit()}): zálohou stropu

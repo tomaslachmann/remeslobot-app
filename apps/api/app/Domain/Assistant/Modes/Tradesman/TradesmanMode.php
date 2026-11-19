@@ -11,6 +11,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\NoModeContext;
+use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -53,6 +54,7 @@ use Closure;
 final readonly class TradesmanMode implements TurnMode
 {
     use NoModeContext;
+    use NoToolCallAdvice;
 
     public function __construct(
         private ConversationDelivery $delivery,
@@ -92,11 +94,6 @@ final readonly class TradesmanMode implements TurnMode
     public function toolCallLimit(): int
     {
         return 8;
-    }
-
-    public function toolCallLimitIsHard(): bool
-    {
-        return true;
     }
 
     /** Po stropu záloha: řemeslník dostane, co tah nestihl. */

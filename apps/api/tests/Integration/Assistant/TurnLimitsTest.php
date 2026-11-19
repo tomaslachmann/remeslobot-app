@@ -80,7 +80,7 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
     Turns::run($a, $room);
 
     expect(LookupTool::$runs)->toHaveCount(1)
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(3,
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(18,
             new ToolResult('call_1', 'Stav: vše v pořádku.'),
             new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true),
         ))

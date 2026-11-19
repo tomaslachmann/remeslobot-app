@@ -27,8 +27,6 @@ use Illuminate\Support\Facades\Event;
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}).
  *
- * Měkká hranice režimu ({@see TurnMode::toolCallLimitIsHard()}) nic neodmítá a tah nekončí, jen tlačí model k odpovědi (#1189).
- *
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
  * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede. Nástroj na
@@ -61,7 +59,7 @@ final readonly class ToolCalls
      */
     public function run(AssistantTurn $turn, TurnMode $mode, int $replySeq, array $calls, TurnSteps $steps): array
     {
-        $budget = $mode->toolCallLimitIsHard() ? $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool(), $this->decisions) : PHP_INT_MAX;
+        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool(), $this->decisions);
         $results = [];
         $endsTurn = false;
         $recalled = $steps->recalled();
@@ -89,10 +87,6 @@ final readonly class ToolCalls
      */
     public function exhausted(TurnMode $mode, int $calls): bool
     {
-        if (! $mode->toolCallLimitIsHard()) {
-            return false;
-        }
-
         return $mode->answerTool() === null ? $calls >= $mode->toolCallLimit() : $calls > $mode->toolCallLimit();
     }
 

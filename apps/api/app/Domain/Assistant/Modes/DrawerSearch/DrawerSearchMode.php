@@ -18,6 +18,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\NoModeContext;
+use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -49,8 +50,7 @@ use Throwable;
  * odpověď je věta se záznamy z `answer_search` ({@see handOver()}), nebo závěrečný text bez
  * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}).
  *
- * Bára hledá za toho, kdo se ptá: subjekt tahu je on a otázka je vstup tahu, jako v rozhovoru.
- * Jeho hledání vidí jen on, proto se k němu zapisuje v jeho `UserContext`.
+ * Bára hledá za toho, kdo se ptá: subjekt tahu je on, otázka je vstup tahu a zapisuje se v jeho `UserContext`.
  *
  * Když tah sečetl peníze nebo mu věta neprošla, jde k hledání jen věta přes `answer_search`: stav ani
  * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see unchecked()}, #930).
@@ -61,7 +61,7 @@ use Throwable;
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
-    use NoModeContext;
+    use NoModeContext, NoToolCallAdvice;
 
     public function __construct(private TurnJournal $journal) {}
 
@@ -96,11 +96,6 @@ final readonly class DrawerSearchMode implements TurnMode
     public function toolCallLimit(): int
     {
         return 12;
-    }
-
-    public function toolCallLimitIsHard(): bool
-    {
-        return true;
     }
 
     /** Po stropu záloha: hledání skončí bez vynucené odpovědi. */

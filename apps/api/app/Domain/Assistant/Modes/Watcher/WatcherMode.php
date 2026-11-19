@@ -13,6 +13,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ModeContext;
+use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
@@ -54,6 +55,8 @@ use Closure;
  */
 final readonly class WatcherMode implements ThinkingMode
 {
+    use NoToolCallAdvice;
+
     public function __construct(private TurnJournal $journal) {}
 
     public function name(): string
@@ -90,11 +93,6 @@ final readonly class WatcherMode implements ThinkingMode
     public function toolCallLimit(): int
     {
         return 4;
-    }
-
-    public function toolCallLimitIsHard(): bool
-    {
-        return true;
     }
 
     /**

@@ -94,22 +94,28 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
     ]);
 });
 
-it('po pátém volání se tah zákazníka nekončí: šestý nástroj se provede a tah doběhne odpovědí', function () {
+it('po pojistce 20 volání smí model už jen odpovědět: jiný nástroj brána odmítne, tah končí předáním a šablonou a model se už nevolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 6)),
-        ReplyTurns::call('Ve čtvrtek je volno.'), ReplyTurns::checkPasses(),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 21)),
+        Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($a, $room);
     [$turn] = Turns::all($a);
 
-    expect($model->remaining())->toBe(0)
-        ->and(LookupTool::$runs)->toHaveCount(6)
-        ->and(Turns::handoffs($a))->toBe([])
-        ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => DISCLOSURE.' Ve čtvrtek je volno.']])
-        ->and($turn->state)->toBe('done');
+    expect($model->prompts())->toHaveCount(21)
+        ->and($model->remaining())->toBe(1)
+        ->and(LookupTool::$runs)->toHaveCount(20)
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)])
+        ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => DISCLOSURE.' '.HANDOFF]])
+        ->and($turn->state)->toBe('done')
+        ->and(Turns::steps($a))->toBe([
+            ...array_merge(...array_fill(0, 20, ['model_reply', 'gate_decision:execute', 'tool_result'])),
+            'model_reply', 'gate_decision:reject', 'tool_result',
+            'proposal',
+        ]);
 });
 
 it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí ze záznamu volání, zápis se neprovede dvakrát a brána nerozhoduje znovu', function () {

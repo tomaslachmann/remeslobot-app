@@ -50,7 +50,7 @@ final readonly class TurnContext
 
     private const string REMAINING = 'V tomto tahu ti zbývá volání nástrojů: %d.';
 
-    private const string SOFT_TOOL_CALLS = 'Obvykle ti na tah stačí %d volání nástrojů. Nic se ti nezakazuje a žádná informace se nezamlčí, ale po nich výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí.';
+    private const string SOFT_TOOL_CALLS = 'Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.';
 
     private const string SOFT_REMAINING = 'V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d. Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.';
 
@@ -116,9 +116,10 @@ final readonly class TurnContext
     public function toolResults(TurnMode $mode, int $calls, ToolResult ...$results): Message
     {
         $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
-        $remaining = $mode->toolCallLimitIsHard() || $calls < $mode->toolCallLimit()
-            ? sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $calls))
-            : sprintf(self::SOFT_REMAINING, $calls, $mode->toolCallLimit());
+        $advice = $mode->toolCallAdvice();
+        $remaining = $advice !== null && $calls >= $advice
+            ? sprintf(self::SOFT_REMAINING, $calls, $advice)
+            : sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $calls));
 
         return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\n{$remaining}", $last->isError)]);
     }
@@ -136,7 +137,10 @@ final readonly class TurnContext
     {
         $answerTool = $mode->answerTool();
 
-        $calls = sprintf($mode->toolCallLimitIsHard() ? self::TOOL_CALLS : self::SOFT_TOOL_CALLS, $mode->toolCallLimit());
+        $advice = $mode->toolCallAdvice();
+        $calls = $advice === null
+            ? sprintf(self::TOOL_CALLS, $mode->toolCallLimit())
+            : sprintf(self::SOFT_TOOL_CALLS, $advice, $mode->toolCallLimit());
 
         return rtrim($mode->instructions())."\n".$calls.($answerTool === null ? '' : sprintf(self::ANSWER_TOOL, $answerTool));
     }

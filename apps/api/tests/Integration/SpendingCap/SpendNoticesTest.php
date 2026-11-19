@@ -44,7 +44,7 @@ uses(CleanDatabase::class);
 
 /**
  * Věty oznámení schválené zakladatelem 17. 11. 2026 („Schvaluji“, #1120): bez částek, jen procenta
- * měsíčního objemu = tvrdého stropu („spíše procenta“).
+ * měsíčního objemu = tvrdého stropu („spíše procenta“). Věta o myšlení při 80 % je z 18. 11. 2026 (#1138).
  */
 const SPEND_NOTICES = [
     'soft_cap' => [
@@ -52,8 +52,8 @@ const SPEND_NOTICES = [
         'formal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 33 %, tak šetřím: diktát zpracuju až po domluvení a práci na pozadí omezím, zákazníkům ale odpovídám dál jako obvykle.',
     ],
     'near_hard_cap' => [
-        'informal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat ti je.',
-        'formal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat vám je.',
+        'informal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat ti je. Abych ušetřila, dívám se teď na novinky jednou za půl hodiny.',
+        'formal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 80 %, a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat vám je. Abych ušetřila, dívám se teď na novinky jednou za půl hodiny.',
     ],
     'hard_cap' => [
         'informal' => 'Z mého měsíčního objemu je tenhle měsíc pryč už 100 %, takže do konce měsíce zákazníkům jen potvrdím příjem zpráv a předám ti je; začátkem dalšího měsíce zase pojedu naplno.',
@@ -177,7 +177,10 @@ it('věty oznámení podle oslovení řemeslníka', function (TradesmanAddress $
 
     spendNoticeSteps($this->company);
 
-    expect(spendNoticeTexts($this->company, $this->owner->id))->toBe(array_column(SPEND_NOTICES, $address->value));
+    // Věta o myšlení je v rodě parťáka: „ušetřila“ / „ušetřil“.
+    $expected = array_map(fn (string $text) => $gender === AssistantGender::Male ? str_replace('ušetřila', 'ušetřil', $text) : $text, array_column(SPEND_NOTICES, $address->value));
+
+    expect(spendNoticeTexts($this->company, $this->owner->id))->toBe($expected);
 })->with([
     'tykání' => [TradesmanAddress::Informal, AssistantGender::Female],
     'vykání' => [TradesmanAddress::Formal, AssistantGender::Female],

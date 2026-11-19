@@ -11,7 +11,8 @@ use App\Support\Time\LocalDate;
 /**
  * 80 % tvrdého stropu útraty (návrh §1.6: „firmě v rozhovoru jednou větou při 80 %“): systém nic
  * nepřepíná, firmě jen oznámí, co ji čeká na tvrdém stropu ({@see HardCapThreshold}): tah zákazníka jen
- * s potvrzením příjmu a předáním řemeslníkovi ({@see ReducedModeSkip}, #1121).
+ * s potvrzením příjmu a předáním řemeslníkovi ({@see ReducedModeSkip}, #1121). Větu o myšlení („dívám se
+ * teď na novinky jednou za půl hodiny“) schválil zakladatel 18. 11. 2026 (#1138); je v rodě parťáka.
  */
 final readonly class NearHardCapThreshold implements SpendThreshold
 {
@@ -37,6 +38,8 @@ final readonly class NearHardCapThreshold implements SpendThreshold
     {
         $you = $persona->tradesmanAddress->pick('ti', 'vám');
 
-        return $this->hard->monthlyShare($this->hellers()).", a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat {$you} je.";
+        $saved = $persona->gender->pick('ušetřila', 'ušetřil');
+
+        return $this->hard->monthlyShare($this->hellers()).", a až dojde celý, budu do konce měsíce zákazníkům jen potvrzovat příjem zpráv a předávat {$you} je. Abych {$saved}, dívám se teď na novinky jednou za půl hodiny.";
     }
 }

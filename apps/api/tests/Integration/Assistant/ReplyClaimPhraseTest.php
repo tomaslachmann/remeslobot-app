@@ -72,8 +72,9 @@ it('popis nástroje říká, co {claim:n} doplní, a příklady jsou přesně to
     $definition = app(ReplyCustomerTool::class)->definition();
     $times = [Appointments::at('2026-11-18 09:00'), Appointments::at('2026-11-18 11:00')];
 
+    expect($price)->not->toBeNull();
     expect($definition->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje', '„orientačně“', 'se dnem, datem a předložkou')
-        ->and(replyPhraseKindSchema($definition, PriceClaim::NAME)['properties']['price_item_id']['description'])->toContain((string) $price?->rate(), (string) $price?->estimate('12'), 'bez DPH')
+        ->and(replyPhraseKindSchema($definition, PriceClaim::NAME)['properties']['price_item_id']['description'])->toContain((string) $price->rate(), (string) $price->estimate('12'), 'bez DPH')
         ->and(replyPhraseKindSchema($definition, FreeWindowClaim::NAME)['properties']['starts_at']['description'])->toContain(
             SpokenTime::onSameDay($times, $timezone),
             SpokenTime::between(Appointments::slot('2026-11-18 08:00', 8 * 60), $timezone),
@@ -91,7 +92,11 @@ it('cena za místem je celá i s „orientačně“ a kontrola dostane meze rozp
 
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Pokládka vyjde {$phrase}."])
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'price', 'phrase' => $phrase, 'estimate' => ['from' => $from, 'to' => $to]])
-        ->and(replyPhraseToolInTurn($model)->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje');
+        ->and(replyPhraseToolInTurn($model)->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje')
+        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
+            'Meze orientačního rozpětí ceny nese tvrzení v estimate (from, to), jen abys rozuměl phrase: obě meze jsou zaokrouhlené dolů',
+            'částka meze řečená jako pevná cena nebo strop (třeba „nejvýš 9 000 Kč“ nebo „za 9 000 Kč“) je nález.',
+        );
 })->with([
     '20 m²: horní mez nad sazbou krát množství' => [20, 'orientačně 7–9 tisíc', '7 000 Kč', '9 000 Kč'],
     '4 m²: rozpětí v korunách' => [4, 'orientačně 1 400–1 800 Kč', '1 400 Kč', '1 800 Kč'],

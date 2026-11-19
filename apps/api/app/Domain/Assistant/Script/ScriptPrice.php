@@ -53,8 +53,8 @@ final readonly class ScriptPrice
     }
 
     /**
-     * Meze téhož rozpětí jako {@see estimate()} jako částky („7 000 Kč“, „9 000 Kč“): opora tvrzení `price`
-     * je nese, aby kontrola tvrzení horní mez nepřepočítávala ze sazby a množství (#1180).
+     * Meze téhož rozpětí jako {@see estimate()} jako částky („7 000 Kč“, „9 000 Kč“, u cen bez daně i s „bez DPH“
+     * jako sazba): opora tvrzení `price` je nese, aby kontrola tvrzení meze nepřepočítávala ze sazby a množství (#1180).
      *
      * @return array{from: string, to: string}|null
      */
@@ -62,7 +62,7 @@ final readonly class ScriptPrice
     {
         $bounds = $this->bounds($quantity);
 
-        return $bounds === null ? null : ['from' => SpokenAmount::of($bounds[0]), 'to' => SpokenAmount::of($bounds[1])];
+        return $bounds === null ? null : ['from' => SpokenAmount::of($bounds[0]).$this->taxNote(), 'to' => SpokenAmount::of($bounds[1]).$this->taxNote()];
     }
 
     /**

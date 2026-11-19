@@ -36,6 +36,8 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
 
     private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment.';
 
+    private const string AWAITING_CUSTOMER = 'Tenhle čas je termín tohoto zákazníka (appointment_id %s), který čeká na jeho odpověď (třeba nově navržený čas), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment.';
+
     public function __construct(private CustomerJobs $jobs) {}
 
     public function name(): string
@@ -70,6 +72,7 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
         return match ($appointment?->state) {
             AppointmentState::AwaitingTradesman => self::AWAITING_TRADESMAN,
             AppointmentState::Agreed => sprintf(self::AGREED, $appointment->id),
+            AppointmentState::AwaitingCustomer => sprintf(self::AWAITING_CUSTOMER, $appointment->id),
             default => null,
         };
     }

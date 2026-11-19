@@ -66,6 +66,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public AuthorKind $author = AuthorKind::Assistant,
         /** Počká na okno zpráv a zeď i bez původu, který tiché hodiny drží: řemeslník zvolil „Ráno v …“ (#465). */
         public bool $waitsForWindow = false,
+        /** Člen firmy, který zprávu napsal sám; výloha ho podepíše (#1211). */
+        public ?string $authorUserId = null,
     ) {}
 
     public function customerId(): ?string
@@ -128,6 +130,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'template' => $this->template,
             'proposal_id' => $this->proposalId,
             'approved_by' => $this->approvedBy,
+            'author_user_id' => $this->authorUserId,
         ]);
         $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
 

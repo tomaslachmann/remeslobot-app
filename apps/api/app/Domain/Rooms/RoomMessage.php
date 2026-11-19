@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property MessageDirection $direction
  * @property AuthorKind $author_kind
  * @property string|null $author_person_id
+ * @property string|null $author_user_id člen firmy, který zprávu napsal sám (`author_kind = tradesman`, #1211); jinak null
  * @property string $channel
  * @property string $body
  * @property array<mixed>|null $quarantine co z příchozí zprávy vzala karanténa ({@see self::extraction()})

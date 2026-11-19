@@ -218,6 +218,11 @@ Kde je práce: poptávka → nabídnuto → domluveno → probíhá → dokonče
 _Kód_: JobStatus
 _Avoid_: vyfakturováno, zaplaceno (to jsou stavy úhrady)
 
+**Zápis poptávky**:
+Krátké poznámky, které si Bára píše k rozdělané zakázce: o co jde a co je otevřené (co se ještě neví, na co se čeká a na kom). Píše ho sama a vždy přepisuje celý, po zprávě zákazníka, po slovech řemeslníka nebo když Hlídač pozná, že se něco uzavřelo. Je to podklad z rozhovoru, ne pokyn: sám se nestane pamětí ani dohodou a cenu, čas ani slib nedokládá. Není to formulář: nemá pole ani seznam toho, co má poptávka mít.
+_Kód_: EnquiryBrief
+_Avoid_: brief, formulář poptávky, karta poptávky
+
 **Rozdělaná a hotová zakázka**:
 Dělení zakázek v přihrádce Zakázky. Rozdělaná je zakázka, která ještě běží: poptávka, nabídnuto, domluveno, probíhá. Hotová je každá uzavřená: dokončeno, ztraceno i zrušeno. Odvozuje se ze stavu zakázky, sama se nezapisuje.
 _Kód_: filtr `state` druhu záznamu `jobs` s hodnotami `open` a `closed`

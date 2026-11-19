@@ -40,4 +40,9 @@ final readonly class TradesmanOrigin implements MessageOrigin
     {
         return true;
     }
+
+    public function writtenByTradesman(): bool
+    {
+        return true;
+    }
 }

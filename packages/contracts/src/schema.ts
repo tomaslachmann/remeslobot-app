@@ -165,6 +165,12 @@ export interface paths {
          * @description ID záznamu vygeneruje aplikace (UUIDv7) a je zároveň klíčem idempotence: opakovaný
          *     požadavek po výpadku vrátí tentýž záznam a druhý nezaloží. Stejné ID s jiným textem je
          *     odmítnutí `entry_id_taken`. Odpověď parťáka (tah v režimu `tradesman`) tu ještě nevzniká.
+         *
+         *     Z místnosti zákazníka (diktát „Diktuju“, #1212) pošle aplikace i `room_id`. Parťák ji dostane
+         *     u zprávy a zprávu zákazníkovi té místnosti připraví i tehdy, když zákazník nemá jméno; stejně jako
+         *     jinde jde zpráva zákazníkovi až po schválení karty a po kontrole proti diktátu. Místnost,
+         *     která v dané firmě není, je 404 a nic se nezapíše. Stejné ID záznamu s jinou místností je
+         *     odmítnutí `entry_id_taken`.
          */
         put: operations["companies.conversation.messages.put"];
         post?: never;
@@ -1740,10 +1746,13 @@ export interface components {
         MemoryOrigin: "said" | "observed" | "onboarding" | "from_customer";
         /**
          * MessageRequest
-         * @description Zpráva řemeslníka parťákovi: text, jak ho napsal nebo nadiktoval.
+         * @description Zpráva řemeslníka parťákovi: text, jak ho napsal nebo nadiktoval. Z místnosti zákazníka
+         *     (diktát „Diktuju“, #1212) nese i `room_id`: místnost, o jejíhož zákazníka jde, i když nemá jméno.
          */
         MessageRequest: {
             text: string;
+            /** Format: uuid */
+            room_id?: string | null;
         };
         /**
          * NameFormsRequest
@@ -4317,6 +4326,11 @@ export interface operations {
                             id: string;
                             text: string;
                             cursor: string;
+                            author: {
+                                /** @enum {string} */
+                                kind: "assistant" | "tradesman";
+                                name: string;
+                            };
                         }[];
                     };
                 };

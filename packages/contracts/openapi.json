@@ -491,7 +491,7 @@
         "/companies/{company}/conversation/messages/{entry}": {
             "put": {
                 "operationId": "companies.conversation.messages.put",
-                "description": "ID z\u00e1znamu vygeneruje aplikace (UUIDv7) a je z\u00e1rove\u0148 kl\u00ed\u010dem idempotence: opakovan\u00fd\npo\u017eadavek po v\u00fdpadku vr\u00e1t\u00ed tent\u00fd\u017e z\u00e1znam a druh\u00fd nezalo\u017e\u00ed. Stejn\u00e9 ID s jin\u00fdm textem je\nodm\u00edtnut\u00ed `entry_id_taken`. Odpov\u011b\u010f par\u0165\u00e1ka (tah v re\u017eimu `tradesman`) tu je\u0161t\u011b nevznik\u00e1.",
+                "description": "ID z\u00e1znamu vygeneruje aplikace (UUIDv7) a je z\u00e1rove\u0148 kl\u00ed\u010dem idempotence: opakovan\u00fd\npo\u017eadavek po v\u00fdpadku vr\u00e1t\u00ed tent\u00fd\u017e z\u00e1znam a druh\u00fd nezalo\u017e\u00ed. Stejn\u00e9 ID s jin\u00fdm textem je\nodm\u00edtnut\u00ed `entry_id_taken`. Odpov\u011b\u010f par\u0165\u00e1ka (tah v re\u017eimu `tradesman`) tu je\u0161t\u011b nevznik\u00e1.\n\nZ m\u00edstnosti z\u00e1kazn\u00edka (dikt\u00e1t \u201eDiktuju\u201c, #1212) po\u0161le aplikace i `room_id`. Par\u0165\u00e1k ji dostane\nu zpr\u00e1vy a zpr\u00e1vu z\u00e1kazn\u00edkovi t\u00e9 m\u00edstnosti p\u0159iprav\u00ed i tehdy, kdy\u017e z\u00e1kazn\u00edk nem\u00e1 jm\u00e9no; stejn\u011b jako\njinde jde zpr\u00e1va z\u00e1kazn\u00edkovi a\u017e po schv\u00e1len\u00ed karty a po kontrole proti dikt\u00e1tu. M\u00edstnost,\nkter\u00e1 v dan\u00e9 firm\u011b nen\u00ed, je 404 a nic se nezap\u00ed\u0161e. Stejn\u00e9 ID z\u00e1znamu s jinou m\u00edstnost\u00ed je\nodm\u00edtnut\u00ed `entry_id_taken`.",
                 "summary": "Zpr\u00e1va \u0159emesln\u00edka par\u0165\u00e1kovi do jeho rozhovoru",
                 "tags": [
                     "Conversation"
@@ -3585,12 +3585,32 @@
                                                     },
                                                     "cursor": {
                                                         "type": "string"
+                                                    },
+                                                    "author": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "kind": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "assistant",
+                                                                    "tradesman"
+                                                                ]
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "kind",
+                                                            "name"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
                                                     "id",
                                                     "text",
-                                                    "cursor"
+                                                    "cursor",
+                                                    "author"
                                                 ]
                                             }
                                         }
@@ -6127,11 +6147,18 @@
             },
             "MessageRequest": {
                 "type": "object",
-                "description": "Zpr\u00e1va \u0159emesln\u00edka par\u0165\u00e1kovi: text, jak ho napsal nebo nadiktoval.",
+                "description": "Zpr\u00e1va \u0159emesln\u00edka par\u0165\u00e1kovi: text, jak ho napsal nebo nadiktoval. Z m\u00edstnosti z\u00e1kazn\u00edka\n(dikt\u00e1t \u201eDiktuju\u201c, #1212) nese i `room_id`: m\u00edstnost, o jej\u00edho\u017e z\u00e1kazn\u00edka jde, i kdy\u017e nem\u00e1 jm\u00e9no.",
                 "properties": {
                     "text": {
                         "type": "string",
                         "maxLength": 10000
+                    },
+                    "room_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
                     }
                 },
                 "required": [

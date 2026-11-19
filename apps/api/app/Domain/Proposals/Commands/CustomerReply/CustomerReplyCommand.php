@@ -23,6 +23,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\RoomCustomer;
 use LogicException;
 
@@ -63,7 +64,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     /** Kód odmítnutí odpovědi, jejíž tvrzení mezi kartou a schválením přestala platit (#630). */
     public const string CLAIMS_CHANGED = 'claims_changed';
 
-    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels) {}
+    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels, private MessageOrigins $messageOrigins) {}
 
     public function name(): string
     {
@@ -130,11 +131,12 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
+        $origin = $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']);
         $sent = $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy),
-            $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']),
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $this->messageOrigins->of($origin)->writtenByTradesman()),
+            $origin,
             $command->idempotencyKey,
             $input['reply_to_input_id'],
             $input['channel'] ?? null,

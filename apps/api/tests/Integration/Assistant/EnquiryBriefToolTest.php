@@ -150,7 +150,7 @@ it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už n
         ->and(briefAbout($scene))->toBe('Vinyl, 20 m².');
 });
 
-it('zápis má jen tah zákazníka: řemeslník a Hlídač poznámky zatím nemají', function () {
+it('zápis má tah zákazníka a telefon: řemeslník a Hlídač poznámky zatím nemají', function () {
     $notes = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
         array_filter(app(TurnTools::class)->forMode($mode), fn (TurnTool $tool) => $tool instanceof NotesTool),
@@ -159,5 +159,5 @@ it('zápis má jen tah zákazníka: řemeslník a Hlídač poznámky zatím nema
     expect($notes(AssistantMode::Customer))->toBe([UpdateEnquiryBriefTool::NAME])
         ->and($notes(AssistantMode::Tradesman))->toBe([])
         ->and($notes(AssistantMode::Watcher))->toBe([])
-        ->and($notes(AssistantMode::Phone))->toBe([]);
+        ->and($notes(AssistantMode::Phone))->toBe([UpdateEnquiryBriefTool::NAME]);
 });

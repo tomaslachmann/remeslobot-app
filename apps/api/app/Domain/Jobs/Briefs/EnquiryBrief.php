@@ -37,6 +37,22 @@ final class EnquiryBrief extends Model
         return self::query()->where('job_id', strtolower($jobId))->first();
     }
 
+    /**
+     * Zápisy zakázek `$jobIds` podle `job_id`; zakázka bez zápisu v nich chybí.
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, self>
+     */
+    public static function ofJobs(array $jobIds): array
+    {
+        $briefs = [];
+        foreach ($jobIds === [] ? [] : self::query()->whereIn('job_id', array_map(strtolower(...), $jobIds))->get() as $brief) {
+            $briefs[$brief->job_id] = $brief;
+        }
+
+        return $briefs;
+    }
+
     protected function casts(): array
     {
         return ['version' => 'integer'];

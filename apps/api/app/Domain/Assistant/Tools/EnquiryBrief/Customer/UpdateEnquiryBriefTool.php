@@ -7,6 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -24,15 +25,16 @@ use App\Support\Tenancy\CompanyContext;
  * zákazník místnosti, nikdy argument modelu. Píše se až po ostatních nástrojích tahu ({@see NotesTool}).
  * Výsledek text zápisu neopakuje: zápis není opora pro tvrzení a do výsledků nástrojů se nevrací.
  *
- * Popis slibuje čtenáře, který zatím není:
- * TODO(#1197): další tah zápis přečte až s částí 2 (otevřené zakázky v kontextu tahu).
- * TODO(#1198): řemeslník ho uvidí až na kartě poptávky.
+ * Další tah zákazníka zápis čte v kontextu u rozdělaných zakázek ({@see OpenJobBriefs}). Režim telefon
+ * má nástroj stejně jako zákazník (#1197 část 2).
+ *
+ * TODO(#1198): řemeslník zápis uvidí až na kartě poptávky, jak popis slibuje.
  */
 final readonly class UpdateEnquiryBriefTool implements NotesTool
 {
     public const string NAME = 'update_enquiry_brief';
 
-    public const string NOT_OPEN = CustomerJobs::NOT_OPEN.' Zápis se neuložil; pošli job_id z list_open_jobs nebo z create_enquiry.';
+    public const string NOT_OPEN = CustomerJobs::NOT_OPEN.' Zápis se neuložil; pošli job_id z open_jobs v kontextu, z list_open_jobs nebo z create_enquiry.';
 
     public const string WRITTEN = 'Zápis poptávky (job_id %s) je přepsaný. Je to podklad pro řemeslníka a další tahy, ne opora pro cenu, čas ani slib.';
 
@@ -53,7 +55,7 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'job_id' => ['type' => 'string', 'description' => 'Otevřená zakázka zákazníka (z list_open_jobs nebo z create_enquiry).'],
+                'job_id' => ['type' => 'string', 'description' => 'Otevřená zakázka zákazníka (z open_jobs v kontextu, z list_open_jobs nebo z create_enquiry).'],
                 'about' => $text('O co jde: co zákazník chce a co se o tom ví, jeho slovy a stručně.'),
                 'open' => $text('Co je otevřené: co ještě nevíš, co zákazník nechtěl nebo nevěděl říct, na co se čeká a na kom. Prázdné, když nic.'),
             ],
@@ -78,7 +80,7 @@ final readonly class UpdateEnquiryBriefTool implements NotesTool
 
     public function modes(): array
     {
-        return [AssistantMode::Customer];
+        return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

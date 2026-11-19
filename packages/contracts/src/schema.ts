@@ -1951,6 +1951,12 @@ export interface components {
                     /** Format: date-time */
                     ends_at: string;
                 }[];
+                held_parts: {
+                    /** Format: date-time */
+                    starts_at: string;
+                    /** Format: date-time */
+                    ends_at: string;
+                }[];
             } | {
                 /** @enum {string} */
                 kind: "appointment_collision" | "appointment_offer_collision";

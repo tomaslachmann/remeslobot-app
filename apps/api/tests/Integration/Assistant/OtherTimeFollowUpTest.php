@@ -159,7 +159,7 @@ it('1: „Jiný čas“ spustí navazující tah; Bára dostane, na co řemesln�
         ->and($input)->toMatchArray(['body' => 'propose', 'from' => 'tradesman_answer'])
         ->and($input['in_reply_to']['question'])->toContain('(propose)')
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::ASKED)
-        ->and($card->payload)->toEqual(['kind' => 'appointment_time', 'appointment_id' => $appointment, 'version' => $this->scene->load($appointment)->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]])
+        ->and($card->payload)->toEqual(['kind' => 'appointment_time', 'appointment_id' => $appointment, 'version' => $this->scene->load($appointment)->version, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]])
         ->and($card->turn_id)->toBe(FollowUpTurns::turns($this->company)[0]->id)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
@@ -188,6 +188,9 @@ it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu
         ->and($input['in_reply_to']['question'])->toContain('2026-11-12T09:00:00+01:00')
         ->and($input['in_reply_to']['question'])->toContain("appointment_id {$appointment}")
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('2026-11-12T09:00:00+01:00')
+        // Původní podržený čas termín po přesunu už nemá; otázka karty ho nese, aby věta o něm oporu měla (#1184).
+        ->and($input['in_reply_to']['question'])->toContain('Místo podrženého času 2026-11-11T09:00:00+01:00 až 2026-11-11T10:00:00+01:00, který ti nevyhovoval')
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('2026-11-11T09:00:00+01:00')
         ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFER]);
 });
 
@@ -325,18 +328,31 @@ it('7: jiná firma na kartu s časem neodpoví a termín se nehne', function () 
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
-it('8: obsah karty s časem: části musí být čas v ISO 8601 s posunem a nic navíc', function (array $parts) {
+const OTHER_TIME_HELD_PARTS = [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']];
+const OTHER_TIME_NEW_PARTS = [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']];
+
+it('8: obsah karty s časem: nové i podržené části musí být čas v ISO 8601 s posunem a nic navíc (#1184)', function (array $parts, array $held) {
     $room = FollowUpTurns::room($this->company);
 
-    $result = Proposals::send($this->company, Proposals::make('question', ['kind' => 'appointment_time', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1, 'parts' => $parts], $room));
+    $result = Proposals::send($this->company, Proposals::make('question', ['kind' => 'appointment_time', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1, 'parts' => $parts, 'held_parts' => $held], $room));
 
     expect($result->ok())->toBeFalse()
         ->and($result->rejectionCode(''))->toBe('invalid_payload');
 })->with([
-    'bez částí' => [[]],
-    'konec před začátkem' => [[['starts_at' => '2026-11-12T10:00:00+01:00', 'ends_at' => '2026-11-12T09:00:00+01:00']]],
-    'pole navíc' => [[['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00', 'note' => 'x']]],
+    'bez částí' => [[], OTHER_TIME_HELD_PARTS],
+    'konec před začátkem' => [[['starts_at' => '2026-11-12T10:00:00+01:00', 'ends_at' => '2026-11-12T09:00:00+01:00']], OTHER_TIME_HELD_PARTS],
+    'pole navíc' => [[['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00', 'note' => 'x']], OTHER_TIME_HELD_PARTS],
+    'podržený čas: konec před začátkem' => [OTHER_TIME_NEW_PARTS, [['starts_at' => '2026-11-11T10:00:00+01:00', 'ends_at' => '2026-11-11T09:00:00+01:00']]],
+    'podržený čas: pole navíc' => [OTHER_TIME_NEW_PARTS, [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00', 'note' => 'x']]],
 ]);
+
+it('8: platný obsah karty s časem projde, takže odmítnutí výše jsou kvůli částem', function () {
+    $room = FollowUpTurns::room($this->company);
+
+    $result = Proposals::send($this->company, Proposals::make('question', ['kind' => 'appointment_time', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1, 'parts' => OTHER_TIME_NEW_PARTS, 'held_parts' => OTHER_TIME_HELD_PARTS], $room));
+
+    expect($result->ok())->toBeTrue();
+});
 
 it('9: čas, který se kryje s čekajícím podržením jiného zákazníka: žádná karta a Bára dostane proč', function () {
     [, $request] = heldBySuggestion($this);

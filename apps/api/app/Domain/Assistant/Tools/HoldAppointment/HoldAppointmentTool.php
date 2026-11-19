@@ -36,6 +36,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use LogicException;
 
 /**
@@ -72,7 +73,7 @@ use LogicException;
  *
  * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
  * řemeslníka, tvrzení oporu nedá a Bára zákazníkovi řekne, že to ověří. Že mu termín drží a ozve se, až ho
- * řemeslník potvrdí, dokládá kontrole podklad `reached_tradesman` s fakty podržení ({@see self::reachDetails()}, #1179).
+ * řemeslník potvrdí, dokládá kontrole podklad `reached_tradesman` s fakty podržení ({@see HeldReachDetails}, #1179).
  * Volná okna a časy z `list_free_slots` řekne zákazníkovi tvrzením `free_window` (#711).
  * Termín, který potvrdí řemeslník z karty, zákazníkovi potvrdí šablona (konzument
  * `appointments.customer_confirmations`, #673); řekne jen začátek, délku práce zákazník říct nemusel.
@@ -83,13 +84,6 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
     public const string REACHED = 'appointment_awaiting_tradesman';
-
-    /**
-     * Co podržení čekající na řemeslníka dokládá navíc (#1179): čas je zákazníkovi podržený, čeká na potvrzení
-     * řemeslníka a potvrzení dostane zákazník zvlášť (šablona konzumentu `appointments.customer_confirmations`, #673).
-     * TODO(#793): když zákazník mezitím napíše, potvrzení se stáhne a zákazník se ho zatím nedozví.
-     */
-    private const array REACH_DETAILS = ['held_for' => 'customer', 'awaiting' => 'tradesman_confirmation', 'on_confirmation' => 'customer_notified'];
 
     /** Odmítnutí času, ke kterým model dostane volné časy, které nabídnout jde. */
     private const array TIME_REFUSALS = ['before_hold_deadline', 'time_not_free', 'time_taken', 'invalid_length', 'invalid_times'];
@@ -144,9 +138,9 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         return [AssistantMode::Customer, AssistantMode::Phone];
     }
 
-    public function reachDetails(string $event): array
+    public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
     {
-        return $event === self::REACHED ? self::REACH_DETAILS : [];
+        return $event === self::REACHED ? HeldReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

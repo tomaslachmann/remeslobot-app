@@ -47,7 +47,7 @@ function payloadSamples(): array
             'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null,
         ]],
         'appointment_request' => ['question', ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => 1]],
-        'appointment_time' => ['question', ['kind' => 'appointment_time', 'appointment_id' => $id, 'version' => 1, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]],
+        'appointment_time' => ['question', ['kind' => 'appointment_time', 'appointment_id' => $id, 'version' => 1, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]]],
         'appointment_unconfirmed' => ['question', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => 1]],
         'appointment_collision' => ['question', ['kind' => 'appointment_collision', ...$collision]],
         'appointment_offer_collision' => ['question', ['kind' => 'appointment_offer_collision', ...$collision]],

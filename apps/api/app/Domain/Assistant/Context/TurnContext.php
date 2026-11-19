@@ -54,6 +54,9 @@ final readonly class TurnContext
 
     private const string SOFT_REMAINING = 'V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.';
 
+    /** Poznámky tahu ({@see ToolCallTally::$notesBehind}) se píšou až po ostatních nástrojích (#1197). */
+    private const string NOTES_BEHIND = 'Po posledním zápisu přes %s přišly další kroky tahu: než odpovíš, přepiš ho, ať sedí s jejich výsledky.';
+
     public function __construct(
         private TurnModes $modes,
         private TurnTools $tools,
@@ -113,13 +116,14 @@ final readonly class TurnContext
      * (tvar rozhovoru, {@see Prompt}), proto je počet v textu výsledku. Obnovený tah ji složí
      * stejně: počet dávají kroky tahu.
      */
-    public function toolResults(TurnMode $mode, int $calls, ToolResult ...$results): Message
+    public function toolResults(TurnMode $mode, ToolCallTally $tally, ToolResult ...$results): Message
     {
         $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
         $advice = $mode->toolCallAdvice();
-        $remaining = $advice !== null && $calls >= $advice
-            ? sprintf(self::SOFT_REMAINING, $calls, $advice, max(0, $mode->toolCallLimit() - $calls))
-            : sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $calls));
+        $remaining = $advice !== null && $tally->advised >= $advice
+            ? sprintf(self::SOFT_REMAINING, $tally->advised, $advice, max(0, $mode->toolCallLimit() - $tally->calls))
+            : sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $tally->calls));
+        $remaining .= $tally->notesBehind === null ? '' : ' '.sprintf(self::NOTES_BEHIND, $tally->notesBehind);
 
         return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\n{$remaining}", $last->isError)]);
     }

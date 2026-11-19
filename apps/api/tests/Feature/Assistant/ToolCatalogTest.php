@@ -5,6 +5,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
@@ -66,6 +67,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * (#1160, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
  * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná jen s ním (`remember`, #872; `forget_memory`, #905). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
+ * Zápis poptávky (#1197) má každá strana vlastním nástrojem: zákazník `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief`.
  * S řemeslníkem mluví Hlídač otázkou `ask_for_decision` a oznámením `notify_tradesman`, které má jen on (#1157).
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
@@ -73,10 +75,10 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * Součet `get_total` má i řemeslník v rozhovoru (#923, zakladatel 9. 11. 2026: „I v rozhovoru“), zákazník nikdy.
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'remember', 'search_records', 'withdraw_proposal'],
-    'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time'],
+    'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal'],
+    'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'relay_customer_note'],
-    'watcher' => ['ask_for_decision', 'get_record', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'stay_silent'],
+    'watcher' => ['ask_for_decision', 'get_record', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'stay_silent', 'update_job_brief'],
     'dictation' => [],
     'drawer_search' => ['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'],
 ];
@@ -109,9 +111,9 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
     ));
 
     // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `relay_customer_note` (G3)
-    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804), místo realizace `save_job_address` (#866) a návrh přiřazení místnosti bez člověka `propose_room_assignment` (#478) jen v režimu zákazník.
+    // a nová poptávka `create_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“); jméno a kontakt z výlohy `save_customer_contact` (#804), místo realizace `save_job_address` (#866), zápis poptávky `update_enquiry_brief` (#1197) a návrh přiřazení místnosti bez člověka `propose_room_assignment` (#478) jen v režimu zákazník.
     expect(ToolClasses::customerViolations($tools))->toBe([])
-        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, ProposeRoomAssignmentTool::NAME, NoteFromCustomerTool::NAME, SaveCustomerContactTool::NAME, SaveJobAddressTool::NAME])
+        ->and($writeInternal(AssistantMode::Customer))->toBe([OpenEnquiryTool::NAME, ProposeRoomAssignmentTool::NAME, NoteFromCustomerTool::NAME, SaveCustomerContactTool::NAME, SaveJobAddressTool::NAME, UpdateEnquiryBriefTool::NAME])
         ->and($writeInternal(AssistantMode::Phone))->toBe([OpenEnquiryTool::NAME, NoteFromCustomerTool::NAME]);
 });
 

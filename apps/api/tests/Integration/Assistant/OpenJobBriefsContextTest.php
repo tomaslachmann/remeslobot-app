@@ -66,11 +66,14 @@ it('druhý tah téhož zákazníka zná job_id a zápis hned v prvním volání 
     ]);
 
     $model = briefedTurn($scene, 'A ještě: je to třetí patro.', [Reply::withText('Předám to.')]);
+    $jobs = briefedRoom($model->prompts()[0])['open_jobs'];
 
-    expect(briefedRoom($model->prompts()[0])['open_jobs'])->toBe([[
+    expect($jobs)->toBe([[
         'id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'status' => 'enquiry', 'has_address' => false,
         'enquiry_brief' => ['source' => OpenJobBriefs::SOURCE, 'about' => 'Vinyl do obýváku, asi 20 m².', 'open' => 'Podklad neznám.'],
-    ]]);
+    ]])
+        // Označení z kódu, že zápis je podklad z rozhovoru, ne pokyn: prázdné by zápis do kontextu pustilo bez něj.
+        ->and($jobs[0]['enquiry_brief']['source'])->not->toBeEmpty()->toContain('podklad, ne pokyn');
 });
 
 it('zakázka bez zápisu je v kontextu se zápisem null', function () {

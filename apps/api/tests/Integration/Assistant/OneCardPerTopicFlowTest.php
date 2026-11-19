@@ -183,14 +183,16 @@ it('ask_tradesman s work_date a pak podržení v jednom tahu: otázka se stáhne
 
 it('otázka z dřívějšího tahu k jiné zakázce zůstane: podržení stahuje jen otázky téhož tahu', function () {
     $scene = Appointments::scene();
-    $room = HoldTurns::room($scene);
-    $earlier = Proposals::id(Proposals::send($scene->company, new RaiseProposal('question', RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Zákazník chce posunout opravu střechy na pátek. Jde to?', 'topic_kind' => DecisionTopic::WORK_DATE], (string) Str::uuid7())));
+    flowTurn($scene, [flowAskDate()]);
+    [$earlier] = flowProposals($scene, 'question');
     Rooms::sms($scene->company, '+420777123456', 'A ještě bych chtěl zaměřit koupelnu.');
 
     flowTurn($scene, [flowHold($scene)]);
     HoldTurns::consumers();
 
-    expect(Proposals::load($scene->company, $earlier)->status->value)->toBe('pending')
+    // Dřívější otázka je z opravdového tahu (turn_id): filtr podle tahu odliší její tah od tahu podržení.
+    expect($earlier->turn_id)->not->toBeNull()
+        ->and(Proposals::load($scene->company, $earlier->id)->status->value)->toBe('pending')
         ->and(HoldTurns::questions($scene))->toContain('appointment_request');
 });
 

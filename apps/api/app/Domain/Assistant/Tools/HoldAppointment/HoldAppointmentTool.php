@@ -245,7 +245,8 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
      * Podržení, které prošlo (i obnovené): texty ze stavu termínu. Čeká-li na řemeslníka, dostane
      * řemeslník jedinou otázku (G1): otázku k podržení, nebo u srážky otázku srážky, kterou založí
      * konzument logu; tu výsledek nese jako otázku zajištěnou mimo tah, aby tah nepřidal předání
-     * (rozhodnutí k PR #401, srážka termínu v tahu zákazníka).
+     * (rozhodnutí k PR #401, srážka termínu v tahu zákazníka). Starší otázky tahu se stahují až po úspěšném založení karty;
+     * test pro selhání založení chybí, protože šev (fake model) ho nevyvolá a `TurnQuestion` i `RequestContent` jsou final.
      */
     private function held(ToolCall $call, ToolRun $run, Result $hold, HoldRequest $request, ?string $enquiryJobId): ToolOutcome
     {

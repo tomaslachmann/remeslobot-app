@@ -38,7 +38,7 @@ final readonly class MootCards
     /**
      * Stáhne čekající karty tématu `$topic`, které založil tento tah (otázka z `ask_tradesman` před podržením): karta
      * termínu je jediná karta k rozhodnutí. Otázky z jiných tahů se nestahují, můžou patřit k jiné zakázce téhož
-     * zákazníka a jejich stažení by znamenalo ztrátu požadavku (TODO(#1200): klíč je zatím místnost). Klíč stažení
+     * zákazníka a jejich stažení by znamenalo ztrátu požadavku (TODO(#1200): klíč je zatím místnost; stáhne i nástupce, kterého ve stejném tahu založil `replaces` nad otázkou z dřívějšího tahu). Klíč stažení
      * je `$keyPrefix:moot:{id}`.
      */
     public function withdrawOfTurn(AssistantTurn $turn, string $topic, string $keyPrefix): void

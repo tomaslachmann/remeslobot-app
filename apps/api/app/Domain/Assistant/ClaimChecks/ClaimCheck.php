@@ -14,6 +14,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Support\Tenancy\CompanyContext;
 use UnexpectedValueException;
 
@@ -23,8 +24,8 @@ use UnexpectedValueException;
  * ({@see CheckKind}, #846); první je odpověď zákazníkovi. Volání, strict výstup a jeho čtení jsou pro
  * všechny druhy stejné.
  *
- * Verdikt je po nálezech (#1208): každé místo má citaci, důvod a vlastní rozhodnutí, schváleno je, když
- * žádné místo není nález. Souhrnný příznak verdikt nemá: model si s ním odporoval (napsal, že nález
+ * Verdikt je po nálezech (#1208): každé posouzené místo (`checked`) má citaci, důvod a vlastní rozhodnutí,
+ * schváleno je, když žádné místo není nález. Souhrnný příznak verdikt nemá: model si s ním odporoval (napsal, že nález
  * nevzniká, a přesto text zamítl). Jak nález psát, říká schéma, druhy to neopakují.
  *
  * Volání nemá nástroje, takže nic neprovede, a jde jen přes port modelu; do kroků tahu nepatří
@@ -57,6 +58,12 @@ final readonly class ClaimCheck
      * Dodává ho kód, jen když jméno zná; řemeslník je v odpovědi zákazníkovi tenhle člověk.
      */
     public const string SPEAKS_FOR = 'speaks_for';
+
+    /**
+     * Podklad kontroly: Bára se v tomhle tahu podívala do volných časů řemeslníka (#1208, zakladatel 19. 11. 2026:
+     * „Jen když se podívala do kalendáře (Recommended)“). Dodává ho nástroj ({@see CheckEvidence}), ne model.
+     */
+    public const string CALENDAR_CHECKED = 'calendar_checked';
 
     /** Nález, který model nevypsal (výstup mimo schéma): text dál nesmí. */
     private const string UNSPECIFIED = 'nález bez upřesnění';
@@ -105,19 +112,19 @@ final readonly class ClaimCheck
 
     /**
      * Schéma verdiktu: posouzená místa, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
-     * je až za důvodem: model na skutečném modelu do seznamu psal i místa, o kterých sám napsal, že nález nejsou.
+     * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou.
      *
      * @return array<string, mixed>
      */
     private static function verdict(): array
     {
         return StrictSchema::object([
-            'findings' => [
+            'checked' => [
                 'type' => 'array',
-                'description' => 'Nálezy: každý údaj nebo slib v textu, který nemá oporu, jednou. Prázdný seznam znamená, že text smí dál.',
+                'description' => 'Místa textu, která kontrola posoudila, každé jednou. Nález je jen místo s is_finding = true; když takové není, text smí dál.',
                 'items' => StrictSchema::object([
                     'quote' => ['type' => 'string', 'description' => 'Věta nebo její část, doslova z posuzovaného textu.'],
-                    'reason' => ['type' => 'string', 'description' => 'Krátce, proč oporu nemá a co by ji dalo.'],
+                    'reason' => ['type' => 'string', 'description' => 'Krátce, proč oporu má, nebo proč ji nemá a co by ji dalo.'],
                     'is_finding' => ['type' => 'boolean', 'description' => 'true = oporu nemá a text kvůli tomu nesmí dál; false = z důvodu plyne, že oporu má nebo ji nepotřebuje.'],
                 ]),
             ],
@@ -125,21 +132,21 @@ final readonly class ClaimCheck
     }
 
     /**
-     * Nálezy jako věty pro model, který text napsal; místo s `is_finding = false` nález není. Odpověď bez
-     * seznamu nálezů text nepustí a místo bez rozhodnutí je nález (fail-closed).
+     * Nálezy jako věty pro model, který text napsal: posouzená místa s `is_finding = true`. Odpověď bez seznamu
+     * posouzených míst text nepustí a místo bez rozhodnutí nebo mimo tvar je nález (fail-closed).
      *
      * @param  array<string, mixed>  $answer
      * @return list<string>
      */
     private static function parsed(array $answer): array
     {
-        $findings = $answer['findings'] ?? null;
-        if (! is_array($findings)) {
+        $checked = $answer['checked'] ?? null;
+        if (! is_array($checked)) {
             return [self::UNSPECIFIED];
         }
-        $found = array_filter($findings, fn (mixed $finding) => ! is_array($finding) || ($finding['is_finding'] ?? true) !== false);
+        $findings = array_filter($checked, fn (mixed $place) => ! is_array($place) || ($place['is_finding'] ?? true) !== false);
 
-        return array_values(array_map(self::finding(...), $found));
+        return array_values(array_map(self::finding(...), $findings));
     }
 
     private static function finding(mixed $finding): string

@@ -10,6 +10,8 @@ use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\SourcedResult;
@@ -36,8 +38,9 @@ use Carbon\CarbonImmutable;
  * kterého ho Bára zákazníkovi řekne tvrzením `free_window` (#711). Na rozdíl od `get_free_time` (řemeslníkovi) neví-li
  * kalendář všechno, neřekne nic: neznámé není volné. Řemeslník je {@see TurnWorker}, zákazník
  * z místnosti tahu; nic z toho není argument modelu. Čte pod RLS firmy tahu. Třída rizika je čtení.
+ * Úspěšné volání je podklad kontroly `calendar_checked` (#1208): Bára se podívala do kalendáře.
  */
-final readonly class FreeSlotsTool implements Free, TurnTool
+final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
 {
     public const string NAME = 'list_free_slots';
 
@@ -72,6 +75,11 @@ final readonly class FreeSlotsTool implements Free, TurnTool
     public function riskType(): string
     {
         return self::class;
+    }
+
+    public function checkEvidence(): array
+    {
+        return ['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => self::NAME]];
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string

@@ -311,7 +311,7 @@ it('selhání kontroly je zavřené: karta nevznikne, tah spadne a job ho zopaku
         ->and(saidOutbound($this->scene))->toBe([]);
 })->with([
     'výpadek poskytovatele' => [fn (Prompt $prompt): Reply => throw ModelFailed::because('Výpadek poskytovatele.')],
-    'useknutá odpověď i s úplným JSON' => [fn (Prompt $prompt): Reply => new Reply([new Text('{"findings":[]}')], StopReason::MaxTokens)],
+    'useknutá odpověď i s úplným JSON' => [fn (Prompt $prompt): Reply => new Reply([new Text('{"checked":[]}')], StopReason::MaxTokens)],
 ]);
 
 it('obnovený tah po druhém zamítnutí: kontrola se neopakuje, pokus se nepočítá dvakrát a třetí volání kontrolu ještě zavolá', function () {

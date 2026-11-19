@@ -102,7 +102,7 @@ final class ReplyTurns
 
     public static function checkPasses(): Reply
     {
-        return Reply::withText(json_encode(['findings' => []], JSON_THROW_ON_ERROR));
+        return Reply::withText(json_encode(['checked' => []], JSON_THROW_ON_ERROR));
     }
 
     /** Verdikt kontroly s nálezem ke každé citaci (#1208); důvod je u všech stejný. */
@@ -110,7 +110,7 @@ final class ReplyTurns
     {
         $findings = array_map(fn (string $quote) => ['quote' => $quote, 'reason' => self::FINDING_REASON, 'is_finding' => true], $quotes);
 
-        return Reply::withText(json_encode(['findings' => $findings], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return Reply::withText(json_encode(['checked' => $findings], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public static function room(Company $company): string

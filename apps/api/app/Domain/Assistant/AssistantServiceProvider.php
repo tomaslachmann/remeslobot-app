@@ -59,6 +59,7 @@ use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
 use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryTrigger;
@@ -280,6 +281,6 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Kontroly při startu aplikace: {@see StartupChecks}. */
     public function boot(): void
     {
-        $this->app->booted(StartupChecks::run(...));
+        $this->app->booted(fn (Application $app) => StartupChecks::run($app, fn () => $app->make(ChangeSentenceModel::class)->assertSupported()));
     }
 }

@@ -17,6 +17,7 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
@@ -33,6 +34,7 @@ use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use LogicException;
@@ -89,6 +91,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     public function __construct(
         private TurnQuestion $question,
         private AppointmentKinds $kinds,
+        private MootCards $moot,
     ) {}
 
     public function name(): string
@@ -236,7 +239,8 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
      * Podržení, které prošlo (i obnovené): texty ze stavu termínu. Čeká-li na řemeslníka, dostane
      * řemeslník jedinou otázku (G1): otázku k podržení, nebo u srážky otázku srážky, kterou založí
      * konzument logu; tu výsledek nese jako otázku zajištěnou mimo tah, aby tah nepřidal předání
-     * (rozhodnutí k PR #401, srážka termínu v tahu zákazníka).
+     * (rozhodnutí k PR #401, srážka termínu v tahu zákazníka). Starší otázky tahu se stahují až po úspěšném založení karty;
+     * test pro selhání založení chybí, protože šev (fake model) ho nevyvolá a `TurnQuestion` i `RequestContent` jsou final.
      */
     private function held(ToolCall $call, ToolRun $run, Result $hold, HoldRequest $request, ?string $enquiryJobId): ToolOutcome
     {
@@ -256,10 +260,16 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {
+            // Karta termínu (rovnou domluvený termín, otázka srážky) je jediná karta k rozhodnutí o termínu (#1181).
+            $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
+
             return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null);
         }
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
+        if (! $asked->isError) {
+            $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
+        }
 
         return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $hold->invocationId, $asked->proposalId, $notice, reachedTradesman: $asked->isError ? null : self::REACHED);
     }

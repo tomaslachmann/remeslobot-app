@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\TextQuestion;
 
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TopicCards;
@@ -15,7 +14,6 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContent;
-use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -31,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
  * kterou nahradit nejde (termín), dostane řemeslník s oznámením, že zákazník píše znovu ({@see TurnQuestion::waiting()}),
  * ať se nová informace neztratí; jen v režimu, který čekající otázky vidí (Hlídač zákazníka nezastupuje).
  * Otázka, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat (srážka z konzumenta logu po
- * podržení), se počítá také, podle tématu svého modulu obsahu ({@see QuestionContent::raisedOutsideTurn()}).
+ * podržení), se počítá také ({@see TopicCards::securedInTurn()}).
  *
  * TODO(#1200): karta zatím nenese zakázku, takže „stejná zakázka“ je subjekt tahu (místnost zákazníka); až karty
  * dostanou `job_id`, klíč bude zakázka a téma. Kontrola a založení nejsou pod jedním zámkem: tahy jedné místnosti
@@ -53,11 +51,9 @@ final readonly class OneCardPerTopic
         private TopicCards $cards,
         private TurnSubjects $subjects,
         private PendingQuestions $questions,
-        private QuestionContents $contents,
         private ProposalWording $wording,
         private TurnModes $modes,
         private TurnQuestion $question,
-        private TurnJournal $journal,
     ) {}
 
     /**
@@ -75,7 +71,12 @@ final readonly class OneCardPerTopic
         $replaced = $replaces === null ? null : strtolower($replaces);
         $card = $this->cards->first($run->turn, $run->idempotencyKey, fn (Proposal $card, Proposal $origin, ?string $cardTopic) => $card->id !== $replaced && $cardTopic === $topic);
 
-        return $card === null ? $this->askedInTurn($run, $topic) : $this->deciding($call, $run, $card);
+        if ($card !== null) {
+            return $this->deciding($call, $run, $card);
+        }
+        $secured = $this->cards->securedInTurn($run->turn, $topic);
+
+        return $secured === null ? null : new ToolOutcome(self::ASKED_IN_TURN, pendingQuestion: $secured);
     }
 
     /** Karta k tématu čeká: model dostane její ID a znění, řemeslník u karty, kterou nahradit nejde, oznámení. */
@@ -94,23 +95,5 @@ final readonly class OneCardPerTopic
         }
 
         return new ToolOutcome($known.self::REPLACES_HINT, pendingQuestion: is_string($kind) ? $kind : null);
-    }
-
-    /**
-     * Otázka k tématu, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat ({@see ToolOutcome::$pendingQuestion},
-     * {@see QuestionContent::raisedOutsideTurn()}), nebo `null`. Odkaz kroku na existující kartu (odmítnutí tímto pravidlem,
-     * `waiting_for`) se nepočítá: když ji řemeslník mezitím vyřídil, otázka smí vzniknout, a obnova volání složí výsledek
-     * ze stejných dat. Okraj: otázka srážky, kterou řemeslník vyřídí ještě v běhu tahu, se počítá dál.
-     */
-    private function askedInTurn(ToolRun $run, string $topic): ?ToolOutcome
-    {
-        foreach ($this->journal->steps($run->turn)->pendingQuestions() as $kind) {
-            $content = $this->contents->find($kind);
-            if ($content !== null && $content->raisedOutsideTurn() && $content->decisionTopic([]) === $topic) {
-                return new ToolOutcome(self::ASKED_IN_TURN, pendingQuestion: $kind);
-            }
-        }
-
-        return null;
     }
 }

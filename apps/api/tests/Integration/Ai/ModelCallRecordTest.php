@@ -222,7 +222,7 @@ it('eval report má latenci a cenu ze stejného měření jako záznam volání'
     FakeModel::swap([function () {
         usleep(5_000);
 
-        return Reply::withToolCall('ask_tradesman', ['question' => 'x'], usage: new Usage(inputTokens: 1000, outputTokens: 100));
+        return Reply::withToolCall('ask_tradesman', ['topic_kind' => 'other', 'question' => 'x'], usage: new Usage(inputTokens: 1000, outputTokens: 100));
     }]);
 
     try {

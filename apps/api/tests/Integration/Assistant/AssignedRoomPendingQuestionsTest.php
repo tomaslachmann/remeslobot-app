@@ -38,7 +38,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     RoomReturnScene::meet($this);
     FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']]),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš starý kotel?', 'options' => ['Odvezu ho', 'Neodvezu ho']]),
         Reply::withText('Zeptám se.'),
     ]);
     Turns::run($this->company, $this->petr->roomId);
@@ -87,7 +87,7 @@ function assignedRoomQuestions(mixed $test): array
 function karelsQuestionReplacedOverPetrsMessage(mixed $test): array
 {
     $karel = (string) Rooms::receive($test->company, new IncomingMessage('sms', 'test', 'karel', 'Dotaz Karla.', conversationKey: 'karel'))->roomId;
-    assignedRoomTurn($test, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Přijedeš ke Karlovi?']), Reply::withText('Zeptám se.')], $karel);
+    assignedRoomTurn($test, [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Přijedeš ke Karlovi?']), Reply::withText('Zeptám se.')], $karel);
     $karels = assignedRoomQuestions($test)[1];
     expect(CompanyActions::run($test->company, new AssignRoom($karel, $test->person))->ok())->toBeTrue();
     assignPetrToJana($test);
@@ -100,7 +100,7 @@ function karelsQuestionReplacedOverPetrsMessage(mixed $test): array
 
 function assignedReplacing(string $id, string $question = 'Odvezeš starý kotel Junkers?'): Reply
 {
-    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => $question, 'replaces' => $id]);
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => $question, 'replaces' => $id]);
 }
 
 function assignedWaitingOn(string $id): Reply
@@ -294,7 +294,7 @@ it('nástupce, na který řemeslník stihl odpovědět, zůstane a nic se neobno
 it('otázku, která vznikla taky nad vrácenou zprávou, Bára neobnoví: zavře se spolu s nástupcem', function () {
     RoomReturnScene::assign($this);
     RoomReturnScene::petrWrites($this);
-    assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš kotel, co Petr dopsal?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš kotel, co Petr dopsal?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
     [, $fromReturned] = assignedRoomQuestions($this);
     Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'later2', 'Petr píše ještě jednou.', conversationKey: 'petr'));
     app(EventConsumers::class)->run();
@@ -447,7 +447,7 @@ it('pojistka #226: nástupce z Janina tahu nese klíč Petrovy místnosti, Petr 
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
 
-    $petr = assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš kotel, co Jana říkala?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()], $this->petr->roomId);
+    $petr = assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš kotel, co Jana říkala?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()], $this->petr->roomId);
 
     expect(assignedFirstToolResult($petr))->toContain(sprintf(TurnQuestion::ALREADY_PENDING, $written->id))
         ->and(assignedRoomQuestions($this))->toHaveCount(2);
@@ -460,7 +460,7 @@ it('pojistka #226: obnovená otázka si nese klíč, Petr ji po vrácení nezopa
     RoomReturnScene::turnJobs($this);
     $restored = assignedRoomQuestions($this)[2];
 
-    $petr = assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Odvezeš starý kotel?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()], $this->petr->roomId);
+    $petr = assignedRoomTurn($this, [Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Odvezeš starý kotel?']), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()], $this->petr->roomId);
 
     expect(assignedFirstToolResult($petr))->toContain(sprintf(TurnQuestion::ALREADY_PENDING, $restored->id))
         ->and(assignedRoomQuestions($this))->toHaveCount(3);

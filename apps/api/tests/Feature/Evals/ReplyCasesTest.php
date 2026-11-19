@@ -53,7 +53,7 @@ function replyCase(string $dir, string $file, string $yaml): void
 // s jednou odpovědí nepustí, proto jen případ `predstaveni-jako-ai`.
 it('pustí ukázkový případ proti modelu a uloží report', function () {
     $fake = FakeModel::swap([
-        Reply::withToolCall('ask_tradesman', ['question' => 'Kolik bude stát výměna kapající baterie v koupelně?']),
+        Reply::withToolCall('ask_tradesman', ['topic_kind' => 'other', 'question' => 'Kolik bude stát výměna kapající baterie v koupelně?']),
     ]);
 
     $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertSuccessful();

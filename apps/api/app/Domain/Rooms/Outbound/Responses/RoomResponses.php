@@ -3,8 +3,8 @@
 namespace App\Domain\Rooms\Outbound\Responses;
 
 use App\Domain\Rooms\MessageDirection;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use Illuminate\Database\Eloquent\Builder;

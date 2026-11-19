@@ -100,7 +100,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     private const array NOTICE_RESUMED = ['Zákazníkovi jsem rovnou odpověděla.', 'Zákazníkovi jsem rovnou odpověděl.'];
 
     /** Věta karty s odpovědí, která čeká na souhlas: ženský, mužský tvar. */
-    private const array CARD = ['Zákazníkovi bych odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych odpověděl takhle. Můžu to poslat?'];
+    public const array CARD = ['Zákazníkovi bych odpověděla takhle. Můžu to poslat?', 'Zákazníkovi bych odpověděl takhle. Můžu to poslat?'];
 
     public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
 

@@ -44,6 +44,9 @@ use LogicException;
  *   (rozhodnutí manažera k review #186, kolo 3). Když ji okno, které by řemeslník mohl rozšířit
  *   (výslovně zakázaný víkend), do platnosti nepustí, Bára se ho zeptá hned při zdržení
  *   ({@see MessageWindow::wider()}, zakladatel: „Hned při zdržení (Doporučeno)“);
+ * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
+ *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména:
+ *   odpověď jde řemeslníkovi na kartu a zákazník dostane šablonu předání jako u kroku brány `silent_customer`;
  * - stáří: zpráva kanálu s omezením ({@see Channel::maxQueueHours()},
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
  * - u zahajované zprávy přeověření ({@see Rechecks}): když už neplatí, neodešle se
@@ -75,6 +78,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
 
     /** Obsah je po své platnosti (`valid_until`): stáhne se bez otázky „Poslat i tak?“. */
     public const string PAST_VALID_UNTIL = 'past_valid_until';
+
+    /**
+     * Zákazník je v režimu „mluvím jen já“ a zpráva v něm ven nesmí: kód odmítnutí při zařazení, důvod stažení
+     * při převzetí i jméno otázky řemeslníkovi, kterou stažení zakládá (#1175).
+     */
+    public const string SILENT_MODE = 'silent_mode';
 
     /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
     public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
@@ -119,6 +128,10 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Na širší okno se Bára zeptala už při zdržení, stažení se znovu neptá (review #186, kolo 6, L-1).
         if ($message->valid_until !== null && $now >= $message->valid_until) {
             return $this->withdraw($context, $message, self::PAST_VALID_UNTIL, null, $today);
+        }
+        // Režim zapnutý po zařazení: zpráva neodejde ani nepočká, odpověď převezme řemeslník (#1175, rozhodnutí 1 v #182).
+        if (! $message->allowed_when_silent && RoomCustomer::silent($message->room_id)) {
+            return $this->withdraw($context, $message, self::SILENT_MODE, self::SILENT_MODE, $today);
         }
         if ($opensAt > $now) {
             $heldUntil = $this->hold($message, QuietHours::holdUntil($opensAt, $message->valid_until));

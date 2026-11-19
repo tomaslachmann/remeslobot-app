@@ -9,8 +9,6 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
-use App\Domain\People\Person;
-use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channels;
@@ -45,7 +43,9 @@ use Carbon\CarbonImmutable;
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
- * schválená odpověď); jiný odmítne `silent_mode`.
+ * schválená odpověď); jiný odmítne `silent_mode`. Jestli zpráva ven smí, uloží řádek
+ * (`allowed_when_silent`, #1175): režim zapnutý po zařazení zprávu zastaví až při převzetí
+ * ({@see ClaimMessage::SILENT_MODE}).
  */
 final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
@@ -98,9 +98,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             throw new Rejection(RefuseOutbound::INPUT_GONE, 'Zpráva od zákazníka, na kterou to navazovalo, už tu není.');
         }
 
-        if (! $this->allowedWhenSilent && $room->person_id !== null
-            && Person::query()->findOrFail($room->person_id)->reply_mode === ReplyMode::Silent) {
-            throw new Rejection('silent_mode', 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.');
+        if (! $this->allowedWhenSilent && RoomCustomer::silent($room->id)) {
+            throw new Rejection(ClaimMessage::SILENT_MODE, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.');
         }
 
         $company = Company::current();
@@ -120,6 +119,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'reply_to_id' => $this->replyToId,
             'status' => OutboundStatus::Queued,
             'initiated_by' => $this->initiatedBy,
+            'allowed_when_silent' => $this->allowedWhenSilent,
             'dispatch_after' => app(UndoWindow::class)->endsAt($this->channel, $now),
             'held_until' => $opensAt > $now ? QuietHours::holdUntil($opensAt, $this->validUntil) : null,
             'send_window' => $this->sendWindow,

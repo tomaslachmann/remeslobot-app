@@ -85,12 +85,6 @@ final readonly class TurnSteps
         return $this->call(TurnStepKind::ToolResult, $replySeq, $index) !== null;
     }
 
-    /** Kolik volání se počítá do stropu ({@see countedCalls()}), jen z odpovědí modelu před krokem `$replySeq`. */
-    public function toolCallsBefore(int $replySeq, ?string $answerTool, GateDecisions $decisions): int
-    {
-        return count(array_filter($this->countedCalls($answerTool, $decisions), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
-    }
-
     /**
      * Volání odpovědi `$replySeq` (jména nástrojů v pořadí odpovědi) bez výsledku, i bez
      * rozhodnutí brány: co se mělo stát, když tah skončil.
@@ -251,7 +245,7 @@ final readonly class TurnSteps
     /**
      * Rozhodnutí brány o voláních, která se počítají do stropu, v pořadí tahu (každé volání má právě jedno). Provedené
      * volání nástroje `$answerTool` ne, to hlídá nástroj; volání, ke kterému se nedostal, ano, jinak by ho nehlídal
-     * nikdo. Provedená volání nástrojů `$uncounted` taky ne (rada volání a poznámky, {@see NotesTool}).
+     * nikdo. Provedená volání nástrojů `$uncounted` taky ne (poznámky mimo pracovní rozpočet, {@see NotesTool}).
      *
      * @param  list<string>  $uncounted
      * @return list<TurnStepRecord>

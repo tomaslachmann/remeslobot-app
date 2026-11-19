@@ -19,10 +19,25 @@ final class JobPerson
 {
     public static function of(ToolCall $call, AssistantTurn $turn): ?string
     {
+        return self::ofJob($call, $turn) ?? CompanyContext::run($turn->companyId, fn () => RoomCustomer::of($turn->subjectId));
+    }
+
+    /**
+     * Zákazník zakázky z `job_id` bez náhrady místností, nebo `null`. Pro nástroje tahu, který místnost
+     * nemá (řemeslník, Hlídač): subjekt tam je rozhovor, ne místnost.
+     */
+    public static function ofJob(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        $jobId = self::jobId($call);
+
+        return $jobId === null ? null : CompanyContext::run($turn->companyId, fn (): ?string => Job::query()->find($jobId)?->customer_person_id);
+    }
+
+    /** `job_id` z argumentu jako UUID malými písmeny, nebo `null`. */
+    public static function jobId(ToolCall $call): ?string
+    {
         $jobId = $call->input['job_id'] ?? null;
 
-        return CompanyContext::run($turn->companyId, fn () => is_string($jobId) && Str::isUuid($jobId)
-            ? (Job::query()->find($jobId)->customer_person_id ?? RoomCustomer::of($turn->subjectId))
-            : RoomCustomer::of($turn->subjectId));
+        return is_string($jobId) && Str::isUuid($jobId) ? strtolower($jobId) : null;
     }
 }

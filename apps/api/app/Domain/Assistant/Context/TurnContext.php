@@ -120,8 +120,8 @@ final readonly class TurnContext
     {
         $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
         $advice = $mode->toolCallAdvice();
-        $remaining = $advice !== null && $tally->advised >= $advice
-            ? sprintf(self::SOFT_REMAINING, $tally->advised, $advice, max(0, $mode->toolCallLimit() - $tally->calls))
+        $remaining = $advice !== null && $tally->calls >= $advice
+            ? sprintf(self::SOFT_REMAINING, $tally->calls, $advice, max(0, $mode->toolCallLimit() - $tally->calls))
             : sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $tally->calls));
         $remaining .= $tally->notesBehind === null ? '' : ' '.sprintf(self::NOTES_BEHIND, $tally->notesBehind);
 

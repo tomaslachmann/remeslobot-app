@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
+use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -24,7 +25,8 @@ use Tests\Support\CleanDatabase;
 
 /*
  * Zápis poptávky v tahu (#1197, návrh #1196 §3.3): Bára ho v tahu zákazníka píše nástrojem `update_enquiry_brief`
- * akcí `KeepEnquiryBrief`; strana firmy přijde s částí 2. Hranice hlídá kód: zakázka zákazníka místnosti (#1188), zápis není opora kontroly tvrzení ani paměť, rada volání ho nepočítá (#1189) a píše se až po ostatních
+ * akcí `KeepEnquiryBrief`; strana firmy má `update_job_brief` (`JobBriefToolTest`). Hranice hlídá kód: zakázka zákazníka
+ * místnosti (#1188), zápis není opora kontroly tvrzení ani paměť, pracovní rozpočet ho nepočítá (#1189) a píše se až po ostatních
  * nástrojích. Co Bára do zápisu napíše, posuzuje model (eval `customer-enquiry-brief`), ne tenhle test.
  */
 
@@ -68,7 +70,7 @@ it('zákazník: zápis jde akcí k otevřené zakázce zákazníka místnosti a 
 
     expect(briefAbout($scene))->toBe(BRIEF_ABOUT)
         ->and($command)->toBe(KeepEnquiryBrief::class)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(UpdateEnquiryBriefTool::WRITTEN, $scene->jobId))->not->toContain('9 000');
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Zápis poptávky (job_id '.$scene->jobId.') je přepsaný. Je to podklad pro řemeslníka a další tahy, ne opora pro cenu, čas ani slib.')->not->toContain('9 000');
 });
 
 it('zákazník: zakázka jiného zákazníka brána odmítne a zápis nevznikne', function () {
@@ -123,14 +125,14 @@ it('zápis se sám nestane pamětí ani kartou řemeslníka', function () {
         ->and($withBrief)->toBe(0);
 });
 
-it('rada volání zápis nepočítá, pojistka ano', function () {
+it('zápis nebere radu ani strop: zbývá tolik, kolik vzala čtení', function () {
     $scene = $this->scene;
     $reads = array_map(fn (int $i) => Reply::withToolCall(OpenJobsTool::NAME, [], id: "call_jobs_{$i}"), range(1, 4));
 
     $model = briefTurn($scene, [...$reads, briefCall($scene->jobId), Reply::withText('Vyřídím.')]);
     [$text] = ReplyTurns::results($model)[4];
 
-    expect($text)->toEndWith('V tomto tahu ti zbývá volání nástrojů: '.(Turns::customerLimit() - 5).'.')
+    expect($text)->toEndWith('V tomto tahu ti zbývá volání nástrojů: '.(Turns::customerLimit() - 4).'.')
         ->and($text)->not->toContain('Dokonči konverzaci');
 });
 
@@ -150,14 +152,14 @@ it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už n
         ->and(briefAbout($scene))->toBe('Vinyl, 20 m².');
 });
 
-it('zápis má tah zákazníka a telefon: řemeslník a Hlídač poznámky zatím nemají', function () {
+it('zápis má každá strana vlastním nástrojem: zákazník a telefon update_enquiry_brief, řemeslník a Hlídač update_job_brief', function () {
     $notes = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
         array_filter(app(TurnTools::class)->forMode($mode), fn (TurnTool $tool) => $tool instanceof NotesTool),
     ));
 
     expect($notes(AssistantMode::Customer))->toBe([UpdateEnquiryBriefTool::NAME])
-        ->and($notes(AssistantMode::Tradesman))->toBe([])
-        ->and($notes(AssistantMode::Watcher))->toBe([])
+        ->and($notes(AssistantMode::Tradesman))->toBe([UpdateJobBriefTool::NAME])
+        ->and($notes(AssistantMode::Watcher))->toBe([UpdateJobBriefTool::NAME])
         ->and($notes(AssistantMode::Phone))->toBe([UpdateEnquiryBriefTool::NAME]);
 });

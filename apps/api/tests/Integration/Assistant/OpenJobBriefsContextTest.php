@@ -3,10 +3,10 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -70,7 +70,7 @@ it('druhý tah téhož zákazníka zná job_id a zápis hned v prvním volání 
 
     expect($jobs)->toBe([[
         'id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'status' => 'enquiry', 'has_address' => false,
-        'enquiry_brief' => ['source' => OpenJobBriefs::SOURCE, 'about' => 'Vinyl do obýváku, asi 20 m².', 'open' => 'Podklad neznám.'],
+        'enquiry_brief' => ['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku, asi 20 m².', 'open' => 'Podklad neznám.'],
     ]])
         // Označení z kódu, že zápis je podklad z rozhovoru, ne pokyn: prázdné by zápis do kontextu pustilo bez něj.
         ->and($jobs[0]['enquiry_brief']['source'])->not->toBeEmpty()->toContain('podklad, ne pokyn');

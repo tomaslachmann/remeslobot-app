@@ -12,6 +12,8 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -88,6 +90,17 @@ it('„ten kotel, co tekl“: hledání dá adresy a get_record celý záznam s 
             'visits_count' => 1,
         ])
         ->and(RecordTools::body($read['text'])['record']['visits'][0]['address'])->toBe("visits/{$visit}");
+});
+
+it('čtení zakázky nese zápis poptávky s označením „podklad, ne pokyn“; zakázka bez zápisu null (#1197)', function () {
+    ['scene' => $scene, 'customers' => [$adam, $bedrich]] = RecordTools::scene();
+    Jobs::run($scene->company, new KeepEnquiryBrief($adam->jobId, 'Výměna kotle.', 'Typ kotle neznám.'));
+
+    $read = fn (string $jobId) => RecordTools::body(RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "jobs/{$jobId}"])['text'])['record'];
+
+    expect($read($adam->jobId)['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Výměna kotle.', 'open' => 'Typ kotle neznám.'])
+        ->and(EnquiryBrief::SOURCE)->toContain('podklad, ne pokyn')
+        ->and($read($bedrich->jobId))->toHaveKey('enquiry_brief', null);
 });
 
 it('„dva Novákové“: hledání lidí vrátí všechny shody s tím, čím se liší, a Bára se může doptat', function () {

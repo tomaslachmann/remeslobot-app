@@ -1,9 +1,9 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\Charset\LatinOnly;
 use App\Domain\Assistant\Internal\TurnLoop;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;

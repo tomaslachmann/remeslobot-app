@@ -2,7 +2,7 @@
 
 namespace App\Domain\Assistant\Gate\Charset;
 
-use App\Domain\Assistant\Charset\LatinOnly;
+use App\Domain\Ai\LatinOnly;
 use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\StepVerdict;

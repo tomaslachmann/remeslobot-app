@@ -3,11 +3,11 @@
 namespace App\Domain\Assistant\Internal;
 
 use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
+use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Charset\LatinOnly;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;

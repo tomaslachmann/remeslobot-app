@@ -120,3 +120,11 @@ test('neznámá akce, vstup akce nebo volba služby shodí ověření před běh
     await t.test(name, (t) => assert.throws(() => loadWorkflow(workflow(t, yaml), context).forEach(check), error));
   }
 });
+
+test('concurrency z ci.yml lokální CI přijme a ignoruje', (t) => {
+  const yaml = `concurrency:\n  group: x\n  cancel-in-progress: true\n${oneJob('      - run: a\n')}`;
+  assert.deepEqual(
+    loadWorkflow(workflow(t, yaml), context).map((job) => job.name),
+    ['check'],
+  );
+});

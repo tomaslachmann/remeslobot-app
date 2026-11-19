@@ -287,6 +287,7 @@ it('když tah selže nebo větu nevrátí, řemeslník dostane větu z kódu a �
     'selhání modelu' => [fn () => throw ModelFailed::because('Poskytovatel neodpovídá.')],
     'prázdná věta' => [fn () => ChangeSentences::reply('  ')],
     'odstavec místo věty' => [fn () => ChangeSentences::reply(str_repeat('Novák zaplatil. ', 20))],
+    'jiné písmo než latinka (#1209)' => [fn () => ChangeSentences::reply('Novák zaplatil обычně fakturu.')],
 ]);
 
 it('věta o změnách není věc: nepřibude do rozhovoru, do věcí ani do složeného dne', function () {

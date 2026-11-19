@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Tradesman\Thinking;
 
 use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\Calls\RecordedCall;
+use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -61,10 +62,15 @@ final readonly class TurnThinking
         return $steps->lastCallStartedAt() ?? $turn->startedAt;
     }
 
-    /** Text volání, které skončilo voláním nástroje (stejné kritérium jako relé); jinak prázdný. */
+    /**
+     * Text volání, které skončilo voláním nástroje (stejné kritérium jako relé); jinak prázdný. Text s písmenem mimo
+     * latinku se neukládá (#1209): u volání s nástrojem ho model přepsat nemůže, přemýšlení tedy zůstane prázdné.
+     */
     private function text(RecordedCall $call): string
     {
-        return $call->reply !== null && $this->callsTool($call) ? trim($call->reply->text()) : '';
+        $text = $call->reply !== null && $this->callsTool($call) ? trim($call->reply->text()) : '';
+
+        return LatinOnly::in($text) === null ? $text : '';
     }
 
     private function callsTool(RecordedCall $call): bool

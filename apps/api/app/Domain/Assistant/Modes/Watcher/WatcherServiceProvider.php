@@ -18,13 +18,14 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuar
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
+use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Events\EventsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
- * (#222), stráže podnětů (#223), rozhodnutí ve složce a jejich události a příkaz `cues`.
+ * (#222), stráže podnětů (#223), rozhodnutí ve složce a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138).
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
  */
 final class WatcherServiceProvider extends ServiceProvider
@@ -45,7 +46,7 @@ final class WatcherServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([CuesCommand::class]);
+            $this->commands([CuesCommand::class, SilenceCommand::class]);
         }
     }
 }

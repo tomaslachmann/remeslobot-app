@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
@@ -155,4 +156,73 @@ it('aplikace váže port na karanténu modelem; pevná je jen náhrada z TestCas
     app()->register(QuarantineServiceProvider::class, force: true);
 
     expect(app(Quarantine::class))->toBeInstanceOf(ModelQuarantine::class);
+});
+
+/*
+ * Latinka i v karanténě (#1209, zakladatel 19. 11. 2026): `intent` a `request_summary` píše model česky a jména přepíše.
+ * Text v jiném písmu dostane model jednou zpět k přepsání, podruhé už je to selhání extrakce.
+ */
+
+it('shrnutí v azbuce dostane model zpět s výtkou a uloží se přepsaná latinka', function () {
+    $company = Companies::create('Novotný podlahy');
+    $fake = FakeModel::swap([
+        QuarantineReplies::read(['request_summary' => 'Олександр prosí o opravu baterie.']),
+        QuarantineReplies::read(['request_summary' => 'Oleksandr prosí o opravu baterie.']),
+    ]);
+
+    $extraction = extractIn($company, 'Доброго дня, Олександр, кап\'є кран.', 'sms');
+
+    expect($extraction->read)->toBeTrue()
+        ->and($extraction->requestSummary)->toBe('Oleksandr prosí o opravu baterie.')
+        ->and($fake->prompts())->toHaveCount(2)
+        ->and(json_encode($fake->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain(LatinOnly::rebuke('Олександр'));
+});
+
+it('záměr v azbuce se vrací stejně jako shrnutí', function () {
+    $company = Companies::create('Novotný podlahy');
+    $fake = FakeModel::swap([QuarantineReplies::read(['intent' => 'поптавка opravy']), QuarantineReplies::read()]);
+
+    $extraction = extractIn($company, 'Доброго дня', 'sms');
+
+    expect($extraction->read)->toBeTrue()->and($extraction->intent)->toBe('Poptávka opravy kapající baterie')->and($fake->prompts())->toHaveCount(2);
+});
+
+it('azbuka i po výtce znamená nepřečtenou zprávu a model se volá jen dvakrát', function () {
+    $company = Companies::create('Novotný podlahy');
+    $fake = FakeModel::swap([
+        QuarantineReplies::read(['request_summary' => 'Олександр prosí o opravu.']),
+        QuarantineReplies::read(['request_summary' => 'Олександр prosí o opravu.']),
+    ]);
+
+    $extraction = extractIn($company, 'Доброго дня, Олександр.', 'sms');
+
+    expect($extraction->read)->toBeFalse()->and($fake->prompts())->toHaveCount(2);
+});
+
+it('adresa v azbuce dostane model zpět s výtkou a uloží se v latince', function () {
+    $company = Companies::create('Novotný podlahy');
+    $fake = FakeModel::swap([
+        QuarantineReplies::read(['addresses' => ['вул. Шевченка 5, Brno']]),
+        QuarantineReplies::read(['addresses' => ['vul. Ševčenka 5, Brno']]),
+    ]);
+
+    $extraction = extractIn($company, 'вул. Шевченка 5, Brno', 'sms');
+
+    expect($extraction->addresses)->toBe(['vul. Ševčenka 5, Brno'])
+        ->and($fake->prompts())->toHaveCount(2)
+        ->and(json_encode($fake->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain(LatinOnly::rebuke('вул.'));
+});
+
+it('datum a částka s cizím písmem dostanou stejnou výtku, čísla a datum projdou samy', function () {
+    $company = Companies::create('Novotný podlahy');
+    $fake = FakeModel::swap([
+        QuarantineReplies::read(['dates' => ['в четвер'], 'amounts' => ['500 грн']]),
+        QuarantineReplies::read(['dates' => ['ve čtvrtek', '12. 11. 2026'], 'amounts' => ['500 Kč', '20 %']]),
+    ]);
+
+    $extraction = extractIn($company, 'в четвер, 500 грн', 'sms');
+
+    expect($extraction->dates)->toBe(['ve čtvrtek', '12. 11. 2026'])
+        ->and($extraction->amounts)->toBe(['500 Kč', '20 %'])
+        ->and($fake->prompts())->toHaveCount(2);
 });

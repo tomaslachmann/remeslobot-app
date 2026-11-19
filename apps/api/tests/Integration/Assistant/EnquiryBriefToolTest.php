@@ -5,8 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
-use App\Domain\Assistant\Tools\EnquiryBrief\EnquiryBriefWrite;
-use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
+use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -20,14 +19,12 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 
 /*
- * Zápis poptávky v tahu (#1197, návrh #1196 §3.3): Bára ho píše nástrojem strany (zákazník `update_enquiry_brief`,
- * řemeslník a Hlídač `update_job_brief`) akcí `KeepEnquiryBrief`. Hranice hlídá kód: zakázka zákazníka místnosti
- * (#1188), zápis není opora kontroly tvrzení ani paměť, rada volání ho nepočítá (#1189) a píše se až po ostatních
+ * Zápis poptávky v tahu (#1197, návrh #1196 §3.3): Bára ho v tahu zákazníka píše nástrojem `update_enquiry_brief`
+ * akcí `KeepEnquiryBrief`; strana firmy přijde s částí 2. Hranice hlídá kód: zakázka zákazníka místnosti (#1188), zápis není opora kontroly tvrzení ani paměť, rada volání ho nepočítá (#1189) a píše se až po ostatních
  * nástrojích. Co Bára do zápisu napíše, posuzuje model (eval `customer-enquiry-brief`), ne tenhle test.
  */
 
@@ -36,7 +33,6 @@ uses(CleanDatabase::class);
 const BRIEF_ABOUT = 'Vinyl do obýváku, asi 20 m². Cena 9 000 Kč, zaměření v úterý v 10:00.';
 
 beforeEach(function () {
-    TradesmanTurns::install();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     $this->scene = Appointments::scene();
@@ -44,9 +40,9 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-function briefCall(string $jobId, string $about = BRIEF_ABOUT, string $id = 'call_brief', string $tool = UpdateEnquiryBriefTool::NAME): Reply
+function briefCall(string $jobId, string $about = BRIEF_ABOUT, string $id = 'call_brief'): Reply
 {
-    return Reply::withToolCall($tool, ['job_id' => $jobId, 'about' => $about, 'open' => 'Podklad zatím neznám.'], id: $id);
+    return Reply::withToolCall(UpdateEnquiryBriefTool::NAME, ['job_id' => $jobId, 'about' => $about, 'open' => 'Podklad zatím neznám.'], id: $id);
 }
 
 /** @return list<Reply|Closure> tah zákazníka scény s odpověďmi `$replies` */
@@ -72,7 +68,7 @@ it('zákazník: zápis jde akcí k otevřené zakázce zákazníka místnosti a 
 
     expect(briefAbout($scene))->toBe(BRIEF_ABOUT)
         ->and($command)->toBe(KeepEnquiryBrief::class)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(EnquiryBriefWrite::WRITTEN, $scene->jobId))->not->toContain('9 000');
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(UpdateEnquiryBriefTool::WRITTEN, $scene->jobId))->not->toContain('9 000');
 });
 
 it('zákazník: zakázka jiného zákazníka brána odmítne a zápis nevznikne', function () {
@@ -110,19 +106,21 @@ it('zápis není opora kontroly tvrzení: kontrola ho nedostane, cena a čas z n
 
     expect(json_encode([$input['claims'], $input['facts']], JSON_UNESCAPED_UNICODE))->not->toContain('9 000')->not->toContain('Vinyl')
         ->and($input['facts'])->toBe([])
-        ->and(json_encode(Turns::outbound($scene->company, HoldTurns::room($scene)), JSON_UNESCAPED_UNICODE))->not->toContain('9 000');
+        ->and(json_encode(Turns::outbound($scene->company, HoldTurns::room($scene)), JSON_UNESCAPED_UNICODE))->not->toContain('9 000')
+        ->and(ReplyTurns::results($model)[1][0])->not->toContain('Po posledním zápisu');
 });
 
 it('zápis se sám nestane pamětí ani kartou řemeslníka', function () {
     $scene = $this->scene;
-    $before = CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->count());
 
     briefTurn($scene, [briefCall($scene->jobId), Reply::withText('Vyřídím.')]);
     $fromBrief = CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('tool_call_id', 'call_brief')->count());
+    // Tah sám návrh mít může (předání po vynucené odpovědi); text zápisu v žádném není.
+    $withBrief = CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw('payload::text like ?', ['%Vinyl do obýváku%'])->count());
 
     expect($fromBrief)->toBe(0)
         ->and(CompanyContext::run($scene->company->id, fn () => DB::table('memories')->count()))->toBe(0)
-        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->count()))->toBeGreaterThanOrEqual($before);
+        ->and($withBrief)->toBe(0);
 });
 
 it('rada volání zápis nepočítá, pojistka ano', function () {
@@ -152,21 +150,14 @@ it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už n
         ->and(briefAbout($scene))->toBe('Vinyl, 20 m².');
 });
 
-it('řemeslník: update_job_brief přepíše zápis zakázky firmy, neznámou zakázku odmítne', function () {
-    $scene = $this->scene;
+it('zápis má jen tah zákazníka: řemeslník a Hlídač poznámky zatím nemají', function () {
+    $notes = fn (AssistantMode $mode) => array_values(array_map(
+        fn (TurnTool $tool) => $tool->name(),
+        array_filter(app(TurnTools::class)->forMode($mode), fn (TurnTool $tool) => $tool instanceof NotesTool),
+    ));
 
-    TradesmanTurns::ask($scene, 'U Horákové jsem byl, je to 22 metrů.', [briefCall($scene->jobId, 'Vinyl, 22 m² podle řemeslníka.', tool: UpdateJobBriefTool::NAME), Reply::withText('Zapsala jsem.')]);
-    $model = TradesmanTurns::ask($scene, 'A ještě jedna.', [briefCall('01a1f000-0000-7000-8000-000000000000', 'Nic.', tool: UpdateJobBriefTool::NAME), Reply::withText('Nenašla jsem ji.')]);
-
-    expect(briefAbout($scene))->toBe('Vinyl, 22 m² podle řemeslníka.')
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(UpdateJobBriefTool::UNKNOWN_JOB)
-        ->and(ReplyTurns::results($model)[0][1])->toBeTrue();
-});
-
-it('zápis má každá strana vlastním nástrojem: zákazník update_enquiry_brief, řemeslník a Hlídač update_job_brief', function () {
-    $names = fn (AssistantMode $mode) => array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode($mode));
-
-    expect($names(AssistantMode::Customer))->toContain(UpdateEnquiryBriefTool::NAME)->not->toContain(UpdateJobBriefTool::NAME)
-        ->and($names(AssistantMode::Tradesman))->toContain(UpdateJobBriefTool::NAME)->not->toContain(UpdateEnquiryBriefTool::NAME)
-        ->and($names(AssistantMode::Watcher))->toContain(UpdateJobBriefTool::NAME)->not->toContain(UpdateEnquiryBriefTool::NAME);
+    expect($notes(AssistantMode::Customer))->toBe([UpdateEnquiryBriefTool::NAME])
+        ->and($notes(AssistantMode::Tradesman))->toBe([])
+        ->and($notes(AssistantMode::Watcher))->toBe([])
+        ->and($notes(AssistantMode::Phone))->toBe([]);
 });

@@ -2458,7 +2458,7 @@
         "/companies/{company}/proposals/{proposal}/answer": {
             "post": {
                 "operationId": "companies.proposals.answer",
-                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Pokud byla ot\u00e1zka nahrazena, nese odm\u00edtnut\u00ed i `successor_id`. Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, nese `payload_hash`\na `signature`: bez nich je `signature_required`, s neplatn\u00fdm podpisem `rejected_signature`\na s otiskem jin\u00e9ho obsahu `payload_changed`. Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.",
+                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Pokud byla ot\u00e1zka nahrazena, nese odm\u00edtnut\u00ed i `successor_id`. Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, nese `payload_hash`\na `signature`: bez nich je `signature_required`, s neplatn\u00fdm podpisem `rejected_signature`\na s otiskem jin\u00e9ho obsahu `payload_changed`. Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.\nSouhlas s volbou \u201eR\u00e1no v \u2026\u201c (`morning`) u firmy, kter\u00e1 vypnula okno zpr\u00e1v, je `initiation_closed`.",
                 "summary": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh",
                 "tags": [
                     "Proposal"
@@ -6594,6 +6594,10 @@
                         "type": "string",
                         "format": "uuid",
                         "description": "N\u00e1vrh, kter\u00fd tento n\u00e1vrh pr\u00e1v\u011b nahradil (CONTEXT: Nahrazen\u00ed ot\u00e1zky). Kdy\u017e z v\u00fdpisu zmiz\u00ed n\u00e1vrh, na kter\u00fd jin\u00fd n\u00e1vrh takto ukazuje, \u0159emesln\u00edk ho nerozhodl: pat\u0159\u00ed mu stopa \u201esta\u017eeno, nahrazeno nov\u011bj\u0161\u00ed ot\u00e1zkou\u201c, ne \u201eU\u017e vy\u0159\u00edzeno.\u201c. Ukazuje jen o \u010dl\u00e1nek zp\u011bt; \u00fapln\u00fd seznam nahrazen\u00fdch ot\u00e1zek dne je v `superseded_proposals` u dne rozhovoru. Chyb\u00ed, kdy\u017e n\u00e1vrh \u017e\u00e1dn\u00fd nenahradil."
+                    },
+                    "morning_at": {
+                        "type": "string",
+                        "description": "Okam\u017eik, kdy by zpr\u00e1va z\u00e1kazn\u00edkovi po souhlasu s volbou \u201eR\u00e1no v \u2026\u201c (`{\"decision\": \"approve\", \"morning\": true}` v `answer_options`) ode\u0161la: za\u010d\u00e1tek okna zpr\u00e1v firmy. Je jen mezi 22:00 a 06:00 \u010dasu firmy u karty, kter\u00e1 tu volbu nab\u00edz\u00ed; jinak chyb\u00ed. Zpr\u00e1va do t\u00e9 doby \u010dek\u00e1 a jde ji vr\u00e1tit."
                     }
                 },
                 "required": [

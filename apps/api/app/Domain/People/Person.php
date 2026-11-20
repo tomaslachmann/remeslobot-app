@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms pády krátkého jména od modelu
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
+ * @property bool $contact_refused zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a Bára mu sama nepíše žádným kanálem
  * @property int $version
  * @property-read Collection<int, RoleAssignment> $roles
  * @property-read Collection<int, PersonIdentifier> $identifiers
@@ -44,6 +45,7 @@ final class Person extends Model
             'name_forms' => 'array',
             'unverified_contacts' => 'array',
             'reply_mode' => ReplyMode::class,
+            'contact_refused' => 'boolean',
             'version' => 'integer',
         ];
     }

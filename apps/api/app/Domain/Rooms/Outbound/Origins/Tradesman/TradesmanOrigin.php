@@ -30,6 +30,12 @@ final readonly class TradesmanOrigin implements MessageOrigin
         return false;
     }
 
+    /** Zákaz platí jen pro Báru: řemeslník zákazníkovi psát smí (zakladatel 12. 11. 2026, #1038). */
+    public function stoppedByContactRefusal(): bool
+    {
+        return false;
+    }
+
     public function greets(): bool
     {
         return false;

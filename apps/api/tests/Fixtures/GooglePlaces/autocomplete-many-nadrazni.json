@@ -1,0 +1,44 @@
+{
+  "suggestions": [
+    {
+      "placePrediction": {
+        "placeId": "ChIJw1VNOlqUC0cRKJt7udcCgQU",
+        "text": {
+          "text": "Nádražní 5, Praha 5-Smíchov"
+        }
+      }
+    },
+    {
+      "placePrediction": {
+        "placeId": "ChIJByeu5_KxEkcR58DiBZ7ad64",
+        "text": {
+          "text": "Nádražní 5, Miroslav"
+        }
+      }
+    },
+    {
+      "placePrediction": {
+        "placeId": "ChIJEzIoF-vxC0cRuYUSNlkkWOc",
+        "text": {
+          "text": "Nádražní 5, Brandýs nad Labem-Stará Boleslav 1"
+        }
+      }
+    },
+    {
+      "placePrediction": {
+        "placeId": "ChIJGT-2JOv6EkcR342cXVR0JKE",
+        "text": {
+          "text": "Nádražní 5, Vyškov 1"
+        }
+      }
+    },
+    {
+      "placePrediction": {
+        "placeId": "ChIJfQp0SFLnC0cRutrnTLapUiU",
+        "text": {
+          "text": "Nádražní 5, Mělník 1"
+        }
+      }
+    }
+  ]
+}

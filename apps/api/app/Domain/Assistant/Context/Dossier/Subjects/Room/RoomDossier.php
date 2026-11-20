@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier\Subjects\Room;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Events\CueSubject;
@@ -61,7 +62,8 @@ final readonly class RoomDossier implements DossierSubject
 
     /**
      * Otevřené zakázky člověka, jak je zná řemeslník; ta, která čeká na jeho kontrolu (#738), to nese,
-     * ať Bára ví, že na ni u zákazníka nenaváže.
+     * ať Bára ví, že na ni u zákazníka nenaváže. U poptávky je i zápis Báry z rozhovoru (`enquiry_brief`, #1200):
+     * z toho, co je otevřené a na kom to stojí, pozná, kdy se ozvat (zákazník slíbil fotky a dva dny nic).
      *
      * @return list<array<string, mixed>>
      */
@@ -70,6 +72,6 @@ final readonly class RoomDossier implements DossierSubject
         $jobs = $this->jobs->forTradesman()->open($personId);
         $held = $this->reviews->among(array_column($jobs, 'id'));
 
-        return array_map(fn (array $job) => [...$job, ...(in_array($job['id'], $held, true) ? ['under_review' => true] : [])], $jobs);
+        return array_map(fn (array $job): array => [...$job, ...(in_array($job['id'], $held, true) ? ['under_review' => true] : [])], OpenJobBriefs::attach($jobs));
     }
 }

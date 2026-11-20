@@ -24,15 +24,27 @@ final class RoomCustomer
     }
 
     /**
+     * Člověk místnosti (po přesměrování), nebo `null` u místnosti bez člověka.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function person(string $roomId): ?Person
+    {
+        $personId = self::of($roomId);
+
+        return $personId === null ? null : Person::query()->findOrFail($personId);
+    }
+
+    /**
      * Smí Bára zákazníkovi místnosti psát: má člověka a není v režimu „mluvím jen já“ (invariant §1.3).
      *
      * @throws ModelNotFoundException
      */
     public static function reachable(string $roomId): bool
     {
-        $personId = self::of($roomId);
+        $person = self::person($roomId);
 
-        return $personId !== null && ! self::silentPerson($personId);
+        return $person !== null && ! self::silentPerson($person);
     }
 
     /**
@@ -43,14 +55,15 @@ final class RoomCustomer
      */
     public static function silent(string $roomId): bool
     {
-        $personId = self::of($roomId);
+        $person = self::person($roomId);
 
-        return $personId !== null && self::silentPerson($personId);
+        return $person !== null && self::silentPerson($person);
     }
 
-    private static function silentPerson(string $personId): bool
+    /** Je člověk v režimu „mluvím jen já“? Jediné místo pravidla pro bránu i hranici odchozích zpráv. */
+    public static function silentPerson(Person $person): bool
     {
-        return Person::query()->findOrFail($personId)->reply_mode === ReplyMode::Silent;
+        return $person->reply_mode === ReplyMode::Silent;
     }
 
     /**

@@ -30,6 +30,12 @@ final readonly class ReplyOrigin implements MessageOrigin
         return false;
     }
 
+    /** Zákazník se zákazem napsal nebo volá sám: Bára mu odpoví (zakladatel 12. 11. 2026: „Bára odpoví, zákaz trvá“). */
+    public function stoppedByContactRefusal(): bool
+    {
+        return false;
+    }
+
     public function greets(): bool
     {
         return false;

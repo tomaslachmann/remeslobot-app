@@ -266,7 +266,9 @@ it('předání pod klíčem skutečného tahu budí jen po tahu customer', funct
     cueingConsumers();
 
     expect(cueingCueOf($a, 'proposal.raised')?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event] : null)
-        ->and(cueingTurns($a))->toBe($cues ? [['room', $room]] : []);
+        // Předání z tahu zákazníka je vlastní krok Báry: podnět vznikne, ale Hlídač ho odloží (CustomerStepGuard, #1200).
+        ->and(cueingTurns($a))->toBe([])
+        ->and(cueingCueOf($a, 'proposal.raised')?->batched_at !== null)->toBe($cues);
 })->with([
     'customer, předání' => [AssistantMode::Customer, TurnKey::handoff(...), true],
     'customer, poslední pojistka' => [AssistantMode::Customer, TurnKey::lastResort(...), true],

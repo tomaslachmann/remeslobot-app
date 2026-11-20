@@ -14,6 +14,8 @@ use App\Domain\Rooms\RoomTimeline;
  * Bára ji uvidí tam, kde zákazníka už hledá před psaním; jestli je ticho „delší“, posoudí sama podle času,
  * žádný práh tu není. Zpráva, která k zákazníkovi nedošla a nedojde, se nepočítá ({@see RoomTimeline::before()}).
  * Ve firmě z `CompanyContext::run()` volajícího.
+ *
+ * TODO(#746): pravidlo pozdravu po tichu je jen věta v instrukci (`Modes/Tradesman`, `DraftCustomerMessageTool`); případ do evalu.
  */
 final readonly class LastMessage
 {

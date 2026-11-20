@@ -208,3 +208,33 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
         'body' => 'Ještě jednou děkuji.',
     ])->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message']);
 });
+
+it('člověk bez místnosti nemá last_message', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    expect(contactBody(contactCall($scene, ['name' => 'Jana Nováková'])))->not->toHaveKey('last_message');
+});
+
+it('poslední zpráva, která k zákazníkovi nedošla (stažená, nedoručená), se přeskočí', function (string $status) {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+    $first = Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kape mi kohoutek.');
+    $second = Rooms::sms($scene->company, '+420777555444', 'Zpráva, která nedošla.');
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => '2026-10-01 08:00:00+00']);
+    // Druhá zpráva je odchozí, která k zákazníkovi nedošla; pole, která odchozí zpráva musí mít, doplní změna.
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $second->messageId)->update([
+        'created_at' => '2026-10-02 08:00:00+00',
+        'direction' => 'outbound',
+        'author_kind' => 'tradesman',
+        'status' => $status,
+        'initiated_by' => 'tradesman',
+        'dispatch_after' => '2026-10-02 08:00:00+00',
+        'local_date' => '2026-10-02',
+        'send_window' => 'company',
+    ]);
+
+    $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
+
+    expect($body['last_message']['body'])->toBe('Dobrý den, kape mi kohoutek.');
+})->with(['withdrawn', 'failed', 'undone']);

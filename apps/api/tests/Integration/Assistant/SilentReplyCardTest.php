@@ -122,7 +122,7 @@ it('ani povolená oblast odpověď s cenou nepustí: jde na kartu a zákazník �
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $room = silentCardRoom($company);
-    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 

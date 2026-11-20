@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomTimeline;
+use Carbon\CarbonImmutable;
 
 /**
  * Poslední zpráva v rozhovoru se zákazníkem v obalu s časem, jaký má historie místnosti v tahu zákazníka
@@ -22,15 +23,23 @@ final readonly class LastMessage
     public function __construct(private RoomTimeline $timeline) {}
 
     /**
-     * Obal poslední zprávy místnosti člověka; `null`, když místnost nebo zprávu nemá.
+     * Obal poslední zprávy místnosti člověka a její stáří k okamžiku `$now` (počet celých dní a hodin, spočítaný
+     * kódem, ať ticho nemusí model počítat z dat); prázdné pole, když člověk nemá místnost nebo zprávu.
      *
-     * @return array<string, mixed>|null
+     * @return array{last_message?: array<string, mixed>, last_message_age?: array{days: int, hours: int}}
      */
-    public function of(Person $person): ?array
+    public function of(Person $person, CarbonImmutable $now): array
     {
         $room = RoomCustomer::roomIdOfPerson($person->id);
         $message = $room === null ? null : ($this->timeline->before($room, null, 1)[0] ?? null);
+        if ($message === null) {
+            return [];
+        }
+        $hours = max(0, (int) HistoryEnvelope::time($message->created_at)->diffInHours($now, absolute: false));
 
-        return $message === null ? null : HistoryEnvelope::of($message, Company::current()->timezone);
+        return [
+            'last_message' => HistoryEnvelope::of($message, Company::current()->timezone),
+            'last_message_age' => ['days' => intdiv($hours, 24), 'hours' => $hours],
+        ];
     }
 }

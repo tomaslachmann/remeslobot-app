@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 
 /**
  * Čtecí nástroj `get_person_contact(name, person_id)` (#704, „Jaký má telefon Nováková?“): telefon
@@ -34,7 +35,7 @@ final readonly class PersonContactTool implements Free, TurnTool
     private const string DESCRIPTION = 'Telefon a e-mail člověka podle jména. Pošli jméno v 1. pádě a s háčky a čárkami (Nováková, ne Novákovou ani Novakova). '
         .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli znovu jméno spolu s jeho person_id. '
         .'Řekni mu celé jméno a to, na co se ptal: číslo uvidí jen ve tvé odpovědi. '
-        .'Je-li u něj last_message, je to poslední zpráva v rozhovoru s ním i s časem; řemeslníkovi ji nepřeříkávej, jen podle času posuď, jak dlouho se spolu neozvali. '
+        .'Je-li u něj last_message, je to poslední zpráva v rozhovoru s ním i s časem a last_message_age je její stáří ode dneška (dny, hodiny); řemeslníkovi ji nepřeříkávej, jen podle stáří posuď, jak dlouho se spolu neozvali. '
         .'Kontakt z unverified_contacts uvedl sám zákazník a nikdo ho neověřil, řekni mu to k němu. '
         .'Když chce všechny najednou, zeptej se, koho hledá.';
 
@@ -90,7 +91,7 @@ final readonly class PersonContactTool implements Free, TurnTool
             $person = count($people) > self::LIMIT
                 ? PersonTargets::unresolved(self::NAME, $shown, self::MORE_PEOPLE)
                 : PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
-            $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, $this->contact($person));
+            $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, $this->contact($person, $run->turn->startedAt));
 
             // Čeho se výsledek týká, i kandidátů na výběr; co o nich Bára ví, přiloží jádro tahu (#933).
             return $outcome->touching(...PersonTargets::addresses($shown));
@@ -102,17 +103,16 @@ final readonly class PersonContactTool implements Free, TurnTool
      *
      * @return array<string, mixed>
      */
-    private function contact(Person $person): array
+    private function contact(Person $person, CarbonImmutable $now): array
     {
         $unverified = $person->shownUnverifiedContacts();
-        $last = $this->lastMessage->of($person);
 
         return [
             'name' => $person->display_name,
             'identifiers' => $person->shownIdentifiers(),
             ...($unverified === [] ? [] : ['unverified_contacts' => $unverified]),
-            // Čas poslední zprávy se zákazníkem (#795): podle něj Bára posoudí, jestli je ticho delší.
-            ...($last === null ? [] : ['last_message' => $last]),
+            // Poslední zpráva se zákazníkem a její stáří (#795): podle nich Bára posoudí, jestli je ticho delší.
+            ...$this->lastMessage->of($person, $now),
         ];
     }
 

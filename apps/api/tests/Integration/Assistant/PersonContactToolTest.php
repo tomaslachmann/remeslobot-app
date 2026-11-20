@@ -200,14 +200,17 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
     DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => '2026-06-01 08:00:00+00']);
     DB::connection(Connections::OWNER)->table('room_messages')->where('id', $last->messageId)->update(['created_at' => '2026-10-02 12:30:00+00']);
 
+    $this->travelTo('2026-10-22 12:30:00');
+
     $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
 
-    expect($body['last_message'])->toMatchArray([
+    expect($body['last_message_age'])->toBe(['days' => 20, 'hours' => 480])
+        ->and($body['last_message'])->toMatchArray([
         'source' => 'sms',
         'author' => 'customer',
         'received_at' => '2026-10-02T14:30:00+02:00',
         'body' => 'Ještě jednou děkuji.',
-    ])->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message']);
+    ])->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message', 'last_message_age']);
 });
 
 it('člověk bez místnosti nemá last_message', function () {
